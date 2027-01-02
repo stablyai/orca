@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -499,6 +500,31 @@ it('removes a cancelled-add history.jsonl hard link only when it is still the sh
   linkSync(unrelatedBackup, join(localHardlink, 'history.jsonl'))
   await service.cancelSignIn({ accountId: 'cancelled-hardlink-private', runtime: 'host' })
   expect(readFileSync(join(localHardlink, 'history.jsonl'), 'utf8')).toBe('private-prompt\n')
+})
+
+it('fails removal and keeps the row when a temporary credential file is renamed to .credentials.json during final cleanup', async () => {
+  const { service, home, settings } = savedAccounts([{}])
+  writeLogin(home('0'), 'a@example.test')
+  mkdirSync(join(home('0'), 'projects'), { recursive: true })
+  writeFileSync(join(home('0'), 'projects', 'first.jsonl'), 'keep\n')
+  const trigger = join(home('0'), 'cache-link')
+  const lateTempLink = join(home('0'), '.credentials.json.tmp.abcdef12')
+  symlinkSync(join(dirname(home('0')), 'nowhere'), trigger)
+  hooks.afterUnlink = (path) => {
+    if (path === trigger) {
+      symlinkSync(join(dirname(home('0')), 'nowhere'), lateTempLink)
+    } else if (path === lateTempLink) {
+      const staged = join(home('0'), '.credentials.json.tmp.staged')
+      writeFileSync(staged, 'renamed-login')
+      renameSync(staged, join(home('0'), '.credentials.json'))
+    }
+  }
+  await expect(service.removeAccount('0')).rejects.toThrow('delete')
+  expect(settings().claudeManagedAccounts.map(({ id }) => id)).toEqual(['0'])
+  expect(readFileSync(join(home('0'), 'projects', 'first.jsonl'), 'utf8')).toBe('keep\n')
+  expect(hooks.track).toHaveBeenCalledWith('claude_account_removed', {
+    result: 'cleanup_failed'
+  })
 })
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(

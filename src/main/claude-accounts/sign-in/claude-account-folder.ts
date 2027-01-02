@@ -376,14 +376,19 @@ export async function removeClaudeAccountFolder(
       }
       return []
     })) {
-      const cred = item === '.credentials.json' || item.startsWith('.credentials.json.')
-      if (cred && (item === '.credentials.json' || (await remove(join(dir, item))))) {
-        failed(new Error('The Claude login remains in the account folder.'))
-      } else if (!cred && dir === home && !privateHistoryKept) {
+      if (item.startsWith('.credentials.json.')) {
+        if (await remove(join(dir, item))) {
+          failed(new Error('The Claude login remains in the account folder.'))
+        }
+      } else if (item !== '.credentials.json' && dir === home && !privateHistoryKept) {
         const info = await lstat(join(home, item), { bigint: true }).catch(() => null)
         privateHistoryKept = Boolean(info && (await historyKind(item, info)) === 'private')
       }
     }
+    await lstat(join(dir, '.credentials.json')).then(
+      () => failed(new Error('The Claude login remains in the account folder.')),
+      (e: unknown) => !isDefinitiveAbsence(e) && failed(e)
+    )
     await rmdir(dir).catch(() => {})
   }
   await rmdir(folder).catch(() => {})

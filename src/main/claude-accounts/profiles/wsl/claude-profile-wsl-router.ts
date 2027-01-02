@@ -46,8 +46,8 @@ const LOGIN_REMAINS = 'login'
 const PRIVATE_HISTORY_KEPT = 'private_history_kept'
 const CLEANUP_FAILED = 'cleanup_failed'
 const REMOVE_SAVED_PROFILE = `
-home="$1/home"; failed=0; login=0
-if [ -L "$1" ] || [ ! -d "$1" ]; then [ ! -L "$1" ] && [ ! -e "$1" ] || rm -f -- "$1" || echo ${CLEANUP_FAILED}; exit 0; fi
+root=$1; saved=$2; home="$root/home"; failed=0; login=0; swept=0
+if [ -L "$root" ] || [ ! -d "$root" ]; then [ ! -L "$root" ] && [ ! -e "$root" ] || rm -f -- "$root" || echo ${CLEANUP_FAILED}; exit 0; fi
 kept() {
   case "$1" in
     ${[...CLAUDE_PROFILE_HISTORY_DIRS, 'history.jsonl', 'history.jsonl.orca-profile-*', ...CLAUDE_PROFILE_HISTORY_DIRS.map((d) => `${d}${MERGE_PENDING_SUFFIX}`)].join('|')}) return 0 ;;
@@ -55,30 +55,31 @@ kept() {
     *) return 1 ;;
   esac
 }
-del() { if [ -L "$1" ]; then rm -f -- "$1"; else rm -rf -- "$1"; fi || failed=1; }
-for dir in "$home" "$1"/.reauth-*; do
-  [ ! -L "$dir" ] && [ -d "$dir" ] || continue
-  rm -rf -- "$dir/.credentials.json" "$dir/.claude.json" "$dir/.config.json" "$dir/settings.json" || failed=1
-done
-if [ -L "$home" ] || { [ -e "$home" ] && [ ! -d "$home" ]; }; then rm -f -- "$home" || failed=1
-elif [ -d "$home" ]; then
-  for e in "$home"/* "$home"/.[!.]* "$home"/..?*; do
-    [ -e "$e" ] || [ -L "$e" ] || continue; n=\${e##*/}
-    if kept "$n"; then [ "$2" != 1 ] && { [ -L "$e" ] || [ "$n" = history.jsonl.orca-profile-link ]; } && del "$e"
-    else del "$e"; fi
+drop() { n=\${1##*/}; if kept "$n"; then [ "$saved" != 1 ] && { [ -L "$1" ] || [ "$n" = history.jsonl.orca-profile-link ]; }; else return 0; fi; }
+match() { if [ "$1" = -f ]; then [ -L "$2" ]; else [ -e "$2" ] && [ ! -L "$2" ]; fi; }
+set --
+for dir in "$home" "$root"/.reauth-*; do [ ! -L "$dir" ] && [ -d "$dir" ] || continue; for f in .credentials.json .claude.json .config.json settings.json; do { [ -e "$dir/$f" ] || [ -L "$dir/$f" ]; } && set -- "$@" "$dir/$f"; done; done
+[ "$#" -gt 0 ] && { rm -rf -- "$@" || failed=1; }
+pass() {
+  op=$1; set --
+  if [ "$op" = -f ]; then [ -L "$home" ] && set -- "$@" "$home"; elif [ ! -L "$home" ] && [ -e "$home" ] && [ ! -d "$home" ]; then set -- "$@" "$home"; fi
+  if [ ! -L "$home" ] && [ -d "$home" ]; then for e in "$home"/* "$home"/.[!.]* "$home"/..?*; do match "$op" "$e" && drop "$e" && set -- "$@" "$e"; [ "$#" -ge 500 ] && { rm "$op" -- "$@" || failed=1; set --; }; done; fi
+  for e in "$root"/* "$root"/.[!.]* "$root"/..?*; do [ "$e" != "$home" ] && match "$op" "$e" && set -- "$@" "$e"; [ "$#" -ge 500 ] && { rm "$op" -- "$@" || failed=1; set --; }; done
+  [ "$#" -gt 0 ] && { rm "$op" -- "$@" || failed=1; }
+}
+pass -f; pass -rf; rmdir -- "$home" "$root" 2>/dev/null || true
+if [ -d "$root" ]; then
+  for op in -f -rf; do
+    set --
+    for dir in "$home" "$root"/.reauth-*; do
+      [ ! -L "$dir" ] && [ -d "$dir" ] || continue; [ -r "$dir" ] && [ -x "$dir" ] || { failed=1; login=1; continue; }
+      for tmp in "$dir"/.credentials.json.*; do match "$op" "$tmp" && set -- "$@" "$tmp"; [ "$#" -ge 500 ] && { swept=1; rm "$op" -- "$@" || failed=1; set --; }; done
+    done
+    [ "$#" -gt 0 ] && { swept=1; rm "$op" -- "$@" || failed=1; }
   done
-  rmdir -- "$home" 2>/dev/null || true
+  for dir in "$home" "$root"/.reauth-*; do [ ! -L "$dir" ] && [ -d "$dir" ] || continue; for tmp in "$dir"/.credentials.json.*; do { [ -e "$tmp" ] || [ -L "$tmp" ]; } && login=1; done; { [ -e "$dir/.credentials.json" ] || [ -L "$dir/.credentials.json" ]; } && login=1; done
+  [ "$swept" = 1 ] && [ "$login" = 0 ] && rmdir -- "$home" "$root"/.reauth-* "$root" 2>/dev/null || true
 fi
-for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$e" ] || [ -L "$e" ] || continue; [ "$e" != "$home" ] && del "$e"; done
-rmdir -- "$1" 2>/dev/null || true
-for dir in "$home" "$1"/.reauth-*; do
-  [ ! -L "$dir" ] && [ -d "$dir" ] || continue
-  [ -r "$dir" ] || { failed=1; login=1; continue; }
-  { [ -e "$dir/.credentials.json" ] || [ -L "$dir/.credentials.json" ]; } && login=1
-  for tmp in "$dir"/.credentials.json.*; do [ -e "$tmp" ] || [ -L "$tmp" ] || continue; del "$tmp"; { [ -e "$tmp" ] || [ -L "$tmp" ]; } && login=1; done
-  rmdir -- "$dir" 2>/dev/null || true
-done
-rmdir -- "$1" 2>/dev/null || true
 [ "$login" = 1 ] && echo ${LOGIN_REMAINS}; [ "$failed" = 1 ] && echo ${CLEANUP_FAILED}
 if [ ! -L "$home" ] && [ -d "$home" ]; then
   for e in "$home"/* "$home"/.[!.]* "$home"/..?*; do [ -e "$e" ] && [ ! -L "$e" ] && [ "\${e##*/}" != history.jsonl.orca-profile-link ] && kept "\${e##*/}" && { echo ${PRIVATE_HISTORY_KEPT}; break; }; done

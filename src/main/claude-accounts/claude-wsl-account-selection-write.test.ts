@@ -584,6 +584,104 @@ ${spec.script}`
     }
   })
 
+  it('batches WSL deletions with constant rm count at 10 and 100 entries, handles special names, and catches temp-to-login renames', async () => {
+    await select('b')
+    const sharedTarget = join(wsl.home, 'shared-batch-target')
+    mkdirSync(sharedTarget, { recursive: true })
+    writeFileSync(join(sharedTarget, 'keep.jsonl'), 'shared\n')
+
+    const countCancelCommands = async (id: string, extraLinks: number) => {
+      const h = homeOf(id)
+      mkdirSync(h, { recursive: true })
+      for (const dir of [
+        'projects',
+        'session-env',
+        'file-history',
+        'shell-snapshots',
+        'todos',
+        'paste-cache',
+        'tasks',
+        'plans',
+        'transcripts',
+        'history.jsonl'
+      ]) {
+        symlinkSync(sharedTarget, join(h, dir))
+      }
+      for (let i = 0; i < extraLinks; i += 1) {
+        symlinkSync(sharedTarget, join(h, `extra-link-${i}`))
+      }
+      const log = join(wsl.home, `cmd-log-${id}.txt`)
+      wsl.run.mockImplementation((spec: WslSpec) => {
+        if (!spec.script) {
+          return runInGuest(spec)
+        }
+        return runInGuest({
+          ...spec,
+          script: `rm() { echo rm >> "${log}"; command rm "$@"; }
+rmdir() { echo rmdir >> "${log}"; command rmdir "$@"; }
+${spec.script}`
+        })
+      })
+      await service.removeAccountFolder(id, target())
+      expect(existsSync(join(profilesDir(), id))).toBe(false)
+      return readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).length
+    }
+
+    const count10 = await countCancelCommands('cancel-10', 10)
+    const count100 = await countCancelCommands('cancel-100', 100)
+    expect(count100).toBe(count10)
+    expect(count10).toBeLessThanOrEqual(4)
+    expect(readFileSync(join(sharedTarget, 'keep.jsonl'), 'utf8')).toBe('shared\n')
+
+    // Tricky filenames (spaces, leading dashes, newlines) deleted without touching kept history.
+    wsl.run.mockReset().mockImplementation((spec: WslSpec) => runInGuest(spec))
+    const specialHome = homeOf('a')
+    mkdirSync(join(specialHome, 'projects'), { recursive: true })
+    writeFileSync(join(specialHome, 'projects', 'keep.jsonl'), 'keep-special\n')
+    symlinkSync(sharedTarget, join(specialHome, 'transcripts'))
+    for (const name of ['file with spaces.txt', '-leading-dash', 'line1\nline2']) {
+      writeFileSync(join(specialHome, name), 'drop')
+    }
+    for (const name of ['link with spaces', '-link-dash', 'link\nnewline']) {
+      symlinkSync(sharedTarget, join(specialHome, name))
+    }
+    await removalService().removeAccount('a')
+    expect(readFileSync(join(specialHome, 'projects', 'keep.jsonl'), 'utf8')).toBe('keep-special\n')
+    expect(lstatSync(join(specialHome, 'transcripts')).isSymbolicLink()).toBe(true)
+    expect(readdirSync(specialHome).sort()).toEqual(['projects', 'transcripts'])
+    expect(readFileSync(join(sharedTarget, 'keep.jsonl'), 'utf8')).toBe('shared\n')
+
+    // Temp login atomically renamed to .credentials.json during final sweep fails removal and keeps row.
+    const raceHome = homeOf('b')
+    mkdirSync(join(raceHome, 'projects'), { recursive: true })
+    writeFileSync(join(raceHome, 'projects', 'first.jsonl'), 'keep-race\n')
+    writeFileSync(join(raceHome, 'zz'), 'trigger')
+    wsl.run.mockImplementation((spec: WslSpec) => {
+      if (!spec.script || spec.args?.[0] !== join(profilesDir(), 'b')) {
+        return runInGuest(spec)
+      }
+      return runInGuest({
+        ...spec,
+        script: `writer_home="$1/home"
+rm() {
+  case "$*" in
+    *.credentials.json.tmp.abcdef12*) mv "$writer_home/.credentials.json.tmp.abcdef12" "$writer_home/.credentials.json" 2>/dev/null || true ;;
+  esac
+  command rm "$@"
+  case "$*" in
+    *zz*) printf 'tok' > "$writer_home/.credentials.json.tmp.abcdef12" ;;
+  esac
+}
+${spec.script}`
+      })
+    })
+    const accounts = removalService()
+    await expect(accounts.removeAccount('b')).rejects.toThrow('delete')
+    expect(accounts.listAccounts().accounts.map(({ id }) => id)).toEqual(['a', 'b'])
+    expect(existsSync(join(raceHome, '.credentials.json'))).toBe(true)
+    expect(readFileSync(join(raceHome, 'projects', 'first.jsonl'), 'utf8')).toBe('keep-race\n')
+  })
+
   it('reaches the distro although its host is given the account at the same moment', async () => {
     const hostWrote = Promise.withResolvers<void>()
     wsl.run.mockImplementationOnce((spec: WslSpec) => runInGuest(spec, hostWrote.promise))
