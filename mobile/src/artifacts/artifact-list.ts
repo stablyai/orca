@@ -1,7 +1,13 @@
 import * as z from 'zod'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
+
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 export function foldArtifactSearchText(text: string): string {
   // Order marks before folding dotted I without decomposing unrelated accents.
@@ -43,6 +49,23 @@ const item = z
   })
 
 export type MobileArtifact = z.infer<typeof item>
+
+export function filterMobileArtifactsBySearch(
+  items: readonly MobileArtifact[],
+  query: string
+): MobileArtifact[] {
+  const trimmed = query.trim()
+  if (!trimmed) {
+    return [...items]
+  }
+  // Why per word: searchText joins fields in a fixed order, and a person may type words in any order.
+  const words = [...new Set(foldArtifactSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))].map(
+    toComposedSearchQuery
+  )
+  return items.filter((item) =>
+    words.every((word) => includesComposedSearchText(item.searchText, word))
+  )
+}
 
 // 120 characters of any script, percent-encoded, stay inside the page bridge's 2,048 for an address.
 const MAX_ROUTE_TITLE = 120
