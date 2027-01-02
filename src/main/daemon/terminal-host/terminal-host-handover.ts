@@ -6,6 +6,7 @@ import {
   adoptSharedRustPtyHostClient,
   commitDetachedRustPtyHostOwnership,
   getActiveRustPtyHostClient,
+  detachSharedRustPtyHostClient,
   hasPendingRustPtyHostInit,
   shutdownSharedRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
@@ -145,9 +146,37 @@ export function detachTerminalHostSessionsForHandover(access: TerminalHostHandov
   access.sessions.clear()
 }
 
+type HandoverImportParams = {
+  bundlePath: string
+  rustHostEndpoint: RustPtyHostEndpoint
+  expectedBundleDir: string
+}
+
 export async function importTerminalHostHandover(
   access: TerminalHostHandoverAccess,
-  params: { bundlePath: string; rustHostEndpoint: RustPtyHostEndpoint; expectedBundleDir: string }
+  params: HandoverImportParams
+): Promise<{ importedCount: number; failedCount: number }> {
+  const claim: { adopted?: { sessionId: string; automatic: boolean }[] } = {}
+  try {
+    return await claimAndImport(access, params, claim)
+  } catch (error) {
+    if (claim.adopted) {
+      // The source daemon can take its terminals back only once this one lets go of the host.
+      for (const { sessionId } of claim.adopted) {
+        access.sessions.get(sessionId)?.detachForHandover()
+        access.sessions.delete(sessionId)
+        access.onAdoptedSessionExit(sessionId)
+      }
+      await detachSharedRustPtyHostClient().catch(() => {})
+    }
+    throw error
+  }
+}
+
+async function claimAndImport(
+  access: TerminalHostHandoverAccess,
+  params: HandoverImportParams,
+  claim: { adopted?: { sessionId: string; automatic: boolean }[] }
 ): Promise<{ importedCount: number; failedCount: number }> {
   const { bundlePath, rustHostEndpoint, expectedBundleDir } = params
   if (
@@ -180,6 +209,8 @@ export async function importTerminalHostHandover(
     await bundleHandle.close().catch(() => {})
     throw error
   }
+  const adoptedForGate: { sessionId: string; automatic: boolean }[] = []
+  claim.adopted = adoptedForGate
   const liveById = new Map(rustClient.initialSessions.map((s) => [s.ptyId, s]))
   const exitedById = new Map(rustClient.initialExitedSessions.map((s) => [s.ptyId, s]))
   for (const t of Array.isArray(bundle.killedTombstones) ? bundle.killedTombstones : []) {
@@ -190,7 +221,6 @@ export async function importTerminalHostHandover(
   const autoIds = Array.isArray(bundle.automaticSessionIds) ? bundle.automaticSessionIds : []
   const automaticSessions = new Set(autoIds.filter((id): id is string => typeof id === 'string'))
   const scrollback = resolveDaemonSessionScrollbackRows()
-  const adoptedForGate: { sessionId: string; automatic: boolean }[] = []
   let importedCount = 0
   let failedCount = 0
   const adoptRecord = (record: HandoverSessionRecord): void => {
@@ -255,9 +285,17 @@ export async function importTerminalHostHandover(
       console.warn('[daemon] Failed to resume terminal host stream:', err, firstError)
     })
   }
+  // The source daemon may have its terminals back by now, so never stay recorded as their owner.
+  const requireHost = (): void => {
+    if (rustClient.isClosed) {
+      throw new Error('Lost the terminal host during handover')
+    }
+  }
+  requireHost()
   await commitDetachedRustPtyHostOwnership().catch((error) => {
     console.warn('[daemon] Failed to commit detached terminal host ownership after claim:', error)
   })
+  requireHost()
   // Enroll after ownership commits (still before retiring daemon releases its job) so rollback never kills the host.
   if (
     process.platform === 'win32' &&

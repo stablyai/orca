@@ -1,15 +1,19 @@
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { build } from 'esbuild'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import {
   configureDetachedRustPtyHost,
+  getActiveRustPtyHostClient,
   shutdownSharedRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
+import { createTerminalHostScopeController } from '../process-scopes/terminal-host-scope'
 import { SessionLaunchNote } from '../sessions/session-launch-note'
 import { DaemonClient } from '../transport/client/daemon-client'
 import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -503,5 +507,150 @@ describe.skipIf(process.platform === 'win32')(
         await daemonA.shutdown().catch(() => {})
       }
     })
+
+    // Two daemons must never own one shell, and no line of output may be lost or repeated.
+    it.each([
+      { stopAt: 'claimed', successor: 'killed' },
+      { stopAt: 'resumed', successor: 'killed' },
+      { stopAt: 'connection-lost', successor: 'resumed first' },
+      { stopAt: 'connection-lost', successor: 'resumed meanwhile' },
+      { stopAt: 'connection-lost', successor: 'resumed last' }
+    ])(
+      'takes its terminals back from a successor stopped at "$stopAt" and $successor',
+      async ({ stopAt, successor }) => {
+        const bin = await resolveRustPtyHostBinary()
+        if (!bin) {
+          return
+        }
+        const dir = await mkdtemp(join(tmpdir(), 'orca-daemon-ho-back-'))
+        tempDirs.push(dir)
+        const ownerFilePath = join(dir, 'owner')
+        configureDetachedRustPtyHost(
+          dir,
+          createTerminalHostScopeController({
+            daemonScope: null,
+            ownerId: 'source',
+            ownerFilePath,
+            setSliceHost: () => {},
+            log: () => {},
+            readScopeUnit: async () => null
+          })
+        )
+        const version = RUST_PTY_HANDOVER_PROTOCOL_VERSION
+        const endpoint = { socketPath: join(dir, 'd.sock'), tokenPath: join(dir, 'd.token') }
+        const source = new DaemonServer({
+          ...endpoint,
+          protocolVersion: version,
+          spawnSubprocess: (opts) => createPtySubprocess(opts)
+        })
+        await source.start()
+        const client = new DaemonClient({ ...endpoint, protocolVersion: version })
+        let child: ChildProcessWithoutNullStreams | null = null
+        try {
+          await client.ensureConnectedWithin(3_000)
+          const env = { PATH: '/usr/bin:/bin', TERM: 'xterm-256color', PS1: '' }
+          const shell = { cols: 200, rows: 24, env, shellOverride: '/bin/sh' }
+          let output = ''
+          client.onEvent((event: unknown) => {
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this daemon's own event frames.
+            const { sessionId, payload } = event as {
+              sessionId?: string
+              payload?: { data?: string }
+            }
+            output += sessionId === 'counter' ? (payload?.data ?? '') : ''
+          })
+          await client.request('createOrAttach', { sessionId: 'counter', ...shell })
+          await client.request('createOrAttach', { sessionId: 'exits', ...shell })
+          const write = (sessionId: string, data: string): Promise<unknown> =>
+            client.request('write', { sessionId, data: `${data}\n` })
+          await write('exits', `while [ ! -f ${dir}/go ]; do sleep 0.02; done; exit 7`)
+          await write(
+            'counter',
+            'i=0; while [ $i -lt 400 ]; do i=$((i+1)); echo "N$i."; sleep 0.01; done'
+          )
+          await vi.waitFor(() => expect(output).toContain('N5.'), { timeout: 5_000 })
+
+          const exported = await client.request<{ bundlePath: string; rustHostEndpoint: unknown }>(
+            'exportHandoverState',
+            { targetProtocolVersion: version }
+          )
+          const successorPath = join(dir, 'successor.cjs')
+          await build({
+            entryPoints: [join(import.meta.dirname, 'daemon-handover-successor.test-fixture.ts')],
+            outfile: successorPath,
+            bundle: true,
+            platform: 'node',
+            format: 'cjs',
+            external: ['electron', 'node-pty', '*.node'],
+            logLevel: 'silent'
+          })
+          child = spawn(process.execPath, [
+            successorPath,
+            stopAt,
+            dir,
+            ownerFilePath,
+            exported.bundlePath,
+            JSON.stringify(exported.rustHostEndpoint)
+          ])
+          const running = child
+          let said = ''
+          running.stdout.on('data', (chunk) => (said += chunk))
+          running.stderr.on('data', (chunk) => (said += chunk))
+          await vi.waitFor(() => expect(said).toContain('stopped'), { timeout: 10_000 })
+          running.kill('SIGSTOP')
+          const wake = (): void => {
+            running.stdin.write('go\n')
+            running.kill('SIGCONT')
+          }
+          await writeFile(join(dir, 'go'), '')
+          const resized = client.request('resize', { sessionId: 'counter', cols: 120, rows: 30 })
+
+          const abort = (): Promise<unknown> => client.request('abortHandoverState', undefined)
+          const ownsHost = (): boolean => getActiveRustPtyHostClient() !== null
+          if (successor === 'killed') {
+            await Promise.all([abort(), abort()])
+            expect(ownsHost()).toBe(false)
+            running.kill('SIGKILL')
+          } else if (successor === 'resumed first') {
+            wake()
+            await vi.waitFor(() => expect(said).toContain('refused'), { timeout: 10_000 })
+          }
+          const back = Promise.all([abort(), abort()])
+          if (successor === 'resumed meanwhile') {
+            wake()
+          }
+          await back
+          await vi.waitFor(() => expect(ownsHost()).toBe(true), { timeout: 10_000 })
+          if (successor === 'resumed last') {
+            wake()
+          }
+          if (successor !== 'killed') {
+            await vi.waitFor(() => expect(said).toContain('refused, holds host: false'), {
+              timeout: 10_000
+            })
+          }
+
+          await resized
+          await vi.waitFor(() => expect(output).toContain('N400.'), { timeout: 15_000 })
+          await write('counter', 'stty size')
+          await vi.waitFor(() => expect(output).toContain('30 120'), { timeout: 5_000 })
+          expect(output).not.toContain('WRONG_DAEMON')
+          const lines = [...output.matchAll(/N(\d+)\./g)].map((match) => Number(match[1]))
+          expect(new Set(lines).size).toBe(lines.length)
+          if (stopAt !== 'resumed') {
+            expect(lines).toHaveLength(400)
+            expect(source.host.listSessions().map((s) => s.sessionId)).toEqual(['counter'])
+          }
+          // Outlasts the owner recheck.
+          await new Promise((resolve) => setTimeout(resolve, 1_200))
+          expect(await readFile(ownerFilePath, 'utf8')).toMatch(/^daemon-source pid:\d+\n$/)
+        } finally {
+          child?.kill('SIGKILL')
+          client.disconnect()
+          await source.shutdown().catch(() => {})
+        }
+      },
+      40_000
+    )
   }
 )

@@ -1,9 +1,11 @@
 import { dirname } from 'node:path'
 import { HostTerminalLedger } from '../admission/host-terminal-ledger'
 import {
+  detachSharedRustPtyHostClient,
   getActiveRustPtyHostClient,
   isDetachedRustPtyHostOwnedByAnotherDaemon,
-  shutdownSharedRustPtyHostClient
+  shutdownSharedRustPtyHostClient,
+  takeBackSharedRustPtyHostClient
 } from '../../pty/rust-pty-host/pty-backend'
 import type { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { DaemonConnectionError } from '../protocol/daemon-connection-error'
@@ -36,19 +38,23 @@ export type DaemonHandoverContext = Context & {
 }
 
 const EXPORT_ABANDON_TIMEOUT_MS = 30_000
-const MAX_POST_EVICTION_ABORT_RETRIES = 10
+// Early tries, so a respawned daemon does not find the host free first.
+const POST_EVICTION_RETRY_MS = [250, 500, 1_000]
+const POST_EVICTION_WAIT_MS = 18_000
 
 export class DaemonHandoverController {
   private preparingExport = false
   private readonly retirement = new DaemonHandoverRetirement()
   private inFlightImports = 0
   private postEvictionAbortRetries = 0
+  private postEvictionWaitMs = 0
   private lease: {
     clientId: string
     ctx: DaemonHandoverContext
     client: RustPtyHostClient | null
     allowActiveRelays: boolean
     bundlePath?: string
+    takeBack?: Promise<boolean>
     cleanup?: Promise<void>
   } | null = null
   private exportAbandonTimer: ReturnType<typeof setTimeout> | null = null
@@ -144,6 +150,7 @@ export class DaemonHandoverController {
     this.exportAbandonTimer = null
     this.lease = null
     this.postEvictionAbortRetries = 0
+    this.postEvictionWaitMs = 0
   }
 
   private resetExportState(): void {
@@ -243,13 +250,24 @@ export class DaemonHandoverController {
     const lease = this.lease
     const client = lease.client
     if (client?.isClosed || client !== getActiveRustPtyHostClient()) {
+      const askedAtMs = performance.now()
       const claimed = await isDetachedRustPtyHostOwnedByAnotherDaemon().catch(() => false)
       if (this.lease !== lease) {
         return { ok: true }
       }
-      // Ownership publication can lag eviction, but an evicted controller can never resume.
-      if (!claimed && this.postEvictionAbortRetries++ < MAX_POST_EVICTION_ABORT_RETRIES) {
-        this.armExportLease(2_000)
+      if (!claimed && client && lease.bundlePath) {
+        lease.takeBack ??= this.takeBack(lease, client, ctx).finally(() => {
+          lease.takeBack = undefined
+        })
+        if ((await lease.takeBack) || this.lease !== lease) {
+          return { ok: true }
+        }
+      }
+      // Ownership publication can lag eviction.
+      if (!claimed && this.postEvictionWaitMs < POST_EVICTION_WAIT_MS) {
+        const retryMs = POST_EVICTION_RETRY_MS[this.postEvictionAbortRetries++] ?? 2_000
+        this.postEvictionWaitMs += performance.now() - askedAtMs + retryMs
+        this.armExportLease(retryMs)
         return { ok: true }
       }
       // A claimant that died before deleting the bundle would leave launch environments on disk.
@@ -284,6 +302,31 @@ export class DaemonHandoverController {
     ctx.lifecycle().reevaluateIdleShutdown()
     ctx.log().log('handover-aborted', abandonedReason ? { abandonedReason } : undefined)
     return { ok: true }
+  }
+
+  /** False leaves everything as it was: the successor still holds the host, or the host is gone. */
+  private async takeBack(
+    lease: NonNullable<DaemonHandoverController['lease']>,
+    client: RustPtyHostClient,
+    ctx: DaemonHandoverContext
+  ): Promise<boolean> {
+    try {
+      await takeBackSharedRustPtyHostClient(client)
+    } catch (error) {
+      ctx.log().log('handover-take-back-failed', { error: errorMessage(error) })
+      return false
+    }
+    if (this.lease !== lease) {
+      // Retirement won meanwhile, and a retiring daemon must not keep the host.
+      await detachSharedRustPtyHostClient()
+      return false
+    }
+    HostTerminalLedger.setHandover(ctx.hostHandover().ledgerDir)
+    this.resetExportState()
+    ctx.lifecycle().reevaluateIdleShutdown()
+    await removeExportedBundle(lease.bundlePath ?? '')
+    ctx.log().log('handover-taken-back')
+    return true
   }
 
   private importState(

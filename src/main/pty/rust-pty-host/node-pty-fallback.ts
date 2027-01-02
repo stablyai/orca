@@ -146,6 +146,7 @@ export async function adoptDetachedRustPtyHost(params: {
   handoverId?: string
   claimController: boolean
   startBuffered: boolean
+  timeoutMs?: number
   onClosed: (client: RustPtyHostClient) => void
   notifyHostControllerChange: (pid: number | null) => Promise<void>
 }): Promise<RustPtyHostClient> {
@@ -157,6 +158,7 @@ export async function adoptDetachedRustPtyHost(params: {
       claimController: params.claimController,
       handoverId: params.handoverId,
       startBuffered: params.startBuffered,
+      timeoutMs: params.timeoutMs,
       retainReplayBuffers: false,
       onClosed: () => {
         if (client) {
