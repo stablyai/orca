@@ -96,6 +96,12 @@ async function withPairedServers(test: (paired: PairedHarness) => Promise<void>)
   const home = createWorkerReleaseFixture()
   const server = createWorkerReleaseFixture()
   try {
+    for (const fixture of [home, server]) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the settings read during inherited retry launch preflight.
+      vi.spyOn(fixture.runtime.parts.host, 'requireStore').mockReturnValue({
+        getSettings: () => ({ agentCmdOverrides: {} })
+      } as never)
+    }
     vi.spyOn(
       home.runtime.parts.orchestration,
       'ensureOrchestrationFederationRelay'
