@@ -92,6 +92,7 @@ export enum WindowsOptionsReportType {
 
 // Work variables to avoid garbage collection
 let $temp = 0;
+const EMPTY_PARSE_BUFFER = new Uint32Array(0);
 
 /**
  * The terminal's standard implementation of IInputHandler, this handles all
@@ -101,7 +102,7 @@ let $temp = 0;
  * each function's header comment.
  */
 export class InputHandler extends Disposable implements IInputHandler {
-  private _parseBuffer: Uint32Array = new Uint32Array(4096);
+  private _parseBuffer: Uint32Array = __HEADLESS_FAST_PATH__ ? EMPTY_PARSE_BUFFER : new Uint32Array(4096);
   private _stringDecoder: StringToUtf32 = new StringToUtf32();
   private _utf8Decoder: Utf8ToUtf32 = new Utf8ToUtf32();
   private _windowTitle = '';
@@ -205,167 +206,140 @@ export class InputHandler extends Disposable implements IInputHandler {
      */
     this._parser.setPrintHandler((data, start, end) => this.print(data, start, end));
 
-    /**
-     * CSI handler
-     */
-    this._parser.registerCsiHandler({ final: '@' }, params => this.insertChars(params));
-    this._parser.registerCsiHandler({ intermediates: ' ', final: '@' }, params => this.scrollLeft(params));
-    this._parser.registerCsiHandler({ final: 'A' }, params => this.cursorUp(params));
-    this._parser.registerCsiHandler({ intermediates: ' ', final: 'A' }, params => this.scrollRight(params));
-    this._parser.registerCsiHandler({ final: 'B' }, params => this.cursorDown(params));
-    this._parser.registerCsiHandler({ final: 'C' }, params => this.cursorForward(params));
-    this._parser.registerCsiHandler({ final: 'D' }, params => this.cursorBackward(params));
-    this._parser.registerCsiHandler({ final: 'E' }, params => this.cursorNextLine(params));
-    this._parser.registerCsiHandler({ final: 'F' }, params => this.cursorPrecedingLine(params));
-    this._parser.registerCsiHandler({ final: 'G' }, params => this.cursorCharAbsolute(params));
-    this._parser.registerCsiHandler({ final: 'H' }, params => this.cursorPosition(params));
-    this._parser.registerCsiHandler({ final: 'I' }, params => this.cursorForwardTab(params));
-    this._parser.registerCsiHandler({ final: 'J' }, params => this.eraseInDisplay(params, false));
-    this._parser.registerCsiHandler({ prefix: '?', final: 'J' }, params => this.eraseInDisplay(params, true));
-    this._parser.registerCsiHandler({ final: 'K' }, params => this.eraseInLine(params, false));
-    this._parser.registerCsiHandler({ prefix: '?', final: 'K' }, params => this.eraseInLine(params, true));
-    this._parser.registerCsiHandler({ final: 'L' }, params => this.insertLines(params));
-    this._parser.registerCsiHandler({ final: 'M' }, params => this.deleteLines(params));
-    this._parser.registerCsiHandler({ final: 'P' }, params => this.deleteChars(params));
-    this._parser.registerCsiHandler({ final: 'S' }, params => this.scrollUp(params));
-    this._parser.registerCsiHandler({ final: 'T' }, params => this.scrollDown(params));
-    this._parser.registerCsiHandler({ final: 'X' }, params => this.eraseChars(params));
-    this._parser.registerCsiHandler({ final: 'Z' }, params => this.cursorBackwardTab(params));
-    this._parser.registerCsiHandler({ final: '^' }, params => this.scrollDown(params));
-    this._parser.registerCsiHandler({ final: '`' }, params => this.charPosAbsolute(params));
-    this._parser.registerCsiHandler({ final: 'a' }, params => this.hPositionRelative(params));
-    this._parser.registerCsiHandler({ final: 'b' }, params => this.repeatPrecedingCharacter(params));
-    this._parser.registerCsiHandler({ final: 'c' }, params => this.sendDeviceAttributesPrimary(params));
-    this._parser.registerCsiHandler({ prefix: '>', final: 'c' }, params => this.sendDeviceAttributesSecondary(params));
-    this._parser.registerCsiHandler({ final: 'd' }, params => this.linePosAbsolute(params));
-    this._parser.registerCsiHandler({ final: 'e' }, params => this.vPositionRelative(params));
-    this._parser.registerCsiHandler({ final: 'f' }, params => this.hVPosition(params));
-    this._parser.registerCsiHandler({ final: 'g' }, params => this.tabClear(params));
-    this._parser.registerCsiHandler({ final: 'h' }, params => this.setMode(params));
-    this._parser.registerCsiHandler({ prefix: '?', final: 'h' }, params => this.setModePrivate(params));
-    this._parser.registerCsiHandler({ final: 'l' }, params => this.resetMode(params));
-    this._parser.registerCsiHandler({ prefix: '?', final: 'l' }, params => this.resetModePrivate(params));
-    this._parser.registerCsiHandler({ final: 'm' }, params => this.charAttributes(params));
-    this._parser.registerCsiHandler({ final: 'n' }, params => this.deviceStatus(params));
-    this._parser.registerCsiHandler({ prefix: '?', final: 'n' }, params => this.deviceStatusPrivate(params));
-    this._parser.registerCsiHandler({ intermediates: '!', final: 'p' }, params => this.softReset(params));
-    this._parser.registerCsiHandler({ prefix: '>', final: 'q' }, params => this.sendXtVersion(params));
-    this._parser.registerCsiHandler({ intermediates: ' ', final: 'q' }, params => this.setCursorStyle(params));
-    this._parser.registerCsiHandler({ final: 'r' }, params => this.setScrollRegion(params));
-    this._parser.registerCsiHandler({ final: 's' }, params => this.saveCursor(params));
-    this._parser.registerCsiHandler({ final: 't' }, params => this.windowOptions(params));
-    this._parser.registerCsiHandler({ final: 'u' }, params => this.restoreCursor(params));
-    this._parser.registerCsiHandler({ intermediates: '\'', final: '}' }, params => this.insertColumns(params));
-    this._parser.registerCsiHandler({ intermediates: '\'', final: '~' }, params => this.deleteColumns(params));
-    this._parser.registerCsiHandler({ intermediates: '"', final: 'q' }, params => this.selectProtected(params));
-    this._parser.registerCsiHandler({ intermediates: '$', final: 'p' }, params => this.requestMode(params, true));
-    this._parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, params => this.requestMode(params, false));
+    if (__HEADLESS_FAST_PATH__ && this._parser instanceof EscapeSequenceParser) {
+      this._parser.setBuiltinHandlers(
+        (ident, params) => this._dispatchBuiltinCsi(ident, params),
+        ident => this._dispatchBuiltinEsc(ident),
+        code => this._dispatchBuiltinExecute(code),
+        (ident, data) => this._dispatchBuiltinOsc(ident, data)
+      );
+    } else {
+      /**
+       * CSI handler
+       */
+      this._parser.registerCsiHandler({ final: '@' }, params => this.insertChars(params));
+      this._parser.registerCsiHandler({ intermediates: ' ', final: '@' }, params => this.scrollLeft(params));
+      this._parser.registerCsiHandler({ final: 'A' }, params => this.cursorUp(params));
+      this._parser.registerCsiHandler({ intermediates: ' ', final: 'A' }, params => this.scrollRight(params));
+      this._parser.registerCsiHandler({ final: 'B' }, params => this.cursorDown(params));
+      this._parser.registerCsiHandler({ final: 'C' }, params => this.cursorForward(params));
+      this._parser.registerCsiHandler({ final: 'D' }, params => this.cursorBackward(params));
+      this._parser.registerCsiHandler({ final: 'E' }, params => this.cursorNextLine(params));
+      this._parser.registerCsiHandler({ final: 'F' }, params => this.cursorPrecedingLine(params));
+      this._parser.registerCsiHandler({ final: 'G' }, params => this.cursorCharAbsolute(params));
+      this._parser.registerCsiHandler({ final: 'H' }, params => this.cursorPosition(params));
+      this._parser.registerCsiHandler({ final: 'I' }, params => this.cursorForwardTab(params));
+      this._parser.registerCsiHandler({ final: 'J' }, params => this.eraseInDisplay(params, false));
+      this._parser.registerCsiHandler({ prefix: '?', final: 'J' }, params => this.eraseInDisplay(params, true));
+      this._parser.registerCsiHandler({ final: 'K' }, params => this.eraseInLine(params, false));
+      this._parser.registerCsiHandler({ prefix: '?', final: 'K' }, params => this.eraseInLine(params, true));
+      this._parser.registerCsiHandler({ final: 'L' }, params => this.insertLines(params));
+      this._parser.registerCsiHandler({ final: 'M' }, params => this.deleteLines(params));
+      this._parser.registerCsiHandler({ final: 'P' }, params => this.deleteChars(params));
+      this._parser.registerCsiHandler({ final: 'S' }, params => this.scrollUp(params));
+      this._parser.registerCsiHandler({ final: 'T' }, params => this.scrollDown(params));
+      this._parser.registerCsiHandler({ final: 'X' }, params => this.eraseChars(params));
+      this._parser.registerCsiHandler({ final: 'Z' }, params => this.cursorBackwardTab(params));
+      this._parser.registerCsiHandler({ final: '^' }, params => this.scrollDown(params));
+      this._parser.registerCsiHandler({ final: '`' }, params => this.charPosAbsolute(params));
+      this._parser.registerCsiHandler({ final: 'a' }, params => this.hPositionRelative(params));
+      this._parser.registerCsiHandler({ final: 'b' }, params => this.repeatPrecedingCharacter(params));
+      this._parser.registerCsiHandler({ final: 'c' }, params => this.sendDeviceAttributesPrimary(params));
+      this._parser.registerCsiHandler({ prefix: '>', final: 'c' }, params => this.sendDeviceAttributesSecondary(params));
+      this._parser.registerCsiHandler({ final: 'd' }, params => this.linePosAbsolute(params));
+      this._parser.registerCsiHandler({ final: 'e' }, params => this.vPositionRelative(params));
+      this._parser.registerCsiHandler({ final: 'f' }, params => this.hVPosition(params));
+      this._parser.registerCsiHandler({ final: 'g' }, params => this.tabClear(params));
+      this._parser.registerCsiHandler({ final: 'h' }, params => this.setMode(params));
+      this._parser.registerCsiHandler({ prefix: '?', final: 'h' }, params => this.setModePrivate(params));
+      this._parser.registerCsiHandler({ final: 'l' }, params => this.resetMode(params));
+      this._parser.registerCsiHandler({ prefix: '?', final: 'l' }, params => this.resetModePrivate(params));
+      this._parser.registerCsiHandler({ final: 'm' }, params => this.charAttributes(params));
+      this._parser.registerCsiHandler({ final: 'n' }, params => this.deviceStatus(params));
+      this._parser.registerCsiHandler({ prefix: '?', final: 'n' }, params => this.deviceStatusPrivate(params));
+      this._parser.registerCsiHandler({ intermediates: '!', final: 'p' }, params => this.softReset(params));
+      this._parser.registerCsiHandler({ prefix: '>', final: 'q' }, params => this.sendXtVersion(params));
+      this._parser.registerCsiHandler({ intermediates: ' ', final: 'q' }, params => this.setCursorStyle(params));
+      this._parser.registerCsiHandler({ final: 'r' }, params => this.setScrollRegion(params));
+      this._parser.registerCsiHandler({ final: 's' }, params => this.saveCursor(params));
+      this._parser.registerCsiHandler({ final: 't' }, params => this.windowOptions(params));
+      this._parser.registerCsiHandler({ final: 'u' }, params => this.restoreCursor(params));
+      this._parser.registerCsiHandler({ intermediates: '\'', final: '}' }, params => this.insertColumns(params));
+      this._parser.registerCsiHandler({ intermediates: '\'', final: '~' }, params => this.deleteColumns(params));
+      this._parser.registerCsiHandler({ intermediates: '"', final: 'q' }, params => this.selectProtected(params));
+      this._parser.registerCsiHandler({ intermediates: '$', final: 'p' }, params => this.requestMode(params, true));
+      this._parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, params => this.requestMode(params, false));
 
-    // Kitty keyboard protocol handlers
-    this._parser.registerCsiHandler({ prefix: '=', final: 'u' }, params => this.kittyKeyboardSet(params));
-    this._parser.registerCsiHandler({ prefix: '?', final: 'u' }, params => this.kittyKeyboardQuery(params));
-    this._parser.registerCsiHandler({ prefix: '>', final: 'u' }, params => this.kittyKeyboardPush(params));
-    this._parser.registerCsiHandler({ prefix: '<', final: 'u' }, params => this.kittyKeyboardPop(params));
+      // Kitty keyboard protocol handlers
+      this._parser.registerCsiHandler({ prefix: '=', final: 'u' }, params => this.kittyKeyboardSet(params));
+      this._parser.registerCsiHandler({ prefix: '?', final: 'u' }, params => this.kittyKeyboardQuery(params));
+      this._parser.registerCsiHandler({ prefix: '>', final: 'u' }, params => this.kittyKeyboardPush(params));
+      this._parser.registerCsiHandler({ prefix: '<', final: 'u' }, params => this.kittyKeyboardPop(params));
 
-    /**
-     * execute handler
-     */
-    this._parser.setExecuteHandler(C0.BEL, () => this.bell());
-    this._parser.setExecuteHandler(C0.LF, () => this.lineFeed());
-    this._parser.setExecuteHandler(C0.VT, () => this.lineFeed());
-    this._parser.setExecuteHandler(C0.FF, () => this.lineFeed());
-    this._parser.setExecuteHandler(C0.CR, () => this.carriageReturn());
-    this._parser.setExecuteHandler(C0.BS, () => this.backspace());
-    this._parser.setExecuteHandler(C0.HT, () => this.tab());
-    this._parser.setExecuteHandler(C0.SO, () => this.shiftOut());
-    this._parser.setExecuteHandler(C0.SI, () => this.shiftIn());
-    // FIXME:   What do to with missing? Old code just added those to print.
+      /**
+       * execute handler
+       */
+      this._parser.setExecuteHandler(C0.BEL, () => this.bell());
+      this._parser.setExecuteHandler(C0.LF, () => this.lineFeed());
+      this._parser.setExecuteHandler(C0.VT, () => this.lineFeed());
+      this._parser.setExecuteHandler(C0.FF, () => this.lineFeed());
+      this._parser.setExecuteHandler(C0.CR, () => this.carriageReturn());
+      this._parser.setExecuteHandler(C0.BS, () => this.backspace());
+      this._parser.setExecuteHandler(C0.HT, () => this.tab());
+      this._parser.setExecuteHandler(C0.SO, () => this.shiftOut());
+      this._parser.setExecuteHandler(C0.SI, () => this.shiftIn());
+      // FIXME:   What do to with missing? Old code just added those to print.
 
-    this._parser.setExecuteHandler(C1.IND, () => this.index());
-    this._parser.setExecuteHandler(C1.NEL, () => this.nextLine());
-    this._parser.setExecuteHandler(C1.HTS, () => this.tabSet());
+      this._parser.setExecuteHandler(C1.IND, () => this.index());
+      this._parser.setExecuteHandler(C1.NEL, () => this.nextLine());
+      this._parser.setExecuteHandler(C1.HTS, () => this.tabSet());
 
-    /**
-     * OSC handler
-     */
-    //   0 - icon name + title
-    this._parser.registerOscHandler(0, new OscHandler(data => { this.setTitle(data); this.setIconName(data); return true; }));
-    //   1 - icon name
-    this._parser.registerOscHandler(1, new OscHandler(data => this.setIconName(data)));
-    //   2 - title
-    this._parser.registerOscHandler(2, new OscHandler(data => this.setTitle(data)));
-    //   3 - set property X in the form "prop=value"
-    //   4 - Change Color Number
-    this._parser.registerOscHandler(4, new OscHandler(data => this.setOrReportIndexedColor(data)));
-    //   5 - Change Special Color Number
-    //   6 - Enable/disable Special Color Number c
-    //   7 - current directory? (not in xterm spec, see https://gitlab.com/gnachman/iterm2/issues/3939)
-    //   8 - create hyperlink (not in xterm spec, see https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda)
-    this._parser.registerOscHandler(8, new OscHandler(data => this.setHyperlink(data)));
-    //  10 - Change VT100 text foreground color to Pt.
-    this._parser.registerOscHandler(10, new OscHandler(data => this.setOrReportFgColor(data)));
-    //  11 - Change VT100 text background color to Pt.
-    this._parser.registerOscHandler(11, new OscHandler(data => this.setOrReportBgColor(data)));
-    //  12 - Change text cursor color to Pt.
-    this._parser.registerOscHandler(12, new OscHandler(data => this.setOrReportCursorColor(data)));
-    //  13 - Change mouse foreground color to Pt.
-    //  14 - Change mouse background color to Pt.
-    //  15 - Change Tektronix foreground color to Pt.
-    //  16 - Change Tektronix background color to Pt.
-    //  17 - Change highlight background color to Pt.
-    //  18 - Change Tektronix cursor color to Pt.
-    //  19 - Change highlight foreground color to Pt.
-    //  46 - Change Log File to Pt.
-    //  50 - Set Font to Pt.
-    //  51 - reserved for Emacs shell.
-    //  52 - Manipulate Selection Data.
-    // 104 ; c - Reset Color Number c.
-    this._parser.registerOscHandler(104, new OscHandler(data => this.restoreIndexedColor(data)));
-    // 105 ; c - Reset Special Color Number c.
-    // 106 ; c; f - Enable/disable Special Color Number c.
-    // 110 - Reset VT100 text foreground color.
-    this._parser.registerOscHandler(110, new OscHandler(data => this.restoreFgColor(data)));
-    // 111 - Reset VT100 text background color.
-    this._parser.registerOscHandler(111, new OscHandler(data => this.restoreBgColor(data)));
-    // 112 - Reset text cursor color.
-    this._parser.registerOscHandler(112, new OscHandler(data => this.restoreCursorColor(data)));
-    // 113 - Reset mouse foreground color.
-    // 114 - Reset mouse background color.
-    // 115 - Reset Tektronix foreground color.
-    // 116 - Reset Tektronix background color.
-    // 117 - Reset highlight color.
-    // 118 - Reset Tektronix cursor color.
-    // 119 - Reset highlight foreground color.
+      /**
+       * OSC handler
+       */
+      this._parser.registerOscHandler(0, new OscHandler(data => { this.setTitle(data); this.setIconName(data); return true; }));
+      this._parser.registerOscHandler(1, new OscHandler(data => this.setIconName(data)));
+      this._parser.registerOscHandler(2, new OscHandler(data => this.setTitle(data)));
+      this._parser.registerOscHandler(4, new OscHandler(data => this.setOrReportIndexedColor(data)));
+      this._parser.registerOscHandler(8, new OscHandler(data => this.setHyperlink(data)));
+      this._parser.registerOscHandler(10, new OscHandler(data => this.setOrReportFgColor(data)));
+      this._parser.registerOscHandler(11, new OscHandler(data => this.setOrReportBgColor(data)));
+      this._parser.registerOscHandler(12, new OscHandler(data => this.setOrReportCursorColor(data)));
+      this._parser.registerOscHandler(104, new OscHandler(data => this.restoreIndexedColor(data)));
+      this._parser.registerOscHandler(110, new OscHandler(data => this.restoreFgColor(data)));
+      this._parser.registerOscHandler(111, new OscHandler(data => this.restoreBgColor(data)));
+      this._parser.registerOscHandler(112, new OscHandler(data => this.restoreCursorColor(data)));
 
-    /**
-     * ESC handlers
-     */
-    this._parser.registerEscHandler({ final: '7' }, () => this.saveCursor());
-    this._parser.registerEscHandler({ final: '8' }, () => this.restoreCursor());
-    this._parser.registerEscHandler({ final: 'D' }, () => this.index());
-    this._parser.registerEscHandler({ final: 'E' }, () => this.nextLine());
-    this._parser.registerEscHandler({ final: 'H' }, () => this.tabSet());
-    this._parser.registerEscHandler({ final: 'M' }, () => this.reverseIndex());
-    this._parser.registerEscHandler({ final: '=' }, () => this.keypadApplicationMode());
-    this._parser.registerEscHandler({ final: '>' }, () => this.keypadNumericMode());
-    this._parser.registerEscHandler({ final: 'c' }, () => this.fullReset());
-    this._parser.registerEscHandler({ final: 'n' }, () => this.setgLevel(2));
-    this._parser.registerEscHandler({ final: 'o' }, () => this.setgLevel(3));
-    this._parser.registerEscHandler({ final: '|' }, () => this.setgLevel(3));
-    this._parser.registerEscHandler({ final: '}' }, () => this.setgLevel(2));
-    this._parser.registerEscHandler({ final: '~' }, () => this.setgLevel(1));
-    this._parser.registerEscHandler({ intermediates: '%', final: '@' }, () => this.selectDefaultCharset());
-    this._parser.registerEscHandler({ intermediates: '%', final: 'G' }, () => this.selectDefaultCharset());
-    for (const flag in CHARSETS) {
-      this._parser.registerEscHandler({ intermediates: '(', final: flag }, () => this.selectCharset('(' + flag));
-      this._parser.registerEscHandler({ intermediates: ')', final: flag }, () => this.selectCharset(')' + flag));
-      this._parser.registerEscHandler({ intermediates: '*', final: flag }, () => this.selectCharset('*' + flag));
-      this._parser.registerEscHandler({ intermediates: '+', final: flag }, () => this.selectCharset('+' + flag));
-      this._parser.registerEscHandler({ intermediates: '-', final: flag }, () => this.selectCharset('-' + flag));
-      this._parser.registerEscHandler({ intermediates: '.', final: flag }, () => this.selectCharset('.' + flag));
-      this._parser.registerEscHandler({ intermediates: '/', final: flag }, () => this.selectCharset('/' + flag)); // TODO: supported?
+      /**
+       * ESC handlers
+       */
+      this._parser.registerEscHandler({ final: '7' }, () => this.saveCursor());
+      this._parser.registerEscHandler({ final: '8' }, () => this.restoreCursor());
+      this._parser.registerEscHandler({ final: 'D' }, () => this.index());
+      this._parser.registerEscHandler({ final: 'E' }, () => this.nextLine());
+      this._parser.registerEscHandler({ final: 'H' }, () => this.tabSet());
+      this._parser.registerEscHandler({ final: 'M' }, () => this.reverseIndex());
+      this._parser.registerEscHandler({ final: '=' }, () => this.keypadApplicationMode());
+      this._parser.registerEscHandler({ final: '>' }, () => this.keypadNumericMode());
+      this._parser.registerEscHandler({ final: 'c' }, () => this.fullReset());
+      this._parser.registerEscHandler({ final: 'n' }, () => this.setgLevel(2));
+      this._parser.registerEscHandler({ final: 'o' }, () => this.setgLevel(3));
+      this._parser.registerEscHandler({ final: '|' }, () => this.setgLevel(3));
+      this._parser.registerEscHandler({ final: '}' }, () => this.setgLevel(2));
+      this._parser.registerEscHandler({ final: '~' }, () => this.setgLevel(1));
+      this._parser.registerEscHandler({ intermediates: '%', final: '@' }, () => this.selectDefaultCharset());
+      this._parser.registerEscHandler({ intermediates: '%', final: 'G' }, () => this.selectDefaultCharset());
+      for (const flag in CHARSETS) {
+        this._parser.registerEscHandler({ intermediates: '(', final: flag }, () => this.selectCharset('(' + flag));
+        this._parser.registerEscHandler({ intermediates: ')', final: flag }, () => this.selectCharset(')' + flag));
+        this._parser.registerEscHandler({ intermediates: '*', final: flag }, () => this.selectCharset('*' + flag));
+        this._parser.registerEscHandler({ intermediates: '+', final: flag }, () => this.selectCharset('+' + flag));
+        this._parser.registerEscHandler({ intermediates: '-', final: flag }, () => this.selectCharset('-' + flag));
+        this._parser.registerEscHandler({ intermediates: '.', final: flag }, () => this.selectCharset('.' + flag));
+        this._parser.registerEscHandler({ intermediates: '/', final: flag }, () => this.selectCharset('/' + flag)); // TODO: supported?
+      }
+      this._parser.registerEscHandler({ intermediates: '#', final: '8' }, () => this.screenAlignmentPattern());
     }
-    this._parser.registerEscHandler({ intermediates: '#', final: '8' }, () => this.screenAlignmentPattern());
 
     /**
      * error handler
@@ -379,6 +353,138 @@ export class InputHandler extends Disposable implements IInputHandler {
      * DCS handler
      */
     this._parser.registerDcsHandler({ intermediates: '$', final: 'q' }, new DcsHandler((data, params) => this.requestStatusString(data, params)));
+  }
+
+  private _dispatchBuiltinCsi(ident: number, params: IParams): boolean {
+    switch (ident) {
+      case 0x40: return this.insertChars(params);
+      case 0x2040: return this.scrollLeft(params);
+      case 0x41: return this.cursorUp(params);
+      case 0x2041: return this.scrollRight(params);
+      case 0x42: return this.cursorDown(params);
+      case 0x43: return this.cursorForward(params);
+      case 0x44: return this.cursorBackward(params);
+      case 0x45: return this.cursorNextLine(params);
+      case 0x46: return this.cursorPrecedingLine(params);
+      case 0x47: return this.cursorCharAbsolute(params);
+      case 0x48: return this.cursorPosition(params);
+      case 0x49: return this.cursorForwardTab(params);
+      case 0x4a: return this.eraseInDisplay(params, false);
+      case 0x3f4a: return this.eraseInDisplay(params, true);
+      case 0x4b: return this.eraseInLine(params, false);
+      case 0x3f4b: return this.eraseInLine(params, true);
+      case 0x4c: return this.insertLines(params);
+      case 0x4d: return this.deleteLines(params);
+      case 0x50: return this.deleteChars(params);
+      case 0x53: return this.scrollUp(params);
+      case 0x54: return this.scrollDown(params);
+      case 0x58: return this.eraseChars(params);
+      case 0x5a: return this.cursorBackwardTab(params);
+      case 0x5e: return this.scrollDown(params);
+      case 0x60: return this.charPosAbsolute(params);
+      case 0x61: return this.hPositionRelative(params);
+      case 0x62: return this.repeatPrecedingCharacter(params);
+      case 0x63: return this.sendDeviceAttributesPrimary(params);
+      case 0x3e63: return this.sendDeviceAttributesSecondary(params);
+      case 0x64: return this.linePosAbsolute(params);
+      case 0x65: return this.vPositionRelative(params);
+      case 0x66: return this.hVPosition(params);
+      case 0x67: return this.tabClear(params);
+      case 0x68: return this.setMode(params);
+      case 0x3f68: return this.setModePrivate(params);
+      case 0x6c: return this.resetMode(params);
+      case 0x3f6c: return this.resetModePrivate(params);
+      case 0x6d: return this.charAttributes(params);
+      case 0x6e: return this.deviceStatus(params);
+      case 0x3f6e: return this.deviceStatusPrivate(params);
+      case 0x2170: return this.softReset(params);
+      case 0x3e71: return this.sendXtVersion(params);
+      case 0x2071: return this.setCursorStyle(params);
+      case 0x72: return this.setScrollRegion(params);
+      case 0x73: return this.saveCursor(params);
+      case 0x74: return this.windowOptions(params);
+      case 0x75: return this.restoreCursor(params);
+      case 0x277d: return this.insertColumns(params);
+      case 0x277e: return this.deleteColumns(params);
+      case 0x2271: return this.selectProtected(params);
+      case 0x2470: return this.requestMode(params, true);
+      case 0x3f2470: return this.requestMode(params, false);
+      case 0x3d75: return this.kittyKeyboardSet(params);
+      case 0x3f75: return this.kittyKeyboardQuery(params);
+      case 0x3e75: return this.kittyKeyboardPush(params);
+      case 0x3c75: return this.kittyKeyboardPop(params);
+      default: return false;
+    }
+  }
+
+  private _dispatchBuiltinEsc(ident: number): boolean {
+    switch (ident) {
+      case 0x37: return this.saveCursor();
+      case 0x38: return this.restoreCursor();
+      case 0x44: return this.index();
+      case 0x45: return this.nextLine();
+      case 0x48: return this.tabSet();
+      case 0x4d: return this.reverseIndex();
+      case 0x3d: return this.keypadApplicationMode();
+      case 0x3e: return this.keypadNumericMode();
+      case 0x63: return this.fullReset();
+      case 0x6e: return this.setgLevel(2);
+      case 0x6f: return this.setgLevel(3);
+      case 0x7c: return this.setgLevel(3);
+      case 0x7d: return this.setgLevel(2);
+      case 0x7e: return this.setgLevel(1);
+      case 0x2540:
+      case 0x2547: return this.selectDefaultCharset();
+      case 0x2338: return this.screenAlignmentPattern();
+      default: {
+        const prefix = ident >> 8;
+        if (prefix >= 0x28 && prefix <= 0x2f && prefix !== 0x2c) {
+          switch (ident & 0xff) {
+            case 0x30: case 0x34: case 0x35: case 0x36: case 0x37: case 0x3d:
+            case 0x41: case 0x42: case 0x43: case 0x45: case 0x48: case 0x4b:
+            case 0x51: case 0x52: case 0x59: case 0x5a:
+              return this.selectCharset(String.fromCharCode(prefix, ident & 0xff));
+          }
+        }
+        return false;
+      }
+    }
+  }
+
+  private _dispatchBuiltinExecute(code: number): boolean {
+    switch (code) {
+      case 0x07: return this.bell();
+      case 0x0a:
+      case 0x0b:
+      case 0x0c: return this.lineFeed();
+      case 0x0d: return this.carriageReturn();
+      case 0x08: return this.backspace();
+      case 0x09: return this.tab();
+      case 0x0e: return this.shiftOut();
+      case 0x0f: return this.shiftIn();
+      case 0x84: return this.index();
+      case 0x85: return this.nextLine();
+      case 0x88: return this.tabSet();
+      default: return false;
+    }
+  }
+
+  private _dispatchBuiltinOsc(ident: number, data: string): boolean {
+    switch (ident) {
+      case 0: this.setTitle(data); this.setIconName(data); return true;
+      case 1: return this.setIconName(data);
+      case 2: return this.setTitle(data);
+      case 4: return this.setOrReportIndexedColor(data);
+      case 8: return this.setHyperlink(data);
+      case 10: return this.setOrReportFgColor(data);
+      case 11: return this.setOrReportBgColor(data);
+      case 12: return this.setOrReportCursorColor(data);
+      case 104: return this.restoreIndexedColor(data);
+      case 110: return this.restoreFgColor(data);
+      case 111: return this.restoreBgColor(data);
+      case 112: return this.restoreCursorColor(data);
+      default: return false;
+    }
   }
 
   /**
@@ -1187,7 +1293,11 @@ export class InputHandler extends Disposable implements IInputHandler {
   public tabClear(params: IParams): boolean {
     const param = params.params[0];
     if (param === 0) {
-      delete this._activeBuffer.tabs[this._activeBuffer.x];
+      if (__HEADLESS_FAST_PATH__) {
+        this._activeBuffer.tabs[this._activeBuffer.x] = undefined;
+      } else {
+        delete this._activeBuffer.tabs[this._activeBuffer.x];
+      }
     } else if (param === 3) {
       this._activeBuffer.tabs = __HEADLESS_FAST_PATH__ ? [] : {};
     }

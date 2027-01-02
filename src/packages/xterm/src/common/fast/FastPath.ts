@@ -5,6 +5,9 @@
 
 export let isFastPathOn = false;
 
+/** 32-bit signed integer hint; mapped to Bun AOT's `int32` in typed headless source. */
+export type Int32 = number;
+
 /** Applies to every terminal in this process from its next write. */
 export function setFastPath(on: boolean): void {
   isFastPathOn = on;

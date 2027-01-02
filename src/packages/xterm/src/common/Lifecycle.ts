@@ -36,7 +36,8 @@ export function combinedDisposable(...disposables: IDisposable[]): IDisposable {
 }
 
 export class DisposableStore implements IDisposable {
-  private readonly _disposables = new Set<IDisposable>();
+  // Orca: most stores stay empty or small.
+  private _disposables: IDisposable[] | undefined = undefined;
   private _isDisposed = false;
 
   public get isDisposed(): boolean {
@@ -46,8 +47,17 @@ export class DisposableStore implements IDisposable {
   public add<T extends IDisposable>(o: T): T {
     if (this._isDisposed) {
       o.dispose();
+    } else if (this._disposables === undefined) {
+      this._disposables = [o];
     } else {
-      this._disposables.add(o);
+      // Calling `indexOf` here made reading a desktop buffer 15-30% slower.
+      const disposables = this._disposables;
+      for (let i = 0; i < disposables.length; i++) {
+        if (disposables[i] === o) {
+          return o;
+        }
+      }
+      disposables.push(o);
     }
     return o;
   }
@@ -57,17 +67,17 @@ export class DisposableStore implements IDisposable {
       return;
     }
     this._isDisposed = true;
-    for (const d of this._disposables) {
-      d.dispose();
-    }
-    this._disposables.clear();
+    this.clear();
   }
 
   public clear(): void {
-    for (const d of this._disposables) {
-      d.dispose();
+    const disposables = this._disposables;
+    if (disposables !== undefined) {
+      this._disposables = undefined;
+      for (let i = 0; i < disposables.length; i++) {
+        disposables[i].dispose();
+      }
     }
-    this._disposables.clear();
   }
 }
 

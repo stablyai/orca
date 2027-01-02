@@ -25,7 +25,7 @@ import { IInstantiationService, IOptionsService, IBufferService, ILogService, IC
 import { InstantiationService } from './services/InstantiationService';
 import { LogService } from './services/LogService';
 import { BufferService, BufferServiceConstants } from './services/BufferService';
-import { OptionsService } from './services/OptionsService';
+import { applyTerminalOptions, OptionsService } from './services/OptionsService';
 import { IDisposable, IScrollEvent, ITerminalOptions, IParams } from './Types';
 import { IAttributeData, IBufferSet } from './buffer/Types';
 import { CoreService } from './services/CoreService';
@@ -108,9 +108,7 @@ export abstract class CoreTerminal extends Disposable implements ICoreTerminal {
   public get buffers(): IBufferSet { return this._bufferService.buffers; }
   public get options(): Required<ITerminalOptions> { return this.optionsService.options; }
   public set options(options: ITerminalOptions) {
-    for (const key in options) {
-      this.optionsService.options[key] = options[key];
-    }
+    applyTerminalOptions(this.optionsService.options, options);
   }
 
   constructor(
@@ -122,20 +120,20 @@ export abstract class CoreTerminal extends Disposable implements ICoreTerminal {
     this._instantiationService = new InstantiationService();
     this.optionsService = this._register(new OptionsService(options));
     this._instantiationService.setService(IOptionsService, this.optionsService);
-    this._logService = this._register(this._instantiationService.createInstance(LogService));
+    this._logService = this._register(new LogService(this.optionsService));
     this._instantiationService.setService(ILogService, this._logService);
-    this._bufferService = this._register(this._instantiationService.createInstance(BufferService));
+    this._bufferService = this._register(new BufferService(this.optionsService, this._logService));
     this._instantiationService.setService(IBufferService, this._bufferService);
-    this.coreService = this._register(this._instantiationService.createInstance(CoreService));
+    this.coreService = this._register(new CoreService(this._bufferService, this._logService, this.optionsService));
     this._instantiationService.setService(ICoreService, this.coreService);
-    this.mouseStateService = this._register(this._instantiationService.createInstance(MouseStateService));
+    this.mouseStateService = this._register(new MouseStateService());
     this._instantiationService.setService(IMouseStateService, this.mouseStateService);
-    this.unicodeService = this._register(this._instantiationService.createInstance(UnicodeService));
+    this.unicodeService = this._register(new UnicodeService());
     this.unicodeService.register(new UnicodeV6());
     this._instantiationService.setService(IUnicodeService, this.unicodeService);
-    this._charsetService = this._instantiationService.createInstance(CharsetService);
+    this._charsetService = new CharsetService();
     this._instantiationService.setService(ICharsetService, this._charsetService);
-    this._oscLinkService = this._instantiationService.createInstance(OscLinkService);
+    this._oscLinkService = new OscLinkService(this._bufferService);
     this._instantiationService.setService(IOscLinkService, this._oscLinkService);
 
 
@@ -303,7 +301,7 @@ export abstract class CoreTerminal extends Disposable implements ICoreTerminal {
   protected _enableWindowsWrappingHeuristics(): void {
     if (!this._windowsWrappingHeuristics.value) {
       const disposables: IDisposable[] = [];
-      disposables.push(this.onLineFeed(updateWindowsModeWrappedState.bind(null, this._bufferService)));
+      disposables.push(this.onLineFeed(() => updateWindowsModeWrappedState(this._bufferService)));
       disposables.push(this.registerCsiHandler({ final: 'H' }, () => {
         updateWindowsModeWrappedState(this._bufferService);
         return false;

@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import type { BufferLine } from '../buffer/BufferLine';
+import { CompactStyle, uniformStyle, type BufferLine } from '../buffer/BufferLine';
 import type { ICellData } from '../buffer/Types';
 import { BgFlags, Content } from '../buffer/Constants';
 import { isFastPathOn } from './FastPath';
@@ -58,6 +58,12 @@ const $indices = new Uint8Array(MAX_TEXT_COLS);
 let $styleHash = 0;
 const indexCache: (Uint8Array | undefined)[] = [];
 const paletteCache: (Uint32Array | undefined)[] = [];
+const styleCache: (CompactStyle | undefined)[] = [];
+for (let i = 0; i < 256; i++) {
+  indexCache.push(undefined);
+  paletteCache.push(undefined);
+  styleCache.push(undefined);
+}
 
 export function recordStyle(from: number, end: number, index: number): void {
   if (end <= MAX_TEXT_COLS) {
@@ -105,6 +111,39 @@ export function compactPalette(palette: Uint32Array, count: number): Uint32Array
   return colors;
 }
 
+export function compactStyle(cols: number, palette: Uint32Array, count: number): CompactStyle {
+  const length = count * 2;
+  let palHash = 0;
+  for (let i = 0; i < length; i++) {
+    palHash = (palHash * 31 + palette[i]) | 0;
+  }
+  const hash = ($styleHash ^ (palHash * 31)) | 0;
+  const slot = (hash ^ (hash >>> 16)) & 255;
+  const cached = styleCache[slot];
+  if (cached && cached.idx.length === cols && cached.palette.length === length) {
+    let i = 0;
+    const cPal = cached.palette;
+    while (i < length && cPal[i] === palette[i]) {
+      i++;
+    }
+    if (i === length) {
+      let j = 0;
+      const cIdx = cached.idx;
+      while (j < cols && cIdx[j] === $indices[j]) {
+        j++;
+      }
+      if (j === cols) {
+        return cached;
+      }
+    }
+  }
+  const idx = compactIndices(cols);
+  const colors = compactPalette(palette, count);
+  const style = new CompactStyle(idx, colors);
+  styleCache[slot] = style;
+  return style;
+}
+
 export function packedText(data: Uint32Array, cols: number, wide: boolean): string | null {
   return isFastPathOn && cols <= MAX_TEXT_COLS ? (wide ? utf16Text(data, cols) : latin1Text(data, cols)) : null;
 }
@@ -142,13 +181,10 @@ export function packUniform(line: BufferLine, cols: number, noData: Uint32Array)
     return end;
   }
   line._compactChars = isWideRun() ? utf16Text(data, cols) : latin1Text(data, cols);
-  line._compactFg = data[1];
-  line._compactBg = data[2];
+  line._styleOrCombined = uniformStyle(data[1], data[2]);
   line._data = noData;
-  line._combined = undefined;
   line._extendedAttrs = undefined;
-  line._cache = '';
-  line._cacheValid = false;
+  line._clearCache();
   return cols;
 }
 
@@ -175,10 +211,13 @@ function fillPlainCells(data: Uint32Array, from: number, to: number, content: nu
 
 /** Moves cells that have no combined text or extended attributes; false leaves the line untouched. */
 export function movePlainCells(line: BufferLine, to: number, from: number, count: number): boolean {
-  if (!isFastPathOn || line._combined !== undefined || line._extendedAttrs !== undefined) {
+  if (!isFastPathOn || line._extendedAttrs !== undefined) {
     return false;
   }
   line._ensureUnpacked();
+  if (line._combined !== null) {
+    return false;
+  }
   line._data.copyWithin(to * 3, from * 3, (from + count) * 3);
   return true;
 }

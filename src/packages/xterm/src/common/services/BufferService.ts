@@ -75,7 +75,8 @@ export class BufferService extends Disposable implements IBufferService {
       newLine = buffer.getBlankLine(eraseAttr, isWrapped);
       this._cachedBlankLine = newLine;
     } else {
-      (newLine as BufferLine)._isWrapped = isWrapped;
+      const bl = newLine as BufferLine;
+      bl._flags = (isWrapped ? (bl._flags | 1) : (bl._flags & ~1)) | 0;
     }
 
     const topRow = buffer.ybase + buffer.scrollTop;
