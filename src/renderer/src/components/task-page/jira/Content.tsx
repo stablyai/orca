@@ -74,15 +74,15 @@ export function TaskPageJiraContent({
   } = groups.jiraListing
   const { setJiraConnectOpen } = groups.connectDialogs
   const { handleUseJiraItem } = groups.composerActions
-  const boardTarget = ipcOrRuntimeTargetForHostId(
+  const jiraTarget = ipcOrRuntimeTargetForHostId(
     jiraTaskSourceContext?.hostId ?? accountBackedTaskSourceHostId
   )
   const boardTargetContextKey = useEnvironmentRuntimeContextKey(
-    boardTarget ? runtimeTargetEnvironmentId(boardTarget) : null
+    jiraTarget ? runtimeTargetEnvironmentId(jiraTarget) : null
   )
   const boardScopeKey = JSON.stringify([
     jiraTaskSourceScopeKey,
-    boardTarget ? boardTargetContextKey : null
+    jiraTarget ? boardTargetContextKey : null
   ])
   // An open issue keeps its page, and any text typed there, when Jira refuses a request.
   const jiraRefused =
@@ -218,11 +218,11 @@ export function TaskPageJiraContent({
               statusOrder={displayedJiraStatusOrder}
               selectedIssue={selectedJiraIssue}
               sourceContext={jiraTaskSourceContext}
-              target={boardTarget}
+              target={jiraTarget}
               scopeKey={boardScopeKey}
               columnOrderScopeKey={getJiraBoardColumnOrderScopeKey(
                 jiraTaskSourceContext,
-                boardTarget,
+                jiraTarget,
                 displayedJiraProjectScope
               )}
               onOpenIssue={openJiraDetailPage}
@@ -233,6 +233,7 @@ export function TaskPageJiraContent({
             />
           ) : (
             <TaskPageJiraIssueList
+              target={jiraTarget}
               getIssueWorkspaces={getJiraIssueWorkspaces}
               onOpenWorkspace={(workspace) => {
                 const result = activateAndRevealWorktreeWithOutcome(workspace.id, {

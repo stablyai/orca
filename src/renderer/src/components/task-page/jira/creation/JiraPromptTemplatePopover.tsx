@@ -22,12 +22,14 @@ import {
 
 export function JiraPromptTemplatePopover({
   issue,
+  loading,
   otherPrompt,
   onOtherPromptChange,
   onClose,
   onCloseAutoFocus
 }: {
   issue: JiraIssue
+  loading: boolean
   otherPrompt: string
   onOtherPromptChange: (otherPrompt: string) => void
   onClose: () => void
@@ -119,7 +121,7 @@ export function JiraPromptTemplatePopover({
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button
-            disabled={copying || !prompt}
+            disabled={copying || (loading && template.includes('$jira-issue')) || !prompt}
             onClick={async () => {
               setCopying(true)
               const copied = await copyJiraTextToClipboard(prompt, 'prompt')
