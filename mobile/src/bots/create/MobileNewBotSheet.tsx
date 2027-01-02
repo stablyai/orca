@@ -12,6 +12,9 @@ import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useRuntimeCapability } from '../../transport/connection/use-runtime-capability'
+import { BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { DEFAULT_BOT_AVATAR_COLOR } from '#shared/bots/avatars/bot-avatar-color'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../../src/shared/bot-avatar'
 import {
@@ -36,6 +39,7 @@ import { groupFieldStylesSheet } from '../../components/composer-input/composer-
 import {
   newBotComputerNote,
   NewBotAgentRow,
+  NewBotColorRow,
   NewBotAskedAgentNote,
   keptAgent,
   type NewBotSeed,
@@ -92,6 +96,11 @@ export function MobileNewBotSheet(props: NewBotSheetProps) {
   return <NewBotForm key={form.key} {...props} />
 }
 
+// Keep the preview and the create request on the same default for older computers.
+function newBotColorParams(takesColor: boolean, color: string) {
+  return takesColor && color !== DEFAULT_BOT_AVATAR_COLOR ? { avatarColor: color } : {}
+}
+
 function NewBotForm(props: NewBotSheetProps) {
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const styles = useThemedStyles(stylesSheet)
@@ -107,7 +116,9 @@ function NewBotForm(props: NewBotSheetProps) {
       ? mascotAvatar(seed.proposal.mascot)
       : randomMascotAvatar(null)
   )
-  const [creating, setCreating] = useState(false)
+  const [color, setColor] = useState<string>(DEFAULT_BOT_AVATAR_COLOR)
+  const [submission, setSubmission] = useState<{ takesColor: boolean } | null>(null)
+  const creating = submission !== null
   const [error, setError] = useState<string | null>(null)
   // The computer refused a longer purpose because its Orca is older: the update notice, not an error.
   const [purposeRefusedBy, setPurposeRefusedBy] = useState<string | null>(null)
@@ -146,6 +157,15 @@ function NewBotForm(props: NewBotSheetProps) {
   }
   const computer = listed ?? (computerId === lastChosen?.id ? lastChosen : undefined)
   const client = listed && listed.refusal === undefined ? props.clientFor(listed.id) : null
+  const hostTakesColor = useRuntimeCapability(
+    client,
+    props.visible,
+    BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY
+  )
+  // The host can report color support after the create request is already in flight.
+  const takesColor = submission?.takesColor ?? hostTakesColor
+  const setCreating = (busy: boolean) => setSubmission(busy ? { takesColor } : null)
+  const colorParams = newBotColorParams(takesColor, color)
   const answer = useNewBotAgentChoices(client)
   const choices = answer?.agents ?? null
   const importRead = useBotImportSources(seed ? null : client)
@@ -184,6 +204,7 @@ function NewBotForm(props: NewBotSheetProps) {
         await sendBotCreate(client, botCreate.operation.method, (host, clientWriteId) =>
           botCreate.request(host, {
             clientWriteId,
+            ...colorParams,
             ...(imported
               ? { name: imported.name, agent, avatar, importFrom: imported.importFrom }
               : {
@@ -207,6 +228,7 @@ function NewBotForm(props: NewBotSheetProps) {
       setPurpose('')
       setChoice(null)
       setDraftAvatar(randomMascotAvatar(null))
+      setColor(DEFAULT_BOT_AVATAR_COLOR)
       triggerSuccess()
       props.onCreated(bot, computer)
     } catch (error) {
@@ -232,9 +254,10 @@ function NewBotForm(props: NewBotSheetProps) {
     setPurposeRefusedBy(null)
     setError(null)
   }
+  const picture = mobileBotAvatarSource({ name, avatar, ...colorParams })
   const pictureView = (
     <NewBotPicture
-      avatar={mobileBotAvatarSource({ name, avatar })}
+      avatar={picture}
       disabled={creating}
       onShuffle={() => {
         const next = randomMascotAvatar(avatar)
@@ -255,6 +278,17 @@ function NewBotForm(props: NewBotSheetProps) {
             locked={locked || (!listed && props.computers.length === 0)}
             busy={creating}
             onPick={() => pick('computer')}
+          />
+        ]
+      : []),
+    ...(takesColor && !receiving && picture.kind === 'mascot'
+      ? [
+          <NewBotColorRow
+            key="color"
+            mascot={picture.id}
+            chosen={color}
+            busy={creating}
+            onPick={setColor}
           />
         ]
       : []),
