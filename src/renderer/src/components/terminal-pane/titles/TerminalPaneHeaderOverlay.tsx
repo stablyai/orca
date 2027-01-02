@@ -8,7 +8,7 @@ import {
   PaneHeaderEndButtons,
   type PaneEndActions
 } from '@/components/pane-header/PaneExpandAndClose'
-import { Eraser, SquareTerminal, MessagesSquare } from 'lucide-react'
+import { Eraser, MessageSquare, SquareTerminal, MessagesSquare } from 'lucide-react'
 import {
   focusPaneIfFocusUnclaimed,
   focusPanePreservingOverlays
@@ -29,6 +29,7 @@ import {
   isPaneHeaderButtonsTarget,
   type PaneHeaderAction
 } from '../../pane-header/PaneHeaderButtons'
+import { terminalHeaderChatAction } from './terminal-header-chat-action'
 import { PaneHeaderTitle } from './PaneHeaderTitle'
 import { usePaneHeaderTabSources } from '@/components/tab-bar/terminal-tabs/use-pane-header-title'
 import {
@@ -74,11 +75,13 @@ type TerminalPaneHeaderOverlayProps = {
   hiddenStartupStyle: CSSProperties
   managerRef: RefObject<PaneManager | null>
   paneTransportsRef: RefObject<Map<number, PtyTransport>>
-  /** True for native chat’s return-to-terminal control; entering chat uses the conversation action. */
+  /** True when this pane is already showing native chat, so the header returns to the terminal. */
   canShowTerminal?: boolean
-  /** Flip the active pane from the native chat view back to the terminal. */
+  /** Toggle the active pane between the terminal and native chat. */
   onShowTerminal?: () => void
-  /** Offers the tab menu's "Switch to Chat" for the active pane's own conversation. */
+  /** True when this terminal can switch into native chat in place. */
+  canContinueInChat?: boolean
+  /** Offers a new chat when this terminal cannot switch in place. */
   canResumeInNewNativeChat?: boolean
   canContinueAgentSessionInNewSession?: boolean
   onContinueAgentSessionInNewSession?: (pane: ManagedPane) => void
@@ -121,6 +124,7 @@ export default function TerminalPaneHeaderOverlay({
   paneTransportsRef,
   canShowTerminal,
   onShowTerminal,
+  canContinueInChat,
   canResumeInNewNativeChat,
   canContinueAgentSessionInNewSession,
   onContinueAgentSessionInNewSession,
@@ -158,6 +162,12 @@ export default function TerminalPaneHeaderOverlay({
       return null
     }
     const surface = isActivePane && canShowTerminal ? 'chat' : 'terminal'
+    const chatAction = terminalHeaderChatAction({
+      isActivePane,
+      canShowTerminal: Boolean(canShowTerminal),
+      canContinueInChat: Boolean(canContinueInChat),
+      canResumeInNewChat: Boolean(canResumeInNewNativeChat)
+    })
     const focusAfterMenu = () => {
       if (managerRef.current?.getActivePane()?.container === pane.container) {
         focusPanePreservingOverlays(pane)
@@ -167,7 +177,7 @@ export default function TerminalPaneHeaderOverlay({
     if (isActivePane && canContinueAgentSessionInNewSession) {
       buttons.push(paneHandOffAction(t, surface, () => onContinueAgentSessionInNewSession?.(pane)))
     }
-    if (surface === 'chat') {
+    if (chatAction === 'show-terminal') {
       buttons.push(
         paneControl('show_terminal', {
           focusAfterMenu,
@@ -176,7 +186,20 @@ export default function TerminalPaneHeaderOverlay({
           run: () => onShowTerminal?.()
         })
       )
-    } else if (isActivePane && canResumeInNewNativeChat) {
+    } else if (chatAction === 'continue-in-chat') {
+      buttons.push(
+        // Shares the pin with "Resume in New Chat": both move this conversation into chat.
+        paneControl('resume_in_chat', {
+          focusAfterMenu: 'preserve',
+          icon: <MessageSquare />,
+          label: t(
+            'components.tab.bar.SortableTabContextMenu.switchToChatView',
+            'Continue in Chat'
+          ),
+          run: () => onShowTerminal?.()
+        })
+      )
+    } else if (chatAction === 'resume-in-new-chat') {
       buttons.push({
         id: 'resume_in_chat',
         icon: <MessagesSquare />,
