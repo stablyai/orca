@@ -106,7 +106,7 @@ export function shareDeviceGranted(
 /** The viewer's own role and whom a Member asks; for full access, the permission new chats start with. */
 export type BotShareViewerRole = Pick<
   NonNullable<Bot['shareViewer']>,
-  'role' | 'ownerConnects' | 'admins' | 'agentPermission'
+  'role' | 'ownerConnects' | 'admins' | 'teamHasToo' | 'agentPermission'
 >
 
 /** The share list as an Admin reads it: who is on it and how they stand, not their chats or who added them. */

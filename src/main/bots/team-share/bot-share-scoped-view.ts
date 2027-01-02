@@ -138,6 +138,7 @@ function botShareViewerRole(
     ...(role ? { role } : {}),
     ...(onlyOwnerConnects(shareRoles, scope) ? { ownerConnects: true } : {}),
     ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {}),
+    ...(role === 'admin' ? { teamHasToo: shareRoles.teamHasToo(scope.botId) } : {}),
     ...(teammateMayChangeBot(scope) ? { agentPermission: newChatPermission(runtime) } : {})
   }
 }

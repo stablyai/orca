@@ -562,5 +562,18 @@ describe('who has the bot', () => {
       expect(await mate.call(`bots.teamShares.${method}`, team)).toMatchObject({ ok: false })
     }
     expect(shares().slice(0, -1)).toEqual(before)
+
+    // Told of somebody by hand whom the team has too, and of nobody else in it.
+    await records.update(botId, ({ shares: saved = [] }) => ({
+      shares: [
+        ...saved,
+        { ...row, shareId: 'mia', accountId: 'usr_mia', email: 'mia@example.com', level: 'member' }
+      ]
+    }))
+    const mia = { accountId: 'usr_mia', role: 'member' as const }
+    await saveTeam(r, { ...team(null), people: [ann, mia] })
+    const listing = JSON.stringify(await mate.call('bots.list'))
+    expect(listing).toContain('"teamHasToo":["mia"]')
+    expect(listing).not.toContain(ann.accountId)
   })
 })
