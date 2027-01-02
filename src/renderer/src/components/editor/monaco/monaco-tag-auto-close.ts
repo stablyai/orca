@@ -1,5 +1,9 @@
 import { typescript, type editor, type IDisposable } from 'monaco-editor'
+import { isProgrammaticContentSyncInFlight } from '@/components/editor/model-lifetime/buffer-text/monaco-programmatic-sync'
 import { MAX_PARSE_BYTES } from '@/lib/editor/navigation/tree-sitter-runtime'
+
+// The HTML engine parses on the renderer thread, so it gets a lower cap than the TS worker.
+const MAX_HTML_PARSE_LENGTH = 128 * 1024
 
 type TagClosingWorker = {
   getJsxClosingTagAtPosition(
@@ -14,7 +18,11 @@ async function closeHtmlTag(text: string, offset: number): Promise<string | null
     await import('monaco-editor/esm/external/vscode-html-languageservice/lib/esm/htmlLanguageService.js')
   const service = getLanguageService()
   const document = { languageId: 'html', getText: () => text, offsetAt: () => offset }
-  return service.doTagComplete(document, null, service.parseHTMLDocument(document))
+  const snippet = service.doTagComplete(document, null, service.parseHTMLDocument(document))
+  // The engine completes `</` even when that closer already follows the cursor.
+  return snippet && text[offset - 1] === '/' && text.startsWith(`</${snippet}`, offset)
+    ? null
+    : snippet
 }
 
 async function closeJsxTag(model: editor.ITextModel, offset: number): Promise<string | null> {
@@ -29,13 +37,23 @@ async function closeJsxTag(model: editor.ITextModel, offset: number): Promise<st
   return result ? `$0${result.newText}` : null
 }
 
-function tagEngineFor(model: editor.ITextModel, offset: number): Promise<string | null> | null {
+function tagEngineFor(
+  model: editor.ITextModel,
+  offset: number,
+  typed: string
+): Promise<string | null> | null {
   switch (model.getLanguageId()) {
-    case 'html':
-      return closeHtmlTag(model.getValue(), offset)
+    case 'html': {
+      if (model.getValueLength() > MAX_HTML_PARSE_LENGTH) {
+        return null
+      }
+      const text = model.getValue()
+      return typed === '/' && text[offset - 2] !== '<' ? null : closeHtmlTag(text, offset)
+    }
     case 'typescript':
     case 'javascript':
-      return closeJsxTag(model, offset)
+      // `/` is ordinary JSX text (`https://`), so only `>` closes there.
+      return typed === '>' ? closeJsxTag(model, offset) : null
     default:
       return null
   }
@@ -59,16 +77,22 @@ export function installMonacoTagAutoClose(
       return
     }
     const model = editorInstance.getModel()
-    if (!model || model.getValueLength() > MAX_PARSE_BYTES) {
+    if (
+      !model ||
+      model.getValueLength() > MAX_PARSE_BYTES ||
+      // External file changes arrive as edits too; completing them would dirty the tab.
+      isProgrammaticContentSyncInFlight(model.uri.toString())
+    ) {
       return
     }
     const offset = change.rangeOffset + 1
     const versionId = model.getVersionId()
-    void tagEngineFor(model, offset)?.then((snippet) => {
+    void tagEngineFor(model, offset, change.text)?.then((snippet) => {
       // Drop the completion if the user has typed or moved on while parsing.
       const position = editorInstance.getPosition()
       if (
         !snippet ||
+        isReadOnly() ||
         model.isDisposed() ||
         editorInstance.getModel() !== model ||
         model.getVersionId() !== versionId ||
@@ -79,7 +103,7 @@ export function installMonacoTagAutoClose(
       }
       const text = snippet.replace('$0', '')
       editorInstance.pushUndoStop()
-      editorInstance.executeEdits('tag-auto-close', [
+      const applied = editorInstance.executeEdits('tag-auto-close', [
         {
           range: {
             startLineNumber: position.lineNumber,
@@ -91,9 +115,11 @@ export function installMonacoTagAutoClose(
         }
       ])
       // A `>` closer leaves the cursor between the tags; a `</` name moves it past the tag.
-      editorInstance.setPosition(
-        snippet.startsWith('$0') ? position : model.getPositionAt(offset + text.length)
-      )
+      if (applied) {
+        editorInstance.setPosition(
+          snippet.startsWith('$0') ? position : model.getPositionAt(offset + text.length)
+        )
+      }
       editorInstance.pushUndoStop()
     })
   })
