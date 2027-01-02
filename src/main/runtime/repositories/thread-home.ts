@@ -55,6 +55,7 @@ const allocationFields = new Set([
   'projectGroupId',
   'agentLaunchMode',
   'creatorProvenance',
+  'onWorkspaceCreated',
   'rendererOwnsSetup',
   'signal',
   'terminalImageViewerSupported'

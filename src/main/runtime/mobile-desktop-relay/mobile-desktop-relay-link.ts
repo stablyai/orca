@@ -1,3 +1,4 @@
+import type { RpcRequest } from '../rpc/core'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import { RELAY_REQUEST_NOT_FORWARDED } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
@@ -50,6 +51,8 @@ export type RelayedPhone = {
 
 /** What a request's client says of it. */
 export type RelayedRequestTags = { idlePassive?: unknown; personAsked?: unknown }
+export type RelayedRpcRequest = Pick<RpcRequest, 'id' | 'method' | 'params' | 'binaryChannel'> &
+  RelayedRequestTags
 export type RelayedRequestAsk = { background: boolean; personAsked: boolean }
 
 export function relayedRequestAsk(tags: RelayedRequestTags): RelayedRequestAsk {
@@ -88,16 +91,19 @@ export class RelayLink {
   }
 
   endRequests(error: RemoteRuntimeClientError | null): void {
-    for (const [id, { redemption, method }] of this.replies.takeOpenRequests()) {
+    for (const [id, { forwarding, method }] of this.replies.takeOpenRequests()) {
       if (!error) {
         continue
       }
       const reply = () => {
-        const target = redemption?.forwarded === false ? this.environmentId : undefined
-        this.phone.reply(failure(id, relayRefusalCode(error, method), error.message, target))
+        this.phone.reply(
+          forwarding?.forwarded === false
+            ? notForwardedFailure(id, error, method, this.environmentId)
+            : failure(id, relayRefusalCode(error, method), error.message)
+        )
       }
       // Queue overflow can close the link inside send. Wait for its admission verdict.
-      if (redemption?.forwarded === false) {
+      if (forwarding?.forwarded === false) {
         queueMicrotask(reply)
       } else {
         reply()
@@ -253,12 +259,34 @@ export function relayError(error: unknown, fallback: string): RemoteRuntimeClien
 }
 
 /** Only a redeem link setup or queue refusal names the target the request never reached. */
-export function failure(id: string, code: string, message: string, refusedTarget?: string): string {
+export function failure(
+  id: string,
+  code: string,
+  message: string,
+  refusedTarget?: string,
+  details?: unknown
+): string {
   const data = refusedTarget?.isWellFormed()
     ? RELAY_REQUEST_NOT_FORWARDED + toRuntimeExecutionHostId(refusedTarget)
-    : undefined
-  const error = { code, message, data }
+    : details
+  const error = { code, message, ...(data === undefined ? {} : { data }) }
   return JSON.stringify({ id, ok: false, error, _meta: { runtimeId: null } })
+}
+
+/** A refusal of a request the relay never sent to its host. */
+export function notForwardedFailure(
+  id: string,
+  error: RemoteRuntimeClientError,
+  method: string | undefined,
+  environmentId: string
+): string {
+  return failure(
+    id,
+    relayRefusalCode(error, method),
+    error.message,
+    method === 'bots.access.redeem' ? environmentId : undefined,
+    method === 'folderWorkspace.create' ? { requestSent: false } : undefined
+  )
 }
 
 /** One deadline for everything a link does after its server is prepared (grant sync, then the

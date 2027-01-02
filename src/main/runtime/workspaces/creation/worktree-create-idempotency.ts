@@ -13,7 +13,8 @@ type LedgerEntry = {
   promise: Promise<unknown>
   settledAt: number | null
   timer: ReturnType<typeof setTimeout> | null
-  worktreeId?: string
+  /** `removed` while the create still runs: retries join until it settles, then the receipt goes. */
+  workspace: { id?: string; removed?: true }
 }
 
 type CodedError = Error & {
@@ -67,10 +68,27 @@ function hashPayload(payload: unknown): string {
 }
 
 function worktreeCreateMutationScope(
-  operation: 'worktree.create' | 'agent.launch',
+  operation: 'worktree.create' | 'agent.launch' | 'folderWorkspace.create',
   pairedDeviceId?: string
 ): string {
   return `${pairedDeviceId ? `device:${pairedDeviceId}` : 'local'}:${operation}`
+}
+
+export function folderWorkspaceCreateDedupeOptions(
+  params: Record<string, unknown> & {
+    clientMutationId?: string
+    clientMutationReplayOnly?: boolean
+  },
+  pairedDeviceId?: string
+): WorktreeCreateDedupeOptions {
+  const { clientMutationId, clientMutationReplayOnly, ...payload } = params
+  return {
+    scope: worktreeCreateMutationScope('folderWorkspace.create', pairedDeviceId),
+    clientMutationId,
+    payload,
+    replayOnly: clientMutationReplayOnly === true,
+    resourceLabel: 'folder workspace'
+  }
 }
 
 /** Drop refreshed display titles from linked references so remote title edits never block a retry. */
@@ -119,6 +137,7 @@ export type WorktreeCreateDedupeOptions = {
   clientMutationId: string | undefined
   payload: unknown
   replayOnly?: boolean
+  resourceLabel?: 'worktree' | 'folder workspace'
 }
 
 export function worktreeCreateDedupeOptions(
@@ -176,12 +195,18 @@ export class WorktreeCreateIdempotencyLedger {
 
   run<T>(
     options: WorktreeCreateDedupeOptions,
-    create: () => Promise<T>,
+    create: (onWorkspaceCreated: (worktreeId: string) => void) => Promise<T>,
     worktreeIdOf?: (result: T) => string
   ): Promise<T> {
-    const { scope, clientMutationId, payload, replayOnly = false } = options
+    const {
+      scope,
+      clientMutationId,
+      payload,
+      replayOnly = false,
+      resourceLabel = 'worktree'
+    } = options
     if (!clientMutationId) {
-      return create()
+      return create(() => {})
     }
     const key = `${scope}\0${clientMutationId}`
     const fingerprint = hashPayload(payload)
@@ -191,7 +216,7 @@ export class WorktreeCreateIdempotencyLedger {
         return Promise.reject(
           createCodedError(
             'request_mismatch',
-            `Worktree create request ${clientMutationId} was already used with different parameters. Retry with the exact original parameters, or omit --retry-request to start a new create.`,
+            `${resourceLabel} create request ${clientMutationId} was already used with different parameters. Retry with the exact original parameters, or omit --retry-request to start a new create.`,
             { effectsApplied: false, requestId: clientMutationId }
           )
         )
@@ -203,7 +228,7 @@ export class WorktreeCreateIdempotencyLedger {
       return Promise.reject(
         createCodedError(
           RETRY_NOT_REPLAYABLE_CODE,
-          `Worktree create request ${clientMutationId} is no longer in this host's active or recent create ledger (it may have expired, been evicted, or the host may have restarted). Nothing was created by this retry; inspect worktree ps before deciding whether to start a new create without --retry-request.`,
+          `${resourceLabel} create request ${clientMutationId} is no longer in this host's active or recent create ledger (it may have expired, been evicted, or the host may have restarted). Nothing was created by this retry; inspect the host's workspace catalog before deciding whether to start a new create without --retry-request.`,
           { effectsApplied: false, requestId: clientMutationId, reason: 'receipt_absent' }
         )
       )
@@ -217,13 +242,18 @@ export class WorktreeCreateIdempotencyLedger {
         )
       )
     }
+    const workspace: LedgerEntry['workspace'] = {}
     let promise: Promise<T>
     try {
-      promise = Promise.resolve(create())
+      promise = Promise.resolve(
+        create((worktreeId) => {
+          workspace.id = worktreeId
+        })
+      )
     } catch (error) {
       return Promise.reject(error)
     }
-    const entry: LedgerEntry = { fingerprint, promise, settledAt: null, timer: null }
+    const entry: LedgerEntry = { fingerprint, promise, settledAt: null, timer: null, workspace }
     this.entries.set(key, entry)
     const drop = (): void => {
       clearEntryTimer(entry)
@@ -235,7 +265,11 @@ export class WorktreeCreateIdempotencyLedger {
       if (this.entries.get(key) !== entry) {
         return
       }
-      entry.worktreeId = worktreeIdOf?.(result)
+      if (workspace.removed) {
+        drop()
+        return
+      }
+      workspace.id = worktreeIdOf?.(result)
       entry.settledAt = performance.now()
       // Move to the back so eviction removes oldest-settled entries first.
       this.entries.delete(key)
@@ -249,7 +283,12 @@ export class WorktreeCreateIdempotencyLedger {
   /** The workspace was removed, so a later retry of its create makes a new one. */
   forgetWorktree(worktreeId: string): void {
     for (const [key, entry] of this.entries) {
-      if (entry.worktreeId === worktreeId) {
+      if (entry.workspace.id !== worktreeId) {
+        continue
+      }
+      if (entry.settledAt === null) {
+        entry.workspace.removed = true
+      } else {
         clearEntryTimer(entry)
         this.entries.delete(key)
       }

@@ -3,8 +3,10 @@ import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-r
 import {
   WORKTREE_CREATE_MIN_RETENTION_MS,
   WorktreeCreateIdempotencyLedger,
+  folderWorkspaceCreateDedupeOptions,
   worktreeCreateDedupeOptions
 } from './worktree-create-idempotency'
+import { FolderWorkspaceCreate } from '#shared/rpc-contract/workspaces/folder-workspace-params'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -85,6 +87,29 @@ describe('WorktreeCreateIdempotencyLedger', () => {
     const afterExpiry = await ledger.run(options, async () => ({ id: `wt-${++count}` }))
     expect(afterExpiry).toEqual({ id: 'wt-2' })
     expect(count).toBe(2)
+    ledger.dispose()
+  })
+
+  it('invalidates a folder-create receipt when its folder workspace is deleted', async () => {
+    const ledger = new WorktreeCreateIdempotencyLedger()
+    const params = {
+      ...baseParams,
+      clientMutationId: 'folder-create-receipt',
+      projectGroupId: 'group-1'
+    }
+    await ledger.run(
+      folderWorkspaceCreateDedupeOptions(params),
+      async () => ({ folderWorkspace: { id: 'folder-1' } }),
+      (result) => `folder:${result.folderWorkspace.id}`
+    )
+    ledger.forgetWorktree('folder:folder-1')
+    await expect(
+      ledger.run(
+        folderWorkspaceCreateDedupeOptions({ ...params, clientMutationReplayOnly: true }),
+        async () => ({ folderWorkspace: { id: 'duplicate' } }),
+        (result) => `folder:${result.folderWorkspace.id}`
+      )
+    ).rejects.toMatchObject({ code: RETRY_NOT_REPLAYABLE_CODE })
     ledger.dispose()
   })
 
@@ -171,6 +196,21 @@ describe('WorktreeCreateIdempotencyLedger', () => {
 
     ledger.forgetWorktree('wt-1')
     expect(await create(10_000)).toEqual({ id: 'wt-2' })
+    ledger.dispose()
+  })
+
+  it('keeps a pending worktree create when an older worktree with the same path-based id is removed', async () => {
+    const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
+    const gate = deferred<{ id: string }>()
+    const run = vi.fn(() => gate.promise)
+    const create = () => ledger.run(worktreeCreateDedupeOptions(baseParams), run, ({ id }) => id)
+
+    const first = create()
+    ledger.forgetWorktree('repo-1::/w/feature-x')
+    gate.resolve({ id: 'repo-1::/w/feature-x' })
+    await first
+    expect(await create()).toEqual({ id: 'repo-1::/w/feature-x' })
+    expect(run).toHaveBeenCalledTimes(1)
     ledger.dispose()
   })
 
@@ -272,5 +312,54 @@ describe('WorktreeCreateIdempotencyLedger', () => {
     expect(await joined).toEqual({ id: 'inflight-1' })
     expect(await secondInflight).toEqual({ id: 'inflight-2' })
     ledger.dispose()
+  })
+})
+
+describe('folder workspace create retry identity', () => {
+  it('replays the original workspace after an ambiguous timeout without running setup twice', async () => {
+    const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
+    const params = {
+      projectGroupId: 'group-1',
+      name: 'task-42',
+      clientMutationId: '33333333-3333-4333-8333-333333333333'
+    }
+    const create = vi.fn(async () => ({
+      folderWorkspace: { id: 'folder-1' },
+      setup: { id: 'setup-1' }
+    }))
+    const first = await ledger.run(folderWorkspaceCreateDedupeOptions(params), create)
+    expect(create).toHaveBeenCalledTimes(1)
+    // The caller loses the first response, then retries with the same identity in replay-only mode.
+    const replay = await ledger.run(
+      folderWorkspaceCreateDedupeOptions({ ...params, clientMutationReplayOnly: true }),
+      create
+    )
+
+    expect(replay).toEqual(first)
+    expect(create).toHaveBeenCalledTimes(1)
+    ledger.dispose()
+  })
+
+  it('refuses an unknown replay-only folder create instead of treating it as a fresh create', async () => {
+    const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
+    const create = vi.fn(async () => ({ folderWorkspace: { id: 'duplicate' } }))
+    await expect(
+      ledger.run(
+        folderWorkspaceCreateDedupeOptions({
+          projectGroupId: 'group-1',
+          clientMutationId: '55555555-5555-4555-8555-555555555555',
+          clientMutationReplayOnly: true
+        }),
+        create
+      )
+    ).rejects.toMatchObject({ code: RETRY_NOT_REPLAYABLE_CODE })
+    expect(create).not.toHaveBeenCalled()
+    ledger.dispose()
+  })
+
+  it('rejects replay-only requests without an identity in the RPC schema', () => {
+    expect(() =>
+      FolderWorkspaceCreate.parse({ projectGroupId: 'group-1', clientMutationReplayOnly: true })
+    ).toThrow('clientMutationReplayOnly requires clientMutationId')
   })
 })

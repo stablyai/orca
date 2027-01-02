@@ -171,8 +171,20 @@ export class RuntimeProjectGroupController {
     if (!store) {
       throw new Error('runtime_unavailable')
     }
+    const deletedGroupIds = getProjectGroupSubtreeIds(this.listGroups(), groupId)
+    const deletedFolderWorkspaceIds = this.listFolderWorkspaces()
+      .filter((folder) => deletedGroupIds.has(folder.projectGroupId))
+      .map((folder) => folder.id)
     const deleted = store.deleteProjectGroup(groupId)
     if (deleted) {
+      const remainingFolderWorkspaceIds = new Set(
+        store.getFolderWorkspaces().map((folder) => folder.id)
+      )
+      for (const folderWorkspaceId of deletedFolderWorkspaceIds) {
+        if (!remainingFolderWorkspaceIds.has(folderWorkspaceId)) {
+          this.deps.forgetWorktreeCreate?.(folderWorkspaceKey(folderWorkspaceId))
+        }
+      }
       this.deps.notifyReposChanged()
     }
     return { deleted }
@@ -230,7 +242,8 @@ export class RuntimeProjectGroupController {
           pendingFirstAgentMessageRename: true,
           agentLaunchMode: 'structured',
           setupDecision: 'skip',
-          creatorProvenance: input.creatorProvenance
+          creatorProvenance: input.creatorProvenance,
+          onWorkspaceCreated: input.onWorkspaceCreated
         })
       )
     }
@@ -280,12 +293,14 @@ export class RuntimeProjectGroupController {
       if (store !== this.deps.getStore()) {
         throw new FolderWorkspaceCreateRefusedError('runtime_unavailable')
       }
-      return store.createFolderWorkspace({
+      const created = store.createFolderWorkspace({
         ...request,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' }
       })
+      // In the same turn as the write, so no deletion can come between them.
+      input.onWorkspaceCreated?.(folderWorkspaceKey(created.id))
+      return created
     })
-    input.onWorkspaceCreated?.(`folder:${workspace.id}`)
     this.deps.notifyReposChanged()
     try {
       return (

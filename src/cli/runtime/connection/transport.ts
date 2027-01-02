@@ -53,7 +53,8 @@ export async function sendRequest<TResult>(
       reject(
         new RuntimeClientError(
           'runtime_unavailable',
-          'No compatible transport found in Orca runtime metadata.'
+          'No compatible transport found in Orca runtime metadata.',
+          { requestSent: false }
         )
       )
       return
@@ -63,7 +64,8 @@ export async function sendRequest<TResult>(
       reject(
         new RuntimeClientError(
           'runtime_unavailable',
-          'Orca runtime socket directory is not private to this user.'
+          'Orca runtime socket directory is not private to this user.',
+          { requestSent: false }
         )
       )
       return
@@ -113,16 +115,22 @@ export async function sendRequest<TResult>(
 
     socket.setEncoding('utf8')
     socket.once('error', (error) => {
+      const classified = classifySocketError(error)
+      const clientError =
+        classified ??
+        new RuntimeClientError('runtime_unavailable', 'This terminal could not connect to Orca.', {
+          nextSteps: TRANSIENT_DISCONNECT_NEXT_STEPS
+        })
       finish({
         ok: false,
-        // Access denial does not establish that the app is dead.
-        error:
-          classifySocketError(error) ??
-          new RuntimeClientError(
-            'runtime_unavailable',
-            'This terminal could not connect to Orca.',
-            { nextSteps: TRANSIENT_DISCONNECT_NEXT_STEPS }
-          )
+        error: !requestWritten
+          ? new RuntimeClientError(clientError.code, clientError.message, {
+              ...(typeof clientError.data === 'object' && clientError.data !== null
+                ? clientError.data
+                : {}),
+              requestSent: false
+            })
+          : clientError
       })
     })
     // A clean close without a terminal frame must reject rather than wait for the timeout.
@@ -132,7 +140,10 @@ export async function sendRequest<TResult>(
         error: new RuntimeClientError(
           'runtime_unavailable',
           'Orca closed the connection before responding.',
-          { nextSteps: TRANSIENT_DISCONNECT_NEXT_STEPS }
+          {
+            nextSteps: TRANSIENT_DISCONNECT_NEXT_STEPS,
+            ...(!requestWritten ? { requestSent: false } : {})
+          }
         )
       })
     })

@@ -21,6 +21,7 @@ export type RuntimeProjectGroupDependencies = {
     connectionId?: string
   ) => Promise<{ finish(removed: boolean): Promise<void> }>
   cleanupRemovedFolderWorkspaceState: (worktreeId: string) => void | Promise<void>
+  forgetWorktreeCreate?: (worktreeId: string) => void
   emitWorktreeLifecycle: (event: RuntimeWorktreeLifecycleEvent) => void
   isBotGroupHome?: (folderWorkspaceId: string) => boolean | Promise<boolean>
   finishFolderCreation?: (

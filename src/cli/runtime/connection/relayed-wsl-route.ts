@@ -5,6 +5,7 @@
 import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { RuntimeClientError } from './types'
 
 /** The paired machine's own status (no `executionHost`) must vouch that it relays this socket. */
@@ -50,6 +51,10 @@ export function relayedRefusalForCli<TResult>(
   machine: { name: string; runtimeId: string | null }
 ): RuntimeRpcResponse<TResult> {
   if (response.ok || response.error.code !== 'remote_runtime_unavailable') {
+    return response
+  }
+  // A refusal with its own reason already says what to do.
+  if (isPlainRecord(response.error.data) && 'reason' in response.error.data) {
     return response
   }
   const replied = response._meta?.runtimeId

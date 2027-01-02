@@ -1,11 +1,11 @@
 import { openRelayedPhoneSocket } from './relayed-phone-socket'
 import { PHONE_RELAY_CONNECT_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
 import { randomUUID } from 'node:crypto'
-import type { RpcRequest } from '../rpc/core'
 import type { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import type { RpcRequest } from '../rpc/core'
 import {
-  failure,
   linkKey,
+  notForwardedFailure,
   RelayLink,
   relayedRequestAsk,
   relayLinkOpenBudgetMs,
@@ -14,7 +14,7 @@ import {
   type OpenedRelayLink,
   type RelayedPhone,
   type RelayedRequestAsk,
-  type RelayedRequestTags
+  type RelayedRpcRequest
 } from './mobile-desktop-relay-link'
 import { applyRelayedGenerationCancellation } from './relay-generation-cancellation'
 import { DelegatedPhoneGrantCache, type ListRelayedPhones } from './delegated-phone-grant-cache'
@@ -34,7 +34,6 @@ import {
   withRelayedDesktopDefaults,
   type RelayedDesktopDefaults
 } from './relayed-phone-frames'
-import { relayRefusalCode } from './relayed-access-refusal'
 
 const RELAY_CONNECT_TIMEOUT_MS = PHONE_RELAY_CONNECT_BUDGET_MS
 
@@ -92,14 +91,13 @@ export class MobileDesktopRelay {
   async forward(
     phone: RelayedPhone,
     environmentId: string,
-    request: { id: string; method: string; binaryChannel?: unknown } & RelayedRequestTags,
+    request: RelayedRpcRequest,
     frame: string
   ): Promise<void> {
     const refusal = this.binaryLanes.refusal(phone, request)
     if (refusal) {
       return phone.reply(refusal, request.method)
     }
-    const redeem = request.method === 'bots.access.redeem'
     let link: RelayLink
     try {
       link = await this.linkFor(phone, environmentId, request.method, relayedRequestAsk(request))
@@ -108,14 +106,15 @@ export class MobileDesktopRelay {
       }
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
-      const target = redeem ? environmentId : undefined
-      const code = relayRefusalCode(refusal, request.method)
-      return phone.reply(failure(request.id, code, refusal.message, target), request.method)
+      return phone.reply(
+        notForwardedFailure(request.id, refusal, request.method, environmentId),
+        request.method
+      )
     }
     if (!this.binaryLanes.claim(link, request)) {
       return
     }
-    const redemption = link.replies.noteForwarded(request.id, {
+    const forwarding = link.replies.noteForwarded(request.id, {
       method: request.method,
       onBinaryChannel: phone.delegatedScope === 'runtime' && request.binaryChannel !== undefined,
       browserScreencast:
@@ -134,7 +133,6 @@ export class MobileDesktopRelay {
     })
     link.opened.then(
       async ({ socket, hostToken, host }) => {
-        // An opening link may already have ended and answered; never send its request late.
         if (!this.isCurrent(link) || pendingGeneration?.canceled) {
           this.binaryLanes.release(link, request.id)
           if (pendingGeneration) {
@@ -180,8 +178,8 @@ export class MobileDesktopRelay {
           if (settle) {
             link.replies.observeReply(request.id, settle)
           }
-        } else if (redemption) {
-          redemption.forwarded = true
+        } else if (forwarding) {
+          forwarding.forwarded = true
         }
       },
       () => {}
@@ -194,7 +192,6 @@ export class MobileDesktopRelay {
       if (link.phone.connectionId !== connectionId) {
         continue
       }
-      // The phone already has the desktop reply for its original id.
       const id = `relay-capabilities:${randomUUID()}`
       link.replies.noteForwarded(id, { swallowReplies: true })
       link.opened.then(
