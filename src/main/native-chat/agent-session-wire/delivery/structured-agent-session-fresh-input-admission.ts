@@ -98,6 +98,10 @@ export function createFreshInputAdmission(
         // Team policy can change outside the chat's ordering while the claim is saved.
         const current = permission()
         if (current === mode) {
+          // A rule can also outgrow the child without changing the chat's own choice.
+          if (needsChild(current)) {
+            return { kind: 'acquire' as const, reason: 'permission' as const }
+          }
           admission = commitInputDecision(decision)
           return admission
         }

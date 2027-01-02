@@ -23357,6 +23357,7 @@
         "agentCommandNotRunnable": "La Commande de {{agent}} dans Paramètres → Agents doit commencer par un programme qu’Orca peut trouver. Les variables, tubes et autres syntaxes shell ne sont pas pris en charge ; utilisez le réglage Environnement pour les variables. Modifiez-la ou réinitialisez-la.",
         "agentCommandFailed": "La Commande de {{agent}} dans Paramètres → Agents n’a pas lancé {{agent}} : {{detail}}. Modifiez-la ou réinitialisez-la.",
         "runtimeNotInstalled": "{{agent}} n'est pas installé sur l'ordinateur qui exécute ce chat. Installez-le depuis le chat dans une version récente d'Orca.",
+        "cloudChatBlocked": "Les chats cloud s'exécutent sans demander d'approbation, et votre équipe a désactivé cette possibilité. Choisissez Local pour continuer ce chat.",
         "fullAccessAsRoot": "{{agent}} n'utilisera pas l'Accès complet tant qu'il s'exécute en tant que root. Choisissez une autre autorisation pour {{agent}} dans Paramètres → Agents pour l'ordinateur qui exécute ce chat, puis démarrez un nouveau chat.",
         "botToolsNeedStatusHooks": "Les bots {{agent}} ont besoin des Hooks de statut des agents : c'est grâce à eux que les outils d'un bot agissent en tant que ce bot. Activez-les pour {{agent}} dans Paramètres → Agents, puis démarrez une nouvelle discussion.",
         "botToolsGatewayOutdated": "La passerelle de {{agent}} exécute encore une ancienne version du plugin Orca, donc les outils de ce bot ne peuvent pas agir en tant que ce bot. Exécutez `hermes gateway stop`, puis démarrez une nouvelle discussion.",
@@ -23993,7 +23994,8 @@
         },
         "empty": {
           "title": "Démarrer un chat avec {{value0}}",
-          "subtitle": "Demandez à {{value0}} d'inspecter du code, d'expliquer une sortie ou de faire une modification."
+          "subtitle": "Demandez à {{value0}} d'inspecter du code, d'expliquer une sortie ou de faire une modification.",
+          "readOnlySubtitle": "Demandez à {{value0}} d'inspecter du code ou d'expliquer une sortie."
         }
       },
       "stop": "Arrêter l'agent",
@@ -25886,6 +25888,15 @@
         "phaseTitle": "Phase {{index}}",
         "phasePosition": "Phase {{position}}/{{phases}}",
         "notListed": "{{count}} de plus non répertorié(s)"
+      },
+      "runLocation": {
+        "title": "Où s’exécute ce chat",
+        "local": "Local",
+        "cloud": "Cloud",
+        "localDescription": "Travaille sur les fichiers de cet espace de travail",
+        "cloudPushesDescription": "S’exécute dans le cloud de {{agent}} sur une copie de votre dépôt GitHub. Il peut pousser une branche et ouvrir une pull request sans demander.",
+        "cloudChangesStayDescription": "S’exécute dans le cloud de {{agent}} sur une copie de votre dépôt GitHub. Les fichiers qu’il modifie y restent.",
+        "moveFailed": "Impossible de changer l’endroit où s’exécute ce chat. Réessayez."
       },
       "movedProjectChat": {
         "text": "Ce projet a été déplacé vers l’hôte {{distro}}, les nouveaux chats y démarrent donc.",

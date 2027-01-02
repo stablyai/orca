@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { NativeChatEffortLabel } from './NativeChatEffortLabel'
 
@@ -32,6 +33,7 @@ export function NativeChatSessionOptionPickerTrigger({
   onKeyDown: React.KeyboardEventHandler<HTMLButtonElement>
 }): React.JSX.Element {
   const t = useTranslate()
+  const agentIcon = props.agentIcon ? launchSettingsAgent(props.agentIcon) : null
   const { optionsLabel, effort, answeringModel } = props
   const answeringLabel = answeringModel
     ? t('components.native-chat.composer.answeringModel', 'Answering model: {{model}}', {
@@ -72,14 +74,14 @@ export function NativeChatSessionOptionPickerTrigger({
           >
             {/* Why: -mx-0.5 keeps the px-1.5 inset a direct svg child used to give xs buttons. */}
             <span data-composer-label className="-mx-0.5 flex min-w-0 items-center gap-1">
-              {props.agentIcon ? (
+              {agentIcon ? (
                 <span
                   data-agent-icon={props.agentIcon}
                   aria-hidden
                   className="inline-flex shrink-0"
                 >
                   <AgentVariantIcon
-                    agent={props.agentIcon}
+                    agent={agentIcon}
                     executionHostId={props.executionHostId}
                     size={12}
                   />

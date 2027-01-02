@@ -258,6 +258,11 @@ export function startFailureCopy(t: Translate) {
         "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
         values
       ),
+    cloudChatBlocked: () =>
+      t(
+        'session.failure.cloudChatBlocked',
+        'Cloud chats run without asking for approval, and your team turned that off. To continue this chat, choose Local for it in Orca on your computer.'
+      ),
     botToolsNeedStatusHooks: (values) =>
       t('session.failure.botToolsNeedStatusHooks', COPY.botToolsNeedStatusHooks, values),
     botToolsGatewayOutdated: (values) =>

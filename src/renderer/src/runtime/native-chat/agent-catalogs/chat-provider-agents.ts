@@ -1,6 +1,7 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { AgentSessionRegisteredAgent } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
 import {
   hostStructuredAgentsVersion,
@@ -25,13 +26,16 @@ export function chatProviderAgents(
   ]
 }
 
+/** A cloud chat's provider is no agent of its own: its local agent's row covers it. */
+const isListedElsewhere = (agent: string): boolean => isTuiAgent(launchSettingsAgent(agent))
+
 /** Host-registered custom ACP agents (non-built-in structured chat providers). */
 function customChatProviderAgents(
   executionHostId: string,
   statuses: HostStructuredAgentsStatuses
 ): readonly AgentSessionRegisteredAgent[] {
   return (readHostStructuredAgents(executionHostId, statuses) ?? []).filter(
-    (row) => row.custom === true || !isTuiAgent(row.agent)
+    (row) => row.custom === true || !isListedElsewhere(row.agent)
   )
 }
 
@@ -54,7 +58,7 @@ export function customChatMenuAgents(
     }
   }
   for (const agent of roster ?? []) {
-    if (!isTuiAgent(agent) && !seen.has(agent)) {
+    if (!isListedElsewhere(agent) && !seen.has(agent)) {
       seen.add(agent)
       rows.push({ agent })
     }

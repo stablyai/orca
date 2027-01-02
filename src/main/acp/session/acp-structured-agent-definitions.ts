@@ -1,6 +1,7 @@
 import type { StructuredAgentDefinition } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { agentHostName } from '#shared/agent-launch/catalog/agent-host-name'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { customAcpAgentConfigFor } from '../launch/custom-acp-launch-registry'
 import { AGENT_CHAT_PERMISSION_MODES } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -10,7 +11,9 @@ import {
 } from '../../managed-agent-cli/managed-agent-cli-registry'
 
 export function acpAgentName(agent: string): string {
-  return isTuiAgent(agent) ? agentHostName(agent) : (customAcpAgentConfigFor(agent)?.name ?? agent)
+  return isTuiAgent(launchSettingsAgent(agent))
+    ? agentHostName(agent)
+    : (customAcpAgentConfigFor(agent)?.name ?? agent)
 }
 
 export const ACP_HANDLE_TRANSPORT = 'acp'

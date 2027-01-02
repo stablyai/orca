@@ -104,6 +104,7 @@ export function noticeLineText(
         'savedConversationMissing',
         'conversationOpenElsewhere',
         'autoPermissionUnavailable',
+        'cloudChatBlocked',
         'claudeBackgroundSessionOwned',
         'pluginInputRequired',
         'modelUnavailable',

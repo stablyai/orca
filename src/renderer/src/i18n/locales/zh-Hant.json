@@ -23668,6 +23668,7 @@
         "agentCommandNotRunnable": "{{agent}} 在「設定 → 代理程式」中的命令必須以 Orca 能找到的程式開頭。不支援變數、管線和其他 shell 語法；變數請使用「環境」設定。請修改或重設。",
         "agentCommandFailed": "{{agent}} 在「設定 → 代理程式」中的命令未能啟動 {{agent}}：{{detail}}。請修改或重設。",
         "runtimeNotInstalled": "執行此聊天的電腦上未安裝 {{agent}}。請在新版 Orca 中從聊天裡安裝。",
+        "cloudChatBlocked": "雲端聊天執行時不會要求核准，而你的團隊已關閉此功能。請選擇「本機」以繼續此聊天。",
         "fullAccessAsRoot": "{{agent}} 以 root 身分執行時不會使用「完整存取權」。請在執行此聊天的電腦上，前往「設定 → 代理程式」為 {{agent}} 選擇其他權限，然後開始新的聊天。",
         "botToolsNeedStatusHooks": "{{agent}} bots 需要代理程式狀態掛鉤：bot 的工具正是透過它們以 bot 身分運作。請在「設定 → 代理程式」中為 {{agent}} 開啟，然後開始新的聊天。",
         "botToolsGatewayOutdated": "{{agent}} 的閘道仍在執行舊版 Orca 外掛，因此此 bot 的工具無法以 bot 身分運作。請執行 `hermes gateway stop`，然後開始新的聊天。",
@@ -24427,7 +24428,8 @@
         },
         "empty": {
           "title": "開始與 {{value0}} 聊天",
-          "subtitle": "讓 {{value0}} 檢查程式碼、解釋輸出或進行修改。"
+          "subtitle": "讓 {{value0}} 檢查程式碼、解釋輸出或進行修改。",
+          "readOnlySubtitle": "讓 {{value0}} 檢查程式碼或解釋輸出。"
         }
       },
       "stop": "停止代理程式",
@@ -26173,6 +26175,15 @@
       },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
+      },
+      "runLocation": {
+        "title": "這個對話在哪裏執行",
+        "local": "本機",
+        "cloud": "雲端",
+        "localDescription": "處理這個工作區的檔案",
+        "cloudPushesDescription": "在 {{agent}} 的雲端執行，使用你 GitHub 儲存庫的副本。它可以不先詢問就推送分支並開啟 pull request。",
+        "cloudChangesStayDescription": "在 {{agent}} 的雲端執行，使用你 GitHub 存放庫的副本。它修改的檔案只會留在雲端。",
+        "moveFailed": "無法更改這個對話的執行位置，請再試一次。"
       },
       "terminalInstall": {
         "installing": "正在安裝 {{agent}}",

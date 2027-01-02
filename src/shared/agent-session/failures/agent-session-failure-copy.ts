@@ -126,6 +126,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
   fullAccessAsRoot:
     "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
+  cloudChatBlocked:
+    'Cloud chats run without asking for approval, and your team turned that off. Choose Local to continue this chat.',
   botToolsNeedStatusHooks:
     "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
   botToolsGatewayOutdated:

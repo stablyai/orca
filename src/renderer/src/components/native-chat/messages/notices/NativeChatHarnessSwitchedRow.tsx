@@ -6,6 +6,7 @@ import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import {
@@ -32,6 +33,7 @@ function HarnessBadge({
   label: string
   strong?: boolean
 }): React.JSX.Element {
+  const iconAgent = launchSettingsAgent(agent)
   return (
     <span
       className={
@@ -41,7 +43,7 @@ function HarnessBadge({
       }
     >
       <AgentVariantIcon
-        agent={agent}
+        agent={iconAgent}
         executionHostId={executionHostId}
         size={12}
         className="shrink-0"

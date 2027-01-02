@@ -26,6 +26,8 @@ import {
 } from '@/components/native-chat/session/options/controls/NativeChatSessionOptionPickers'
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
+import { NativeChatRunLocationPicker } from '../../session/options/controls/NativeChatRunLocationPicker'
+import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
@@ -261,6 +263,12 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     return <div className="flex items-center text-muted-foreground">{dictation}</div>
   }
 
+  const shownAgent = harnessSwitch?.selectedAgent ?? agent ?? ''
+  const runLocation = harnessSwitch ? (
+    <NativeChatRunLocationPicker harnessSwitch={harnessSwitch} />
+  ) : null
+  // The vendor sets what a cloud chat may do, so it has no permission choice here.
+  const offersPermissions = !isCloudChatAgent(shownAgent)
   // A pick puts the caret back in the box, so Enter sends instead of opening the list again.
   const permissions = (afterPick?: () => void) => (
     <NativeChatComposerPermissionPicker
@@ -283,11 +291,12 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           }
         ]
       : []),
+    { id: 'run-location', priority: 5, content: runLocation },
     {
       id: 'permissions',
       priority: 5,
-      content: permissions(focusComposer),
-      overflow: permissions
+      content: offersPermissions ? permissions(focusComposer) : null,
+      ...(offersPermissions ? { overflow: permissions } : {})
     },
     ...(mode
       ? [

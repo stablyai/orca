@@ -160,6 +160,8 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         COPY.fullAccessAsRoot,
         values
       ),
+    cloudChatBlocked: () =>
+      translate('components.native-chat.failureWords.cloudChatBlocked', COPY.cloudChatBlocked),
     launchPreparationFailed: (values) =>
       translate(
         'components.native-chat.failureWords.launchPreparationFailed',

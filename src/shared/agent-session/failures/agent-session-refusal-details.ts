@@ -114,6 +114,8 @@ const AGENT_SESSION_REFUSAL_REASONS = {
     'autoPermissionUnavailable',
     /** The agent refuses Full access while it runs as root. */
     'fullAccessAsRoot',
+    /** The team blocks Full access, and a cloud chat never asks before it acts. */
+    'cloudChatBlocked',
     /** A bot's tools would run without its limits: Orca's plugin for the agent is off. */
     'botToolsNeedStatusHooks',
     /** A bot's tools would run without its limits: the agent's shared process kept an older plugin. */

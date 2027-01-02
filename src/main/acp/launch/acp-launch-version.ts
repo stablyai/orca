@@ -1,3 +1,4 @@
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
@@ -98,8 +99,9 @@ export async function resolveAcpVersionedSpec(
           context.wantVersion || spec.permissionModeConfig?.minimumVersion !== undefined,
           read
         )
-  if (checked.status === 'tooOld' && isTuiAgent(spec.agent)) {
-    throw AgentCliInstallationError.tooOld(spec.agent, checked)
+  const localAgent = launchSettingsAgent(spec.agent)
+  if (checked.status === 'tooOld' && isTuiAgent(localAgent)) {
+    throw AgentCliInstallationError.tooOld(localAgent, checked)
   }
   const launchedVersion = invocation.version ?? checked.version
   return {

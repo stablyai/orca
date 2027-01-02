@@ -24,11 +24,8 @@ import {
 import { AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   useHarnessSwitchAvailability,
-  type NativeChatHarnessSwitchUnavailable,
-  type NativeChatHarnessSwitchUnavailableReason
+  type NativeChatHarnessSwitchUnavailable
 } from './use-harness-switch-availability'
-
-export type { NativeChatHarnessSwitchUnavailable, NativeChatHarnessSwitchUnavailableReason }
 import {
   pickedSwitchSummary,
   resolveHarnessSwitchCurrent,
@@ -86,6 +83,8 @@ export type NativeChatHarnessSwitchControl = {
   targetModelLabel?: string
   /** Why another agent can't be picked here; absent when it can. */
   unavailable?: NativeChatHarnessSwitchUnavailable
+  /** Set in a bot's own chats, which need the tools and memory on the bot's host. */
+  localOnly?: true
   /** Suppress pre-work switch banners/tooltips when no turn has started yet. */
   hidePendingSwitchNotice?: boolean
 }

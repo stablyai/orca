@@ -1,5 +1,6 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
+import { buildHandoffText } from '../operations/structured-agent-session-handoff-text'
 import {
   abortedDispatch,
   dispatchSafely,
@@ -40,7 +41,6 @@ import {
 import { noteChatSwitchHandover } from '../../../telemetry/native-chat-switch-outcome'
 import { errorMessage } from '#shared/errors/error-message'
 import {
-  buildStructuredAgentSessionProviderHandoffText as buildHandoffText,
   hasConversationHistorySinceClear,
   hasProviderHandoffBeenConsumed
 } from '../operations/structured-agent-session-provider-handoff'
@@ -136,6 +136,7 @@ export async function beginSubmissionHandover(
           ctx.journal,
           clientMessageId,
           ctx.fence,
+          rec?.providerHandoff,
           carried?.messages.map((message) => message.clientMessageId)
         )
       : null

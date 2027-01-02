@@ -22341,6 +22341,7 @@
         "agentCommandNotRunnable": "설정 → 에이전트에서 {{agent}}의 명령은 Orca가 찾을 수 있는 프로그램으로 시작해야 합니다. 변수, 파이프 및 기타 셸 구문은 지원되지 않습니다. 변수는 환경 설정을 사용하세요. 명령을 변경하거나 초기화하세요.",
         "agentCommandFailed": "설정 → 에이전트에서 {{agent}}의 명령이 {{agent}}을(를) 시작하지 못했습니다: {{detail}}. 명령을 변경하거나 초기화하세요.",
         "runtimeNotInstalled": "{{agent}}이(가) 이 채팅을 실행하는 컴퓨터에 설치되어 있지 않습니다. 최신 버전의 Orca에서 채팅을 통해 설치하세요.",
+        "cloudChatBlocked": "클라우드 채팅은 승인을 요청하지 않고 실행되며, 팀에서 이를 사용하지 않도록 설정했습니다. 이 채팅을 계속하려면 로컬을 선택하세요.",
         "fullAccessAsRoot": "{{agent}}은(는) root로 실행되는 동안 전체 액세스를 사용하지 않습니다. 이 채팅을 실행하는 컴퓨터의 설정 → 에이전트에서 {{agent}}에 다른 권한을 선택한 다음 새 채팅을 시작하세요.",
         "botToolsNeedStatusHooks": "{{agent}} 봇에는 에이전트 상태 훅이 필요합니다. 봇의 도구는 이 훅을 통해 봇으로 동작합니다. 설정 → 에이전트에서 {{agent}}에 대해 켠 다음 새 채팅을 시작하세요.",
         "botToolsGatewayOutdated": "{{agent}}의 게이트웨이가 아직 이전 버전의 Orca 플러그인으로 실행 중이라 이 봇의 도구가 봇으로 동작할 수 없습니다. `hermes gateway stop`을 실행한 다음 새 채팅을 시작하세요.",
@@ -22952,7 +22953,8 @@
         },
         "empty": {
           "title": "{{value0}}과(와) 채팅을 시작하세요",
-          "subtitle": "{{value0}}에게 코드 검사, 출력 설명 또는 변경을 요청하세요."
+          "subtitle": "{{value0}}에게 코드 검사, 출력 설명 또는 변경을 요청하세요.",
+          "readOnlySubtitle": "{{value0}}에게 코드 검사 또는 출력 설명을 요청하세요."
         }
       },
       "stop": "에이전트 중지",
@@ -24838,6 +24840,15 @@
           "budgetLimited": "예산에 도달함",
           "complete": "달성됨"
         }
+      },
+      "runLocation": {
+        "title": "이 채팅이 실행되는 위치",
+        "local": "로컬",
+        "cloud": "클라우드",
+        "localDescription": "이 워크스페이스의 파일로 작업합니다",
+        "cloudPushesDescription": "{{agent}} 클라우드에서 GitHub 저장소 사본으로 실행됩니다. 묻지 않고 브랜치를 푸시하고 pull request를 열 수 있습니다.",
+        "cloudChangesStayDescription": "{{agent}} 클라우드에서 GitHub 저장소 사본으로 실행됩니다. 변경한 파일은 클라우드에만 남습니다.",
+        "moveFailed": "채팅 실행 위치를 변경하지 못했습니다. 다시 시도하세요."
       },
       "terminalInstall": {
         "installing": "{{agent}} 설치 중",

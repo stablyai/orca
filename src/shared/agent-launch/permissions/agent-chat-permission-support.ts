@@ -1,3 +1,4 @@
+import { launchSettingsAgent } from '../cloud/cloud-chat-agent'
 import { isAgentFullAccessBlocked } from './agent-full-access-policy'
 import type {
   AgentChatPermissionChoice,
@@ -130,13 +131,15 @@ export function chatAsksNoApprovals(agent: string): boolean {
 }
 
 /** The modes a chat of `agent` can be saved in, whatever a team allows now. Use it only to record a
- *  choice, so the choice outlives a team's rule; launch and display read `agentChatPermissionModes`. */
+ *  choice, so the choice outlives a team's rule; launch and display read `agentChatPermissionModes`.
+ *  A cloud chat keeps its local agent's choice, so moving a chat there and back never widens it. */
 export function savableChatPermissionModes(
   agent: string,
   declaredModes?: readonly AgentChatPermissionMode[] | null
 ): AgentChatPermissionModeSupport | null {
-  if (isNativeChatAgent(agent)) {
-    return AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent]
+  const localAgent = launchSettingsAgent(agent)
+  if (isNativeChatAgent(localAgent)) {
+    return AGENT_CHAT_PERMISSION_MODES_BY_AGENT[localAgent]
   }
   return declaredModes?.length ? { modes: declaredModes } : null
 }
