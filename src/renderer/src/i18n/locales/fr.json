@@ -29885,7 +29885,11 @@
       "copyUploadedPaths": "Copier les chemins",
       "copyUploadedPathsFailed": "Impossible de copier les chemins des fichiers téléversés.",
       "skippedControlPaths": "Ce terminal Windows a ignoré les chemins contenant des caractères de contrôle.",
-      "uploadedWithoutPaste": "Téléversement terminé, mais les chemins n’ont pas pu être collés dans le terminal."
+      "uploadedWithoutPaste": "Téléversement terminé, mais les chemins n’ont pas pu être collés dans le terminal.",
+      "skippedSymlinkOnlyFolders_one": "{{count}} dossier ignoré.",
+      "skippedSymlinkOnlyFolders_other": "{{count}} dossiers ignorés.",
+      "skippedSymlinkOnlyFolders_many": "{{count}} dossiers ignorés.",
+      "skippedSymlinkOnlyFoldersDescription": "Seuls des liens symboliques ont été trouvés à l’intérieur."
     },
     "manualRecoveryBanner": {
       "title": "Ce terminal ne répond plus",
@@ -38879,6 +38883,10 @@
     "pinnedProjects": "Épinglés",
     "pinProject": "Épingler le projet",
     "unpinProject": "Désépingler le projet",
+    "manageProject": "Gérer le projet",
+    "dropToPin": "Déposer pour épingler",
+    "dropToUnpin": "Déposer pour désépingler",
+    "dragToPin": "Faire glisser au début pour épingler",
     "projectOrFolder": "Projet ou dossier",
     "clearProject": "Travailler sans projet",
     "startFrom": "Partir de",

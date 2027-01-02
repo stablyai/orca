@@ -29312,7 +29312,10 @@
       "copyUploadedPaths": "パスをコピー",
       "copyUploadedPathsFailed": "アップロードしたファイルのパスをコピーできませんでした。",
       "skippedControlPaths": "この Windows ターミナルでは、制御文字を含むパスをスキップしました。",
-      "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。"
+      "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。",
+      "skippedSymlinkOnlyFolders_one": "{{count}} 件のフォルダーをスキップしました。",
+      "skippedSymlinkOnlyFolders_other": "{{count}} 件のフォルダーをスキップしました。",
+      "skippedSymlinkOnlyFoldersDescription": "シンボリックリンクのみが見つかりました。"
     },
     "manualRecoveryBanner": {
       "title": "このターミナルは応答しなくなりました",
@@ -38142,6 +38145,10 @@
     "pinnedProjects": "ピン留め",
     "pinProject": "プロジェクトをピン留め",
     "unpinProject": "プロジェクトのピン留めを解除",
+    "manageProject": "プロジェクトを管理",
+    "dropToPin": "ドロップしてピン留め",
+    "dropToUnpin": "ドロップしてピン留めを解除",
+    "dragToPin": "先頭にドラッグしてピン留め",
     "projectOrFolder": "プロジェクトまたはフォルダー",
     "clearProject": "プロジェクトなしで作業",
     "startFrom": "開始元",

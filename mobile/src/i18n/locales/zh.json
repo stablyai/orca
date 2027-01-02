@@ -1034,6 +1034,7 @@
       "weeklyHasReset": "{{agent}} 的每周上限已重置",
       "weeklyModelHasReset": "{{agent}} 的模型每周上限已重置",
       "creditsHasReset": "{{agent}} 的额外用量上限已重置",
+      "canContinueNow": "{{agent}} 现在可以继续",
       "limitHasReset": "{{agent}} 的上限已重置",
       "metaResets": "{{time}} 重置",
       "metaLimitedAccount": "{{account}} · {{time}}",
