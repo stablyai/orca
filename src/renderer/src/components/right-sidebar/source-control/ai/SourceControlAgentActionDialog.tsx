@@ -41,7 +41,7 @@ export type SourceControlAgentActionDialogProps = {
   connectionId?: string | null
   repoId?: string | null
   /** The repo's host when no workspace names it; the same id can exist on two hosts. */
-  repoHostId?: ExecutionHostId
+  ownerHostId?: ExecutionHostId
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchPlatform?: NodeJS.Platform
   launchSource: LaunchSource

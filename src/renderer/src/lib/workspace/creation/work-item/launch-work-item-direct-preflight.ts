@@ -93,10 +93,12 @@ export function resolveDirectLaunchOwnerRow(
   repoId: string,
   ownerHostId?: ExecutionHostId
 ): DirectLaunchOwnerRow | null {
-  const rows = repos.filter(
-    (r) => r.id === repoId && (!ownerHostId || getRepoExecutionHostId(r) === ownerHostId)
-  )
-  if (rows.length !== 1) {
+  const twins = repos.filter((r) => r.id === repoId)
+  const rows = ownerHostId ? twins.filter((r) => getRepoExecutionHostId(r) === ownerHostId) : twins
+  const usesAppIpc = (r: Repo): boolean =>
+    ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(r))?.kind === 'local'
+  // App IPC takes a bare repo id: a local/SSH twin pair would create on whichever row is first.
+  if (rows.length !== 1 || (usesAppIpc(rows[0]) && twins.filter(usesAppIpc).length > 1)) {
     return null
   }
   const executionHostId = getRepoExecutionHostId(rows[0])

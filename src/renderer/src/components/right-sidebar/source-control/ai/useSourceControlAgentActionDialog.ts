@@ -19,7 +19,7 @@ import { captureSourceControlActionSelection } from '#shared/source-control/ai/s
 import { useCallback, useMemo, useState } from 'react'
 import { resolveSourceControlLaunchAgentScope } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
-import { findRepoForHost } from '@/store/repos/repo-host-identity'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { renderSourceControlActionCommandTemplate } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -51,7 +51,7 @@ export function useSourceControlAgentActionDialog({
   initialCwd,
   connectionId,
   repoId,
-  repoHostId,
+  ownerHostId,
   promptDelivery = 'submit-after-ready',
   launchPlatform,
   launchSource,
@@ -65,8 +65,8 @@ export function useSourceControlAgentActionDialog({
   const t = useTranslate()
   const settings = useSourceControlState((state) => state.settings)
   const repo = useSourceControlState((state) =>
-    repoId && repoHostId
-      ? findRepoForHost(state.repos, repoId, { hostId: repoHostId })
+    repoId && ownerHostId
+      ? (state.repos.find((row) => repoMatchesHostIdentity(row, repoId, ownerHostId)) ?? null)
       : selectRepoByIdForActiveWorkspace(state, repoId ?? null)
   )
   const [initialActionSelection] = useState<CurrentActionSelection>(

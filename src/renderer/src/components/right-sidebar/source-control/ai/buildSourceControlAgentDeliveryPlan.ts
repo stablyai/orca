@@ -10,7 +10,7 @@ import {
 } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { useAppStore } from '@/store/index'
-import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
+import type { Repo } from '#shared/repository/repo-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { SourceControlAgentActionDeliveryPlanState } from './SourceControlAgentActionDialogForm'
 import { buildSourceControlAgentConnectionErrorPlan } from './source-control-agent-action-dialog-support'
@@ -23,7 +23,7 @@ type BuildSourceControlAgentDeliveryPlanArgs = {
   detectedAgents: TuiAgent[]
   connectionUnavailable: boolean
   worktreeId?: string | null
-  repoId?: string | null
+  repo?: Repo | null
   launchPlatform?: NodeJS.Platform
 }
 
@@ -31,7 +31,7 @@ type BuildSourceControlAgentDeliveryPlanArgs = {
 function resolveSourceControlLaunchHost(
   store: ReturnType<typeof useAppStore.getState>,
   worktreeId: string | null | undefined,
-  repoId: string | null | undefined,
+  repo: Repo | null | undefined,
   launchPlatform: NodeJS.Platform | undefined
 ): SourceControlLaunchHost | null {
   if (worktreeId) {
@@ -44,7 +44,6 @@ function resolveSourceControlLaunchHost(
           shell: context.queuedShell
         }
   }
-  const repo = selectRepoByIdForActiveWorkspace(store, repoId ?? null)
   // Without a workspace or repo, the agent runs on this client.
   const launch = repo
     ? resolveRepoExecutionHostLaunch(store, repo, launchPlatform).launch
@@ -69,7 +68,7 @@ export function buildSourceControlAgentDeliveryPlan({
   detectedAgents,
   connectionUnavailable,
   worktreeId,
-  repoId,
+  repo,
   launchPlatform
 }: BuildSourceControlAgentDeliveryPlanArgs): SourceControlAgentActionDeliveryPlanState {
   if (connectionUnavailable) {
@@ -84,7 +83,7 @@ export function buildSourceControlAgentDeliveryPlan({
     detectedAgents,
     disabledAgents: (agentLaunchPreferences ?? settings)?.disabledTuiAgents,
     cmdOverrides: settings?.agentCmdOverrides,
-    launchHost: resolveSourceControlLaunchHost(store, worktreeId, repoId, launchPlatform)
+    launchHost: resolveSourceControlLaunchHost(store, worktreeId, repo, launchPlatform)
   })
   return result.ok ? { status: 'idle' } : { status: 'error', error: result.error }
 }

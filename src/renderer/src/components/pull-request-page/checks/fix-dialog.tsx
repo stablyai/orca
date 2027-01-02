@@ -103,7 +103,7 @@ export function ChecksFixDialog({
       baseCommandInput={fixChecksComposerPrompt}
       connectionId={repo?.connectionId ?? null}
       repoId={targetRepoId}
-      repoHostId={ownerHostId}
+      ownerHostId={ownerHostId}
       promptDelivery="submit-after-ready"
       launchPlatform={fixChecksLaunchPlatform}
       launchSource="task_page"
