@@ -25,9 +25,7 @@ it.each([
   'https://example.org/?a[0][1]=1',
   'https://example.org/[0](x)/b',
   'https://example.org/?a_[0]=1',
-  'https://example.org/?a[0]=b_&c[1]=2',
-  'https://example.org/?q=*[0]*&b=1',
-  'https://example.org/[0]/*a*/b'
+  'https://example.org/?a[0]=b_&c[1]=2'
 ])('keeps defined labels inside the bare address %s', (url) => {
   const defs = '\n\n[0]: /a\n[1]: /b\n[::1]: /c\n[guide]: /g'
   expect(markdownPlainText(`See ${url} then [Guide].${defs}`)).toBe(`See ${url} then Guide.`)
@@ -51,13 +49,14 @@ it.each([
   expect(markdownPlainText(`${source}\n\n[user guide]: /g`)).toBe(expected)
 })
 
-it('keeps a query wildcard before an array value inside an emphasized address', () => {
-  const defs = '\n\n[0]: /a\n[guide]: /g'
-  expect(markdownPlainText(`*https://e.org/?a=*[0]=1*${defs}`)).toBe('https://e.org/?a=*[0]=1')
-  expect(markdownPlainText(`*https://e.org/?a=*[Guide]${defs}`)).toBe('https://e.org/?a=Guide')
-  expect(markdownPlainText(`**https://e.org/[0]**&amp;_[Guide]_${defs}`)).toBe(
-    'https://e.org/[0]&Guide'
-  )
+it.each([
+  ['*https://e.org/?a=*[Guide]', 'https://e.org/?a=Guide'],
+  ['**https://e.org/?a=**[Guide]&amp;', 'https://e.org/?a=Guide&'],
+  ['**https://e.org/?a=**[Guide]*x*', 'https://e.org/?a=Guidex'],
+  ['*https://e.org/[0]/*a**[Guide]', 'https://e.org/[0]/aGuide'],
+  ['**https://e.org/[0]**&amp;_[Guide]_', 'https://e.org/[0]&Guide']
+])('ends the emphasized address and resolves what follows in %s', (source, expected) => {
+  expect(markdownPlainText(`${source}\n\n[0]: /a\n[guide]: /g`)).toBe(expected)
 })
 
 it('preserves quoted file patterns with wildcard extensions', () => {

@@ -18,7 +18,6 @@ const ASCII_ALNUM = /[A-Za-z0-9]/
 const BARE_URL = /https?:\/\/[^\s<>()[\]]*/iy
 const URL_END = /[\s<>]/
 const URL_PARAMETERS = /[?=#]/
-const URL_ARRAY_VALUE = /(?:\[[^\s<>[\]]*\])+[=&*]/y
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
 const FLATTENED_FENCE_LANG = /([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/iy
@@ -273,18 +272,9 @@ function inlineTokens(
         return dunderEnd
       }
     }
-    // `?a=*[0]=1` is a wildcard, not a mark closing the address.
-    const isWildcard =
-      index < literalEnd &&
-      text[index - 1] === '=' &&
-      execAt(URL_ARRAY_VALUE, text, runEnd) !== null
-    const marker: DelimToken | null = isWildcard ? null : classifyDelimiter(text, index, runEnd, ch)
-    if (marker && index < literalEnd) {
-      if (
-        marker.canClose &&
-        (text[runEnd] === '(' || text[runEnd] === '[') &&
-        text[index - 1] !== '='
-      ) {
+    const marker: DelimToken | null = classifyDelimiter(text, index, runEnd, ch)
+    if (marker?.canClose && index < literalEnd) {
+      if ((text[runEnd] === '(' || text[runEnd] === '[') && text[index - 1] !== '=') {
         inQuery = false
       }
       pending ??= { start: literalStart, deferred: [] }
