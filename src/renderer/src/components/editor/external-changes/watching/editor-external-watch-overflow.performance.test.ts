@@ -83,23 +83,39 @@ it('bounds reads and visits tabs linearly when checking unsaved files after a wa
   }
 })
 
-it('replaces pending work when ten resumes overlap', async () => {
-  const files = drafts(100)
-  useAppStore.setState({ openFiles: files })
-  const gate = Promise.withResolvers<void>()
+it('bounds reads across ten overlapping resumes with rotating tab order', async () => {
+  let files = drafts(100)
+  const paths = new Set<string>()
+  const waiting: (() => void)[] = []
   let reads = 0
-  vi.mocked(readEditorRuntimeFileContent).mockImplementation(async () => {
+  let peak = 0
+  let active = 0
+  let hold = true
+  vi.mocked(readEditorRuntimeFileContent).mockImplementation(async ({ relativePath }) => {
+    if (relativePath) {
+      paths.add(relativePath)
+    }
     reads++
-    await gate.promise
+    peak = Math.max(peak, ++active)
+    if (hold) {
+      await new Promise<void>((resolve) => waiting.push(resolve))
+    }
+    active--
     return saved
   })
   for (let i = 0; i < 10; i++) {
+    useAppStore.setState({ openFiles: files })
     reconcileEditorTabsAfterOverflow(target, true)
     await setImmediate()
+    waiting.shift()?.()
+    await setImmediate()
+    files = files.slice(5).concat(files.slice(0, 5))
   }
-  gate.resolve()
+  hold = false
+  waiting.forEach((release) => release())
   await setImmediate()
-  expect(reads).toBeGreaterThanOrEqual(files.length)
+  expect(peak).toBeLessThanOrEqual(3)
+  expect(paths.size).toBe(files.length)
   expect(reads).toBeLessThanOrEqual(2 * files.length)
 })
 

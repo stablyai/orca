@@ -336,21 +336,20 @@ export function scheduleEditorSelfMoveEchoVerification(
   }
 }
 
-const pendingResumes = new Map<string, OpenFile[][]>()
+const pendingResumes = new Map<string, (() => Promise<void>) | undefined>()
 
 export async function verifyPairedDrafts(
   target: EditorExternalWatchTarget,
   snapshot: OpenFile[],
-  drafts: OpenFile[]
+  drafts: OpenFile[],
+  queuedAt = liveDiskVerifyCounter
 ): Promise<void> {
   const key = JSON.stringify([target.runtimeEnvironmentId, target.worktreeId])
-  // Workers stop taking groups when the previous list is emptied.
-  pendingResumes.get(key)?.splice(0)
-  const queuedAt = liveDiskVerifyCounter
+  if (pendingResumes.has(key)) {
+    pendingResumes.set(key, () => verifyPairedDrafts(target, snapshot, drafts, queuedAt))
+    return
+  }
   const pathKey = (f: OpenFile): string => JSON.stringify([f.filePath, f.externalSshTargetId])
-  const groups = Map.groupBy(drafts, pathKey)
-  const pending = Array.from(groups.values())
-  pendingResumes.set(key, pending)
   const verify = async (view: OpenFile): Promise<void> => {
     const files = useAppStore.getState().openFiles
     const file = files === snapshot ? view : firstOpenFileById(files, view.id)
@@ -370,12 +369,13 @@ export async function verifyPairedDrafts(
       paired: (live) => (live === files ? file : firstOpenFileById(live, file.id))
     })
   }
-  await forEachWithConcurrency(pending, 3, async (views) => {
+  pendingResumes.set(key, undefined)
+  await forEachWithConcurrency([...Map.groupBy(drafts, pathKey).values()], 3, async (views) => {
     await Promise.all(views.map(verify))
   }).finally(() => {
-    if (pendingResumes.get(key) === pending) {
-      pendingResumes.delete(key)
-    }
+    const next = pendingResumes.get(key)
+    pendingResumes.delete(key)
+    return next?.()
   })
 }
 
