@@ -160,7 +160,7 @@ export async function installStagedPluginTree(input: {
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
   /** Runs inside the install lock only after all validation succeeds, right before publication. */
-  beforePublish?: () => Promise<void>
+  beforePublish?: (next: PluginLockEntry, installed: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
   const sourceInspection = await inspectPluginInstallTree({
     rootDir: input.stagingDir,
@@ -286,6 +286,9 @@ export async function installStagedPluginTree(input: {
   }
   const consentFingerprint = fingerprintPluginConsent(manifest, sourceInspection.contentHash)
   const authorRepository = releaseAuthorRepository(input.release)
+  const installed = (await readPluginLockfile(input.pluginsDir).catch(() => null))?.plugins[
+    pluginKey
+  ]
   const entry: PluginLockEntry = {
     pluginKey,
     version: manifest.version,
@@ -295,12 +298,10 @@ export async function installStagedPluginTree(input: {
     contentHash: sourceInspection.contentHash,
     consentFingerprint,
     // Why kept on update: install order decides which plugin replaces a built-in action.
-    installedAt:
-      (await readPluginLockfile(input.pluginsDir).catch(() => null))?.plugins[pluginKey]
-        ?.installedAt ?? Date.now()
+    installedAt: installed?.installedAt ?? Date.now()
   }
   try {
-    await input.beforePublish?.()
+    await input.beforePublish?.(entry, installed ?? null)
     await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
   } catch (error) {
     if (addedVersion) {

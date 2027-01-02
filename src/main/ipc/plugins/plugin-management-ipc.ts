@@ -4,15 +4,21 @@ import type { Store } from '../../persistence/loading-store/store'
 import { getUserPluginsDir } from '../../plugins/discovery/plugin-discovery'
 import {
   installPluginFromGit,
-  installPluginFromLocalPath
+  installPluginFromLocalPath,
+  type PluginInstallResult
 } from '../../plugins/installation/plugin-install'
+import { revokePluginConsent } from '../../plugins/activation/plugin-enablement'
+import { pluginInstallMove } from '../../plugins/cli/plugin-cli-install'
 import { uninstallInstalledPlugin } from '../../plugins/installation/plugin-uninstall'
 import { assertTeamAllowsUncatalogedPlugin } from '../../plugins/installation/plugin-team-install-policy'
 import { readApprovedPluginNewFileTemplate } from '../../plugins/contributions/plugin-new-file-template'
 import { readPluginPanelImage } from '../../plugins/panels/panel-lifetime/plugin-panel-image'
 import type { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
-import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import {
+  PLUGIN_COMMIT_PATTERN,
+  type PluginLockEntry
+} from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { isSafePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
 import { resolvePluginGitSource } from '../../plugins/installation/plugin-git-ref-resolution'
 import { listPluginsForClients } from '../../plugins/discovery/plugin-client-list'
@@ -97,22 +103,47 @@ export function registerPluginManagementHandlers(
       const block = pluginService.options.getPluginKillListEntry?.(pluginKey)
       return block?.team ? null : (block?.reason ?? null)
     }
-    const result =
+    const location =
       parsed.kind === 'local-path'
-        ? await installPluginFromLocalPath({
-            pluginsDir,
-            sourcePath: parsed.path,
-            hostVersion,
-            blockedPluginReason
-          })
-        : await installPluginFromGit({
-            pluginsDir,
-            url: parsed.url,
-            ref: parsed.ref,
-            ...(parsed.expectedCommit ? { expectedCommit: parsed.expectedCommit } : {}),
-            hostVersion,
-            blockedPluginReason
-          })
+        ? { kind: 'folder' as const, path: parsed.path }
+        : { kind: 'repository' as const, url: parsed.url }
+    const revoked: { apply?: () => Promise<void> } = {}
+    const beforePublish = async (
+      next: PluginLockEntry,
+      installed: PluginLockEntry | null
+    ): Promise<void> => {
+      // Why: the same files keep their fingerprint, so the old approval would pass to the new source.
+      if (
+        installed?.contentHash === next.contentHash &&
+        pluginInstallMove(installed.source, location)
+      ) {
+        revoked.apply = revokePluginConsent({ store, pluginService, pluginKey: next.pluginKey })
+      }
+    }
+    let result: PluginInstallResult
+    try {
+      result =
+        parsed.kind === 'local-path'
+          ? await installPluginFromLocalPath({
+              pluginsDir,
+              sourcePath: parsed.path,
+              hostVersion,
+              blockedPluginReason,
+              beforePublish
+            })
+          : await installPluginFromGit({
+              pluginsDir,
+              url: parsed.url,
+              ref: parsed.ref,
+              ...(parsed.expectedCommit ? { expectedCommit: parsed.expectedCommit } : {}),
+              hostVersion,
+              blockedPluginReason,
+              beforePublish
+            })
+    } finally {
+      // Outside the install queue, as applying waits on the plugin service queue.
+      await revoked.apply?.()
+    }
     if (result.ok) {
       await pluginService.replaceVersion(result.pluginKey, () => pluginService.refresh())
     }

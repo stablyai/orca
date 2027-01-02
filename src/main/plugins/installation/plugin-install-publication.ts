@@ -1,5 +1,6 @@
 import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { findTeamPluginBlock, teamAllowsPluginInstallSource } from './plugin-team-install-policy'
 import { requiredPluginInstallError } from './required-plugin-release-policy'
 import {
@@ -41,32 +42,49 @@ export async function publishPluginInstall(input: {
     previousContentHash === input.entry.contentHash && matchesCurrentIdentity(legacyLockEntry)
       ? legacyLockEntry
       : null
-  // Same-byte reinstalls preserve immutable provenance; interrupted source changes must not appear published.
-  const publishedEntry = existingProvenance ?? legacyCurrentEntry ?? input.entry
+  const recordedEntry = existingProvenance ?? legacyCurrentEntry
+  // Updates follow the recorded source, so only a reinstall from the same one keeps its record.
+  const publishedEntry =
+    recordedEntry && isSameInstallOrigin(recordedEntry, input.entry) ? recordedEntry : input.entry
   const policyError = pluginInstallPolicyError(publishedEntry)
   if (policyError) {
     throw new Error(policyError)
   }
   const nextLock = upsertPluginLock(currentLock, publishedEntry)
   // Provenance repairs crashes between pointer and global-index publication.
-  if (!existingProvenance) {
+  if (publishedEntry !== existingProvenance) {
     await writePluginInstallProvenance(input.pluginDir, publishedEntry)
   }
-  const currentPolicyError = pluginInstallPolicyError(publishedEntry)
-  if (currentPolicyError) {
-    throw new Error(currentPolicyError)
-  }
-  await writePluginCurrentPointer(input.pluginDir, input.entry.contentHash)
   try {
-    await writePluginLockfile(input.pluginsDir, nextLock)
-  } catch (publicationError) {
+    const currentPolicyError = pluginInstallPolicyError(publishedEntry)
+    if (currentPolicyError) {
+      throw new Error(currentPolicyError)
+    }
+    await writePluginCurrentPointer(input.pluginDir, input.entry.contentHash)
     try {
-      await restorePluginCurrentPointer(input.pluginDir, previousContentHash)
-    } catch (rollbackError) {
-      throw new AggregateError(
-        [publicationError, rollbackError],
-        'plugin install publication and pointer rollback both failed'
-      )
+      await writePluginLockfile(input.pluginsDir, nextLock)
+    } catch (publicationError) {
+      try {
+        await restorePluginCurrentPointer(input.pluginDir, previousContentHash)
+      } catch (rollbackError) {
+        throw new AggregateError(
+          [publicationError, rollbackError],
+          'plugin install publication and pointer rollback both failed'
+        )
+      }
+      throw publicationError
+    }
+  } catch (publicationError) {
+    // Recovery trusts the current version's provenance, so a failed source change must not stay in it.
+    if (recordedEntry && publishedEntry !== recordedEntry) {
+      try {
+        await writePluginInstallProvenance(input.pluginDir, recordedEntry)
+      } catch (rollbackError) {
+        throw new AggregateError(
+          [publicationError, rollbackError],
+          'plugin install publication and provenance rollback both failed'
+        )
+      }
     }
     throw publicationError
   }
@@ -82,6 +100,12 @@ export async function publishPluginInstall(input: {
       )
     ).catch(() => undefined)
   }
+}
+
+function isSameInstallOrigin(left: PluginLockEntry, right: PluginLockEntry): boolean {
+  return (
+    left.resolvedCommit === right.resolvedCommit && isDeepStrictEqual(left.source, right.source)
+  )
 }
 
 function pluginInstallPolicyError(entry: PluginLockEntry): string | null {

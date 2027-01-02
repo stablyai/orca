@@ -114,7 +114,7 @@ export function revokePluginConsent(input: {
   if (!pluginService) {
     throw new Error('plugin service is not running')
   }
-  // A same-byte move can keep the original lock entry but still invalidates pending approvals.
+  // A same-byte move keeps the fingerprint but still invalidates pending approvals.
   const revisions = consentRevocations.get(store) ?? new Map<string, number>()
   revisions.set(pluginKey, pluginConsentRevision(store, pluginKey) + 1)
   consentRevocations.set(store, revisions)
