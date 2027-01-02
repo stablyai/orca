@@ -13,10 +13,10 @@ import type { Bot } from '#shared/bot-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { selectBotComputerLabel, useBotComputerLabel } from '../hosts/use-bot-host-label'
 
-/** The line under the title; undefined on this computer, or when the bots are on several. */
+/** The line under the title, read with the description; undefined on this computer, or when the bots are on several. */
 export function botDeleteComputerLine(
   bots: readonly Bot[],
-  className?: string
+  className: string
 ): React.JSX.Element | undefined {
   const [hostId, ...others] = new Set(bots.map((bot) => bot.hostId))
   const name =

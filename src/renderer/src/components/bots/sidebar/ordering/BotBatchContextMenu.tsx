@@ -32,7 +32,6 @@ import { BotBatchWindowMenuItems } from './BotBatchWindowMenuItems'
 import { BotBatchDeleteText, deletedSoFarText, type BotDeleteOutcomes } from './BotBatchDeleteText'
 import { botErrorMessage } from '../../core/bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
-import { botDeleteComputerLine } from '../../core/BotDeleteComputer'
 import { deleteConfirmedBot, readBotToDelete, type BotToDelete } from '../../core/use-delete-bot'
 
 const EMPTY_MUTED_MAP: Readonly<Record<string, boolean>> = {}
@@ -138,7 +137,6 @@ export function BotBatchContextMenuContent({
             count: asked.length,
             defaultValue_one: 'Delete {{count}} bot?'
           }),
-          subtitle: botDeleteComputerLine(asked.map(({ bot }) => bot)),
           details: <BotBatchDeleteText asked={asked} soFar={tried ? new Map(outcomes) : null} />,
           confirmLabel: t('bots.batchMenu.deleteConfirm', 'Delete {{count}} bots', {
             count: asked.length,

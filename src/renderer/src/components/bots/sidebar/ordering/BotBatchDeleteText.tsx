@@ -8,7 +8,7 @@ import { agentCopiesText } from '#shared/bots/deletion/bot-delete-copy'
 import type { Bot } from '#shared/bot-types'
 import { joinSentences } from '#shared/text/sentence-joining'
 import { botAgentLabel } from '../../core/bot-presentation'
-import { BotDeleteComputerRow } from '../../core/BotDeleteComputer'
+import { botDeleteComputerLine, BotDeleteComputerRow } from '../../core/BotDeleteComputer'
 import { deleteQuestionText, type BotToDelete } from '../../core/use-delete-bot'
 
 type Translate = ReturnType<typeof useTranslate>
@@ -131,13 +131,13 @@ export function BotBatchDeleteText({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const hostIds = new Set(asked.map(({ bot }) => bot.hostId))
-  const singleHostId = hostIds.size === 1 ? asked[0]?.bot.hostId : undefined
+  const byHost = Map.groupBy(asked, ({ bot }) => bot.hostId)
+  const singleHostId = byHost.size === 1 ? asked[0]?.bot.hostId : undefined
   const { revision, statuses } = useHostAgentCatalogRevision(singleHostId)
-  const namesOn = (hostId?: Bot['hostId']) =>
+  const namesOf = (some: readonly BotToDelete[]) =>
     namesText(
       t,
-      asked.flatMap(({ bot }) => (!hostId || bot.hostId === hostId ? bot.name : []))
+      some.map(({ bot }) => bot.name)
     )
   const bodyText = recomputeOn([revision, statuses], () => {
     const agentLabels = [
@@ -160,15 +160,20 @@ export function BotBatchDeleteText({
   return (
     <DialogDescription asChild>
       <div className="space-y-2 break-words">
+        {/* Up to the title's own gap. */}
+        {botDeleteComputerLine(
+          asked.map(({ bot }) => bot),
+          '-mt-2.5 pb-1'
+        )}
         {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
-        {hostIds.size > 1 ? (
+        {byHost.size > 1 ? (
           <div className="grid grid-cols-[auto_1fr] gap-x-1.5">
-            {[...hostIds].map((hostId) => (
-              <BotDeleteComputerRow key={hostId} hostId={hostId} names={namesOn(hostId)} />
+            {[...byHost].map(([hostId, bots]) => (
+              <BotDeleteComputerRow key={hostId} hostId={hostId} names={namesOf(bots)} />
             ))}
           </div>
         ) : asked.length > 1 ? (
-          <p>{namesOn()}</p>
+          <p>{namesOf(asked)}</p>
         ) : null}
         <p>{bodyText}</p>
       </div>

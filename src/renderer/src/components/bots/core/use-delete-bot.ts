@@ -1,4 +1,5 @@
 // Delete bot…, from the sidebar row's menu and from the bot's settings: the same confirm and the same delete.
+import { createElement, Fragment } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspace-actions/deletion/folder-workspace-delete'
@@ -112,8 +113,12 @@ async function askAndDelete(
   while (asked && stillShown?.() !== false) {
     const confirmed = await confirm({
       title: t('bots.row.deleteTitle', 'Delete {{name}}?', { name: bot.name }),
-      subtitle: botDeleteComputerLine([bot], 'pb-1.5'),
-      description: deleteQuestionText(t, asked),
+      description: createElement(
+        Fragment,
+        null,
+        botDeleteComputerLine([bot], 'pb-2'),
+        deleteQuestionText(t, asked)
+      ),
       confirmLabel: t('bots.row.deleteConfirm', 'Delete bot'),
       confirmVariant: 'destructive',
       ignoresOpeningGesture: 'buttons'

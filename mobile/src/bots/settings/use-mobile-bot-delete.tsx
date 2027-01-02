@@ -112,7 +112,14 @@ export function useMobileBotDelete(props: {
         visible={deleting !== null && page === null}
         title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
         subtitle={
-          <HostContextPill hostId={executionHost} label={props.hostName} healthLabel={undefined} />
+          // The stand-in for a name not known yet says nothing in a pill.
+          props.hostName === t('bots.items.thisComputer', 'The computer') ? undefined : (
+            <HostContextPill
+              hostId={executionHost}
+              label={props.hostName}
+              healthLabel={undefined}
+            />
+          )
         }
         message={
           deleting?.plan
