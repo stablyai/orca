@@ -29,7 +29,6 @@ import {
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError,
   PreflightWorktreeLockError,
-  WorktreePreflightRefusal,
   SUBMODULE_REMOVAL_REFUSAL,
   CheckoutIdentityRefusal
 } from '#shared/worktree/removal/removal'
@@ -162,20 +161,14 @@ export async function runRegisteredArchiveHook(args: {
   })
 }
 
-export function removalPreflightError(
-  error: unknown,
-  path: string,
-  options: { force: boolean; beforeArchiveHook?: boolean }
-): Error {
+export function removalPreflightError(error: unknown, path: string, force: boolean): Error {
   if (error instanceof CheckoutIdentityRefusal) {
     return error
   }
-  const message =
-    error instanceof WorktreeStatusRefusal
-      ? [error.message, path, error.stdout?.trim()].filter(Boolean).join('\n')
-      : formatWorktreeRemovalError(error, path, options.force)
-  // A refusal after an archive hook cannot prove the checkout was untouched.
-  return options.beforeArchiveHook ? new WorktreePreflightRefusal(message) : new Error(message)
+  if (error instanceof WorktreeStatusRefusal) {
+    return new Error([error.message, path, error.stdout?.trim()].filter(Boolean).join('\n'))
+  }
+  return new Error(formatWorktreeRemovalError(error, path, force))
 }
 
 type RemovalGate = { finish: (removed: boolean) => Promise<void> }
@@ -276,10 +269,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       await ensureCheckoutDeletable(canonicalWorktreePath)
     }
   } catch (error) {
-    throw removalPreflightError(error, canonicalWorktreePath, {
-      force,
-      beforeArchiveHook: args.canSkipLocked
-    })
+    throw removalPreflightError(error, canonicalWorktreePath, force)
   }
   let removedLinks: RemovedWorktreeLink[] = []
   return {

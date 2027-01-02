@@ -16,7 +16,6 @@ import { cleanupEphemeralVmRuntime } from './runtime-service'
 import { removeEphemeralVmRuntimeSshTarget } from './runtime-ssh-cleanup'
 import { removeRuntimeOwnedSshTarget } from './runtime-ssh'
 import { isEphemeralVmProvisionLive } from './runtime-provisioning-persistence'
-import { hasPendingRelayedRemoval } from './relayed-workspace-removal'
 
 /** Destroys a recorded VM and releases what Orca holds for it. The one path for the desktop's
  *  cleanup and a failed CLI create; concurrent calls share one destroy run. */
@@ -24,18 +23,12 @@ export async function cleanupOwnedEphemeralVmRuntime(
   store: Store,
   userDataPath: string,
   runtimeId: string,
-  {
-    owner,
-    afterWorkspaceDeletion
-  }: { owner?: EphemeralVmCleanupOwner; afterWorkspaceDeletion?: boolean } = {}
+  owner?: EphemeralVmCleanupOwner
 ): Promise<EphemeralVmRuntimeRecord> {
   const readRuntime = () => {
     const current = listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
     if (owner && current?.workspaceId !== owner.workspaceId) {
       throw new Error('VM workspace ownership changed before cleanup.')
-    }
-    if (afterWorkspaceDeletion && current && hasPendingRelayedRemoval(userDataPath, current)) {
-      return { ...current, keepForCommitRecovery: true as const }
     }
     return current
   }
@@ -57,9 +50,6 @@ export async function cleanupOwnedEphemeralVmRuntime(
     } catch (error) {
       // Preserve a concurrent cleanup that already succeeded while recipe lookup waited.
       const latest = readRuntime()
-      if (afterWorkspaceDeletion && latest?.keepForCommitRecovery) {
-        return latest
-      }
       if (latest?.status === 'cleaned' || latest?.cleanupStatus === 'succeeded') {
         result = {
           ok: true as const,
@@ -81,11 +71,6 @@ export async function cleanupOwnedEphemeralVmRuntime(
       }
     }
     if (resolved) {
-      // A concurrent removal may have reported an unreferenced commit while the recipe loaded.
-      const latest = afterWorkspaceDeletion ? readRuntime() : undefined
-      if (latest?.keepForCommitRecovery) {
-        return latest
-      }
       result = await cleanupEphemeralVmRuntime({
         userDataPath,
         repoPath: resolved.repoPath,
