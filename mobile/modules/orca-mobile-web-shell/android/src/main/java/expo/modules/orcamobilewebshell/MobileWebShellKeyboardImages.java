@@ -39,6 +39,9 @@ final class MobileWebShellKeyboardImages {
   // Mirrors CLIPBOARD_IMAGE_MAX_SOURCE_BYTES in src/shared/clipboard/clipboard-image.ts.
   private static final int MAX_BYTES = 18 * 1024 * 1024;
   private static final long READ_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
+  // A stamp marks whatever is focused when it runs. If focus has already moved, nothing may be
+  // delivered until the new field's connection has opened and marked it again.
+  private static final long STAMP_SETTLE_NANOS = TimeUnit.MILLISECONDS.toNanos(500);
   // A thread per image, so a provider that never answers holds up only itself. Capped because such
   // a read can ignore its cancel and keep its thread, so it counts until the provider returns.
   private static final ExecutorService READERS =
@@ -71,6 +74,7 @@ final class MobileWebShellKeyboardImages {
       return null;
     }
     int id = CONNECTIONS.incrementAndGet();
+    long settled = System.nanoTime() + STAMP_SETTLE_NANOS;
     // Every connection marks its field, so a late mark from an older one is overwritten.
     view.post(() -> view.evaluateJavascript(String.format(Locale.ROOT, STAMP, id), null));
     // Only multiline fields take images: the composer is one, and the terminal's inputs are not.
@@ -79,12 +83,12 @@ final class MobileWebShellKeyboardImages {
     }
     EditorInfoCompat.setContentMimeTypes(info, TYPES);
     return InputConnectionCompat.createWrapper(
-        connection, info, (content, flags, options) -> commit(view, content, flags, id));
+        connection, info, (content, flags, options) -> commit(view, content, flags, id, settled));
   }
 
   /** Answers the keyboard at once: this thread also carries typing, so the image is read elsewhere. */
   private static boolean commit(
-      WebView view, InputContentInfoCompat content, int flags, int connection) {
+      WebView view, InputContentInfoCompat content, int flags, int connection, long settled) {
     Uri uri = content.getContentUri();
     // A file: URI or one of this app's providers would let a keyboard name our private files.
     if (!"content".equals(uri.getScheme()) || isOwnProvider(view.getContext(), uri)) return false;
@@ -119,6 +123,8 @@ final class MobileWebShellKeyboardImages {
         () -> {
           try {
             String paste = script.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            // Returns at once for any connection older than the settle time.
+            TimeUnit.NANOSECONDS.sleep(settled - System.nanoTime());
             if (paste != null) view.post(() -> view.evaluateJavascript(paste, null));
           } catch (ExecutionException | TimeoutException | InterruptedException error) {
             // The reader only returns a value, so an abandoned one can never deliver late.
