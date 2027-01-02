@@ -23,6 +23,7 @@ import {
   projectPairedServerLayoutWithLocalSplits,
   resetPairedLocalSplitLayoutStateForTests
 } from '@/runtime/workspace-layout/server/paired-local-split-layout-controller'
+import { setPairedLocalSplitLayoutHostSupported } from '@/runtime/workspace-layout/server/paired-local-split-layout-pending'
 import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
@@ -505,6 +506,7 @@ it('relocates an already-drawn separate-layout terminal to targetGroupId without
     activeWorktreeId: WT,
     settings: { ...getDefaultSettings('/home/dev'), keepPairedSplitLayoutSeparate: true }
   })
+  setPairedLocalSplitLayoutHostSupported(ENV, true)
   apply(
     makeSnapshot([surface('t0', true), surface('t1')], {
       activeGroupId: 'G0',
@@ -521,6 +523,7 @@ it('relocates an already-drawn separate-layout terminal to targetGroupId without
           serverTabId: (id) => id,
           desktopTabId: (id) => id,
           redraw: () => {},
+          supportsExplicitEditorLifecycleTargets: true,
           moveLocalTabToGroup: (tabId, groupId, index, activate) =>
             movePairedLocalFrameTabToGroup(
               useAppStore.getState(),

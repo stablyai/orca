@@ -1,7 +1,10 @@
 import type { RuntimeMobileSessionTabMove } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { capturePairedLocalSplitLayoutFromState } from '../../workspace-layout/server/paired-local-split-layout-controller'
+import {
+  canUseSharedPairedLocalSplitLayout,
+  capturePairedLocalSplitLayoutFromState
+} from '../../workspace-layout/server/paired-local-split-layout-controller'
+import { isSeparatePairedSplitLayoutActiveForHost } from '../../workspace-layout/server/paired-local-split-layout-pending'
 import { useAppStore } from '../../../store/index'
 import { isWebRuntimeSessionActive } from '../identity/web-runtime-session-environment'
 import { moveWebRuntimeSessionTab } from '../actions/web-runtime-session-tab-move'
@@ -23,7 +26,10 @@ export function mirrorWebRuntimeTabMove(
   noteWebSessionTerminalUserMove(args.worktreeId, args.tabId)
   const state = useAppStore.getState()
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, args.worktreeId)
-  if (isSeparatePairedSplitLayoutWorkspace(state.settings, environmentId, args.worktreeId)) {
+  if (
+    isSeparatePairedSplitLayoutActiveForHost(state.settings, environmentId, args.worktreeId) &&
+    canUseSharedPairedLocalSplitLayout(environmentId!, args.worktreeId)
+  ) {
     capturePairedLocalSplitLayoutFromState(environmentId!, args.worktreeId, state)
     return
   }

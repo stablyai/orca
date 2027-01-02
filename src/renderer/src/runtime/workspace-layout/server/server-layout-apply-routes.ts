@@ -18,6 +18,8 @@ export type ServerLayoutApplyRoute = {
   guardsDrawnGroupRatios?: boolean
   movesPanesToTabs?: boolean
   movesTabsToWorkspaces?: boolean
+  /** The server's main honors openEditorTab's reuseTabId/replacePreviewTabId (LAYOUT_EDITOR_LIFECYCLE_TARGETS_CAPABILITY). */
+  supportsExplicitEditorLifecycleTargets?: boolean
   /** Latest server-native published layout for this workspace (used for server entityId lookup). */
   serverLayout?: () => PublishedWorkspaceLayout | undefined
   /** Synchronously move a frame-drawn tab into a local split group when separate layout is active. */

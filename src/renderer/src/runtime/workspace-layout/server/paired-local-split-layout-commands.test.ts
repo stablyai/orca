@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DesktopLayoutView } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
@@ -10,12 +10,19 @@ import {
   projectPairedServerLayoutWithLocalSplits,
   resetPairedLocalSplitLayoutStateForTests
 } from './paired-local-split-layout-controller'
-import { peekPairedLocalPendingTabGroups } from './paired-local-split-layout-pending'
+import {
+  peekPairedLocalPendingTabGroups,
+  setPairedLocalSplitLayoutHostSupported
+} from './paired-local-split-layout-pending'
 
 const ENV = 'env-paired-1'
 const HOST = toRuntimeExecutionHostId(ENV)
 const WS = 'repo-1::/Users/dev/app'
 const cleanups: (() => void)[] = []
+
+beforeEach(() => {
+  setPairedLocalSplitLayoutHostSupported(ENV, true)
+})
 
 afterEach(() => {
   for (const stop of cleanups.splice(0)) {

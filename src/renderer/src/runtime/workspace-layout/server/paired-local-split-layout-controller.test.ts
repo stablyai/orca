@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { validateDesktopSettingsUpdate } from '#shared/desktop-settings/desktop-settings-update-schema'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
@@ -27,12 +27,19 @@ import {
   projectPairedServerLayoutWithLocalSplits,
   resetPairedLocalSplitLayoutStateForTests
 } from './paired-local-split-layout-controller'
-import { peekPairedLocalPendingTabGroups } from './paired-local-split-layout-pending'
+import {
+  peekPairedLocalPendingTabGroups,
+  setPairedLocalSplitLayoutHostSupported
+} from './paired-local-split-layout-pending'
 
 const ENV = 'env-paired-1'
 const HOST = toRuntimeExecutionHostId(ENV)
 const WS = 'repo-1::/Users/dev/app'
 const cleanups: (() => void)[] = []
+
+beforeEach(() => {
+  setPairedLocalSplitLayoutHostSupported(ENV, true)
+})
 
 afterEach(() => {
   for (const stop of cleanups.splice(0)) {
@@ -103,6 +110,7 @@ function registerRoute(serverLayout: PublishedWorkspaceLayout): void {
       holdsEmptyGroups: true,
       guardsDrawnGroupRatios: true,
       movesTabsToWorkspaces: true,
+      supportsExplicitEditorLifecycleTargets: true,
       serverLayout: () => serverLayout
     }))
   )

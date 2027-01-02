@@ -1,5 +1,8 @@
-import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
-import { hydratedSeparateGroupsForMirror } from '../../workspace-layout/server/paired-local-split-layout-controller'
+import {
+  canUseSharedPairedLocalSplitLayout,
+  hydratedSeparateGroupsForMirror
+} from '../../workspace-layout/server/paired-local-split-layout-controller'
+import { isSeparatePairedSplitLayoutActiveForHost } from '../../workspace-layout/server/paired-local-split-layout-pending'
 import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { prepareWebSessionTabsSnapshotUnified } from './apply-preparation-unified'
 import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
@@ -43,7 +46,8 @@ function resolveSeparateMirrorGroups(
   const separate =
     options?.contentScope !== 'browser' &&
     options?.contentScope !== 'agent-session' &&
-    isSeparatePairedSplitLayoutWorkspace(state.settings, environmentId, worktreeId)
+    isSeparatePairedSplitLayoutActiveForHost(state.settings, environmentId, worktreeId) &&
+    canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)
   const existing = state.groupsByWorktree[worktreeId] ?? []
   const persisted =
     separate && existing.length === 0

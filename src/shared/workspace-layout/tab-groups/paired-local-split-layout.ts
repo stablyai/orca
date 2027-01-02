@@ -1,7 +1,6 @@
 // Pure per-device split-layout reconciliation for paired-server workspaces.
 
 import { isWslOrcadEnvironmentId } from '../../remote-runtime/wsl-hosts/wsl-host-environment-id'
-import type { GlobalSettings } from '../../settings/global-settings-types'
 import { isPersonWorkspaceKey } from '../../workspace/identity/person-workspace-key'
 import type { DesktopLayoutView } from '../persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../published-layout/workspace-layout-published'
@@ -42,7 +41,7 @@ type ReconciledLocalSplitLayout = {
 
 /** Whether a workspace on `environmentId` keeps its split tab-group layout local to this computer. */
 export function isSeparatePairedSplitLayoutWorkspace(
-  settings: Partial<Pick<GlobalSettings, 'keepPairedSplitLayoutSeparate'>> | null | undefined,
+  settings: { keepPairedSplitLayoutSeparate?: boolean } | null | undefined,
   environmentId: string | null | undefined,
   worktreeId?: string | null
 ): boolean {

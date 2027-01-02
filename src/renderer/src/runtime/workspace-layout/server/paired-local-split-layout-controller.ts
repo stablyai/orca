@@ -7,7 +7,6 @@ import type { DesktopLayoutView } from '#shared/workspace-layout/persistence/wor
 import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutRemovedReason } from '#shared/workspace-layout/published-layout/workspace-layout-record-types'
 import {
-  isSeparatePairedSplitLayoutWorkspace,
   mergeLocalSplitViewSelection,
   reconcilePublishedLayoutWithLocalSplitLayout
 } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
@@ -38,6 +37,8 @@ import {
   clearPairedLocalPendingStateForHost,
   clearPairedLocalPendingStateForWorkspace,
   consumeMatchedPendingTabGroups,
+  isPairedLocalSplitLayoutHostSupported,
+  isSeparatePairedSplitLayoutActiveForHost,
   peekPairedLocalPendingSplitGroups,
   peekPairedLocalPendingTabGroups,
   recordPairedLocalPendingTabGroup,
@@ -47,12 +48,7 @@ import {
 
 export const pairedLocalSplitLayoutStore = createPairedLocalSplitLayoutStore()
 
-/**
- * Only the window that owns a workspace reads/writes its shared saved local split layout.
- * Detached tab windows and other non-owning windows draw only a partial group share and must
- * never overwrite the workspace's saved local splits.
- */
-export function canUseSharedPairedLocalSplitLayout(
+function isWorkspaceOwnedForSharedLocalSplitLayout(
   environmentId: string,
   worktreeId: string
 ): boolean {
@@ -66,6 +62,21 @@ export function canUseSharedPairedLocalSplitLayout(
     return false
   }
   return true
+}
+
+/**
+ * Only the window that owns a workspace on a capable paired host reads/writes its shared saved
+ * local split layout. Detached tab windows and other non-owning windows draw only a partial group
+ * share and must never overwrite the workspace's saved local splits.
+ */
+export function canUseSharedPairedLocalSplitLayout(
+  environmentId: string,
+  worktreeId: string
+): boolean {
+  return (
+    isPairedLocalSplitLayoutHostSupported(environmentId, worktreeId) &&
+    isWorkspaceOwnedForSharedLocalSplitLayout(environmentId, worktreeId)
+  )
 }
 
 export type LocalSplitStoreSlice = {
@@ -125,7 +136,7 @@ export function capturePairedLocalSplitLayoutIfSeparate(
   worktreeId: string
 ): void {
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
-  if (isSeparatePairedSplitLayoutWorkspace(state.settings, environmentId, worktreeId)) {
+  if (isSeparatePairedSplitLayoutActiveForHost(state.settings, environmentId, worktreeId)) {
     capturePairedLocalSplitLayoutFromState(environmentId!, worktreeId, state)
   }
 }
@@ -215,7 +226,7 @@ export function projectPairedServerLayoutWithLocalSplits(
   held: Pick<HeldDrawnTabs, 'isTabHeld'> = DEFAULT_HELD_TABS
 ): { layout: PublishedWorkspaceLayout; view: DesktopLayoutView } {
   if (
-    !isSeparatePairedSplitLayoutWorkspace(state.settings, environmentId, worktreeId) ||
+    !isSeparatePairedSplitLayoutActiveForHost(state.settings, environmentId, worktreeId) ||
     !canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)
   ) {
     return { layout: remoteLayout, view }
@@ -474,7 +485,7 @@ export function handleRemovedPairedLocalSplitWorkspace(
   clearPairedLocalPendingStateForWorkspace(environmentId, worktreeId)
   if (
     reason === 'window-transfer' ||
-    !canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)
+    !isWorkspaceOwnedForSharedLocalSplitLayout(environmentId, worktreeId)
   ) {
     return
   }

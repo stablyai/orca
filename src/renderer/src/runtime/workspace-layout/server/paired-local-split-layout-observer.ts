@@ -1,11 +1,11 @@
 // Live setting-toggle and user-edit observer for per-device paired workspace split layouts.
 
-import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
 import { ownWorkspaceKeys } from '@/lib/workspace/ownership/own-workspace-entries'
 import {
   capturePairedLocalSplitLayoutFromState,
   type LocalSplitStoreSlice
 } from './paired-local-split-layout-controller'
+import { isSeparatePairedSplitLayoutActiveForHost } from './paired-local-split-layout-pending'
 
 /** Snapshot all currently displayed workspaces for `environmentId` on `false -> true` toggle. */
 export function seedPairedLocalSplitLayoutsOnEnable(
@@ -39,7 +39,7 @@ export function createPairedSeparateLayoutObserver(options: {
   return {
     isSeparate: () => separate,
     onStoreChange: (state, previous) => {
-      const nextSeparate = isSeparatePairedSplitLayoutWorkspace(
+      const nextSeparate = isSeparatePairedSplitLayoutActiveForHost(
         state.settings,
         options.environmentId
       )
@@ -51,7 +51,7 @@ export function createPairedSeparateLayoutObserver(options: {
             for (const worktreeId of ownWorkspaceKeys(state.groupsByWorktree)) {
               if (
                 options.isOwnedWorkspace(worktreeId) &&
-                isSeparatePairedSplitLayoutWorkspace(
+                isSeparatePairedSplitLayoutActiveForHost(
                   state.settings,
                   options.environmentId,
                   worktreeId

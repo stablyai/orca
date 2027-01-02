@@ -2,7 +2,7 @@
 // layout.remoteClient.v1 servers fan out from desktop main's single upstream stream, consume terminalHandle directly,
 // scope layout.reportView by windowKey, and keep cached layouts read-only across transient disconnects without handBack().
 
-import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
+import { isSeparatePairedSplitLayoutActiveForHost } from './paired-local-split-layout-pending'
 import {
   bindPairedLocalRouteActions,
   forgetPairedLocalSplitLayoutHost,
@@ -23,6 +23,7 @@ import {
   createServerStreamReconciler,
   pairedDeviceIdOf,
   resyncReturnedServerWorkspaces,
+  syncPairedHostSeparateSplitSupportForEnvironment,
   syncPureClientMirrorGate,
   watchPairedServerOwnershipChanges,
   type ServerLayoutStreamHandle
@@ -96,9 +97,17 @@ function createSeparateLayoutForStream(options: {
   onDisabled: () => void
 }) {
   const draws = serverDraws(options.environmentId)
-  return createPairedSeparateLayoutObserver({
+  const syncSupport = (statuses?: RuntimeStatuses): void => {
+    const map = statuses ?? runtimeStatusSubscriptionsFor(options.store).readStatuses()
+    syncPairedHostSeparateSplitSupportForEnvironment(
+      options.environmentId,
+      map.get(options.environmentId)
+    )
+  }
+  syncSupport()
+  const observer = createPairedSeparateLayoutObserver({
     environmentId: options.environmentId,
-    initialSeparate: isSeparatePairedSplitLayoutWorkspace(
+    initialSeparate: isSeparatePairedSplitLayoutActiveForHost(
       options.store.getState().settings,
       options.environmentId
     ),
@@ -109,6 +118,13 @@ function createSeparateLayoutForStream(options: {
     onEnabled: options.onEnabled,
     onDisabled: options.onDisabled
   })
+  return {
+    isSeparate: observer.isSeparate,
+    onStoreChange: (state: AppState, previous: AppState, statuses?: RuntimeStatuses) => {
+      syncSupport(statuses)
+      observer.onStoreChange(state, previous)
+    }
+  }
 }
 
 function openServerFrames(
@@ -363,7 +379,7 @@ function openServerFrames(
   let routing: unknown[] = []
   const rebindMovedChats = createMovedChatRebinder(translator, store.getState().wslMovedProjects)
   const stopRouting = subscribeStoreWithStatuses(store, (state, previous, statuses) => {
-    separateLayout.onStoreChange(state, previous)
+    separateLayout.onStoreChange(state, previous, statuses)
     if (live) {
       viewReport.update(
         state,

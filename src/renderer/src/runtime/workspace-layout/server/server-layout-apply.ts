@@ -1,10 +1,10 @@
 // Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported. Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs.
 
-import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
 import {
   applyPairedLocalTabTargetAfterReply,
   canUseSharedPairedLocalSplitLayout
 } from './paired-local-split-layout-controller'
+import { isSeparatePairedSplitLayoutActiveForHost } from './paired-local-split-layout-pending'
 import {
   commitSeparatePairedSplitCommand,
   isSeparatePairedSplitCommand,
@@ -286,7 +286,7 @@ export function serverLayoutApplyFor(
   drawn: ServerMoveDrawnTabs = {}
 ): ServerLayoutApply | null {
   const separateSplits =
-    isSeparatePairedSplitLayoutWorkspace(drawn.settings, environmentId, worktreeId) &&
+    isSeparatePairedSplitLayoutActiveForHost(drawn.settings, environmentId, worktreeId) &&
     canUseSharedPairedLocalSplitLayout(environmentId, worktreeId)
   if (separateSplits && isSeparatePairedSplitCommand(command)) {
     return null

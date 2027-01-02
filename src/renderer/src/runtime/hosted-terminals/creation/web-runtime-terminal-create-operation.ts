@@ -1,6 +1,9 @@
 import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
-import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
-import { applyPairedLocalTabTargetAfterReply } from '../../workspace-layout/server/paired-local-split-layout-controller'
+import {
+  applyPairedLocalTabTargetAfterReply,
+  canUseSharedPairedLocalSplitLayout
+} from '../../workspace-layout/server/paired-local-split-layout-controller'
+import { isSeparatePairedSplitLayoutActiveForHost } from '../../workspace-layout/server/paired-local-split-layout-pending'
 import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 import {
   runWithBatchPlacementRepair,
@@ -168,11 +171,12 @@ export async function createWebRuntimeSessionTerminalResult(
   let createdTabId: string | undefined
   let createdLeafId: string | undefined
   try {
-    const separateSplitLayout = isSeparatePairedSplitLayoutWorkspace(
-      useAppStore.getState().settings,
-      environmentId,
-      args.worktreeId
-    )
+    const separateSplitLayout =
+      isSeparatePairedSplitLayoutActiveForHost(
+        useAppStore.getState().settings,
+        environmentId,
+        args.worktreeId
+      ) && canUseSharedPairedLocalSplitLayout(environmentId, args.worktreeId)
     const serverCreateArgs = separateSplitLayout
       ? { ...args, targetGroupId: undefined, afterTabId: undefined }
       : args

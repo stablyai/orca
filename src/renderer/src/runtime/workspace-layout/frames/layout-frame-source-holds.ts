@@ -22,8 +22,8 @@ import { hostedTabsHiddenBy } from './other-desktop-browser-tabs'
 import type { DrawnFilesElsewhere } from './drawn-files-elsewhere'
 import { isFileGivenAway } from '@/runtime/window-ownership/files-given-away'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
-import { isSeparatePairedSplitLayoutWorkspace } from '#shared/workspace-layout/tab-groups/paired-local-split-layout'
 import { projectPairedServerLayoutWithLocalSplits } from '../server/paired-local-split-layout-controller'
+import { isSeparatePairedSplitLayoutActiveForHost } from '../server/paired-local-split-layout-pending'
 import type { LayoutFrameSource } from './layout-frame-stream'
 import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
@@ -70,7 +70,7 @@ export function layoutFrameSourceHolds(
   const hostIdOf = (key: string) => frameHostId(source, state, key)
   const separateSplits =
     environmentId !== undefined &&
-    isSeparatePairedSplitLayoutWorkspace(state.settings, environmentId)
+    isSeparatePairedSplitLayoutActiveForHost(state.settings, environmentId)
   const held = eitherHeld(WINDOW_HELD, source.heldTabs)
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,

@@ -22,3 +22,6 @@ export const LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY = 'layout.movePaneToTab.v1' as c
 
 /** `moveTabToWorkspace` also takes terminal, chat and browser tabs, which keep their ids. */
 export const LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY = 'layout.moveTabToWorkspace.v1' as const
+
+// Older servers strip openEditorTab's reuseTabId/replacePreviewTabId, so separate paired split layouts require this host capability.
+export const LAYOUT_EDITOR_LIFECYCLE_TARGETS_CAPABILITY = 'layout.editorLifecycleTargets.v1'
