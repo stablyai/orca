@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import type { Automation } from '#shared/automations/automation-definition'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
@@ -9,6 +10,8 @@ import { packChat } from '../../native-chat/agent-session-journal/forks/chat-mov
 import { SqlAgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
+import { chatPaused } from '../chats/bot-paused-mail'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import {
@@ -73,7 +76,7 @@ async function restingChat(root: string, sessionId: string, workspaceId: string)
 }
 
 // A chat that stays locked after the move was called off can never be written to again.
-it('a move that is called off in the app unlocks the chats of the bot', async () => {
+it('a move that ends in the app ends the locks of the chats of the bot', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-departed-chats-'))
   installFakeAppEnvironment({ getPath: () => root })
   try {
@@ -100,24 +103,57 @@ it('a move that is called off in the app unlocks the chats of the bot', async ()
     expect(await chats.moveChat(lock)).toBe('locked')
     store.parts.bots.saveBotOfferRow('botDeparture', bot.id, {
       state: 'locked',
-      move: { ...move, botId: bot.id }
+      move: { ...move, botId: bot.id, account: 'ada' }
     })
     const goesOn = vi.fn(async () => {})
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ending a lock uses only these
     setStructuredAgentSessionHost({
       serialize: async (_id: string, run: () => Promise<unknown>) => run(),
       hasSession: () => false,
+      subscribeTurnCompletions: () => () => {},
       publishConversationName: () => {},
       continueAfterMove: goesOn,
-      reads: { sessionAgent: () => 'claude' },
+      reads: { sessionAgent: () => 'claude', subscribeBackgroundWork: () => () => {} },
       deps: { store: chats, journalDatabase: database }
     } as unknown as StructuredAgentSessionHost)
 
-    expect(await records.departures.callOff(bot.id)).toBe('here')
+    // Nothing starts in its chats, and what it holds would stay behind.
+    await vi.waitFor(() => expect(chatPaused(runtime, 'chat-one')).toBe('leaving'))
+    // An event stays due, and holds up nobody else's.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only whose it is counts here
+    const automation = { id: 'daily', bot: { botId: bot.id } } as unknown as Automation
+    vi.spyOn(store, 'listAutomations').mockReturnValue([automation])
+    const event = { triggerId: 'mail', source: 'gmail', event: 'new_email', key: '1' } as const
+    await expect(
+      runtime.parts.commands.automations.runForEvent('daily', { ...event, occurredAt: NOW })
+    ).rejects.toBeInstanceOf(DeliverAgainError)
+    expect(await records.departures.callOff({ ...move, botId: bot.id })).toBe('here')
+    expect(chatPaused(runtime, 'chat-one')).toBe(false)
+    // Another owner's bot rests also with bots off.
+    const enabled = vi.spyOn(records, 'enabled').mockReturnValue(false)
+    const old = { accountId: 'maya', name: 'Maya Lind', orgId: 'org', to: 'lea', moveId }
+    const rests = { ...old, named: false, phase: 'rests' as const }
+    store.parts.bots.saveBotOfferRow('botOldOwner', bot.id, rests)
+    expect(chatPaused(runtime, 'chat-one')).toBe('unavailable')
+    store.parts.bots.saveBotOfferRow('botOldOwner', bot.id, undefined)
+    enabled.mockRestore()
     expect(chats.getRecord('chat-one')).not.toBeNull()
     expect(chats.chatMove('chat-one')).toBeUndefined()
     expect(goesOn).toHaveBeenCalledWith('chat-one', null, 'here')
     expect(records.departures.leaving().size).toBe(0)
+
+    // Where the bot went, they stay as copies that name their new place, also when a stop cut that.
+    expect(await chats.moveChat(lock)).toBe('locked')
+    const gone = { state: 'gone' as const, move: { ...move, botId: bot.id, account: 'ada' }, bot }
+    store.parts.bots.saveBotOfferRow('botDeparture', bot.id, gone)
+    store.removeBot(bot)
+    records.departures.resume()
+    // It loads its modules first.
+    await vi.waitFor(
+      () => expect(store.parts.bots.getBotOfferRow('botDeparture', bot.id)?.chatsEnded).toBe(true),
+      { timeout: 20_000 }
+    )
+    expect(chats.chatMove('chat-one')).toMatchObject({ state: 'moved', label: 'Mac mini' })
   } finally {
     setStructuredAgentSessionHost(null)
     await closeTestAgentSessionRecordStores()

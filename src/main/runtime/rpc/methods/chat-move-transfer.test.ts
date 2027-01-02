@@ -16,9 +16,13 @@ import type { RpcContext } from '../core'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { sendBotFolder, transferStep, withChatTransfer } from './chat-move-transfer'
 import { CHAT_MOVE_METHODS } from './chat-move'
+import { checkChatMove } from './chat-move-check'
 
 const here = randomUUID()
 const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), host: vi.fn() }))
+vi.mock('../../agent-session/launch/structured-agent-availability', () => ({
+  structuredAgentChatProgramInstalled: async () => true
+}))
 vi.mock('../../hosts/platform-probe/host-descriptor', () => ({
   knownHostInstallationId: () => 'this-computer',
   loadOrCreateHostInstallationId: async () => here
@@ -96,7 +100,7 @@ it('cancelling after the last write but before the lock leaves neither computer 
 })
 
 /** A desktop's own request, with no mail, task or worker in the way. */
-function moveContext() {
+function moveContext(listing?: unknown) {
   const db = {
     inbox: { hasUnreadMessages: () => false },
     dispatchLookup: {
@@ -117,6 +121,8 @@ function moveContext() {
     connectionId: 'conn-1',
     runtime: {
       parts: {
+        host: { getRuntimeId: () => '', requireStore: () => null },
+        chatHost: { structuredAgentModelCatalog: () => ({ read: async () => listing }) },
         bots: { records: { list: () => [] } },
         events: {
           subscriptions: { registerOwned: () => ({ releaseIfCurrent: () => {} }) }
@@ -155,13 +161,89 @@ describe('files of a move on this computer', () => {
     await rm(root, { recursive: true, force: true })
   })
 
+  const pin = { model: 'claude-opus-5-6[1m]', effort: 'medium', fastMode: 'false' }
+  const base = { origin: 'live', models: [{ id: 'claude-opus-5-6' }], defaultModel: 'sonnet' }
+
+  const moveAgents = { definition: () => ({ restingOptions: { acceptsKey: () => true } }) }
+
+  async function checkArrival(
+    agent: 'claude' | 'codex',
+    options: Record<string, string>,
+    listing: unknown
+  ) {
+    mocks.host.mockResolvedValueOnce({
+      deps: {
+        ...host().deps,
+        agents: moveAgents
+      }
+    })
+    return checkChatMove(
+      moveContext(listing),
+      { installationId: here, agent, options, projects: [], commits: [], permissionMode: 'ask' },
+      new AbortController().signal
+    )
+  }
+
+  it('keeps the long-context model and effort when only the base is listed', async () => {
+    expect(await checkArrival('claude', pin, base)).toMatchObject({
+      modelChanged: false,
+      options: { ...pin, permissionMode: 'ask' }
+    })
+  })
+
+  it('preserves aliases, unknown listings and custom models without pinning defaults', async () => {
+    const alias = { ...base, models: [{ id: 'opus', resolvedModel: pin.model }] }
+    const custom = { model: 'team/custom', effort: 'high' }
+    for (const listing of [alias, { origin: 'unknown', models: [] }]) {
+      expect(await checkArrival('claude', pin, listing)).toMatchObject({
+        options: pin,
+        modelChanged: false
+      })
+    }
+    expect(await checkArrival('codex', custom, { origin: 'live', models: [] })).toMatchObject({
+      options: custom,
+      modelChanged: false
+    })
+    const unpinned = await checkArrival('claude', {}, base)
+    expect('options' in unpinned && unpinned.options).toEqual({ permissionMode: 'ask' })
+  })
+
+  it('drops a malformed saved value without losing the model or effort', async () => {
+    const record = {
+      location: { executionHostId: 'local', workspaceId: FLOATING_TERMINAL_WORKTREE_ID },
+      provider: 'claude',
+      options: { model: 'opus', effort: 'high', fastMode: 'on' }
+    }
+    mocks.host.mockResolvedValueOnce({
+      currentWork: async () => null,
+      hasChildWorkOpen: () => false,
+      startingSessionIds: () => [],
+      deps: {
+        ...host().deps,
+        agents: moveAgents,
+        store: {
+          requireWritableRecord: () => record,
+          getConversation: () => record,
+          latestClearedFrom: () => null
+        }
+      }
+    })
+    const source = await checkChatMove(
+      moveContext(),
+      { installationId: here, sessionId: randomUUID() },
+      new AbortController().signal
+    )
+    expect('options' in source && source.options).toEqual({ model: 'opus', effort: 'high' })
+  })
+
   it("sends a bot's home whole, keeps it for the move and leaves no file of the transfer", async () => {
     const botId = randomUUID()
     const move = {
       moveId: randomUUID(),
       botId,
       installationId: randomUUID(),
-      targetInstallationId: here
+      targetInstallationId: here,
+      account: 'ada'
     }
     const bots = join(root, 'bots')
     const memory = 'I know this. '.repeat(50_000)
@@ -187,7 +269,8 @@ describe('files of a move on this computer', () => {
     const store = {
       getFolderWorkspaces: none,
       listAutomations: none,
-      getAutomationRunsSnapshot: none
+      getAutomationRunsSnapshot: none,
+      parts: { automations: { automationClocks: () => ({}) } }
     }
     const host = { getRuntimeId: () => '', requireStore: () => store }
     const botConversationActsFor = { listBotConversationActsFor: () => new Map() }
@@ -233,7 +316,7 @@ describe('files of a move on this computer', () => {
     expect(sent).toMatchObject({ items: null, chats: { chat: 'root of chat' } })
     expect(await send(3)).toEqual({ reason: 'changed' })
     await rm(join(bots, 'scout', 'SOUL.md'))
-    expect(await send(4)).toEqual({ reason: 'changed', path: 'SOUL.md' })
+    expect(await send(4)).toEqual({ reason: 'absent', path: 'SOUL.md' })
     for (const side of ['source', 'target']) {
       expect(await readdir(join(root, side, 'chat-moves'))).toEqual([])
     }

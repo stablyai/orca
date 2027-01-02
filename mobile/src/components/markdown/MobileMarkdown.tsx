@@ -46,7 +46,7 @@ type Props = {
   onLongPress?: () => void
   /** Which sizes the text starts from: the compact base, or the chat's type roles. */
   ramp?: MarkdownRamp
-  /** Multiplier for every text size (the reader's text size and pinch); defaults to 1. */
+  /** Multiplier for every text size (the reader's text size); defaults to 1. */
   textScale?: number
   /** Multiplies the prose's line heights; code keeps its own. */
   lineSpacing?: number

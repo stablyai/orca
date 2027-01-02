@@ -454,16 +454,14 @@ describe('teammate peer view', () => {
     expect(peerViewEnded(view.device, r.runtime.parts.bots.records.list())).toBe(true)
   })
 
-  it('refuses a teammate’s forced invite or remove, on their own connection or a view, the list as it was', async () => {
+  it('refuses an Admin’s forced remove of another Admin, on their own connection or a view, the list as it was', async () => {
     const r = await rig()
     const sharesBefore = JSON.stringify(r.runtime.parts.bots.records.list()[0]!.shares)
     const view = await otherViews(r)
     const remove = { botId: TEAMMATE.botId, shareId: `share-${OTHER.accountId}` }
-    const add = { botId: TEAMMATE.botId, emails: ['new@example.com'] }
 
     for (const [method, params] of [
       ['bots.teamShares.remove', remove],
-      ['bots.teamShares.add', add],
       ['bots.teamShares.resend', remove],
       ['bots.teamShares.everyone', { botId: remove.botId, on: true }]
     ] as const) {

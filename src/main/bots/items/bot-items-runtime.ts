@@ -48,6 +48,8 @@ export type BotItemsHostDeps = {
   /** The bots DB worker the store's SQL runs in. */
   db: Pick<BotsDbWorkerClient, 'items' | 'dispose'>
   bots: () => readonly Bot[]
+  /** Without those that are being moved. */
+  restingBots?: () => readonly Bot[]
   /** The host's GitHub PR and issue caches: the desktop's, read on use, never a GitHub call. */
   githubCache: BotItemGitHubCache
   automations: BotItemAutomations
@@ -126,7 +128,7 @@ export class BotItemsHost {
       changed: (items) => this.notifyChanged(items)
     })
     this.waitingCheckBacks = new BotItemWaitingCheckBacks({
-      bots: deps.bots,
+      bots: deps.restingBots ?? deps.bots,
       automations: deps.automations,
       existingStore: () => this.existingStore(),
       changed: (items) => this.changed(items),
@@ -318,7 +320,9 @@ export class BotItemsHost {
    *  items file yet, nothing links it. */
   async waitEnded(ended: ItemWaitEnded): Promise<void> {
     try {
-      const items = await (await this.existingStore())?.waitEnded(ended)
+      const items = await (
+        await this.existingStore()
+      )?.waitEnded(ended, [...(this.deps.goneBots?.() ?? [])])
       if (items?.length) {
         this.changed(items)
       }

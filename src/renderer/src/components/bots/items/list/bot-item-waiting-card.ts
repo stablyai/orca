@@ -68,6 +68,8 @@ function githubTriggerSubject(event: string, t: Translate): string {
     case 'assigned':
     case 'labeled':
       return t('bots.items.row.waitingOn.githubIssue', 'GitHub issue')
+    case 'release_published':
+      return t('bots.items.row.waitingOn.release', 'release')
     case 'security_alert':
       return t('bots.items.row.waitingOn.securityAlert', 'security alert')
     default:

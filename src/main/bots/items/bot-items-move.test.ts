@@ -177,6 +177,26 @@ describe('the items of a bot that moves', () => {
     expect(store.get(next)!.number).toBe(7)
   })
 
+  // It would go on with the work as soon as a stranger's item closes, or never.
+  it('wait there for the same item, and for no other one that has its number', () => {
+    const { store } = computer()
+    const [first, others] = [add(store, scout('old-chat'), 'First'), add(store, robin, 'Other')]
+    const waits = add(store, scout('old-chat'), 'Waits')
+    const ofBoth = [first, others].map(
+      (uid) => ({ kind: 'item', ref: String(store.get(uid)!.number) }) as const
+    )
+    store.link(waits, ofBoth, scout('old-chat'), {}, 2000)
+    const there = computer()
+    add(there.store, robin, 'Here')
+    add(there.store, robin, 'Here too')
+    there.store.writeMovedItems(MOVE, sent(store), IDS)
+    const number = String(there.store.get(first)!.number)
+    expect(number).not.toBe('1')
+    expect(there.store.links(waits).map(({ ref }) => ref)).toEqual([number])
+    const history = there.store.events(waits, 0, 50).flatMap(({ data }) => data.links ?? [])
+    expect(history).toEqual([`item:${number}`])
+  })
+
   it('are written once for one move, and not at all if one of them fails', () => {
     const old = filled()
     const { store, rows } = computer()
@@ -324,7 +344,7 @@ describe('the items of a bot that moves', () => {
     const uid = add(store, scout('old-chat'), 'Look')
     const path = `${from.root}/${upload}/a b.png`
     store.ownerComment(uid, `"${path}"`, OWNER, [{ path, name: 'a b.png', bytes: 6 }], 2000)
-    const ask = { context: `Look at "${path}"`, questions: [{ prompt: 'Good?', options: [] }] }
+    const ask = { context: `Look at "${path}"`, questions: [{ prompt: `"${path}"?`, options: [] }] }
     store.set(uid, { status: 'needs_you', ask }, scout('old-chat'), 2500)
     expect(store.botCommentUploads('scout', from.root)).toEqual([upload])
     expect(store.botCommentUploads('robin', from.root)).toEqual([])
@@ -336,7 +356,10 @@ describe('the items of a bot that moves', () => {
     const said = there.store.events(uid, 0, 50).find(({ kind }) => kind === 'commented')!
     expect(said.data).toMatchObject({ text: `"${here}"`, images: [{ path: here }] })
     const asked = there.store.events(uid, 0, 50).find(({ data }) => data.ask)!
-    expect(asked.data.ask).toMatchObject({ context: `Look at "${here}"` })
+    expect(asked.data.ask).toMatchObject({
+      context: `Look at "${here}"`,
+      questions: [{ prompt: `"${here}"?` }]
+    })
     expect(there.store.movedItemIds('move-1')).toEqual({
       ids: IDS,
       numbers: { 1: 1 },

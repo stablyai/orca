@@ -30,6 +30,8 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
   showPluginsButton: true,
+  // First-run setup recommends Chat; saved profiles and servers keep the Terminal default.
+  agentDefaultSurface: 'chat',
   experimentalUnifiedSidebar: true,
   unifiedSidebarView: { workspaces: false, threadGroupBy: 'none' },
   sidebarSectionsIntro: 'new',
@@ -175,7 +177,7 @@ export function newProfileSeededState(): PersistedState {
   }
 }
 
-/** The CLI can't tell whether a desktop or a server opens the profile it makes, so it leaves the desktop's sidebar out. */
+/** The CLI can't tell whether a desktop or a server opens the profile it makes, so it leaves the desktop's sidebar and Chat default out. */
 export function newOfflineProfileSeededState(): PersistedState {
   const seeded = newProfileSeededState()
   const {
@@ -185,7 +187,7 @@ export function newOfflineProfileSeededState(): PersistedState {
   } = seeded.settings
   return {
     ...seeded,
-    settings,
+    settings: { ...settings, agentDefaultSurface: 'terminal' },
     ui: { ...seeded.ui, groupBy: getDefaultPersistedState(homedir()).ui.groupBy }
   }
 }

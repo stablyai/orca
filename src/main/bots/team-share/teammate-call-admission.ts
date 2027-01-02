@@ -46,6 +46,7 @@ import { namesHome } from './bot-share-folder'
 import { actingShareScopeOf } from './teammate-view-caller'
 import { onlyOwnerConnects } from './bot-share-scoped-view'
 import { isWorkOf, workPersonOfSession } from './work-person'
+import { SessionWorkersParams } from '#shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
 import { withTeammateForwards } from './teammate-emulator-forwards'
@@ -444,13 +445,31 @@ async function holdMemberCall(
   return named === 'none' && chats.length === 0 ? { refusal: 'member_refused' } : { params }
 }
 
+type Held = { params: unknown } | { refusal: BotShareRefusal }
+
+type HeldRead = (context: RpcContext, scope: BotShareCallerScope, params: unknown) => Promise<Held>
+
+/** Reads held to what a teammate sees of the shared agent, with full access too. */
+const AGENT_READS: ReadonlyMap<string, HeldRead> = new Map([
+  // The workers of a chat they see.
+  [
+    'orchestration.sessionWorkers',
+    async ({ runtime }, scope, params) => {
+      const sessionId = () => SessionWorkersParams.safeParse(params).data?.session
+      const refusal = await refuseBotShareCall(runtime, scope, { kind: 'chat', sessionId }, params)
+      return refusal ? { refusal } : { params }
+    }
+  ]
+] satisfies [string, HeldRead][])
+
 /** A teammate's call, either tier. */
 export async function admitTeammateCall<A extends Admitted>(
   context: RpcContext,
   scope: BotShareCallerScope,
   call: A
 ): Promise<A | { refusal: BotShareRefusal }> {
-  const held = scope.member ? await holdMemberCall(context, scope, call) : call
+  const heldRead = AGENT_READS.get(call.method.name)?.(context, scope, call.params)
+  const held = await (heldRead ?? (scope.member ? holdMemberCall(context, scope, call) : call))
   if ('refusal' in held) {
     return held
   }

@@ -52,6 +52,117 @@ export function createCodexRolloutDeleteKeptCounts(): CodexRolloutDeleteKeptCoun
   }
 }
 
+type WorkspaceForkIndex = {
+  complete: boolean
+  hasNonLegacyTarget: boolean
+  readonly forks: ReturnType<typeof createCodexRolloutForkLinks>
+  readonly seen: Set<string>
+  readonly targetThreadIds: Set<string>
+  readonly incompleteReasons: Set<CodexForkIndexIncompleteReason>
+  readonly historyModes: Map<string, RolloutHistoryMode>
+  readonly signal: AbortSignal | undefined
+}
+
+function markIncomplete(index: WorkspaceForkIndex, reason: CodexForkIndexIncompleteReason): void {
+  index.complete = false
+  index.incompleteReasons.add(reason)
+}
+
+async function indexTarget(index: WorkspaceForkIndex, target: RolloutTarget): Promise<void> {
+  const rolloutId = codexPhysicalRolloutId(target.filePath)
+  const threadId = codexRolloutThreadId(target.filePath)
+  if (threadId) {
+    index.targetThreadIds.add(threadId)
+  }
+  const header = await readRolloutHeader(target.filePath, index.signal)
+  if (header.kind === 'error') {
+    markIncomplete(index, 'readError')
+    index.hasNonLegacyTarget = true
+  } else if (rolloutId && header.kind === 'settled') {
+    index.historyModes.set(rolloutId, header.historyMode)
+    if (header.historyMode !== 'legacy') {
+      index.hasNonLegacyTarget = true
+    }
+    index.seen.add(rolloutId)
+    index.forks.link(rolloutId, header.base, header.attachedTo, threadId)
+  } else if (rolloutId) {
+    index.hasNonLegacyTarget = true
+  }
+}
+
+/** The listed file, or its `.zst`/plain twin when Codex swapped the two since the listing. */
+async function findArchivedForm(
+  entryPath: string
+): Promise<{ path: string } | { unreadable: CodexForkIndexIncompleteReason } | null> {
+  const siblingPath = entryPath.endsWith('.zst') ? entryPath.slice(0, -4) : `${entryPath}.zst`
+  for (const candidate of [entryPath, siblingPath]) {
+    try {
+      if ((await lstat(candidate)).isFile()) {
+        return { path: candidate }
+      }
+      return candidate === entryPath ? null : { unreadable: 'archiveRestoredDuringScan' }
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        return { unreadable: 'readError' }
+      }
+    }
+  }
+  return { unreadable: 'archiveRestoredDuringScan' }
+}
+
+async function indexArchivedRevert(
+  index: WorkspaceForkIndex,
+  archivedDir: string,
+  names: readonly string[],
+  sibling: { name: string; rolloutId: string; threadId: string }
+): Promise<void> {
+  const { name, rolloutId, threadId } = sibling
+  const form = await findArchivedForm(join(archivedDir, name))
+  if (!form) {
+    return
+  }
+  if ('unreadable' in form) {
+    markIncomplete(index, form.unreadable)
+    return
+  }
+  const header = await readRolloutHeader(form.path, index.signal)
+  if (header.kind === 'error') {
+    markIncomplete(index, 'readError')
+  } else if (header.kind === 'unfinished') {
+    if (names.includes(`${name}.zst`) || !(await isStaleEmptyRollout(form.path))) {
+      markIncomplete(index, 'archiveRestoredDuringScan')
+    }
+  } else {
+    index.seen.add(rolloutId)
+    index.forks.link(rolloutId, header.base, header.attachedTo, threadId)
+  }
+}
+
+/** Links the archived rollouts of `home` that belong to one of the targets' threads. */
+async function indexArchivedReverts(index: WorkspaceForkIndex, home: string): Promise<void> {
+  const { seen, signal, targetThreadIds } = index
+  const archivedDir = join(home, 'archived_sessions')
+  let names: string[]
+  try {
+    // Names-only listing avoids per-entry lstat fan-out on unrelated archived rollouts.
+    names = await readdir(archivedDir)
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      markIncomplete(index, 'readError')
+    }
+    return
+  }
+  for (const name of names) {
+    signal?.throwIfAborted()
+    const threadId = codexRolloutThreadId(name)
+    const rolloutId = codexPhysicalRolloutId(name)
+    if (!threadId || !rolloutId || !targetThreadIds.has(threadId) || seen.has(rolloutId)) {
+      continue
+    }
+    await indexArchivedRevert(index, archivedDir, names, { name, rolloutId, threadId })
+  }
+}
+
 /**
  * Workspace-local fork index: reads only the target workspace's rollouts and same-thread archived
  * revert siblings by filename, never walking unrelated sessions.
@@ -62,107 +173,27 @@ async function buildWorkspaceLocalReferences(
   historyModes: Map<string, RolloutHistoryMode>,
   signal?: AbortSignal
 ): Promise<CodexRolloutHistoryReferences> {
-  const forks = createCodexRolloutForkLinks()
-  const seen = new Set<string>()
-  const targetThreadIds = new Set<string>()
-  const incompleteReasons = new Set<CodexForkIndexIncompleteReason>()
-  let hasNonLegacyTarget = false
-
-  let complete = true
+  const index: WorkspaceForkIndex = {
+    complete: true,
+    hasNonLegacyTarget: false,
+    forks: createCodexRolloutForkLinks(),
+    seen: new Set<string>(),
+    targetThreadIds: new Set<string>(),
+    incompleteReasons: new Set<CodexForkIndexIncompleteReason>(),
+    historyModes,
+    signal
+  }
   for (const target of targets) {
     signal?.throwIfAborted()
-    const rolloutId = codexPhysicalRolloutId(target.filePath)
-    const threadId = codexRolloutThreadId(target.filePath)
-    if (threadId) {
-      targetThreadIds.add(threadId)
-    }
-    const header = await readRolloutHeader(target.filePath, signal)
-    if (header.kind === 'error') {
-      complete = false
-      incompleteReasons.add('readError')
-      hasNonLegacyTarget = true
-    } else if (rolloutId && header.kind === 'settled') {
-      historyModes.set(rolloutId, header.historyMode)
-      if (header.historyMode !== 'legacy') {
-        hasNonLegacyTarget = true
-      }
-      seen.add(rolloutId)
-      forks.link(rolloutId, header.base, header.attachedTo, threadId)
-    } else if (rolloutId) {
-      hasNonLegacyTarget = true
-    }
+    await indexTarget(index, target)
   }
-
-  if (hasNonLegacyTarget && targetThreadIds.size > 0) {
+  if (index.hasNonLegacyTarget && index.targetThreadIds.size > 0) {
     for (const home of homes) {
-      const archivedDir = join(home, 'archived_sessions')
-      let names: string[]
-      try {
-        // Names-only listing avoids per-entry lstat fan-out on unrelated archived rollouts.
-        names = await readdir(archivedDir)
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          complete = false
-          incompleteReasons.add('readError')
-        }
-        continue
-      }
-      for (const name of names) {
-        signal?.throwIfAborted()
-        const threadId = codexRolloutThreadId(name)
-        const rolloutId = codexPhysicalRolloutId(name)
-        if (!threadId || !rolloutId || !targetThreadIds.has(threadId) || seen.has(rolloutId)) {
-          continue
-        }
-        const entryPath = join(archivedDir, name)
-        const siblingPath = name.endsWith('.zst') ? entryPath.slice(0, -4) : `${entryPath}.zst`
-        let resolvedPath: string | null = null
-        let disappeared = false
-        for (const candidate of [entryPath, siblingPath]) {
-          try {
-            if ((await lstat(candidate)).isFile()) {
-              resolvedPath = candidate
-              disappeared = false
-            } else if (candidate === entryPath) {
-              disappeared = false
-            }
-            break
-          } catch (error) {
-            if (isDefinitiveAbsence(error)) {
-              disappeared = true
-              continue
-            }
-            complete = false
-            incompleteReasons.add('readError')
-            disappeared = false
-            break
-          }
-        }
-        if (disappeared) {
-          complete = false
-          incompleteReasons.add('archiveRestoredDuringScan')
-          continue
-        }
-        if (!resolvedPath) {
-          continue
-        }
-        const header = await readRolloutHeader(resolvedPath, signal)
-        if (header.kind === 'error') {
-          complete = false
-          incompleteReasons.add('readError')
-        } else if (header.kind === 'unfinished') {
-          if (names.includes(`${name}.zst`) || !(await isStaleEmptyRollout(resolvedPath))) {
-            complete = false
-            incompleteReasons.add('archiveRestoredDuringScan')
-          }
-        } else {
-          seen.add(rolloutId)
-          forks.link(rolloutId, header.base, header.attachedTo, threadId)
-        }
-      }
+      await indexArchivedReverts(index, home)
     }
   }
 
+  const { complete, forks, incompleteReasons } = index
   return {
     scan: async () => complete,
     getIncompleteReasons: async () => [...incompleteReasons],

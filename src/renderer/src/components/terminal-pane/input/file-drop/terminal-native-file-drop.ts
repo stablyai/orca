@@ -170,14 +170,19 @@ async function uploadRuntimeDropPaths(
         expectedSshConnectionGeneration: args.expectedSshConnectionGeneration
       },
       args.dataPaths,
-      args.assertCurrent
+      args.assertCurrent,
+      { skipNestedSymlinks: true }
     )
     await pasteResolvedDropPaths({
       ...args,
       paths: staged.map(({ hostPath }) => hostPath),
       uploaded: true
     })
-    reportTerminalDropUploadSkipsAndFailures(skipped, failed)
+    const nestedSkippedSymlinks = staged.reduce(
+      (total, item) => total + (item.skippedSymlinkCount ?? 0),
+      0
+    )
+    reportTerminalDropUploadSkipsAndFailures(skipped, failed, nestedSkippedSymlinks)
   } catch (err) {
     toast.error(terminalFileDropErrorMessage(err, 'upload'))
   } finally {

@@ -173,11 +173,13 @@ function OpenablePill({
   input,
   headline,
   dot,
+  updateFailed,
   handlers
 }: {
   input: StatusBarAttentionInput
   headline: AttentionHeadline
   dot: boolean
+  updateFailed: boolean
   handlers: StatusBarAttentionHandlers
 }): React.JSX.Element {
   const t = useTranslate()
@@ -282,7 +284,7 @@ function OpenablePill({
                   <span
                     aria-hidden
                     data-attention-dot=""
-                    className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-warning-text ring-1 ring-background"
+                    className={`pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full ring-1 ring-background ${updateFailed ? 'bg-destructive' : 'bg-status-warning-text'}`}
                   />
                 ) : null}
               </span>
@@ -349,12 +351,18 @@ export function StatusBarAttentionPillPresenter({
   input: StatusBarAttentionInput
   handlers: StatusBarAttentionHandlers
 }): React.JSX.Element | null {
-  const { headline, dot } = summarizeAttention(
+  const { headline, dot, updateFailed } = summarizeAttention(
     input.hosts.map((host) => host.summary),
     input.cliFact ? [...input.notices, input.cliFact] : input.notices
   )
   return headline ? (
-    <OpenablePill input={input} headline={headline} dot={dot} handlers={handlers} />
+    <OpenablePill
+      input={input}
+      headline={headline}
+      dot={dot}
+      updateFailed={updateFailed}
+      handlers={handlers}
+    />
   ) : null
 }
 

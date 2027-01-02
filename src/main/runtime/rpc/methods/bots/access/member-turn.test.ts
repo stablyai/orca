@@ -119,6 +119,9 @@ let refusedAutomation: (method: string, sessionId: string, params: object) => Pr
 let saved: object
 let saveTeam: (roles: Record<string, TeamRole>) => Promise<void>
 let shares: BotShare[]
+const setLevel = (id: string, level: 'member' | 'admin') => {
+  shares = shares.map((one) => (one.shareId.endsWith(`-${id}`) ? { ...one, level } : one))
+}
 
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'orca-member-turn-'))
@@ -127,8 +130,8 @@ beforeEach(async () => {
   runtime = mail.runtime
   shares = [
     { ...share('lea', 'Lea'), shareId: 'team-t1-lea' },
-    { ...share('ben', 'Ben'), shareId: 'team-t1-ben' },
-    share('ana', 'Ana')
+    { ...share('ben', 'Ben'), shareId: 'team-t1-ben', level: 'admin' },
+    { ...share('ana', 'Ana'), level: 'admin' }
   ]
   const list = () => [makeTestBot({ id: 'ranger', name: 'Scout', shares })]
   vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(list)
@@ -299,12 +302,6 @@ it('runs a removed person’s resumed automation, but none for somebody the team
   expect(homeOf('ana')).toEqual({ accountId: 'ana' })
 })
 
-it('reads nothing for a bot without a team', () => {
-  vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
-  const caller = { caller: LOCAL_CLI_RPC_CALLER }
-  expect(memberTurnRefuses(runtime, 'bots.update', {}, RANGER_THREAD, caller)).toBe(false)
-})
-
 async function askForChange() {
   const change = { file: 'soul', old: '', next: 'x', title: 'x', why: 'x' } as const
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the verified session is read.
@@ -392,13 +389,13 @@ it.each(['before', 'while it is read', 'while it is read, and the next one runs'
 
 it.each<[string, Record<string, unknown>]>([
   ['the owner', typed()],
-  ['somebody it was shared with by hand', typed('ana')],
   ['somebody in Slack without an account', slack('U_DANA')],
   ...linked.map(({ how, by }): [string, Record<string, unknown>] => [`somebody ${how}`, by('ana')]),
   ['somebody whose name can’t be read', UNREAD],
   ['another bot', { from: { agent: 'claude', orchestration: { message: 'other' } } }],
   ['an automation', { automationRun: {}, memorySource: 'x' }]
-])('changes nothing for a bot without a team: %s', async (_who, body) => {
+])('changes nothing for a bot shared with nobody: %s', async (_who, body) => {
+  shares = []
   vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
   const item = message('m1', body)
   expect(await lines.line(RANGER_THREAD, asMessage(item.body), false)).toBeNull()
@@ -409,11 +406,11 @@ it.each<[string, Record<string, unknown>]>([
   expect(await withHome(RANGER_THREAD)).toEqual(bot)
 })
 
-it('reads the role as it is when the command runs', async () => {
+it('reads the level as it is when the command runs', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('ben'))]
-  await saveTeam({ lea: 'member', ben: 'member' })
+  setLevel('ben', 'member')
   expect(await run('bots.memory.forget')).toMatch(/^forbidden/)
-  await saveTeam({ lea: 'member', ben: 'admin' })
+  setLevel('ben', 'admin')
   expect(await run('bots.memory.forget')).toBe('ran')
 })
 
@@ -427,9 +424,8 @@ it('lets nobody who lost the bot change it from a chat that still runs', async (
     await refusedAutomation('automation.delete', RANGER_THREAD, { id: 'a1' })
   ]
   expect(await refused()).toEqual([false, false, false])
-  await saveTeam({ lea: 'member' })
+  shares = shares.filter((entry) => entry.shareId !== 'team-t1-ben')
   expect(await refused()).toEqual([true, true, true])
-  await saveTeam({ lea: 'member', ben: 'admin' })
   shares = []
   expect(await refused()).toEqual([true, true, true])
   journals[RANGER_THREAD]!.push(message('m2', { origin: 'restart-continuation' }))
@@ -564,12 +560,12 @@ it.each(linked)('lets an Admin change what the owner’s automation does $how', 
   for (const chat of [RANGER_THREAD, WORKER]) {
     expect(await edit(chat), chat).toEqual({})
   }
-  // Without a team, and for what may be read, only the account that lets them ask counts.
+  // For what may be read, only the account that lets them ask counts.
   const lets = 'viaAccount' in by('ben').asker
   expect((await readsAs()) === 'someone_else').toBe(!lets)
   vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
   journals[RANGER_THREAD] = [message('m1', by('ana'))]
-  await (lets ? edit(RANGER_THREAD) : expect(edit(RANGER_THREAD)).rejects.toThrow('Only the owner'))
+  expect(await edit(RANGER_THREAD)).toEqual({})
 })
 
 it.each(linked)('saves and finds a Member’s automation as theirs $how', async ({ by }) => {
@@ -678,7 +674,7 @@ it('refuses two Members in one turn what it refuses one, and saves no automation
   ]
   // A Member and an Admin.
   expect(await refusals()).toEqual(Array(6).fill(false))
-  await saveTeam({ lea: 'member', ben: 'member' })
+  setLevel('ben', 'member')
   expect(await refusals()).toEqual(Array(6).fill(true))
   // Either one's own: not certain that they are the one who asks.
   saved = { bot: { ...bot, home: 'lea' } }
@@ -741,7 +737,7 @@ it('tells the bot who writes once, holds a turn a Member joins to their rule, an
   expect(await says({ origin: 'restart-continuation' })).toContain('a Member writes here')
 })
 
-it('tells an old chat of full access given by hand, and takes it back with the share', async () => {
+it('tells an old chat of an Admin’s level, and takes it back with the share', async () => {
   const says = async (body: Record<string, unknown>) => {
     const item = message('new', body)
     const said = await lines.line(RANGER_THREAD, asMessage(item.body), false)
@@ -750,22 +746,25 @@ it('tells an old chat of full access given by hand, and takes it back with the s
     return said?.text ?? null
   }
   const throughTeam = shares
-  const byHand = [{ ...share('lea', 'Lea'), shareId: 'by-hand-lea' }, ...shares.slice(1)]
+  const asAdmin: BotShare[] = [
+    { ...share('lea', 'Lea'), shareId: 'team-t1-lea', level: 'admin' },
+    ...shares.slice(1)
+  ]
   expect(await says(typed('lea'))).toContain('a Member writes here: "Lea"')
-  shares = byHand
-  expect(await says(typed('lea'))).toContain('from "Lea". They have full access to you now')
+  shares = asAdmin
+  expect(await says(typed('lea'))).toContain('an Admin writes here: "Lea"')
   expect(await says(typed('lea'))).toBeNull()
   shares = throughTeam
   expect(await says(typed('lea'))).toContain('a Member writes here: "Lea"')
   // After a restart the agent still has the Member's rule in its chat.
   lines.forget(RANGER_THREAD)
-  shares = byHand
-  expect(await says(typed('lea'))).toContain('They have full access to you now')
+  shares = asAdmin
+  expect(await says(typed('lea'))).toContain('an Admin writes here: "Lea"')
   // Somebody Orca can't name gets none of it.
   expect(await says(UNREAD)).toContain('may use you but not change you, as a Member')
   // Whoever has it no more is held to a Member's rule.
-  expect(await says(typed('lea'))).toContain('They have full access to you now')
-  shares = byHand.slice(1)
+  expect(await says(typed('lea'))).toContain('an Admin writes here: "Lea"')
+  shares = asAdmin.slice(1)
   expect(await says(typed('lea'))).toContain('a Member writes here')
 })
 

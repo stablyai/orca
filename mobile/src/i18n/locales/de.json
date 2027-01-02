@@ -1106,7 +1106,12 @@
       "switchAccount": "Konto wechseln",
       "accounts": "Konten",
       "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben.",
-      "metaReset": "Zurückgesetzt",
+      "sessionHasReset": "{{agent}}: Sitzungslimit zurückgesetzt",
+      "weeklyHasReset": "{{agent}}: Wochenlimit zurückgesetzt",
+      "weeklyModelHasReset": "{{agent}}: Wochenlimit für das Modell zurückgesetzt",
+      "creditsHasReset": "{{agent}}: Limit für zusätzliche Nutzung zurückgesetzt",
+      "canContinueNow": "{{agent}} kann jetzt fortfahren",
+      "limitHasReset": "{{agent}}: Limit zurückgesetzt",
       "metaResets": "Zurücksetzung: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Automatisch fortsetzen",
@@ -1296,7 +1301,9 @@
     },
     "selectionQuote": {
       "action": "Zitieren",
-      "hint": "Fügt den markierten Text als Zitat in die Nachricht ein"
+      "hint": "Fügt den markierten Text als Zitat in die Nachricht ein",
+      "reply": "Antworten",
+      "replyHint": "Zitiert den markierten Text in der Nachricht und öffnet die Tastatur"
     },
     "botCards": {
       "step": {
@@ -3652,7 +3659,8 @@
       "useAppHostList": "Entferne diesen Host über die Host-Liste in der Orca-App."
     },
     "routeNotice": {
-      "worktreeMissing": "Dieser Arbeitsbereich existiert auf diesem Host nicht mehr."
+      "worktreeMissing": "Dieser Arbeitsbereich existiert auf diesem Host nicht mehr.",
+      "botMoved": "Dieser Bot ist jetzt auf einem anderen Computer."
     }
   },
   "hostScreen": {
@@ -3829,6 +3837,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Archivierungsskript konnte nicht als vertrauenswürdig eingestuft werden.",
+      "archiveTimeoutKept": "Das Zeitlimit für das Archivierungsskript wurde überschritten. Orca konnte nicht bestätigen, dass das Skript beendet wurde. Der Arbeitsbereich wurde daher beibehalten. Prüfe die laufenden Prozesse und versuche es erneut.",
       "archiveUnreadable": "Archivierungsskript nicht ausgeführt: orca.yaml kann nicht gelesen werden. Der Arbeitsbereich wurde behalten. Korrigiere die Datei oder lösche erneut, um ohne das Skript zu löschen.",
       "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
       "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten.",
@@ -4537,6 +4546,7 @@
       "forkOriginalLatestOnlyNamed": "{{agent}} kann in „{{detail}}“ nur die neueste Antwort abzweigen. Diesen Chat öffnen und nach Abschluss die neueste Antwort abzweigen.",
       "accountSwitchInProgress": "{{agent}}: Die Einrichtung auf diesem Host wird geändert. Nach Abschluss erneut versuchen.",
       "agentCommandNotRunnable": "Der Befehl für {{agent}} unter Einstellungen → Agenten muss mit dem Namen oder Pfad eines Programms beginnen, das Orca finden kann. Variablen, Pipes und andere Shell-Syntax werden nicht unterstützt; verwende für Variablen die Einstellung „Umgebung“. Den Befehl ändern oder zurücksetzen.",
+      "agentCommandNotPlain": "Der Befehl für {{agent}} unter Einstellungen → Agenten muss ein einfaches Programm sein, ohne Pipes oder Variablen. Variablen gehören unter „Umgebung“.",
       "agentCommandFailed": "Der Befehl für {{agent}} unter Einstellungen → Agenten hat {{agent}} nicht gestartet: {{detail}}. Den Befehl ändern oder zurücksetzen.",
       "antigravityAccountTypeUnsupported": "Antigravity unterstützt den ausgewählten Kontotyp nicht. Antigravity aktualisieren oder den Kontotyp in den Einstellungen ändern.",
       "antigravityCloudProjectMissing": "Google Agent Platform benötigt ein Google Cloud-Projekt. `gcloud config set project <id>` ausführen oder ein Projekt in den Einstellungen eingeben.",
@@ -4651,6 +4661,7 @@
       "providerRetrying": "{{agent}} ist auf ein vorübergehendes Problem gestoßen und versucht es erneut.",
       "providerRetryingQuoted": "{{agent}} versucht es erneut: {{detail}}.",
       "providerStartFailed": "{{agent}} wurde beendet, bevor der Start abgeschlossen war.",
+      "providerStoppedWhileStarting": "{{agent}} wurde beim Starten beendet.",
       "savedConversationMissing": "{{agent}} konnte den gespeicherten Verlauf dieses Chats nicht finden.",
       "claudeBackgroundSessionOwned": "Claude arbeitet bereits in einer Hintergrundsitzung an dieser Unterhaltung; um hier fortzufahren, suche die Sitzung mit `claude agents` und beende sie, wodurch ihre Arbeit unterbrochen wird.",
       "queueFull": "Zu viele Nachrichten warteten auf den Agenten, daher wurde diese Nachricht nicht gesendet.",
@@ -4708,7 +4719,10 @@
       "conversationOpenElsewhere": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort und versuche es erneut.",
       "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
       "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
-      "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen."
+      "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen.",
+      "promptAnswerInvalidDate": "\"{{field}}\" erfordert ein gültiges Datum (YYYY-MM-DD).",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" erfordert ein gültiges Datum mit Uhrzeit und Zeitzonenversatz (YYYY-MM-DDTHH:MM:SSZ).",
+      "promptAnswerInvalidValue": "\"{{field}}\" ist keine gültige Antwort."
     },
     "fileReader": {
       "copyReviewNotes": "Review-Notizen kopieren",
@@ -5157,7 +5171,7 @@
       "historyUnusable": "Dieser Chat konnte nicht geladen werden.",
       "hostReconciling": "Orca prüft diesen Chat nach dem Neustart noch.",
       "messageNotSaved": "Die Nachricht konnte nicht gespeichert werden.",
-      "messageTooLarge": "Sie überschreitet das Limit von 256 KB pro Nachricht.",
+      "messageTooLarge": "Nachricht zu lang.",
       "messagesUnsettled": "Eine zuvor gesendete Nachricht ist noch nicht bestätigt.",
       "notAvailable": "Dies ist in diesem Chat nicht verfügbar.",
       "notDoneAnswer": "Die Antwort wurde nicht gesendet.",
@@ -5192,7 +5206,7 @@
       "savedByNewerOrca": "Die Chats wurden mit einer neueren Orca-Version gespeichert.",
       "sendOutcomeLost": "Orca konnte nicht bestätigen, dass die Nachricht den Agenten erreicht hat. Den Chat prüfen und die Nachricht bei Bedarf erneut senden.",
       "settleEarlierMessage": "Warten, bis die vorherige Nachricht übermittelt wurde, oder sie erneut senden.",
-      "shortenMessage": "Die Nachricht kürzen oder aufteilen und anschließend erneut senden.",
+      "shortenMessage": "Kürzen oder aufteilen.",
       "shrinkQueue": "Eine Nachricht aus der Warteschlange löschen oder warten, bis eine Nachricht übermittelt wurde, und anschließend erneut versuchen.",
       "startNewChat": "Zum Fortfahren einen neuen Chat starten.",
       "terminalAgentHoldsChat": "Dieser Chat ist noch in einem Terminal-Agenten geöffnet.",
@@ -5212,7 +5226,8 @@
       "pickDropsApprovals": "Dieser Agent kann vor dem Handeln nicht um Genehmigung bitten, und dieser Chat bittet um Genehmigung, daher bleibt der Chat bei seinem Agenten.",
       "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Installiere ihn dort oder wähle einen anderen Agenten.",
       "workerTaskOpen": "Dieser Chat hat noch eine offene Worker-Aufgabe.",
-      "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist."
+      "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist.",
+      "promptAnswerInvalid": "Diese Antwort ist ungültig."
     },
     "workerAutoClose": {
       "changeFailed": "Automatisches Schließen konnte nicht geändert werden. Versuche es erneut.",
@@ -5536,8 +5551,12 @@
     },
     "nativeChatText": {
       "heading": "Text",
-      "footer": "Chattext mit zwei Fingern zoomen.",
+      "footer": "Textgröße gibt es auch im Menü jedes Chats.",
       "size": "Textgröße",
+      "smaller": "Kleinerer Text",
+      "larger": "Größerer Text",
+      "sizeReset": "Standard",
+      "sizeEverywhere": "Gilt für alle deine Chats.",
       "sizeDefault": "Standard",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} Punkt",
@@ -7125,6 +7144,10 @@
       "discardChangesMessage": "Nicht gespeicherte Änderungen an dieser Automatisierung gehen verloren.",
       "discard": "Verwerfen",
       "keepEditing": "Weiter bearbeiten",
+      "replaceUnsavedEditsTitle": "Nicht gespeicherte Änderungen ersetzen?",
+      "replaceUnsavedEditsMessage": "„{{name}}“ wurde bereits erstellt und enthält andere nicht gespeicherte Änderungen. Wenn du deinen neuen Entwurf öffnest, werden widersprüchliche Änderungen ersetzt.",
+      "replaceEdits": "Änderungen ersetzen",
+      "openExistingEdits": "Vorhandene Änderungen öffnen",
       "on": "Ein",
       "repeats": "Wiederholung",
       "moreActions": "Weitere Aktionen",
@@ -8580,16 +8603,21 @@
       },
       "tab": "Einträge",
       "field": {
-        "doneMeansLower": "Abschlusskriterium",
-        "description": "Beschreibung",
-        "title": "Titel",
         "status": "Status",
         "chat": "Chat",
         "doneMeans": "Abschlusskriterium",
         "snoozed": "Zurückgestellt"
       },
       "activity": {
-        "changed": "· Geändert: {{field}}",
+        "edited": "· Eintrag bearbeitet",
+        "titleChanged": "· Titel geändert",
+        "renamed": "· Umbenannt in {{value}}",
+        "descriptionSet": "· Beschreibung festgelegt: {{value}}",
+        "descriptionChanged": "· Beschreibung geändert",
+        "descriptionRemoved": "· Beschreibung entfernt",
+        "doneMeansSet": "· Abschlusskriterium festgelegt: {{value}}",
+        "doneMeansChanged": "· Abschlusskriterium geändert",
+        "doneMeansRemoved": "· Abschlusskriterium entfernt",
         "closed": "· Als erledigt markiert",
         "canceled": "· Abgebrochen",
         "reopened": "· Wieder geöffnet",
@@ -8896,6 +8924,7 @@
       "reachSlack": "Als {{name}} in Slack posten",
       "reachGitHub": "Auf GitHub in deinem Namen kommentieren, Reviews abgeben und pushen",
       "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen",
+      "reachGitHubAsBots": "Auf GitHub als orca-bots arbeiten",
       "reachGoogleEmail": "Deine E-Mails lesen und senden",
       "reachGoogleCalendar": "Deinen Kalender verwenden",
       "reachGoogleDrive": "Deine Drive-Dateien verwenden",
@@ -9105,41 +9134,20 @@
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut."
     },
     "firstScreen": {
-      "settingUp": "{{name}} wird eingerichtet",
-      "fewMoments": "Das dauert einen Moment.",
-      "stepCreate": "Bot erstellen",
-      "stepReply": "Erste Nachricht",
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
-      "failed": "Einrichtung konnte nicht abgeschlossen werden",
+      "starting": "{{agent}} wird gestartet…",
+      "importing": "Import wird vorbereitet…",
+      "failed": "Einrichtung nicht abgeschlossen",
       "tryAgain": "Erneut versuchen",
-      "reading": "Dein Bot lernt deine Arbeitsumgebung kennen…",
-      "read": "Arbeitsumgebung",
-      "namesMore": "{{names}} und {{count}} weitere",
-      "projectsReading": "Projekte: Ich sehe mir an, was du in Orca hast…",
-      "projectsDone": "Deine Projekte angesehen",
-      "projectsNone": "Noch keine Projekte in Orca",
-      "projectsOne": "1 Projekt gefunden: {{names}}",
-      "projectsMany": "{{count}} Projekte gefunden: {{names}}",
-      "githubReading": "GitHub: deine offenen PRs werden gelesen…",
-      "githubDone": "GitHub: deine Arbeit angesehen",
-      "githubOne": "GitHub: 1 offener PR von dir",
-      "githubMany": "GitHub: {{count}} offene PRs von dir",
-      "linearReading": "Linear: deine offenen Issues werden gelesen…",
-      "linearDone": "Linear: deine Issues angesehen",
-      "linearMore": "Linear: {{count}}+ offene Issues, die dir zugewiesen sind",
-      "linearOne": "Linear: 1 offenes Issue, das dir zugewiesen ist",
-      "linearMany": "Linear: {{count}} offene Issues, die dir zugewiesen sind",
-      "workspacesReading": "Arbeitsbereiche: Ich sehe mir an, was deine Agenten tun…",
-      "workspacesDone": "Deine Arbeitsbereiche angesehen",
-      "workspacesNone": "Keine Arbeitsbereiche mit offenem Agenten",
-      "workspacesOne": "Arbeitsbereiche: 1 mit offenem Agenten",
-      "workspacesMany": "Arbeitsbereiche: {{count}} mit offenem Agenten",
-      "toolsReading": "Deine Werkzeuge: MCP-Server…",
-      "toolsDone": "Deine MCP-Server angesehen",
-      "toolsNone": "Noch keine MCP-Server",
-      "toolsOne": "1 MCP-Server: {{names}}",
-      "toolsMany": "{{count}} MCP-Server: {{names}}",
-      "startAgent": "{{agent}} starten"
+      "namesMore": "{{names}} und {{count}} weitere"
+    },
+    "move": {
+      "row": {
+        "moving": "Wird nach {{computer}} verschoben…"
+      },
+      "phone": {
+        "moving": "{{name}} wird nach {{computer}} verschoben. Du kannst dem Bot dort gleich schreiben."
+      }
     },
     "accessRequest": {
       "review": "Prüfen"
@@ -9411,7 +9419,8 @@
         "issueClosed": "Wenn ein Issue geschlossen wird",
         "deployFinished": "Wenn eine Bereitstellung abgeschlossen ist",
         "securityAlert": "Bei einer Sicherheitswarnung",
-        "workflowFinished": "Wenn eine Workflow-Ausführung abgeschlossen ist"
+        "workflowFinished": "Wenn eine Workflow-Ausführung abgeschlossen ist",
+        "releasePublished": "Wenn ein Release veröffentlicht wird"
       },
       "linear": {
         "assigned": "Wenn dir in Linear etwas zugewiesen wird",
@@ -10623,6 +10632,10 @@
       "invited": "Eingeladen"
     },
     "member": {
+      "sharedBotsNotice": "Geteilte Bots haben jetzt Berechtigungen. Du siehst jetzt nur noch deine eigenen Chats. Der Eigentümer des Bots kann dir mehr Zugriff geben.",
+      "otherChat": "Du kannst diesen Chat nicht öffnen",
+      "otherChatAsk": "Als Mitglied siehst du nur deine eigenen Chats mit {{bot}}. Wenn du etwas aus diesem brauchst, frag {{owner}}.",
+      "itsOwner": "den Eigentümer",
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin."
     }

@@ -1,5 +1,6 @@
 import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Automation } from '../../shared/automations/automation-definition'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
@@ -308,6 +309,10 @@ async function admitEvent(
     : null
   if (repeated) {
     return { run: repeated }
+  }
+  // It came while the event was looked at: left to come again.
+  if (ctx.store.parts.automations.leavesWithBot(automation)) {
+    throw new DeliverAgainError('its bot is being moved')
   }
   const reserved = refusal || !gate ? null : await gate.reserve(automation)
   if (reserved && !('event' in reserved)) {

@@ -208,8 +208,8 @@ describe('model_catalog_relist regressions', () => {
     })
     try {
       const read = { agent: 'antigravity', waitForListing: true } as const
-      expect(await service.read(read)).toEqual({ origin: 'unknown' })
-      expect(await service.read(read)).toEqual({ origin: 'unknown' })
+      expect(await service.read(read)).toEqual({ origin: 'unknown', probeFailed: true })
+      expect(await service.read(read)).toEqual({ origin: 'unknown', probeFailed: true })
       await service.read({ ...read, relist: true })
       await service.read({ ...read, relist: true })
       expect(await service.read({ ...read, relist: true })).toMatchObject({ origin: 'probe' })
