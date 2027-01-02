@@ -39,6 +39,7 @@ import { BotGroupFaces } from '../../groups/BotGroupFaces'
 import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { BotTeamShareDialogHost } from '../../team-share/BotTeamShareDialogHost'
+import { BotHostOriginBadge, type BotHostOriginBadgeInfo } from '../hosts/BotHostOriginBadge'
 
 export type BotSearchEntry =
   | { kind: 'bot'; id: string; bot: Bot; home: FolderWorkspace }
@@ -115,7 +116,8 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   purposeLine,
   bots,
   onSelect,
-  menuActions
+  menuActions,
+  hostBadge = null
 }: {
   match: BotSearchMatch<BotSearchEntry>
   enterTarget: boolean
@@ -123,6 +125,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   bots: readonly Bot[]
   onSelect: (entry: BotSearchEntry) => void
   menuActions: BotSearchResultMenuActions
+  hostBadge?: BotHostOriginBadgeInfo | null
 }): React.JSX.Element {
   const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
@@ -217,16 +220,21 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
             </span>
           ) : null}
         </span>
-        {paused || detail ? (
-          <span
-            className={cn(
-              'text-xs leading-4 text-muted-foreground',
-              snippet ? 'line-clamp-2 wrap-anywhere' : 'truncate'
-            )}
-          >
-            {paused ? t('bots.row.paused', 'Paused') : null}
-            {paused && detail ? ' · ' : null}
-            {detail}
+        {hostBadge || paused || detail ? (
+          <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
+            {hostBadge ? <BotHostOriginBadge badge={hostBadge} /> : null}
+            {paused || detail ? (
+              <span
+                className={cn(
+                  'min-w-0 flex-1',
+                  snippet ? 'line-clamp-2 wrap-anywhere' : 'truncate'
+                )}
+              >
+                {paused ? t('bots.row.paused', 'Paused') : null}
+                {paused && detail ? ' · ' : null}
+                {detail}
+              </span>
+            ) : null}
           </span>
         ) : null}
       </span>

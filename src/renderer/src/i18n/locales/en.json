@@ -36883,6 +36883,12 @@
       "title": "Shared bots now have permissions",
       "line": "Choose who can see every chat and change the bot.",
       "choose": "Choose"
+    },
+    "hosts": {
+      "filterLabel": "Filter bots by host",
+      "filterAll": "All",
+      "localShort": "Local",
+      "sharedSection": "Shared"
     }
   },
   "plugins": {

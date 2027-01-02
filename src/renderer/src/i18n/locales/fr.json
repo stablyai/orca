@@ -37587,6 +37587,12 @@
       "title": "Les bots partagés ont maintenant des autorisations",
       "line": "Choisissez qui peut voir toutes les discussions et modifier le bot.",
       "choose": "Choisir"
+    },
+    "hosts": {
+      "filterLabel": "Filtrer les bots par hôte",
+      "filterAll": "Tous",
+      "localShort": "Local",
+      "sharedSection": "Partagés"
     }
   },
   "plugins": {

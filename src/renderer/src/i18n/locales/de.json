@@ -36772,6 +36772,12 @@
       "title": "Geteilte Bots haben jetzt Berechtigungen",
       "line": "Wähle aus, wer alle Chats sehen und den Bot ändern kann.",
       "choose": "Auswählen"
+    },
+    "hosts": {
+      "filterLabel": "Bots nach Host filtern",
+      "filterAll": "Alle",
+      "localShort": "Lokal",
+      "sharedSection": "Geteilt"
     }
   },
   "plugins": {

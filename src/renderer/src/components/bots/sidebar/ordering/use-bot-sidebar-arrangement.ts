@@ -239,13 +239,19 @@ export function useBotSidebarArrangement(
   asleepIds: ReadonlySet<string>,
   sortSignals: ReadonlyMap<string, BotPreviewSignal>,
   poppedOutIds?: ReadonlySet<string>,
-  options?: { readonly ignoreFilters?: boolean; readonly pinned?: ReadonlySet<string> }
+  options?: {
+    readonly ignoreFilters?: boolean
+    readonly pinned?: ReadonlySet<string>
+    readonly visibleHostIds?: readonly ExecutionHostId[] | null
+  }
 ): Entry[] {
   const ignoreFilters = options?.ignoreFilters === true
   const view = useAppStoreKey('botSidebarView')
   // Read so a share coming or going re-arranges the list.
   const anyShared = useSharedBotHosts().length > 0
-  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
+  const storeVisibleHostIds = useAppStoreKey('botsVisibleHostIds')
+  const visibleHostIds =
+    options?.visibleHostIds !== undefined ? options.visibleHostIds : storeVisibleHostIds
   const canHide = !ignoreFilters && canHidePoppedOut()
   // The Hosts filter picks among this account's own computers; a shared agent is never filtered by it.
   const isShared = (hostId: ExecutionHostId): boolean => anyShared && isSharedBotHost(hostId)

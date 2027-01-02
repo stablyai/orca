@@ -25,6 +25,7 @@ import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import type { BotSidebarSearchState } from './use-bot-sidebar-search'
+import type { BotHostOriginBadgeInfo } from './hosts/BotHostOriginBadge'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
 const ANNOUNCE_DELAY_MS = 400
@@ -83,6 +84,7 @@ type SearchPanelProps = {
   /** Every entry, filters ignored, to tell about hidden paused bots that match. */
   allEntries: readonly BotSearchEntry[]
   bots: readonly Bot[]
+  hostBadgeOf?: (entry: BotSearchEntry) => BotHostOriginBadgeInfo | null
   onRenameEntry: (entryId: string) => void
   onManageGroupMembers: (group: BotGroup) => void
 }
@@ -153,6 +155,7 @@ export function BotSidebarSearchHost({
           entries={panel.entries}
           allEntries={panel.allEntries}
           bots={panel.bots}
+          hostBadgeOf={panel.hostBadgeOf}
           onSelect={select}
           onSupersede={supersede}
           menuActions={menuActions}
@@ -176,11 +179,12 @@ function BotSidebarSearchPanel({
   entries,
   allEntries,
   bots,
+  hostBadgeOf,
   onSelect,
   onSupersede,
   menuActions,
   onHasQueryChange
-}: Pick<SearchPanelProps, 'entries' | 'allEntries'> & {
+}: Pick<SearchPanelProps, 'entries' | 'allEntries' | 'hostBadgeOf'> & {
   bots: readonly Bot[]
   onSelect: BotSidebarSearchState['select']
   onSupersede: BotSidebarSearchState['supersede']
@@ -355,6 +359,7 @@ function BotSidebarSearchPanel({
               // A name match still shows what the bot is for, as its row does.
               purposeLine={match.purpose ? null : readPurpose(match.entry)}
               bots={bots}
+              hostBadge={hostBadgeOf?.(match.entry) ?? null}
               onSelect={onSelect}
               menuActions={menuActions}
             />

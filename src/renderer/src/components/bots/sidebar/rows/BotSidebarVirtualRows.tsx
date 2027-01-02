@@ -106,7 +106,7 @@ function VirtualEntry<Entry>({
 }
 
 export function BotSidebarVirtualRows<
-  Entry extends { id: string; kind?: 'bot' | 'group' | 'folder' }
+  Entry extends { id: string; kind?: 'bot' | 'group' | 'folder' | 'host-header' }
 >({
   entries,
   getPendingEntry,

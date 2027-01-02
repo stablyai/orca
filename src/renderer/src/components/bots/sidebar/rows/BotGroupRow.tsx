@@ -35,6 +35,7 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
+import { BotHostOriginBadge, type BotHostOriginBadgeInfo } from '../hosts/BotHostOriginBadge'
 
 const createBotGroupStatusSelector = () =>
   createAgentStatusEpochSelector(
@@ -58,7 +59,8 @@ export function BotGroupRow({
   dragHandle = false,
   beginRename = false,
   onBeginRenameConsumed,
-  selection
+  selection,
+  hostBadge = null
 }: {
   group: BotGroup
   home: FolderWorkspace
@@ -72,6 +74,7 @@ export function BotGroupRow({
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   selection?: BotSidebarRowSelection
+  hostBadge?: BotHostOriginBadgeInfo | null
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -152,7 +155,13 @@ export function BotGroupRow({
       needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
       line={
         windowMarkerKey ? null : (
-          <BotRowLineView line={line} unread={home.isUnread} now={now} down={down} />
+          <BotRowLineView
+            line={line}
+            unread={home.isUnread}
+            now={now}
+            down={down}
+            leading={hostBadge ? <BotHostOriginBadge badge={hostBadge} /> : null}
+          />
         )
       }
       hoverDetails={() => (

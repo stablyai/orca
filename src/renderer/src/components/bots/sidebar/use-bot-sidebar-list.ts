@@ -4,6 +4,10 @@ import { useShallow } from '@/store/shallow'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { BotSidebarSelectionEntry } from './ordering/use-bot-sidebar-selection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useBotHostGroupedRows,
+  type BotSidebarHostsController
+} from './hosts/use-bot-sidebar-hosts'
 import { useBotFolders } from '../folders/bot-folder-storage'
 import {
   canHidePoppedOut,
@@ -30,12 +34,14 @@ import { useBotPreviewFacts } from './rows/BotCollapsedPreview'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 const emptyIds: ReadonlySet<string> = new Set()
+
 export function useBotSidebarList(
   savedEntries: BotSidebarSelectionEntry[],
   botWorkspaceId: string | null,
   activeWorkspaceId: string | null,
   tabScoped: boolean,
-  foldersEnabled: boolean
+  foldersEnabled: boolean,
+  hosts?: BotSidebarHostsController
 ) {
   // Compute home & worker statuses once and share across sorting and folded preview.
   const ownershipIndex = useWindowOwnershipIndex()
@@ -113,7 +119,11 @@ export function useBotSidebarList(
     asleepIds,
     sortSignals,
     poppedOutEntryKeys,
-    { ignoreFilters: tabScoped, pinned: pinKeys }
+    {
+      ignoreFilters: tabScoped,
+      pinned: pinKeys,
+      visibleHostIds: hosts ? hosts.effectiveVisibleHostIds : undefined
+    }
   )
   const [preview, setPreview] = useOptimistic<{
     ids: readonly string[]
@@ -142,8 +152,14 @@ export function useBotSidebarList(
     () => (pins.keys.length ? arrangePins(grouped?.rows ?? arranged, all, pins) : null),
     [pins, grouped, arranged, all]
   )
-  const entries = pinned?.visible ?? grouped?.visible ?? arranged
-  const rows = pinned?.rows ?? grouped?.rows ?? entries
+  const baseEntries = pinned?.visible ?? grouped?.visible ?? arranged
+  const baseRows = pinned?.rows ?? grouped?.rows ?? baseEntries
+  const topCount = pinned?.topCount ?? 0
+  const folderOf = useCallback(
+    (id: string) => (pinned?.own.has(id) ? undefined : grouped?.byKey.get(id)),
+    [pinned, grouped]
+  )
+  const hostRows = useBotHostGroupedRows({ baseRows, baseEntries, topCount, folderOf, hosts })
   const facts = all.flatMap((entry) => factById.get(entry.id) ?? [])
   const savedIds = useMemo(
     () => (layout.folders.length ? new Set(savedEntries.map((e) => e.id)) : emptyIds),
@@ -155,14 +171,13 @@ export function useBotSidebarList(
     showOrder,
     layout: shownLayout,
     sharedLayout,
-    entries,
-    rows,
+    ...hostRows,
     grouped,
     pinned,
-    shown: rows.length > 0 || pinned !== null,
-    topCount: pinned?.topCount ?? 0,
+    shown: hostRows.rows.length > 0 || pinned !== null,
+    topCount,
     /** The folder a row is drawn in; a separate pin is drawn in none. */
-    folderOf: (id: string) => (pinned?.own.has(id) ? undefined : grouped?.byKey.get(id)),
+    folderOf,
     canPin: foldersEnabled && canPin(),
     manual,
     facts,

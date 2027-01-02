@@ -11,13 +11,20 @@ import {
 } from '@/components/sidebar/sidebar-section-visibility'
 import { botSidebarVirtualScrollers } from './rows/bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '#shared/bots/sidebar/bot-sidebar-host-filter'
+import {
+  BOT_SHARED_HOST_SECTION_ID,
+  getBotHostGroupKey
+} from '#shared/bots/sidebar/bot-sidebar-host-grouping'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   canHidePoppedOut,
   isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 
 type RevealableEntry = {
   kind: 'bot' | 'group'
@@ -88,6 +95,17 @@ export function revealBotSidebarRow({
   const store = useAppStore.getState()
   if (botsFolded(store)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
+  }
+  const hostSeparator = sidebarKey.indexOf('/')
+  const rawHostId =
+    hostSeparator > 0 ? normalizeExecutionHostId(sidebarKey.slice(0, hostSeparator)) : null
+  if (rawHostId) {
+    const hostKey = getBotHostGroupKey(
+      isSharedBotHost(rawHostId) ? BOT_SHARED_HOST_SECTION_ID : rawHostId
+    )
+    if (store.collapsedGroups.has(hostKey)) {
+      store.toggleCollapsedGroup(hostKey)
+    }
   }
   let retries = defer ? 1 : 0
   let sought = false
