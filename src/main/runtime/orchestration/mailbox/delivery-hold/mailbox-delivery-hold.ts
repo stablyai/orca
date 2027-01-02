@@ -27,6 +27,8 @@ export type MailboxDeliveryHold =
   | { kind: 'feedback-survey' }
   /** Claude's agent-view plugin shows a background subagent's transcript, which would take the typed wake. */
   | { kind: 'open-subagent' }
+  /** A person dictates into the worker's input box. Typed mail ends the recording. */
+  | { kind: 'dictation' }
   /** Typed text in the worker's terminal that delivery would submit with the mail. */
   | { kind: 'draft' }
   /** The worker's terminal is still restoring after a restart, so a draft cannot be ruled out yet. */
@@ -145,6 +147,8 @@ export function describeMailboxDeliveryHold(
       return `Queued. ${recipient} is showing agy's feedback survey, which would take typed input as its answer; delivery is held until a person answers or skips it.`
     case 'open-subagent':
       return `Queued. ${recipient} is showing a Claude background subagent's transcript; delivery is held until it returns to the main conversation.`
+    case 'dictation':
+      return `Queued. Someone is dictating a message in ${recipient}'s terminal; delivery is held until the dictation ends.`
     case 'draft':
       return `Queued. ${recipient}'s terminal has typed text that is not sent yet; delivery is held until it is sent or cleared.`
     case 'restoring':
@@ -212,6 +216,7 @@ const STATIC_IMMEDIATE_HOLD_REASONS = {
   prompt: 'it is waiting at a prompt that needs a person',
   'open-subagent': "it is showing a Claude background subagent's transcript",
   'feedback-survey': 'its terminal is showing a feedback survey',
+  dictation: 'someone is dictating a message in its terminal',
   draft: 'its terminal has unsent typed text',
   restoring: 'its terminal is still restoring',
   'busy-program': 'its terminal is running another program',
@@ -246,6 +251,7 @@ const CORROBORATED_TERMINAL_HOLDS = new Set<MailboxDeliveryHold['kind']>([
   'prompt',
   'feedback-survey',
   'open-subagent',
+  'dictation',
   'draft',
   'blocked',
   'overlay'

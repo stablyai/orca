@@ -2,8 +2,9 @@ import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { isPtyActivelyTyping } from './terminal-delivery-hold'
 import type { PtyInputHold } from './terminal-delivery-hold'
-import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { isClaudeDialogHoldingPane, USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 import { showsOpenClaudeMenu } from './claude-open-menu'
+import { showsClaudeDictation } from './claude-voice-dictation'
 import { showsOpenCodexMenu } from './codex-open-menu'
 import { isCodexInputElsewhere } from './codex-input-focus'
 import { isCodexAsyncQuestionOpen } from '../../session-lifecycle/projection/codex-async-question-title-hold'
@@ -61,7 +62,7 @@ export class TerminalInputHolds {
   }
 
   /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Codex question,
-   *  Claude or Codex menu, Claude subagent view, an editor as last read, or fail-closed agy signal/screen. */
+   *  Claude or Codex menu, Claude subagent view or dictation, an editor as last read, or fail-closed agy signal/screen. */
   readForDelivery(ptyId: string, agent: TerminalAgent | null): PtyInputHold {
     if (this.workerStopPtyIds.has(ptyId)) {
       return 'stopping'
@@ -76,6 +77,9 @@ export class TerminalInputHolds {
     }
     if (this.isClaudeSubagentOpen(ptyId, agent)) {
       return 'open-subagent'
+    }
+    if (this.isClaudeDictating(ptyId, agent)) {
+      return 'dictation'
     }
     if (this.isCodexInputElsewhere(ptyId, agent) || this.host.editors.isOpen(ptyId)) {
       return 'overlay'
@@ -169,8 +173,21 @@ export class TerminalInputHolds {
 
   private isMenuOpen(ptyId: string, agent: TerminalAgent | null): boolean {
     return agent === 'claude'
-      ? showsOpenClaudeMenu(this.screens.readRuled(ptyId) ?? this.trustedScreens.read(ptyId))
+      ? showsOpenClaudeMenu(this.readClaudeScreen(ptyId))
       : this.isCodexMenuOpenAtRest(ptyId, agent)
+  }
+
+  private readClaudeScreen(ptyId: string) {
+    return this.screens.readRuled(ptyId) ?? this.trustedScreens.read(ptyId)
+  }
+
+  /** Why the cap: Claude stops a recording after ten minutes. An older indicator is stuck. */
+  private isClaudeDictating(ptyId: string, agent: TerminalAgent | null): boolean {
+    if (agent !== 'claude' || !showsClaudeDictation(this.readClaudeScreen(ptyId)?.lines ?? [])) {
+      return false
+    }
+    const startedBy = this.runFacts.readLastTypedInputAt(ptyId)
+    return startedBy === null || Date.now() - startedBy <= USER_INPUT_HOLD_CAP_MS
   }
 
   /** An idle status, restored ones too, says nothing of a menu opened since the turn ended. */
