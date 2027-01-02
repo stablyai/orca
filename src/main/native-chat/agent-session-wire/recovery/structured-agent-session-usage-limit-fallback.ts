@@ -41,6 +41,45 @@ import {
 /** Minutes a sent move waits on its agent switch before its chat is left as it is. */
 const FALLBACK_SWITCH_RECHECKS = 10
 
+/** Reopens the attempt once its sent move was refused, or never reached the journal; null while
+ *  that move may still be taken. */
+async function reopenSentMove(args: {
+  deps: UsageLimitContinueDeps
+  fallback: NonNullable<UsageLimitContinueDeps['host']['usageLimitProviderFallback']>
+  attempts: Map<string, UsageLimitFallbackAttempt>
+  id: string
+  record: Parameters<typeof runsOnEntry>[0]
+  prior: UsageLimitFallbackAttempt
+}): Promise<UsageLimitFallbackAttempt | null> {
+  const { deps, fallback, attempts, id, record, prior } = args
+  const move = prior.sentMove
+  const unsent =
+    !!move &&
+    deps.now() >= prior.at + FALLBACK_RETRY_MS &&
+    (await deps.moveSubmitted?.(id, move.clientMessageId)) === false
+  // A committed switch took the move; one that stayed on its agent has no switch to tell by.
+  if (
+    !move ||
+    (!unsent &&
+      ((record.provider === move.agent && !move.sameAgent) ||
+        !(await deps.moveRefused?.(id, move.clientMessageId))))
+  ) {
+    return null
+  }
+  if (unsent) {
+    fallback.abort(id, move.clientMessageId)
+  }
+  const reopened: UsageLimitFallbackAttempt = {
+    identity: prior.identity,
+    count: prior.count,
+    at: prior.at,
+    // Its send never reached the journal, so nobody refused that entry.
+    refused: unsent ? prior.refused : [...(prior.refused ?? []), move.entry]
+  }
+  attempts.set(id, reopened)
+  return reopened
+}
+
 export async function sendUsageLimitProviderFallback(args: {
   deps: UsageLimitContinueDeps
   cold: UsageLimitColdCuts
@@ -72,31 +111,11 @@ export async function sendUsageLimitProviderFallback(args: {
   }
   let prior = attempts.get(id)?.identity === identity ? attempts.get(id) : undefined
   if (prior?.sent) {
-    const move = prior.sentMove
-    const unsent =
-      !!move &&
-      deps.now() >= prior.at + FALLBACK_RETRY_MS &&
-      (await deps.moveSubmitted?.(id, move.clientMessageId)) === false
-    // A committed switch took the move; one that stayed on its agent has no switch to tell by.
-    if (
-      !move ||
-      (!unsent &&
-        ((record.provider === move.agent && !move.sameAgent) ||
-          !(await deps.moveRefused?.(id, move.clientMessageId))))
-    ) {
+    const reopened = await reopenSentMove({ deps, fallback, attempts, id, record, prior })
+    if (!reopened) {
       return 'waiting'
     }
-    if (unsent) {
-      fallback.abort(id, move.clientMessageId)
-    }
-    prior = {
-      identity,
-      count: prior.count,
-      at: prior.at,
-      // Its send never reached the journal, so nobody refused that entry.
-      refused: unsent ? prior.refused : [...(prior.refused ?? []), move.entry]
-    }
-    attempts.set(id, prior)
+    prior = reopened
   }
   const now = deps.now()
   if (prior && prior.count >= FALLBACK_MAX_ATTEMPTS) {

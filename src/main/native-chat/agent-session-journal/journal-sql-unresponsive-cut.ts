@@ -14,10 +14,7 @@ import { turnPickedByPerson } from './journal-sql-turn-picked-by-person'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCarriedCard } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
 
-export type UnresponsiveAgentTrigger = Exclude<
-  AgentFallbackFailureTrigger,
-  'usage-limit' | 'sign-in'
->
+type UnresponsiveAgentTrigger = Exclude<AgentFallbackFailureTrigger, 'usage-limit' | 'sign-in'>
 
 /** A cut a fallback move answers like a usage-limit cut; it has no reset and starts no chain.
  *  `refusedSend`: the send its agent never took, which ran no turn. */

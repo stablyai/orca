@@ -59,7 +59,7 @@ export function returnedCardTargetFields(
 }
 
 /** A client's bare target naming the agent the chat already runs only pins it; nobody picked it. */
-export function isDefaultClientTarget(
+function isDefaultClientTarget(
   input: Pick<JournalSubmissionInput, 'origin' | 'targetSelection'>,
   provider: string | undefined
 ): boolean {
