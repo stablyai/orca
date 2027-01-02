@@ -5,7 +5,11 @@ import {
 import { isComposerOccupiedRefusal } from '../../../terminal/input/occupied-agent-composer'
 import { defineMethod } from '../../core'
 import { isUntypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
-import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
+import {
+  assertCodexChatWritable,
+  mobileCodexChatText,
+  assertTerminalAgentSendable
+} from '../../terminal/terminal-agent-send-guard'
 import { TerminalSend } from '#shared/rpc-contract/terminal/terminal-unary-params'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import {
@@ -174,7 +178,10 @@ export const TERMINAL_SEND_METHODS = [
         const promptGuard = answeredPromptAssertion(params, runtime)
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
+        const codexPty = leaf?.ptyId
+        const codexText = mobileCodexChatText(runtime, codexPty, params)
         const beforeWrite =
+          codexText ||
           assertSequenceBinding ||
           assertSendPreconditions ||
           promptGuard?.beforeWrite ||
@@ -183,6 +190,13 @@ export const TERMINAL_SEND_METHODS = [
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
                 await promptGuard?.beforeWrite?.(ptyId)
+                if (codexText) {
+                  if (!ptyId || ptyId !== codexPty) {
+                    throw new Error('terminal_guard_not_writable')
+                  }
+                  await assertCodexChatWritable(runtime, ptyId)
+                  assertTerminalSendExactPtyBinding(runtime, params.terminal, ptyId)
+                }
                 assertSequenceBinding?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
@@ -240,7 +254,7 @@ export const TERMINAL_SEND_METHODS = [
             : await runtime.parts.input.sendTerminal(
                 params.terminal,
                 {
-                  text: params.text,
+                  text: codexText ?? params.text,
                   enter: params.enter === true,
                   interrupt: params.interrupt === true
                 },
