@@ -55,6 +55,15 @@ const NODE_DOWNLOAD_BLOCKED_MESSAGES: Record<NodeDistMirrorAttempt, string> = {
     'Neither this computer nor this host could download Node.js, which Orca’s server needs. Check the network or proxy on both machines, then connect again.'
 }
 
+const DESKTOP_ONLY_NODE_DOWNLOAD_BLOCKED_MESSAGES: Record<NodeDistMirrorAttempt, string> = {
+  unset:
+    'This computer couldn’t download Node.js, which Orca’s server needs on this host. Set a Node.js download mirror in Settings > Advanced > Network, or check this computer’s network, then connect again.',
+  tried:
+    'This computer couldn’t download Node.js, including from the Node.js download mirror. Check the mirror in Settings > Advanced > Network, then connect again.',
+  unsupported:
+    'This computer couldn’t download Node.js, which Orca’s server needs on this host. Check this computer’s network or proxy, then connect again.'
+}
+
 const SETUP_REMEDY_MESSAGES: Record<SshHostServerSetupRemedy, string> = {
   retry: 'Orca couldn’t start its server on this host. Try connecting again.',
   'free-host-space':
@@ -89,7 +98,10 @@ export function unservedHostServerMessage(decision: UnservedDecision): string {
         return CONTACT_LOST_MESSAGE
       }
       return decision.nodeDownloadBlocked
-        ? NODE_DOWNLOAD_BLOCKED_MESSAGES[decision.nodeDownloadBlocked.mirror]
+        ? (decision.nodeDownloadBlocked.hostDownloadSkipped
+            ? DESKTOP_ONLY_NODE_DOWNLOAD_BLOCKED_MESSAGES
+            : NODE_DOWNLOAD_BLOCKED_MESSAGES
+          )[decision.nodeDownloadBlocked.mirror]
         : SETUP_REMEDY_MESSAGES[sshHostServerSetupRemedy(decision.code)]
   }
 }

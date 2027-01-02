@@ -73,6 +73,12 @@ export function resolveNodeDistMirror(
 /** Whether a failed Node download went through a mirror; `unsupported`: this build has none. */
 export type NodeDistMirrorAttempt = 'unset' | 'tried' | 'unsupported'
 
+/** `mirror`: whether that download went through a mirror; `hostDownloadSkipped`: Windows SSH skips host fallback. */
+export type SshManagedServerNodeDownloadBlocked = {
+  mirror: NodeDistMirrorAttempt
+  hostDownloadSkipped?: true
+}
+
 export function isNodeDistMirrorAttempt(value: unknown): value is NodeDistMirrorAttempt {
   return value === 'unset' || value === 'tried' || value === 'unsupported'
 }

@@ -22,12 +22,30 @@ export function setupFailure(failure: unknown): SetupFailure {
     detail: errorMessage(failure),
     ...(failure instanceof OrcadLaunchReadinessError && failure.code ? { code: failure.code } : {}),
     ...(lostContact(failure) ? { contactLost: true as const } : {}),
-    ...(mirror ? { nodeDownloadBlocked: { mirror } } : {})
+    ...(mirror
+      ? {
+          nodeDownloadBlocked: {
+            mirror,
+            ...(nodeDownloadHostSkipped(failure) ? { hostDownloadSkipped: true as const } : {})
+          }
+        }
+      : {})
   }
 }
 
 export function boundedDetail(text: string): string {
   return text.length > MAX_FAILURE_DETAIL_CHARS ? `…${text.slice(-MAX_FAILURE_DETAIL_CHARS)}` : text
+}
+
+// Reads the same wrapped NodeRuntimeUnreachableError node as nodeDownloadBlockedMirror without importing download code.
+function nodeDownloadHostSkipped(failure: unknown, depth = 0): boolean {
+  if (!(failure instanceof Error)) {
+    return false
+  }
+  if (failure.name === 'NodeRuntimeUnreachableError') {
+    return 'hostDownloadSkipped' in failure && failure.hostDownloadSkipped === true
+  }
+  return depth < 4 && nodeDownloadHostSkipped(failure.cause, depth + 1)
 }
 
 // Only lost session/open contact qualifies; host busy/deadline replies are actual answers. Follow wrapped install causes.
