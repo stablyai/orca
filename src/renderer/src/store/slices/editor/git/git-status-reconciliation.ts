@@ -134,6 +134,7 @@ export function areUpstreamStatusesEqual(
     prev.behind === next.behind &&
     prev.hasConfiguredPushTarget === next.hasConfiguredPushTarget &&
     prev.behindCommitsArePatchEquivalent === next.behindCommitsArePatchEquivalent &&
+    prev.orcaRebasedUpstream === next.orcaRebasedUpstream &&
     prev.hasPatchIdCollision === next.hasPatchIdCollision &&
     prev.pullFastForwardOnly === next.pullFastForwardOnly &&
     prev.pushesToUpstream === next.pushesToUpstream &&

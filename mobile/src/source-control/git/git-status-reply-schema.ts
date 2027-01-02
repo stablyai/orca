@@ -52,6 +52,7 @@ export const gitUpstreamStatusSchema = z.looseObject({
   upstreamName: z.string().optional(),
   hasConfiguredPushTarget: z.boolean().optional(),
   behindCommitsArePatchEquivalent: z.boolean().optional(),
+  orcaRebasedUpstream: salvagedOptional('orcaRebasedUpstream', z.boolean()),
   headOid: salvagedOptional('headOid', z.string()),
   upstreamOid: salvagedOptional('upstreamOid', z.string()),
   formerBranchTip: salvagedOptional('formerBranchTip', z.string())
@@ -98,6 +99,7 @@ const projectedUpstreamStatusSchema = z
       'behindCommitsArePatchEquivalent',
       z.boolean()
     ),
+    orcaRebasedUpstream: salvagedOptional('orcaRebasedUpstream', z.boolean()),
     upstreamOid: salvagedOptional('upstreamOid', z.string())
   })
   .transform((value) => ({
@@ -107,6 +109,7 @@ const projectedUpstreamStatusSchema = z
     behind: value.behind,
     hasConfiguredPushTarget: value.hasConfiguredPushTarget,
     behindCommitsArePatchEquivalent: value.behindCommitsArePatchEquivalent,
+    orcaRebasedUpstream: value.orcaRebasedUpstream,
     upstreamOid: value.upstreamOid
   }))
 

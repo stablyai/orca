@@ -299,6 +299,10 @@ export async function prepareMobileHostedReviewCreateIntent(
   }
 
   const needsForcePush = shouldForcePushWithLeaseForUpstream(currentStatus.upstreamStatus)
+  if (needsForcePush && currentStatus.upstreamStatus?.orcaRebasedUpstream) {
+    const { error } = unconfirmedForcePush(currentStatus)
+    return { ok: false, error, status: currentStatus }
+  }
   const newLocalChanges = confirmedPushOnly && currentStatus.entries.length > 0
   if (newLocalChanges && !needsForcePush) {
     return {

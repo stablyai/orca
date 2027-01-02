@@ -4,6 +4,7 @@ import {
   localizedHostedReviewCopy,
   resolveSupportedHostedReviewCopyProvider
 } from '@/i18n/hosted-review-localized-copy'
+import { shouldForcePushWithLeaseForUpstream } from '#shared/git/remotes/git-upstream-status'
 import { supportsHostedReviewCreation } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
 import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type {
@@ -52,7 +53,11 @@ function buildCreatePrHeaderAction(
 function resolveDisabledCreatePrHeaderAction(
   inputs: Pick<
     PrimaryActionInputs,
-    'hostedReviewCreation' | 'isCommitting' | 'isRemoteOperationActive' | 'hasUnresolvedConflicts'
+    | 'hostedReviewCreation'
+    | 'isCommitting'
+    | 'isRemoteOperationActive'
+    | 'hasUnresolvedConflicts'
+    | 'upstreamStatus'
   >,
   t: Translate = translate
 ): PrimaryAction | null {
@@ -114,11 +119,16 @@ function resolveDisabledCreatePrHeaderAction(
         )
         break
       case 'needs_sync':
-        title = t(
-          'auto.components.right.sidebar.source.control.primary.action.c7f3b9d258',
-          'Sync this branch before creating a {{value0}}.',
-          { value0: copy.reviewLabel }
-        )
+        title = shouldForcePushWithLeaseForUpstream(inputs.upstreamStatus)
+          ? t(
+              'auto.components.right.sidebar.source.control.dropdown.items.blockedForcePushFirst',
+              'Force Push first'
+            )
+          : t(
+              'auto.components.right.sidebar.source.control.primary.action.c7f3b9d258',
+              'Sync this branch before creating a {{value0}}.',
+              { value0: copy.reviewLabel }
+            )
         break
       case 'auth_required':
         title = t(

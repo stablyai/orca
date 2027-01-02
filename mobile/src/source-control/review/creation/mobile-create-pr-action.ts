@@ -1,7 +1,9 @@
 import type { Translate } from '../../../i18n/mobile-i18n'
 import type { MobileHostedReviewEligibilityReply } from './hosted-review-reply-schema'
 import { supportsHostedReviewCreation } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
+import { shouldForcePushWithLeaseForUpstream } from '#shared/git/remotes/git-upstream-status'
 import { resolveCreateReviewIntentEligibility } from '#shared/source-control/decisions/source-control-create-review-intent'
+import { localizedForcePushWithLease } from '../../workflows/mobile-source-control-count-copy'
 import { hostedReviewCopy } from './hosted-review-copy'
 import { getMobilePrCreateBlockMessage } from './mobile-pr-create'
 
@@ -148,7 +150,14 @@ function buildCreatePrActionState(
     }
   }
 
+  const upstreamStatus = prepareInputs?.upstreamStatus
+  const needsForcePush =
+    eligibility.blockedReason === 'needs_sync' &&
+    shouldForcePushWithLeaseForUpstream(upstreamStatus)
   const hint =
+    (needsForcePush
+      ? localizedForcePushWithLease(undefined, upstreamStatus?.upstreamName, t)
+      : null) ??
     getMobilePrCreateBlockMessage(
       {
         provider: eligibility.provider,

@@ -39,7 +39,9 @@ export function preserveVerifiedDivergenceFields(
     behindCommitsArePatchEquivalent: prev.behindCommitsArePatchEquivalent,
     ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
     ...(prev.pullFastForwardOnly ? { pullFastForwardOnly: true } : {}),
-    ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {})
+    ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {}),
+    // A fast poll sets it before the text is compared; the earlier comparison knows better.
+    orcaRebasedUpstream: prev.orcaRebasedUpstream
   }
 }
 
@@ -50,7 +52,7 @@ export function shouldForcePushWithLeaseForUpstream(
     status?.hasUpstream === true &&
     status.ahead > 0 &&
     status.behind > 0 &&
-    status.behindCommitsArePatchEquivalent === true
+    (status.behindCommitsArePatchEquivalent === true || status.orcaRebasedUpstream === true)
   )
 }
 

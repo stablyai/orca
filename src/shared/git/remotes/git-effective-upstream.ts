@@ -255,7 +255,7 @@ export async function resolveGitUpstreamStatus(
 }
 
 /** Uses the resolver plain Push uses; first-publish, refusals and read errors count as elsewhere. */
-async function pushDestinationIsUpstream(
+export async function pushDestinationIsUpstream(
   runGit: GitCommandRunner,
   branch: string,
   upstreamName: string

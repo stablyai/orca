@@ -83,7 +83,8 @@ export function resolveCreateReviewIntentEligibility({
 
   if (
     hostedReviewCreation.blockedReason === 'needs_sync' &&
-    shouldForcePushWithLeaseForUpstream(upstreamStatus)
+    shouldForcePushWithLeaseForUpstream(upstreamStatus) &&
+    !upstreamStatus?.orcaRebasedUpstream
   ) {
     return { eligible: true, kind: 'force_push' }
   }
@@ -130,7 +131,8 @@ export function resolveCreatePrIntentRemoteStep({
 
   if (hostedReviewCreation.blockedReason === 'needs_sync') {
     if (shouldForcePushWithLeaseForUpstream(upstreamStatus)) {
-      return 'force_push'
+      // The remote commits' text can differ here, so replacing them takes its own Force Push click.
+      return upstreamStatus?.orcaRebasedUpstream ? 'blocked' : 'force_push'
     }
     // Enforce ff-only at execution time to prevent mid-flight divergence or pull.ff=no from silently creating merge commits.
     return isBehindOnlyUpstream(upstreamStatus) ? 'fast_forward' : 'blocked'
