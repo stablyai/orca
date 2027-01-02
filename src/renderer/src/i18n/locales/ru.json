@@ -34320,7 +34320,15 @@
       },
       "activity": {
         "canceled": "отменил(а)",
-        "changed": "изменил(а) {{field}}",
+        "edited": "· Элемент изменён",
+        "titleChanged": "· Название изменено",
+        "renamed": "· Новое название: {{value}}",
+        "descriptionSet": "· Новое описание: {{value}}",
+        "descriptionChanged": "· Описание изменено",
+        "descriptionRemoved": "· Описание удалено",
+        "doneMeansSet": "· Новый критерий готовности: {{value}}",
+        "doneMeansChanged": "· Критерий готовности изменён",
+        "doneMeansRemoved": "· Критерий готовности удалён",
         "closed": "отметил(а) как выполненное",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "В ответ на: {{question}}. Перейти к вопросу",
@@ -34457,9 +34465,7 @@
       },
       "field": {
         "chat": "Чат",
-        "description": "описание",
         "doneMeans": "Критерий готовности",
-        "title": "название",
         "assignee": "Исполнитель"
       },
       "filter": {

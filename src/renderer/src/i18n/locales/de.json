@@ -33506,7 +33506,15 @@
       },
       "activity": {
         "canceled": "· Abgebrochen",
-        "changed": "· Geändert: {{field}}",
+        "edited": "· Element bearbeitet",
+        "titleChanged": "· Titel geändert",
+        "renamed": "· Umbenannt in {{value}}",
+        "descriptionSet": "· Beschreibung festgelegt: {{value}}",
+        "descriptionChanged": "· Beschreibung geändert",
+        "descriptionRemoved": "· Beschreibung entfernt",
+        "doneMeansSet": "· Abschlusskriterium festgelegt: {{value}}",
+        "doneMeansChanged": "· Abschlusskriterium geändert",
+        "doneMeansRemoved": "· Abschlusskriterium entfernt",
         "closed": "· Als erledigt markiert",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Antwort auf: {{question}}. Zur Frage gehen",
@@ -33618,9 +33626,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "Beschreibung",
         "doneMeans": "Abschlusskriterium",
-        "title": "Titel",
         "assignee": "Zugewiesen an"
       },
       "filter": {
