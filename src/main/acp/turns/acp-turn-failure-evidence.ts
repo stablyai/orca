@@ -13,6 +13,7 @@ export type AcpTurnFailureReport = Pick<
   | 'stopReason'
   | 'failureDetail'
   | 'failureFrame'
+  | 'failureRawText'
   | 'notSignedIn'
   | 'modelNotSelected'
   | 'usageLimit'

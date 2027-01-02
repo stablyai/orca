@@ -30,6 +30,18 @@ export function acpAuthenticationRequired(dialect: AcpDialect, error: unknown): 
   )
 }
 
+function acpPromptFailureRawText(error: AcpAgentError): string | undefined {
+  if (error instanceof AcpSignInPromptError) {
+    return undefined
+  }
+  const message = error.message.trim() ? error.message : undefined
+  const dataWords = acpErrorDataWords(error.data)
+  if (message && dataWords) {
+    return message === dataWords ? message : `${message}\n${dataWords}`
+  }
+  return dataWords ?? message
+}
+
 /** What a failed prompt request says about its turn's ending. */
 export function acpPromptFailureEnding(
   dialect: AcpDialect,
@@ -38,11 +50,13 @@ export function acpPromptFailureEnding(
 ): AcpTurnEnding {
   const agentError = error instanceof AcpAgentError ? error : undefined
   const failure = agentError ? dialect.promptFailure?.(agentError, at) : undefined
+  const failureRawText = agentError ? acpPromptFailureRawText(agentError) : undefined
   return {
     ...failure,
     stopReason: failure?.stopReason ?? 'error',
     at,
     failureDetail: agentError ? acpPromptErrorDetail(dialect, agentError) : undefined,
+    ...(failureRawText !== undefined ? { failureRawText } : {}),
     notSignedIn: acpAuthenticationRequired(dialect, error),
     modelNotSelected: agentError ? dialect.modelCommand?.noModel(agentError) === true : false
   }

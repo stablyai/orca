@@ -174,6 +174,48 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     expect(textDeltas).toEqual([reply])
     expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
   })
+  it('passes raw prompt RPC message and details to onFailureText without changing the chat row', () => {
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    const observed: string[] = []
+    lane.failures.onFailureText = (text) => observed.push(text)
+
+    lane.openPrompt('prompt-json', 1)
+    const jsonEvents = lane.promptFailed(
+      'prompt-json',
+      new AcpAgentError(-32603, 'Internal error', {
+        details:
+          'Cloud Code Assist API error (403): {"error":{"code":403,"message":"Forbidden","status":"PERMISSION_DENIED","details":[{"reason":"TOS_VIOLATION"}]}}'
+      }),
+      2
+    )
+    const jsonRows = jsonEvents.flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    expect(jsonRows).toEqual([{ kind: 'status', tone: 'error', text: 'Forbidden' }])
+    expect(observed).toHaveLength(1)
+    expect(isAntigravitySuspendedText(observed[0])).toBe(true)
+
+    lane.openPrompt('prompt-msg', 3)
+    const msgEvents = lane.promptFailed(
+      'prompt-msg',
+      new AcpAgentError(
+        -32603,
+        'Antigravity has been disabled in this account for violation of Terms of Service.',
+        { details: 'Request failed' }
+      ),
+      4
+    )
+    const msgRows = msgEvents.flatMap((event) =>
+      event.type === 'item.update' && event.body.kind === 'status' ? [event.body] : []
+    )
+    expect(msgRows).toEqual([{ kind: 'status', tone: 'error', text: 'Request failed' }])
+    expect(observed).toHaveLength(2)
+    expect(isAntigravitySuspendedText(observed[1])).toBe(true)
+  })
 })
 
 describe('isAntigravitySuspendedText', () => {

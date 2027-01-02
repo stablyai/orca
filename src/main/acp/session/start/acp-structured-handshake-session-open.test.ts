@@ -400,7 +400,7 @@ describe('pre-session authenticate failure on reopen', () => {
     const lane = {
       dispose: () => {},
       apply: () => {},
-      translator: { finishLoad: () => {}, contextModels: () => [] }
+      translator: { finishLoad: () => {}, contextModels: () => [], failures: {} }
     }
     const input = {
       acquire: { identity: { sessionId: 'chat-1' }, fence: 1, permissionMode: 'own' as const },

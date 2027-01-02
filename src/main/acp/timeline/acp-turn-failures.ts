@@ -205,7 +205,13 @@ export class AcpTurnFailures {
 
   row(turn: string, report: AcpTurnFailureReport & { readUsageLimitReset?: true }) {
     const evidence = mergeAcpTurnFailureEvidence(this.rows.peek(turn), report)
-    const events = this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
+    const events = this.write(
+      turn,
+      evidence,
+      { thread: this.sessionId, turn },
+      report.stopReason,
+      report.failureRawText
+    )
     if (report.readUsageLimitReset && this.needsReset(turn)) {
       this.onUnknownReset?.(turn)
     }
@@ -217,7 +223,8 @@ export class AcpTurnFailures {
     turn: string,
     evidence: AcpTurnFailureEvidence,
     join: ProviderTimelineJoin,
-    stopReason = 'error'
+    stopReason = 'error',
+    observedText?: string
   ): ProviderTimelineEvent[] {
     const written = this.rows.peek(turn)
     const { notSignedIn: authenticationRequired, usageLimited, usageLimit: limit } = evidence
@@ -236,7 +243,7 @@ export class AcpTurnFailures {
       return []
     }
     this.rows.set(turn, evidence)
-    const failureText = evidence.frame || evidence.text
+    const failureText = observedText || evidence.frame || evidence.text
     if (failureText) {
       this.onFailureText?.(failureText)
     }
