@@ -11828,11 +11828,6 @@
           "prAutoRefreshUnsupportedHost": "Update Orca on {{host}} to change this",
           "prAutoRefreshUnknownHost": "the selected server"
         },
-        "HiddenExperimentalGroup": {
-          "7c4e18d2f6": "Arms the bold-glitch capture gestures on this machine: {{samplingShortcut}} starts a sampling burst; {{captureShortcut}} captures pane evidence to disk.",
-          "b09f24a51d": "Terminal render diagnostics",
-          "f2c81d904a": "Hidden experimental settings"
-        },
         "InputPane": {
           "db15068196": "Uses the Linux selection clipboard or a private buffer elsewhere. On by default on Linux and macOS.",
           "dc26974909": "Middle-click paste from selection"
@@ -23651,6 +23646,7 @@
         "forkOriginalLatestOnlyNamed": "{{agent}} can only fork the latest response in \"{{detail}}\". Open that chat and fork its latest response once it has finished.",
         "theAgent": "The agent",
         "providerStartFailed": "{{agent}} stopped before it finished starting.",
+        "providerStoppedWhileStarting": "{{agent}} stopped while starting.",
         "savedConversationMissing": "{{agent}} couldn't find this chat's saved conversation.",
         "claudeBackgroundSessionOwned": "Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.",
         "runCommandAgain": "Run /{{command}} again.",
@@ -23703,6 +23699,7 @@
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
         "codexSystemHomeMissing": "The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
+        "agentCommandNotPlain": "{{agent}}'s Command in Settings → Agents must be a plain program, without pipes or variables. Variables go under Environment.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
         "autoPermissionUnavailable": "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
@@ -25693,7 +25690,8 @@
             "issue_closed": "Issue closed",
             "deploy_finished": "Deploy finished",
             "security_alert": "Security alert",
-            "workflow_finished": "Workflow run finished"
+            "workflow_finished": "Workflow run finished",
+            "release_published": "Release published"
           },
           "slack": {
             "mentioned": "Mention",
@@ -26039,8 +26037,7 @@
       },
       "needsYou": {
         "tag": "Needs you",
-        "answered": "Answered",
-        "count": "Needs you · {{count}}"
+        "answered": "Answered"
       },
       "botFold": {
         "count": "{{count}} updates",
@@ -28902,7 +28899,10 @@
       "copyUploadedPaths": "Copy paths",
       "copyUploadedPathsFailed": "Could not copy uploaded paths.",
       "skippedControlPaths": "This Windows terminal skipped paths containing control characters.",
-      "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal."
+      "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal.",
+      "skippedSymlinkOnlyFolders_one": "Skipped {{count}} folder.",
+      "skippedSymlinkOnlyFolders_other": "Skipped {{count}} folders.",
+      "skippedSymlinkOnlyFoldersDescription": "Only symbolic links were found inside."
     },
     "manualRecoveryBanner": {
       "title": "This terminal stopped responding",
@@ -33106,6 +33106,7 @@
       "worksAs": {
         "account": "Works as @{{name}}, from gh on {{host}}.",
         "app": "Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.",
+        "appHere": "Works as orca-bots. Run <code>gh auth login</code> to work as you.",
         "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
         "copy": "Copy {{text}}",
         "thisComputer": "this computer",
@@ -33172,6 +33173,7 @@
         "githubDeployFinished": "When a deployment finishes",
         "githubSecurityAlert": "On a security alert",
         "githubWorkflowFinished": "When a workflow run finishes",
+        "githubReleasePublished": "When a release is published",
         "linearAssigned": "When assigned in Linear",
         "linearMentioned": "When mentioned in Linear",
         "linearIssueCreated": "When a Linear issue is created",
@@ -33297,7 +33299,8 @@
       "reachOwnName": "Work in {{service}} as {{name}}",
       "controlBriefAsApp": "They can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as {{account}}.",
-      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}"
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
+      "reachGitHubAsBots": "Work on GitHub as orca-bots"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",
@@ -33529,43 +33532,15 @@
       "lookingShort": "Looking around"
     },
     "firstScreen": {
-      "namesMore": "{{names}} and {{count}} more",
-      "stepCreate": "Create bot",
-      "stepReply": "First message",
       "notSignedInOnHost": "{{agent}} isn’t signed in on {{host}}.",
       "notSignedInOnBotComputer": "{{agent}} isn’t signed in on the computer running this bot.",
       "notSignedInOnWindows": "{{agent}} isn’t signed in on Windows. Signed in inside WSL? Make the bot on your WSL host instead.",
       "notSignedInHere": "{{agent}} isn’t signed in on this computer.",
-      "projectsReading": "Projects: looking at what you have in Orca…",
-      "projectsDone": "Looked at your projects",
-      "projectsNone": "No projects in Orca yet",
-      "projectsOne": "Found 1 project: {{names}}",
-      "projectsMany": "Found {{count}} projects: {{names}}",
-      "githubReading": "GitHub: reading your open PRs…",
-      "githubDone": "GitHub: looked at your work",
-      "githubOne": "GitHub: 1 open PR of yours",
-      "githubMany": "GitHub: {{count}} open PRs of yours",
-      "linearReading": "Linear: reading your open issues…",
-      "linearDone": "Linear: looked at your issues",
-      "linearOne": "Linear: 1 open issue assigned to you",
-      "linearMany": "Linear: {{count}} open issues assigned to you",
-      "linearMore": "Linear: {{count}}+ open issues assigned to you",
-      "workspacesReading": "Workspaces: looking at what your agents are doing…",
-      "workspacesDone": "Looked at your workspaces",
-      "workspacesNone": "No workspaces with an agent open",
-      "workspacesOne": "Workspaces: 1 with an agent open",
-      "workspacesMany": "Workspaces: {{count}} with an agent open",
-      "toolsReading": "Your tools: MCP servers…",
-      "toolsDone": "Looked at your MCP servers",
-      "toolsNone": "No MCP servers yet",
-      "toolsOne": "1 MCP server: {{names}}",
-      "toolsMany": "{{count}} MCP servers: {{names}}",
       "retryFailed": "Could not try again. Try in a moment.",
+      "starting": "Starting {{agent}}…",
+      "importing": "Preparing the import…",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
-      "subtitle": "Your new bot · runs your {{agent}}",
-      "reading": "Getting to know your setup…",
-      "read": "Getting to know your setup",
       "copied": "Copied",
       "copyFailed": "Copy failed",
       "copyDetails": "Copy details"
@@ -35350,7 +35325,15 @@
     "items": {
       "activity": {
         "canceled": "canceled this",
-        "changed": "changed {{field}}",
+        "edited": "edited this item",
+        "titleChanged": "changed the title",
+        "renamed": "renamed this to {{value}}",
+        "descriptionSet": "set the description to {{value}}",
+        "descriptionChanged": "changed the description",
+        "descriptionRemoved": "removed the description",
+        "doneMeansSet": "set done means to {{value}}",
+        "doneMeansChanged": "changed done means",
+        "doneMeansRemoved": "removed done means",
         "closed": "marked this done",
         "commentLabel": "{{name}}, {{time}}",
         "replyingTo": "Replying to: {{question}}. Go to the question",
@@ -35462,9 +35445,7 @@
       },
       "field": {
         "chat": "Chat",
-        "description": "description",
         "doneMeans": "Done means",
-        "title": "title",
         "assignee": "Assignee"
       },
       "filter": {
@@ -35520,6 +35501,7 @@
           "prUpdate": "PR update",
           "githubIssue": "GitHub issue",
           "securityAlert": "security alert",
+          "release": "release",
           "githubEvent": "GitHub event",
           "slackReply": "Slack reply",
           "slackReaction": "Slack reaction",
@@ -36766,6 +36748,68 @@
       "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats."
+    },
+    "move": {
+      "cancel": "Cancel move",
+      "menu": "Move to computer",
+      "offline": "Offline",
+      "thisComputer": "This computer",
+      "row": {
+        "stopped": "Couldn’t move",
+        "moving": "Moving to {{computer}}…",
+        "works": "Moves when it’s done",
+        "asks": "Moves after your answer",
+        "message": "Moves in a minute",
+        "paused": "Resume to move",
+        "offline": "{{computer}} is offline",
+        "cloud": "Waiting for a connection",
+        "unknown": "Checking where it is…"
+      },
+      "line": {
+        "moving": "Moving to {{computer}}…",
+        "works": "{{name}} is still working. It moves when it’s done.",
+        "asks": "{{name}} is waiting for your answer. It moves after that.",
+        "message": "{{name}} got a message and answers it first. It moves in about a minute.",
+        "paused": "{{name}} is paused and has unread messages. Resume it, and it moves when it has read them.",
+        "offline": "Can’t reach {{computer}}. {{name}} moves when it’s back.",
+        "cloud": "Can’t reach Orca Cloud. {{name}} moves when it’s back.",
+        "unknown": "Can’t tell yet whether {{name}} moved. Orca keeps checking, and {{name}} waits until then."
+      },
+      "stopped": {
+        "disk": "{{name}} couldn’t move: {{computer}}’s disk is full. Free some space there, then try again.",
+        "account": "{{name}} couldn’t move: {{from}} and {{to}} are signed in to different Orca accounts.",
+        "signedOut": "{{name}} couldn’t move: {{computer}} isn’t signed in to Orca. Sign in there, then try again.",
+        "absent": "{{name}} couldn’t move: its {{file}} is missing.",
+        "size": "{{name}} couldn’t move: its folder is larger than 200 MB.",
+        "update": "{{name}} couldn’t move: update Orca on {{computer}} first.",
+        "offline": "{{name}} couldn’t move: {{computer}} didn’t answer.",
+        "other": "{{name}} couldn’t move: something went wrong.",
+        "notInstalled": "{{name}} couldn’t move: {{agent}} can’t run on {{computer}}. Install or update it there, then try again."
+      },
+      "done": {
+        "leftOut": "Couldn’t come along: {{list}}.",
+        "left": "Changed in the last moment, so only on {{computer}}: {{list}}.",
+        "title": "{{name}} is on {{computer}} now.",
+        "unchecked": "Orca couldn’t check what changed in the last moment.",
+        "ok": "OK"
+      },
+      "stop": "Cancel",
+      "resume": "Resume",
+      "keepHere": "Keep it here",
+      "details": "Details",
+      "tryAgain": "Try again",
+      "ask": {
+        "tools": "{{count}} tools",
+        "comesAlong": "{{name}}’s chats, memory and automations come along.",
+        "signIn": "You’ll sign in to {{apps}} again.",
+        "agentMissing": "It can’t work there until you install {{agent}} on {{computer}}.",
+        "agentSignedOut": "It can’t work there until you sign in to {{agent}} on {{computer}}.",
+        "programs": "Its tools need programs that aren’t on {{computer}}: {{list}}.",
+        "title": "Move {{name}} to {{computer}}?",
+        "confirm": "Move",
+        "hostTools": "The tools that it uses from {{computer}} stay there.",
+        "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}."
+      }
     },
     "wish": {
       "you": "you",
@@ -38183,6 +38227,10 @@
     "pinnedProjects": "Pinned",
     "pinProject": "Pin project",
     "unpinProject": "Unpin project",
+    "manageProject": "Manage project",
+    "dropToPin": "Drop to pin",
+    "dropToUnpin": "Drop to unpin",
+    "dragToPin": "Drag to the front to pin",
     "projectOrFolder": "Project or folder",
     "clearProject": "Work without a project",
     "startFrom": "Start from",
@@ -38336,5 +38384,70 @@
     "notLinked": "This {{review}} isn't linked to this workspace.",
     "openedAt": "Opened {{date}}",
     "refreshing": "Refreshing…"
+  },
+  "announcements": {
+    "dismiss": "Dismiss",
+    "open": "See what’s new",
+    "back": "Back",
+    "next": "Next",
+    "gotIt": "Got it"
+  },
+  "websites": {
+    "edit": "Edit website…",
+    "unpin": "Unpin website",
+    "pinAction": "Pin website…",
+    "address": {
+      "invalid": "Enter a website address, like linear.app.",
+      "blockedScheme": "Only web addresses can be pinned. This one starts with “{{scheme}}:”.",
+      "credentials": "Remove the username and password from this address.",
+      "insecure": "This address isn’t secure.",
+      "useHttps": "Use https instead",
+      "duplicate": "{{name}} is already pinned.",
+      "openIt": "Open it",
+      "label": "Address",
+      "placeholder": "Paste a link or type an address"
+    },
+    "fromHistory": "Sites you visit",
+    "icon": "Icon",
+    "iconFromSite": "The site’s own icon",
+    "iconLetter": "Letter on {{color}}",
+    "saveFailed": "Couldn’t save your pinned websites. Try again.",
+    "note": {
+      "local": "Opens on this computer. Its icon appears after your first visit.",
+      "unreached": "Orca couldn’t look this site up. You can still pin it: it may need a login or your VPN.",
+      "signIn": "Next, sign in on the page or import your login from another browser."
+    },
+    "editTitle": "Edit website",
+    "pinTitle": "Pin a website",
+    "pinDescription": "Keep any site one click away, from every workspace.",
+    "name": "Name",
+    "options": "Options",
+    "signedInAs": "Use logins from",
+    "defaultLogins": "Your browser tabs",
+    "openLinksIn": "Open new-tab links in",
+    "linksInOrca": "An Orca browser tab",
+    "linksInSystem": "Your default browser",
+    "save": "Save",
+    "pin": "Pin",
+    "signIn": {
+      "label": "Sign-in help",
+      "title": "Stay signed in to {{name}}.",
+      "onPage": "Sign in once on the page below.",
+      "either": "Sign in once below, or import your login from another browser.",
+      "import": "Import login…",
+      "dismiss": "Hide sign-in help"
+    },
+    "backToPinned": "Back to pinned page",
+    "pinThisInstead": "Pin this page instead",
+    "linkCopied": "Link copied",
+    "copyLink": "Copy link",
+    "limit": "You can pin up to {{count}} websites. Unpin one first.",
+    "unpinned": "Unpinned {{name}}",
+    "undo": "Undo",
+    "openedInTab": "Opened {{host}} in a browser tab",
+    "rename": "Rename",
+    "iconUpload": "Upload image…",
+    "iconCustom": "Your image",
+    "iconFailed": "Couldn’t use that image. Try a PNG, JPEG, WebP, SVG or ICO file up to 10 MB."
   }
 }

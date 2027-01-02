@@ -54,6 +54,8 @@ import { BrowserDataImportDialog } from '../../import/BrowserDataImportDialog'
 
 /** Page actions that used to be toolbar buttons or hidden behind a right-click on Reload. */
 export type BrowserToolbarPageActions = {
+  /** A pinned website's own actions, first in the menu. */
+  websiteItems?: React.ReactNode
   /** Null hides the item where the page's host can't run it. */
   onFind: (() => void) | null
   onHardReload: (() => void) | null
@@ -140,6 +142,8 @@ export function BrowserToolbarMenuDropdown({
           data-browser-page-menu-id={browserPageId}
           onCloseAutoFocus={overflow.onMenuCloseAutoFocus}
         >
+          {pageActions.websiteItems}
+          {pageActions.websiteItems ? <DropdownMenuSeparator /> : null}
           {/* Logins first: without cookies or the right profile, most sites are unusable. */}
           {cookieImport ? (
             <BrowserToolbarImportCookiesItem
@@ -151,7 +155,7 @@ export function BrowserToolbarMenuDropdown({
           {cookieImport || profile ? <DropdownMenuSeparator /> : null}
           {overflow.navigationItems}
           {overflow.annotateToolItems}
-          {hasPageDisplayItems ? <DropdownMenuSeparator /> : null}
+          {overflow.annotateToolItems && hasPageDisplayItems ? <DropdownMenuSeparator /> : null}
           {onFind ? (
             <DropdownMenuItem
               // Why deferred: focus returning to the ⋯ trigger would pull it out of the find field.
