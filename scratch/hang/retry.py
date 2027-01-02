@@ -149,7 +149,7 @@ exec /usr/bin/nohup "$@"
         self.note('stopped', daemons=self.daemons())
 
     def connect(self, d):
-        """The user clicks Connect until a server starts: for 20 s after the last answer a click starts none, and it can join a redial under way."""
+        """The user clicks Connect until a server starts: a click can join a redial under way, which starts none."""
         wait(lambda: not d.up(), 20)
         for _ in range(6):
             number = len(self.servers())

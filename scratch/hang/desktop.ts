@@ -18,6 +18,7 @@ import {
 } from '../../src/main/ssh/application/ssh-application-context'
 import { SshPortForwardManager } from '../../src/main/ssh/port-forwarding/ssh-port-forward'
 import { Ssh2PortForwardProvider } from '../../src/main/ssh/port-forwarding/ssh2-port-forward-provider'
+import { verifyOrcadManagedServing } from '../../src/main/managed-server/lifecycle/orcad-managed-serving-verify'
 import { ensureOrcadManagedTunnel } from '../../src/main/managed-server/lifecycle/orcad-managed-tunnel'
 import { useInlineEnvironmentStoreForCli } from '../../src/shared/remote-runtime/host-store/runtime-environment-store-execution'
 import { addManagedOrcadEnvironment } from '../../src/shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
@@ -191,13 +192,15 @@ async function main(): Promise<void> {
       break
     }
     const at = Date.now() / 1000
-    // What the Connect button runs, once (ssh-host-server-on-connect-wiring.ts). Nothing else here starts a server.
+    // The two steps of the Connect button, once (ssh-host-server-on-connect-wiring.ts). Nothing else here starts a server.
     if (line === 'connect') {
       say('connect')
-      void ensureOrcadManagedTunnel(data, ENV).then(
-        () => say('connect-done', { began: at, ok: true }),
-        (error) => say('connect-done', { began: at, ok: false, code: plain(String(error)) })
-      )
+      void ensureOrcadManagedTunnel(data, ENV)
+        .then(() => verifyOrcadManagedServing(data, ENV))
+        .then(
+          (serving) => say('connect-done', { began: at, ok: true, state: serving.state }),
+          (error) => say('connect-done', { began: at, ok: false, code: plain(String(error)) })
+        )
       continue
     }
     say('request')

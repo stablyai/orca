@@ -2,28 +2,28 @@
   {
     "arch": "x64",
     "part": "pilot-a",
-    "rows": "before_main-early_1+before_publish-main_1+before_loop-mid_0+new_loop-mid_2+two_loop-mid",
+    "rows": "before_main-early_1+before_publish-main_0+before_loop-mid_2+two_loop-mid+two_publish-main+new_main-early_1",
     "rounds": 1,
     "first": 1
   },
   {
     "arch": "x64",
     "part": "pilot-b",
-    "rows": "stopped_hand+stopped_button+stopped_hung-killed+lost+slow_lease+slow_starved",
+    "rows": "stopped_hung-killed+slow_lease+slow_starved+before_publish-main_1+new_publish-main_1",
     "rounds": 1,
     "first": 1
   },
   {
     "arch": "arm64",
     "part": "pilot-a",
-    "rows": "before_main-early_1+before_publish-main_1+before_loop-mid_0+new_loop-mid_2+two_loop-mid",
+    "rows": "before_main-early_1+before_publish-main_0+before_loop-mid_2+two_loop-mid+two_publish-main+new_main-early_1",
     "rounds": 1,
     "first": 1
   },
   {
     "arch": "arm64",
     "part": "pilot-b",
-    "rows": "stopped_hand+stopped_button+stopped_hung-killed+lost+slow_lease+slow_starved",
+    "rows": "stopped_hung-killed+slow_lease+slow_starved+before_publish-main_1+new_publish-main_1",
     "rounds": 1,
     "first": 1
   }
