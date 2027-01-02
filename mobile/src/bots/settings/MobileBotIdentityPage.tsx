@@ -34,6 +34,7 @@ import { SettingsNote } from '../../settings/settings-screen-frame'
 import { pressedStyle, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { botAvatarColorNames } from '../avatars/bot-avatar-color-names'
 import { BotAvatarPhotoError, botAvatarPngFromPhoto } from '../avatars/bot-avatar-photo'
 import type { SheetBot } from '../core/bot-sheet-operations'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
@@ -173,19 +174,7 @@ export function MobileBotIdentityPage(props: {
   const swatches: readonly string[] = BOT_AVATAR_COLORS.some((swatch) => swatch === current)
     ? BOT_AVATAR_COLORS
     : [...BOT_AVATAR_COLORS, current]
-  const colorNames: Record<string, string> = {
-    '#b3dbf4': t('bots.picture.colorSky', 'Sky'),
-    '#ffffff': t('bots.picture.colorWhite', 'White'),
-    '#c9b8e8': t('bots.picture.colorLavender', 'Lavender'),
-    '#f4c4cf': t('bots.picture.colorPink', 'Pink'),
-    '#f8cfa8': t('bots.picture.colorPeach', 'Peach'),
-    '#f6e3a1': t('bots.picture.colorButter', 'Butter'),
-    '#c5dfb5': t('bots.picture.colorSage', 'Sage'),
-    '#b5e3d8': t('bots.picture.colorMint', 'Mint'),
-    '#8fa3b8': t('bots.picture.colorSlate', 'Slate'),
-    '#3a3f4b': t('bots.picture.colorGraphite', 'Graphite'),
-    '#1f2126': t('bots.picture.colorInk', 'Ink')
-  }
+  const colorNames = botAvatarColorNames(t)
   const outfitNames: Record<BotAvatarOutfit, string> = {
     tie: t('bots.picture.outfitTie', 'Tie'),
     detective: t('bots.picture.outfitDetective', 'Detective'),

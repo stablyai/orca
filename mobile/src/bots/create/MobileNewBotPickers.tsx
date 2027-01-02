@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { Shuffle } from 'lucide-react-native'
+import type { BotMascotId } from '#shared/bot-avatar'
+import { BOT_AVATAR_COLORS } from '#shared/bots/avatars/bot-avatar-color'
+import { botAvatarColorNames } from '../avatars/bot-avatar-color-names'
 import type { BotAgent } from '../../../../src/shared/bot-types'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { HostKindIcon } from '../../components/icons/HostKindIcon'
@@ -52,6 +55,56 @@ export function NewBotPicture(props: {
         <Shuffle size={14} color={colors.textSecondary} />
       </View>
     </Pressable>
+  )
+}
+
+export function NewBotColorRow(props: {
+  mascot: BotMascotId
+  chosen: string
+  busy: boolean
+  onPick: (color: string) => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const names = botAvatarColorNames(t)
+  const title = t('bots.picture.color', 'Color')
+  return (
+    <View>
+      <ListRow
+        title={title}
+        value={names[props.chosen]}
+        picker
+        expanded={expanded}
+        busy={props.busy}
+        onPress={() => setExpanded(!expanded)}
+      />
+      {expanded ? (
+        <View style={styles.palette} accessibilityRole="radiogroup" accessibilityLabel={title}>
+          {BOT_AVATAR_COLORS.map((color) => (
+            <Pressable
+              key={color}
+              accessibilityRole="radio"
+              accessibilityLabel={names[color] ?? color}
+              accessibilityState={{ checked: color === props.chosen, disabled: props.busy }}
+              aria-checked={color === props.chosen}
+              disabled={props.busy}
+              onPress={() => {
+                props.onPick(color)
+                setExpanded(false)
+              }}
+              style={({ pressed }) => [
+                styles.swatch,
+                color === props.chosen && styles.selected,
+                pressed && styles.pressed
+              ]}
+            >
+              <MobileBotAvatar avatar={{ kind: 'mascot', id: props.mascot, color }} size={36} />
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
   )
 }
 
@@ -251,6 +304,21 @@ export function NewBotAgentSheet(props: {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  palette: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingBottom: spacing.md
+  },
+  swatch: {
+    padding: 2,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    borderRadius: radii.control
+  },
+  selected: { borderColor: colors.textPrimary },
   shuffle: {
     position: 'absolute',
     right: -spacing.sm,
