@@ -35,7 +35,7 @@ export function useBotDraftBack(
   }
   useBackClaim(dirty || closeCleanFact ? back : null)
   // The list beside the page (an iPad, an opened foldable) replaces it without going through Back.
-  useSessionLeaveGuard(dirty && shown ? back : null)
+  useSessionLeaveGuard(dirty && shown ? (destination) => destination !== 'over' && back() : null)
   useLayoutEffect(() => {
     if (!slot || !shown || !dirty) {
       return
