@@ -1,5 +1,5 @@
-// The unsaved texts of a paired server whose connection was retired: by Disconnect or a new pairing,
-// neither of which says anything about them.
+// The unsaved texts of a paired server whose connection was retired by Disconnect,
+// which says nothing about them.
 
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PureClientDesktopOverlay } from '#shared/workspace-session/pure-client-desktop-overlay'

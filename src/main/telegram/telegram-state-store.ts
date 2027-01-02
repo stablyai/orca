@@ -392,6 +392,21 @@ export class TelegramStateStore {
     }
   }
 
+  /** Returns what puts back the bot's state of now. */
+  async holdBot(telegramBotId: string): Promise<() => Promise<void>> {
+    await this.load()
+    const before = this.state.bots[telegramBotId]
+    return async () => {
+      if (before) {
+        this.state.bots[telegramBotId] = before
+      } else {
+        delete this.state.bots[telegramBotId]
+      }
+      this.schedulePersist()
+      await this.flush()
+    }
+  }
+
   async purgeBot(telegramBotId: string): Promise<void> {
     await this.load()
     if (telegramBotId in this.state.bots) {

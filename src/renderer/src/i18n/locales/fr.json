@@ -3344,7 +3344,19 @@
         "targetHost": "Liaisons sur l’hôte",
         "checkShort": "Vérifier",
         "emptyState": "Aucun secret pour le moment",
-        "hostUnsupported": "Mettez à jour Orca sur {{host}} pour y gérer les secrets."
+        "hostUnsupported": "Mettez à jour Orca sur {{host}} pour y gérer les secrets.",
+        "saveAgain": "Orca n’a reçu aucune réponse. Enregistrez à nouveau le secret par précaution.",
+        "clearAgain": "Orca n’a reçu aucune réponse. Effacez à nouveau la valeur par précaution.",
+        "reconnectToRetry": "Reconnectez l’ordinateur, puis réessayez.",
+        "saveFailedHere": "Impossible d’enregistrer {{name}} sur cet appareil.",
+        "saveFailedOnHost": "Impossible d’enregistrer {{name}} sur {{host}}.",
+        "clearFailedHere": "Impossible d’effacer {{name}} sur cet appareil.",
+        "clearFailedOnHost": "Impossible d’effacer {{name}} sur {{host}}.",
+        "saveUnsureHere": "{{name}} n’est peut-être pas enregistré sur cet appareil.",
+        "saveUnsureOnHost": "{{name}} n’est peut-être pas enregistré sur {{host}}.",
+        "clearUnsureHere": "{{name}} est peut-être encore enregistré sur cet appareil.",
+        "clearUnsureOnHost": "{{name}} est peut-être encore enregistré sur {{host}}.",
+        "updateToRetry": "Mettez à jour Orca sur cet ordinateur, puis réessayez."
       },
       "hub": {
         "general": "Général",
@@ -31656,11 +31668,10 @@
   "agentPicker": {
     "refreshModels": "Actualiser les modèles",
     "catalogUnsupportedLaunch": "Les modèles de {{agent}} sont indisponibles sur cet hôte. Vos choix actuels s'appliquent toujours.",
-    "catalogLoadFailed": "Impossible de charger les modèles de {{agent}}.",
+    "catalogLoadFailed": "Impossible de charger les modèles",
     "catalogLoading": "Chargement des modèles…",
     "catalogSignInToLoad": "Connectez-vous à {{agent}} pour charger ses modèles.",
     "catalogInstallToLoad": "Installez {{agent}} sur cet hôte pour charger ses modèles.",
-    "catalogNotLoaded": "Les modèles de {{agent}} n'ont pas été chargés.",
     "retryModels": "Réessayer",
     "catalogEmpty": "{{agent}} n’a aucun modèle disponible.",
     "search": "Rechercher, p. ex. Opus 5.5…",
@@ -34058,7 +34069,6 @@
     },
     "row": {
       "deleteTitle": "Supprimer {{name}} ?",
-      "deleteDescription": "Son dossier reste à {{path}}, avec son âme et sa mémoire.",
       "deleteConfirm": "Supprimer le bot",
       "rename": "Renommer",
       "resume": "Reprendre le bot",
@@ -34069,6 +34079,8 @@
       "delete": "Supprimer le bot",
       "runsOn": "S’exécute sur {{host}}",
       "noLongerShared": "N’est plus partagé",
+      "belongsTo": "Appartient à {{name}}",
+      "notReady": "Pas encore prêt",
       "disconnected": "Déconnecté",
       "hostFull": "Limite de connexions atteinte",
       "idle": "Inactif",
@@ -34083,8 +34095,7 @@
       "waitingForUntil": "Attend {{label}} · jusqu’à {{time}}",
       "connecting": "Connexion…",
       "share": "Partager…",
-      "permissionNeeded": "Autorisation requise",
-      "deleteDescriptionNoPath": "Son dossier reste sur {{host}}, avec son âme et sa mémoire."
+      "permissionNeeded": "Autorisation requise"
     },
     "items": {
       "chatDeletedFallback": "Le chat d’origine a été supprimé. Ouvre Home Chat à la place.",
@@ -37449,6 +37460,7 @@
       "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
+      "botOnly": "{{name}} sera supprimé définitivement. Ses discussions et fichiers restent.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
     },
     "move": {
@@ -37482,6 +37494,7 @@
         "account": "Impossible de déplacer {{name}} : {{from}} et {{to}} sont connectés à des comptes Orca différents.",
         "signedOut": "Impossible de déplacer {{name}} : {{computer}} n’est pas connecté à Orca. Connectez-vous sur cet ordinateur, puis réessayez.",
         "absent": "Impossible de déplacer {{name}} : son fichier {{file}} est manquant.",
+        "unreadable": "Impossible de déplacer {{name}}. Orca ne peut pas lire le fichier {{file}}.",
         "size": "Impossible de déplacer {{name}} : son dossier dépasse 200 Mo.",
         "update": "Impossible de déplacer {{name}} : mettez d’abord Orca à jour sur {{computer}}.",
         "offline": "Impossible de déplacer {{name}} : {{computer}} n’a pas répondu.",
@@ -37510,7 +37523,8 @@
         "title": "Déplacer {{name}} vers {{computer}} ?",
         "confirm": "Déplacer",
         "hostTools": "Les outils de {{computer}} que le bot utilise y restent.",
-        "unchecked": "Orca n’a pas pu tout vérifier, il se peut donc qu’il manque quelque chose sur {{computer}}."
+        "unchecked": "Orca n’a pas pu tout vérifier, il se peut donc qu’il manque quelque chose sur {{computer}}.",
+        "comesAlongGoogle": "Les chats, la mémoire et les automatisations de {{name}}, ainsi qu’une copie de sa connexion Google, sont également transférés."
       }
     },
     "wish": {
@@ -38388,9 +38402,6 @@
   "sidebarPill": {
     "avail": "Mise à jour d’Orca",
     "details": "Détails",
-    "dl": "Téléchargement à {{p}} %",
-    "orcaFail": "Échec de la mise à jour d’Orca",
-    "prep": "Préparation…",
     "ready": "Orca prêt",
     "readyTitle": "Orca v{{v}} prêt"
   },
@@ -39051,11 +39062,13 @@
     "checksPassed": "Réussies : {{count}}",
     "couldNotLoadChanges": "Impossible de charger les fichiers modifiés",
     "couldNotLoadChecks": "Impossible de charger les vérifications",
+    "couldNotLoadDescription": "Impossible de charger la description",
     "hiddenLines_one": "{{lines}} ligne masquée",
     "hiddenLines_other": "{{lines}} lignes masquées",
     "hiddenLines_many": "{{lines}} lignes masquées",
     "loadingChangedFiles": "Chargement des fichiers modifiés",
     "loadingChecks": "Chargement des vérifications",
+    "loadingDescription": "Chargement de la description",
     "noChangedFiles": "Aucun fichier modifié",
     "noChecksYet": "Aucune vérification pour le moment",
     "noTextChanges": "Aucune modification de texte",
@@ -39091,5 +39104,73 @@
     "back": "Retour",
     "next": "Suivant",
     "gotIt": "Compris"
+  },
+  "websites": {
+    "edit": "Modifier le site web…",
+    "address": {
+      "invalid": "Saisissez l’adresse d’un site web, par exemple linear.app.",
+      "blockedScheme": "Seules les adresses web peuvent être épinglées. Celle-ci commence par « {{scheme}}: ».",
+      "credentials": "Retirez le nom d’utilisateur et le mot de passe de cette adresse.",
+      "insecure": "Cette adresse n’est pas sécurisée.",
+      "useHttps": "Utiliser https à la place",
+      "duplicate": "{{name}} est déjà épinglé.",
+      "openIt": "Ouvrir",
+      "label": "Adresse",
+      "placeholder": "Collez un lien ou saisissez une adresse"
+    },
+    "fromHistory": "Sites que vous visitez",
+    "icon": "Icône",
+    "iconFromSite": "Icône propre au site",
+    "iconLetter": "Lettre sur {{color}}",
+    "note": {
+      "local": "S’ouvre sur cet ordinateur. Son icône apparaît après votre première visite.",
+      "unreached": "Orca n’a pas pu consulter ce site. Vous pouvez quand même l’épingler : il faut peut-être vous y connecter ou utiliser votre VPN.",
+      "signIn": "Ensuite, connectez-vous sur la page ou importez votre connexion depuis un autre navigateur."
+    },
+    "editTitle": "Modifier le site web",
+    "name": "Nom",
+    "defaultLogins": "Vos onglets de navigateur",
+    "openLinksIn": "Ouvrir les liens de nouvel onglet dans",
+    "linksInOrca": "Un onglet du navigateur d’Orca",
+    "linksInSystem": "Votre navigateur par défaut",
+    "backToPinned": "Revenir à la page épinglée",
+    "linkCopied": "Lien copié",
+    "copyLink": "Copier le lien",
+    "limit": "Vous pouvez épingler jusqu’à {{count}} sites web. Désépinglez-en d’abord un.",
+    "iconUpload": "Importer une image…",
+    "iconCustom": "Votre image",
+    "iconFailed": "Impossible d’utiliser cette image. Essayez avec un fichier PNG, JPEG, WebP, SVG ou ICO de 10 Mo maximum.",
+    "unpinFromRail": "Désépingler de la barre d’application",
+    "pinToRail": "Épingler à la barre d’application",
+    "pinHost": "Épingler {{host}} à la barre d’application",
+    "pinHostDescription": "Ouvrez-le depuis n’importe quel espace de travail",
+    "searchDescription": "Site web épinglé · {{address}}",
+    "addWebsite": "Site web…",
+    "groupTitle": "Sites web",
+    "pinned": "{{name}} épinglé",
+    "open": "Ouvrir",
+    "editShort": "Modifier",
+    "unpin": "Désépingler le site web",
+    "pinAction": "Épingler un site web…",
+    "saveFailed": "Impossible d’enregistrer vos sites web épinglés. Réessayez.",
+    "pinTitle": "Épingler un site web",
+    "pinDescription": "Gardez n’importe quel site à portée de clic, depuis tous les espaces de travail.",
+    "options": "Options",
+    "signedInAs": "Utiliser les connexions de",
+    "save": "Enregistrer",
+    "pin": "Épingler",
+    "signIn": {
+      "label": "Aide à la connexion",
+      "title": "Restez connecté à {{name}}.",
+      "onPage": "Connectez-vous une fois sur la page ci-dessous.",
+      "either": "Connectez-vous une fois ci-dessous ou importez votre connexion depuis un autre navigateur.",
+      "import": "Importer la connexion…",
+      "dismiss": "Masquer l’aide à la connexion"
+    },
+    "pinThisInstead": "Épingler plutôt cette page",
+    "unpinned": "{{name}} désépinglé",
+    "undo": "Annuler",
+    "openedInTab": "{{host}} ouvert dans un onglet du navigateur",
+    "rename": "Renommer"
   }
 }

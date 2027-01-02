@@ -274,6 +274,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     },
     /** Its Codex is writing an answer, which a steer would cut off. */
     writingAnswer: (id: string): boolean => liveCodex(id)?.writingAnswer === true,
+    hasQueuedMessages: (id: string): boolean =>
+      (context().sessions.get(id)?.journal.queuedMessages.waitingCount() ?? 0) > 0,
     /** When its Codex's latest sleep ends, or ended. */
     sleepingUntil: (id: string): number | undefined => liveCodex(id)?.sleepingUntil,
     /** Live helper-agent background command state for in-turn model-wait holds. */

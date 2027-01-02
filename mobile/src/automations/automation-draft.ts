@@ -1,3 +1,4 @@
+import { draftTextHash } from '../drafts/durable-draft-rows'
 import { automationCreateLaunchFields, type UpdateFields } from './automation-draft-launch'
 import { translate } from '../i18n/mobile-i18n'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -80,6 +81,29 @@ export function automationDraftChanged(original: AutomationDraft, draft: Automat
   return automationDraftEdits(original, draft) !== null
 }
 
+/** Wire-comparable fields of a draft (excludes local-only *Edited flags and setupTrustHash). */
+export const COMPARABLE_AUTOMATION_DRAFT_FIELDS: readonly (keyof AutomationDraft)[] = [
+  'name',
+  'prompt',
+  'agentId',
+  'surface',
+  'setupId',
+  'workspaceId',
+  'workspaceMode',
+  'rrule',
+  'timezone',
+  'baseBranch',
+  'setupDecision',
+  'reuseSession',
+  'extraAgentArgs',
+  'precheckCommand',
+  'precheckTimeout',
+  'grace'
+]
+
+/** Compact field-hash digest of a trimmed sent form so reconciliation stays exact without large strings. */
+export type TrimmedSentForm = Record<string, string>
+
 /** Normalizes a draft field to its wire-equivalent representation for reconciliation comparisons. */
 export function normalizedDraftField(key: string, value: unknown, draft: AutomationDraft): unknown {
   if (key === 'name' && typeof value === 'string') {
@@ -107,6 +131,35 @@ export function normalizedDraftField(key: string, value: unknown, draft: Automat
     return value.trim() ? value : ''
   }
   return value
+}
+
+export const UNDEFINED_DRAFT_FIELD_HASH = draftTextHash('\0undefined')
+
+/** 64-bit hash of a wire-normalized draft field; string fields match `draftTextHash` directly for text-start checks. */
+export function normalizedDraftFieldHash(
+  key: string,
+  value: unknown,
+  draft: AutomationDraft
+): string {
+  const normalized = normalizedDraftField(key, value, draft)
+  if (typeof normalized === 'string') {
+    return draftTextHash(normalized)
+  }
+  return normalized === undefined
+    ? UNDEFINED_DRAFT_FIELD_HASH
+    : draftTextHash(`\0${JSON.stringify(normalized)}`)
+}
+
+export function hashSentAutomationForm(form: AutomationDraft): TrimmedSentForm {
+  const entries = new Map(Object.entries(form))
+  const digest: TrimmedSentForm = {}
+  for (const key of COMPARABLE_AUTOMATION_DRAFT_FIELDS) {
+    digest[key] = normalizedDraftFieldHash(key, entries.get(key), form)
+  }
+  if (form.setupTrustHash !== undefined) {
+    digest.setupTrustHash = normalizedDraftFieldHash('setupTrustHash', form.setupTrustHash, form)
+  }
+  return digest
 }
 
 // The host checks arguments for an agent or surface this build doesn't know.

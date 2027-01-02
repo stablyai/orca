@@ -9,6 +9,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { AutomationDraft } from './automation-draft'
+import type { TextStarts } from './automation-text-starts'
 import type { AutomationTargets } from './automation-target-inventory'
 import { automationEditorDraftKey } from './automation-editor-draft-row'
 import { AutomationEditor, type AutomationEditorSection } from './AutomationEditor'
@@ -23,6 +24,7 @@ export type AutomationEditorRequest = {
   key: number
   row?: MobileAutomationRow
   initialDraft?: AutomationDraft
+  initialTextStarts?: TextStarts
   section?: AutomationEditorSection
 }
 
@@ -37,6 +39,7 @@ export function AutomationEditorSheet(props: {
     connected: boolean
     busy: boolean
     loaded: boolean
+    rows: readonly MobileAutomationRow[]
     capabilities: readonly string[]
     error: string | null
   }
@@ -55,6 +58,8 @@ export function AutomationEditorSheet(props: {
   const t = useMobileTranslation()
   const { present, host: sheets } = useAutomationSheet()
   const { request, catalog } = props
+  const id = request?.row?.automation.id
+  const listed = catalog.rows.find((row) => row.automation.id === id)?.automation
   return (
     <BottomDrawerModalHost>
       {request?.row?.automation.bot ? (
@@ -62,6 +67,7 @@ export function AutomationEditorSheet(props: {
           key={request.key}
           visible={props.open}
           row={request.row}
+          changedAt={listed?.updatedAt}
           client={props.client}
           hostId={props.hostId}
           executionHost={props.executionHost}
@@ -78,9 +84,11 @@ export function AutomationEditorSheet(props: {
           visible={props.open}
           client={props.client}
           row={request.row}
+          listed={listed}
           held={props.held}
           section={request.section}
           initialDraft={request.initialDraft}
+          initialTextStarts={request.initialTextStarts}
           draftKey={automationEditorDraftKey(
             props.hostId,
             props.executionHost,

@@ -3761,6 +3761,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "無法將封存指令碼設為信任。",
+      "archiveTimeoutKept": "封存指令碼執行逾時，Orca 無法確認指令碼是否已停止，因此保留了工作區。請檢查執行中的程序，然後再試一次。",
       "archiveUnreadable": "封存指令碼未執行：無法讀取 orca.yaml。工作區已保留。請修正檔案，或再次刪除以在不執行指令碼的情況下刪除。",
       "keptUnconfirmed": "無法透過 Git 確認，因此 Orca 保留了此工作區。",
       "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。",
@@ -7769,7 +7770,6 @@
       "nameTaken": "已有其他 bot 使用該名稱。",
       "deleteFailed": "出了點問題。請重試。",
       "deleteTitle": "要刪除 {{name}} 嗎？",
-      "deleteDetail": "它的資料夾連同靈魂和記憶會保留在 {{path}}。",
       "deleteConfirm": "刪除 bot",
       "useWorkers": "使用工作者代理程式",
       "trackTasks": "追蹤任務與問題",
@@ -7824,7 +7824,6 @@
       "computerFoot": "它的連接器、工具和檔案位於 {{host}} 上。",
       "computerDetail": "執行此 bot 的聊天、工具和自動化",
       "copyFailed": "無法複製",
-      "deleteDetailNoPath": "它的資料夾會保留在 {{host}} 上，包含靈魂和記憶。",
       "backToAgent": "返回代理程式和模型",
       "useChatDefaults": "使用聊天預設設定",
       "memoryFiles_one": "{{count}} 個檔案",
@@ -10544,7 +10543,8 @@
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。",
+      "botOnly": "這會永久刪除 {{name}}。它的聊天和檔案會保留。"
     },
     "people": {
       "title": "人員",

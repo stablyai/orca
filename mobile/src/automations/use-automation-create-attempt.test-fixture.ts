@@ -10,6 +10,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { newAutomationDraft, type AutomationDraft } from './automation-draft'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import { automationSetupKey, type AutomationTargets } from './automation-target-inventory'
+import type { TextStarts } from './automation-text-starts'
 
 export const TARGETS: AutomationTargets = {
   setups: [
@@ -83,6 +84,7 @@ export function makeRow(
       rrule: '0 9 * * 1-5',
       dtstart: 1,
       nextRunAt: 2,
+      updatedAt: 1,
       baseBranch: null,
       reuseSession: false,
       precheck: null,
@@ -174,15 +176,17 @@ export async function flushMicrotasks(): Promise<void> {
 }
 
 export async function bootSession(backing: Map<string, string | null>, options?: StoreOptions) {
-  const [storeMod, durableMod, rowMod, hookMod] = await Promise.all([
+  const [storeMod, durableMod, rowMod, hookMod, deliveryMod] = await Promise.all([
     import('../mobile-web-shell/bridge/page-storage/page-device-store'),
     import('../drafts/durable-draft-rows'),
     import('./automation-editor-draft-row'),
-    import('./use-automation-create-attempt')
+    import('./use-automation-create-attempt'),
+    import('../transport/rpc/rpc-delivery-ambiguity')
   ])
   storeMod.publishPageDeviceStore(createMemoryDeviceStore(backing, options))
   return {
     flushPendingDraftRow: durableMod.flushPendingDraftRow,
+    markRpcDeliveryUnknown: deliveryMod.markRpcDeliveryUnknown,
     ...rowMod,
     useAutomationCreateAttempt: hookMod.useAutomationCreateAttempt
   }
@@ -192,6 +196,7 @@ type ReconcileCall = {
   row: MobileAutomationRow
   initialDraft?: AutomationDraft
   openExisting?: boolean
+  initialTextStarts?: TextStarts
 }
 
 export async function mountAttempt(
@@ -213,7 +218,8 @@ export async function mountAttempt(
     api = session.useAutomationCreateAttempt(
       { rows, isCurrentSnapshot: () => true },
       creating,
-      (row, initialDraft, openExisting) => reconciled.push({ row, initialDraft, openExisting }),
+      (row, initialDraft, openExisting, initialTextStarts) =>
+        reconciled.push({ row, initialDraft, openExisting, initialTextStarts }),
       draftKey
     )
     return null

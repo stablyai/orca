@@ -3837,6 +3837,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Archivierungsskript konnte nicht als vertrauenswürdig eingestuft werden.",
+      "archiveTimeoutKept": "Das Zeitlimit für das Archivierungsskript wurde überschritten. Orca konnte nicht bestätigen, dass das Skript beendet wurde. Der Arbeitsbereich wurde daher beibehalten. Prüfe die laufenden Prozesse und versuche es erneut.",
       "archiveUnreadable": "Archivierungsskript nicht ausgeführt: orca.yaml kann nicht gelesen werden. Der Arbeitsbereich wurde behalten. Korrigiere die Datei oder lösche erneut, um ohne das Skript zu löschen.",
       "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
       "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten.",
@@ -7840,7 +7841,6 @@
       "nameTaken": "Ein anderer Bot hat bereits diesen Namen.",
       "deleteFailed": "Etwas ist schiefgelaufen. Versuche es erneut.",
       "deleteTitle": "{{name}} löschen?",
-      "deleteDetail": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
       "useWorkers": "Worker-Agenten verwenden",
       "trackTasks": "Aufgaben und Fragen nachverfolgen",
@@ -7896,7 +7896,6 @@
       "computerFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf {{host}}.",
       "computerDetail": "Führt die Chats, Werkzeuge und Automatisierungen dieses Bots aus",
       "copyFailed": "Kopieren fehlgeschlagen",
-      "deleteDetailNoPath": "Sein Ordner bleibt auf {{host}}, mit Seele und Gedächtnis.",
       "backToAgent": "Zurück zu „Agent und Modell“",
       "useChatDefaults": "Chat-Standardeinstellungen verwenden",
       "tidyEveryDayLine": "Jeden Tag nach {{time}}",
@@ -10620,7 +10619,8 @@
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
-      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}.",
+      "botOnly": "{{name}} wird endgültig gelöscht. Chats und Dateien bleiben."
     },
     "people": {
       "title": "Personen",

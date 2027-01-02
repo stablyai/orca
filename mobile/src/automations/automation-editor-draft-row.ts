@@ -7,7 +7,11 @@ import {
   pageDraftRowBackend,
   type DurableDraftRow
 } from '../drafts/durable-draft-rows'
-import { normalizedDraftField, type AutomationDraft } from './automation-draft'
+import {
+  hashSentAutomationForm,
+  type AutomationDraft,
+  type TrimmedSentForm
+} from './automation-draft'
 import {
   markTextStarts,
   readTextStarts,
@@ -46,6 +50,7 @@ const formSchema = draftSchema.partial({
   surface: true,
   setupTrustHash: true
 })
+const trimmedFormSchema = z.record(z.string(), z.string())
 const sentSchema = z.object({
   sent: z.object({
     creationKey: z.string(),
@@ -53,47 +58,50 @@ const sentSchema = z.object({
     firstForm: formSchema.optional(),
     priorForms: z.array(formSchema).optional(),
     trimmed: z.boolean().optional(),
-    trimmedFields: z.array(z.string()).optional(),
+    trimmedForms: z.array(trimmedFormSchema).optional(),
+    digestsLost: z.boolean().optional(),
     untouched: formSchema
   })
 })
 
-/** A new automation as sent under its key; `firstForm`/`priorForms` preserve distinct earlier sends (omitted when equal to `form` or trimmed for storage), `trimmedFields` records fields that differed from `untouched` in trimmed forms so resets to defaults survive restart, and `untouched` is the form its saved edits are laid over. */
+/** A new automation as sent under its key; `firstForm`/`priorForms` preserve distinct earlier sends (omitted when equal to `form` or trimmed for storage), `trimmedForms` stores bounded field-hash digests of dropped sends so reconciliation distinguishes dropped values from later computer edits, and `untouched` is the form its saved edits are laid over. */
 type SentAutomation = {
   creationKey: string
   form?: AutomationDraft
   firstForm?: AutomationDraft
   priorForms?: AutomationDraft[]
   trimmed?: boolean
-  trimmedFields?: string[]
+  trimmedForms?: TrimmedSentForm[]
+  digestsLost?: boolean
   untouched: AutomationDraft
 }
 
 type SentAutomationInput = Omit<SentAutomation, 'form'> & { form: AutomationDraft }
 
 const MAX_PRIOR_SENT_FORMS = 8
+const MAX_TRIMMED_SENT_FORMS = 32
 
-function mergeTrimmedFields(
-  existing: readonly string[] | undefined,
-  dropped: readonly AutomationDraft[],
-  untouched: AutomationDraft
-): string[] | undefined {
-  const keys = new Set(existing)
-  const base = new Map(Object.entries(untouched))
-  for (const form of dropped) {
-    for (const [key, value] of Object.entries(form)) {
-      if (
-        key !== 'targetEdited' &&
-        key !== 'setupDecisionEdited' &&
-        key !== 'setupTrustHash' &&
-        normalizedDraftField(key, value, form) !==
-          normalizedDraftField(key, base.get(key), untouched)
-      ) {
-        keys.add(key)
-      }
-    }
+export function mergeTrimmedSentForms(
+  existing: readonly TrimmedSentForm[] | undefined,
+  dropped: readonly AutomationDraft[] = []
+): TrimmedSentForm[] | undefined {
+  const byJson = new Map<string, TrimmedSentForm>()
+  const add = (digest: TrimmedSentForm) => {
+    const json = canonicalJson(digest)
+    byJson.delete(json)
+    byJson.set(json, digest)
   }
-  return keys.size > 0 ? [...keys].sort() : undefined
+  for (const digest of existing ?? []) {
+    add(digest)
+  }
+  for (const form of dropped) {
+    add(hashSentAutomationForm(form))
+  }
+  if (byJson.size === 0) {
+    return undefined
+  }
+  const merged = [...byJson.values()]
+  return merged.length > MAX_TRIMMED_SENT_FORMS ? merged.slice(-MAX_TRIMMED_SENT_FORMS) : merged
 }
 
 function normalizeSentAutomation(
@@ -134,20 +142,23 @@ function normalizeSentAutomation(
   const priorForms =
     unique.length > MAX_PRIOR_SENT_FORMS ? unique.slice(-MAX_PRIOR_SENT_FORMS) : unique
   const trimmed = Boolean(sent.trimmed) || (sameKey && Boolean(previous.trimmed))
-  const trimmedFields = mergeTrimmedFields(
-    sameKey
-      ? [...(previous.trimmedFields ?? []), ...(sent.trimmedFields ?? [])]
-      : sent.trimmedFields,
-    overflow,
-    sent.untouched
-  )
+  const digestsLost = Boolean(sent.digestsLost) || (sameKey && Boolean(previous.digestsLost))
+  const trimmedForms = digestsLost
+    ? undefined
+    : mergeTrimmedSentForms(
+        sameKey
+          ? [...(previous.trimmedForms ?? []), ...(sent.trimmedForms ?? [])]
+          : sent.trimmedForms,
+        overflow
+      )
   return {
     creationKey: sent.creationKey,
     form: sent.form,
     ...(firstForm ? { firstForm } : {}),
     ...(priorForms.length > 0 ? { priorForms } : {}),
     ...(trimmed ? { trimmed: true } : {}),
-    ...(trimmedFields ? { trimmedFields } : {}),
+    ...(trimmedForms ? { trimmedForms } : {}),
+    ...(digestsLost ? { digestsLost: true } : {}),
     untouched: sent.untouched
   }
 }
@@ -170,45 +181,51 @@ function shrinkAutomationEditorDraft(value: unknown): unknown {
     const dropCount = Math.ceil(sent.priorForms.length / 2)
     const dropped = sent.priorForms.slice(0, dropCount)
     const remaining = sent.priorForms.slice(dropCount)
-    const trimmedFields = mergeTrimmedFields(sent.trimmedFields, dropped, sent.untouched)
+    const trimmedForms = sent.digestsLost
+      ? undefined
+      : mergeTrimmedSentForms(sent.trimmedForms, dropped)
     const { priorForms: _dropped, ...rest } = sent
     return {
       ...edits.data,
       sent: {
         ...rest,
         ...(remaining.length > 0 ? { priorForms: remaining } : {}),
-        ...(trimmedFields ? { trimmedFields } : {}),
+        ...(trimmedForms ? { trimmedForms } : {}),
         trimmed: true
       }
     }
   }
   if (sent.firstForm !== undefined) {
-    const trimmedFields = mergeTrimmedFields(sent.trimmedFields, [sent.firstForm], sent.untouched)
+    const trimmedForms = sent.digestsLost
+      ? undefined
+      : mergeTrimmedSentForms(sent.trimmedForms, [sent.firstForm])
     const { firstForm: _dropped, priorForms: _empty, ...rest } = sent
     return {
       ...edits.data,
       sent: {
         ...rest,
-        ...(trimmedFields ? { trimmedFields } : {}),
+        ...(trimmedForms ? { trimmedForms } : {}),
         trimmed: true
       }
     }
   }
   if (sent.form !== undefined) {
-    const trimmedFields = mergeTrimmedFields(sent.trimmedFields, [sent.form], sent.untouched)
+    const trimmedForms = sent.digestsLost
+      ? undefined
+      : mergeTrimmedSentForms(sent.trimmedForms, [sent.form])
     const { form: _dropped, priorForms: _empty, ...rest } = sent
     return {
       ...edits.data,
       sent: {
         ...rest,
-        ...(trimmedFields ? { trimmedFields } : {}),
+        ...(trimmedForms ? { trimmedForms } : {}),
         trimmed: true
       }
     }
   }
-  if (sent.trimmedFields !== undefined) {
-    const { trimmedFields: _dropped, priorForms: _empty, ...rest } = sent
-    return { ...edits.data, sent: { ...rest, trimmed: true } }
+  if (sent.trimmedForms !== undefined) {
+    const { trimmedForms: _dropped, priorForms: _empty, ...rest } = sent
+    return { ...edits.data, sent: { ...rest, trimmed: true, digestsLost: true } }
   }
   return edits.data
 }
@@ -309,7 +326,10 @@ function slotFor(key: string): Slot {
           if (kept === undefined || canonicalJson(saved) !== canonicalJson(kept)) {
             const replaced = created.edits ?? {}
             created.edits = editsSchema.safeParse(saved).data ?? null
-            created.sent = sentSchema.safeParse(saved).data?.sent
+            const adoptedSent = sentSchema.safeParse(saved).data?.sent
+            if (canonicalJson(adoptedSent) !== canonicalJson(created.sent)) {
+              created.sent = adoptedSent
+            }
             created.onReplace?.(created.edits ?? {}, replaced)
           }
         }
@@ -362,14 +382,27 @@ export function saveAutomationEditorDraft(
   slot.row.save(edits ? 'deferred' : 'immediate')
 }
 
-/** Saved before the new automation goes out, so the same form can't make a second one after a restart. */
-export async function keepSentAutomation(key: string, sent: SentAutomationInput): Promise<void> {
+/** Saved before the new automation goes out, so the same form can't make a second one after a restart. Returns a rollback for definitive pre-creation refusals. */
+export async function keepSentAutomation(
+  key: string,
+  sent: SentAutomationInput
+): Promise<() => Promise<void>> {
   const slot = slotFor(key)
+  const previous = slot.sent
   // Sent again under the same key, earlier sent forms stay: the computer may have made any of them,
   // while `form` tracks the latest retry so reverting to an earlier form still counts as an edit.
-  slot.sent = normalizeSentAutomation(sent, slot.sent)
+  const next = normalizeSentAutomation(sent, previous)
+  slot.sent = next
   slot.row.save('immediate')
   await slot.row.load()
+  return async () => {
+    if (slot.closed || slot.sent !== next) {
+      return
+    }
+    slot.sent = previous
+    slot.row.save('immediate')
+    await slot.row.load()
+  }
 }
 
 /** What the form went out as, also before the app was closed; known once the row is loaded. */
