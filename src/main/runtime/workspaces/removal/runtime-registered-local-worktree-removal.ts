@@ -28,6 +28,7 @@ import {
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
 } from '../../../workspaces/removal/registered-local-worktree-preflight'
+import { readMountPoints } from '../../../filesystem/undeletable-folder'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -153,7 +154,10 @@ async function runRemovalArchive(args: RegisteredRemoval) {
   const run = args.runHooks || (args.autoArchive && !skipReason)
   const local = repo.hookSettings?.scripts.archive
   const policy = repo.hookSettings?.commandSourcePolicy
-  const assertCompanionsClean = (beforeArchive = false): Promise<void> =>
+  const assertCompanionsClean = (
+    beforeArchive = false,
+    mounts?: Promise<string[]>
+  ): Promise<void> =>
     assertStoredWorktreeCompanionsClean(
       args.store,
       args.target.id,
@@ -161,7 +165,7 @@ async function runRemovalArchive(args: RegisteredRemoval) {
       args.force,
       hostId,
       args.allowUnverifiedPtyStop,
-      { checkForcedChanges: args.keepCompanionChanges, beforeArchive }
+      { checkForcedChanges: args.keepCompanionChanges, beforeArchive, mounts }
     )
   const isCheckoutMissing = async (): Promise<boolean> =>
     (await nativeWindowsMarkerMissing(canonicalPath, localOptions)) ||
@@ -175,7 +179,11 @@ async function runRemovalArchive(args: RegisteredRemoval) {
   }
   // A phone's refusal must not come only after the archive script has run; what the script writes may go.
   if (args.keepUncommittedChanges && !(await isCheckoutMissing())) {
-    await assertNoUnshownChanges(unshownCheck, args.allowFailedArchiveHook)
+    await assertNoUnshownChanges(
+      unshownCheck,
+      args.allowFailedArchiveHook,
+      Boolean(run && hooks?.scripts.archive)
+    )
   }
   if (args.keepCompanionChanges && run && hooks?.scripts.archive) {
     await assertCompanionsClean(true)
@@ -298,7 +306,8 @@ async function finishAfterArchive(
     const outcome = reason ? skipped : fields.archiveHookFailed ? 'failed' : 'ran'
     track('cli_archive_hook_outcome', { outcome })
   }
-  await archive.assertCompanionsClean()
+  const mounts = readMountPoints()
+  await archive.assertCompanionsClean(false, mounts)
   const linkedPaths = attempted
     ? await getWorktreeSharedLinkPathsAsync(repo, 'remove')
     : unshownCheck.linkedPaths
@@ -317,6 +326,7 @@ async function finishAfterArchive(
     hasLocalOptions: args.hasLocalOptions,
     checkoutGuard: args.target.checkoutGuard,
     linkedPaths,
+    mounts,
     prelistedWorktrees: reuse ? args.prelistedWorktrees : undefined,
     canSkipLocked: !attempted,
     beforeUnlockCheck: attempted ? args.assertShown : undefined

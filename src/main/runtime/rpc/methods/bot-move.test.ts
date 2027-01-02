@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
   held: vi.fn(),
   signIns: vi.fn()
 }))
-vi.mock('../../../bots/move/bot-move-sign-ins', () => ({
+vi.mock('./bot-move-sign-ins', () => ({
+  canKeepSignIns: () => true,
   signInKey: () => (mocks.signIns('key'), { key: 'k' }),
   sealSignIns: async () => (mocks.signIns('seal'), { sealed: '', isWhole: true }),
   keepSignIns: async () => (mocks.signIns('keep'), { kept: [], isWhole: true }),
@@ -67,6 +68,7 @@ function start({
       done.push('call-off')
       return 'here'
     },
+    holds: () => true,
     open: async (): Promise<unknown> => null,
     hear: async () => 'gone',
     leftBehind: (): unknown => undefined
@@ -105,7 +107,7 @@ it('lets a bot go again that began to work before it was locked', async () => {
   mocks.works.mockReturnValue({ working: true, asks: false })
   const { ask, done, departures } = start()
   expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
-  expect(done).toEqual(['lock', 'call-off'])
+  expect(done.splice(0)).toEqual(['lock', 'call-off'])
   mocks.works.mockReturnValue({ working: false, asks: false })
   expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ state: 'locked' })
   // The desktop that drives the move went away: nobody else would let the bot go again.
@@ -113,6 +115,9 @@ it('lets a bot go again that began to work before it was locked', async () => {
   expect([mocks.held.mock.calls.length, done.pop()]).toEqual([1, 'lock'])
   lost()
   expect(done.pop()).toBe('call-off')
+  // A message ended the lock while the bot was looked at.
+  departures.holds = () => false
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
   // A message that ended the last try is still on its way back: the desktop waits and asks again.
   departures.lock = async () => {
     throw new Error('bot_move_busy')
@@ -197,7 +202,9 @@ it('touches sign-ins only for the move that the bot came or went with', async ()
   expect(await ask(key, {})).toEqual(busy)
   expect(await ask(key, { botArrival: { ...arrived, state: 'arriving' } })).toEqual(busy)
   expect(await ask(key, { botArrival: arrived }, 'bob')).toEqual(busy)
-  expect(await ask({ action: 'keep', move: incoming, sealed: '' }, {})).toEqual(busy)
+  expect(await ask({ action: 'keep', move: incoming, sealed: '', part: 0, of: 1 }, {})).toEqual(
+    busy
+  )
   expect(await ask(over, { botDeparture: gone }, 'bob')).toEqual(busy)
   const other = { ...move, targetInstallationId: 'f2c1f2a4-3d3c-4c55-9a5e-0e5d7f2b9c10' }
   const elsewhere = { botDeparture: { ...gone, move: { ...move, account: 'bob' } } }

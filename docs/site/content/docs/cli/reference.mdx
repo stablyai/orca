@@ -158,7 +158,7 @@ Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of app
 
 For Git worktrees, `worktree rm` automatically runs local and approved archive scripts. Without `--force`, Orca checks for uncommitted and untracked files before automatic cleanup and again afterward. A failed script produces a warning and removal continues if the safety checks pass.
 
-If an archive script times out, Orca waits for the script’s own processes to stop and its output streams to close. If Orca cannot verify both, it keeps the checkout even with a waiver. A timed-out WSL script always blocks removal. Orca cannot track a process that moves into its own process group or session and redirects its output. Orca does not wait for detached jobs after a successful script.
+If an archive script times out, Orca tells it to stop. If removal can still go on after the failure, such as after automatic cleanup or with `--allow-failed-archive-hook` or **Delete Anyway** in the app, Orca waits for the script’s own processes to stop and its output streams to close, and keeps the workspace if it cannot verify both. Otherwise, it refuses at once and keeps the workspace, and the script may still be running. **Delete Anyway**, or trying again with that flag, runs the script again, so make sure the earlier run has stopped first. A timed-out WSL script always blocks removal. Orca cannot track a process that moves into its own process group or session and redirects its output. Orca does not wait for detached jobs after a successful script.
 
 Use `--no-hooks` to skip scripts quietly, or `--run-hooks` to run them explicitly and stop on failure. Only `--run-hooks` accepts `--allow-failed-archive-hook` to continue after failure. Folder workspaces skip scripts by default.
 

@@ -111,6 +111,8 @@ export async function connect(
     const workspace = workspaceFromLinearData(me, org)
 
     await inWorkspaceRegistryOrder(async (upsert) => {
+      // Read first: a connect that fails here has replaced nothing.
+      await getWorkspaceFile()
       await saveWorkspaceToken(workspace.id, apiKey)
       await upsert(workspace, { select: true, keyAccepted: true })
       const legacyWorkspace = await getLegacyWorkspace()

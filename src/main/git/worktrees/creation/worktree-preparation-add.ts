@@ -26,6 +26,20 @@ import {
 } from './worktree-preparation-lock'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 
+/** Disable hooks and fsmonitor during speculative worktree preparation before the user clicks Create. */
+export const WORKTREE_PREPARATION_NO_HOOKS_ARGS = [
+  '-c',
+  'core.hooksPath=/dev/null',
+  '-c',
+  'hook.post-checkout.enabled=false',
+  '-c',
+  'hook.post-index-change.enabled=false',
+  '-c',
+  'hook.reference-transaction.enabled=false',
+  '-c',
+  'core.fsmonitor='
+] as const
+
 async function isAbsent(worktreePath: string, options: GitWorktreeExecOptions): Promise<boolean> {
   const hostPath = resolveWorktreeHostPath(worktreePath, options)
   if (!hostPath) {
@@ -84,6 +98,7 @@ export async function addLockedWorktreePreparation(
         try {
           await gitExecFileAsync(
             [
+              ...WORKTREE_PREPARATION_NO_HOOKS_ARGS,
               'worktree',
               'add',
               '--detach',

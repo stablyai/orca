@@ -115,7 +115,7 @@ export class RemoteServerPureClientPartitions {
     this.clearEnvironment(environmentId, false, keeps)
   }
 
-  /** Disconnected by the user or paired anew: its tabs go, its unsaved texts stay. */
+  /** Disconnected by the user: its tabs go, its unsaved texts stay. */
   onConnectionRetired = (environmentId: string): void =>
     this.onEnvironmentRemoved(environmentId, this.downgrades.isLoaded ? 'texts' : 'all')
 
