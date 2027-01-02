@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { AgentPickerModelTags } from './AgentPickerModelTags'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
@@ -148,14 +149,7 @@ export function AgentModelPickerSection({
                 </span>
               ) : null}
             </span>
-            {row.legacy ? (
-              <span
-                data-legacy-tag=""
-                className="shrink-0 rounded-[4px] bg-foreground/7 px-[5px] py-px text-[10.5px] leading-[14px] text-muted-foreground"
-              >
-                {t('agentPicker.legacyTag', 'Legacy')}
-              </span>
-            ) : null}
+            <AgentPickerModelTags modelId={row.setup?.patch?.model} legacy={row.legacy} />
             {/* Kept on every row, so a check never rewraps one. */}
             <span className="flex size-3.5 shrink-0 items-center justify-center">
               {row.current ? (

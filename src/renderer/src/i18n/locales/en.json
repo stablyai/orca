@@ -31567,6 +31567,7 @@
     "searchAllModelsAndAgentsEllipsis": "Search all models and agents…",
     "searchAllModelsAndAgentsPlaceholder": "Search all agents & models…",
     "clearSearch": "Clear search",
+    "freeSuffixHint": "Model ID ends in {{suffix}}. Check pricing with the provider.",
     "legacyTag": "Legacy",
     "fewerModels": "Fewer models",
     "moreModelsWithCount": "More models ({{total}})",

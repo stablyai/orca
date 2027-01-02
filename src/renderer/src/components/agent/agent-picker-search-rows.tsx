@@ -8,6 +8,7 @@ import { nativeChatModelDuplicateNameDetails } from '#shared/native-chat/input/s
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { CommandEmpty, CommandItem } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { AgentPickerModelTags } from './AgentPickerModelTags'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
@@ -272,14 +273,10 @@ export function AgentPickerSearchResults({
                 ) : null}
               </span>
             )}
-            {showLegacyTag && setup.model.isLegacy ? (
-              <span
-                data-legacy-tag=""
-                className="shrink-0 rounded-[4px] bg-foreground/7 px-[5px] py-px text-[10.5px] leading-[14px] text-muted-foreground"
-              >
-                {t('agentPicker.legacyTag', 'Legacy')}
-              </span>
-            ) : null}
+            <AgentPickerModelTags
+              modelId={setup.model.id}
+              legacy={showLegacyTag && setup.model.isLegacy}
+            />
             <span className="flex size-3.5 shrink-0 items-center justify-center">
               {checked ? <Check className="size-3.5 text-muted-foreground" /> : null}
             </span>
