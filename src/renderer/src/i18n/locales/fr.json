@@ -1727,6 +1727,7 @@
     "accounts": {
       "codexRemoveHome": "Orca supprime le dossier Codex de ce compte sur {{host}}, y compris sa connexion et ses connexions MCP. Cette action est irréversible. Si ce compte est sélectionné, le prochain Codex que vous démarrez utilise la connexion Codex CLI.",
       "codexRemoveKeepsChats": "Orca supprime cette connexion et les connexions de ses outils. Vos chats sont conservés.",
+      "codexRemoveKeepsChatsOnHost": "Orca supprime cette connexion et les connexions de ses outils sur {{host}}. Vos chats sont conservés.",
       "claudeRemoveProfile": "Orca supprime le dossier Claude propre à ce compte et la connexion qui y est enregistrée sur {{host}}. Votre connexion Claude CLI et l'historique de chat partagé avec elle sont conservés. Si ce compte est sélectionné, le prochain Claude que vous démarrez utilise la connexion Claude CLI.",
       "search": {
         "region": "région",

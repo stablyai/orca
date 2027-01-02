@@ -2263,6 +2263,7 @@
     "accounts": {
       "codexRemoveHome": "Orca 會刪除此帳戶在 {{host}} 上的 Codex 資料夾，包括其中的登入資訊和 MCP 登入。此操作無法復原。如果目前選取的是此帳戶，下次啟動 Codex 時會改用「Codex CLI 登入」。",
       "codexRemoveKeepsChats": "Orca 會刪除此登入資訊及其工具登入。你的對話會保留。",
+      "codexRemoveKeepsChatsOnHost": "Orca 會刪除 {{host}} 上的此登入資訊及其工具登入。你的對話會保留。",
       "claudeRemoveProfile": "Orca 會刪除 {{host}} 上此帳戶專屬的 Claude 資料夾，以及其中儲存的登入資訊。「Claude CLI 登入」以及與它共用的聊天記錄都會保留。如果目前選取的是此帳戶，下次啟動 Claude 時會改用「Claude CLI 登入」。",
       "search": {
         "region": "地區",
