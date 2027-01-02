@@ -46,15 +46,19 @@ type MarkdownAstNode = {
 }
 
 // Why: mirror the heading text rehype-slug sees: mdast-util-to-string@4.0.0, except inline-code
-// line breaks become spaces as mdast-util-to-hast renders them. Kept local to avoid the dependency.
-function markdownAstNodeToText(node: MarkdownAstNode): string {
+// line breaks become spaces as mdast-util-to-hast renders them, and raw HTML tags, which rehype-raw
+// turns into elements, add no text. Kept local to avoid the dependency.
+function markdownAstNodeToText(node: MarkdownAstNode, keepHtml = false): string {
+  if (node.type === 'html' && !keepHtml) {
+    return ''
+  }
   if (typeof node.value === 'string') {
     return node.type === 'inlineCode' ? node.value.replace(/\r?\n|\r/g, ' ') : node.value
   }
   if (typeof node.alt === 'string') {
     return node.alt
   }
-  return (node.children ?? []).map(markdownAstNodeToText).join('')
+  return (node.children ?? []).map((child) => markdownAstNodeToText(child, keepHtml)).join('')
 }
 
 // Hoist frozen parser so TOC rebuilds reuse the assembled micromark/mdast pipeline.
@@ -79,7 +83,8 @@ export function buildMarkdownTableOfContents(markdown: string): MarkdownTocItem[
       // Why: rehype-slug slugs the raw text of every heading, h6 and empty ones included.
       const text = markdownAstNodeToText(node)
       const id = slugger.slug(text)
-      const title = foldWhitespace(text)
+      // Why: a heading made only of raw HTML has no rendered text, so its source labels it.
+      const title = foldWhitespace(text) || foldWhitespace(markdownAstNodeToText(node, true))
       if (title && isMarkdownTocLevel(node.depth)) {
         appendTocItem(stack, { children: [], id, level: node.depth, title })
       }

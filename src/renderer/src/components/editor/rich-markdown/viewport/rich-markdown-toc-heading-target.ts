@@ -1,5 +1,6 @@
 import { splitMarkdownDocLinkText } from '../../markdown/documents/markdown-doc-links'
 import type { MarkdownTocItem } from '../../markdown/navigation/markdown-table-of-contents'
+import { isMarkdownInlineHtml } from '../../markdown/source-scanning/markdown-inline-html-scanner'
 import { ASCII_PUNCTUATION_ESCAPE } from '../../markdown/source-scanning/markdown-link-destination'
 import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding'
 
@@ -21,6 +22,13 @@ function headingText(node: Node): string {
   if (node.matches('[data-type="inline-math"][data-latex]')) {
     const latex = node.getAttribute('data-latex') ?? ''
     return `$${latex.replace(ASCII_PUNCTUATION_ESCAPE, '$1')}$`
+  }
+  // A tag shows as its source here and adds nothing to the TOC title; tag-like text such as `<T: X>` does.
+  if (
+    node.matches('[data-raw-markdown-html-inline]') &&
+    isMarkdownInlineHtml(node.textContent ?? '')
+  ) {
+    return ''
   }
   return Array.from(node.childNodes, headingText).join('')
 }
@@ -53,7 +61,10 @@ export function findRichMarkdownTocHeadingTarget(
   for (const candidate of container.querySelectorAll<HTMLElement>(
     RICH_MARKDOWN_TOC_HEADING_SELECTOR
   )) {
-    if (matchingTitle(headingText(candidate)) === title) {
+    // A heading made only of HTML is listed by its source.
+    const candidateTitle =
+      matchingTitle(headingText(candidate)) || matchingTitle(candidate.textContent ?? '')
+    if (candidateTitle === title) {
       if (remaining === 0) {
         return candidate
       }

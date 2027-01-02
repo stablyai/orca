@@ -63,6 +63,18 @@ function markdownAfterTextReplace(content: string, search: string, replacement: 
 }
 
 describe('rich markdown round trip', () => {
+  it.each([
+    '## A<span title="x > y">B</span>',
+    "A <span title='x < y'>B</span> c",
+    'A <span title="x > _y_">B</span> c',
+    '[a <b title="x > y">b</b>](https://x.dev)',
+    '<img alt="a > b" src="x.png">',
+    "impl<T: Display> for <React.Fragment> and <Foo it's>"
+  ])('keeps inline HTML and tag-like text in %j', (markdown) => {
+    // Why: a tag ended at the first `>` in a quoted value, and one holding `<` was dropped on save.
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
   it('keeps a paragraph that starts with a link whose text has a bracketed label', () => {
     const markdown = 'Before\n\n[\\[RFC\\]: Auth](https://x.dev/12)\n\nAfter'
     expect(roundTripMarkdown(markdown)).toBe(markdown)
