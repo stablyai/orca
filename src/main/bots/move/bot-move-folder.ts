@@ -220,8 +220,10 @@ async function listHome(
   if (missing) {
     // Some programs take a file away for a moment while they save it.
     await delay(SAVED_MS)
-    const there = await lstat(join(home, endOf(missing, index.links))).catch(unreadable)
-    const reason = !there ? 'absent' : there.isFile() && !only ? 'changed' : 'invalid'
+    const end = endOf(missing, index.links)
+    const there = await lstat(join(home, end)).catch(unreadable)
+    const comes = !only || only.includes(end.split('/')[0])
+    const reason = !there ? 'absent' : there.isFile() && comes ? 'changed' : 'invalid'
     throw new BotFolderRefused(reason, missing)
   }
   return { index, listed, needed }

@@ -65,7 +65,9 @@ export function botOwnerOffers(
   }
   const open = (botId: string) => {
     const row = rowOf(botId)
-    return row?.ended ? undefined : row
+    // One that got a new owner here was offered by the old one.
+    const isTheirs = !deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId)
+    return row && !row.ended && isTheirs ? row : undefined
   }
   return {
     of: open,

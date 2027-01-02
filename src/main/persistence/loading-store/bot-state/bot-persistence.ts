@@ -154,7 +154,9 @@ export class BotPersistence {
   /** Something of a move or a hand-over is left to do at the next start. */
   hasCutMove(): boolean {
     return (
-      this.getLeavingBots().size > 0 ||
+      this.getBotDepartures().some(
+        ([, { state, chatsEnded }]) => state !== 'gone' || !chatsEnded
+      ) ||
       this.getBotOldOwners().length > 0 ||
       this.getBotArrivals().some(({ path }) => path !== undefined)
     )

@@ -519,18 +519,21 @@ export async function startBotMove(
   try {
     // Without the window's connection: what a step holds on to would end with it.
     const own = { ...ctx, signal: undefined, connectionId: undefined }
-    const drive = () => driveBotMove(own, params, say, cancel.signal, local)
-    let last = await (from && offer
+    const drive = async () => {
+      let last = await driveBotMove(own, params, say, cancel.signal, local)
+      while ('hear' in last) {
+        await delay(TRY_AGAIN_MS)
+        last = (await last.hear()) ?? last
+      }
+      return last
+    }
+    const last = await (from && offer
       ? withOwnerOffer(
           from,
           { botId, offerId: offer.id, installationId: params.installationId },
           drive
         )
       : drive())
-    while ('hear' in last) {
-      await delay(TRY_AGAIN_MS)
-      last = (await last.hear()) ?? last
-    }
     return end(last)
   } catch (error) {
     console.warn('[bots] could not move a bot', error)

@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   waits: vi.fn(async () => {}),
   /** Whether the other computer can't be reached now. */
   lost: vi.fn((): boolean => false),
+  /** Whether what it asks there now is asked by an offer. */
+  offered: false,
   copied: vi.fn(async () => {}),
   /** The streams that were kept open and are not closed. */
   streams: new Set<object>(),
@@ -46,7 +48,10 @@ vi.mock('../../../updater/lifecycle/chat-move-install-hold', () => ({
   releaseChatMoveInstall: (id: string) => mocks.holds.delete(id)
 }))
 vi.mock('./chat-move-remote', () => ({
-  withOwnerOffer: (_id: string, _offer: object, run: () => Promise<unknown>) => run(),
+  withOwnerOffer: async (_id: string, _offer: object, run: () => Promise<unknown>) => {
+    mocks.offered = true
+    return run().finally(() => (mocks.offered = false))
+  },
   readMove: async (
     _id: string,
     _method: string,
@@ -412,6 +417,30 @@ it('hears from the new computer alone that the bot is there, and says what nobod
   expect(run.progress).toMatchObject({ result: 'moved' })
   hideBotMove(run.run)
   expect(shown()).toEqual([])
+})
+
+// Asked without the offer, the old computer refuses, and the move stays undecided while only that one can tell.
+it('hears by its offer how the move ended', async () => {
+  const silent = { reason: 'offline' as const }
+  mocks.there.mockImplementation(async (step: BotMoveStep) =>
+    mocks.offered ? here(ctx, step) : silent
+  )
+  const step = async (_ctx: RpcContext, asks: BotMoveStep) =>
+    asks.action === 'give-up' ? silent : there(asks)
+  take = () => {
+    cloud = 'gone'
+    return silent
+  }
+  accounts.there = 'lea'
+  const offer = { id: params.botId, orgId: 'org_acme', ownerId: 'ada', ownerName: 'Ada' }
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.abort())
+  try {
+    const local = { step, chat: async () => ({ reason: 'invalid' as const }) }
+    const given = { ...params, from: 'mini', to: null, offer }
+    expect(await startBotMove(ctx, given, () => {}, local)).toMatchObject({ result: 'moved' })
+  } finally {
+    timeout.mockRestore()
+  }
 })
 
 // What lies there of it would stay, and the person would read of a fault after their own Cancel.

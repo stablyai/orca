@@ -79,6 +79,7 @@ export function createBotRecords(
       }
     },
     closeOldOwner: async (botId, old) => {
+      await records.ownerOffers.end(botId)
       await parts.forgetLogins(botId)
       const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
       await closeForOldOwner(host.service, botId, old)
@@ -100,19 +101,21 @@ export function createBotRecords(
       return changedInMovingBot({ runtime: host.service }, move)
     },
     endDepartedChats: async ({ moveId, botId, taker }) => {
-      await parts.leaveGroups(
-        botId,
-        () => host.store?.parts.bots.getBotOfferRow('botDeparture', botId)?.move.moveId === moveId
-      )
+      const departed = () => {
+        const row = host.store?.parts.bots.getBotOfferRow('botDeparture', botId)
+        return row?.move.moveId === moveId ? row : undefined
+      }
+      await parts.leaveGroups(botId, () => departed() !== undefined)
       const { endBotChats } = await import('../../rpc/methods/chat-move')
       await endBotChats({ runtime: host.service }, moveId, 'arrived')
       await records.ownerOffers.end(botId)
-      const bot = taker && host.store?.parts.bots.getBotOfferRow('botDeparture', botId)?.bot
+      const bot = taker && departed()?.bot
       if (bot) {
         // First, as it waits for the plugins that hold some of the logins.
         const { closeAccounts } = await import('../../../bots/move/bot-old-owner-close')
         await closeAccounts(host.service, bot)
-        await parts.forgetLogins(botId)
+        // One that came back meanwhile may have new ones.
+        await (departed() && parts.forgetLogins(botId))
       }
     },
     forgetLogins: parts.forgetLogins,

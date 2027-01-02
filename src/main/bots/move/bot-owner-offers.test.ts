@@ -98,6 +98,18 @@ it('opens the bot’s computer to the one person of its open offer, for that bot
   expect(may(stop)).toBe(true)
   const elsewhere = { ...stop.params, targetInstallationId: INSTALLATION }
   expect(may({ ...stop, params: elsewhere })).toBe(false)
+  // It got another owner here, who offered it to nobody.
+  here.store.parts.bots.saveBotOfferRow('botOldOwner', bot.id, {
+    accountId: 'ada',
+    name: 'Ada',
+    orgId: ACME,
+    to: 'ben',
+    named: true,
+    moveId: move.moveId,
+    phase: 'given'
+  })
+  expect(may(look)).toBe(false)
+  here.store.parts.bots.saveBotOfferRow('botOldOwner', bot.id)
   // Taken back in the middle, also while the cloud can't be reached.
   answers.mockImplementation(async () => ({ ok: false, status: null, error: null }))
   await ownerOffers.end(bot.id)

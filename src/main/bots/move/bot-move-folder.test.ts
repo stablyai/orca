@@ -294,6 +294,11 @@ describe("a bot's folder on its way to another computer", () => {
       const back = setTimeout(() => writeFileSync(join(home, path), words), 100)
       await expect(pack()).rejects.toMatchObject({ reason: 'changed', path })
       clearTimeout(back)
+      rmSync(join(home, path))
+      const backAgain = setTimeout(() => writeFileSync(join(home, path), words), 100)
+      const packing = packBotFolder(home, packedAt(), {}, undefined, HOME_FOR_NEW_OWNER)
+      await expect(packing).rejects.toMatchObject({ reason: 'changed', path })
+      clearTimeout(backAgain)
     }
   )
 
