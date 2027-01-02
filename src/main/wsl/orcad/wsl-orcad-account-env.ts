@@ -1,22 +1,22 @@
-/** D10: desktop prepares distro-local account homes for orcad. Patch caller-built launches/plain shells, agent.launch accountEnv, and capability-advertised agent-session creates; leave bare-command Settings defaults untouched. */
-import { errorMessage } from '../../../shared/errors/error-message'
+/** Desktop prepares distro-local account homes for orcad. Patch caller-built launches/plain shells, agent.launch accountEnv, and capability-advertised agent-session creates; leave bare-command Settings defaults untouched. */
+import { errorMessage } from '#shared/errors/error-message'
 import { posix } from 'node:path'
 import {
   AGENT_LAUNCH_ACCOUNT_ENV_KEYS,
   AgentLaunchAccountEnv
-} from '../../../shared/agent-launch/startup/agent-launch-account-env'
-import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/agent-launch/startup/agent-launch-account-env'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import { AGENT_SESSION_ACCOUNT_ENV_RUNTIME_CAPABILITY } from '../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { AGENT_SESSION_ACCOUNT_ENV_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   wslOrcadHostDistro,
   type WslOrcadHostCapabilityVerdict
 } from './wsl-orcad-host-environments'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
+type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
 
 export type WslOrcadAccountEnvDependencies = {
   /** `ClaudeRuntimeAuthService.prepareForClaudeLaunch`: waits for a first account setup. */
@@ -27,7 +27,7 @@ export type WslOrcadAccountEnvDependencies = {
   /** The pointer-only env a non-Claude pane gets, so a typed `claude` still follows the account. */
   claudeTerminalEnv(target: WslAccountTarget): Record<string, string>
   /** The selected Codex account's home (a UNC or guest path); null on System default. */
-  prepareCodexHome(target: WslAccountTarget): Promise<string | null>
+  prepareCodexHome(target: WslAccountTarget, purpose: 'launch' | 'push'): Promise<string | null>
   /** Whether an Orca-managed Claude or Codex account is selected for the distro. */
   managedAccountSelected(target: WslAccountTarget): boolean
   /** Tells the user the selected account was not applied: the distro's orcad predates it. */
@@ -46,7 +46,7 @@ export function getWslOrcadAccountEnvDependencies(): WslOrcadAccountEnvDependenc
   return installed
 }
 
-export class WslOrcadAccountEnvError extends Error {
+class WslOrcadAccountEnvError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'WslOrcadAccountEnvError'
@@ -99,7 +99,7 @@ export async function prepareWslOrcadAccountEnv(
   } else {
     Object.assign(env, accountKeysOf(dependencies.claudeTerminalEnv(target)))
   }
-  const codexHome = await dependencies.prepareCodexHome(target)
+  const codexHome = await dependencies.prepareCodexHome(target, purpose)
   const guestHome = codexHome ? guestCodexHomePath(codexHome, distro) : null
   if (guestHome) {
     // Do not mark ORCA_CODEX_HOME: orcad strips CODEX_HOME when they match.
@@ -161,11 +161,9 @@ function envPatchPlan(method: string, params: Record<string, unknown>): EnvPatch
   return callerBuiltLaunch || plainShell ? { field: 'env', agent: launchAgent } : null
 }
 
-export type WslOrcadAccountEnvResult =
-  | { ok: true; params: unknown }
-  | { ok: false; message: string }
+type WslOrcadAccountEnvResult = { ok: true; params: unknown } | { ok: false; message: string }
 
-export type WslOrcadAccountEnvCall = {
+type WslOrcadAccountEnvCall = {
   environmentId: string
   method: string
   params: unknown

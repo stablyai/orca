@@ -11,6 +11,7 @@ import { CodexSharedLeaseQueue } from './codex-shared-lease-queue'
 import { sendCodexLeaseRequest } from './codex-shared-server-lease-requests'
 import {
   dispatchCodexLeaseFrame,
+  drainCodexSharedHost,
   endCodexLeaseQuietly,
   codexSharedLeaseRelayView,
   registerCodexSharedLeaseChat,
@@ -89,6 +90,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
 
   get launchAccount() {
     return this.host.spec?.launchAccount
+  }
+
+  get launchLogin() {
+    return this.host.connection.launchLogin
   }
 
   /** What the chat sees of the daemon running its server; absent when its run ends with this app. */
@@ -260,9 +265,13 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   get authRetired(): boolean {
     return this.host.authRetired === true
   }
-  markOutdated = (): void => {
-    this.host.draining = true
+  get lastTurnSignedOut(): boolean {
+    return this.host.connection.lastTurnSignedOut === true
   }
+  set lastTurnSignedOut(signedOut: boolean) {
+    this.host.connection.lastTurnSignedOut = signedOut
+  }
+  markOutdated = (stuckThreadId?: string): void => drainCodexSharedHost(this.host, stuckThreadId)
   markAuthRetired = (): void => {
     this.host.draining = this.host.authRetired = true
   }

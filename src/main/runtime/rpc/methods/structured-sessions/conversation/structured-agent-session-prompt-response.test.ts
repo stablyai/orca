@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { createOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
 import type { RpcContext } from '../../../core'
+import { handleStructuredAgentSessionCreate } from '../creation/structured-agent-session-create-handler'
 import { STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS } from './structured-agent-session-prompt-response'
+import { sendStructuredAgentSessionForClient } from './structured-agent-session-send-compatibility'
 
 const TEST_ENVELOPE = {
   sessionId: 's1',
@@ -34,6 +37,34 @@ function makeCtx(overrides: Partial<RpcContext> = {}): RpcContext {
     caller: { kind: 'desktop' },
     ...overrides
   } as unknown as RpcContext
+}
+
+/** Every call other than setOption that can name a chat's permission mode. */
+function permissionModeCalls(ctx: RpcContext): Promise<unknown>[] {
+  const targetSelection = { agent: 'claude', permissionMode: 'full-access' as const }
+  return [
+    findMethod('agentSession.setTargetSelection').handler(
+      { envelope: TEST_ENVELOPE, targetSelection },
+      ctx
+    ),
+    sendStructuredAgentSessionForClient(
+      {
+        envelope: TEST_ENVELOPE,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'hi' }] },
+        targetSelection
+      },
+      ctx
+    ),
+    handleStructuredAgentSessionCreate(
+      {
+        envelope: TEST_ENVELOPE,
+        agent: 'claude',
+        worktree: 'id:w1',
+        options: { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: 'full-access' }
+      },
+      ctx
+    )
+  ]
 }
 
 describe('structured-agent-session person caller gate', () => {
@@ -90,6 +121,11 @@ describe('structured-agent-session person caller gate', () => {
       await expect(setOption.handler(permissionModeParams, ctx)).rejects.toThrow(
         'Only a person using Orca desktop or mobile can change agent session permission mode.'
       )
+      for (const call of permissionModeCalls(ctx)) {
+        await expect(call).rejects.toThrow(
+          'Only a person using Orca desktop or mobile can change agent session permission mode.'
+        )
+      }
     }
   })
 
@@ -123,6 +159,41 @@ describe('structured-agent-session person caller gate', () => {
       await expect(setOption.handler(permissionModeParams, ctx)).rejects.toThrow(
         'structured_agent_session_unsupported'
       )
+      for (const call of permissionModeCalls(ctx)) {
+        await expect(call).rejects.not.toThrow('Only a person')
+      }
     }
+  })
+
+  it('accepts multi-question answer payloads with five or more questions up to the shared cap', () => {
+    const validEnvelope = {
+      sessionId: 'session-1',
+      clientOperationId: 'op-1',
+      expectedRuntimeFence: 1,
+      payloadFingerprint: '0'.repeat(64)
+    }
+    const buildAnswers = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        questionId: `q${index + 1}`,
+        optionIds: ['o1']
+      }))
+
+    expect(
+      RespondToQuestionParams.safeParse({
+        envelope: validEnvelope,
+        itemId: 'item-1',
+        expectedRevision: 1,
+        answers: buildAnswers(5)
+      }).success
+    ).toBe(true)
+
+    expect(
+      RespondToQuestionParams.safeParse({
+        envelope: validEnvelope,
+        itemId: 'item-1',
+        expectedRevision: 1,
+        answers: buildAnswers(65)
+      }).success
+    ).toBe(false)
   })
 })

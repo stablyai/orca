@@ -3,9 +3,11 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { toast } from 'sonner'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { useResourceUsageActions } from './use-resource-usage-actions'
+// Loaded up front so waitFor never times the lazy delete chunk's first transform.
+import '../../../sidebar/workspace-actions/deletion/delete-worktree-flow'
 
 const ID = 'web::/work/web-feature'
 const repo: Repo = {

@@ -10,17 +10,18 @@
 import type {
   OrcadMigrationCatalogReferenceAbortResult,
   OrcadMigrationCatalogState
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   type WslMoveCutover,
   type WslMoveCutoverPhase
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   abortWithRecovery,
-  confirmDurableCommit,
-  type OrcadMigrationDestinationCatalog
+  confirmDurableCommit
 } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/catalog/orcad-migration-destination-catalog'
 import { orcadMigrationRequestFits } from '../../../managed-server/migration/catalog/orcad-migration-request-budget'
 import { wslHostsServing } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import {
@@ -31,7 +32,7 @@ import {
 import { recordWslMoveOwedHostAbort } from './wsl-move-owed-host-aborts'
 
 /** The only phase from which the desktop may ask the destination to commit. */
-export const WSL_MOVE_COMMIT_REQUEST_PHASE: WslMoveCutoverPhase = 'blobs-transferred'
+const WSL_MOVE_COMMIT_REQUEST_PHASE: WslMoveCutoverPhase = 'blobs-transferred'
 
 /** A move driver calls this right before `commitCatalog`; recovery relies on it. */
 export function assertWslMoveCommitRequestAllowed(cutover: Pick<WslMoveCutover, 'phase'>): void {
@@ -40,7 +41,7 @@ export function assertWslMoveCommitRequestAllowed(cutover: Pick<WslMoveCutover, 
   }
 }
 
-export type WslMoveResetResult =
+type WslMoveResetResult =
   | {
       outcome: 'reset'
       evidence: 'no-record' | 'commit-never-requested' | 'catalog-absent' | 'distro-unregistered'
@@ -48,7 +49,7 @@ export type WslMoveResetResult =
   | { outcome: 'committed'; cutover: WslMoveCutover }
   | { outcome: 'unverifiable'; reason: string }
 
-export type WslMoveResetContext = {
+type WslMoveResetContext = {
   userDataPath: string
   /** The WSL host's catalog; null while it is unreachable. */
   destination: OrcadMigrationDestinationCatalog | null
@@ -144,7 +145,7 @@ async function resetByReference(
     aborted = await context.destination.abortByReference(cutover.manifest)
   } catch (error) {
     return commitMayExist
-      ? { outcome: 'unverifiable', reason: describe(error) }
+      ? { outcome: 'unverifiable', reason: errorMessage(error) }
       : release('commit-never-requested')
   }
   if (aborted.state === 'absent') {
@@ -191,7 +192,7 @@ function recordCommitted(context: WslMoveResetContext, cutover: WslMoveCutover):
   return committed
 }
 
-export type WslMoveStartupRecovery = {
+type WslMoveStartupRecovery = {
   reset: string[]
   /** `blobs-transferred` with no host to ask: still fenced until the host answers. */
   waitingForHost: string[]
@@ -218,7 +219,7 @@ export async function recoverInterruptedWslMoves(
     )
   } catch (error) {
     // Unreadable journal: every WSL project stays fenced (scope guard); nothing to reset safely.
-    warn(`[wsl-move] Could not read the move journal for recovery: ${describe(error)}`)
+    warn(`[wsl-move] Could not read the move journal for recovery: ${errorMessage(error)}`)
     return result
   }
   for (const cutover of inFlight) {
@@ -240,12 +241,10 @@ export async function recoverInterruptedWslMoves(
         result.waitingForHost.push(cutover.migrationId)
       }
     } catch (error) {
-      warn(`[wsl-move] Could not reset interrupted move ${cutover.migrationId}: ${describe(error)}`)
+      warn(
+        `[wsl-move] Could not reset interrupted move ${cutover.migrationId}: ${errorMessage(error)}`
+      )
     }
   }
   return result
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

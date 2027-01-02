@@ -1,7 +1,7 @@
-import type { NativeChatTurnLifecycle } from '../../../shared/native-chat/native-chat-types'
-import { unwrapMuseLogRecords } from '../../../shared/agent-hook-listener/providers/muse/muse-session-log'
-import { extractString } from '../../../shared/text/trimmed-string'
-import { museOrderingMs } from '../../ai-vault/scanners/muse/session-scanner-muse-parser'
+import type { NativeChatTurnLifecycle } from '#shared/native-chat/native-chat-types'
+import { unwrapMuseLogRecords } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
+import { extractString } from '#shared/text/trimmed-string'
+import { museOrderingMs } from '../../ai-vault/scanners/muse/muse-ordering-ms'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 

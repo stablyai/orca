@@ -6,7 +6,7 @@ import {
 
 export type BackfillDistroState = 'running' | 'stopped' | 'unverifiable'
 
-/** Recovery's wsl.exe spawns and UNC reads start a stopped distro (E9); host homes always run. */
+/** Recovery's wsl.exe spawns and UNC reads start a stopped distro; host homes always run. */
 export async function readBackfillDistroState(codexHomePath: string): Promise<BackfillDistroState> {
   // The gate already re-reads an unverifiable answer once past the failure backoff.
   const state = (await blockedWslDistroForPath(codexHomePath))?.state ?? 'running'

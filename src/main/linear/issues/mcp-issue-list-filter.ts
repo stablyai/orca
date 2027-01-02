@@ -1,5 +1,5 @@
-import { LINEAR_CLOSED_STATE_TYPES } from '../../../shared/linear/issue-types'
-import type { LinearMcpIssueListRequest } from '../../../shared/linear/mcp-issue-list'
+import { LINEAR_CLOSED_STATE_TYPES } from '#shared/linear/issue-types'
+import type { LinearMcpIssueListRequest } from '#shared/linear/mcp-issue-list'
 
 export function buildIssueFilter(request: LinearMcpIssueListRequest): Record<string, unknown> {
   const filter: Record<string, unknown> = {}

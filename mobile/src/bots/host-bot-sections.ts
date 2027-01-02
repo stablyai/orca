@@ -1,14 +1,14 @@
 import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW
-} from '../../../src/shared/bots/bot-sidebar-view'
-import { groupedBy } from '../../../src/shared/collections/grouped-by'
+} from '#shared/bots/sidebar/bot-sidebar-view'
+import { groupedBy } from '#shared/collections/grouped-by'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
-import { BOTS_GROUP_KEY } from '../../../src/shared/sidebar-list/sections/group-keys'
-import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type {
   BotsListEndLine,
   Section,
@@ -28,12 +28,11 @@ import {
   type DrawnBotEntry,
   type HostBotSectionInputs
 } from './host-bot-entries'
-import { lazyHostBotLineage } from './host-bot-worker-lines'
+import { lazyHostBotLineage } from './work/host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
 import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
 
 export type { HostBotListing } from './host-bot-listing'
-export type { HostBotSectionInputs } from './host-bot-entries'
 
 export type HostBotSections = {
   sections: Section[]
@@ -48,7 +47,7 @@ export type HostBotSections = {
 const NO_BOTS: HostBotSections = { sections: [], listedIdentities: new Set() }
 
 /** The computer "+" makes a bot on first: this one, else the first that takes one. */
-export function defaultNewBotHostId(listings: readonly HostBotListing[]): ExecutionHostId | null {
+function defaultNewBotHostId(listings: readonly HostBotListing[]): ExecutionHostId | null {
   const takers = listings.filter(
     (listing): listing is ListedHostBots =>
       listing.kind === 'listed' && !listing.createRefusal && !listing.offline
@@ -199,11 +198,18 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   // computer's, then each server's, in their saved orders. Show paused lifts its filter for a search.
   const saved = local?.kind === 'listed' ? local.view : DEFAULT_BOT_SIDEBAR_VIEW
   const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
+  const places = inputs.heldRows?.places
+  const heldAt = ({ items }: DrawnBotEntry) => places?.get(items[0]?.view.sectionListKey ?? '')
   const arranged = arrangeBotSidebarEntries(
     drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
     view,
-    ({ drawn: entry }) => entry.activity
+    // Without its live state every bot reads as asleep.
+    ({ drawn: entry }) =>
+      heldAt(entry) === undefined ? entry.activity : { ...entry.activity, asleep: false }
   ).map(({ drawn: entry }) => entry)
+  if (places) {
+    arranged.sort((a, b) => (heldAt(a) ?? places.size) - (heldAt(b) ?? places.size))
+  }
   // Matching paused bots the options hide are counted, as the desktop's search does.
   const pausedMatches =
     searching && view.hidePausedBots
@@ -239,7 +245,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           ...(pausedOpen ? withBotDividers(paused).flatMap(({ items }) => items) : [])
         ]
   // A search shows every match.
-  const cap = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const cap = searching ? null : capHostBotEntries(entryRows, Date.now(), inputs.heldRows?.capped)
   const capped = cap ? { ...cap, data: [...cap.data, ...pausedItems] } : null
   return {
     sections: [

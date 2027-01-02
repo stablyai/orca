@@ -3,10 +3,12 @@ import { imessageConnectorOn } from '../../imessage/imessage-switch'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
+  LAYOUT_AUTOMATIC_RESTORE_CAPABILITY,
   LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY,
   LAYOUT_EMPTY_GROUPS_CAPABILITY,
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY,
+  LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY,
   LAYOUT_REOPEN_HELD_PANES_CAPABILITY
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
@@ -14,9 +16,11 @@ import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../../../shared/worktre
 
 export function darkSwitchRuntimeCapabilities(): RuntimeCapability[] {
   const capabilities: RuntimeCapability[] = [
+    LAYOUT_AUTOMATIC_RESTORE_CAPABILITY,
     LAYOUT_DRAWN_GROUP_RATIOS_CAPABILITY,
     LAYOUT_INTENTS_RUNTIME_CAPABILITY,
     LAYOUT_MOVE_PANE_TO_TAB_CAPABILITY,
+    LAYOUT_MOVE_TAB_TO_WORKSPACE_CAPABILITY,
     LAYOUT_REOPEN_HELD_PANES_CAPABILITY,
     LAYOUT_EMPTY_GROUPS_CAPABILITY,
     LAYOUT_REMOTE_CLIENT_CAPABILITY

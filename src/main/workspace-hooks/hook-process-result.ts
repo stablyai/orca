@@ -1,4 +1,7 @@
-export type HookProcessOutcome = { success: boolean; output: string; exitCode?: number }
+import { errorMessage } from '#shared/errors/error-message'
+
+import type { ArchiveHookRunResult } from '#shared/worktree/removal/archive-hook-removal-gate'
+export type HookProcessOutcome = ArchiveHookRunResult
 
 /** Timed-out hooks cannot prove completion, even if their SIGTERM handler exits 0 (#19334). */
 export function classifyHookProcessResult(
@@ -9,7 +12,7 @@ export function classifyHookProcessResult(
   if (result.timedOut) {
     const message = `Hook timed out after ${context.timeoutMs}ms.`
     console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, message)
-    return { success: false, output: `${streams}\n${message}`.trim() }
+    return { success: false, timedOut: true, output: `${streams}\n${message}`.trim() }
   }
   if (result.code !== 0) {
     // A signaled exit has no code for the removal gate to verify.
@@ -47,7 +50,7 @@ export function hookSpawnFailure(
   error: unknown,
   context: { hookName: string; cwd: string }
 ): HookProcessOutcome {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   console.error(`[hooks] ${context.hookName} hook failed in ${context.cwd}:`, message)
   return { success: false, output: message }
 }

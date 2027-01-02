@@ -1,30 +1,27 @@
 import { useLayoutEffect } from 'react'
 import { syncSessionRestoredBannerTitleSpace } from './session-restored-banner-pane-state'
 import { fitPanes } from '../viewport/mounted-pane-fit'
-import type { TerminalPaneMountedController } from '../mounting/use-terminal-pane-lifecycle-stage'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useRestoredBannerTitleSpace({
-  isVisible,
-  managerRef,
-  terminalManager,
-  paneCount,
-  paneLayoutRevision,
-  paneTitles,
-  renamingPaneId,
-  sessionRestoredBannerPaneIds,
-  shouldMeasureHiddenStartup
+  tabSurface,
+  paneHost,
+  titles,
+  rename,
+  launch,
+  restoredBanner,
+  mount
 }: Pick<
-  TerminalPaneMountedController,
-  | 'isVisible'
-  | 'managerRef'
-  | 'terminalManager'
-  | 'paneCount'
-  | 'paneLayoutRevision'
-  | 'paneTitles'
-  | 'renamingPaneId'
-  | 'sessionRestoredBannerPaneIds'
-  | 'shouldMeasureHiddenStartup'
+  TerminalPaneGroups,
+  'tabSurface' | 'paneHost' | 'titles' | 'rename' | 'launch' | 'restoredBanner' | 'mount'
 >): void {
+  const { isVisible } = tabSurface
+  const { managerRef, paneCount, paneLayoutRevision } = paneHost
+  const { paneTitles } = titles
+  const { renamingPaneId } = rename
+  const { shouldMeasureHiddenStartup } = launch
+  const { sessionRestoredBannerPaneIds } = restoredBanner
+  const { terminalManager } = mount
   useLayoutEffect(() => {
     const manager = managerRef.current
     if (!terminalManager || manager !== terminalManager) {

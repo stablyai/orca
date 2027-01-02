@@ -69,7 +69,7 @@ export type WorkspaceCleanupBlocker =
   | 'bot-storage-unverified'
   | 'open-pr'
   | 'ssh-disconnected'
-  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified (E9). */
+  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified. */
   | 'wsl-stopped'
   | 'git-status-error'
   | 'dirty-files'
@@ -100,9 +100,13 @@ export type WorkspaceCleanupCandidate = {
   displayName: string
   branch: string
   path: string
+  /** Which checkout was scanned; absent when unread or from an older host. */
+  checkoutId?: string
   reasons: WorkspaceCleanupReason[]
   blockers: WorkspaceCleanupBlocker[]
   lastActivityAt: number
+  /** `lastActivityAt` may be too old: the checkout's files could not be read. Absent from older hosts. */
+  activityUnreadable?: boolean
   createdAt?: number
   localContext: {
     terminalTabCount: number
@@ -127,6 +131,8 @@ export type WorkspaceCleanupCandidate = {
     atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
     /** Verified absent unlocked prunable checkout directory on the owning host; absent from older hosts. */
     missingCheckout?: boolean
+    /** With 'wsl-stopped': the distro WSL said is not running; absent when unconfirmed or from older hosts. */
+    stoppedWslDistro?: string
     /** Multi-repo workspaces only, keyed by repo folder: approving one repo's risk does not cover another's. */
     blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
   }
@@ -237,6 +243,13 @@ export function needsWorkspaceCleanupRemovalApproval(
     candidate.blockers.includes('ignored-files') ||
     candidate.blockers.includes('dirty-editor-buffer')
   )
+}
+
+/** When the workspace was last used, or 0 when nobody can say. */
+export function getKnownWorkspaceCleanupActivityAt(
+  candidate: Pick<WorkspaceCleanupCandidate, 'lastActivityAt' | 'activityUnreadable'>
+): number {
+  return candidate.activityUnreadable ? 0 : candidate.lastActivityAt
 }
 
 export function createWorkspaceCleanupFingerprint(args: {

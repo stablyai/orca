@@ -1,4 +1,4 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { Store } from '../persistence/loading-store/store'
 import { resolveSettingsFilePath } from './settings-file-path'
 import { reportSettingsFile, settingsFileEnabled } from './settings-file-rollout'

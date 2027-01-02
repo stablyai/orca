@@ -1,9 +1,10 @@
 import React, { useCallback, useRef, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import Editor from '@monaco-editor/react'
 import type { editor, IRange } from 'monaco-editor'
-import type { MarkdownDocument } from '../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStore } from '@/store/index'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import '@/lib/editor/monaco/monaco-setup'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
@@ -13,14 +14,15 @@ import { MonacoGutterContextMenu } from './MonacoGutterContextMenu'
 import { isLinuxUserAgent } from '../../../app-shell/platform/user-agent-platform'
 import { MAX_TOKENIZATION_LINE_LENGTH } from '@/lib/monaco-languages/monarch-embed-entry-budget'
 import { buildFileEditorWordWrapOptions } from './file-editor-word-wrap-options'
-import { resolveFileEditorMinimapEnabled } from '../../../../../shared/editor/editor-typography'
-import { toEditorModelUri } from '../model-lifetime/identity/editor-model-uri'
-import { getEditorModelOwnerKey } from '../model-lifetime/identity/editor-model-owner'
+import { resolveFileEditorMinimapEnabled } from '#shared/editor/editor-typography'
+import { toEditorModelUri } from '@/lib/editor/monaco/editor-model-uri'
+import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
 import {
   NO_RESOURCE_EVIDENCE,
   type WorkspaceResource
 } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { getMonacoAutoHeightForContent, isMonacoAutoHeightCapped } from './monaco-auto-height'
+import { MONACO_BASE_OPTIONS } from '@/components/editor/monaco/monaco-base-options'
 import { monacoFindOptions } from './monaco-find-options'
 import { MONACO_CARD_INSET_CLASS, MONACO_TOP_PADDING } from './monaco-surface-insets'
 import { useEditorUnicodeHighlightOptions } from './editor-unicode-highlight-options'
@@ -118,6 +120,7 @@ export default function MonacoEditor({
   const scrollThrottleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const propsRef = useRef({ relativePath, language, onSave, onContentChange })
   const readOnlyRef = useRef(readOnly)
+  const readOnlyReason = useWorkspaceMemberReason(readOnly ? (worktreeId ?? null) : null)
   const contentSyncMode: MonacoContentSyncMode =
     readOnly && liveTail ? 'read-only-live-tail' : 'undoable'
   const contentSyncModeRef = useRef<MonacoContentSyncMode>(contentSyncMode)
@@ -191,6 +194,7 @@ export default function MonacoEditor({
     onContentChange
   })
   const annotations = useMonacoMarkdownAnnotations({
+    viewStateKey,
     mountedEditor,
     editorContainerRef,
     relativePath,
@@ -304,6 +308,7 @@ export default function MonacoEditor({
       target.line,
       target.column,
       revealMatchLength ?? 0,
+      reveal?.diskMatch,
       () => {
         reveal?.onApplied?.()
         // Why: a newer request may arrive during the editor-owned reveal frames.
@@ -314,7 +319,8 @@ export default function MonacoEditor({
       reveal?.canApply
         ? () =>
             useAppStore.getState().pendingEditorReveal === reveal && reveal.canApply?.() !== false
-        : undefined
+        : undefined,
+      () => autoFocusOwnerRef.current
     )
   }, [
     queueReveal,
@@ -323,13 +329,14 @@ export default function MonacoEditor({
     revealMatchLength,
     setPendingEditorReveal,
     fileId,
-    viewStateId
+    viewStateId,
+    autoFocusOwnerRef
   ])
 
   // Memoize options so @monaco-editor/react does not call editor.updateOptions() on every keystroke.
   const editorOptions = useMemo(
     () => ({
-      dropIntoEditor: { enabled: false },
+      ...MONACO_BASE_OPTIONS,
       // This global option also affects diff and Peek; it is defense in depth, not protection from Monarch embedding recursion below the cap.
       maxTokenizationLineLength: MAX_TOKENIZATION_LINE_LENGTH,
       // Monaco 0.55 forcibly disables diff sub-editor minimaps; only file editors honor this setting.
@@ -344,6 +351,7 @@ export default function MonacoEditor({
       unicodeHighlight,
       tabSize: 2,
       readOnly,
+      readOnlyMessage: readOnlyReason ? { value: readOnlyReason } : undefined,
       linkedEditing: !readOnly,
       scrollbar: autoHeight
         ? {
@@ -365,6 +373,7 @@ export default function MonacoEditor({
       unicodeHighlight,
       minimapEnabled,
       readOnly,
+      readOnlyReason,
       selectionClipboard,
       typographyOptions
     ]
@@ -415,6 +424,7 @@ export default function MonacoEditor({
         open={gutterMenuOpen}
         onOpenChange={setGutterMenuOpen}
         onRestoreFocus={() => editorRef.current?.focus()}
+        getLines={() => editorRef.current?.getModel()?.getLinesContent()}
         point={gutterMenuPoint}
         line={gutterMenuLine}
         selection={gutterMenuSelection}

@@ -1,17 +1,25 @@
-import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { lstatBigInt } from '../../../filesystem/asar-transparent-fs'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,
+  gitReadOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
 import { assertPathsWithinWorktree, bulkDiscardChanges } from './discard-changes'
 import { bulkUnstageFiles } from './staging'
-import { ignoreAbsence, parentGitPaths, worktreeHostPaths } from './tracked-restore-guard'
-import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
-import { unmergedRecordPath } from '../../../../shared/git/status/git-status-conflict-entries'
-import type { DiscardStagedResult } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import {
+  captureDiscardWorktreeSnapshot,
+  ignoreAbsence,
+  isInRealFolders,
+  parentGitPaths,
+  worktreeHostPaths
+} from './tracked-restore-guard'
+import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
+import { StatusPorcelainParser } from '#shared/git/status/git-status-porcelain-parser'
+import { unmergedRecordPath } from '#shared/git/status/git-status-conflict-entries'
+import type { DiscardStagedResult } from '#shared/source-control/listing/source-control-discard-all-sequence'
 
 // Full stat checks for the selected paths: WSL drive checkouts inject core.checkStat=minimal,
 // which can miss a same-size edit, and a missed edit here would be overwritten.
@@ -35,7 +43,7 @@ const STATUS_ARGS = [
 ] as const
 
 type WorktreeChangedPaths = {
-  /** Paths with a worktree change in any status record. */
+  /** Paths to unstage without touching the working copy. */
   changed: Set<string>
   /** Paths in any status record. */
   reported: Set<string>
@@ -46,10 +54,25 @@ async function readWorktreeChangedPaths(
   worktreePath: string,
   filePaths: readonly string[],
   options: GitRuntimeOptions
-): Promise<WorktreeChangedPaths> {
+) {
   const changed = new Set<string>()
   const reported = new Set<string>()
   const stagedDeletes = new Set<string>()
+  const addedGitlinks = new Set<string>()
+  // Status can hide edits behind skip-worktree (S) or assume-unchanged (lowercase). Reset can clear both.
+  const listFlags = ['ls-files', '-v', '-z', '--']
+  for (const args of bulkPathspecCommands(listFlags, filePaths, worktreePath, options)) {
+    const { stdout } = await gitExecFileAsync(
+      args,
+      gitReadOptionsForWorktree(worktreePath, options)
+    )
+    for (const entry of iterateNulDelimitedFields(stdout)) {
+      if (/^[Sa-z] /.test(entry)) {
+        changed.add(entry.slice(2))
+      }
+    }
+  }
+  const findChangedPaths = await captureDiscardWorktreeSnapshot(worktreePath, filePaths, options)
   for (const args of bulkPathspecCommands(STATUS_ARGS, filePaths, worktreePath, options)) {
     const { stdout } = await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
     const parser = new StatusPorcelainParser()
@@ -59,6 +82,12 @@ async function readWorktreeChangedPaths(
       reported.add(entry.path)
       if (entry.area !== 'staged') {
         changed.add(entry.path)
+      } else if (entry.indexMode === '160000') {
+        // Clean can delete a new checkout. Recursive restore can overwrite edits hidden from parent status.
+        changed.add(entry.path)
+        if (entry.status === 'added') {
+          addedGitlinks.add(entry.path)
+        }
       } else if (entry.status === 'deleted') {
         stagedDeletes.add(entry.path)
       }
@@ -73,12 +102,23 @@ async function readWorktreeChangedPaths(
       changed.add(ignoredPath)
     }
   }
-  return { changed, reported, stagedDeletes }
+  for (const deleted of stagedDeletes) {
+    // After git rm --cached, a checkout left at the deleted path appears as ? path/ or ! path/.
+    // A gitlink replacing tracked files also has deletions that would restore into the checkout.
+    if (
+      changed.has(`${deleted}/`) ||
+      (addedGitlinks.size > 0 &&
+        parentGitPaths(deleted).some((parent) => addedGitlinks.has(parent)))
+    ) {
+      changed.add(deleted)
+    }
+  }
+  return { changed, reported, stagedDeletes, findChangedPaths }
 }
 
-type OccupiedDelete = 'reported-edit' | 'unreported-file'
+type OccupiedDelete = 'reported-edit' | 'unreported-file' | 'restored-as-old-name'
 
-/** Staged deletions whose path still opens a file, which a case-insensitive disk lists under another spelling. */
+/** Staged deletions whose path still opens a file, which a case-insensitive disk lists under another spelling, and new spellings that restoring the old one covers. */
 async function findOccupiedStagedDeletes(
   worktreePath: string,
   { changed, reported, stagedDeletes }: WorktreeChangedPaths,
@@ -89,20 +129,11 @@ async function findOccupiedStagedDeletes(
   const presentBySpelling = Map.groupBy(presentPaths, foldPath)
   const { toHostPath } = worktreeHostPaths(worktreePath, options)
   const statPath = (gitPath: string) => lstatBigInt(toHostPath(gitPath)).catch(ignoreAbsence)
-  // A path under a symlinked folder opens a file elsewhere, not a case alias of this one.
-  const isInRealFolders = async (gitPath: string): Promise<boolean> => {
-    for (const parent of parentGitPaths(gitPath)) {
-      if (!(await statPath(parent))?.isDirectory()) {
-        return false
-      }
-    }
-    return true
-  }
 
   const occupied = new Map<string, OccupiedDelete>()
   await forEachWithConcurrency([...stagedDeletes], 16, async (gitPath) => {
     const target = changed.has(gitPath) ? undefined : await statPath(gitPath)
-    if (!target || target.isDirectory() || !(await isInRealFolders(gitPath))) {
+    if (!target || target.isDirectory() || !(await isInRealFolders(gitPath, toHostPath))) {
       return
     }
     for (const candidate of presentBySpelling.get(foldPath(gitPath)) ?? []) {
@@ -111,6 +142,9 @@ async function findOccupiedStagedDeletes(
         // Restoring over the renamed file loses only its unstaged edits.
         if (changed.has(candidate)) {
           occupied.set(gitPath, 'reported-edit')
+        } else {
+          // Restoring the old name rewrites this same file, so there is nothing left to clean.
+          occupied.set(candidate, 'restored-as-old-name')
         }
         return
       }
@@ -132,7 +166,7 @@ export async function discardStagedChanges(
     return { keptWorktreePaths: [] }
   }
   const status = await readWorktreeChangedPaths(worktreePath, selectedPaths, options)
-  const { changed, reported } = status
+  const { changed, reported, findChangedPaths } = status
   const occupied = await findOccupiedStagedDeletes(worktreePath, status, options)
   const reportedPath = (filePath: string): string =>
     gitReportedPath(filePath, worktreePath, options)
@@ -145,6 +179,17 @@ export async function discardStagedChanges(
     return changed.has(gitPath) || occupied.get(gitPath) === 'unreported-file'
   })
   await bulkUnstageFiles(worktreePath, selectedPaths, options)
-  const { refused } = await bulkDiscardChanges(worktreePath, discardPaths, options)
-  return { keptWorktreePaths: [...keptWorktreePaths, ...refused.map(({ path }) => path)] }
+  const savedDuringUnstage = new Set(await findChangedPaths(discardPaths))
+  const { refused } = await bulkDiscardChanges(
+    worktreePath,
+    discardPaths.filter((filePath) => !savedDuringUnstage.has(filePath)),
+    { ...options, findChangedPaths }
+  )
+  return {
+    keptWorktreePaths: [
+      ...keptWorktreePaths,
+      ...savedDuringUnstage,
+      ...refused.map(({ path }) => path)
+    ]
+  }
 }

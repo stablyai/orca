@@ -1,4 +1,7 @@
-import { WorkspaceHookSettingsSchema } from '../../workspace-setup/hooks/workspace-hook-settings-schema'
+import {
+  hookSettingsChangeFields,
+  WorkspaceHookSettingsSchema
+} from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -34,6 +37,10 @@ export const RepoCreate = lazyZodSchema(() =>
     name: requiredString('Missing repo name'),
     kind: z.enum(['git', 'folder']).optional()
   })
+)
+
+export const RepoEnclosingGitRepo = lazyZodSchema(() =>
+  z.object({ parentPath: requiredString('Missing parent path') })
 )
 
 export const RepoCloneTarget = lazyZodSchema(() =>
@@ -85,7 +92,7 @@ const SetupHooksCreateSourceParam = lazyZodSchema(() =>
     .optional()
 )
 
-/** See `repoHooksCheckIsBackground`: only `wakeWslDistro` may open a stopped WSL distro (E9). */
+/** See `repoHooksCheckIsBackground`: only `wakeWslDistro` may open a stopped WSL distro. */
 export const RepoHooksCheck = lazyZodSchema(() =>
   RepoSelector.extend({
     background: z.boolean().optional(),
@@ -101,7 +108,7 @@ export const RepoHooksRead = lazyZodSchema(() =>
   })
 )
 
-/** `wakeWslDistro`: the user's Retry, which may start a stopped WSL distro (E9); older hosts drop it. */
+/** `wakeWslDistro`: the user's Retry, which may start a stopped WSL distro; older hosts drop it. */
 export const RepoBaseRefDefault = lazyZodSchema(() =>
   RepoSelector.extend({
     wakeWslDistro: OptionalBoolean
@@ -141,6 +148,7 @@ export const ProjectGroupUpdate = lazyZodSchema(() =>
     groupId: requiredString('Missing group id'),
     updates: z.object({
       hookSettings: WorkspaceHookSettingsSchema.optional(),
+      ...hookSettingsChangeFields(),
       name: OptionalString,
       isCollapsed: z.boolean().optional(),
       tabOrder: OptionalFiniteNumber,
@@ -153,6 +161,13 @@ export const ProjectGroupUpdate = lazyZodSchema(() =>
 export const ProjectGroupSelector = lazyZodSchema(() =>
   z.object({
     groupId: requiredString('Missing group id')
+  })
+)
+
+export const ProjectGroupDelete = lazyZodSchema(() =>
+  ProjectGroupSelector.extend({
+    // The caller deleted the group's workspaces one by one: refuse if one was added since. Older hosts drop it.
+    workspacesDeletedFirst: z.boolean().optional()
   })
 )
 

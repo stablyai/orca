@@ -1,4 +1,3 @@
-import type { DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
 import React from 'react'
 import { cn } from '@/lib/class-names'
 import type { AppState } from '@/store/types'
@@ -7,6 +6,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
@@ -29,13 +29,14 @@ export type WorktreeItemRowContext = {
   groupBy: WorktreeGroupBy
   multipleProjects: boolean
   groupKeyByRowKey: ReadonlyMap<string, string>
-  groupIndexByRowKey: ReadonlyMap<string, number>
   agentSendTargetWorktreeId: string | null
   worktreeDragState: WorktreeRowDragState
   nativeLineageDropTargetIdentity: string | null
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   currentWorktreeId: string | null
+  /** The start page is the tab in front, so the open workspace's card is not drawn as current. */
+  startPageFocused: boolean
   highlightedRevealRowKey: string | null
   selectedWorktreeIds: ReadonlySet<string>
   selectedWorktrees: readonly Worktree[]
@@ -54,25 +55,19 @@ export type WorktreeItemRowContext = {
     worktree: Worktree,
     rowKey: string
   ) => void
-  onCardDragStart: (
-    event: React.DragEvent<HTMLDivElement>,
-    worktreeId: string,
-    draggedCopies: DraggedWorktreeCopies
-  ) => void
-  onCardDragEnd: () => void
 }
 
 export function renderWorktreeItemRow(
   ctx: WorktreeItemRowContext,
   itemRow: WorktreeItemRow,
   frame: LineageRowFrame,
-  forceActiveSurface = false
+  forceActiveSurface = false,
+  /** The project copy the heading above stands for. */
+  headingRepo?: Repo
 ): React.JSX.Element {
   const { left: surfaceInset, right, contentIndent: cardContentIndent } = frame
   const groupedByProject = ctx.groupBy === 'repo' && itemRow.sectionKey !== PINNED_GROUP_KEY
-  const worktreeDragGroupKey = ctx.groupKeyByRowKey.get(itemRow.rowKey)
   const worktreeIdentity = getWorktreeHostIdentity(itemRow.worktree)
-  const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
   const isLineageDropTarget =
     ctx.worktreeDragState.draggingWorktreeId &&
     (ctx.worktreeDragState.lineageDropTargetIdentity === worktreeIdentity ||
@@ -91,28 +86,30 @@ export function renderWorktreeItemRow(
   const windowMarkerLabel = windowMarkerOwnerKey
     ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
     : null
-  // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active, W4).
+  // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active).
   const isActiveWorktree =
     !isWindowMarker &&
     isActiveSidebarWorkspace(itemRow.worktree, {
       worktreeId: ctx.activeWorktreeId,
       hostId: ctx.activeWorkspaceExecutionHostId ?? null
     })
+  const isInFront = isActiveWorktree && !ctx.startPageFocused
+  const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
   return (
     <div
       key={itemRow.rowKey}
       id={getWorktreeOptionId(itemRow.rowKey)}
       role="option"
       aria-selected={isMultiSelected}
-      aria-current={isActiveWorktree ? 'page' : undefined}
+      aria-current={isInFront ? 'page' : undefined}
       data-worktree-id={itemRow.worktree.id}
       data-worktree-host-identity={worktreeIdentity}
       data-worktree-row-key={itemRow.rowKey}
       data-worktree-section-key={itemRow.sectionKey}
       data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
-      data-worktree-drag-id={worktreeDragGroupKey ? itemRow.worktree.id : undefined}
-      data-worktree-drag-group-key={worktreeDragGroupKey}
-      data-worktree-drag-group-index={ctx.groupIndexByRowKey.get(itemRow.rowKey)}
+      data-worktree-drag-id={
+        ctx.groupKeyByRowKey.get(itemRow.rowKey) ? itemRow.worktree.id : undefined
+      }
       className={cn(
         // Why: don't transition 'transform' — it lags/flashes when TanStack Virtual repositions adjacent rows.
         'relative transition-[opacity,filter] duration-150 ease-out',
@@ -139,7 +136,7 @@ export function renderWorktreeItemRow(
         isActive={isActiveWorktree}
         isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === itemRow.worktree.id}
         // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
-        isActiveSurface={!isWindowMarker && (forceActiveSurface || isActiveWorktree)}
+        isActiveSurface={!isWindowMarker && (forceActiveSurface || isInFront)}
         activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'}
         windowMarkerLabel={windowMarkerLabel}
         windowMarkerOwnerKey={windowMarkerOwnerKey}
@@ -159,9 +156,12 @@ export function renderWorktreeItemRow(
         onSelectionGesture={ctx.onSelectionGesture}
         onWorktreeCardClick={ctx.onWorktreeCardClick}
         onContextMenuSelect={ctx.onContextMenuSelect}
-        onCardDragStart={ctx.onCardDragStart}
-        onCardDragEnd={ctx.onCardDragEnd}
         hideRepoBadge={groupedByProject && !itemRow.showProjectName}
+        offlineMarkInHeader={
+          groupedByProject &&
+          !itemRow.showProjectName &&
+          headingRepo?.id === itemRow.worktree.repoId
+        }
         // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}
         showProjectName={itemRow.showProjectName}

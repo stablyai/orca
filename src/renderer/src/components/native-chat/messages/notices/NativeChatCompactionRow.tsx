@@ -1,7 +1,7 @@
 import { AlertCircle, Minimize2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 
-export type NativeChatCompactionRowState = 'running' | 'compacted' | 'failed'
+type NativeChatCompactionRowState = 'running' | 'compacted' | 'failed'
 
 /** A compaction marks where the agent's history was summarized: a centered label between two
  *  short fading rules, so it reads as a quiet break without a line across the transcript. Each
@@ -20,7 +20,11 @@ export function NativeChatCompactionRow({
   state?: NativeChatCompactionRowState
 }): React.JSX.Element {
   const failed = state === 'failed'
-  const rule = failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
+  // Text keeps its width, so the rules give way before anything wraps; under 12px they vanish.
+  const rule = cn(
+    'h-px w-7 bg-size-[clamp(0px,(100%-12px)*999,100%)_100%] bg-no-repeat from-transparent',
+    failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
+  )
   const Icon = failed ? AlertCircle : Minimize2
   return (
     <div
@@ -28,30 +32,30 @@ export function NativeChatCompactionRow({
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
-        'flex items-center justify-center gap-2.5 py-3 text-xs',
+        'flex items-center justify-center py-3 text-sm',
         failed ? 'text-destructive' : 'text-chat-foreground-faint'
       )}
     >
+      <span aria-hidden className={cn('bg-linear-to-r rtl:bg-linear-to-l', rule)} />
       <span
-        aria-hidden
-        className={cn('h-px w-7 shrink-0 bg-linear-to-r from-transparent rtl:bg-linear-to-l', rule)}
-      />
-      <span className="inline-flex min-w-0 items-center gap-1.5">
-        <Icon aria-hidden className="size-3 shrink-0" />
-        <span
-          className={cn(
-            failed ? 'text-pretty break-words' : 'truncate',
-            state === 'running' && 'shimmer shimmer-steps-30 motion-reduce:animate-none'
-          )}
-        >
+        className={cn(
+          'max-w-full shrink-0 px-2.5 text-center text-balance break-words',
+          state === 'running' && 'shimmer shimmer-steps-30 motion-reduce:animate-none'
+        )}
+      >
+        <span className="inline-block max-w-full">
+          <Icon aria-hidden className="me-1.5 inline size-3.5 align-[-0.125em]" />
           {label}
-          {sizes ? <span className="tabular-nums"> · {sizes}</span> : null}
+          {sizes ? '\u00a0·' : null}
         </span>
+        {sizes ? (
+          <>
+            {' '}
+            <span className="inline-block max-w-full tabular-nums">{sizes}</span>
+          </>
+        ) : null}
       </span>
-      <span
-        aria-hidden
-        className={cn('h-px w-7 shrink-0 bg-linear-to-l from-transparent rtl:bg-linear-to-r', rule)}
-      />
+      <span aria-hidden className={cn('bg-linear-to-l rtl:bg-linear-to-r', rule)} />
     </div>
   )
 }

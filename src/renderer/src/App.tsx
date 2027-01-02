@@ -1,3 +1,4 @@
+import { MemberRefusalLine } from '@/components/bots/member-refusal-line'
 import { PluginUpdateReviewHost } from './components/plugins/dialogs/PluginUpdateReviewHost'
 import { useCallback, useEffect, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
@@ -10,7 +11,6 @@ import { BrowserPagePrompts } from './components/browser-pane/page-prompts/brows
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
-import BotFollowUpsChangeDialog from './components/bots/BotFollowUpsChangeDialog'
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
@@ -33,7 +33,7 @@ import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use
 import { useWindowControlsOverlay } from './app-shell/chrome/use-window-controls-overlay'
 import { useAppSessionPersistence } from './app-shell/storage/use-app-session-persistence'
 import { useAppShellServices } from './app-shell/use-app-shell-services'
-import { useAppStartupHydration } from './app-shell/startup/use-app-startup-hydration'
+import { useAppStartupHydration } from './app-shell/session-restore/use-app-startup-hydration'
 import { startNativeChatDraftLoad } from './components/native-chat/drafts/native-chat-draft-startup'
 import { runWslMoveRendererStoreRewrites } from './lib/workspace/persistence/wsl-move-renderer-store-rewrites'
 import { runWslDriveUncRendererStoreRewrites } from './lib/workspace/persistence/wsl-drive-unc-renderer-store-rewrites'
@@ -42,7 +42,7 @@ import {
   useFloatingWorkspacePanel,
   type FloatingWorkspacePanelState
 } from './components/floating-terminal/workspace/use-floating-workspace-panel'
-import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
+import { useGlobalKeybindings } from '@/app-shell/app-commands/use-global-keybindings'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
@@ -52,12 +52,13 @@ import { PlainSshTerminalPanels } from './components/plain-ssh-terminal/PlainSsh
 import { PluginShotReplayMount } from './components/plugins/view/PluginShotReplayMount'
 import { AddToChatPointMenuHost } from './components/native-chat/selection-quotes/AddToChatPointMenuHost'
 import { installActiveWorktreeRemovalSuccessor } from './lib/workspace/activation/active-worktree-removal-successor'
-import { isManagedAuthBlocked } from '../../shared/orca-profiles/orca-managed-auth-gate'
+import { isManagedAuthBlocked } from '#shared/orca-profiles/orca-managed-auth-gate'
 import { ManagedSignInGateHost } from './components/orca-profiles/ManagedSignInGateHost'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { LazyBackgroundService } from './app-shell/LazyBackgroundService'
+import { recordRendererCrashBreadcrumb } from './diagnostics/crash-reporting/crash-breadcrumb-recorder'
 
 const AppShellDeferredServices = lazy(() => import('./app-shell/AppShellDeferredServices'))
 // Headless toast driver: its skill-freshness reads need not ship in the boot graph.
@@ -99,7 +100,7 @@ function App(): React.JSX.Element {
       isManagedAuthBlocked(orcaProfileAuthStatus) ||
       (window.api.orcaProfiles?.initialManagedDevice === true && orcaProfileAuthStatus === null)
   )
-  const nativeControls = useWindowControlsOverlay()
+  const nativeControls = useWindowControlsOverlay(layout.isFullScreen)
   // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
   const tilingControls = tilingWindowMode && !nativeControls.active
   const windowControlsWidth = nativeControls.active
@@ -120,6 +121,9 @@ function App(): React.JSX.Element {
   const floatingWorkspace = useFloatingWorkspacePanel()
   const onboardingGate = useOnboardingAndFeatureTips()
 
+  useEffect(() => {
+    recordRendererCrashBreadcrumb('renderer_app_mounted')
+  }, [])
   useAppShellServices()
   // Load drafts before the startup chain so no failed step can skip them.
   useEffect(startNativeChatDraftLoad, [])
@@ -215,6 +219,7 @@ function App(): React.JSX.Element {
             <PluginUpdateReviewHost />
           </>
         )}
+        <MemberRefusalLine />
         {createPortal(
           <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />,
           document.body
@@ -227,7 +232,6 @@ function App(): React.JSX.Element {
           </LazyBackgroundService>
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
-          <BotFollowUpsChangeDialog />
           <AccountSwitchDialog agent="claude" />
           <AccountSwitchDialog agent="antigravity" />
           <PinnedTabCloseDialog />

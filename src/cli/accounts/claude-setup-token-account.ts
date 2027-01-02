@@ -1,9 +1,8 @@
 import {
   CLAUDE_SETUP_TOKEN_LABEL_MAX_LENGTH,
   CLAUDE_SETUP_TOKEN_MAX_LENGTH
-} from '../../shared/agent-accounts/claude/claude-setup-token'
-import type { ClaudeRateLimitAccountsState } from '../../shared/agent-accounts/managed-account-types'
-import { CLAUDE_SETUP_TOKEN_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
+} from '#shared/agent-accounts/claude/claude-setup-token'
+import { CLAUDE_SETUP_TOKEN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
 import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -36,9 +35,9 @@ export async function addClaudeSetupTokenAccount(ctx: HandlerContext): Promise<v
     pipeExample: '`pbpaste | orca account add --token-stdin --label work`',
     maxLength: CLAUDE_SETUP_TOKEN_MAX_LENGTH
   })
-  const result = await ctx.client.call<ClaudeRateLimitAccountsState>(
-    'accounts.addClaudeSetupToken',
-    { label: label.trim(), token }
-  )
+  const result = await ctx.client.call('accounts.addClaudeSetupToken', {
+    label: label.trim(),
+    token
+  })
   printResult(result, ctx.json, (state) => formatAccountsBlock('Claude', state))
 }

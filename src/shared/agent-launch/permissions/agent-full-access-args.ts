@@ -1,5 +1,6 @@
 import type { TuiAgent } from '../catalog/tui-agent'
 import { getTuiAgentDetectCommands, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
+import { unwrapAgentCommandSlice } from '../startup/agent-command-setup-prefix'
 import { findAgentExecutableIndex, isAgentExecutableToken } from '../startup/agent-executable-args'
 import {
   quoteStartupArg,
@@ -9,46 +10,22 @@ import {
 import { agentPermissionArgs } from './tui-agent-permission-choice'
 import { analyzeAgentChoiceWords } from './agent-permission-args'
 import { permissionEnvNameMatches } from './agent-permission-env'
+import {
+  EXTRA_FULL_ACCESS_FORMS,
+  foldQoderWord,
+  type FullAccessForm
+} from './agent-full-access-flags'
 import { isAgentFullAccessBlocked } from './agent-full-access-policy'
 import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from './tui-agent-permissions'
 
-/** A bare switch, or an option and the value that makes it full access. */
-type FullAccessForm = readonly [flag: string, value?: string]
-
-const CLAUDE_FORMS: readonly FullAccessForm[] = [
-  ['--dangerously-skip-permissions'],
-  ['--allow-dangerously-skip-permissions'],
-  ['--permission-mode', 'bypassPermissions']
-]
-
-// Other spellings of each agent's bypass, beside the one Orca itself passes.
-const EXTRA_FORMS: Partial<Record<TuiAgent, readonly FullAccessForm[]>> = {
-  claude: CLAUDE_FORMS,
-  'claude-agent-teams': CLAUDE_FORMS,
-  openclaude: CLAUDE_FORMS,
-  codebuddy: CLAUDE_FORMS,
-  qoder: CLAUDE_FORMS,
-  'qoder-cn': CLAUDE_FORMS,
-  opencode: [['--dangerously-skip-permissions']],
-  kilo: [['--dangerously-skip-permissions']],
-  codex: [['--yolo'], ['-s', 'danger-full-access'], ['--sandbox', 'danger-full-access']],
-  grok: [['--always-approve'], ['--yolo'], ['--dangerously-skip-permissions']],
-  gemini: [['-y'], ['--approval-mode', 'yolo']],
-  'qwen-code': [['--yolo'], ['-y']],
-  antigravity: [['-dangerously-skip-permissions']],
-  cursor: [['--force'], ['-f']],
-  copilot: [['--allow-all'], ['--allow-all-tools'], ['--allow-all-paths'], ['--allow-all-urls']],
-  devin: [['--permission-mode', 'dangerous']],
-  kiro: [['-a']],
-  crush: [['-y']]
-}
-
+// OpenCode 2 reads all of these as true.
+const TRUE_SWITCH_VALUE = /^(?:true|yes|on|1|y)$/
 const CODEX_SANDBOX_CONFIG = /^sandbox_mode\s*=\s*["']?danger-full-access["']?$/
 
 function fullAccessForms(agent: TuiAgent): readonly FullAccessForm[] {
   const parsed = tokenizeStartupCommand(YOLO_TUI_AGENT_ARGS[agent] ?? '', 'posix')
   const tokens = parsed.ok ? parsed.tokens : []
-  const forms: FullAccessForm[] = [...(EXTRA_FORMS[agent] ?? [])]
+  const forms: FullAccessForm[] = [...(EXTRA_FULL_ACCESS_FORMS[agent] ?? [])]
   for (let index = 0; index < tokens.length; index += 1) {
     const next = tokens[index + 1]
     forms.push(
@@ -71,7 +48,10 @@ function fullAccessLength(
   const next = tokens[index + 1]
   for (const [flag, value] of forms) {
     if (value === undefined) {
-      if (token === flag || token === `${flag}=true`) {
+      if (
+        token === flag ||
+        (token.startsWith(`${flag}=`) && TRUE_SWITCH_VALUE.test(token.slice(flag.length + 1)))
+      ) {
         return 1
       }
     } else if (token === flag && next === value) {
@@ -142,6 +122,7 @@ function fullAccessRanges(
   const forms = fullAccessForms(agent)
   const tokens = all.slice(first)
   const { roles } = analyzeAgentChoiceWords(agent, tokens)
+  const compared = agent === 'qoder' || agent === 'qoder-cn' ? tokens.map(foldQoderWord) : tokens
   const ranges: TokenRange[] = []
   for (let index = 0; index < tokens.length; index += 1) {
     // A `--` that is another option's value ends nothing.
@@ -151,7 +132,7 @@ function fullAccessRanges(
     if (endsAtTerminator && tokens[index] === '--') {
       break
     }
-    const length = fullAccessLength(agent, forms, tokens, index)
+    const length = fullAccessLength(agent, forms, compared, index)
     if (length) {
       ranges.push([first + index, first + index + length])
       index += length - 1
@@ -217,7 +198,49 @@ export function withoutBlockedFullAccessWords(
 
 const CODEX_NAMES_SANDBOX =
   /^(?:-s|--sandbox(?:=|$)|--approve-for-me$|--full-auto$|sandbox_mode\s*=)/
+const CODEX_SANDBOX_SETTING = /(?:sandbox_mode|default_permissions)\p{White_Space}*=/u
+const CODEX_ATTACHED_LIMITED_SANDBOX =
+  /^(?:-c=?|--config=)[ \t]*sandbox_mode[ \t]*=[ \t]*(["']?)(?:read-only|workspace-write)\1[ \t]*$/
 const CODEX_NAMES_APPROVAL = /^(?:-a|--ask-for-approval(?:=|$)|approval_policy\s*=)/
+
+function isLiteralCodexInvocation(command: string, shell: AgentStartupShell): boolean {
+  const { start, end } = unwrapAgentCommandSlice(command, shell)
+  const inner = command.slice(start, end)
+  // Keep the fallback when sh and Fish, or a Windows shell and its native child, may split differently.
+  if (
+    /(?![ \t])[\s\p{White_Space}]/u.test(inner) ||
+    (shell === 'posix' ? inner.includes('\\') : inner.includes('^')) ||
+    (shell === 'powershell' && /--%|[\u2018-\u201e]/u.test(inner))
+  ) {
+    return false
+  }
+  const parsed = tokenizeStartupCommand(inner, shell)
+  return (
+    parsed.ok &&
+    parsed.spans.every((span, index) => {
+      const word = parsed.tokens[index]!
+      if (shell === 'powershell' && index === 0 && word === '&') {
+        return true
+      }
+      if (span.divergesFromShell || span.shellExpands || span.unquotedShellSyntax) {
+        return false
+      }
+      if (shell === 'posix') {
+        return true
+      }
+      // PowerShell may hand a batch launcher the unquoted word.
+      if (shell === 'powershell' && /[&|<>()%!]/.test(word)) {
+        return false
+      }
+      const raw = inner.slice(span.start, span.end)
+      return (
+        !word.includes('"') &&
+        !word.endsWith('\\') &&
+        (raw === word || raw === `"${word}"` || (shell === 'powershell' && raw === `'${word}'`))
+      )
+    })
+  )
+}
 
 /** Codex restores a thread's saved full access unless the launch names a permission, so a resume
  *  that names none asks. */
@@ -252,6 +275,24 @@ function withCodexResumePermission(command: string, shell: AgentStartupShell): s
   const added = args.some((arg) => CODEX_NAMES_APPROVAL.test(arg))
     ? ['-s', 'read-only']
     : agentPermissionArgs('codex', 'ask').split(' ')
+  // Preserve Ask's approval and reviewer. A second sandbox selector makes the choice ambiguous.
+  const settings = args.filter((arg) => CODEX_SANDBOX_SETTING.test(arg))
+  if (
+    executable !== -1 &&
+    settings.length === 1 &&
+    // A wrapper can reparse the arguments after its own separator.
+    !parsed.tokens.slice(0, executable).includes('--') &&
+    CODEX_ATTACHED_LIMITED_SANDBOX.test(settings[0]!) &&
+    isLiteralCodexInvocation(command, shell)
+  ) {
+    const sandbox = added.indexOf('-s')
+    if (sandbox !== -1) {
+      added.splice(sandbox, 2)
+    }
+    if (!added.length) {
+      return command
+    }
+  }
   const quoted = added.map((arg) => quoteStartupArg(arg, shell)).join(' ')
   // Behind a wrapper Orca can't see through (`npx @openai/codex`), only the subcommand is a safe mark.
   const at = executable === -1 ? parsed.spans[subcommand]!.start : parsed.spans[executable]!.end + 1

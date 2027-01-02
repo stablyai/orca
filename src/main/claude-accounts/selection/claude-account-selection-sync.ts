@@ -1,8 +1,8 @@
 import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
-import { CLAUDE_SETUP_TOKEN_RENEW_MESSAGE } from '../../../shared/agent-accounts/claude/claude-setup-token'
-import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
-import type { ClaudeManagedAccountSummary } from '../../../shared/agent-accounts/managed-account-types'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
+import { CLAUDE_SETUP_TOKEN_RENEW_MESSAGE } from '#shared/agent-accounts/claude/claude-setup-token'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
+import type { ClaudeManagedAccountSummary } from '#shared/agent-accounts/managed-account-types'
 import { hasClaudeSetupToken } from '../sign-in/claude-setup-token-settings'
 import type { ClaudeAccountRuntime, ClaudeAccountSettings } from './claude-account-selection'
 import type { ClaudeAccountSelectionTarget } from './runtime-selection'
@@ -80,7 +80,13 @@ async function accountHoldsNoLogin(home: string): Promise<boolean> {
     credentialsFileConfigDir: home,
     keychainConfigDir: home
   })
-  return !login.token && !login.hasRefreshableCredentials && !login.unavailable
+  const now = Date.now()
+  const accessExpired =
+    !login.token || (login.accessTokenExpiresAt !== undefined && login.accessTokenExpiresAt <= now)
+  const refreshExpired =
+    !login.hasRefreshableCredentials ||
+    (login.refreshTokenExpiresAt !== undefined && login.refreshTokenExpiresAt <= now)
+  return accessExpired && refreshExpired && !login.unavailable
 }
 
 /** Why this account cannot take new launches, or null when it can. */

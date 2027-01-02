@@ -1,11 +1,11 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import {
   resolveDesktopBunAotRuntimePath,
   resolveStagedHelperBunAotRuntimePath
-} from '../../../shared/runtime/desktop-bun-aot-runtime'
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import { macOSComputerUseAppCandidates } from '../macos-native/macos-native-provider-paths'
 
 export type ComputerSidecarRuntime = { execPath: string; env: Record<string, string> }

@@ -1,7 +1,9 @@
+import type { AgentSessionTurnRetryActivity } from '../agent-session/agent-session-turn-activity-wire'
 import type {
   AgentStatusState,
   AgentWorkingMode
 } from '../agent-status/contracts/agent-status-types'
+import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { RuntimeListingHostScope } from '../execution-host/runtime-listing-host-scope'
 
 export type AgentConversationKind = 'chat' | 'terminal'
@@ -16,6 +18,8 @@ export type AgentConversationRow = {
   state: AgentStatusState
   /** The lead agent's state, even when background work keeps the combined state working. */
   mainAgentState?: AgentStatusState
+  /** How the lead turn ended. Older hosts and turns without a known outcome omit it. */
+  mainAgentOutcome?: AgentTurnOutcome
   /** The host's working mode, when known. */
   workingMode?: AgentWorkingMode
   worktreeId: string
@@ -24,6 +28,8 @@ export type AgentConversationRow = {
   repo?: string
   hostId?: string
   paneKey: string
+  /** A terminal agent's handle, only while its terminal is live; old hosts omit it. */
+  terminalHandle?: string
   title: string | null
   lastAssistantMessage: string | null
   updatedAt: number
@@ -55,6 +61,12 @@ type AgentReadEntryBody =
   | { kind: 'approval' | 'question'; text: string; pending: boolean }
   | { kind: 'error'; text: string }
 
+/** Only structured retry facts cross this boundary. Provider diagnostics can contain private text. */
+export type AgentReadRetry = Pick<
+  AgentSessionTurnRetryActivity,
+  'kind' | 'attempt' | 'maxAttempts' | 'httpStatus' | 'reason' | 'retryAt'
+>
+
 export type AgentReadResult = {
   orcaSessionId: string
   kind: AgentConversationKind
@@ -66,6 +78,8 @@ export type AgentReadResult = {
    *  `agent list`/`show` may differ. A terminal agent that exited mid-turn may keep reading
    *  `working`; check `orca agent show`. */
   state?: AgentStatusState
+  /** Live retry of the chat turn this page shows as working. Older hosts omit it. */
+  retry?: AgentReadRetry
   entries: AgentReadEntry[]
   /** Conversation content was omitted or an entry was shortened. */
   limited: boolean

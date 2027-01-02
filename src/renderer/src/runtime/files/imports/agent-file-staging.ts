@@ -4,14 +4,14 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { DROP_STAGING_RELATIVE_DIR } from '../../../../../shared/file-import/drop-staging-ignore'
-import type { ImportSkipReason } from '../../../../../shared/file-import/filesystem-import-result'
+} from '#shared/execution-host/execution-host'
+import { DROP_STAGING_RELATIVE_DIR } from '#shared/file-import/drop-staging-ignore'
+import type { ImportSkipReason } from '#shared/file-import/filesystem-import-result'
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
-import { isTerminalDropWindowsPathLike } from '../../../../../shared/terminal/input/image-path-paste'
+import { isTerminalDropWindowsPathLike } from '#shared/terminal/input/image-path-paste'
 import { runtimeTargetForOwnerEnvironment } from '../../rpc/targets/runtime-client-target'
 import { importExternalPathsToRuntime } from './runtime-file-import-client'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 export function resolveAgentStagingWorktreePath(
   worktreeId: string,
@@ -54,9 +54,13 @@ export type AgentFileStagingTarget = {
   expectedSshConnectionGeneration?: number
 }
 
-export type AgentFileStagingResult = {
-  staged: { sourcePath: string; hostPath: string }[]
-  skipped: { sourcePath: string; reason: ImportSkipReason }[]
+type AgentFileStagingResult = {
+  staged: { sourcePath: string; hostPath: string; skippedSymlinkCount?: number }[]
+  skipped: {
+    sourcePath: string
+    reason: ImportSkipReason
+    kind?: 'directory'
+  }[]
   failed: { sourcePath: string; reason: string }[]
 }
 
@@ -66,7 +70,10 @@ export async function stageClientFilesForAgent(
   sourcePaths: string[],
   assertCurrent?: () => void,
   // A page's upload keeps the files' own names: each file gets its own folder and no image is renamed.
-  { keepNames = false }: { keepNames?: boolean } = {}
+  {
+    keepNames = false,
+    skipNestedSymlinks = false
+  }: { keepNames?: boolean; skipNestedSymlinks?: boolean } = {}
 ): Promise<AgentFileStagingResult> {
   const { worktreePath } = target
   const windowsHost = isTerminalDropWindowsPathLike(worktreePath)
@@ -84,7 +91,7 @@ export async function stageClientFilesForAgent(
         },
         sources,
         windowsHost ? dir.replace(/\//g, '\\') : dir,
-        { assertCurrent, nameExtensionlessImages: !keepNames }
+        { assertCurrent, nameExtensionlessImages: !keepNames, skipNestedSymlinks }
       )
     ).results
   const results = keepNames ? [] : await importInto(sourcePaths, dropDir)
@@ -97,10 +104,15 @@ export async function stageClientFilesForAgent(
     if (result.status === 'imported') {
       staged.staged.push({
         sourcePath: result.sourcePath,
-        hostPath: windowsHost ? result.destPath.replace(/\//g, '\\') : result.destPath
+        hostPath: windowsHost ? result.destPath.replace(/\//g, '\\') : result.destPath,
+        ...(result.skippedSymlinkCount ? { skippedSymlinkCount: result.skippedSymlinkCount } : {})
       })
     } else if (result.status === 'skipped') {
-      staged.skipped.push({ sourcePath: result.sourcePath, reason: result.reason })
+      staged.skipped.push({
+        sourcePath: result.sourcePath,
+        reason: result.reason,
+        ...(result.kind ? { kind: result.kind } : {})
+      })
     } else {
       staged.failed.push({ sourcePath: result.sourcePath, reason: result.reason })
     }

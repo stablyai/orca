@@ -1,12 +1,12 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { Worktree } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
@@ -110,7 +110,7 @@ export async function switchGitGraphWorkspace(
     const refs = await getRuntimeGitRefs(
       {
         target: scope.target,
-        worktreeId: worktreeId,
+        worktreeId,
         worktreePath: scope.worktree.path,
         connectionId: scope.connectionId ?? undefined
       },

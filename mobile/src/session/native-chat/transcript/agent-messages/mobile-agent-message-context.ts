@@ -1,9 +1,12 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { useMobileAgentHostScope } from '../../../../agents/mobile-agent-host-context'
+import { useMobileRegisteredAgentLabelsVersion } from '../../../../agents/use-mobile-tui-agent-label'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileAgentMessageReadableName } from './mobile-agent-message-readable-name'
-import { parseOrcaSessionAddress } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
-import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageSavedKind,
   agentMessageSavedName,
@@ -11,20 +14,22 @@ import {
   agentMessageShownName,
   resolveAgentMessageSenderName,
   type AgentMessageSenderView
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   agentMessageActivitySender,
   agentSenderIdentities,
   isKnownDifferentAgentKind
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
+} from '#shared/orchestration/mailbox/agent-sender-resolution'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { agentDotState } from '../../../../worktree/agent-lineage/agent-row-display'
-import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { unlistedWorkerActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 import {
-  senderActivityBadge,
-  workerDockActivityBadge
-} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+  createMobileAgentMessageDock,
+  DOCK_BY_PANE,
+  dockSenderKey,
+  mobileDockMailBadge
+} from './mobile-agent-message-dock'
 import {
   createMobileAgentSenderStore,
   mobileAgentSenderStore,
@@ -36,14 +41,6 @@ import {
 
 type Sender = AgentMessageSource['senders'][number]
 const EMPTY_VIEW: AgentMessageSenderView = Object.freeze({})
-const EMPTY_DOCK: readonly WorkerDockEntry[] = []
-
-function dockSenderKey(sender: Sender | undefined, dispatchId: string | undefined) {
-  if (dispatchId) {
-    return `dispatch:${dispatchId}`
-  }
-  return sender?.party.address.startsWith('dispatch:') ? sender.party.address : undefined
-}
 
 type ResolvedTabMatch = {
   facts: MobileIndexedTab | undefined
@@ -90,8 +87,7 @@ export function createMobileAgentMessageSource(
   const worktree = worktreeId ?? ''
   const owner = Symbol('mobile-agent-message-source')
   const views = new WeakMap<Sender, Map<string, AgentMessageSenderView>>()
-  let dock = new Map<string, WorkerDockEntry>()
-  const dockListeners = new Map<string, Set<() => void>>()
+  const dock = createMobileAgentMessageDock()
 
   function resolveLiveMatch(sender: Sender, dispatchId: string | undefined): ResolvedTabMatch {
     const resolution = activeStore.resolve(host, sender, dispatchId)
@@ -119,6 +115,25 @@ export function createMobileAgentMessageSource(
       return EMPTY_MATCH
     }
     return match
+  }
+
+  function dockRow(sender: Sender | undefined, dispatchId: string | undefined) {
+    const key = dockSenderKey(sender, dispatchId)
+    if (!sender || key !== DOCK_BY_PANE) {
+      return key ? dock.row(key) : undefined
+    }
+    const resolution = activeStore.resolve(host, sender)
+    const session = sender.party.orcaSessionId ?? parseOrcaSessionAddress(sender.party.address)
+    if (resolution.kind === 'located') {
+      const { location } = resolution
+      // A terminal can outlive its worker, so it only counts while it still runs one.
+      return location.host === host && (session || location.dispatchActor)
+        ? dock.rowAtPane(location.paneKey)
+        : undefined
+    }
+    return resolution.kind !== 'ambiguous' && session
+      ? dock.rowAtPane(chatPaneKey(session))
+      : undefined
   }
 
   function cachedView(
@@ -159,33 +174,11 @@ export function createMobileAgentMessageSource(
         ? { host, worktreeId: worktree }
         : null
     },
-    updateDock(rows: readonly WorkerDockEntry[] = EMPTY_DOCK) {
-      const previous = dock
-      dock = new Map()
-      for (const row of rows) {
-        if (row.kind === 'worker') {
-          dock.set(`dispatch:${row.dispatchId}`, row)
-        }
-      }
-      for (const key of new Set([...previous.keys(), ...dock.keys()])) {
-        if (previous.get(key)?.state !== dock.get(key)?.state) {
-          dockListeners.get(key)?.forEach((notify) => notify())
-        }
-      }
-    },
-    subscribeDock(key: string, notify: () => void) {
-      const listeners = dockListeners.get(key) ?? new Set()
-      listeners.add(notify)
-      dockListeners.set(key, listeners)
-      return () => {
-        if (listeners.delete(notify) && listeners.size === 0) {
-          dockListeners.delete(key)
-        }
-      }
-    },
-    dockBadge: (key: string | undefined) => {
-      const row = key ? dock.get(key) : undefined
-      return row ? workerDockActivityBadge(row) : undefined
+    updateDock: dock.update,
+    subscribeDock: dock.subscribe,
+    dockBadge(sender: Sender | undefined, dispatchId: string | undefined) {
+      const row = dockRow(sender, dispatchId)
+      return row && mobileDockMailBadge(row)
     },
     update: (
       nextTabs: readonly MobileSessionTab[],
@@ -252,14 +245,15 @@ export function resolveMobileAgentMessageName(
   source: MobileAgentMessageSource | null,
   sender: Sender | undefined,
   dispatchId: string | undefined,
-  t: Translate
+  t: Translate,
+  hostId?: string | null
 ): string | null {
   const name = sender && source ? source.name(sender, dispatchId) : agentMessageShownName(sender)
   const agentType =
     name && sender
       ? (source?.view(sender, dispatchId).agentType ?? agentMessageSavedKind(sender))
       : undefined
-  return mobileAgentMessageReadableName(name, agentType, t)
+  return mobileAgentMessageReadableName(name, agentType, t, hostId)
 }
 
 export function useMobileAgentMessageBadge(
@@ -268,21 +262,35 @@ export function useMobileAgentMessageBadge(
   { agentStartDispatchId }: Pick<NativeChatMessage, 'agentStartDispatchId'>
 ) {
   const source = useContext(MobileAgentMessageContext)
-  const key = dockSenderKey(sender, sender ? agentStartDispatchId : undefined)
+  const dispatchId = sender ? agentStartDispatchId : undefined
+  const key = dockSenderKey(sender, dispatchId)
   const subscribe = useCallback(
-    (notify: () => void) => (source && key ? source.subscribeDock(key, notify) : noopUnsubscribe),
-    [source, key]
+    (notify: () => void) => {
+      if (!source || !key) {
+        return noopUnsubscribe
+      }
+      const stopDock = source.subscribeDock(key, notify)
+      // Where the sender runs can arrive after its dock row, even with no tab to redraw the row.
+      const stopSender =
+        key === DOCK_BY_PANE ? source.subscribeFor(sender, dispatchId, notify) : noopUnsubscribe
+      return () => {
+        stopDock()
+        stopSender()
+      }
+    },
+    [source, key, sender, dispatchId]
   )
-  const read = useCallback(() => source?.dockBadge(key), [source, key])
+  const read = useCallback(
+    () => source?.dockBadge(sender, dispatchId),
+    [source, sender, dispatchId]
+  )
   const badge = useSyncExternalStore(subscribe, read, read)
-  return badge !== undefined
-    ? badge
-    : sender?.relation === 'worker' || key
-      ? senderActivityBadge(dot)
-      : undefined
+  return badge !== undefined ? badge : key ? unlistedWorkerActivityBadge(dot) : undefined
 }
 
 export function useMobileAgentMessageName(sender: Sender | undefined, dispatchId?: string) {
+  const hostScope = useMobileAgentHostScope()
+  useMobileRegisteredAgentLabelsVersion(hostScope)
   const source = useContext(MobileAgentMessageContext)
   const t = useMobileTranslation()
   const subscribe = useCallback(
@@ -291,8 +299,8 @@ export function useMobileAgentMessageName(sender: Sender | undefined, dispatchId
     [source, sender, dispatchId]
   )
   const read = useCallback(
-    () => resolveMobileAgentMessageName(source, sender, dispatchId, t),
-    [source, sender, dispatchId, t]
+    () => resolveMobileAgentMessageName(source, sender, dispatchId, t, hostScope),
+    [source, sender, dispatchId, t, hostScope]
   )
   return useSyncExternalStore(subscribe, read, read)
 }

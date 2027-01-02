@@ -16,13 +16,13 @@ Orca is worktree-native. Instead of branching and stashing on one checkout, ever
 
 ## Per-feature lifecycle
 
-Use **Card style** next to the Projects header to switch between minimal and PR-focused workspace cards.
+Use **Workspace options** in the workspace sidebar to choose what workspace cards show.
 
 1. **Create** — task name, start-from picker, optional GitHub / Linear / Jira / GitLab link.
 1. **Work** — agent terminals, editor tabs, browser tabs, terminal panes all scoped to this worktree.
 1. **Review** — diff view against the start-from ref, Annotate AI Diff, Attribution.
 1. **Ship** — commit, push, open PR, wait on checks — all inline.
-1. **Archive or delete** — one click removes the worktree and branch.
+1. **Archive or delete** — remove the worktree folder and, once merged, its branch (unmerged branches are kept for review).
 
 ## Creation runs in the background
 
@@ -45,11 +45,11 @@ A brand-new worktree is a clean checkout. Dependencies, caches, and local secret
 
 Orca fills that gap in three complementary ways:
 
-1. **Worktree Shared Paths** (per repo, in Settings → Repository) — paths materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise a symlink).
-1. **`worktree.sharedDirectories` in `orca.yaml`** — repo-checked-in list of **gitignored directories** to share by link (including on APFS). Use this for large rebuildable trees like `node_modules` or `.cache`. Entries must exist as directories in the primary checkout **and** be gitignored; tracked or missing paths are skipped.
+1. **Worktree shared paths** (per repo, in Project Settings → Worktrees & files) — paths materialize from the primary checkout into each new worktree (APFS clone-copy on macOS when possible, otherwise a symlink).
+1. **`worktree.sharedDirectories` in `orca.yaml`** — repo-checked-in list of **gitignored directories** to share by link (including on APFS). Use this for large rebuildable trees like `.cache`. Entries must exist as directories in the primary checkout **and** be gitignored; tracked or missing paths are skipped.
 1. **`.worktreeinclude` at the repo root** — list of **gitignored files or directories to copy** (not symlink) into each new worktree, so each worktree owns its copy. Typical entries: `.env`, local config under `.vscode/`. Blank lines and `#` comments are allowed. Lines can be literal paths from the repo root or `.gitignore`-style patterns such as `**/.envrc`. Paths that are tracked, missing, or not gitignored are not copied.
 
-`orca.yaml` shared directories **add to** the per-user Worktree Shared Paths list; they never replace it. Paths already shared/linked are not re-copied from `.worktreeinclude`.
+`orca.yaml` shared directories **add to** the per-user Worktree shared paths list; they never replace it. Paths already shared/linked are not re-copied from `.worktreeinclude`.
 
 See the [orca.yaml & .worktreeinclude reference](/docs/model/orca-yaml) for setup scripts, default tabs, command selection, path rules, limits, and which checkout supplies each setting.
 
@@ -57,7 +57,6 @@ See the [orca.yaml & .worktreeinclude reference](/docs/model/orca-yaml) for setu
 # orca.yaml (repo root)
 worktree:
   sharedDirectories:
-    - node_modules
     - .cache
 ```
 
@@ -73,29 +72,29 @@ worktree:
 The Create Workspace dialog uses type-ahead comboboxes for **Project** and **Run on**:
 
 - Type to filter; Enter commits the armed row.
-- **Project** always keeps **Add a new project** pinned at the bottom — create never dead-ends when the install has no projects yet.
+- **Project** always keeps **Add project** pinned at the bottom — create never dead-ends when the install has no projects yet.
 - **Run on** lists ready hosts and recipes, plus hosts that still need project setup on that machine. On a setup-needed host, choose **Set project location** without leaving the create form, then browse to an existing checkout/folder or clone the Git repository onto that host. Orca selects the newly ready location so you can continue creating the worktree. Disconnected SSH / remote hosts can offer **Connect** without selecting them as the run target. **Add host** stays pinned for SSH or Remote Orca Server targets.
-- Set a preferred host under **Settings → General → Default host for new worktrees**. Orca preselects that host here when the project is configured on it; **Automatic** keeps the host choice per workspace.
+- Set a preferred host under **Settings → General → Workspaces → Default host for new worktrees**. Orca preselects that host here when the project is configured on it; **Automatic** keeps the host choice per workspace.
 - The **Agent** selector (collapsed or expanded) can **Set as default** for the agent you pick on create, including Blank Terminal.
-- Link a GitHub PR, Linear issue, GitLab MR, or **Jira** issue from the name field (paste a Jira URL or search in **Jira** mode). Linked issues appear on the worktree card. See [Jira items drawer](/docs/review/jira). You can attach more reviews and tasks afterward from **Edit Worktree Details**.
+- Link a GitHub PR, Linear issue, GitLab MR, or **Jira** issue from the name field (paste a Jira URL or search in **Jira** mode). Linked issues appear on the worktree card. See [Jira items drawer](/docs/review/jira). You can attach more reviews and tasks afterward from **Edit Details…**.
 
 See [Ways to run Orca](/docs/ways-to-run).
 
 ## Emoji workspace names
 
-In the workspace name field you can type Slack-style shortcodes (`:rocket:`) and pick from a shortcode suggestion popover. The same picker works when you double-click to rename a worktree, edit it in **Edit Worktree Details**, or type a shortcode in the [Worktree Jump Palette](/docs/model/quick-open). The display name keeps the emoji; when Orca derives a git branch name it rewrites known emoji to readable shortcodes (e.g. 🚀 → `rocket`). Jump Palette search matches emoji-named workspaces by that shortcode-derived fragment.
+In the workspace name field you can type Slack-style shortcodes (`:rocket:`) and pick from a shortcode suggestion popover. The same picker works when you double-click to rename a worktree, edit it in **Edit Details…**, or type a shortcode in the [Worktree Jump Palette](/docs/model/quick-open). The display name keeps the emoji; when Orca derives a git branch name it rewrites known emoji to readable shortcodes (e.g. 🚀 → `rocket`). Jump Palette search matches emoji-named workspaces by that shortcode-derived fragment.
 
 ## Naming the branch
 
-By default Orca derives the new worktree's branch name from the workspace name you type, or from the linked GitHub PR, Linear/Jira issue, or GitLab MR when the workspace is created from one of those. To set an explicit branch name instead, expand the **Advanced** drawer in the Create Worktree dialog and type into the **Branch name** field (placeholder `feature/my-branch`).
+By default Orca derives the new worktree's branch name from the workspace name you type, or from the linked GitHub PR, Linear/Jira issue, or GitLab MR when the workspace is created from one of those. To set an explicit branch name instead, expand the **Advanced** drawer in the Create Worktree dialog and type into the **Branch** field (placeholder **Auto**).
 
-A workspace name you type is used for the branch even when **Auto-Rename Branch From Work** is on; automatic renaming replaces only names Orca generated.
+A workspace name you type is used for the branch even when **Automatically rename branches and worktrees** is on; automatic renaming replaces only names Orca generated.
 
-You can also create a child worktree from an existing worktree's context menu. The same drawer lets you choose an active worktree from the same repository as the new workspace's **Parent workspace**. This only nests the workspaces in Orca's sidebar; it does not change Git history or branches. Orca excludes archived workspaces and choices that would create a cycle.
+You can also create a child worktree from an existing worktree's context menu. The dialog's **Advanced → More options → Nest under** field lets you choose an active worktree from the same repository for the new workspace. This only nests the workspaces in Orca's sidebar; it does not change Git history or branches. Orca excludes archived workspaces and choices that would create a cycle.
 
 When you create from a **Linear issue**, Orca uses Linear's own branch name for that issue (when Linear provides one) as the branch override — the same name Linear would suggest in its UI — instead of only slugifying the issue title.
 
-The Branch name field is only offered when you're creating from a typed workspace name or a base branch. When the workspace is tied to a tracked work item, the branch is derived from that item — a linked GitHub PR even re-resolves the branch at submit — so Orca hides the field to avoid a silently-ignored override.
+The **Branch** field is only offered when you're creating from a typed workspace name or a base branch. When the workspace is tied to a tracked work item, the branch is derived from that item — a linked GitHub PR or GitLab MR even re-resolves the branch at submit — so Orca hides the field to avoid a silently-ignored override.
 
 ## Sidebar layout
 
@@ -107,11 +106,11 @@ The sidebar header filter menu groups host and project scope under a shared **Sh
 
 - **Sleeping** workspaces — each project's **entry-point / main** workspace stays visible under this filter so the project row does not disappear when that checkout is idle
 - **Except default branch** (only while **Hide sleeping** is on) — keeps default-branch workspaces visible during the sleeping sweep; the sub-option is hidden when sleeping workspaces are already shown
-- **Default branch** workspaces (the main checkout row)
-- **Automation-created** workspaces
-- **CLI-created** workspaces — created via `orca worktree create` (hover the card for an **Orca CLI** provenance detail)
+- **Hide default branch** workspaces (the main checkout row)
+- **Hide automation-created** workspaces
+- **Hide CLI-created** workspaces — created via `orca worktree create` (hover the card for an **Orca CLI** provenance detail)
 - **Other-client** workspaces — **Hide other-client workspaces** appears when a shared [Remote Orca Server](/docs/remote-servers) has workspaces created from another paired client; turn it on to keep this device's list to workspaces you created here. With an empty query, the Jump Palette applies the same filter to recent sessions and numeric shortcuts. Typing a query still finds hidden rows.
-- **Detached HEAD** workspaces — checkouts sitting on a commit rather than a branch
+- **Hide detached HEAD** workspaces — checkouts sitting on a commit rather than a branch
 
 Active filter count shows on the filter control; **Clear** resets only the filters that are on. Text search and the [Worktree Jump Palette](/docs/model/quick-open) still reach workspaces hidden only by the hide toggles once you type a query. The palette keeps the sidebar's host and project scope when it opens; press **Tab** to adjust its temporary host and individual-repository filters.
 
@@ -123,11 +122,11 @@ You can pin a worktree to the top of its project to keep long-running work in vi
 
 When a worktree has nested child worktrees (for example from orchestration or `worktree create` with a parent), **Sleep** in the context menu becomes a submenu with **This Workspace** and **With Descendants (N)**, and **Delete with Descendants…** makes the deletion scope explicit before listing the descendants in its confirmation dialog. Sleeping with descendants closes active panels on the selected workspace and every validated nested child in the same project, repo, and host — only workspaces with live terminals or browser tabs are targeted for sleep. Deleting a parent makes the existing cascading delete explicit and runs it in the background, so the confirmation does not block the rest of Orca. Stale lineage links, cycles, and children across host or repo boundaries are excluded.
 
-A parent worktree shows its nested children under an **N children** chip; click the chip to show or hide them. To do the same from the keyboard, assign **Toggle Child Workspaces** under [Settings → Shortcuts](/docs/settings). It acts on the worktree under the pointer, or on the active worktree when nothing is hovered, and does exactly what that card's chip does. On a card with no chip of its own (it has no children, or a sidebar filter hides all of them), it uses the chip on the card's parent instead, and does nothing if there is none.
+A parent worktree shows its nested children under an **N children** chip; click the chip to show or hide them. To do the same from the keyboard, assign **Toggle child workspaces** under [Settings → Keyboard shortcuts](/docs/settings). It acts on the worktree under the pointer, or on the active worktree when nothing is hovered, and does exactly what that card's chip does. On a card with no chip of its own (it has no children, or a sidebar filter hides all of them), it uses the chip on the card's parent instead, and does nothing if there is none.
 
-Double-click a worktree title in the sidebar to rename it inline. Double-clicking elsewhere on the card still opens the full edit dialog. **Edit Worktree Details** has a **Linked work** section that attaches several reviews and tasks to one workspace — paste a GitHub, GitLab, Linear, or Jira URL, or search a connected provider. Attached items are grouped into **Reviews** (pull and merge requests) and **Issues & tasks** with a running count, and a workspace card shows them stacked; links must belong to the workspace's repository. For SSH workspaces whose host is disconnected, the card title row can show an inline reconnect control (see [SSH worktrees](/docs/ssh)).
+Double-click a worktree title in the sidebar to rename it inline. Double-clicking elsewhere on the card still opens the full edit dialog. **Edit Details…** has a **Linked work** section that attaches several reviews and tasks to one workspace — paste a GitHub, GitLab, Linear, or Jira URL, or search a connected provider. Attached items are grouped into **Reviews** (pull and merge requests) and **Issues & tasks** with a running count, and a workspace card shows them stacked; links must belong to the workspace's repository. For SSH workspaces whose host is disconnected, the card title row can show an inline reconnect control (see [SSH worktrees](/docs/ssh)).
 
-Right-click a single workspace and choose **Copy Worktree Name** to copy the canonical name Orca uses for worktree selectors. It follows the custom name, branch, then folder fallback, so it also works for folder workspaces and workspaces whose custom name was cleared.
+Right-click a single workspace and choose **Copy** → **Worktree Name** to copy the canonical name Orca uses for worktree selectors. It follows the custom name, branch, then folder fallback, so it also works for folder workspaces and workspaces whose custom name was cleared.
 
 When you rename a workspace yourself, Orca keeps that display name when the worktree's branch changes. Clear the custom name to resume automatic branch-derived naming; names Orca generated continue to follow the branch.
 
@@ -137,17 +136,17 @@ Use **Resource Manager → Clean up workspaces** when you need to review workspa
 
 ## Automatic workspace cleanup
 
-**Settings → Workspace Cleanup** lets you preview matching workspaces, turn on cleanup rules, run them now, and review activity. Rules are off by default. Review the deletion preview before enabling a rule: matching workspaces can be deleted within seconds. Cleanup deletes workspaces; automatic archiving is not available. Cleanup activity reports how much disk space was reclaimed.
+**Settings → Workspace Cleanup** lets you preview matching workspaces, turn on cleanup rules, run them now, and review activity. New profiles start with **Delete finished bot workspaces** on and the other rules off. Preview a rule before enabling it. Orca can delete matching workspaces within seconds. Cleanup permanently removes workspaces. Cleanup activity reports how much disk space was reclaimed.
 
-You can also enable deletion of Orca, Claude Code, and Codex chats from deleted workspaces in **Settings → Workspace Cleanup**. This option is off by default. Enabling it asks for confirmation and includes previously deleted workspaces; deleted chats cannot be recovered. See [Agent session history](/docs/agents/session-history).
+In **Settings → Agents**, new profiles have **Delete Orca chats with workspaces** on and **Delete Claude Code and Codex chats with workspaces** off. Orca asks for confirmation when you turn either setting on. Automatic and manual cleanup can permanently delete chats from previously deleted workspaces, even with all workspace rules off. See [Agent session history](/docs/agents/session-history).
 
 In a project's settings, **Workspace cleanup → Cleanup rules** can use the host's global rules, turn cleanup off for that project, or use custom rules. Custom rules start from the global rules; changes can take effect within seconds and do not show the global page's deletion confirmation. Folder projects are excluded from automatic cleanup.
 
-From a terminal, `orca workspace cleanup preview` shows what the current rules would remove or keep and why. `orca workspace cleanup run` runs those rules, and `orca workspace cleanup report` shows activity and the next run. See the [CLI reference](/docs/cli/reference).
+From a terminal, use `orca workspace cleanup preview --json` to see every row the host returned without removing anything. The text preview omits workspaces that no rule watches. See the [CLI reference](/docs/cli/reference#workspace-cleanup) to check recent activity or run cleanup.
 
 ## Preserved branches
 
-Bulk-deleting workspaces (sidebar multi-select or Resource Manager cleanup) still removes the on-disk folders. If git refuses to drop a local branch because it may contain unmerged commits, Orca keeps those branches and shows a toast such as **Review N Branches**. Opening it lists the kept branches so you can force-delete some and leave others. Unselected branches stay in the repository; workspace folders are not restored.
+Bulk-deleting workspaces (sidebar multi-select or Resource Manager cleanup) still removes the on-disk folders. If git refuses to drop a local branch because it may contain unmerged commits, Orca keeps those branches and shows a toast such as **N branches to review**. Opening it lists the kept branches so you can force-delete some and leave others. Unselected branches stay in the repository; workspace folders are not restored.
 
 ## Multi-repo project groups & folder workspaces
 
@@ -157,7 +156,7 @@ To create one, hover the project group's header row in the sidebar and click the
 
 Folder project workspace setup and archive scripts run in the shared project folder: setup runs when creating a workspace, and archive runs before removal. The same folder is shared by its workspaces, so account for that when writing scripts.
 
-Multi-repo folder workspaces can also parent other workspaces, including workspaces on another machine. Use **Set Parent** or drag a workspace under the folder to group related work across hosts in the sidebar.
+Multi-repo folder workspaces can also parent other workspaces, including workspaces on another machine. Use **Set Parent Worktree...** or drag a workspace under the folder to group related work across hosts in the sidebar.
 
 When deleting a project group, Orca also offers a checkbox to remove the group's contained projects (the underlying repo registrations) in the same action — so cleanup of a no-longer-used cluster is one confirmation, not several.
 
@@ -167,7 +166,7 @@ Every Orca worktree is a real git worktree. You can open a terminal in it and us
 
 Worktrees you create yourself with `git worktree add` stay external until you show them in Orca. If a repo hides them, the sidebar shows a **hidden worktrees** card. Click it to open **Non-Orca worktrees**, then choose **Show** for the worktrees you want in the sidebar.
 
-In **Settings → General → Workspace**, set global defaults for external-worktree sources: Claude Code worktrees, GSD worktrees, other locations, and any custom absolute-path locations you add. Those defaults apply to current and future worktrees on that host; new global custom roots start hidden. In a project's **Non-Orca worktrees** dialog, you can override a source for that project or return it to the global setting, then search and recover individual hidden worktrees.
+In **Settings → General → Workspaces → Worktrees from other tools**, set global defaults for external-worktree sources: Claude Code worktrees, GSD worktrees, other locations, and any custom absolute-path locations you add. Those defaults apply to current and future worktrees on that host; new global custom roots start hidden. In a project's **Non-Orca worktrees** dialog, you can override a source for that project or return it to the global setting, then search and recover individual hidden worktrees.
 
 <Callout>
   If you `git worktree remove` from the CLI, Orca will notice and clean up its own state the next

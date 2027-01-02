@@ -1,26 +1,26 @@
-import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorReplyFill,
   type JournalConnectorReplyKey,
   type JournalConnectorReplyReadOptions,
   type JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 import {
   connectorReplyConversationKey,
   connectorReplyTurnOutcome,
   type ConnectorReplyStamp
-} from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+} from '#shared/agent-session/journal/journal-connector-reply-turn'
+import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
-import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { isSlackDirectMessage } from '#shared/connectors/slack-direct-message'
 import type { EmptyTurnRetry } from './external-conversation-reply-empty-retry'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 export type EndedTurnReplies = {
   sessionId: string
@@ -68,16 +68,16 @@ export type EndedTurnReplies = {
 }
 
 /** What a fill did: the conversations its rows cover, and whether a usage-limit pause cut them
- *  for an automatic continue instead (Phase 1 §1.5), with when it is due, if the app shows a time. */
+ *  for an automatic continue instead, with when it is due, if the app shows a time. */
 export type FilledTurn = {
   covered: ReadonlySet<string>
   paused: boolean
-  resumesAt?: number
+  resumesAt?: () => Promise<number | undefined>
 }
 
 /** Whether the bot's owner sent the message that admitted a row (its journal body's asker): the
  *  owner proof of an older build's row a continuation claimed, whose own stamps carry none. */
-export type AskedByOwner = (sessionId: string, messageId: string) => Promise<boolean>
+type AskedByOwner = (sessionId: string, messageId: string) => Promise<boolean>
 
 /** AskedByOwner over a chat's journal: the asker of the send that admitted the row, or, for a
  *  queued card's row (whose id is the card's), of the send the card was handed over as. */
@@ -92,19 +92,178 @@ export function journalAskedByOwner(
   }
 }
 
-/** Fills an ended turn's outbox rows (design item 125 §3), the first fill winning. */
+/** Fills an ended turn's outbox rows, the first fill winning. */
 export type ConversationReplyFill = (turn: EndedTurnReplies) => Promise<FilledTurn>
 
 /** Cuts a usage-limit turn's own rows when its continue is pending; false fills them as failed. */
 export type UsageLimitPause = (
   turn: EndedTurnReplies,
   rows: readonly JournalConnectorReplyRow[]
-) => Promise<false | { resumesAt?: number }>
+) => Promise<false | { resumesAt?: () => Promise<number | undefined> }>
 
 const keyOf = (account: string, deliveryId: string): string => `${account}\0${deliveryId}`
 const groupOf = (row: Pick<JournalConnectorReplyRow, 'account' | 'conversation'>) =>
   JSON.stringify([row.account, row.conversation])
 const LEGACY_QUIET_ENDING = /(?:^|\s)[`*_]*NO_REPLY[`*_.!]*\s*$/
+
+type LeftThread = (
+  conversation: JournalConnectorReplyRow['conversation'],
+  turn: EndedTurnReplies
+) => boolean
+
+/** The outbox keys of the deliveries a turn answered, in stamp order, and which the owner asked. */
+function stampedKeys(stamps: readonly ConnectorReplyStamp[]) {
+  const order = new Map<string, number>()
+  const keys: JournalConnectorReplyKey[] = []
+  const ownerAsked = new Set<string>()
+  for (const stamp of stamps) {
+    for (const deliveryId of [stamp.deliveryId, ...(stamp.carried ?? [])]) {
+      const key = keyOf(stamp.account, deliveryId)
+      if (!order.has(key)) {
+        order.set(key, order.size)
+        keys.push({ account: stamp.account, deliveryId })
+      }
+      if (stamp.ownerAsked) {
+        ownerAsked.add(key)
+      }
+    }
+  }
+  return { order, keys, ownerAsked }
+}
+
+/** The delivery that keys each conversation's answer: its group's head. */
+function answerKeys(stamps: readonly ConnectorReplyStamp[]): Map<string, string> {
+  // The group's head keys its answer: its earliest stamp per conversation, filled or sent or not,
+  // so a partial fill or a deleted row never moves the key.
+  const answers = new Map<string, string>()
+  for (const stamp of stamps) {
+    const conversation = groupOf(stamp)
+    if (!answers.has(conversation)) {
+      answers.set(conversation, stamp.deliveryId)
+    }
+  }
+  return answers
+}
+
+/** A row a continuation claimed is that continuation's turn's to fill. */
+function claimedHere(row: JournalConnectorReplyRow, turn: EndedTurnReplies): boolean {
+  return (
+    row.claimMessageId !== undefined &&
+    agentJournalSubmissionKey(row.claimMessageId) === turn.openerItemId
+  )
+}
+
+/** A row this turn's usage-limit cut still owes is its continuation's or its close's to fill. */
+function cutHere({ fill, cut }: JournalConnectorReplyRow, turn: EndedTurnReplies): boolean {
+  return !fill && cut?.kind === 'usage_limit' && cut.turnId === turn.turnItemId
+}
+
+/** For each conversation addressed to the bot directly: whether all its rows were handled without words. */
+function directedGroups(
+  turn: EndedTurnReplies,
+  rows: readonly JournalConnectorReplyRow[],
+  leftThread: LeftThread | undefined
+): Map<string, boolean> {
+  const directed = new Map<string, boolean>()
+  if (turn.bot && turn.outcome === 'success') {
+    for (const row of rows) {
+      if (row.directedSlack) {
+        const group = groupOf(row)
+        const handled =
+          row.acknowledged === true ||
+          turn.left === true ||
+          turn.promptShown === true ||
+          leftThread?.(row.conversation, turn) === true
+        directed.set(group, (directed.get(group) ?? true) && handled)
+      }
+    }
+  }
+  return directed
+}
+
+/** An open request outside this turn that has not begun: a later turn still answers it. */
+function isStillOwedLater(
+  row: JournalConnectorReplyRow,
+  turn: EndedTurnReplies,
+  order: ReadonlyMap<string, number>
+): boolean {
+  return (
+    !row.fill &&
+    !row.cut &&
+    row.claimMessageId === undefined &&
+    row.queued &&
+    !order.has(keyOf(row.account, row.deliveryId)) &&
+    !turn.nonLiveMessageIds?.has(row.messageId) &&
+    !turn.startedMessageIds?.has(row.messageId)
+  )
+}
+
+/** Whether the answer ends in the quiet marker, by the rule its row was admitted under. */
+function endsQuiet(turn: EndedTurnReplies, answered: string, legacy: boolean): boolean {
+  return (
+    turn.bot &&
+    turn.outcome === 'success' &&
+    (legacy
+      ? LEGACY_QUIET_ENDING.test(turn.prose ? (turn.earlierProse ?? turn.prose) : answered)
+      : isQuietBotResult(answered))
+  )
+}
+
+/** A direct request stays quiet only when it was handled; otherwise its asker is told of no answer. */
+function directedOutcome(
+  outcome: JournalConnectorReplyFill['outcome'],
+  handled: boolean | undefined
+): JournalConnectorReplyFill['outcome'] {
+  return handled === true && (outcome === 'quiet' || outcome === 'no_answer')
+    ? 'quiet'
+    : handled === false && outcome === 'quiet'
+      ? 'no_answer'
+      : outcome
+}
+
+function staysAcknowledged(
+  turn: EndedTurnReplies,
+  row: JournalConnectorReplyRow,
+  outcome: JournalConnectorReplyFill['outcome'],
+  leftThread: LeftThread | undefined
+): boolean {
+  // A leave stands on its own; an acknowledgement refused before this write does not.
+  return (
+    outcome === 'quiet' &&
+    row.directedSlack === true &&
+    row.acknowledged === true &&
+    turn.left !== true &&
+    leftThread?.(row.conversation, turn) !== true
+  )
+}
+
+function rowFill(
+  turn: EndedTurnReplies,
+  row: JournalConnectorReplyRow,
+  answer: Pick<JournalConnectorReplyFill, 'outcome' | 'prose' | 'answerDeliveryId'> & {
+    acknowledged: boolean
+  }
+): JournalConnectorReplyFill {
+  const { outcome, prose, answerDeliveryId, acknowledged } = answer
+  return {
+    account: row.account,
+    deliveryId: row.deliveryId,
+    ...(claimedHere(row, turn) ? { expect: { claimMessageId: row.claimMessageId! } } : {}),
+    outcome,
+    answerDeliveryId,
+    turnItemId: turn.turnItemId,
+    ...(prose ? { prose: capAnswer(prose, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES) } : {}),
+    ...(outcome === 'failed' && turn.failure ? { failure: turn.failure } : {}),
+    ...(turn.links.length > 0 ? { links: turn.links } : {}),
+    ...(outcome === 'answered' && turn.tookMs !== undefined ? { tookMs: turn.tookMs } : {}),
+    // Kept for an acknowledged quiet too: the write turns it into a notice if that was released.
+    ...((outcome === 'no_answer' || acknowledged) && (turn.toolsRan || row.retryToolsRan)
+      ? { toolsRan: true as const }
+      : {}),
+    ...(turn.turnStartedAt === undefined ? {} : { turnStartedAt: turn.turnStartedAt }),
+    ...(acknowledged ? { acknowledged: true as const } : {})
+  }
+}
 
 /**
  * Takes the session's rows the turn's stamps name and fills the unfilled ones. Returns the
@@ -124,17 +283,11 @@ export function conversationReplyFill(
   pause?: UsageLimitPause,
   askedByOwner?: AskedByOwner,
   retry?: EmptyTurnRetry,
-  leftThread?: (
-    conversation: JournalConnectorReplyRow['conversation'],
-    turn: EndedTurnReplies
-  ) => boolean
+  leftThread?: LeftThread
 ): ConversationReplyFill {
   return async (turn) => {
     if (turn.stamps.length === 0) {
-      const cut =
-        turn.reportUsageLimit &&
-        turn.outcome === 'failure' &&
-        turn.failure?.category === 'usage_limit'
+      const cut = turn.reportUsageLimit && turn.outcome === 'failure'
       const paused = cut && (await pause?.(turn, []))
       return { covered: new Set(), paused: Boolean(paused), ...(paused || undefined) }
     }
@@ -142,21 +295,7 @@ export function conversationReplyFill(
     if (!store) {
       return { covered: new Set(), paused: false }
     }
-    const order = new Map<string, number>()
-    const keys: JournalConnectorReplyKey[] = []
-    const ownerAsked = new Set<string>()
-    for (const stamp of turn.stamps) {
-      for (const deliveryId of [stamp.deliveryId, ...(stamp.carried ?? [])]) {
-        const key = keyOf(stamp.account, deliveryId)
-        if (!order.has(key)) {
-          order.set(key, order.size)
-          keys.push({ account: stamp.account, deliveryId })
-        }
-        if (stamp.ownerAsked) {
-          ownerAsked.add(key)
-        }
-      }
-    }
+    const { order, keys, ownerAsked } = stampedKeys(turn.stamps)
     const rows = (await store.read(turn.sessionId, { keys }))
       .filter((row) => order.has(keyOf(row.account, row.deliveryId)))
       .sort(
@@ -164,73 +303,39 @@ export function conversationReplyFill(
           (order.get(keyOf(a.account, a.deliveryId)) ?? 0) -
           (order.get(keyOf(b.account, b.deliveryId)) ?? 0)
       )
-    // The group's head keys its answer: its earliest stamp per conversation, filled or sent or not,
-    // so a partial fill or a deleted row never moves the key.
-    const answers = new Map<string, string>()
-    for (const stamp of turn.stamps) {
-      const conversation = groupOf(stamp)
-      if (!answers.has(conversation)) {
-        answers.set(conversation, stamp.deliveryId)
-      }
-    }
+    const answers = answerKeys(turn.stamps)
     const covered = new Set(rows.map((row) => row.conversation.externalId))
-    // A row a continuation claimed is that continuation's turn's to fill; one a cut still owes is
-    // its continuation's or its close's.
-    const claimedHere = (row: JournalConnectorReplyRow) =>
-      row.claimMessageId !== undefined &&
-      agentJournalSubmissionKey(row.claimMessageId) === turn.openerItemId
-    const cutHere = ({ fill, cut }: JournalConnectorReplyRow) =>
-      !fill && cut?.kind === 'usage_limit' && cut.turnId === turn.turnItemId
     const own = rows.filter(
-      (row) => !row.fill && (claimedHere(row) || (row.claimMessageId === undefined && !row.cut))
+      (row) =>
+        !row.fill && (claimedHere(row, turn) || (row.claimMessageId === undefined && !row.cut))
     )
     if (own.some((row) => retry?.sending(row))) {
       return { covered, paused: false }
     }
+    const limited = turn.failure?.category === 'usage_limit'
+    const continuation = own.some((row) => row.cut?.kind === 'usage_limit')
     const paused =
-      turn.outcome === 'failure' && turn.failure?.category === 'usage_limit'
+      turn.outcome === 'failure' && (limited || continuation)
         ? own.length > 0
           ? await pause?.(turn, own)
           : // Recovery recorded this turn's pause first.
-            rows.some((row) => cutHere(row) && row.claimMessageId === undefined) && {}
+            rows.some((row) => cutHere(row, turn) && row.claimMessageId === undefined) && {}
         : false
     if (paused) {
-      return { covered, paused: true, ...paused }
+      return { covered, paused: true, ...(limited ? paused : {}) }
     }
-    const directed = new Map<string, boolean>()
-    if (turn.bot && turn.outcome === 'success') {
-      for (const row of rows) {
-        if (row.directedSlack) {
-          const group = groupOf(row)
-          const handled =
-            row.acknowledged === true ||
-            turn.left === true ||
-            turn.promptShown === true ||
-            leftThread?.(row.conversation, turn) === true
-          directed.set(group, (directed.get(group) ?? true) && handled)
-        }
-      }
-    }
+    const directed = directedGroups(turn, rows, leftThread)
     const superseded = new Set(turn.supersededEmpty)
-    if (
-      turn.outcome === 'success' &&
-      own.length > 0 &&
-      !turn.prose.trim() &&
-      own.some(
-        (row) => !superseded.has(connectorReplyConversationKey(row.account, row.conversation))
-      )
-    ) {
+    const isSuperseded = (row: JournalConnectorReplyRow) =>
+      superseded.has(connectorReplyConversationKey(row.account, row.conversation))
+    const mayYield =
+      turn.outcome === 'cancellation'
+        ? turn.steered === true
+        : turn.outcome === 'success' && !turn.prose.trim()
+    if (mayYield && own.some((row) => !isSuperseded(row))) {
       const open = await store.read(turn.sessionId, { unfilledOnly: true })
       for (const row of open) {
-        if (
-          !row.fill &&
-          !row.cut &&
-          row.claimMessageId === undefined &&
-          row.queued &&
-          !order.has(keyOf(row.account, row.deliveryId)) &&
-          !turn.nonLiveMessageIds?.has(row.messageId) &&
-          !turn.startedMessageIds?.has(row.messageId)
-        ) {
+        if (isStillOwedLater(row, turn, order)) {
           superseded.add(connectorReplyConversationKey(row.account, row.conversation))
         }
       }
@@ -241,9 +346,7 @@ export function conversationReplyFill(
       (!turn.prose.trim() && (!turn.earlierProse?.trim() || isQuietBotResult(turn.earlierProse)))
     const acknowledgement = noAnswer && owed
     const alreadyAcknowledged = own.some((row) => directed.get(groupOf(row)) === true)
-    const retryable = own.every(
-      (row) => !superseded.has(connectorReplyConversationKey(row.account, row.conversation))
-    )
+    const retryable = !own.some(isSuperseded)
     if (
       !alreadyAcknowledged &&
       retryable &&
@@ -274,12 +377,7 @@ export function conversationReplyFill(
       }
       const answered = answeredIn(row).prose
       const legacy = row.quietRule === undefined
-      const quiet =
-        turn.bot &&
-        turn.outcome === 'success' &&
-        (legacy
-          ? LEGACY_QUIET_ENDING.test(turn.prose ? (turn.earlierProse ?? turn.prose) : answered)
-          : isQuietBotResult(answered))
+      const quiet = endsQuiet(turn, answered, legacy)
       if (!quiet) {
         // Every row heard the same answer: its head's rule decides, not a later older row's.
         if (answered) {
@@ -299,48 +397,23 @@ export function conversationReplyFill(
       const conversation = groupOf(row)
       const answer = connectorReplyTurnOutcome({
         ...answeredIn(row),
+        // Silent only where a follow-up of its own still answers; any other conversation hears it stopped.
+        steered: turn.steered === true && isSuperseded(row),
         silencedWhole: silencedWhole.get(conversation) === true
       })
-      const handled = directed.get(conversation)
-      const baseOutcome =
-        handled === true && (answer.outcome === 'quiet' || answer.outcome === 'no_answer')
-          ? 'quiet'
-          : handled === false && answer.outcome === 'quiet'
-            ? 'no_answer'
-            : answer.outcome
+      const baseOutcome = directedOutcome(answer.outcome, directed.get(conversation))
       const outcome =
-        answer.outcome === 'no_answer' &&
-        baseOutcome === 'no_answer' &&
-        superseded.has(connectorReplyConversationKey(row.account, row.conversation))
+        answer.outcome === 'no_answer' && baseOutcome === 'no_answer' && isSuperseded(row)
           ? 'unattributed'
           : baseOutcome
-      const { prose } = answer
-      const answerDeliveryId = answers.get(conversation) ?? row.deliveryId
-      // A leave stands on its own; an acknowledgement refused before this write does not.
-      const acknowledged =
-        outcome === 'quiet' &&
-        row.directedSlack === true &&
-        row.acknowledged === true &&
-        turn.left !== true &&
-        leftThread?.(row.conversation, turn) !== true
-      fills.push({
-        account: row.account,
-        deliveryId: row.deliveryId,
-        ...(claimedHere(row) ? { expect: { claimMessageId: row.claimMessageId! } } : {}),
-        outcome,
-        answerDeliveryId,
-        turnItemId: turn.turnItemId,
-        ...(prose ? { prose: capAnswer(prose, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES) } : {}),
-        ...(outcome === 'failed' && turn.failure ? { failure: turn.failure } : {}),
-        ...(turn.links.length > 0 ? { links: turn.links } : {}),
-        ...(outcome === 'answered' && turn.tookMs !== undefined ? { tookMs: turn.tookMs } : {}),
-        // Kept for an acknowledged quiet too: the write turns it into a notice if that was released.
-        ...((outcome === 'no_answer' || acknowledged) && (turn.toolsRan || row.retryToolsRan)
-          ? { toolsRan: true as const }
-          : {}),
-        ...(turn.turnStartedAt === undefined ? {} : { turnStartedAt: turn.turnStartedAt }),
-        ...(acknowledged ? { acknowledged: true as const } : {})
-      })
+      fills.push(
+        rowFill(turn, row, {
+          outcome,
+          prose: answer.prose,
+          answerDeliveryId: answers.get(conversation) ?? row.deliveryId,
+          acknowledged: staysAcknowledged(turn, row, outcome, leftThread)
+        })
+      )
     }
     if (await store.fillOutcomes(fills)) {
       filled()

@@ -206,28 +206,6 @@ async function applySteps(
   return true
 }
 
-export function readClaudeHelperEvidence(
-  evidence: ClaudeHelperTranscriptEvidence,
-  records: Record<string, unknown>[]
-): void {
-  for (const record of records) {
-    const progress: ClaudeTranscriptApplication = { index: 0 }
-    while (!progress.complete) {
-      step(progress, () => helperOperation(evidence, record, progress))
-    }
-  }
-}
-export function readClaudeChildPrompts(
-  child: ClaudeChildTranscript,
-  records: Record<string, unknown>[]
-): void {
-  for (const record of records) {
-    const progress: ClaudeTranscriptApplication = { index: 0 }
-    while (!progress.complete) {
-      step(progress, () => childOperation(child, record, progress))
-    }
-  }
-}
 export async function applyClaudeHelperEvidence(
   evidence: ClaudeHelperTranscriptEvidence,
   record: Record<string, unknown>,

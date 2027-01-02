@@ -6,7 +6,7 @@ import {
 
 type MonacoModule = typeof Monaco
 
-export const vueMonarchLanguage: Monaco.languages.IMonarchLanguage = {
+const vueMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   defaultToken: '',
   tokenPostfix: '.vue',
   ignoreCase: true,
@@ -181,7 +181,7 @@ export const vueMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   }
 }
 
-export const vueLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
+const vueLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
   comments: { blockComment: ['<!--', '-->'] },
   brackets: [
     ['{', '}'],

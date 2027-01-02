@@ -1,10 +1,9 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
-import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
-import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
-import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
+import type { DiffSource } from '#shared/editor/views/editor-tab-view-types'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { stagedRenameSource } from '#shared/git/status/git-status-staged-rename-source'
 import { buildDiffEditorFileId, withDiffContentReloadRequest } from '../file-ids/editor-file-ids'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import {
@@ -17,15 +16,19 @@ import {
   openWorkspaceEditorItem,
   removeEditorStateForReplacedPreview
 } from '../tabs/workspace-editor-item'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createOpenUnstagedDiff(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openDiff'> {
   return {
     openDiff: (worktreeId, filePath, relativePath, language, staged, options) => {
       const placementId = options?.placementWorkspaceId ?? worktreeId
-      const intent = editorPlacementIntent(get, placementId)
+      const intent = editorPlacementIntent(get, placementId, {
+        action: 'openDiff',
+        args: [worktreeId, filePath, relativePath, language, staged, options]
+      })
       const isPreview = resolveEditorPreviewIntent(get(), options?.preview)
       const selection = options?.selection
       let editorItemTargetGroupId = options?.targetGroupId
@@ -34,7 +37,7 @@ export function createOpenUnstagedDiff(
         const contentOwner = editorOpenOwner(s, worktreeId, options)
         const { runtimeEnvironmentId } = contentOwner
         const diffSource: DiffSource = staged ? 'staged' : 'unstaged'
-        let branchOldPath = staged ? options?.oldPath : undefined
+        let branchOldPath = options?.oldPath
         // Callers such as `orca file diff --staged` may omit oldPath; the held status supplies it.
         if (staged && !branchOldPath) {
           const heldPath = normalizeRelativePath(relativePath, filePath)
@@ -45,7 +48,13 @@ export function createOpenUnstagedDiff(
           )
         }
         const id = qualifyEditorContentId(
-          buildDiffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId),
+          buildDiffEditorFileId(
+            worktreeId,
+            diffSource,
+            relativePath,
+            runtimeEnvironmentId,
+            options?.stagedInSubmodule
+          ),
           undefined,
           contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
         )
@@ -63,6 +72,7 @@ export function createOpenUnstagedDiff(
             mode: 'diff' as const,
             diffSource,
             branchOldPath,
+            stagedInSubmodule: options?.stagedInSubmodule,
             conflict: undefined,
             skippedConflicts: undefined,
             conflictReview: undefined,
@@ -84,6 +94,7 @@ export function createOpenUnstagedDiff(
           mode: 'diff',
           diffSource,
           branchOldPath,
+          stagedInSubmodule: options?.stagedInSubmodule,
           conflict: undefined,
           skippedConflicts: undefined,
           conflictReview: undefined,

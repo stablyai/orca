@@ -1,4 +1,5 @@
 import { parseWslUncPath } from '../file-access/wsl-paths'
+import { isRecord } from '../validation/record'
 
 /**
  * `git: 'windows-host'` keeps terminals and agents in WSL but runs Orca's own Git on Windows: for a
@@ -78,10 +79,6 @@ export function isKnownMissingDistro(
   availableWslDistros: readonly string[] | null | undefined
 ): boolean {
   return Array.isArray(availableWslDistros) && !availableWslDistros.includes(distro)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 export function normalizeDistro(value: unknown): string | null {

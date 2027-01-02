@@ -1,29 +1,41 @@
-import { redactBotText, withoutUnsafeText } from '../bots/bot-text-scan'
+import { redactBotText, withoutUnsafeText } from '../bots/sharing/bot-text-scan'
 import { isCommandToolName } from '../native-chat/tools/native-chat-tool-activity'
 import { nativeChatCommandDescription } from '../native-chat/tools/native-chat-tool-input-text'
 import { describeToolInput, toolInputCommand } from '../native-chat/tools/native-chat-tool-summary'
-import { CONNECTOR_TURN_ACTIVITY_LIMITS } from './connector-turn-activity-contract'
+import {
+  CONNECTOR_TURN_ACTIVITY_LIMITS,
+  type ConnectorOwnActivity
+} from './connector-turn-activity-contract'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { redactLocalPaths } from './slack-local-paths'
 
 // What a tool is doing, in words a thread's readers follow without knowing the tool. Keys are tool
 // names lowercased with separators dropped (read_file, ReadFile and Read.File are one).
-const TOOL_VERBS: Record<string, string> = {
-  read: 'Reading',
-  readfile: 'Reading',
-  view: 'Reading',
-  viewimage: 'Looking at',
-  edit: 'Editing',
-  multiedit: 'Editing',
-  write: 'Writing',
-  writefile: 'Writing',
-  applypatch: 'Editing',
-  strreplace: 'Editing',
-  notebookedit: 'Editing',
-  ls: 'Listing',
-  list: 'Listing',
-  webfetch: 'Reading'
-}
+const TOOL_VERBS = new Map<string, ConnectorOwnActivity['line']>([
+  ['read', 'Reading'],
+  ['readfile', 'Reading'],
+  ['view', 'Reading'],
+  ['viewfile', 'Reading'],
+  ['viewimage', 'Looking at'],
+  ['edit', 'Editing'],
+  ['editfile', 'Editing'],
+  ['multiedit', 'Editing'],
+  ['write', 'Writing'],
+  ['writefile', 'Writing'],
+  ['writetofile', 'Writing'],
+  ['applypatch', 'Editing'],
+  ['strreplace', 'Editing'],
+  ['searchreplace', 'Editing'],
+  ['replacefilecontent', 'Editing'],
+  ['multireplacefilecontent', 'Editing'],
+  ['notebookedit', 'Editing'],
+  ['ls', 'Listing'],
+  ['list', 'Listing'],
+  ['listdir', 'Listing'],
+  ['listdirectory', 'Listing'],
+  ['webfetch', 'Reading'],
+  ['readurlcontent', 'Reading']
+])
 
 // Steps whose input is somebody's words (a search, a helper's task): said without it. Same keys.
 const FIXED_LINES = new Map([
@@ -56,6 +68,9 @@ const PLAN_TOOLS = new Set(['todowrite', 'updateplan', 'updatesteps'])
 
 // Anything else is a title, which some agents fill with the command itself.
 const PLAIN_TOOL_NAME = /^[\w.:-]+$/
+
+// JSON preview of an input with no known target; it can hold file contents. Not a `[id].tsx` path.
+const SERIALIZED_INPUT = /^(?:\{["}]|\[["{\]])/
 
 const toolKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 
@@ -90,6 +105,11 @@ function commandWords(description: string): string {
 /** A shell command a call runs, with what the agent said it is for. */
 export type ConnectorTurnCommand = { description?: string }
 
+function ownLine(line: ConnectorOwnActivity['line'], detail?: string) {
+  const text = clipActivityText(detail ? `${line} ${detail}` : line)
+  return { text, own: { line, ...(detail ? { detail: clipActivityText(detail) } : {}) } }
+}
+
 /** Set when the call's name or input preview would show the shell command it runs. */
 export function connectorTurnCommand(
   name: string,
@@ -99,7 +119,7 @@ export function connectorTurnCommand(
   const key = toolKey(name)
   const showsCommand =
     isCommandToolName(name) ||
-    (TOOL_VERBS[key] !== undefined && describeToolInput(input) === command) ||
+    (TOOL_VERBS.has(key) && describeToolInput(input) === command) ||
     (!key.startsWith('mcp') && (name === command || !PLAIN_TOOL_NAME.test(name)))
   if (!command || !showsCommand) {
     return undefined
@@ -117,7 +137,7 @@ export function connectorTurnActivityLine(
   toolName: string | undefined,
   toolInput: string | undefined,
   command?: ConnectorTurnCommand
-): string | undefined {
+): { text: string; own?: ConnectorOwnActivity } | undefined {
   const name = toolName?.trim()
   if (!name) {
     return undefined
@@ -125,30 +145,30 @@ export function connectorTurnActivityLine(
   const key = toolKey(name)
   const fixed = FIXED_LINES.get(key)
   if (fixed) {
-    return fixed
+    return ownLine(fixed)
   }
   if (command || isCommandToolName(name)) {
-    return clipActivityText(commandWords(command?.description ?? '')) || 'Running a command'
+    const text = clipActivityText(commandWords(command?.description ?? ''))
+    return text ? { text } : ownLine('Running a command')
   }
   const input = (toolInput ?? '').trim().split(/\r?\n/, 1)[0]!.trim()
   const detail = shareableText(input)
-  let line: string
   if (PLAN_TOOLS.has(key)) {
-    line = 'Updating the plan'
-  } else if (key.startsWith('mcp')) {
+    return ownLine('Updating the plan')
+  }
+  if (key.startsWith('mcp')) {
     // mcp__server__tool: the server is what a reader knows.
     const [, rawServer, rawTool] = /^mcp__/i.test(name) ? name.split('__') : []
     const server = rawServer ? shareableText(rawServer) : ''
     const tool = rawTool ? shareableText(rawTool.replaceAll('_', ' ')) : ''
-    line = server ? `Using ${server}${tool ? ` (${tool})` : ''}` : 'Using a tool'
-  } else {
-    const verb = TOOL_VERBS[key]
-    if (verb && detail) {
-      line = `${verb} ${detail}`
-    } else {
-      const safeName = PLAIN_TOOL_NAME.test(name) ? shareableText(name) : ''
-      line = safeName ? `Using ${safeName}` : 'Using a tool'
-    }
+    return server
+      ? ownLine('Using', tool ? `${server} (${tool})` : server)
+      : ownLine('Using a tool')
   }
-  return clipActivityText(line)
+  const verb = TOOL_VERBS.get(key)
+  if (verb && detail && !SERIALIZED_INPUT.test(input)) {
+    return ownLine(verb, detail)
+  }
+  const safeName = PLAIN_TOOL_NAME.test(name) ? shareableText(name) : ''
+  return safeName ? ownLine('Using', safeName) : ownLine('Using a tool')
 }

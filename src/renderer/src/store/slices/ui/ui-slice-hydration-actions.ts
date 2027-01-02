@@ -1,12 +1,12 @@
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import type { AppState } from '../../types'
+import type { UISlice } from './ui-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
 import {
   applyManualRepoOrder,
   normalizeManualRepoOrder
 } from '../../../../../shared/repository/manual-repo-order'
-import { hydrateFeatureInteractions } from './ui-slice-feature-interactions-hydration'
+import { normalizeFeatureInteractions } from '#shared/feature-education/interactions/feature-interactions'
 import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import { normalizeFeatureTipIds } from '../../../../../shared/feature-education/feature-tips'
 import { normalizeAgentActivityDisplayMode } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
@@ -56,13 +56,15 @@ import {
   sanitizeTaskResumeState
 } from './ui-slice-bot-sidebar-hydration'
 import { hydratePet } from './pet-hydration'
+import { hydratePinnedProjects } from './ui-slice-pinned-project-actions'
 import { hydrateWslMovedSection } from './ui-slice-wsl-moved-section-actions'
 import { hydrateBrowserPaneLayout } from './browser-pane-layout-hydration'
 import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
 import { sanitizeActivityBarArrangement } from './ui-slice-hydration-activity-bar'
+import { keepOwnPluginPages } from '#shared/ui-chrome/window-chrome-ui-state'
 import { hydrateWorkspaceFilters } from './ui-slice-hydration-workspace-filters'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import { isMainWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { hydrateChatReadMarks } from './hydrate-chat-read-marks'
 import { rebaseWebReadMarks, rebaseWindowActivityMarks } from './activity-mark-write-rebase'
 import {
@@ -70,7 +72,7 @@ import {
   MAX_RIGHT_SIDEBAR_WIDTH
 } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
 /** Builds hydration actions that reconcile authoritative UI state without discarding pending local edits. */
-export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
+export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
   return {
     /** Captures the incoming write baseline before overlaying dirty or in-flight local fields. */
     hydratePersistedUI: (ui, source = 'sync') =>
@@ -90,6 +92,13 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         const sortBy = ui.sortBy
         const web = isWebClientLocation()
         const statusBarItemsWithGrok = hydrateStatusBarItems(ui, { applyDefaults: !web })
+        const preserveAgentsReadFilter =
+          source === 'startup-fallback' ||
+          (source === 'startup' && s.agentsReadFilterStartupState === 'overridden')
+        const nextAgentsReadFilterStartupState =
+          source === 'startup' || source === 'startup-fallback'
+            ? ('settled' as const)
+            : s.agentsReadFilterStartupState
         const hydrated = {
           // Why: persisted widths may be stale/corrupt/hand-edited; clamp during hydration so invalid values can't break layout.
           sidebarWidth: sanitizePersistedSidebarWidth(
@@ -131,6 +140,8 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             manualRepoOrder,
             orderedRepos
           ),
+          ...(preserveAgentsReadFilter ? { agentsReadFilter: s.agentsReadFilter } : {}),
+          agentsReadFilterStartupState: nextAgentsReadFilterStartupState,
           collapsedGroups: new Set(ui.collapsedGroups ?? []),
           uiZoomLevel: ui.uiZoomLevel ?? 0,
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,
@@ -171,7 +182,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           ...hydrateBrowserPaneLayout(ui),
           taskResumeState: sanitizeTaskResumeState(ui.taskResumeState),
           featureTipsSeenIds: normalizeFeatureTipIds(ui.featureTipsSeenIds),
-          ...hydrateFeatureInteractions(s.workspaceBoardUsedBeforeLaunch, ui),
+          featureInteractions: normalizeFeatureInteractions(ui.featureInteractions),
           contextualToursSeenIds: normalizeContextualTourIds(ui.contextualToursSeenIds),
           contextualToursAutoEligible:
             typeof ui.contextualToursAutoEligible === 'boolean'
@@ -196,17 +207,12 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           browserImportHintHidden: ui.browserImportHintHidden === true,
           mobileEmulatorTabIntroDismissed: ui.mobileEmulatorTabIntroDismissed === true,
           mobileEmulatorAgentSetupDismissed: ui.mobileEmulatorAgentSetupDismissed === true,
-          projectOrderManualDefaultNoticeDismissed:
-            ui.projectOrderManualDefaultNoticeDismissed === true,
-          // Why: treat only explicit true as dismissed so a false from migration still surfaces.
-          usagePercentageDisplayChangeNoticeDismissed:
-            ui.usagePercentageDisplayChangeNoticeDismissed === true,
-          statusBarCompactChangeNoticeDismissed: ui.statusBarCompactChangeNoticeDismissed !== false,
           // Absent means a profile saved before the settle rule; only new profiles start false.
           onboardingSettled: ui.onboardingSettled !== false,
           localBaseRefSuggestionFirstSkipped: ui.localBaseRefSuggestionFirstSkipped !== false,
           ...hydrateOneShotNoticesSeen(ui),
           ...hydrateWslMovedSection(ui),
+          ...hydratePinnedProjects(ui, s.pinnedProjectIds),
           ...hydrateReadAndBotState(ui, s.botItemActivityMarks, s.activityMarkSeeds),
           workspaceCleanupDismissals: sanitizeWorkspaceCleanupDismissals(
             ui.workspaceCleanup?.dismissals
@@ -230,6 +236,10 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         hydrated.acknowledgedAgentsByPaneKey = nextWriteBaseline.acknowledgedAgentsByPaneKey
         hydrated.activityClearedAtByPaneKey = nextWriteBaseline.activityClearedAtByPaneKey
         hydrated.manuallyUnreadTurnsByPaneKey = nextWriteBaseline.manuallyUnreadTurnsByPaneKey
+        if (previousBaseline && isMainWindow()) {
+          // Another window saves the lists it loaded, which can predate this window's plugin page changes.
+          Object.assign(hydrated, keepOwnPluginPages(hydrated, s))
+        }
         Object.assign(hydrated, pending, localMarks)
         // In-flight fields too: a flip-back to the baseline value diffs empty.
         for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {

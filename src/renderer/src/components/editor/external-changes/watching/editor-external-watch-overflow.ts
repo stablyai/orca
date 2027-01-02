@@ -5,24 +5,25 @@ import type { EditorExternalWatchBatchPathIndex } from '@/components/editor/exte
 import {
   canAutoSaveOpenFile,
   isExternalReloadableEditorTab
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { forgetCombinedDiffViewBodiesForWorktree } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
-import { isActiveMoveSourcePath } from '@/components/editor/file-ownership/editor-path-move-inflight'
+import { isActiveMoveSourcePath } from '@/lib/editor/file-operations/editor-path-move-inflight'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import {
   PATH_EXISTENCE_BATCH_MAX,
   type PathExistenceResult
-} from '../../../../../../shared/file-access/path-existence-batch'
+} from '#shared/file-access/path-existence-batch'
 import {
   getLocalWindowsWslAliasOption,
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
-} from './editor-external-watch-targets'
+} from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 import {
   scheduleDebouncedEditorExternalReload,
   scheduleEditorChangedOnDiskMark,
   scheduleEditorSelfMoveEchoVerification,
+  verifyPairedDrafts,
   type EditorExternalWatchNotification
 } from './editor-external-watch-disk-verification'
 
@@ -101,6 +102,7 @@ function notificationFor(target: OverflowTarget, file: OpenFile): EditorExternal
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
     relativePath: file.relativePath,
+    connectionId: target.connectionId,
     runtimeEnvironmentId: target.runtimeEnvironmentId ?? null,
     ...getLocalWindowsWslAliasOption(target)
   }
@@ -135,6 +137,7 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
     forgetCombinedDiffViewBodiesForWorktree(target.worktreeId)
   }
   const state = useAppStore.getState()
+  const paired: OpenFile[] | undefined = resync && target.runtimeEnvironmentId ? [] : undefined
   const probes: EditTabProbe[] = []
   for (const file of openFilesForWorktree(state.openFiles, target.worktreeId)) {
     if (
@@ -145,7 +148,9 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
     }
     // Why: compare dirty tabs asynchronously; autosave stays free to run its own guarded check.
     if (file.isDirty) {
-      if (resync) {
+      if (paired) {
+        paired.push(file)
+      } else if (resync) {
         scheduleEditorSelfMoveEchoVerification(
           {
             ...target,
@@ -170,6 +175,11 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
       continue
     }
     probes.push(claimEditTabProbe(file, notification))
+  }
+  if (paired && target.runtimeEnvironmentId) {
+    const { connectionId, runtimeEnvironmentId } = target
+    const owner = { ...target, connectionId, runtimeEnvironmentId }
+    void verifyPairedDrafts(owner, state.openFiles, paired)
   }
   if (probes.length > 0) {
     void reloadEditTabsUnlessGone(target, probes)

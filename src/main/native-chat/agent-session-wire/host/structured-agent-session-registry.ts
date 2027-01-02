@@ -1,4 +1,5 @@
 import { sessionCrewChanges } from '../../../runtime/orchestration/crew/crew-changes'
+import type { JournalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import type { StructuredAgentSessionHost } from './structured-agent-session-host'
 
 let host: StructuredAgentSessionHost | null = null
@@ -7,9 +8,9 @@ let stopWatchingHost: (() => void) | null = null
 const heldListeners = new Set<(held: boolean) => void>()
 const hostListeners = new Set<() => void>()
 
-// Partial test hosts may omit holdsSessions.
+// Partial test hosts may omit reads.
 function hostHoldsSessions(candidate: StructuredAgentSessionHost | null): boolean {
-  return typeof candidate?.holdsSessions === 'function' && candidate.holdsSessions()
+  return typeof candidate?.reads?.holdsSessions === 'function' && candidate.reads.holdsSessions()
 }
 
 // Failed notification must not trigger host reinstallation and duplicate ownership.
@@ -42,7 +43,9 @@ export function setStructuredAgentSessionHost(next: StructuredAgentSessionHost |
   }
   try {
     stopWatchingHost =
-      typeof next?.onSessionsHeld === 'function' ? next.onSessionsHeld(publishHeld) : null
+      typeof next?.reads?.onSessionsHeld === 'function'
+        ? next.reads.onSessionsHeld(publishHeld)
+        : null
   } catch (error) {
     console.warn('[structured-agent-session] watching for held chats failed', error)
   }
@@ -80,4 +83,16 @@ export function getStructuredAgentSessionHost(): StructuredAgentSessionHost | nu
 
 export function structuredAgentIdle(agent: string, recovered: boolean): boolean {
   return recovered && !host?.reads.hasRunningAgent(agent)
+}
+
+/** Uses `readJournal` on a real host, falling back to `journalReads` for minimal test doubles. */
+export async function readStructuredJournal<T>(
+  host: Pick<StructuredAgentSessionHost, 'journalReads'> &
+    Partial<Pick<StructuredAgentSessionHost, 'readJournal'>>,
+  sessionId: string,
+  read: (reads: JournalSqlReads) => Promise<T>
+): Promise<T> {
+  return host.readJournal
+    ? host.readJournal(sessionId, read)
+    : read(await host.journalReads(sessionId))
 }

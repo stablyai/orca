@@ -9,14 +9,17 @@ export async function reconcileQueuedDismissal(
   notification: PushNotification,
   now: number
 ): Promise<boolean> {
-  if (!notification.notificationId) return false
+  if (!notification.notificationId) {
+    return false
+  }
   const key = [host, notification.notificationEpoch, notification.notificationId]
   const [dismissed] = await tx.query(
     'SELECT notification_seq FROM push_dismissed_events WHERE host_fingerprint = ? AND notification_epoch = ? AND notification_id = ?',
     key
   )
-  if (notification.kind !== 'dismiss')
+  if (notification.kind !== 'dismiss') {
     return Number(dismissed?.notification_seq ?? -1) >= notification.notificationSeq
+  }
   await tx.query(
     `INSERT INTO push_dismissed_events(host_fingerprint, notification_epoch, notification_id, notification_seq, created_at)
     VALUES (?, ?, ?, ?, ?) ON CONFLICT(host_fingerprint, notification_epoch, notification_id)
@@ -33,8 +36,9 @@ export async function reconcileQueuedDismissal(
       queued.notificationEpoch !== notification.notificationEpoch ||
       queued.notificationId !== notification.notificationId ||
       queued.notificationSeq > notification.notificationSeq
-    )
+    ) {
       continue
+    }
     // The lease guard re-evaluates after a concurrent claim commits; that alert then goes out and
     // this dismissal is delivered after it.
     await tx.query(
@@ -50,7 +54,9 @@ export async function isDismissedAlert(
   host: string,
   notification: PushNotification
 ): Promise<boolean> {
-  if (notification.kind === 'dismiss' || !notification.notificationId) return false
+  if (notification.kind === 'dismiss' || !notification.notificationId) {
+    return false
+  }
   const rows = await tx.query(
     'SELECT notification_seq FROM push_dismissed_events WHERE host_fingerprint = ? AND notification_epoch = ? AND notification_id = ?',
     [host, notification.notificationEpoch, notification.notificationId]

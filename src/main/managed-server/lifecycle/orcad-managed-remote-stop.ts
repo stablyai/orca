@@ -1,15 +1,15 @@
 // Readiness and instance-lock records must agree before the slot's own build requests a stop.
 import { randomUUID } from 'node:crypto'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   selectOrcadSlotEntryCommand,
   selectOrcadSlotRuntimeCommand
 } from '../install/orcad-remote-runtime'
-import { readWindowsOrcadSlotEntry } from '../install/orcad-remote-launch-windows'
+import { readWindowsOrcadSlotEntry } from '../install/launch/orcad-remote-launch-windows'
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
-} from '../install/orcad-remote-readiness-wait'
+} from '../install/launch/orcad-remote-readiness-wait'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import { readBoundedOrcadRemoteRecord } from '../install/orcad-remote-record-file'
 import { orcadSlotDir, type OrcadSlotOptions } from '../activation/orcad-recovery-slot'
@@ -34,7 +34,7 @@ import {
   type OrcadManagedStopCompletion,
   type OrcadManagedStopContext,
   type OrcadManagedStopRequest
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
 

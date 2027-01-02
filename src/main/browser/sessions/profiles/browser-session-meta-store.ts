@@ -1,11 +1,12 @@
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import {
   durableWriteTempPath,
   writeFileDurableIfCurrent
 } from '../../../filesystem/durable-file-write'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type PendingBrowserCookieImport =
   | string
@@ -82,10 +83,6 @@ function emptyBrowserSessionMeta(): BrowserSessionMeta {
     enabledExtensionIdsByProfileId: {},
     pinnedExtensionIdsByProfileId: {}
   }
-}
-
-function isMissingMetaError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }
 
 function isPendingBrowserCookieImport(entry: unknown): entry is PendingBrowserCookieImport {
@@ -180,7 +177,7 @@ export async function readBrowserSessionSnapshot(
   } catch (error) {
     snapshot = { meta: emptyBrowserSessionMeta(), profilesRead: false }
     // A lock or a corrupt file should still allow a later read to recover the extension lists.
-    if (!isMissingMetaError(error)) {
+    if (!isFileMissing(error)) {
       return snapshot
     }
   }
@@ -226,7 +223,7 @@ export async function updatePendingCookieImports(
           return
         }
       } catch (error) {
-        if (!isMissingMetaError(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
       } finally {
@@ -254,7 +251,7 @@ export function loadBrowserSessionMeta(
     cacheExtensionIds(path, meta)
     return meta
   } catch (error) {
-    if (options?.strict && (path === null || !isMissingMetaError(error))) {
+    if (options?.strict && (path === null || !isFileMissing(error))) {
       throw error
     }
     return emptyBrowserSessionMeta()

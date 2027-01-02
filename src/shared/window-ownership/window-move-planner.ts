@@ -43,7 +43,7 @@ export type WindowMovePlanInput = {
   readonly fallbackWindowLabel?: (windowKey: string, entry?: WindowClaims) => string
 }
 
-/** True when `claims` holds exactly one non-floating claim matching `predicate` (floating terminals are ephemeral, W11). */
+/** True when `claims` holds exactly one non-floating claim matching `predicate` (floating terminals are ephemeral). */
 export function isSoleNonFloatingClaim(
   claims: readonly WindowClaim[] | undefined,
   predicate: (claim: WindowClaim) => boolean
@@ -256,7 +256,7 @@ export function planWindowMoveDestinations(
 }
 
 /** Plan the concrete action (`claim`, `release`, `new-window`, or `refuse`) for a single target (`null` or `'new-window'` for tear-off). */
-export function planWindowMoveAction(
+function planWindowMoveAction(
   input: WindowMovePlanInput,
   target: string | null,
   options?: { readonly sourceWindowKey?: string }

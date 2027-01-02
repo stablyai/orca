@@ -50,15 +50,20 @@ export function getBranchPrefixIssue(
     // Empty after normalization means "no prefix" — valid.
     return null
   }
-  // Git bars a trailing dot only on the full branch name, but Windows can't store a ref folder ending in one.
+  // Git bars a trailing dot only on the full branch name, but Windows can't store any ref folder ending in one.
+  const disallowTrailingDot = hostPlatform === 'win32' || hostPlatform === null
   if (
     hasControlOrSpace(normalized) ||
     INVALID_BRANCH_PREFIX_CHARS.test(normalized) ||
     normalized.includes('..') ||
     normalized.includes('@{') ||
     normalized.startsWith('-') ||
-    ((hostPlatform === 'win32' || hostPlatform === null) && normalized.endsWith('.')) ||
-    normalized.split('/').some((seg) => seg.startsWith('.') || seg.endsWith('.lock'))
+    normalized
+      .split('/')
+      .some(
+        (seg) =>
+          seg.startsWith('.') || seg.endsWith('.lock') || (disallowTrailingDot && seg.endsWith('.'))
+      )
   ) {
     return 'invalid-characters'
   }

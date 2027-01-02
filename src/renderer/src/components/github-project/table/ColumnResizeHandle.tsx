@@ -2,18 +2,19 @@ import React, { useEffect, useRef, useState } from 'react'
 import type { ColumnPair, ResizeColumnPair } from './column-widths'
 import { useTranslate } from '@/i18n/use-translate'
 
+export type GetPairWidths = (index: number) => Pick<ColumnPair, 'widthA' | 'widthB'>
+
 type Props = {
   fieldId: string
   fieldName?: string
   columnIndex: number
   nextFieldId: string
-  currentWidth: number
-  nextWidth: number
+  getPairWidths: GetPairWidths
   onResize: ResizeColumnPair
 }
 
 export default function ColumnResizeHandle(props: Props): React.JSX.Element {
-  const { fieldName, currentWidth, nextWidth, fieldId, nextFieldId, columnIndex, onResize } = props
+  const { fieldName, getPairWidths, fieldId, nextFieldId, columnIndex, onResize } = props
   const t = useTranslate()
   const [drag, setDrag] = useState<
     (ColumnPair & { startX: number; onResize: ResizeColumnPair }) | null
@@ -45,8 +46,7 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
       columnIndex,
       pxA: cell.getBoundingClientRect().width,
       pxB: next.getBoundingClientRect().width,
-      widthA: currentWidth,
-      widthB: nextWidth
+      ...getPairWidths(columnIndex)
     }
   }
 
@@ -76,14 +76,19 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
     if (!drag) {
       return
     }
-    const onMove = (e: MouseEvent): void => {
-      drag.onResize(drag, e.clientX - drag.startX)
-    }
     const onUp = (): void => {
       setDrag(null)
     }
+    const onMove = (e: MouseEvent): void => {
+      if ((e.buttons & 1) === 0) {
+        onUp()
+        return
+      }
+      drag.onResize(drag, e.clientX - drag.startX)
+    }
     document.addEventListener('mousemove', onMove)
     document.addEventListener('mouseup', onUp)
+    window.addEventListener('blur', onUp)
     const prevCursor = document.body.style.cursor
     const prevSelect = document.body.style.userSelect
     document.body.style.cursor = 'col-resize'
@@ -91,6 +96,7 @@ export default function ColumnResizeHandle(props: Props): React.JSX.Element {
     return () => {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
+      window.removeEventListener('blur', onUp)
       document.body.style.cursor = prevCursor
       document.body.style.userSelect = prevSelect
     }

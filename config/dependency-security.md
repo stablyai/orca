@@ -42,5 +42,5 @@ in reports and Slack notices. After installing
 cargo-deny, the Rust command can also be run locally:
 
 ```sh
-cargo deny --manifest-path native/windows-agent-hook/Cargo.toml --locked --config config/cargo-deny.toml check advisories
+cd native && cargo deny --manifest-path windows-agent-hook/Cargo.toml --locked --config ../config/cargo-deny.toml check advisories
 ```

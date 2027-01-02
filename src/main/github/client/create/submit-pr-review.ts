@@ -1,22 +1,24 @@
-import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import { githubBodyMediaHeaders } from '../../attachments/body-image-urls'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { classifyGhError } from '../../api/gh-error-classification'
+import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import { invalidateReviewLookupsAfterPRMutation } from '../../pull-requests/refresh/pr-mutation-review-invalidation'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import {
   prReviewNeedsBody,
   type GitHubPRReviewEvent
-} from '../../../../shared/github/pull-requests/pr-review-submission'
+} from '#shared/github/pull-requests/pr-review-submission'
 import {
   classifiedFailure,
   codeHostFailure,
   type CodeHostFailure
-} from '../../../../shared/source-control/code-host-failure-copy'
+} from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type SubmitPRReviewInput = {
   prNumber: number
@@ -47,7 +49,7 @@ function githubFailureText(err: unknown): string {
     // Not a GitHub JSON body (network or auth failure); stderr carries the reason.
   }
   const text = [stderr.trim(), ...reasons].filter(Boolean).join(' — ')
-  return text || (err instanceof Error ? err.message : String(err))
+  return text || errorMessage(err)
 }
 
 function reviewFailure(text: string): CodeHostFailure {
@@ -58,7 +60,10 @@ function reviewFailure(text: string): CodeHostFailure {
   if (s.includes('pending review')) {
     return codeHostFailure('github.reviewPendingElsewhere')
   }
-  if (!s.includes('rate limit') && (s.includes('http 403') || s.includes('not accessible'))) {
+  if (
+    classifyGitHubUnavailable(text) !== 'rate_limited' &&
+    (s.includes('http 403') || s.includes('not accessible'))
+  ) {
     return codeHostFailure('github.pullRequestPermissionDenied')
   }
   if (s.includes('http 404')) {
@@ -73,7 +78,8 @@ export async function submitPRReview(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true } | CodeHostFailure> {
-  const body = input.body.trim()
+  // Why: trimming the sent text dropped the first line's indentation, breaking a pasted indented code block.
+  const body = input.body.trim() ? input.body : ''
   if (prReviewNeedsBody(input.event) && !body) {
     return codeHostFailure('github.reviewBodyRequired')
   }

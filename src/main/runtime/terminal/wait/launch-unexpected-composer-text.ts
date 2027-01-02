@@ -1,6 +1,6 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { isAntigravityComposerRule } from '../../../../shared/terminal/input/antigravity-composer'
+import { isAntigravityComposerRule } from '#shared/terminal/input/antigravity-composer'
 
 const ANTIGRAVITY_CARET_RE = /^>(?:\s|$)/
 const ANTIGRAVITY_CARET_TEXT_RE = /^>\s+\S/
@@ -15,7 +15,7 @@ const MAX_COMPOSER_LINES = 12
 const MAX_FOOTER_ROWS = 8
 
 /** True when a quiet Antigravity screen rests at its framed composer with unexpected text instead of an empty or mode-hint prompt. */
-export function hasAntigravityUnexpectedComposerText(lines: readonly string[]): boolean {
+function hasAntigravityUnexpectedComposerText(lines: readonly string[]): boolean {
   const start = Math.max(0, lines.length - (MAX_COMPOSER_LINES + MAX_FOOTER_ROWS + 4))
   const rules: number[] = []
   for (let index = start; index < lines.length; index += 1) {

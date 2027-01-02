@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import {
   CLAUDE_SETUP_TOKEN_INVALID_MESSAGE,
   isClaudeSetupToken
-} from '../../../shared/agent-accounts/claude/claude-setup-token'
+} from '#shared/agent-accounts/claude/claude-setup-token'
 import type {
   ClaudeManagedAccount,
   ClaudeRateLimitAccountsState
-} from '../../../shared/agent-accounts/managed-account-types'
-import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-types'
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import type { ClaudeAccountSettings } from '../selection/claude-account-selection'
 import type { ClaudeAccountRegistrationDeps } from './claude-account-registration'
 import { writeClaudeSetupToken } from './claude-setup-token-settings'

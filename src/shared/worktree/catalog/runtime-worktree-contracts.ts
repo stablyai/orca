@@ -1,3 +1,4 @@
+import type { ThreadState } from '../../threads/thread-wire'
 import type { StructuredAgentSessionBotRequest } from '../../agent-session/requests/structured-agent-session-bot-request'
 import type { DictationTerm } from '../../speech/dictation/dictation-dictionary'
 import type { SmartTier } from '../../sidebar-list/sorting/sort-stamps'
@@ -17,24 +18,16 @@ import type { AgentChildWorkView } from '../../agent-status/child-work/agent-sta
 import type { AgentSubagentSnapshot } from '../../agent-status/contracts/agent-status-subagent-snapshot'
 import type { RuntimeTerminalInteractiveWait } from '../../terminal/runtime/runtime-terminal-contracts'
 import type { BaseRefSearchResult, Repo } from '../../repository/repo-types'
-import type { CreateWorktreeResult, RemoveWorktreeResult } from '../create-types'
+import type { RemoveWorktreeResult } from '../create-types'
 import type {
   CrossStoreWorkspaceLineage,
   WorkspaceLineageEdge,
   WorkspaceLineage,
-  WorktreeLineage,
-  WorktreeLineageWarning
+  WorktreeLineage
 } from '../lineage-types'
 import type { RuntimeListingHostScope } from '../../execution-host/runtime-listing-host-scope'
 import type { GitWorktreeInfo, Worktree } from '../types'
-import type { WorkspaceStatusWarning } from '../../workspace/status/workspace-status-warning'
 import type { WorktreeStatus } from '../row-display/worktree-status-rollup'
-
-export type RuntimeWorktreeSetResult = {
-  worktree: RuntimeWorktreeRecord
-  /** Older hosts omit warnings; metadata writes still succeed. */
-  warnings?: WorkspaceStatusWarning[]
-}
 
 export type RuntimeWorktreeAgentRow = {
   paneKey: string
@@ -43,6 +36,8 @@ export type RuntimeWorktreeAgentRow = {
   /** The host's Orca id for this agent's conversation (a chat's /clear root); old hosts omit it. */
   orcaSessionId?: string
   parentPaneKey: string | null
+  /** Nesting from a past assignment: this row's news is still yours, and the parent's title stands. */
+  restoredParent?: true
   state: AgentStatusState
   workingMode?: AgentWorkingMode
   agentType: AgentType | null
@@ -66,7 +61,7 @@ export type RuntimeWorktreeAgentRow = {
   /** Native canonical views win over the CLI roster, including an explicit empty list. */
   children?: AgentChildWorkView[]
   subagents?: AgentSubagentSnapshot[]
-  /** The host's freshness verdict; child clocks cannot be compared with the phone's clock. */
+  /** The host's freshness verdict, since its clock can differ from the client's. */
   subagentObservation?: 'live' | 'unverifiable'
   restoredUnconfirmed?: boolean
   /** A structured host still owns the provider child, so age alone cannot stale it. Old hosts omit this. */
@@ -79,6 +74,10 @@ export type RuntimeWorktreeAgentRow = {
   activity?: AgentListVerdict
   /** A bot chat's newest request from a person or automation; null when only Orca has written to it. Old hosts omit it. */
   botLatestRequest?: StructuredAgentSessionBotRequest | null
+  /** Omitted for workers and bots' chats, and by old hosts. */
+  thread?: ThreadState
+  /** Orders it as desktop's thread list does: the person's last message, else its turn's or state's start. Old hosts omit it. */
+  placedAt?: number
 }
 
 export type RuntimeWorktreePsSummary = {
@@ -148,6 +147,7 @@ export type RuntimeWorktreePsSummary = {
   /** The desktop sidebar dot, including failed/interrupted/unconfirmed; older hosts omit it. */
   sidebarStatus?: WorktreeStatus
   agents: RuntimeWorktreeAgentRow[]
+  emptyChatAgentTypes?: AgentType[]
   /** See `Worktree.removing`; sent only to clients that advertise background removal. */
   removing?: true
   /** The owning host committed removal intent before publishing this row. */
@@ -170,6 +170,8 @@ export type RuntimeWorktreePsSummary = {
   desktopOtherClient?: true
   /** Set by a relaying desktop that created this workspace's environment from a recipe. */
   recipeEnvironment?: { name: string; destroys?: boolean }
+  /** A listed multi-repo workspace's row covers this unused checkout, so lists skip it. Old hosts omit it. */
+  idleCompanion?: true
 }
 
 export type RuntimeGitLocalBranches = {
@@ -227,17 +229,6 @@ export type RuntimeWorktreeRecord = Worktree & {
   git: GitWorktreeInfo
 }
 
-export type RuntimeWorktreeCreateResult = {
-  worktree: RuntimeWorktreeRecord
-  lineage: WorktreeLineage | null
-  workspaceLineage?: WorkspaceLineage | null
-  crossStoreLineage?: CrossStoreWorkspaceLineage | null
-  warnings: WorktreeLineageWarning[]
-  warning?: string
-  startupTerminal?: CreateWorktreeResult['startupTerminal']
-  agentTerminalHandle?: string
-}
-
 export type RuntimeWorktreeRemoveResult = RemoveWorktreeResult & {
   removed: boolean
   warning?: string
@@ -266,6 +257,8 @@ export type RuntimeRepoSearchRefs = {
 }
 
 export type RuntimeWorktreeListResult = {
+  /** Only on request before VM cleanup. No proof from an older host means keep the VM. */
+  vmCommitsOnRemotes?: true
   worktrees: RuntimeWorktreeRecord[]
   totalCount: number
   truncated: boolean

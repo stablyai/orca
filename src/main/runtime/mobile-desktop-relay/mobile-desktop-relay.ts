@@ -34,6 +34,7 @@ import {
   withRelayedDesktopDefaults,
   type RelayedDesktopDefaults
 } from './relayed-phone-frames'
+import { relayRefusalCode } from './relayed-access-refusal'
 
 const RELAY_CONNECT_TIMEOUT_MS = PHONE_RELAY_CONNECT_BUDGET_MS
 
@@ -54,6 +55,10 @@ export class MobileDesktopRelay {
       runtimeClients?: RelayedRuntimeClients
       relayedPhoneServers: RelayedPhoneServers
       allocateStreamId: () => number
+      trackWorkspaceRemoval?: (
+        environmentId: string,
+        sshTargetId?: string
+      ) => ((reply: unknown) => void) | undefined
       prepareBrowserHost?: (host: MobileDesktopRelayHost) => Promise<string | null>
     }
   ) {
@@ -63,7 +68,7 @@ export class MobileDesktopRelay {
       options.relayedPhoneServers
     )
     this.runtimeHosts = new RuntimeClientHostWatch(options, this.links, this.grants, (link, why) =>
-      this.endLink(link, unavailable(why))
+      this.endLink(link, why)
     )
     this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentId) =>
       this.retireEnvironment(environmentId)
@@ -104,13 +109,15 @@ export class MobileDesktopRelay {
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
       const target = redeem ? environmentId : undefined
-      return phone.reply(failure(request.id, refusal.code, refusal.message, target), request.method)
+      const code = relayRefusalCode(refusal, request.method)
+      return phone.reply(failure(request.id, code, refusal.message, target), request.method)
     }
     if (!this.binaryLanes.claim(link, request)) {
       return
     }
     const redemption = link.replies.noteForwarded(request.id, {
       method: request.method,
+      onBinaryChannel: phone.delegatedScope === 'runtime' && request.binaryChannel !== undefined,
       browserScreencast:
         request.method === 'status.get'
           ? () => Boolean(this.options.hosts.browserHostClientId?.(environmentId))
@@ -168,6 +175,11 @@ export class MobileDesktopRelay {
         }
         if (!socket.send(outgoing)) {
           this.endLink(link, unavailable('The server connection could not take the request.'))
+        } else if (request.method === 'worktree.rm') {
+          const settle = this.options.trackWorkspaceRemoval?.(environmentId, host.sshTargetId)
+          if (settle) {
+            link.replies.observeReply(request.id, settle)
+          }
         } else if (redemption) {
           redemption.forwarded = true
         }
@@ -205,13 +217,14 @@ export class MobileDesktopRelay {
   }
 
   closePhoneConnection(connectionId: string): void {
-    this.binaryLanes.forgetSocket(connectionId)
     this.runtimeHosts.connectionClosed(connectionId)
     for (const link of this.links.values()) {
       if (link.phone.connectionId === connectionId) {
         this.endLink(link, null)
       }
     }
+    // Last: ending a link records its closed channels under this socket again.
+    this.binaryLanes.forgetSocket(connectionId)
   }
 
   retireEnvironment(environmentId: string): void {

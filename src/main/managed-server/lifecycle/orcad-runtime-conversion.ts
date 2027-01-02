@@ -1,28 +1,30 @@
 // Resume journaled migrations after lost contact; source rows stay authoritative until proven commit.
 // Retain source rows afterwards for downgrade compatibility.
 import { randomUUID } from 'node:crypto'
-import type { OrcadManagedConversionResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import type { OrcadMigrationSourceCutover } from '../../../shared/orcad-migration/orcad-migration-source-cutover'
-import { recordManagedOrcadMigration } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import type { OrcadManagedConversionResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import { recordManagedOrcadMigration } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
   redactRuntimeEnvironment,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { runTargetLifecycle } from '../../ipc/ssh/ssh-target-lifecycle-queue'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { environmentMatchesManagedOrcadCutover } from './orcad-managed-migration-status'
 import { requireManagedOrcadInfrastructure } from './orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
 import {
-  commitOrcadMigrationDestination,
-  type OrcadMigrationDestinationCatalog
-} from '../migration/cutover/orcad-migration-cutover-coordinator'
+  answeringManagedOrcadServer,
+  type AnsweringOrcadServer
+} from './orcad-managed-tunnel-identity'
+import { commitOrcadMigrationDestination } from '../migration/cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../migration/catalog/orcad-migration-destination-catalog'
 import {
   findOrcadMigrationSourceCutoverForTarget,
   removeOrcadMigrationJournalsForDestination
 } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { CensusHostRelayTerminals } from '../../ssh/migration-source/orcad-migration-terminal-gate'
 import { createManagedOrcadEnvironment } from './orcad-runtime-deployment'
 import { createSshRelayMigrationSource } from '../../ssh/migration-source/orcad-migration-ssh-relay-source'
@@ -50,13 +52,11 @@ export type OrcadManagedConversionArgs = {
   name: string
   censusHost?: ((target: SshTarget) => ReturnType<CensusHostRelayTerminals>) | null
   isBridgedPaneLease?: OrcadMigrationPaneLeasePredicate
-  destinationFor: (environment: KnownRuntimeEnvironment) => OrcadMigrationDestinationCatalog
+  destinationFor: (server: AnsweringOrcadServer) => OrcadMigrationDestinationCatalog
   /** Link matching host paths to existing server projects. */
-  serverRepositoriesFor?: (environment: KnownRuntimeEnvironment) => Promise<OrcadServerRepository[]>
+  serverRepositoriesFor?: (server: AnsweringOrcadServer) => Promise<OrcadServerRepository[]>
   /** Link folder workspaces already present from earlier moves. */
-  serverFolderCatalogFor?: (
-    environment: KnownRuntimeEnvironment
-  ) => Promise<OrcadServerFolderCatalog>
+  serverFolderCatalogFor?: (server: AnsweringOrcadServer) => Promise<OrcadServerFolderCatalog>
   releaseDirectSession?: (sshTargetId: string) => Promise<void>
   /** Re-enables moved automations that ran on this desktop. */
   serverAutomationEnablerFor?: (environment: KnownRuntimeEnvironment) => EnableServerAutomation
@@ -97,7 +97,6 @@ export async function convertSshTargetToManagedOrcad(
   const marked = await ensureOrcadManagedTunnel(userDataPath, environment.id)
   const { claims, targetStore } = requireManagedOrcadInfrastructure()
   const store = targetStore.getOrcadMigrationSource()
-  const destination = args.destinationFor(marked)
   const serverRepositoriesFor = args.serverRepositoriesFor
   const serverFolderCatalogFor = args.serverFolderCatalogFor
   let linked: Pick<
@@ -106,6 +105,8 @@ export async function convertSshTargetToManagedOrcad(
   > = {}
   const committed = await runTargetLifecycle(fenced.sshTargetId, async () => {
     const journaled = requireJournaledCutover(userDataPath, fenced)
+    const server = await answeringManagedOrcadServer(marked)
+    const destination = args.destinationFor(server)
     const cutover = serverRepositoriesFor
       ? await linkServerHeldRepositories({
           userDataPath,
@@ -113,9 +114,9 @@ export async function convertSshTargetToManagedOrcad(
           claims,
           cutover: journaled,
           destination,
-          serverRepositories: () => serverRepositoriesFor(marked),
+          serverRepositories: () => serverRepositoriesFor(server),
           ...(serverFolderCatalogFor
-            ? { serverFolderCatalog: () => serverFolderCatalogFor(marked) }
+            ? { serverFolderCatalog: () => serverFolderCatalogFor(server) }
             : {}),
           now: args.now
         })
@@ -136,7 +137,7 @@ export async function convertSshTargetToManagedOrcad(
   if (committed.phase !== 'destination-committed' && committed.phase !== 'source-retired') {
     throw new Error(`orcad_migration_commit_not_proven:${committed.phase}`)
   }
-  let automationsLeftDisabled = 0
+  let automationsLeftDisabled: string[] = []
   if (committed.phase === 'destination-committed') {
     await retainOrcadMigrationSource(userDataPath, committed.migrationId, store, args.now)
     if (args.serverAutomationEnablerFor) {
@@ -146,7 +147,7 @@ export async function convertSshTargetToManagedOrcad(
         args.serverAutomationEnablerFor(marked)
       ).catch((error: unknown) => {
         console.warn('[ssh] Could not re-enable moved automations:', error)
-        return 0
+        return []
       })
     }
   }
@@ -156,7 +157,7 @@ export async function convertSshTargetToManagedOrcad(
     environment: redactRuntimeEnvironment(marked),
     migrationId: committed.migrationId,
     ...(linkedProjects.length > 0 ? { linkedProjects } : {}),
-    ...(automationsLeftDisabled > 0 ? { automationsLeftDisabled } : {})
+    ...(automationsLeftDisabled.length > 0 ? { automationsLeftDisabled } : {})
   }
 }
 
@@ -218,6 +219,27 @@ async function fenceOrResume(
   if (result.outcome === 'fenced') {
     return result.cutover
   }
+  return fenceRefusal(result, {
+    store,
+    target,
+    terminalProof,
+    isBridgedPaneLease: args.isBridgedPaneLease
+  })
+}
+
+type MigrationSource = ReturnType<typeof createSshRelayMigrationSource>
+
+/** Why the source could not be fenced, and whether leaving its blockers behind would help. */
+function fenceRefusal(
+  result: Exclude<Awaited<ReturnType<MigrationSource['acquireFence']>>, { outcome: 'fenced' }>,
+  source: {
+    store: Parameters<typeof leaveBehindClearsOrcadMigrationBlockers>[0]
+    target: SshTarget
+    terminalProof: Awaited<ReturnType<MigrationSource['assessTerminals']>>
+    isBridgedPaneLease?: OrcadMigrationPaneLeasePredicate
+  }
+): Extract<OrcadManagedConversionResult, { outcome: 'refused' }> {
+  const { store, target, terminalProof, isBridgedPaneLease } = source
   if (result.blockers?.length) {
     // Surface blocked state in logs because connect shows only the summary reason.
     console.warn(
@@ -241,7 +263,7 @@ async function fenceOrResume(
       store,
       target.id,
       terminalProof.verdict === 'bridged' ? terminalProof.bridgedPtyIds : [],
-      args.isBridgedPaneLease
+      isBridgedPaneLease
     )
   if (leavable && terminalProof.verdict !== 'exited' && !canLeaveBehind) {
     // Leaving tabs behind would strand terminals still served by the legacy bridge.

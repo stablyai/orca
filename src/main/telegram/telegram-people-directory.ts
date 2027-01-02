@@ -2,7 +2,12 @@
 import type {
   ConnectorTelegramPeopleResult,
   ConnectorTelegramPerson
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import type { TelegramHostService } from './telegram-host-service'
 
 export async function listTelegramCandidatePeople(
@@ -13,7 +18,7 @@ export async function listTelegramCandidatePeople(
   const byId = new Map<string, ConnectorTelegramPerson>(
     host.stateStore
       .listPeople(telegramBotId)
-      .map((p) => [p.userId, { userId: p.userId, name: p.name, username: p.username }])
+      .map(({ userId, name, username, app }) => [userId, { userId, name, username, app }])
   )
   const client = host.getClient(telegramBotId)
   if (client) {
@@ -35,14 +40,11 @@ export async function listTelegramCandidatePeople(
   if (ownerId) {
     byId.delete(ownerId)
   }
-  const q = query.trim().toLowerCase()
+  const searchWords = toSearchWords(query)
   return {
-    people: [...byId.values()].filter(
-      (p) =>
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        (p.username?.toLowerCase().includes(q) ?? false) ||
-        p.userId.includes(q)
-    )
+    people: [...byId.values()].filter((p) => {
+      const text = foldSearchText(`${p.name}\n${p.username ?? ''}\n${p.userId}`)
+      return searchWords.every((word) => includesComposedSearchText(text, word))
+    })
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalConnectorDelivery } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { retryAskerOf } from './external-conversation-turn-ends'
 
 const conversation = { source: 'slack', externalId: 'slack:T1:C1:1.2' }

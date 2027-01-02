@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react'
+import React, { useId } from 'react'
 import { ExternalLink, LoaderCircle, MessageSquareText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
@@ -7,6 +7,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useReviewPopover } from './use-review-popover'
+import { useUnsentGitHubText } from '@/components/github/use-unsent-github-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
@@ -19,7 +21,7 @@ import {
   prReviewNeedsBody,
   type GitHubPRReviewEvent,
   type GitHubPRViewerReview
-} from '../../../../../shared/github/pull-requests/pr-review-submission'
+} from '#shared/github/pull-requests/pr-review-submission'
 
 function isReviewEvent(value: string): value is GitHubPRReviewEvent {
   return GITHUB_PR_REVIEW_EVENTS.some((event) => event === value)
@@ -27,14 +29,16 @@ function isReviewEvent(value: string): value is GitHubPRReviewEvent {
 
 /** GitHub's "Review changes" box: a summary and one verdict, sent as a single review. */
 export function PRSubmitReviewPopover({
-  pending,
+  pending: reviewPending,
   verdictReady,
+  headSha,
   viewerReview,
   reviewUrl,
   onSubmit
 }: {
   pending: boolean
   verdictReady: boolean
+  headSha: string | undefined
   viewerReview?: GitHubPRViewerReview
   /** The PR's Files page on GitHub, for line-by-line review Orca doesn't send yet. */
   reviewUrl: string
@@ -42,10 +46,9 @@ export function PRSubmitReviewPopover({
 }): React.JSX.Element {
   const t = useTranslate()
   const id = useId()
-  const [open, setOpen] = useState(false)
-  // Why: the header stays mounted on every PR tab, so closing the popover keeps an unsent review.
-  const [event, setEvent] = useState<GitHubPRReviewEvent>('COMMENT')
-  const [body, setBody] = useState('')
+  const { open, setOpen, checkHead } = useReviewPopover(headSha)
+  const { body, setBody, verdict: event, setVerdict, sending, send } = useUnsentGitHubText('review')
+  const pending = reviewPending || sending
   const bodyMissing = prReviewNeedsBody(event) && !body.trim()
   const canSelect = (option: GitHubPRReviewEvent) =>
     option === 'COMMENT' || (verdictReady && canSubmitPRVerdict(option, viewerReview))
@@ -74,12 +77,10 @@ export function PRSubmitReviewPopover({
   }
 
   const submit = async (): Promise<void> => {
-    if (bodyMissing || verdictRefused || pending) {
+    if (bodyMissing || verdictRefused || pending || (event !== 'COMMENT' && !checkHead())) {
       return
     }
-    if (await onSubmit(event, body)) {
-      setBody('')
-      setEvent('COMMENT')
+    if (await send(() => onSubmit(event, body))) {
       setOpen(false)
     }
   }
@@ -128,7 +129,7 @@ export function PRSubmitReviewPopover({
             value={event}
             onValueChange={(value) => {
               if (isReviewEvent(value)) {
-                setEvent(value)
+                setVerdict(value)
               }
             }}
           >

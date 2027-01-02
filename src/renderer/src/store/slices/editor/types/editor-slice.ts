@@ -11,3 +11,10 @@ export type EditorSlice = EditorDraftState &
   RightSidebarState &
   EditorFilesSlice &
   EditorGitSlice
+
+type RecordKeyOf<T> = { [K in keyof T]: string extends keyof T[K] ? K : never }[keyof T]
+
+/** The records keyed by open file id. Frame baselines stay out: one moved by a rename makes the next frame clear unsaved text. */
+export type EditorFileRecordKey =
+  | Exclude<RecordKeyOf<EditorDraftState & EditorViewState>, 'frameEditorDraftsByFileId'>
+  | 'editorCursorLine'

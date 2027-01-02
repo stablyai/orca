@@ -3,7 +3,8 @@ import {
   DEVICE_KEY_RUNTIME_CAPABILITY,
   DEVICE_LABEL_REFRESH_RUNTIME_CAPABILITY,
   REGISTER_DEVICE_KEY_METHOD
-} from '../../../src/shared/remote-runtime/pairing/device-key-capability'
+} from '#shared/remote-runtime/pairing/device-key-capability'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import {
   activateHostDeviceKey,
@@ -18,7 +19,7 @@ import {
 } from '../host-credentials/mobile-device-key'
 import { resolveMobileDeviceLabel } from '../host-credentials/mobile-device-label'
 
-export type RegisteredMobileDeviceKey = MobileDeviceKeyPair & {
+type RegisteredMobileDeviceKey = MobileDeviceKeyPair & {
   deviceId: string
 }
 
@@ -81,11 +82,7 @@ async function submitDeviceKeyRegistration(args: {
     args.log?.('success', 'Registered Ed25519 device key')
     return { ...args.keyPair, deviceId }
   } catch (error) {
-    args.log?.(
-      'warn',
-      'Device key registration failed; keeping token auth',
-      error instanceof Error ? error.message : String(error)
-    )
+    args.log?.('warn', 'Device key registration failed; keeping token auth', errorMessage(error))
     return null
   }
 }

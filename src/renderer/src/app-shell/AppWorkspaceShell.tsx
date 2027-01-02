@@ -1,16 +1,35 @@
+import { usePromptHistoryOptOut } from '@/components/native-chat/prompt-history/use-prompt-history-opt-out'
+import { useSavedStartPages } from '@/components/start-page/saved-start-pages'
+import { StartPage } from '@/app-shell/workspace-creation/start-page-preload'
+import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
+import { buildProjectWindowComposerModalData } from '@/lib/workspace/creation/project-window-create-target'
+import { windowUsesUnifiedSidebar } from '@/lib/sidebar-section-visibility'
+import { useAppStore } from '@/store'
+import {
+  NO_START_PAGES,
+  selectStartPageShown,
+  shownStartPage,
+  type StartPages,
+  warmStartPageId
+} from '@/store/slices/ui/start-page-state'
 import { appStoreActions } from '@/store/actions'
-import { memo, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazyWithLocalRetry, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { pendingCreationOpensNativeChat } from '@/lib/workspace/creation/pending-worktree-creation'
-import { showsFloatingRightSidebarToggle } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { showsFloatingRightSidebarToggle } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
+import { loadTerminalWorkbench } from '../components/terminal/workbench/terminal-workbench-loader'
 import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
+import { StartPageSidebarTour } from '../components/contextual-tours/StartPageSidebarTour'
 import Sidebar from '../components/sidebar/index'
+import { UnifiedThreads } from '../components/sidebar/threads/unified/sections'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { AppRail } from '../components/app-rail/AppRail'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
+import { PinnedWebsitesHost } from '../components/websites/PinnedWebsitesHost'
 import { FloatingTerminalToggleButton } from '../components/floating-terminal/trigger/FloatingTerminalToggleButton'
 import { TerminalWorkbenchContainer } from '../components/terminal/workbench/TerminalWorkbenchContainer'
 import type { VirtualizedScrollAnchor } from '../lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
@@ -21,6 +40,8 @@ import {
 } from './AppWorkspaceShellLazyHosts'
 import { TitlebarLeftControls } from './chrome/TitlebarLeftControls'
 import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
+import { useHiddenPanelFocusReturn } from '@/components/tab-group/use-hidden-panel-focus-return'
+import { useWorkspaceSwitchFocus } from '@/components/tab-group/use-workspace-switch-focus'
 import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
 import { RightSidebarToggle } from './chrome/RightSidebarToggle'
 import { TitlebarMainStrip } from './chrome/TitlebarMainStrip'
@@ -35,7 +56,7 @@ const Landing = lazy(() => import('../components/onboarding/landing/Landing'))
 const WorktreeCreationPanel = lazy(
   () => import('../components/worktree-creation/WorktreeCreationPanel')
 )
-const PendingNativeChatCreation = lazy(
+const PendingNativeChatCreation = lazyWithLocalRetry(
   () => import('../components/worktree-creation/PendingNativeChatCreation')
 )
 const TaskPage = lazy(() => import('../components/task-page/TaskPage'))
@@ -47,9 +68,7 @@ const ArtifactsPage = lazy(() => import('../components/artifacts/ArtifactsPage')
 const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const PluginsPage = lazy(() => import('../components/plugins/PluginsPage'))
-const Terminal = lazy(
-  withTerminalWebglPrime(() => import('../components/terminal/workbench/Terminal'))
-)
+const Terminal = lazy(withTerminalWebglPrime(loadTerminalWorkbench))
 
 type WorktreeSidebarScrollRefs = {
   scrollOffsetRef: React.MutableRefObject<number>
@@ -99,7 +118,11 @@ function PendingCreationSurface(props: {
     const entry = pendingWorktreeCreations[props.creationId]
     return entry ? pendingCreationOpensNativeChat(entry) : false
   })
-  return opensChat ? <PendingNativeChatCreation {...props} /> : <WorktreeCreationPanel {...props} />
+  return opensChat ? (
+    <PendingNativeChatCreation fallback={null} {...props} />
+  ) : (
+    <WorktreeCreationPanel {...props} />
+  )
 }
 
 function SkillsPageRoute(): React.JSX.Element | null {
@@ -113,8 +136,51 @@ function SkillsPageRoute(): React.JSX.Element | null {
   return available ? <SkillsPage /> : null
 }
 
-function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element {
+const selectMounts = (pages: StartPages) => pages
+
+function openLandingStartPage(): void {
+  const state = useAppStore.getState()
+  if (state.settings?.experimentalUnifiedSidebar !== true || selectStartPageShown(state)) {
+    return
+  }
+  const projectData = buildProjectWindowComposerModalData(state, 'unknown')
+  if (projectData) {
+    state.openStartPage(projectData)
+    return
+  }
+  const startsWorkspace = state.repos.length > 0 && startsNewWorkspaceByDefault(state.settings)
+  state.openStartPage(
+    startsWorkspace
+      ? { startsWorkspace: true, reopenAnyDraft: true, telemetrySource: 'unknown' }
+      : { telemetrySource: 'unknown' }
+  )
+}
+
+function ActivePage({
+  layout,
+  unifiedSidebar
+}: {
+  layout: AppChromeLayout
+  unifiedSidebar: boolean
+}): React.JSX.Element {
   const { activeView, activePendingCreationId, creationLayoutActive } = layout
+  const startPages = useAppStoreKeyWhen(unifiedSidebar, 'startPages', selectMounts, NO_START_PAGES)
+  const warmPageId = warmStartPageId(startPages)
+  const startPageShown = activeView === 'terminal' && shownStartPage(startPages) !== undefined
+  // An instant folder create shows no loader; a page opened under it would keep its workspace from opening.
+  const creating = useAppStoreFields(
+    ['activePendingCreationId', 'pendingWorktreeCreations'],
+    ({ activePendingCreationId: id, pendingWorktreeCreations }) =>
+      id !== null && pendingWorktreeCreations[id]?.status === 'creating'
+  )
+  const showLandingStartPage = unifiedSidebar && layout.showLanding && !creating
+  useLayoutEffect(() => {
+    if (showLandingStartPage) {
+      openLandingStartPage()
+    }
+  }, [showLandingStartPage])
+  useSavedStartPages(unifiedSidebar)
+  usePromptHistoryOptOut()
   return (
     <>
       {activeView === 'settings' ? <Settings /> : null}
@@ -127,13 +193,42 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
       <BotDialogMounts />
-      {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
+      {windowUsesUnifiedSidebar(unifiedSidebar) && startPageShown ? <StartPageSidebarTour /> : null}
+      {startPages.map((page) =>
+        page.resting ? null : (
+          // Not Suspense: React would hold the page back 300 ms, losing what is typed meanwhile.
+          <StartPage.WithFallback
+            key={page.id}
+            fallback={null}
+            page={page.shown && !startPageShown ? { ...page, shown: false } : page}
+            rests={!page.shown && page.id !== warmPageId}
+            showsSetupIssues={unifiedSidebar && layout.nothingOpen}
+            reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
+          />
+        )
+      )}
+      {activeView === 'terminal' &&
+      creationLayoutActive &&
+      activePendingCreationId &&
+      !startPageShown ? (
         <PendingCreationSurface
           creationId={activePendingCreationId}
           reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
         />
       ) : null}
-      {layout.showLanding ? <Landing /> : null}
+      {layout.showLanding && !unifiedSidebar ? <Landing /> : null}
+    </>
+  )
+}
+
+// Separate edge strips avoid a full-card z-15 ::after Overlap compositor layer above WebGL canvases.
+function ShellCardHairline(): React.JSX.Element {
+  return (
+    <>
+      <span aria-hidden="true" data-shell-card-hairline="top" />
+      <span aria-hidden="true" data-shell-card-hairline="bottom" />
+      <span aria-hidden="true" data-shell-card-hairline="left" />
+      <span aria-hidden="true" data-shell-card-hairline="right" />
     </>
   )
 }
@@ -144,9 +239,15 @@ export function AppWorkspaceShell(props: {
 }): React.JSX.Element {
   const t = useTranslate()
   const { layout, floatingWorkspace } = props
+  const unifiedSidebar = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalUnifiedSidebar === true
+  )
   const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
   const pageColumnRef = useRef<HTMLDivElement | null>(null)
   useRailPageFocusRecovery(pageColumnRef)
+  useHiddenPanelFocusReturn()
+  useWorkspaceSwitchFocus()
   const titlebarMainStrip = <TitlebarMainStrip layout={layout} />
   // Keep scroll memory above sidebar view remounts to preserve list position.
   const scrollOffsetRef = useRef(0)
@@ -198,6 +299,8 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
+        data-unified-sidebar={unifiedSidebar ? '' : undefined}
+        data-sidebar-layout={windowUsesUnifiedSidebar(unifiedSidebar) ? 'unified' : 'classic'}
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}
@@ -227,6 +330,7 @@ export function AppWorkspaceShell(props: {
             </div>
           ) : null}
           <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+            {unifiedSidebar && !isSecondaryAppWindow() ? <UnifiedThreads /> : null}
             <AppShellLeftColumn
               layout={layout}
               titlebarLeftControls={titlebarLeftControls}
@@ -302,12 +406,14 @@ export function AppWorkspaceShell(props: {
                           'Retry the page or navigate to another Orca surface.'
                         )}
                       >
-                        <ActivePage layout={layout} />
+                        <ActivePage layout={layout} unifiedSidebar={unifiedSidebar} />
                       </RecoverableRenderErrorBoundary>
                     </Suspense>
+                    <PinnedWebsitesHost />
                     <SharedBotPendingPageHost />
                   </div>
                 </div>
+                <ShellCardHairline />
               </div>
             </div>
           </div>

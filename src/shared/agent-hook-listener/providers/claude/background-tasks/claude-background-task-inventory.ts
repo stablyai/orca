@@ -51,6 +51,7 @@ function isClaudeAmbientArtifactMonitor(taskType: string, description: unknown):
 
 /** One running shell-like entry; `id` and `command` are absent when Claude's row cannot name them. */
 export type ClaudeRunningNonAgentTask = {
+  interruptible?: true
   id?: string
   /** What it runs (its command, else its description), except worker waits. */
   command?: string
@@ -97,21 +98,27 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
       taskStatus.length > 0 && CLAUDE_TERMINAL_BACKGROUND_TASK_STATUSES.has(taskStatus)
     if (taskType.length === 0) {
       truncated = true
-      if (!isTerminal) {
+      // Qwen Code rows omit `type`; `paused` marks an agent a restart interrupted, and resuming it sends SubagentStart.
+      const isQwenAgent = typeof obj.agent_type === 'string' && obj.agent_type.trim().length > 0
+      if (!isTerminal && !(isQwenAgent && taskStatus === 'paused')) {
         runningNonAgentTasks.push({})
+      } else if (isQwenAgent && typeof obj.id === 'string' && obj.id.trim().length > 0) {
+        tasks.push({ id: obj.id.trim(), running: false, teammate: false })
       }
       continue
     }
     if (isClaudeAmbientArtifactMonitor(taskType, obj.description)) {
       continue
     }
-    const isAgentTask = isAgentChildWorkKind(classifyClaudeBackgroundTaskKind(taskType))
+    const kind = classifyClaudeBackgroundTaskKind(taskType)
+    const isAgentTask = isAgentChildWorkKind(kind)
     // Why: future non-agent types and nonterminal labels must fail active; only typed agent rows or explicit terminal states can safely retire work.
     if (!isAgentTask && !isTerminal) {
       const id = typeof obj.id === 'string' ? obj.id.trim() : ''
+      const workerWait = runsOrcaOrchestrationWait(obj.command)
       if (id.length > 0) {
         runningNonAgentTaskIds.push(id)
-        if (runsOrcaOrchestrationWait(obj.command)) {
+        if (workerWait) {
           runningAgentWaitIds.push(id)
         }
       }
@@ -119,9 +126,11 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
         (text): text is string => typeof text === 'string' && text.trim().length > 0
       )
       runningNonAgentTasks.push({
+        ...((kind === 'command' || kind === 'monitor') &&
+          !workerWait && { interruptible: true as const }),
         ...(id.length > 0 ? { id } : {}),
         // Why: these reach worker status, the CLI and the orchestration DB, so credentials never leave here.
-        ...(runsOrcaOrchestrationWait(obj.command)
+        ...(workerWait
           ? {}
           : { command: command ? redactString(command.trim()) : 'background task' })
       })

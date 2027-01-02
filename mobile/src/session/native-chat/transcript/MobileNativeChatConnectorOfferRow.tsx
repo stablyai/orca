@@ -1,16 +1,18 @@
 import { useState } from 'react'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
+import { triggerError } from '../../../platform/haptics/haptics'
 import {
   CONNECTOR_OFFER_NAMES,
   connectorOfferWorkspace,
   isLinkedConnectorOfferConnected,
   type ConnectorOffer,
   type ConnectorOfferSource
-} from '../../../../../src/shared/bots/bot-connector-offer'
-import { useHostBotById, useHostBotsEntry } from '../../../bots/host-bot-store'
-import { useBotPanelOpener } from '../../../bots/bot-item-open'
+} from '#shared/bots/connectors/bot-connector-offer'
+import { useHostBotById, useHostBotsEntry } from '../../../bots/core/host-bot-store'
+import { useBotPanelOpener } from '../../../bots/items/bot-item-open'
+import { botLinearWorkspaces } from '#shared/bot-types'
 import type { ConnectorPage } from '../../../bots/connectors/connector-pages'
-import type { PhoneBot } from '../../../bots/host-bots-operations'
+import type { PhoneBot } from '../../../bots/core/host-bots-operations'
 import { useMobileBotCardHost } from './bot-cards/mobile-bot-card-host'
 import { CHAT_CARD_ICON } from './kit/mobile-native-chat-card-layout'
 import { MobileNativeChatCard, mobileNativeChatSavedForLater } from './kit/MobileNativeChatCard'
@@ -20,10 +22,10 @@ import {
 } from './kit/MobileNativeChatNotificationRow'
 import { MobileNativeChatSettledLine } from './kit/MobileNativeChatSettledLine'
 import { useMobileBotOfferAnswer } from './bot-cards/use-mobile-bot-offer-answer'
-import { MobileConnectorLogo } from '../../../bots/MobileConnectorSourceIcon'
-import { GH_AUTH_LOGIN } from '../../../bots/connectors/MobileGhSignedOutLine'
+import { MobileConnectorLogo } from '../../../bots/connectors/MobileConnectorSourceIcon'
+import { GH_AUTH_LOGIN } from '../../../bots/connectors/MobileGitHubSignInLine'
 import { usePhoneGitHubAccount } from '../../../bots/connectors/use-phone-connector-account'
-import { ghSignedOut } from '../../../../../src/shared/connector-bot-github-contract'
+import { ghSignedOut } from '#shared/connector-bot-github-contract'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 
@@ -35,7 +37,7 @@ export function isConnectorCardOffer(offer: ConnectorOffer): offer is ConnectorC
 }
 
 /** As the desktop's card: Slack and Linear cards are always unscoped; GitHub org names are read on the computer. */
-export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
+function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
   // The phone can't see the computer's Google sign-in, so the owner's toggle is all it reads.
   if (offer.source === 'google') {
     return bot?.google === true
@@ -52,6 +54,22 @@ export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCa
       github: bot.github ?? null
     },
     { source: offer.source, workspace: offer.workspace }
+  )
+}
+
+/** Whether an older host's Slack or Linear offer (a workspace, no `addAccess`) may still have it to add:
+ *  Linear's are matched by name; the phone doesn't know Slack's. */
+function namesUnaddedWorkspace(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
+  const wanted = offer.workspace?.toLowerCase()
+  if (!bot || !wanted || (offer.source !== 'slack' && offer.source !== 'linear')) {
+    return false
+  }
+  return (
+    offer.source === 'slack' ||
+    !botLinearWorkspaces(bot).some(
+      (entry) =>
+        entry.workspaceName.toLowerCase() === wanted || entry.urlKey?.toLowerCase() === wanted
+    )
   )
 }
 
@@ -76,6 +94,10 @@ function connectorGives(t: Translate, source: ConnectorOfferSource, bot: string)
       })
   }
 }
+
+/** Linear and GitHub sign in as the owner, so a teammate can't connect them. */
+const signsInAsOwner = (bot: PhoneBot | null, source: ConnectorOfferSource): boolean =>
+  Boolean(bot?.shareViewer) && (source === 'linear' || source === 'github')
 
 const LIST: ConnectorPage = { kind: 'list' }
 
@@ -108,9 +130,9 @@ export function MobileNativeChatConnectorOfferRow({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const bot = useHostBotById(offer.botId)
-  const answer = useMobileBotOfferAnswer(offer.botId, cardId)
+  const answer = useMobileBotOfferAnswer(offer.botId, cardId, offer.source)
   const clipboard = useClipboardWriter()
-  const [copied, setCopied] = useState(false)
+  const [copyResult, setCopyResult] = useState<'copied' | 'failed' | null>(null)
   const name = CONNECTOR_OFFER_NAMES[offer.source]
   const connected = connectorOfferConnected(bot, offer)
   // The offer is in the bot's own chat, so the chat's host runs it. Google events don't go through Orca Cloud.
@@ -130,12 +152,15 @@ export function MobileNativeChatConnectorOfferRow({
     github.view.status === 'ready' &&
     ghSignedOut(github.view.value)
   const panel = useBotPanelOpener(offer.botId)
-  const openSetup = panel ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
+  const ownerOnly = signsInAsOwner(bot, offer.source)
+  const openSetup =
+    panel && !ownerOnly ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
   const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
   // As the desktop: a GitHub offer naming an org for a bot already on GitHub adds that org.
   const addsWorkspace =
     workspace !== undefined && connectorOfferConnected(bot, { ...offer, workspace: undefined })
-  const addsAccess = offer.addAccess === true && offer.source !== 'google'
+  const addsAccess = offer.addAccess === true && offer.source !== 'google' && !ownerOnly
+  const mayAddWorkspace = !answer.dismissed && namesUnaddedWorkspace(bot, offer)
   const named = workspace ? `${name} · ${workspace}` : name
   const mark = <MobileConnectorLogo source={offer.source} size={NOTIFICATION_MARK} />
   const icon = <MobileConnectorLogo source={offer.source} size={CHAT_CARD_ICON} />
@@ -163,16 +188,29 @@ export function MobileNativeChatConnectorOfferRow({
         icon={icon}
         title={title}
         text={t('bots.connectorOffer.ghRunLogin', 'Run gh auth login there.')}
+        problem={
+          copyResult === 'failed'
+            ? {
+                tone: 'red',
+                text: t('bots.settings.copyFailed', 'Couldn’t copy'),
+                keepText: true
+              }
+            : null
+        }
         later={{ label: title, icon: mark }}
         actions={[
           {
-            label: copied
-              ? t('chat.botCards.webhook.copied', 'Copied')
-              : t('bots.connectorOffer.copyCommand', 'Copy command'),
+            label:
+              copyResult === 'copied'
+                ? t('chat.botCards.webhook.copied', 'Copied')
+                : t('bots.connectorOffer.copyCommand', 'Copy command'),
             onPress: () =>
               void clipboard.writeText(GH_AUTH_LOGIN).then(
-                () => setCopied(true),
-                () => {}
+                () => setCopyResult('copied'),
+                () => {
+                  triggerError()
+                  setCopyResult('failed')
+                }
               )
           },
           addsAccess &&
@@ -190,9 +228,10 @@ export function MobileNativeChatConnectorOfferRow({
     )
   }
   // Orca on the computer connects it where this phone has no page for it.
-  const elsewhere = openSetup
-    ? null
-    : t('chat.botCards.google.connect.inOrca', 'In Orca on your computer')
+  const elsewhere =
+    openSetup || ownerOnly
+      ? null
+      : t('chat.botCards.google.connect.inOrca', 'In Orca on your computer')
   if (connected && addsAccess) {
     return (
       <MobileNativeChatCard
@@ -251,6 +290,12 @@ export function MobileNativeChatConnectorOfferRow({
             label={t('bots.connectorOffer.connectedCapsule', '{{service}} connected', {
               service: named
             })}
+            action={
+              mayAddWorkspace && openSetup
+                ? { label: t('bots.connectors.addWorkspace', 'Add workspace'), onPress: openSetup }
+                : null
+            }
+            wraps={mayAddWorkspace}
             fontScale={fontScale}
           />
         ) : null

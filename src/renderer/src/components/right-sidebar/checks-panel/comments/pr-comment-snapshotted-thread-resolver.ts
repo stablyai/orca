@@ -1,14 +1,15 @@
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   PendingPRCommentAiAckGithubResolveTarget,
   PendingPRCommentAiAckGitlabTarget
 } from './pr-comments-ai-launch-ack'
 
 /** Host outcome shape; GitLab reports a message, GitHub only reports success. */
-export type SnapshottedThreadResolveOutcome = { ok: boolean; error?: string }
+type SnapshottedThreadResolveOutcome = { ok: boolean; error?: string }
 
-export type SnapshottedThreadResolverDeps = {
+type SnapshottedThreadResolverDeps = {
   provider: HostedReviewInfo['provider']
   githubResolveTarget?: PendingPRCommentAiAckGithubResolveTarget
   gitlabTarget?: PendingPRCommentAiAckGitlabTarget
@@ -87,6 +88,6 @@ async function resolveOnHost(
     return { ok }
   } catch (err) {
     // A rejected host call must not abort the bulk acknowledgement pool.
-    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    return { ok: false, error: errorMessage(err) }
   }
 }

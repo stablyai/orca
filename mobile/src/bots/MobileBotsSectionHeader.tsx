@@ -1,7 +1,7 @@
 import { useRef, type RefObject } from 'react'
 import { ActivityIndicator, Platform, Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown, Plus } from 'lucide-react-native'
-import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
+import { summarizeBotPreview } from '#shared/bots/sidebar/bot-collapsed-preview'
 import type {
   BotsListEndLine,
   Section,
@@ -14,12 +14,12 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SectionHeader } from '../components/list/ListGroup'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
-import { agentRowStateDecaysAfter } from '../../../src/shared/agent-status/presentation/agent-row-decay-state'
+import { agentRowStateDecaysAfter } from '#shared/agent-status/presentation/agent-row-decay-state'
 import { useSharedNowSnapshot } from '../hooks/use-now'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
-import { BOT_LANE } from './BotFace'
-import { MobileBotAvatar } from './MobileBotAvatar'
+import { BOT_LANE } from './avatars/BotFace'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
 function useNeedsYouCount(needs: NonNullable<WorktreeRowView['botsPaused']>['needs']) {
@@ -199,6 +199,7 @@ export function MobileBotsPausedHeader({
         }
       )}
       accessibilityState={{ expanded: facts.open }}
+      aria-expanded={facts.open}
       style={({ pressed }) => [styles.paused, pressed && styles.pausedPressed]}
     >
       <Text style={styles.pausedTitle} numberOfLines={1}>

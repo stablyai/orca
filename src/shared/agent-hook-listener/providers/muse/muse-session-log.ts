@@ -19,6 +19,25 @@ export function resolveMuseSessionsDir(override?: string): string {
 
 const UUID_V7 = /^([0-9a-f]{8})-([0-9a-f]{4})-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DAY_MS = 24 * 60 * 60 * 1000
+const YEAR_SEGMENT = /^\d{4}$/
+const TWO_DIGIT_SEGMENT = /^\d{2}$/
+const SESSION_ID_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
+
+/** Matches only the leaf `YYYY/MM/DD/<sessionId>/session.jsonl` layout so shard directories or subagents are never treated as session roots. */
+export function isMuseSessionRelativePath(relativePath: string): boolean {
+  const parts = relativePath.split(/[\\/]+/).filter(Boolean)
+  if (parts.length !== 5) {
+    return false
+  }
+  const [year, month, day, sessionId, fileName] = parts
+  return (
+    fileName === 'session.jsonl' &&
+    YEAR_SEGMENT.test(year ?? '') &&
+    TWO_DIGIT_SEGMENT.test(month ?? '') &&
+    TWO_DIGIT_SEGMENT.test(day ?? '') &&
+    SESSION_ID_SEGMENT.test(sessionId ?? '')
+  )
+}
 
 function dayParts(date: Date, utc: boolean): string[] {
   const year = utc ? date.getUTCFullYear() : date.getFullYear()
@@ -27,16 +46,21 @@ function dayParts(date: Date, utc: boolean): string[] {
   return [String(year), String(month).padStart(2, '0'), String(day).padStart(2, '0')]
 }
 
+/** When Muse created a session or main-agent run, read from its UUIDv7 id. */
+export function museIdCreatedAt(id: string | undefined): number | undefined {
+  const match = UUID_V7.exec(id ?? '')
+  return match ? Number.parseInt(`${match[1]}${match[2]}`, 16) : undefined
+}
+
 /** Locates a live session's log from its UUIDv7 id, whose timestamp names the date shard. */
-export function findMuseSessionLogPath(
+function findMuseSessionLogPath(
   sessionId: string,
   sessionsDir = resolveMuseSessionsDir()
 ): string | undefined {
-  const match = UUID_V7.exec(sessionId)
-  if (!match) {
+  const startedAt = museIdCreatedAt(sessionId)
+  if (startedAt === undefined) {
     return undefined
   }
-  const startedAt = Number.parseInt(`${match[1]}${match[2]}`, 16)
   const candidates = new Set<string>()
   // Why: the shard uses Muse's local zone, which can differ from ours (relay, TZ env), so probe neighbors.
   for (const offset of [0, -DAY_MS, DAY_MS]) {
@@ -53,9 +77,9 @@ export function findMuseSessionLogPath(
   return undefined
 }
 
-export type MuseUserInputQuestion = Record<string, unknown>
+type MuseUserInputQuestion = Record<string, unknown>
 
-export type MusePendingUserInput = {
+type MusePendingUserInput = {
   promptId: string
   /** Muse run that asked; equals the hook payload's `turn_id`. */
   runId?: string
@@ -67,13 +91,21 @@ export type MuseSessionLogState = {
   cursor: JsonlCursor
   pending: Map<string, MusePendingUserInput>
   effort: MuseLiveEffort
+  completedRunIds: Set<string>
 }
 
 // Frame children hold their records as escaped JSON.
-const READ_EVENT_KIND = /"(?:user_input_prompt_|\/effort\\?"|reasoning_effort_reconfigure\\?")/
+const READ_EVENT_KIND =
+  /"(?:user_input_prompt_|terminal\\?"|\/effort\\?"|reasoning_effort_reconfigure\\?")/
 
 export function createMuseSessionLogState(sessionId: string): MuseSessionLogState {
-  return { sessionId, cursor: { offset: 0, carry: '' }, pending: new Map(), effort: {} }
+  return {
+    sessionId,
+    cursor: { offset: 0, carry: '' },
+    pending: new Map(),
+    completedRunIds: new Set(),
+    effort: {}
+  }
 }
 
 /** Muse batches some records into a `retained_frame` whose `children[].record_json` hold them as strings. */
@@ -96,6 +128,23 @@ export function unwrapMuseLogRecords(line: JsonRecord): JsonRecord[] {
     }
   }
   return records
+}
+
+function applyRunCompletedRecord(log: MuseSessionLogState, entry: JsonRecord): void {
+  const payload = record(entry.payload)
+  const event = payload?.kind === 'run' ? record(payload.event) : undefined
+  if (
+    event?.kind === 'terminal' &&
+    event.terminal === 'completed' &&
+    typeof payload?.run_id === 'string'
+  ) {
+    log.completedRunIds.add(payload.run_id)
+  }
+}
+
+/** Whether the log, as last read, ends the run a hook's `turn_id` names. */
+export function museRunCompleted(log: MuseSessionLogState, turnId: string | undefined): boolean {
+  return turnId !== undefined && log.completedRunIds.has(turnId)
 }
 
 function applyUserInputRecord(log: MuseSessionLogState, entry: JsonRecord): void {
@@ -133,6 +182,7 @@ export function readMusePendingUserInput(
     for (const entry of unwrapMuseLogRecords(line)) {
       applyUserInputRecord(log, entry)
       noteMuseEffortRecord(log.effort, entry)
+      applyRunCompletedRecord(log, entry)
     }
   }
   // Why: a question left open by a crash or interrupt stays in the log; only the live turn's can block.

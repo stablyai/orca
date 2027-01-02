@@ -1,28 +1,25 @@
 // `orca worktree ps --since`: this computer's workspaces and every paired server's, in one list, each
 // row naming the bot it is under even when that bot lives here and the workspace on a server (its
 // parent on another machine, joined by each host's own installationId).
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { nameBotOwners } from '../../shared/bots/bot-workspace-owner'
-import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { nameBotOwners } from '#shared/bots/workspaces/bot-workspace-owner'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { RuntimeClient } from '../runtime/client'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selectors'
 
 /** A paired host enriches `--since`; it must never hold the local listing open. */
-export const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
+const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
 
 /** How long a reader that already has its answer still waits for the other servers. */
-export const PAIRED_ROWS_SETTLE_MS = 15_000
+const PAIRED_ROWS_SETTLE_MS = 15_000
 
-type PsParams = { limit?: number; includeAgentWait?: true }
+type PsParams = { limit?: number; includeAgentWait?: true; includeAgentObservation?: true }
 
 type WorktreePsClient = {
   call(
@@ -31,7 +28,7 @@ type WorktreePsClient = {
   ): Promise<RuntimeRpcSuccess<WithAnnotatedHostScope<RuntimeWorktreePsResult>>>
 }
 
-export type PairedWorktreePsClient = {
+type PairedWorktreePsClient = {
   call(
     method: 'worktree.ps',
     params: PsParams,
@@ -39,7 +36,13 @@ export type PairedWorktreePsClient = {
   ): Promise<RuntimeRpcSuccess<RuntimeWorktreePsResult>>
 }
 
-export type ServerRowsDependencies = {
+export type NamedPairedRows = {
+  rows: RuntimeWorktreePsSummary[]
+  /** Hosts with rows missing: they failed, sent a cut-off list, or were still answering at the end. */
+  unreadHostIds: ExecutionHostId[]
+}
+
+type ServerRowsDependencies = {
   findEnvironmentId: (environmentId: string) => Promise<string | null>
   createClient: (environmentId: string) => PairedWorktreePsClient
 }
@@ -106,9 +109,10 @@ export async function readPairedRowsUntilFound(
   params: PsParams,
   foundIn: (rows: RuntimeWorktreePsSummary[]) => 'none' | 'maybe-ambiguous' | 'all',
   readRows: typeof serverRows = serverRows
-): Promise<RuntimeWorktreePsSummary[]> {
+): Promise<NamedPairedRows> {
   const controller = new AbortController()
   const rows: RuntimeWorktreePsSummary[] = []
+  const unread = new Set(hostIds)
   let settleTimer: ReturnType<typeof setTimeout> | undefined
   try {
     await new Promise<void>((resolve, reject) => {
@@ -127,11 +131,14 @@ export async function readPairedRowsUntilFound(
         hostIds.map(async (hostId) => {
           const read = await readRows(hostId, params, controller.signal)
           rows.push(...(read?.worktrees ?? []))
+          if (read && !read.truncated) {
+            unread.delete(hostId)
+          }
           stopWhenFound()
         })
       ).then(() => resolve(), reject)
     })
-    return [...rows]
+    return { rows: [...rows], unreadHostIds: [...unread] }
   } finally {
     clearTimeout(settleTimer)
     controller.abort()

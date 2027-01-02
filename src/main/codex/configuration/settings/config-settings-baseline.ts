@@ -1,6 +1,6 @@
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { JsonTextStructureCapacityError } from '../../../../shared/json-stream/json-text-structure-limit'
-import { NodeFileReadTooLargeError } from '../../../../shared/file-content/node-bounded-file-reader'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { JsonTextStructureCapacityError } from '#shared/json-stream/json-text-structure-limit'
+import { NodeFileReadTooLargeError } from '#shared/file-content/node-bounded-file-reader'
 import { join } from 'node:path'
 import { readAgentStateFileSync, readAgentStateJsonFileSync } from '../agent-state-file-reader'
 import {
@@ -8,7 +8,7 @@ import {
   writeFileAtomicallyIfUnchanged
 } from '../../../filesystem/atomic-file-publication'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /**
  * Tab edits a one-way WSL build (v1.4.27x) kept as marked lines in the managed copy instead of
@@ -21,13 +21,13 @@ export type CodexGuestCarryForward = {
   registrations: readonly CodexGuestCarriedRegistration[]
 }
 
-export type CodexGuestCarriedRegistration = {
+type CodexGuestCarriedRegistration = {
   promotion: CodexRegistrationPromotion
   system: string | null
   identity: string | null
 }
 
-export const EMPTY_GUEST_CARRY_FORWARD: CodexGuestCarryForward = {
+const EMPTY_GUEST_CARRY_FORWARD: CodexGuestCarryForward = {
   settings: new Map(),
   registrations: []
 }
@@ -51,6 +51,10 @@ export type CodexSettingsBaseline = {
   /** MCP server names the last mirror copied from the canonical source. */
   mcpServers: ReadonlySet<string>
   mcpServerRoot: boolean
+  /** Folder refusals the last mirror copied from ~/.codex; any other refusal is the runtime's own. */
+  mirroredRefusals: ReadonlySet<string>
+  /** Tool approvals ~/.codex held at the last mirror; absent when unknown, as in older baselines. */
+  mirroredToolApprovals?: ReadonlySet<string> | null
   /** False for baselines from before Orca recorded which plugin tables it mirrored. */
   tracksRegistrations?: boolean
   /** Read-only: kept values a one-way WSL build left; the next two-way pass promotes them and drops this. */
@@ -71,6 +75,8 @@ type StoredSettingsBaseline = {
   registrations?: Record<string, Record<string, string>>
   mcpServers?: string[]
   mcpServerRoot?: boolean
+  mirroredRefusals?: string[]
+  mirroredToolApprovals?: string[]
   guestCarryForward?: StoredGuestCarryForward
   nativeSource?: boolean
 }
@@ -125,9 +131,13 @@ function readParsedCodexSettingsBaseline(
       settings,
       conflicts,
       registrations: readStoredRegistrations(parsed.registrations),
-      mcpServers: readStoredMcpServers(parsed.mcpServers),
+      mcpServers: readStoredNames(parsed.mcpServers),
       // Older mirrors owned the whole MCP root; retain that removal policy for one pass.
       mcpServerRoot: parsed.mcpServers === undefined || parsed.mcpServerRoot === true,
+      mirroredRefusals: readStoredNames(parsed.mirroredRefusals),
+      mirroredToolApprovals: Array.isArray(parsed.mirroredToolApprovals)
+        ? readStoredNames(parsed.mirroredToolApprovals)
+        : null,
       // Version 3 came with registration tracking.
       tracksRegistrations: parsed.version === 3,
       nativeSource: parsed.nativeSource === true,
@@ -176,8 +186,9 @@ function isStoredRegistrationPromotion(value: unknown): value is CodexRegistrati
         (typeof value.raw === 'string' || value.raw === null)
 }
 
-function readStoredMcpServers(stored: string[] | undefined): ReadonlySet<string> {
-  return new Set((stored ?? []).filter((name): name is string => typeof name === 'string'))
+function readStoredNames(stored: string[] | undefined): ReadonlySet<string> {
+  const names = Array.isArray(stored) ? stored : []
+  return new Set(names.filter((name): name is string => typeof name === 'string'))
 }
 
 function readStoredRegistrations(
@@ -209,10 +220,12 @@ function isRebuildableBaselineError(error: unknown): boolean {
   )
 }
 
+/** False when another writer saved the baseline meanwhile. */
 export function writeCodexSettingsBaseline(
   runtimeHomePath: string,
-  baseline: CodexSettingsBaseline
-): void {
+  baseline: CodexSettingsBaseline,
+  previousToolApprovals?: ReadonlySet<string> | null
+): boolean {
   const file: StoredSettingsBaseline = {
     version: 3,
     settings: Object.fromEntries(baseline.settings),
@@ -229,44 +242,121 @@ export function writeCodexSettingsBaseline(
   if (baseline.mcpServerRoot) {
     file.mcpServerRoot = true
   }
+  if (baseline.mirroredRefusals.size > 0) {
+    file.mirroredRefusals = [...baseline.mirroredRefusals]
+  }
   if (baseline.nativeSource) {
     file.nativeSource = true
   }
-  const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
-  const serialized = `${JSON.stringify(file, null, 2)}\n`
-  let existing: string | null = null
-  try {
-    existing = readAgentStateFileSync(baselinePath)
-  } catch (error) {
-    // Preserve state that could not be read; only absent or invalid state can be replaced.
-    if (!isDefinitiveAbsence(error) && !isRebuildableBaselineError(error)) {
-      throw error
+  const approvals = baseline.mirroredToolApprovals
+  return editStoredCodexBaseline(runtimeHomePath, (stored) => {
+    if (approvals) {
+      file.mirroredToolApprovals = withApprovalsRecordedSince(
+        stored,
+        previousToolApprovals,
+        approvals
+      )
     }
-  }
-  // Avoid disk metadata churn during repeated launch preparation.
-  if (existing === serialized) {
-    return
-  }
-  // Atomic: a cut-off write must leave the previous file whole.
-  writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
+    return file
+  })
 }
+
+/** Another pass records its approvals before its config.toml, so this pass must not drop them. */
+function withApprovalsRecordedSince(
+  stored: StoredSettingsBaseline | null,
+  previous: ReadonlySet<string> | null | undefined,
+  next: ReadonlySet<string>
+): string[] {
+  const recorded = readStoredNames(stored?.mirroredToolApprovals)
+  return [...next.union(recorded.difference(previous ?? new Set()))]
+}
+
+/** Gets null for an absent or invalid baseline; returns null to leave the file alone. */
+type StoredBaselineEdit = (stored: StoredSettingsBaseline | null) => StoredSettingsBaseline | null
 
 /**
  * Drop the native-source mark a clean pass trusted once a later check finds otherwise. Skipped
  * unless the baseline still carries that mark, so a newer pass's record always wins.
  */
-export function retireCodexNativeSourceMark(runtimeHomePath: string): void {
-  const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
-  const existing = readAgentStateFileSync(baselinePath)
-  const parsed: unknown = JSON.parse(existing)
-  if (!isStoredSettingsBaseline(parsed) || parsed.nativeSource !== true) {
-    return
+export const retireCodexNativeSourceMark: StoredBaselineEdit = (stored) =>
+  stored?.nativeSource === true ? { ...stored, nativeSource: undefined } : null
+
+/** Record the permissions a one-way refresh copied; the rest of the baseline must not advance. */
+export function recordMirroredCodexPermissions(
+  mirroredRefusals: ReadonlySet<string>,
+  mirroredToolApprovals: ReadonlySet<string> | null,
+  previousToolApprovals: ReadonlySet<string> | null | undefined
+): StoredBaselineEdit {
+  return (stored) =>
+    stored && {
+      ...stored,
+      mirroredRefusals: [...mirroredRefusals],
+      mirroredToolApprovals: mirroredToolApprovals
+        ? withApprovalsRecordedSince(stored, previousToolApprovals, mirroredToolApprovals)
+        : undefined
+    }
+}
+
+/**
+ * Record approvals before config.toml gains them: a pass cut off in between can then only ask once
+ * more, never keep an approval ~/.codex withdrew.
+ */
+export function recordToolApprovalsAhead(
+  previous: ReadonlySet<string> | null | undefined,
+  next: ReadonlySet<string> | null
+): StoredBaselineEdit {
+  return (stored) => {
+    if (!stored && previous) {
+      throw new Error('The Codex settings baseline disappeared during a sync')
+    }
+    // No record means the next pass keeps no approval, so nothing is owed.
+    if (!stored || !Array.isArray(stored.mirroredToolApprovals)) {
+      return null
+    }
+    const recorded = readStoredNames(stored.mirroredToolApprovals)
+    return { ...stored, mirroredToolApprovals: next ? [...next.union(recorded)] : undefined }
   }
-  const { nativeSource: _retired, ...next } = parsed
+}
+
+/** False when another writer saved the baseline meanwhile. */
+export function editStoredCodexBaseline(
+  runtimeHomePath: string,
+  edit: StoredBaselineEdit
+): boolean {
+  const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
+  let existing: string | null = null
+  let oversized = false
+  try {
+    existing = readAgentStateFileSync(baselinePath)
+  } catch (error) {
+    // Preserve state that could not be read; only absent or invalid state can be replaced.
+    oversized = isRebuildableBaselineError(error)
+    if (!oversized && !isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
+  const next = edit(existing === null ? null : parseStoredSettingsBaseline(existing))
+  const serialized = next && `${JSON.stringify(next, null, 2)}\n`
+  // Avoid disk metadata churn during repeated launch preparation.
+  if (serialized === null || serialized === existing) {
+    return true
+  }
+  // The guard compares bytes, which text decoded from damaged UTF-8 never matches.
+  if (oversized || existing?.includes('\uFFFD')) {
+    writeFileAtomically(baselinePath, serialized, { mode: 0o600 })
+    return true
+  }
   // Its content comes from this read, so a baseline another thread saved since must win.
-  writeFileAtomicallyIfUnchanged(baselinePath, existing, `${JSON.stringify(next, null, 2)}\n`, {
-    mode: 0o600
-  })
+  return writeFileAtomicallyIfUnchanged(baselinePath, existing, serialized, { mode: 0o600 })
+}
+
+function parseStoredSettingsBaseline(text: string): StoredSettingsBaseline | null {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return isStoredSettingsBaseline(parsed) ? parsed : null
+  } catch {
+    return null
+  }
 }
 
 export function getCodexSettingsBaselinePath(runtimeHomePath: string): string {

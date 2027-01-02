@@ -2,7 +2,7 @@
 import { allowedAgentPermission } from '../../../agent-launch/permissions/agent-full-access-policy'
 import type { AgentChatPermissionMode } from '../../../agent-launch/permissions/agent-chat-permission-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
-import { agentChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
+import { structuredAgentPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../agent-launch/permissions/agent-permission-settings-source'
 import type { StructuredAgentSessionOptionRecord } from '../reconciliation/structured-agent-session-option-state'
 import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
@@ -21,13 +21,14 @@ const MODE_COPY: Readonly<Record<AgentChatPermissionMode, { label: string; descr
     auto: { label: 'Approve for me', description: 'Reviews approval requests for you' },
     'full-access': {
       label: 'Full access',
-      description: 'Never asks before edits or commands'
+      description: 'Never asks; in chats, not even for your ask rules and hooks'
     }
   }
 
 // Claude's copy names the person's own settings; other agents decide what they already allow.
 const OTHER_AGENT_DESCRIPTIONS: Partial<Record<AgentChatPermissionMode, string>> = {
-  ask: "Asks before edits or commands it isn't already allowed to make"
+  ask: "Asks before edits or commands it isn't already allowed to make",
+  'full-access': 'Never asks before edits or commands'
 }
 
 const CODEX_DESCRIPTIONS: Partial<Record<AgentChatPermissionMode, string>> = {
@@ -64,12 +65,13 @@ export function agentChatPermissionModeCopy(
 export function structuredAgentSessionPermissionDescriptor(state: {
   record: StructuredAgentSessionOptionRecord
   permissionMode: string | null
+  permissionModes?: readonly AgentChatPermissionMode[] | null
   permissionOwnSupported?: boolean | null
   launchPermissionMode?: string
   runningPermissionMode?: string
   reportedPermissionMode?: string | null
 }): SessionOptionDescriptor | null {
-  const support = agentChatPermissionModes(state.record.agent)
+  const support = structuredAgentPermissionModes(state.record.agent, state.permissionModes)
   const saved = state.permissionMode
   // A chat saved in Full access runs and shows as Ask while the team blocks it.
   const permissionMode = saved === 'full-access' ? allowedAgentPermission(saved) : saved
@@ -149,7 +151,7 @@ export function legacyHostPermissionDescriptor(): SessionOptionDescriptor {
 }
 
 /** No runtime permission evidence: the options fallback stands. */
-export const NO_RUNTIME_PERMISSION_REPORT = false
+const NO_RUNTIME_PERMISSION_REPORT = false
 
 /** A primitive per answer, so subscribers re-render only when it changes: no evidence, cleared (undefined), or the reported mode.
  *  A newer fence's report is current: the first child starts above the fence the chat attached at. An older fence's report

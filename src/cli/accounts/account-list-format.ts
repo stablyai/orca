@@ -3,7 +3,7 @@ import type {
   ClaudeMismatchedFolderLogin,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
-import { claudeSetupTokenAge } from '../../shared/agent-accounts/claude/claude-setup-token'
+import { claudeSetupTokenAge } from '#shared/agent-accounts/claude/claude-setup-token'
 import {
   getClaudeOrganizationLabel,
   getManagedAccountInlineLabel,
@@ -43,7 +43,7 @@ export function formatDataAccounts(label: string, state: ManagedDataAccountsStat
 
 export function formatAccountsBlock(label: string, block: AccountsBlock): string {
   const hostAccountId = block.activeAccountIdsByRuntime?.host ?? block.activeAccountId
-  const system = `  system  System default${hostAccountId === null ? ' (active)' : ''}`
+  const system = `  system  ${label} CLI login${hostAccountId === null ? ' (active)' : ''}`
   if (block.accounts.length === 0) {
     return `No managed ${label} accounts.\n${system}`
   }

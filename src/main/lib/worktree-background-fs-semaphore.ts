@@ -1,4 +1,4 @@
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { canonicalWorktreePath } from '../git/worktrees/catalog/worktree-path-comparison'
 
 /**
@@ -15,7 +15,7 @@ export const BACKGROUND_WORKTREE_FS_CONCURRENCY = 2
  * release its global permit so healthy repositories continue scanning and hold
  * additional probes for the same stalled scope until the hung probe settles.
  */
-export const BACKGROUND_WORKTREE_FS_STALL_RELEASE_MS = 5_000
+const BACKGROUND_WORKTREE_FS_STALL_RELEASE_MS = 5_000
 
 /** Lower numeric priority wins in `PrioritySemaphore`; equal priorities stay FIFO. */
 export const BACKGROUND_WORKTREE_FS_PRIORITY = {
@@ -27,7 +27,7 @@ export const BACKGROUND_WORKTREE_FS_PRIORITY = {
  * Normalize repository paths and `.git` common dirs to one canonical scope key per repository so
  * a stall recorded by any producer quarantines all four without colliding with repo folder names.
  */
-export function normalizeWorktreeFsScopeKey(rawScopeKey: string): string {
+function normalizeWorktreeFsScopeKey(rawScopeKey: string): string {
   let normalized = canonicalWorktreePath(rawScopeKey).replaceAll('\\', '/')
   while (normalized.length > 1 && normalized.endsWith('/')) {
     normalized = normalized.slice(0, -1)
@@ -43,7 +43,7 @@ type ScopeStallState = {
   waiters: Set<() => void>
 }
 
-export type BackgroundWorktreeFsSlotOptions = {
+type BackgroundWorktreeFsSlotOptions = {
   priority?: number
   signal?: AbortSignal
   scopeKey?: string

@@ -1,12 +1,12 @@
 // Workspace-scoped structural sharing and full-recompute oracle for buildPatchedLeaves.
 
-import { diffJsonValues } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { diffJsonValues } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../surface/layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import type { WorkspacePartitionedMap } from './workspace-partitioned-map'
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }

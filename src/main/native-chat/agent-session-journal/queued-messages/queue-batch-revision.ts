@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { JournalQueueReadCard } from '../journal-domain-queue-reads'
+import type { JournalQueueReadCard } from './journal-domain-queue-reads'
 import type { DerivedQueuePause } from './queued-message-pause'
 
 /** Edit lease renewals leave the ordered rows and pause marks untouched. */

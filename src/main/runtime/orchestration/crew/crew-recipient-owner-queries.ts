@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
   RUN_PANE_KEY_MATCH_SUFFIX_SQL,
@@ -28,6 +28,15 @@ const Run = lazyZodSchema(() =>
     consumer_generation: z.number()
   })
 )
+const HistoryRun = lazyZodSchema(() =>
+  Run.pick({
+    coordinator_pane_key: true,
+    coordinator_orca_session_id: true,
+    coordinator_orca_session_id_generation: true,
+    consumer_generation: true
+  }).extend({ key: z.string(), run_id: z.string() })
+)
+export type CrewHistoryRun = z.infer<typeof HistoryRun>
 const Resource = lazyZodSchema(() =>
   z.object({
     terminal_handle: z.string(),
@@ -63,6 +72,7 @@ const Dispatch = lazyZodSchema(() =>
     run_id: z.string(),
     contract_version: z.number(),
     status: z.string(),
+    capability_revoked_at: nullable,
     follow_up_of_dispatch_id: nullable,
     next_dispatch_id: nullable,
     creator_handle: nullable,
@@ -108,7 +118,7 @@ export type CrewRecipientRun = z.infer<typeof Run>
 const runColumns = `r.id, r.legacy, r.home_database, r.coordinator_pane_key, r.coordinator_orca_session_id,
   r.coordinator_orca_session_id_generation, r.consumer_generation`
 
-const dispatchColumns = `d.id, d.run_id, d.contract_version, d.status, d.follow_up_of_dispatch_id,
+const dispatchColumns = `d.id, d.run_id, d.contract_version, d.status, d.capability_revoked_at, d.follow_up_of_dispatch_id,
       (SELECT next.id FROM dispatch_contexts next WHERE next.follow_up_of_dispatch_id = d.id) AS next_dispatch_id, d.creator_handle, d.creator_pane_key, d.assignee_handle, d.assignee_pane_key,
       d.assignee_orca_session_id, d.process_incarnation, f.protocol_version, w.state AS worker_state, s.id AS sender_run_id, s.legacy AS sender_run_legacy, ${resource('h')} AS nested_resource`
 
@@ -195,22 +205,23 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
     )
   }
   const history = (request: { key: string; handle: string }[]) => {
-    return z
-      .object({ key: z.string(), run_id: z.string() })
-      .array()
-      .parse(
-        db.db
-          .prepare(`
-      SELECT json_extract(requested.value, '$.key') AS key, coordinator.run_id FROM json_each(?) requested
+    return HistoryRun.array().parse(
+      db.db
+        .prepare(`
+      SELECT json_extract(requested.value, '$.key') AS key, coordinator.run_id,
+        runs.coordinator_pane_key, runs.coordinator_orca_session_id,
+        runs.coordinator_orca_session_id_generation, runs.consumer_generation
+      FROM json_each(?) requested
       CROSS JOIN run_coordinator_handles coordinator JOIN runs ON runs.id = coordinator.run_id AND runs.legacy = 0
       WHERE coordinator.terminal_handle = json_extract(requested.value, '$.handle') AND NOT ${workerSeatGrabSql('coordinator')}
       ORDER BY coordinator.run_id`)
-          .all(JSON.stringify(request))
-      )
+        .all(JSON.stringify(request))
+    )
   }
   const resourceFor = (id: string) => `COALESCE(
     (SELECT id FROM worker_terminal_resources WHERE owner_dispatch_id = ${id}),
     ${formerlyOwnedResourceIdSql(id)})`
+  // CROSS JOIN keeps the few nodes outermost; stale stats once repeated the walk for every Dispatch (#103147).
   const followUps = (ids: string[]) => {
     return Dispatch.extend({
       lineage_resource: nullable.transform((value) =>
@@ -232,15 +243,15 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
       SELECT value FROM json_each(?)
     ), crew_follow_up_nodes(id) AS (
       SELECT id FROM crew_follow_up_seeds
-      UNION SELECT d.follow_up_of_dispatch_id FROM crew_follow_up_nodes n JOIN dispatch_contexts d ON d.id = n.id WHERE d.follow_up_of_dispatch_id IS NOT NULL
-      UNION SELECT d.id FROM crew_follow_up_nodes n JOIN dispatch_contexts d ON d.follow_up_of_dispatch_id = n.id
-      UNION SELECT r.owner_dispatch_id FROM crew_follow_up_nodes n JOIN worker_terminal_resources r ON r.id = ${resourceFor('n.id')}
-      UNION SELECT r.origin_dispatch_id FROM crew_follow_up_nodes n JOIN worker_terminal_resources r ON r.id = ${resourceFor('n.id')}
+      UNION SELECT d.follow_up_of_dispatch_id FROM crew_follow_up_nodes n CROSS JOIN dispatch_contexts d ON d.id = n.id WHERE d.follow_up_of_dispatch_id IS NOT NULL
+      UNION SELECT d.id FROM crew_follow_up_nodes n CROSS JOIN dispatch_contexts d ON d.follow_up_of_dispatch_id = n.id
+      UNION SELECT r.owner_dispatch_id FROM crew_follow_up_nodes n CROSS JOIN worker_terminal_resources r ON r.id = ${resourceFor('n.id')}
+      UNION SELECT r.origin_dispatch_id FROM crew_follow_up_nodes n CROSS JOIN worker_terminal_resources r ON r.id = ${resourceFor('n.id')}
     ) SELECT d.id AS key, 'explicit' AS branch, ${dispatchColumns},
       CASE WHEN lineage.id IS NOT NULL THEN json_object('owner_dispatch_id', lineage.owner_dispatch_id,
         'origin_dispatch_id', lineage.origin_dispatch_id) END AS lineage_resource,
       EXISTS(SELECT 1 FROM worker_dispatches WHERE dispatch_id = d.id) AS has_worker
-    FROM crew_follow_up_nodes n JOIN dispatch_contexts d ON d.id = n.id
+    FROM crew_follow_up_nodes n CROSS JOIN dispatch_contexts d ON d.id = n.id
     LEFT JOIN runs s ON s.id = d.run_id
     LEFT JOIN federated_dispatches f ON f.dispatch_id = d.id
     LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id

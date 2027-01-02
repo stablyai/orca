@@ -1,4 +1,4 @@
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { listRegisteredWorktreeCatalog } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 
@@ -11,6 +11,8 @@ export type RuntimeWorktreeScanResult =
       error?: unknown
       /** `worktrees` came from this repo's stored rows, so a fallback need not read them again. */
       storedRows?: true
+      /** Changes kept overtaking the scan, and they may announce nothing themselves. */
+      overtaken?: true
     }
 
 /**

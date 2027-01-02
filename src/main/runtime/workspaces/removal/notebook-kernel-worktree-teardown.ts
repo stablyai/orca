@@ -1,4 +1,4 @@
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { shutdownNotebookKernelsUnder } from '../../../notebook/running-notebook-kernels'
 import type { WorktreeSweepTracker } from './forced-sweep-settlement'
 import { settleBeforeDeadline } from './settle-before-deadline'

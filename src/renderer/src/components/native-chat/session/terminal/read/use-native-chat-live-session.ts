@@ -3,17 +3,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   NATIVE_CHAT_SOURCE_PRIORITY,
   type NativeChatMessage
-} from '../../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import {
   boundNativeChatWindow,
   createNativeChatMerger,
   replaceList
-} from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-merge'
-import { mergeNativeChatLiveSession } from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-live-status'
+} from '#shared/native-chat/transcript/streaming/native-chat-merge'
+import { mergeNativeChatLiveSession } from '#shared/native-chat/transcript/streaming/native-chat-live-status'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   hasMoreNativeChatHistory,
   NATIVE_CHAT_INITIAL_LIMIT
-} from '../../../viewport/history/native-chat-pagination'
+} from '@/runtime/native-chat/session-read/native-chat-pagination'
 import type {
   NativeChatLiveSession,
   ReadState,
@@ -37,7 +38,7 @@ import {
 } from './native-chat-row-updates'
 
 // New transcripts may take minutes to flush (#8401); explicit host-pending frames override this guessed retry window.
-export const NOTFOUND_RETRY_WINDOW_MS = 60_000
+const NOTFOUND_RETRY_WINDOW_MS = 60_000
 
 /** Read/tail the owning host’s transcript; pagination replaces the base while separate live appends survive rereads. */
 export function useNativeChatLiveSession(
@@ -150,7 +151,7 @@ export function useNativeChatLiveSession(
         })
         .catch((err: unknown) => {
           if (!cancelled && latestEnabled.current && !frameArrived) {
-            setRead({ phase: 'error', error: err instanceof Error ? err.message : String(err) })
+            setRead({ phase: 'error', error: errorMessage(err) })
           }
         })
     }
@@ -277,11 +278,10 @@ export function useNativeChatLiveSession(
   })
 
   // Keep status-only hook updates from rerunning the assembler.
-  const baseMessages = read.phase === 'ready' ? read.messages : EMPTY_MESSAGES
   const { assembledMessages, normalizedMessages } = useNativeChatAssembledMessages({
     agent,
     sessionId,
-    baseMessages,
+    baseMessages: read.phase === 'ready' ? read.messages : EMPTY_MESSAGES,
     appended,
     updates
   })

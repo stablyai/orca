@@ -1,3 +1,4 @@
+import { agentShownMessage } from './agent-shown-message'
 /** Share child labels/details across sidebar and chat. Prefer host children views; retain subagents/task-roster builders until no supported publisher/paired host requires each legacy shape. Delete each legacy builder when its last publisher is gone. */
 import { groupedBy } from '../../collections/grouped-by'
 import type { AgentSessionBackgroundTask } from '../../agent-session/background-tasks/agent-session-background-task-wire'
@@ -19,7 +20,7 @@ import type { AgentSubagentSnapshot } from '../contracts/agent-status-subagent-s
 import { childName } from './agent-child-row-name'
 
 /** What a child row says beside its name. Surfaces format it; they never decide it. */
-export type AgentChildRowDetail =
+type AgentChildRowDetail =
   /** The tool the child is running now, as `tool: input` — the line a CLI agent row shows. */
   | { kind: 'operation'; toolName: string; input?: string }
   /** Its own work is over and only work it owns still runs; the tool line is stale. */
@@ -135,7 +136,7 @@ function roleDetail(source: AgentChildRowDetailSource): AgentChildRowDetail | nu
 }
 
 function messageOrRole(source: AgentChildRowDetailSource): AgentChildRowDetail | null {
-  const text = source.lastMessage?.trim()
+  const text = agentShownMessage(source.lastMessage).trim()
   return text ? { kind: 'message', text } : roleDetail(source)
 }
 

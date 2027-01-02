@@ -3,9 +3,9 @@
 import {
   isOrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '#shared/rpc-contract/orchestration/orchestration-params'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
@@ -15,7 +15,7 @@ import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { dispatchReportMailbox } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import type { SendRecipientWarning } from './recipient-routing'
 
-export type WorkerStatusNoteReceipt = {
+type WorkerStatusNoteReceipt = {
   recorded: {
     taskId: string
     dispatchId: string
@@ -38,7 +38,10 @@ export function boundProgressNote(text: string): string {
 }
 
 /** Combine a status subject and optional body into a single bounded passive progress note. */
-export function formatWorkerStatusNote(subject: string, body?: string): string {
+export function formatWorkerStatusNote(
+  subject: string,
+  body?: string
+): { note: string; cut: boolean } {
   const cleanSubject = subject.replace(/\s+/g, ' ').trim()
   const cleanBody = body?.replace(/\s+/g, ' ').trim() ?? ''
   const combined =
@@ -47,7 +50,10 @@ export function formatWorkerStatusNote(subject: string, body?: string): string {
         ? `${cleanSubject}: ${cleanBody}`
         : cleanBody
       : cleanSubject
-  return boundProgressNote(combined)
+  return {
+    note: boundProgressNote(combined),
+    cut: combined.length > ORCHESTRATION_PROGRESS_NOTE_MAX
+  }
 }
 
 function sameOrcaSession(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -63,7 +69,7 @@ function sameOrcaSession(a: string | null | undefined, b: string | null | undefi
 }
 
 /** Whether `to` addresses the worker's own coordinator (its Run, creator Dispatch, or creator chat/terminal). */
-export function isWorkerOwnCoordinatorTarget(
+function isWorkerOwnCoordinatorTarget(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
   to: string
@@ -80,7 +86,7 @@ export function isWorkerOwnCoordinatorTarget(
   if (sameOrcaSession(to, dispatch.creator_orca_session_id)) {
     return true
   }
-  const run = db.getRun(dispatch.run_id)
+  const run = db.runs.getRun(dispatch.run_id)
   if (!run) {
     return false
   }
@@ -134,11 +140,11 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   ) {
     return null
   }
-  const byId = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
+  const byId = dispatchId ? db.dispatches.getDispatchContextById(dispatchId) : undefined
   const dispatch =
     byId && isDispatchAssignee(byId, from, senderPaneKey)
       ? byId
-      : db.getActiveDispatchForIdentity(from, senderPaneKey)
+      : db.dispatchLookup.getActiveDispatchForIdentity(from, senderPaneKey)
   if (!dispatch || dispatch.status !== 'dispatched') {
     return null
   }
@@ -152,8 +158,11 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
   if (params.interrupt && addressesWorkingDispatch(db, to)) {
     return null
   }
-  const note = formatWorkerStatusNote(params.subject, params.body)
-  const updated = db.recordWorkerProgress({ dispatchId: dispatch.id, note })
+  const { note, cut } = formatWorkerStatusNote(params.subject, params.body)
+  const cutNotice = cut
+    ? ` The note was cut to ${ORCHESTRATION_PROGRESS_NOTE_MAX} characters; the rest was not saved.`
+    : ''
+  const updated = db.workerProgress.recordWorkerProgress({ dispatchId: dispatch.id, note })
   const progressUpdatedAt =
     exposeUtcTimestamp(updated.progress_updated_at) ?? updated.progress_updated_at ?? undefined
   const receipt: WorkerStatusNoteReceipt = withSendWarnings({
@@ -165,7 +174,7 @@ export function recordWorkerStatusNoteIfOwnCoordinator(
     },
     messages: [],
     recipients: 0,
-    next: `Orca recorded a passive progress note on task ${dispatch.task_id} without sending mail or waking your coordinator. Use \`orca orchestration task-update --note '<status>'\` for passive updates (in cmd.exe, \`--note "In progress"\`), or send \`--type question\`, \`--type escalation\`, or \`--type worker_done\` when your coordinator must act.`
+    next: `Orca recorded a passive progress note on task ${dispatch.task_id} without sending mail or waking your coordinator.${cutNotice} Use \`orca orchestration task-update --note '<status>'\` for passive updates (in cmd.exe, \`--note "In progress"\`), or send \`--type question\`, \`--type escalation\`, or \`--type worker_done\` when your coordinator must act.`
   })
   recordMutationReceipt?.(receipt)
   return receipt

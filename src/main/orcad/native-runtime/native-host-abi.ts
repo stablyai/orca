@@ -12,13 +12,10 @@ export type NativeHostAbi = {
   nodeAbi: string
 }
 
-// Ubuntu 20.04 baseline.
-export const GLIBC_FLOOR = '2.31'
-
 type ReportHeader = { glibcVersionRuntime?: unknown }
 
 /** Node omits glibcVersionRuntime on musl; non-Linux hosts need no libc slot dimension. */
-export function detectLibcFromReportHeader(
+function detectLibcFromReportHeader(
   platform: NodeJS.Platform,
   header: unknown
 ): { libc: LibcFlavor; glibcVersion: string | null } {
@@ -97,16 +94,13 @@ export function compareDottedVersions(left: string, right: string): number {
   return 0
 }
 
-/** Null preserves unknown versions instead of claiming they are below the floor. */
-export function isBelowGlibcFloor(glibcVersion: string | null): boolean | null {
-  if (!glibcVersion) {
-    return null
-  }
-  return compareDottedVersions(glibcVersion, GLIBC_FLOOR) < 0
-}
-
 export function parseUnmetGlibcVersion(loaderError: string): string | null {
   const match = loaderError.match(/version `?GLIBC_([0-9][0-9.]*)'? not found/)
+  return match ? match[1] : null
+}
+
+export function parseUnmetCxxVersion(loaderError: string): string | null {
+  const match = loaderError.match(/((?:GLIBCXX_|CXXABI_)[0-9][0-9.]*)'? not found/)
   return match ? match[1] : null
 }
 
@@ -125,7 +119,9 @@ export function parseIncompatibleArchitecture(
   if (machO) {
     return { built: machO[1], host: machO[2] }
   }
-  if (/invalid ELF header|wrong ELF class|Exec format error|ELFCLASS(?:32|64)/.test(loaderError)) {
+  if (
+    /invalid ELF header|wrong ELF class|[Ee]xec format error|ELFCLASS(?:32|64)/.test(loaderError)
+  ) {
     return { built: null, host: null }
   }
   return null

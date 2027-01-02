@@ -1,5 +1,9 @@
+import { parseDispatchBriefContext } from '../../db/dispatch-context/dispatch-brief'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
+import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat-host-contract'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
+import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerDispatchRow } from '../../db/orchestration-records'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
@@ -38,11 +42,11 @@ const BLOCKED_SCREENS: Record<RuntimeTerminalWaitBlockedReason, string> = {
 
 /** The worker's last screen lines for a report, with any capability redacted; undefined when unreadable. */
 export function readWorkerStartScreen(
-  runtime: Pick<OrcaRuntimeService, 'readTerminal'>,
+  queries: Pick<TerminalQueriesPart, 'readTerminal'>,
   handle: string
 ): Promise<string | undefined> {
   return Promise.resolve()
-    .then(() => runtime.readTerminal(handle, { screen: true, limit: 15 }))
+    .then(() => queries.readTerminal(handle, { screen: true, limit: 15 }))
     .then((view) => {
       const { tail, draft } = redactWorkerTerminalView(view)
       // A held paste shows as a bare prompt; the composer's draft says what waits there.
@@ -53,16 +57,21 @@ export function readWorkerStartScreen(
 
 /** Told once per Dispatch, whichever screens follow: the coordinator only needs to fetch a person. */
 export async function reportBlockedWorkerStart(
-  runtime: Pick<OrcaRuntimeService, 'readTerminal' | 'notifyMessageArrived'>,
+  runtime: {
+    parts: {
+      mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+      queries: Pick<TerminalQueriesPart, 'readTerminal'>
+    }
+  },
   db: OrchestrationDb,
   dispatchId: string,
   handle: string,
   reason: RuntimeTerminalWaitBlockedReason,
-  readyBy: number
+  readyBy: number | undefined
 ): Promise<void> {
-  const screen = await readWorkerStartScreen(runtime, handle)
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (!dispatch || db.getWorkerDispatch(dispatchId)?.state !== 'starting') {
+  const screen = await readWorkerStartScreen(runtime.parts.queries, handle)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  if (!dispatch || db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'starting') {
     return
   }
   observeWorker(
@@ -82,7 +91,7 @@ export async function reportBlockedWorkerStart(
     {
       getDb: () => db,
       isWaitingForMail: () => false,
-      notify: (to, type) => runtime.notifyMessageArrived(to, type)
+      notify: (to, type) => runtime.parts.mail.notifyMessageArrived(to, type)
     }
   )
 }
@@ -94,7 +103,7 @@ export function reportNeverReadyWorkerStart(
   screen: string | undefined,
   notify: (handle: string, messageType: string) => void
 ): void {
-  const dispatch = db.getDispatchContextById(worker.dispatch_id)
+  const dispatch = db.dispatches.getDispatchContextById(worker.dispatch_id)
   if (!dispatch || worker.state !== 'failed') {
     return
   }
@@ -126,23 +135,35 @@ export function reportNeverReadyWorkerStart(
 export function settleRestartCutStart(
   db: OrchestrationDb,
   dispatchId: string,
-  runtime: Pick<OrcaRuntimeService, 'getRuntimeId' | 'notifyMessageArrived'> &
-    Partial<StructuredChatCloseRuntime>
+  runtime: StructuredChatCloseRuntime & {
+    parts: { host: Pick<RuntimeHostPart, 'getRuntimeId'> }
+  },
+  mail: Pick<AgentMailPart, 'notifyMessageArrived'>
 ): WorkerDispatchRow | undefined {
-  const worker = db.getWorkerDispatch(dispatchId)
-  const runtimeId = runtime.getRuntimeId()
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+  const runtimeId = runtime.parts.host.getRuntimeId()
   const cut = worker?.state === 'starting' && worker.runtime_epoch !== runtimeId
+  if (cut && worker.agent_terminal_handle) {
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+    if (
+      dispatch?.brief_fetched_at &&
+      dispatch.status === 'pending' &&
+      parseDispatchBriefContext(dispatch.brief_context)?.briefOnResume
+    ) {
+      return db.workerDispatches.markWorkerDispatchReady(dispatchId)
+    }
+  }
   // Older writers could submit while still at authority_attached.
   const chatBeforeBrief = cut && chatStartBeforeBrief(worker)
   if (
     cut &&
     (!worker.agent_terminal_handle || chatBeforeBrief) &&
-    !db.getFederatedDispatch(dispatchId)
+    !db.federatedDispatches.getFederatedDispatch(dispatchId)
   ) {
     return reportFailedWorkerStart(
       db,
       worker,
-      (handle, type) => runtime.notifyMessageArrived(handle, type),
+      (handle, type) => mail.notifyMessageArrived(handle, type),
       chatBeforeBrief
         ? "Orca restarted after attaching the worker's chat and before sending this task's brief."
         : 'Orca restarted before this worker had a terminal or chat, so its agent never started.'
@@ -151,16 +172,16 @@ export function settleRestartCutStart(
   if (!worker || !isWorkerAwaitingAgent(worker) || worker.runtime_epoch === runtimeId) {
     return settleRestartCutWorkerStart(db, dispatchId, runtimeId)
   }
-  const failed = db.failWorkerStart(
+  const failed = db.workerDispatches.failWorkerStart(
     dispatchId,
     'agent_readiness',
     worker.setup_state === 'running'
       ? 'Orca restarted while its Setup was still running, so it never sent its brief.'
-      : 'Orca restarted while it waited for its agent, so it never typed its brief.'
+      : 'Orca restarted before the agent took its brief.'
   )
   closeCutStructuredWorkerSession(worker, runtime)
   reportNeverReadyWorkerStart(db, failed, undefined, (handle, type) =>
-    runtime.notifyMessageArrived(handle, type)
+    mail.notifyMessageArrived(handle, type)
   )
   return failed
 }
@@ -168,16 +189,16 @@ export function settleRestartCutStart(
 /** A cut structured start's chat would wait idle with no task: close it, as a failed start does. */
 function closeCutStructuredWorkerSession(
   worker: WorkerDispatchRow,
-  runtime: Partial<StructuredChatCloseRuntime>
+  runtime: StructuredChatCloseRuntime
 ): void {
-  if (!isStructuredWorkerHandle(worker.agent_terminal_handle) || !canCloseStructuredChat(runtime)) {
+  if (!isStructuredWorkerHandle(worker.agent_terminal_handle)) {
     return
   }
   const sessionId = structuredWorkerSessionId(worker.effects)
   if (!sessionId) {
     return
   }
-  void runtime
+  void runtime.parts.chatHost
     .ensureStructuredAgentSessionHost()
     .then(() =>
       closeStructuredAgentSessionChild(sessionId, { evictedBy: 'worker-restart-cut', runtime })
@@ -192,17 +213,7 @@ function closeCutStructuredWorkerSession(
     })
 }
 
-type StructuredChatCloseRuntime = Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> &
-  StructuredSessionSurfaceRuntime
-
-function canCloseStructuredChat(
-  runtime: Partial<StructuredChatCloseRuntime>
-): runtime is StructuredChatCloseRuntime {
-  return (
-    typeof runtime.ensureStructuredAgentSessionHost === 'function' &&
-    typeof runtime.retireStructuredAgentSessionTabFromSnapshot === 'function'
-  )
-}
+type StructuredChatCloseRuntime = ChatHostRuntime & StructuredSessionSurfaceRuntime
 
 function structuredWorkerSessionId(effects: string): string | undefined {
   try {

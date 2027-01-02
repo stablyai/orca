@@ -6,14 +6,11 @@ import type {
   RuntimeRepositoryHooksSurface,
   RuntimeRepositoryIssueCommandSurface
 } from './lazy-runtime-repository-review-commands'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeNestedRepoImport } from './runtime-nested-repo-import'
 import type { RuntimeProjectGroupController } from './runtime-project-group-controller'
 import type { RuntimeProjectHostSetupController } from './runtime-project-host-setup-controller'
-import type { RuntimeRepositoryForkBackfill } from './runtime-repository-fork-backfill'
+import type { RuntimeRepositoryCommands } from './runtime-repository-commands'
+import type { RuntimeReviewCommands } from './runtime-review-commands'
 import type { RuntimeRepositoryCloneController } from './runtime-repository-clone-controller'
 import type { RuntimeRepositoryRefQueries } from './runtime-repository-ref-queries'
 import type { RuntimeRepositoryRegistrationController } from './runtime-repository-registration-controller'
@@ -53,11 +50,12 @@ export type RuntimeRepositoryCommandSurface = {
   listSparsePresets: RuntimeRepositorySparsePresets['list']
   saveSparsePreset: RuntimeRepositorySparsePresets['save']
   removeSparsePreset: RuntimeRepositorySparsePresets['remove']
-  addRepo: (...args: Parameters<RuntimeRepositoryRegistrationController['add']>) => Promise<Repo>
-  createRepo: RuntimeRepositoryRegistrationController['create']
+  addRepo: RuntimeRepositoryCommands['addRepo']
+  createRepo: RuntimeRepositoryCommands['createRepo']
   getDefaultCreateProjectParent: RuntimeRepositoryRegistrationController['defaultCreateParent']
-  cloneRepo: RuntimeRepositoryCloneController['clone']
-  cloneRepoForDevice: RuntimeRepositoryCloneController['cloneForDevice']
+  findGitRepoRoot: RuntimeRepositoryRegistrationController['findGitRepoRoot']
+  cloneRepo: RuntimeRepositoryCommands['cloneRepo']
+  cloneRepoForDevice: RuntimeRepositoryCommands['cloneRepoForDevice']
   cancelRepoCloneForDevice: RuntimeRepositoryCloneController['cancelForDevice']
   cancelRepoCloneForDeviceWithOutcome: RuntimeRepositoryCloneController['cancelForDeviceWithOutcome']
   checkCloneTarget: RuntimeRepositoryCloneController['checkTarget']
@@ -77,54 +75,29 @@ export type RuntimeRepositoryCommandSurface = {
   Pick<RuntimeGitHubRepositoryQuerySurface, GitHubRepositoryQueryCommandName>
 
 type RuntimeRepositoryCommandOwners = {
-  projectHostSetups: RuntimeProjectHostSetupController
+  repositories: RuntimeRepositoryCommands
   projectGroups: RuntimeProjectGroupController
-  nestedRepoImport: Pick<RuntimeNestedRepoImport, keyof RuntimeNestedRepoImport>
-  serverEnvironment: Pick<RuntimeServerEnvironmentCommands, keyof RuntimeServerEnvironmentCommands>
-  repositorySparsePresets: Pick<
-    RuntimeRepositorySparsePresets,
-    keyof RuntimeRepositorySparsePresets
-  >
-  repositoryRegistrations: Pick<
-    RuntimeRepositoryRegistrationController,
-    keyof RuntimeRepositoryRegistrationController
-  >
-  repositoryClones: Pick<RuntimeRepositoryCloneController, keyof RuntimeRepositoryCloneController>
-  repositorySettings: Pick<
-    RuntimeRepositorySettingsController,
-    keyof RuntimeRepositorySettingsController
-  >
-  repositoryRefQueries: Pick<RuntimeRepositoryRefQueries, keyof RuntimeRepositoryRefQueries>
-  hostedReviews: RuntimeHostedReviewSurface
-  gitHubRepositoryQueries: RuntimeGitHubRepositoryQuerySurface
+  reviews: Pick<RuntimeReviewCommands, 'hostedReviews' | 'gitHubRepositoryQueries'>
   repositoryHooks: RuntimeRepositoryHooksSurface
   repositoryIssueCommand: RuntimeRepositoryIssueCommandSurface
 }
 
 export function installRuntimeRepositoryCommandSurface(
-  target: RuntimeRepositoryCommandSurface & {
-    assertNoLiveChildWorker: (
-      targetIds: string | readonly string[],
-      hostId?: ExecutionHostId
-    ) => void
-    readonly repositoryForkBackfill: Pick<
-      RuntimeRepositoryForkBackfill,
-      keyof RuntimeRepositoryForkBackfill
-    >
-  },
+  target: RuntimeRepositoryCommandSurface,
   owners: RuntimeRepositoryCommandOwners
 ): void {
-  const host = owners.projectHostSetups
+  const { repositories } = owners
+  const host = repositories.hostSetups
   const groups = owners.projectGroups
-  const nested = owners.nestedRepoImport
-  const server = owners.serverEnvironment
-  const sparse = owners.repositorySparsePresets
-  const registrations = owners.repositoryRegistrations
-  const clones = owners.repositoryClones
-  const settings = owners.repositorySettings
-  const refs = owners.repositoryRefQueries
-  const reviews = owners.hostedReviews
-  const queries = owners.gitHubRepositoryQueries
+  const nested = repositories.nestedImport
+  const server = repositories.serverEnvironment
+  const sparse = repositories.sparsePresets
+  const registrations = repositories.registrations
+  const clones = repositories.clones
+  const settings = repositories.settings
+  const refs = repositories.refQueries
+  const reviews = owners.reviews.hostedReviews
+  const queries = owners.reviews.gitHubRepositoryQueries
   const hooks = owners.repositoryHooks
   const issueCommand = owners.repositoryIssueCommand
   Object.assign(target, {
@@ -146,26 +119,12 @@ export function installRuntimeRepositoryCommandSurface(
     createProjectGroup: groups.createGroup.bind(groups),
     updateProjectGroup: groups.updateGroup.bind(groups),
     updateProjectGroups: groups.updateGroups.bind(groups),
-    deleteProjectGroup: async (groupId) => {
-      const deleted = getProjectGroupSubtreeIds(groups.listGroups(), groupId)
-      const ids = groups
-        .listFolderWorkspaces()
-        .filter((f) => deleted.has(f.projectGroupId))
-        .map((f) => folderWorkspaceKey(f.id))
-      if (ids.length > 0) {
-        target.assertNoLiveChildWorker(ids)
-      }
-      return groups.deleteGroup(groupId)
-    },
+    deleteProjectGroup: groups.deleteGroup.bind(groups),
     moveProjectToGroup: groups.moveProject.bind(groups),
     createFolderWorkspace: groups.createFolderWorkspace.bind(groups),
     getFolderWorkspacePathStatus: groups.getFolderPathStatus.bind(groups),
     updateFolderWorkspace: groups.updateFolderWorkspace.bind(groups),
-    deleteFolderWorkspace: (id, opts) =>
-      groups.deleteFolderWorkspace(id, {
-        ...opts,
-        assertNoLiveChildWorker: target.assertNoLiveChildWorker.bind(target)
-      }),
+    deleteFolderWorkspace: groups.deleteFolderWorkspace.bind(groups),
     scanNestedRepos: nested.scan.bind(nested),
     importNestedRepos: nested.import.bind(nested),
     browseServerDir: server.browseDirectory.bind(server),
@@ -173,33 +132,12 @@ export function installRuntimeRepositoryCommandSurface(
     listSparsePresets: sparse.list.bind(sparse),
     saveSparsePreset: sparse.save.bind(sparse),
     removeSparsePreset: sparse.remove.bind(sparse),
-    addRepo: async (...args: Parameters<typeof registrations.add>) => {
-      const { repo, created } = await registrations.add(...args)
-      void target.repositoryForkBackfill.enqueue([repo])
-      // Plain Add project commits here; setup flows that can still roll back start this after linking.
-      if (created) {
-        void host.restoreOrphanedChats(repo)
-      }
-      return repo
-    },
-    createRepo: async (...args: Parameters<typeof registrations.create>) => {
-      const result = await registrations.create(...args)
-      if ('repo' in result) {
-        void target.repositoryForkBackfill.enqueue([result.repo])
-      }
-      return result
-    },
+    addRepo: repositories.addRepo.bind(repositories),
+    createRepo: repositories.createRepo.bind(repositories),
     getDefaultCreateProjectParent: registrations.defaultCreateParent.bind(registrations),
-    cloneRepo: async (...args: Parameters<typeof clones.clone>) => {
-      const repo = await clones.clone(...args)
-      void target.repositoryForkBackfill.enqueue([repo])
-      return repo
-    },
-    cloneRepoForDevice: async (...args: Parameters<typeof clones.cloneForDevice>) => {
-      const repo = await clones.cloneForDevice(...args)
-      void target.repositoryForkBackfill.enqueue([repo])
-      return repo
-    },
+    findGitRepoRoot: registrations.findGitRepoRoot.bind(registrations),
+    cloneRepo: repositories.cloneRepo.bind(repositories),
+    cloneRepoForDevice: repositories.cloneRepoForDevice.bind(repositories),
     cancelRepoCloneForDevice: clones.cancelForDevice.bind(clones),
     cancelRepoCloneForDeviceWithOutcome: clones.cancelForDeviceWithOutcome.bind(clones),
     checkCloneTarget: clones.checkTarget.bind(clones),
@@ -236,5 +174,5 @@ export function installRuntimeRepositoryCommandSurface(
     inspectRepoSetupScriptImports: hooks.inspectRepoSetupScriptImports.bind(hooks),
     readRepoIssueCommand: issueCommand.read.bind(issueCommand),
     writeRepoIssueCommand: issueCommand.write.bind(issueCommand)
-  })
+  } satisfies Partial<RuntimeRepositoryCommandSurface>)
 }

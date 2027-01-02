@@ -1,11 +1,12 @@
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { providerTimelineTurnKeyPart } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import { ACP_PROMPT_TURN_PREFIX, acpTurnEndEvents } from '../../timeline/acp-prompt-turns'
 import {
   isStructuredAgentSessionCommandTurnId,
   structuredAgentSessionCommandTurn
-} from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+} from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { PromptResponse } from '../../generated/acp-protocol.generated'
+import type { ContentBlock, PromptResponse } from '../../generated/acp-protocol.generated'
 import {
   ACP_OPTION_WRITE_TIMEOUT_MS,
   type AcpStructuredSessionAdapterDeps
@@ -14,11 +15,11 @@ import {
   acpDeferredPermissionHooks,
   applyAcpPermissionModeWithDeferral
 } from '../../options/acp-deferred-permission-mode'
+import { startsWithAcpCommand } from '../../options/acp-session-slash-command'
 import { carryKeptAcpBackgroundWork } from './acp-kept-background-work'
 import { bindKeptAcpPrompts } from './acp-kept-prompt-binding'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
-import { adoptKeptAcpSteering } from '../../turns/acp-steering-support'
-import { reportAcpSteeringConfirmed } from '../../timeline/acp-session-event-routing'
+import { askAcpSteering, settleAcpSteering } from '../../turns/acp-steering-support'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
 
 /** The translator's turn from the journal's spelling of its id; null for host turns and for ids
@@ -38,6 +39,32 @@ function providerTurn(turnId: string): string | null {
 /** The message that opened a chat's running prompt turn; null for other turns. */
 function promptClientMessageId(turn: string | null): string | null {
   return turn?.startsWith(ACP_PROMPT_TURN_PREFIX) ? turn.slice(ACP_PROMPT_TURN_PREFIX.length) : null
+}
+
+/** A kept prompt is never sent again. Restore just the command that makes its reply visible. */
+async function savedReportPrompt(
+  child: AcpStructuredChild,
+  clientMessageId: string
+): Promise<ContentBlock[]> {
+  // The agent can advertise the report after reattachment but before the answer.
+  const { dialect } = child.options
+  const report = dialect.contextReport ?? dialect.advertisedContextReport?.command
+  if (!report) {
+    return []
+  }
+  const saved = await child.events
+    ?.journalHistory?.()
+    ?.readInOrder((reads) => reads.itemDetail(agentJournalSubmissionKey(clientMessageId)))
+    .catch(() => null)
+  const body = saved?.body
+  if (body?.kind !== 'message' || body.role !== 'user') {
+    return []
+  }
+  const block = body.blocks.find(({ type }) => type === 'text')
+  const command = `/${report.name}`
+  return block?.type === 'text' && startsWithAcpCommand(block.text, command)
+    ? [{ type: 'text', text: command }]
+    : []
 }
 
 /** The host's `/compact` turn as it saved it, so the compaction's answer settles it as usual. */
@@ -113,6 +140,8 @@ export async function carryOnKeptAcpAgent<Opened>(
   const unopened = turnId === null && kept.owesPrompt ? (work?.unansweredSendId ?? null) : null
   const clientMessageId = command?.clientMessageId ?? unopened ?? promptClientMessageId(turn)
   if (clientMessageId !== null && child.turns && !child.turns.running) {
+    const restoredPrompt = command ? [] : await savedReportPrompt(child, clientMessageId)
+    assertAcpStartingSession(child, () => signal.aborted)
     if (command) {
       child.lane?.beginCommand(command)
     }
@@ -129,18 +158,29 @@ export async function carryOnKeptAcpAgent<Opened>(
     // whole; a turn whose first lines were acked anyway (the daemon's cap) numbers rows anew.
     const whole = activePrompt?.whole ?? kept.promptReplayedWhole
     const renumber = journaled && !whole ? kept.replayKey : undefined
+    // A single replay can contain the next prompt's output before the answer promise runs.
+    // Release a restored report at its answer frame without advancing the turn early.
+    const releaseReport = restoredPrompt.length
+      ? () => child.lane?.translator.context.hidden.release()
+      : undefined
     const answered = (
       received?: (response: PromptResponse) => void,
       rejected?: (error: unknown) => void
     ) =>
       child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ??
-      activePrompt?.answered(received, rejected) ??
+      activePrompt?.answered(received ?? releaseReport, rejected ?? releaseReport) ??
       kept.earlierPrompt()
-    child.turns.adoptEarlier(clientMessageId, answered, command?.turnId, journaled, renumber)
+    child.turns.adoptEarlier(
+      { clientMessageId, prompt: restoredPrompt },
+      answered,
+      command?.turnId,
+      journaled,
+      renumber
+    )
     for (const [index, steerId] of steerIds.entries()) {
       const prompt = steerPrompts[index]
       if (prompt) {
-        child.turns.adoptEarlier(steerId, (received, rejected) =>
+        child.turns.adoptEarlier({ clientMessageId: steerId, prompt: [] }, (received, rejected) =>
           prompt.answered(received, rejected)
         )
       }
@@ -171,13 +211,6 @@ export async function carryOnKeptAcpAgent<Opened>(
       },
       () => undefined
     )
-  void adoptKeptAcpSteering(child).then(
-    (adopted) => {
-      if (adopted) {
-        reportAcpSteeringConfirmed(child, deps.onEvent)
-      }
-    },
-    () => undefined
-  )
+  void settleAcpSteering(child, askAcpSteering(child), deps.onEvent)
   return opened
 }

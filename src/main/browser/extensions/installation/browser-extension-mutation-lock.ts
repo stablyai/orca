@@ -1,6 +1,6 @@
 const busyExtensionIds = new Set<string>()
 
-export class BrowserExtensionBusyError extends Error {
+class BrowserExtensionBusyError extends Error {
   constructor() {
     super('This extension is already being installed or removed')
   }

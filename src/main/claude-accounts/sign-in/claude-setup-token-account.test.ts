@@ -2,12 +2,13 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { applyClaudeLaunchPreparation } from '../runtime-auth/environment'
 import { ClaudeAccountService } from '../service'
+import { sameAccountLogin } from '../../providers/accounts/automatic-switch-source-recording'
 import { claudeRecoveryLogin } from '../../providers/accounts/next-account-sign-in'
 
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
@@ -43,7 +44,14 @@ beforeEach(() => {
     env: {}
   })
   service = new ClaudeAccountService(
-    { getSettings: () => settings, updateSettings: (p) => (settings = { ...settings, ...p }) },
+    {
+      getSettings: () => settings,
+      updateSettings: (p) => (settings = { ...settings, ...p }),
+      updateSettingsAndFlush: async (patch, options) => {
+        settings = { ...settings, ...patch, ...options?.deriveUpdates?.(settings) }
+        return settings
+      }
+    },
     {
       evictInactiveClaudeCache: vi.fn(),
       refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
@@ -89,9 +97,9 @@ it('keeps the token in the account folder only, and routes launches there', asyn
   expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBeUndefined()
   expect(env.CLAUDE_CONFIG_DIR).toBe(router.accountHome(account.id))
 
-  const home = router.accountHome(account.id)
+  const file = settingsFile(account.id)
   await service.removeAccount(account.id)
-  expect(() => statSync(home)).toThrow('ENOENT')
+  expect(() => statSync(file)).toThrow('ENOENT')
 })
 
 it('keeps the token private when shared settings change', async () => {
@@ -117,6 +125,9 @@ it('replaces an expired token in place and never starts a browser sign-in', asyn
   const id = added.accounts[0].id
   await service.addSetupTokenAccount('Other', TOKEN)
   // Automatic switching may move to it while its token is usable, and not once it expired.
+  const beforeRenewal = settings.claudeManagedAccounts[0]
+  // Settings writes drop the cooldown of an account whose login changed.
+  expect(sameAccountLogin(beforeRenewal, { ...beforeRenewal })).toBe(true)
   const canSwitchTo = async () => {
     const login = await claudeRecoveryLogin(router, {})(settings.claudeManagedAccounts[0])
     return login.covered === false && login.checkLogin?.()
@@ -139,6 +150,7 @@ it('replaces an expired token in place and never starts a browser sign-in', asyn
   expect(renewed.accounts).toHaveLength(2)
   expect(settings.claudeManagedAccounts.map((entry) => entry.email)).toEqual(['Work', 'Other'])
   expect(savedToken(id)).toBe('sk-ant-oat01-fake-token-two')
+  expect(sameAccountLogin(beforeRenewal, settings.claudeManagedAccounts[0])).toBe(false)
   await service.selectAccount(id)
   writeFileSync(settingsFile(id), '{}')
   await expect(service.selectAccount(id)).rejects.toThrow('claude setup-token')

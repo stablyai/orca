@@ -12,7 +12,7 @@ import { getRepoSshConnectionId } from '../../../../shared/execution-host/execut
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { isWindowsGitBashShell } from '../../../../shared/shell/launch/windows-terminal-shell'
-import { getWorktreePathSettings } from '../../../ipc/worktrees/paths/worktree-logic'
+import { getWorktreePathSettings } from '../../../workspaces/paths/worktree-logic'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import {
   resolveLocalLaunchScopeRuntime,
@@ -21,7 +21,10 @@ import {
   type LaunchScopeRuntimeStore
 } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
-import { warmGitBashAvailabilityCache } from '../../../pty/shell-startup/git-bash'
+import {
+  refreshGitBashPathAsync,
+  warmGitBashAvailabilityCache
+} from '../../../pty/shell-startup/git-bash'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import {
@@ -136,7 +139,10 @@ export async function resolveTerminalAgentLaunchRuntime(
     platform === 'win32' &&
     isWindowsGitBashShell(configuredShell)
   ) {
-    await warmGitBashAvailabilityCache()
+    // A launch quoted here needs a fresh answer; one quoted by its caller keeps the answer it was quoted for.
+    await (planned && !launch.launchRuntime
+      ? refreshGitBashPathAsync()
+      : warmGitBashAvailabilityCache())
   }
   if (launch.launchRuntime) {
     return launch.launchRuntime

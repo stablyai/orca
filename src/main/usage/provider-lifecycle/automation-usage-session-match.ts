@@ -26,7 +26,7 @@ export function matchAutomationUsageSessions<T extends AutomationUsageSession>(
   sessions: readonly T[],
   run: AutomationRunMatchInput
 ): { candidates: T[]; windowEnd: number } {
-  const windowStart = run.startedAt - AUTOMATION_ATTRIBUTION_WINDOW_MS
+  const earliestSessionStart = run.startedAt - AUTOMATION_ATTRIBUTION_WINDOW_MS
   const windowEnd = run.completedAt + AUTOMATION_ATTRIBUTION_WINDOW_MS
   const candidates = sessions.filter((session) => {
     if (run.providerSessionId && session.sessionId !== run.providerSessionId) {
@@ -44,10 +44,30 @@ export function matchAutomationUsageSessions<T extends AutomationUsageSession>(
     if (session.sessionId === run.terminalSessionId) {
       return true
     }
-    if (first < windowStart || first > windowEnd || last > windowEnd) {
+    if (
+      first < earliestSessionStart ||
+      first > windowEnd ||
+      last < run.startedAt ||
+      last > windowEnd
+    ) {
       return false
     }
     return session.locationBreakdown.some((entry) => isRunWorktreeEntry(run.worktreeId, entry))
   })
   return { candidates, windowEnd }
+}
+
+export function pinnedSessionPredatesRun(
+  sessions: readonly AutomationUsageSession[],
+  run: { providerSessionId?: string | null; startedAt: number | null }
+): boolean {
+  if (!run.providerSessionId || run.startedAt === null) {
+    return false
+  }
+  const pinned = sessions.find((session) => session.sessionId === run.providerSessionId)
+  if (!pinned) {
+    return false
+  }
+  const first = new Date(pinned.firstTimestamp).getTime()
+  return Number.isFinite(first) && first < run.startedAt
 }

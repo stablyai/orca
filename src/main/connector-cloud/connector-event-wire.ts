@@ -5,19 +5,20 @@ import {
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
   type ConnectorCloudFeature,
   type ConnectorEvent
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE,
+  CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE,
   CONNECTOR_CLOUD_TURN_ACTIVITY_FEATURE,
   CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   CONNECTOR_REPLIES_PAUSED_FEATURE,
   CONNECTOR_REPLIES_STOP_COVERED_FEATURE
-} from '../../shared/connector-cloud-features'
-import { CONNECTOR_LONG_ANSWER_BYTES } from '../../shared/connectors/connector-turn-activity-contract'
-import { SLACK_MIRROR_FEATURE } from '../../shared/connectors/connector-slack-mirror-contract'
+} from '#shared/connector-cloud-features'
+import { CONNECTOR_LONG_ANSWER_BYTES } from '#shared/connectors/connector-turn-activity-contract'
+import { SLACK_MIRROR_FEATURE } from '#shared/connectors/connector-slack-mirror-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { capAnswer, jsonBytes, unsupported, wirePrompt } from './connector-snapshot'
-import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
+import { redactLocalPaths } from '#shared/connectors/slack-local-paths'
 import { isSlackConversation } from './connector-slack-text'
 
 /** Within the per-event cap. */
@@ -65,6 +66,9 @@ export function toConnectorEvent(
         ...(event.answered || event.closed
           ? {
               answered: true,
+              ...(event.closed && cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE)
+                ? { closed: true }
+                : {}),
               ...(event.answered && event.answeredWith ? { answeredWith: event.answeredWith } : {})
             }
           : {})
@@ -104,7 +108,7 @@ export function toConnectorEvent(
             ...(event.links?.length ? { links: event.links } : {}),
             // A cloud without the mirror would read the reply as withheld anyway; it never gets the flag.
             ...(event.mirror && cloudFeatures.has(SLACK_MIRROR_FEATURE) ? { mirror: true } : {}),
-            // Any deployed cloud honours it, whatever its hello lists (design item 125 §3).
+            // Any deployed cloud honours it, whatever its hello lists.
             ...(event.stateOnly ? { stateOnly: true } : {}),
             // A cloud without the paused line would read it as nothing; only one that lists it.
             ...(event.resumes && cloudFeatures.has(CONNECTOR_REPLIES_PAUSED_FEATURE)
@@ -145,9 +149,12 @@ export function toConnectorEvent(
 /** An answer's words as this cloud takes them: within the older cap, said to be cut, for one that
  *  doesn't list `answers.long`. */
 export function answerTextFor(text: string, cloudFeatures: ReadonlySet<string>): string {
-  return cloudFeatures.has(CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE)
-    ? text
-    : capAnswer(text, CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes)
+  return capAnswer(
+    text,
+    cloudFeatures.has(CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE)
+      ? CONNECTOR_LONG_ANSWER_BYTES
+      : CONNECTOR_CLIENT_LIMITS.maxLastAssistantMessageBytes
+  )
 }
 
 /**

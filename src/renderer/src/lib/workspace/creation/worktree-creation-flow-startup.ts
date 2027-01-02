@@ -1,8 +1,9 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { runtimeTargetForRepoOwner } from '@/lib/workspace/ownership/repo-runtime-owner'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type {
   WorktreeCreationPhase,
   WorktreeCreationRequest
@@ -13,8 +14,13 @@ export function buildWorktreeCreationStartupOpt(
   request: WorktreeCreationRequest,
   backendSpawned: boolean
 ): WorktreeStartupPayload | undefined {
+  if (!request.agent && request.startup && !backendSpawned) {
+    // A plain terminal's first command, when the host started none.
+    return { command: request.startup.command }
+  }
   const plan = request.startupPlan
-  if ((!plan && !request.creationStartup) || !request.agent || backendSpawned) {
+  const agent = request.agent
+  if ((!plan && !request.creationStartup) || !agent || !isTuiAgent(agent) || backendSpawned) {
     return undefined
   }
   const intent = request.creationStartup
@@ -39,15 +45,15 @@ export function buildWorktreeCreationStartupOpt(
     ...(plan?.env ? { env: plan?.env } : {}),
     launchConfig: plan?.launchConfig,
     ...(launchToken ? { launchToken } : {}),
-    ...(request.agent ? { launchAgent: request.agent } : {}),
+    launchAgent: agent,
     ...(plan?.draftPrompt ? { draftPrompt: plan?.draftPrompt } : {}),
     // This view-only marker identifies unsent TUI context even for argv-prefill plans without draftPrompt.
     ...(plan?.startupCommandDelivery
       ? { startupCommandDelivery: plan?.startupCommandDelivery }
       : {}),
     // Command Code needs prompt status before its first hook; carry it through startup.
-    ...(request.agent === 'command-code' && request.quickPrompt.trim().length > 0
-      ? { initialAgentStatus: { agent: request.agent, prompt: request.quickPrompt.trim() } }
+    ...(agent === 'command-code' && request.quickPrompt.trim().length > 0
+      ? { initialAgentStatus: { agent, prompt: request.quickPrompt.trim() } }
       : {}),
     ...(request.quickTelemetry ? { telemetry: request.quickTelemetry } : {})
   }

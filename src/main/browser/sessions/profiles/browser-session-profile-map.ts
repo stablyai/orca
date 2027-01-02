@@ -1,4 +1,4 @@
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 
 /** Profiles by id, with lazy partition and session indexes invalidated on mutation. */
 export class BrowserSessionProfileMap extends Map<string, BrowserSessionProfile> {

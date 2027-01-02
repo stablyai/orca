@@ -1,12 +1,12 @@
 // A sign-in's access token: refreshed silently (never a browser, never a registration), once per
 // credential at a time, and committed only over the revision it started from.
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
-import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
+import type { BotToolSignInStatus } from '#shared/bot-tool-sign-in'
 import {
   commitBotToolOAuth,
   readBotToolOAuth,
   type BotToolOAuthEntry
-} from '../bot-tool-credentials'
+} from '../tools/bot-tool-credentials'
 import {
   ORCA_CLIENT_METADATA_URL,
   TOKEN_DEADLINE_MS,
@@ -67,6 +67,12 @@ function refreshShared(key: BotToolOAuthKey): Promise<void> {
     running.catch(() => undefined)
   }
   return running
+}
+
+/** Once none of a bot's tokens is being renewed: a renewal that ends later would be lost to the other computer. */
+export async function botToolRefreshesSettled(folder: string): Promise<void> {
+  const its = [...refreshes].filter(([id]) => id.startsWith(`${folder}\0`))
+  await Promise.allSettled(its.map(([, running]) => running))
 }
 
 async function refreshOnce(key: BotToolOAuthKey): Promise<void> {

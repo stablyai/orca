@@ -1,28 +1,35 @@
-import type { AgentListStatus as AgentDotState } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus as AgentDotState } from '#shared/agent-status/presentation/agent-list-status'
 import { translate } from '@/i18n/i18n'
 import { getTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import type { Translate } from '@/i18n/use-translate'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import {
+  activityStatusLabel,
+  activityThreadPlainMessagePreview,
   activityThreadStatusId,
   agentMeta,
   agentSummary,
   agentTitle,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
-import { AGENT_LIST_STATUS_RANK } from '../../../../../shared/agent-status/presentation/agent-list-status'
-import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import {
+  AGENT_LIST_STATUS_RANK,
+  agentListHeadingStatus
+} from '#shared/agent-status/presentation/agent-list-status'
+import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
 
 function activityStatusRank(thread: AgentPaneThread): number {
-  return AGENT_LIST_STATUS_RANK[activityThreadStatusId(thread)]
+  return AGENT_LIST_STATUS_RANK[agentListHeadingStatus(activityThreadStatusId(thread))]
 }
 
 export function getActivityThreadGroup(
@@ -34,9 +41,8 @@ export function getActivityThreadGroup(
     return { key: 'all', label: '' }
   }
   if (groupBy === 'status') {
-    // The key is the glyph every row in the group draws, so it heads the group too.
-    const status = activityThreadStatusId(thread)
-    return { key: status, label: threadAgentStateLabel(thread, t), state: status }
+    const status = agentListHeadingStatus(activityThreadStatusId(thread))
+    return { key: status, label: activityStatusLabel(status, t), state: status }
   }
   if (groupBy === 'project') {
     return thread.repo
@@ -85,11 +91,14 @@ function buildThreadSearchText(thread: AgentPaneThread): string {
     ? getAgentRowPrimaryText(thread.currentAgentEntry)
     : ''
   const rawCurrentPrompt = thread.currentAgentEntry?.prompt.trim() ?? ''
-  const currentSummary = thread.currentAgentEntry?.lastAssistantMessage?.trim() ?? ''
+  const currentSummary = agentShownMessage(thread.currentAgentEntry?.lastAssistantMessage).trim()
   const latestEventText = latest
     ? `${agentTitle(latest)} ${agentSummary(latest)} ${agentMeta(latest)}`
     : ''
-  return `${thread.paneTitle} ${getActivityThreadWorkspaceTitle(thread.worktree)} ${thread.worktree.branch ?? ''} ${thread.repo?.displayName ?? ''} ${formatAgentTypeLabel(thread.agentType)} ${stateLabel} ${currentPrompt} ${rawCurrentPrompt} ${currentSummary} ${thread.responsePreview} ${latestEventText}`.toLowerCase()
+  const plainMessagePreview = activityThreadPlainMessagePreview(thread)
+  return foldSearchText(
+    `${thread.paneTitle} ${getActivityThreadWorkspaceTitle(thread.worktree)} ${thread.worktree.branch ?? ''} ${thread.repo?.displayName ?? ''} ${formatAgentTypeLabel(thread.agentType)} ${stateLabel} ${currentPrompt} ${rawCurrentPrompt} ${currentSummary} ${thread.responsePreview} ${latestEventText}\n${plainMessagePreview}`
+  )
 }
 
 // Thread identity changes with its data, so cache lowercase search text across keystrokes; WeakMap releases dropped threads.
@@ -106,7 +115,7 @@ function threadSearchText(thread: AgentPaneThread): string {
   return text
 }
 
-export const ACTIVITY_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const ACTIVITY_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
 export function isActivitySearchQueryTooLarge(
   query: string,
@@ -121,27 +130,12 @@ export function createActivityThreadSearchMatcher(
   if (isActivitySearchQueryTooLarge(searchQuery)) {
     return () => false
   }
-  const trimmedQuery = searchQuery.trim()
-  if (!trimmedQuery) {
+  const words = toSearchWords(searchQuery)
+  if (words.length === 0) {
     return () => true
   }
-  const composedQuery = toComposedSearchQuery(trimmedQuery)
-  return (thread) => includesComposedSearchText(threadSearchText(thread), composedQuery)
-}
-
-export function activityThreadMatchesSearchQuery({
-  thread,
-  searchQuery
-}: {
-  thread: AgentPaneThread
-  searchQuery: string
-}): boolean {
-  if (isActivitySearchQueryTooLarge(searchQuery)) {
-    return false
+  return (thread) => {
+    const searchText = threadSearchText(thread)
+    return words.every((word) => includesComposedSearchText(searchText, word))
   }
-  const trimmedQuery = searchQuery.trim()
-  if (!trimmedQuery) {
-    return true
-  }
-  return includesComposedSearchText(threadSearchText(thread), toComposedSearchQuery(trimmedQuery))
 }

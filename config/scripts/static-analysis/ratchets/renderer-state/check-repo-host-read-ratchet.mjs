@@ -26,7 +26,7 @@ export const RESOLVER_FILES = new Map([
     'the main-process gates built on those resolvers'
   ],
   [
-    'src/main/ipc/worktrees/listing/worktree-host-ownership.ts',
+    'src/main/workspaces/catalog/worktree-host-ownership.ts',
     'ownership evidence must see a contradictory row as contradictory'
   ]
 ])

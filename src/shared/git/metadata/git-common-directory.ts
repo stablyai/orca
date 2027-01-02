@@ -3,6 +3,7 @@ import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import { resolveGitMetadataPath, type GitMetadataPathOptions } from './git-metadata-path'
 import { parseGitdirMarkerPayload } from './gitdir-marker-payload'
+import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 export type GitAdminReadOptions = GitMetadataPathOptions & {
   signal?: AbortSignal
@@ -11,21 +12,13 @@ export type GitAdminReadOptions = GitMetadataPathOptions & {
 }
 
 type GitLayoutStat = { isDirectory(): boolean; isFile(): boolean }
-export type GitCommonDirectoryReader = {
+type GitCommonDirectoryReader = {
   statPath(path: string): Promise<GitLayoutStat>
   readPath(path: string): Promise<string | null>
   join(...paths: string[]): string
   resolvePath(base: string, pointer: string): string | null
   parseMarker(content: string): string | null
   isMissing(error: unknown): boolean
-}
-
-export function isMissingGitAdminEntry(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
 }
 
 export async function readGitAdminFile(
@@ -36,7 +29,7 @@ export async function readGitAdminFile(
   try {
     return await readFile(filePath, { encoding: 'utf8', signal })
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     throw error
@@ -59,7 +52,7 @@ export async function resolveGitCommonDirectory(
     join: path.join,
     resolvePath: (base, pointer) => resolveGitMetadataPath(base, pointer, options),
     parseMarker: parseGitdirMarkerPayload,
-    isMissing: isMissingGitAdminEntry
+    isMissing: isDefinitiveAbsence
   }
 ): Promise<string | null> {
   const dotGit = reader.join(repoPath, '.git')

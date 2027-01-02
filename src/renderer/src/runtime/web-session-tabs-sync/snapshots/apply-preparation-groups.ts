@@ -1,57 +1,204 @@
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { prepareWebSessionTabsSnapshotUnified } from './apply-preparation-unified'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import {
-  isWebSessionBrowserPlacementGroupReserved,
-  peekWebSessionBrowserPlacementGroup
-} from '../../browser/placement/web-session-browser-placement'
-import { peekWebSessionTerminalPlacementGroup } from '../../hosted-terminals/placement/web-session-terminal-placement'
-import { reconcileClientOwnedTabPlacement } from '../placement/web-session-client-owned-tab-placement'
+import { isWebSessionBrowserPlacementGroupReserved } from '../../browser/placement/web-session-browser-placement'
+import { rekeyTabGroup } from '../placement/web-session-client-owned-tab-placement'
 import {
   buildMirroredHostGroups,
-  collectHostPredecessors,
   placeUngroupedLinkedChats,
   retainClientPlacedMirroredTabs
 } from '../placement/layout-groups'
 import { sanitizeRecentTabIds, pushRecentTabId } from './state-equality-core'
-import { pruneTabGroupLayout } from '../placement/tab-group-layout-tree'
-import type { WebSessionTabsSyncState } from '../state'
-import { isSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
+import { placeTabsInClientGroups } from './client-group-placement'
 import { prepareMergedBrowserGroupUpdates } from '../tab-projection/mirrored-browser-tab-dedupe'
+import { isLoneEmptyRootGroup } from '@/store/slices/tabs/tab-group-state'
+import { isWebSessionTabsWorktreeRemovalFrame } from '../tracking/session-tabs-inventory-absence'
+import { unplacedPairedDesktopTabs, withTabsInFirstGroup } from './unplaced-paired-desktop-tabs'
 
-export function prepareWebSessionTabsSnapshotGroups(
-  base: ReturnType<typeof prepareWebSessionTabsSnapshotUnified>
-) {
+type UnifiedPreparation = ReturnType<typeof prepareWebSessionTabsSnapshotUnified>
+
+/** The host's groups with this client's tab ids. When the host sends none, one group takes its tabs. */
+function adoptHostGroups(
+  base: UnifiedPreparation,
+  currentGroups: TabGroup[],
+  clientGroupIdByLocalTabId: Map<string, string>
+): TabGroup[] | null {
   const {
-    state,
     snapshot,
     environmentId,
     worktreeId,
     now,
-    options,
     adoptsInitialHostGroups,
     directlyOpened,
     directlyOpenedWithIncomingGroup,
     hostGroupIdByTabId,
-    terminalSurfaceTabs,
-    mirroredBrowserTabs,
-    mergedBrowserUnifiedTabIds,
-    mirroredEditorTabs,
     mirroredUnifiedIds,
-    mirroredUnifiedTabs,
     nextUnifiedTabs,
     validUnifiedTabIds,
     nextActiveUnifiedTabId,
-    retainedUnifiedTabs,
-    targetGroupId,
-    hostToLocalTabId,
-    provisionalHandoffHostTabIds,
-    existingTabIndex,
-    honorSnapshotActiveFocus,
-    intentUnifiedTabId,
-    reservedEmptyPreviewFallbackTabId
+    hostToLocalTabId
   } = base
-  const currentGroups = state.groupsByWorktree[worktreeId] ?? []
+  if (!nextUnifiedTabs || nextUnifiedTabs.length === 0) {
+    return null
+  }
+  if (snapshot.tabGroups && snapshot.tabGroups.length > 0) {
+    return buildMirroredHostGroups({
+      currentGroups,
+      hostGroups:
+        adoptsInitialHostGroups && directlyOpened
+          ? placeUngroupedLinkedChats(
+              snapshot.tabGroups,
+              snapshot.activeGroupId,
+              directlyOpened,
+              directlyOpenedWithIncomingGroup,
+              hostGroupIdByTabId
+            )
+          : snapshot.tabGroups,
+      hostToLocalTabId,
+      mirroredUnifiedIds,
+      nextActiveUnifiedTabId,
+      now,
+      validUnifiedTabIds,
+      environmentId,
+      worktreeId,
+      clientGroupIdByLocalTabId
+    })
+  }
+  return putMirroredTabsInTargetGroup(base, currentGroups, clientGroupIdByLocalTabId)
+}
+
+function putMirroredTabsInTargetGroup(
+  {
+    worktreeId,
+    mirroredUnifiedIds,
+    mirroredUnifiedTabs,
+    validUnifiedTabIds,
+    nextActiveUnifiedTabId,
+    targetGroupId
+  }: UnifiedPreparation,
+  currentGroups: TabGroup[],
+  clientGroupIdByLocalTabId: Map<string, string>
+): TabGroup[] {
+  const strippedGroups = retainClientPlacedMirroredTabs({
+    groups: currentGroups,
+    mirroredUnifiedIds,
+    validUnifiedTabIds,
+    clientGroupIdByLocalTabId,
+    nextActiveUnifiedTabId
+  })
+  const target = strippedGroups.find((group) => group.id === targetGroupId) ?? {
+    id: targetGroupId,
+    worktreeId,
+    activeTabId: null,
+    tabOrder: [],
+    recentTabIds: []
+  }
+  const targetOrder = [
+    ...target.tabOrder.filter((tabId) => validUnifiedTabIds.has(tabId)),
+    ...mirroredUnifiedTabs
+      .filter((tab) => !clientGroupIdByLocalTabId.has(tab.id))
+      .map((tab) => tab.id)
+  ]
+  const targetActiveTabId =
+    nextActiveUnifiedTabId && targetOrder.includes(nextActiveUnifiedTabId)
+      ? nextActiveUnifiedTabId
+      : target.activeTabId && targetOrder.includes(target.activeTabId)
+        ? target.activeTabId
+        : (targetOrder[0] ?? null)
+  const updatedTarget: TabGroup = {
+    ...target,
+    worktreeId,
+    tabOrder: targetOrder,
+    activeTabId: targetActiveTabId,
+    recentTabIds: targetActiveTabId
+      ? pushRecentTabId(sanitizeRecentTabIds(target.recentTabIds, targetOrder), targetActiveTabId)
+      : []
+  }
+  const merged = strippedGroups.some((group) => group.id === targetGroupId)
+    ? strippedGroups.map((group) => (group.id === targetGroupId ? updatedTarget : group))
+    : [...strippedGroups, updatedTarget]
+  return merged.filter(
+    (group) =>
+      group.id === targetGroupId ||
+      group.tabOrder.length > 0 ||
+      isWebSessionBrowserPlacementGroupReserved({
+        worktreeId,
+        groupId: group.id
+      })
+  )
+}
+
+/** Keeps the order the user sees; only tabs new from the host go to the end. */
+function orderTabBar({
+  state,
+  snapshot,
+  worktreeId,
+  directlyOpened,
+  mergedBrowserUnifiedTabIds,
+  displacedEditorTabIds,
+  mirroredUnifiedTabs,
+  retainedUnifiedTabs,
+  hostToLocalTabId
+}: UnifiedPreparation): string[] {
+  const current = state.tabBarOrderByWorktree[worktreeId] ?? []
+  const validTabBarIds = new Set([
+    ...retainedUnifiedTabs.map((tab) => tab.id),
+    ...mirroredUnifiedTabs.map((tab) => tab.id)
+  ])
+  const hostTabBarOrder =
+    snapshot.tabGroups?.flatMap((group) =>
+      group.tabOrder
+        .map((tabId) => hostToLocalTabId.get(tabId))
+        .filter((tabId): tabId is string => tabId !== undefined && validTabBarIds.has(tabId))
+    ) ?? []
+  const next: string[] = []
+  const seen = new Set<string>()
+  const push = (tabId: string): void => {
+    if (validTabBarIds.has(tabId) && !seen.has(tabId)) {
+      seen.add(tabId)
+      next.push(tabId)
+    }
+  }
+  // Why: snapshots can arrive after the client staged local browser tabs, so preserve visible order and only append new host tabs.
+  for (const tabId of current) {
+    push(mergedBrowserUnifiedTabIds.get(tabId) ?? displacedEditorTabIds.get(tabId) ?? tabId)
+  }
+  const hostOrMirroredOrder =
+    hostTabBarOrder.length > 0 ? hostTabBarOrder : mirroredUnifiedTabs.map((tab) => tab.id)
+  for (const tabId of hostOrMirroredOrder) {
+    push(tabId)
+  }
+  if (hostTabBarOrder.length > 0 && directlyOpened) {
+    for (const { unifiedTab } of directlyOpened.values()) {
+      push(unifiedTab.id)
+    }
+  }
+  return next
+}
+
+export function prepareWebSessionTabsSnapshotGroups(base: UnifiedPreparation) {
+  const {
+    state,
+    snapshot,
+    worktreeId,
+    options,
+    mirroredBrowserTabs,
+    mergedBrowserUnifiedTabIds,
+    displacedEditorTabIds,
+    validUnifiedTabIds,
+    currentUnifiedTabs
+  } = base
+  const storedGroups = state.groupsByWorktree[worktreeId] ?? []
+  const currentGroups =
+    displacedEditorTabIds.size === 0
+      ? storedGroups
+      : storedGroups.map((group) => rekeyTabGroup(group, displacedEditorTabIds))
+  const { awaitsServerLayout, tabIds: unplacedTabIds } = unplacedPairedDesktopTabs(base)
+  const keepsServerGroups = options?.keepsServerGroups === true && currentGroups.length > 0
+  const pairedFrameKeepsRows =
+    options?.contentScope === 'browser' &&
+    currentGroups.length > 0 &&
+    currentUnifiedTabs.length === validUnifiedTabIds.size &&
+    currentUnifiedTabs.every((tab) => validUnifiedTabIds.has(tab.id))
   const { rekeys: mergedBrowserRekeyedTabIds, crossGroupFocusTabId } =
     prepareMergedBrowserGroupUpdates(
       currentGroups,
@@ -63,239 +210,45 @@ export function prepareWebSessionTabsSnapshotGroups(
       entry.clientGroupId ? [[entry.unifiedTab.id, entry.clientGroupId]] : []
     )
   )
-  // Existing client groups own placement: append unseen tabs, drop vanished tabs and honor explicit focus. Only first adoption takes host order/actives/layout.
-  const clientOwnedPlacement = (() => {
-    if (!nextUnifiedTabs) {
-      return keepSplitLandingPlacement(state, worktreeId, currentGroups)
-    }
-    // preserveLocalLayout owns first adoption too; repair rendered leaves/groups or new tabs can land in invisible groups.
-    if (!options?.preserveLocalLayout && (currentGroups.length === 0 || adoptsInitialHostGroups)) {
-      return null
-    }
-    // Entity-identical local/provisional-to-mirror replacements are renames; preserve position and focus.
-    const rekeyedTabIds = new Map<string, string>()
-    for (const [provisionalTabId, hostTabId] of provisionalHandoffHostTabIds) {
-      const mirroredId = toWebTerminalSurfaceTabId(hostTabId)
-      if (mirroredId !== provisionalTabId) {
-        rekeyedTabIds.set(provisionalTabId, mirroredId)
-      }
-    }
-    for (const entry of mirroredEditorTabs) {
-      const existing = existingTabIndex.getEditorUnifiedTab(entry.file.id, entry.hostTabId)
-      if (existing && existing.id !== entry.unifiedTab.id) {
-        rekeyedTabIds.set(existing.id, entry.unifiedTab.id)
-      }
-    }
-    for (const [mergedTabId, targetTabId] of mergedBrowserRekeyedTabIds) {
-      rekeyedTabIds.set(mergedTabId, targetTabId)
-    }
-    const knownGroupTabIds = new Set(
-      currentGroups.flatMap((group) =>
-        group.tabOrder.map((tabId) => rekeyedTabIds.get(tabId) ?? tabId)
-      )
-    )
-    // Client placement intent repairs early adoption/lagging groups, but the row’s current clientGroupId wins after user moves.
-    const placementMoves = mirroredBrowserTabs.flatMap((entry) => {
-      const recordedGroupId = peekWebSessionBrowserPlacementGroup({
-        environmentId,
-        worktreeId,
-        remotePageId: entry.remotePageId
+  const clientOwnedPlacement = awaitsServerLayout
+    ? null
+    : placeTabsInClientGroups(base, {
+        currentGroups,
+        clientGroupIdByLocalTabId,
+        mergedBrowserRekeyedTabIds,
+        crossGroupFocusTabId,
+        unplacedTabIds,
+        keepsServerGroups,
+        pairedFrameKeepsRows
       })
-      if (!recordedGroupId) {
-        return []
-      }
-      return [{ tabId: entry.unifiedTab.id, groupId: entry.clientGroupId ?? recordedGroupId }]
-    })
-    for (const parentTabId of new Set(terminalSurfaceTabs.map((tab) => tab.parentTabId))) {
-      const recordedGroupId = peekWebSessionTerminalPlacementGroup({
-        environmentId,
-        worktreeId,
-        hostTabId: parentTabId
-      })
-      if (recordedGroupId) {
-        placementMoves.push({
-          tabId: toWebTerminalSurfaceTabId(parentTabId),
-          groupId: recordedGroupId
-        })
-      }
-    }
-    const hostPredecessor = collectHostPredecessors(
-      snapshot,
-      hostToLocalTabId,
-      knownGroupTabIds,
-      options?.contentScope === 'agent-session'
-    )
-    const adoptedTabs = mirroredUnifiedTabs
-      .filter((tab) => !knownGroupTabIds.has(tab.id))
-      .map((tab) => {
-        const afterTabId = hostPredecessor.get(tab.id)
-        return {
-          tabId: tab.id,
-          groupId: clientGroupIdByLocalTabId.get(tab.id) ?? tab.groupId,
-          ...(afterTabId ? { afterTabId } : {})
-        }
-      })
-    return reconcileClientOwnedTabPlacement({
-      currentGroups,
-      worktreeId,
-      validUnifiedTabIds,
-      adoptedTabs,
-      placementMoves,
-      rekeyedTabIds,
-      intentTabId: honorSnapshotActiveFocus
-        ? (intentUnifiedTabId ?? crossGroupFocusTabId)
-        : crossGroupFocusTabId,
-      reservedEmptyGroupFallbackTabId: reservedEmptyPreviewFallbackTabId,
-      currentActiveGroupId: state.activeGroupIdByWorktree[worktreeId] ?? null,
-      currentLayout: state.layoutByWorktree[worktreeId] ?? null,
-      isGroupReserved: (groupId) =>
-        isWebSessionBrowserPlacementGroupReserved({ worktreeId, groupId })
-    })
-  })()
+  const adoptedGroups =
+    clientOwnedPlacement || awaitsServerLayout
+      ? null
+      : adoptHostGroups(base, currentGroups, clientGroupIdByLocalTabId)
+
   const nextGroups = (() => {
     if (clientOwnedPlacement) {
       return clientOwnedPlacement.groups
     }
-    if (!nextUnifiedTabs || nextUnifiedTabs.length === 0) {
-      return null
+    if (awaitsServerLayout) {
+      return currentGroups.length > 0 ? currentGroups : null
     }
-    if (snapshot.tabGroups && snapshot.tabGroups.length > 0) {
-      return buildMirroredHostGroups({
-        currentGroups,
-        hostGroups:
-          adoptsInitialHostGroups && directlyOpened
-            ? placeUngroupedLinkedChats(
-                snapshot.tabGroups,
-                snapshot.activeGroupId,
-                directlyOpened,
-                directlyOpenedWithIncomingGroup,
-                hostGroupIdByTabId
-              )
-            : snapshot.tabGroups,
-        hostToLocalTabId,
-        mirroredUnifiedIds,
-        nextActiveUnifiedTabId,
-        now,
-        validUnifiedTabIds,
-        environmentId,
-        worktreeId,
-        clientGroupIdByLocalTabId
-      })
-    }
-    const strippedGroups = retainClientPlacedMirroredTabs({
-      groups: currentGroups,
-      mirroredUnifiedIds,
-      validUnifiedTabIds,
-      clientGroupIdByLocalTabId,
-      nextActiveUnifiedTabId
-    })
-    const target = strippedGroups.find((group) => group.id === targetGroupId) ?? {
-      id: targetGroupId,
-      worktreeId,
-      activeTabId: null,
-      tabOrder: [],
-      recentTabIds: []
-    }
-    const targetOrder = [
-      ...target.tabOrder.filter((tabId) => validUnifiedTabIds.has(tabId)),
-      ...mirroredUnifiedTabs
-        .filter((tab) => !clientGroupIdByLocalTabId.has(tab.id))
-        .map((tab) => tab.id)
-    ]
-    const targetActiveTabId =
-      nextActiveUnifiedTabId && targetOrder.includes(nextActiveUnifiedTabId)
-        ? nextActiveUnifiedTabId
-        : target.activeTabId && targetOrder.includes(target.activeTabId)
-          ? target.activeTabId
-          : (targetOrder[0] ?? null)
-    const updatedTarget: TabGroup = {
-      ...target,
-      worktreeId,
-      tabOrder: targetOrder,
-      activeTabId: targetActiveTabId,
-      recentTabIds: targetActiveTabId
-        ? pushRecentTabId(sanitizeRecentTabIds(target.recentTabIds, targetOrder), targetActiveTabId)
-        : []
-    }
-    const merged = strippedGroups.some((group) => group.id === targetGroupId)
-      ? strippedGroups.map((group) => (group.id === targetGroupId ? updatedTarget : group))
-      : [...strippedGroups, updatedTarget]
-    return merged.filter(
-      (group) =>
-        group.id === targetGroupId ||
-        group.tabOrder.length > 0 ||
-        isWebSessionBrowserPlacementGroupReserved({
-          worktreeId,
-          groupId: group.id
-        })
-    )
+    // The host's first answer can come before its layout frames; it lists no root for an empty workspace.
+    const keepsRoot =
+      !adoptedGroups &&
+      isLoneEmptyRootGroup(currentGroups, worktreeId) &&
+      !isWebSessionTabsWorktreeRemovalFrame(snapshot)
+    return withTabsInFirstGroup(keepsRoot ? currentGroups : adoptedGroups, unplacedTabIds, base)
   })()
 
-  const nextTabBarOrder = (() => {
-    const current = state.tabBarOrderByWorktree[worktreeId] ?? []
-    const validTabBarIds = new Set([
-      ...retainedUnifiedTabs.map((tab) => tab.id),
-      ...mirroredUnifiedTabs.map((tab) => tab.id)
-    ])
-    const hostTabBarOrder =
-      snapshot.tabGroups?.flatMap((group) =>
-        group.tabOrder
-          .map((tabId) => hostToLocalTabId.get(tabId))
-          .filter((tabId): tabId is string => tabId !== undefined && validTabBarIds.has(tabId))
-      ) ?? []
-    const next: string[] = []
-    const seen = new Set<string>()
-    const push = (tabId: string): void => {
-      if (validTabBarIds.has(tabId) && !seen.has(tabId)) {
-        seen.add(tabId)
-        next.push(tabId)
-      }
-    }
-    // Why: snapshots can arrive after the client staged local browser tabs, so preserve visible order and only append new host tabs.
-    for (const tabId of current) {
-      push(mergedBrowserUnifiedTabIds.get(tabId) ?? tabId)
-    }
-    const hostOrMirroredOrder =
-      hostTabBarOrder.length > 0 ? hostTabBarOrder : mirroredUnifiedTabs.map((tab) => tab.id)
-    for (const tabId of hostOrMirroredOrder) {
-      push(tabId)
-    }
-    if (hostTabBarOrder.length > 0 && directlyOpened) {
-      for (const { unifiedTab } of directlyOpened.values()) {
-        push(unifiedTab.id)
-      }
-    }
-    return next
-  })()
+  const nextTabBarOrder = orderTabBar(base)
   return {
     ...base,
     currentGroups,
     clientGroupIdByLocalTabId,
     clientOwnedPlacement,
+    placesWaitingTabs: !awaitsServerLayout && unplacedTabIds.length > 0,
     nextGroups,
     nextTabBarOrder
-  }
-}
-
-/** The host lists no tabs: a waiting split chooser is window content it never knew, so it alone fills the workspace. */
-function keepSplitLandingPlacement(
-  state: WebSessionTabsSyncState,
-  worktreeId: string,
-  currentGroups: TabGroup[]
-) {
-  const marks = {
-    groupsByWorktree: state.groupsByWorktree,
-    splitLandingGroupIds: state.splitLandingGroupIds ?? {}
-  }
-  const groups = currentGroups.filter((group) => isSplitLandingGroup(marks, worktreeId, group))
-  if (groups.length === 0) {
-    return null
-  }
-  const keptIds = new Set(groups.map((group) => group.id))
-  const focused = state.activeGroupIdByWorktree[worktreeId]
-  return {
-    groups,
-    activeGroupId: focused && keptIds.has(focused) ? focused : groups[0].id,
-    layout: pruneTabGroupLayout(state.layoutByWorktree[worktreeId], keptIds)
   }
 }

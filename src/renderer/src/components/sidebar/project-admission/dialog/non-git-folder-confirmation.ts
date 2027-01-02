@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 const FOLDER_ADD_KEY = 'onFolderAdd'
 

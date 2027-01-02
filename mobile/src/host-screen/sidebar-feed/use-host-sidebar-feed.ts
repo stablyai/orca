@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
-import type { SidebarFeedDomains } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-domains'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
+import type { SidebarFeedDomains } from '#shared/sidebar-list/feed/sidebar-feed-domains'
 import type {
   SidebarFeedNotice,
   SidebarFeedReader
-} from '../../../../src/shared/sidebar-feed-client/sidebar-feed-reader'
+} from '#shared/sidebar-feed-client/sidebar-feed-reader'
 import {
   isReadableSidebarFeed,
   type SidebarFeedSnapshot
-} from '../../../../src/shared/sidebar-feed-client/sidebar-feed-snapshot'
-import { RememberedSidebarFeeds } from '../../../../src/shared/sidebar-feed-client/remembered-sidebar-feeds'
+} from '#shared/sidebar-feed-client/sidebar-feed-snapshot'
+import { RememberedSidebarFeeds } from '#shared/sidebar-feed-client/remembered-sidebar-feeds'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   createHostSidebarFeedReader,
   type HostSidebarFeedTriggers
 } from './host-sidebar-feed-connection'
 
-export type HostSidebarFeedRead = {
+type HostSidebarFeedRead = {
   snapshot: SidebarFeedSnapshot | null
   /** The host has no feed (method_not_found, or forbidden by an older mobile allowlist). */
   unavailable: boolean
@@ -27,7 +27,7 @@ export type HostSidebarFeed =
   | { kind: 'ready'; domains: SidebarFeedDomains }
   | { kind: 'reopen' }
 
-export type HostSidebarFeedControls = {
+type HostSidebarFeedControls = {
   feed: HostSidebarFeed
   triggers: HostSidebarFeedTriggers
 }
@@ -44,14 +44,7 @@ function rememberedRead(hostId: string | undefined): HostSidebarFeedRead {
     : NOTHING_READ
 }
 
-export function forgetRememberedSidebarFeeds(): void {
-  rememberedFeeds.forgetAll()
-}
-
-export function readHostSidebarFeed({
-  snapshot,
-  unavailable
-}: HostSidebarFeedRead): HostSidebarFeed {
+function readHostSidebarFeed({ snapshot, unavailable }: HostSidebarFeedRead): HostSidebarFeed {
   if (unavailable) {
     return { kind: 'reopen' }
   }
@@ -64,7 +57,7 @@ export function readHostSidebarFeed({
 }
 
 // A new client reads from scratch; keep that host’s last installed feed visible until the new read installs.
-export function useHostSidebarFeed(
+function useHostSidebarFeed(
   client: RpcClient | null,
   hostId: string | undefined,
   active = true

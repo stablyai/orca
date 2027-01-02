@@ -1,10 +1,13 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
+import {
+  useShortcutKeyComboDetails,
+  type ShortcutKeyComboDetails
+} from '@/lib/keyboard/useShortcutLabel'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { ShortcutHintList } from './AppearanceShortcutHintList'
 import { UIZoomControl } from './UIZoomControl'
 import { getZoomEntries } from './appearance-search'
+import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 
 export function AppearanceZoomSetting({
   forceVisible
@@ -43,5 +46,26 @@ export function AppearanceZoomSetting({
         control={<UIZoomControl />}
       />
     </SearchableSetting>
+  )
+}
+
+function ShortcutHintList({ combos }: { combos: ShortcutKeyComboDetails[] }): React.JSX.Element {
+  const t = useTranslate()
+  if (combos.length === 0) {
+    return (
+      <span className="text-xs text-muted-foreground">{t('common.unassigned', 'Unassigned')}</span>
+    )
+  }
+  const primaryCombo = combos[0]
+
+  return (
+    <span className="inline-flex items-center align-middle">
+      <ShortcutKeyCombo
+        keys={primaryCombo.keys}
+        doubleTap={primaryCombo.doubleTap}
+        className="inline-flex gap-0.5"
+        separatorClassName="text-[10px] text-muted-foreground"
+      />
+    </span>
   )
 }

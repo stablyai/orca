@@ -5,29 +5,29 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
-import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
-import type { RemoteRuntimeSharedControlConnectionOptions } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import type { RemoteRuntimeSharedControlConnectionOptions } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import {
   clearRemoteRuntimeOneLink,
   setRemoteRuntimeOneLink
-} from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
+} from '#shared/remote-runtime/control/remote-runtime-one-link'
 import {
   relayRuntimeChannelOpener,
   runtimeRelayLinkEntry
-} from '../../../../shared/remote-runtime/control/remote-runtime-relay-authenticated-channel'
-import { RelayRuntimeDialMemory } from '../../../../shared/remote-runtime/control/remote-runtime-relay-dial-memory'
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../shared/remote-runtime/relay/mobile-relay-close-codes'
-import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
-import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+} from '#shared/remote-runtime/control/remote-runtime-relay-authenticated-channel'
+import { RelayRuntimeDialMemory } from '#shared/remote-runtime/control/remote-runtime-relay-dial-memory'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   parseRuntimeRelayEndpoint,
   runtimeRelayEndpoint
-} from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
-import { NODE_RELAY_CLIENT_PLATFORM } from '../../../../shared/remote-runtime/relay/client/node/node-relay-client-platform'
-import type { RelayClientPlatform } from '../../../../shared/remote-runtime/relay/client/relay-client-platform'
-import type { SharedHostLinkEntry } from '../../../../shared/remote-runtime/relay/client/shared-host-relay-link'
-import type { DeviceCredentialInstalled } from '../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
-import { hashRelayCredential } from '../../../../shared/remote-runtime/relay/relay-credential-hash'
+} from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { NODE_RELAY_CLIENT_PLATFORM } from '#shared/remote-runtime/relay/client/node/node-relay-client-platform'
+import type { RelayClientPlatform } from '#shared/remote-runtime/relay/client/relay-client-platform'
+import type { SharedHostLinkEntry } from '#shared/remote-runtime/relay/client/shared-host-relay-link'
+import type { DeviceCredentialInstalled } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
+import { hashRelayCredential } from '#shared/remote-runtime/relay/relay-credential-hash'
 import type { RelayRevokeOutboxItem } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import { deriveRelayHostId } from '../../mobile-cloud-relay/director/relay-http-client'
 import { STATUS_METHODS } from '../methods/host-management/status'
@@ -37,7 +37,7 @@ import { CloudRelayTransport } from '../transports/relay-transport'
 import { OrcaRuntimeRpcServer } from '../server/runtime-rpc'
 import { burst, ticks } from './one-link-burst-streams.test-fixtures'
 import { startRelayProtocolCellStandIn } from './relay-protocol-cell-stand-in'
-import { controlLinkOptions } from '../../../ipc/runtime-environments/connections/runtime-environment-relay-link'
+import { controlLinkOptions } from '../../environments/connections/runtime-environment-relay-link'
 
 export const RELAY_TEST_INVITE = 'I'.repeat(43)
 const CELL_ORIGIN = 'https://cell.test'

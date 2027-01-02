@@ -1,12 +1,12 @@
-import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
+import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
 import {
   codexModelRerouteText,
   readCodexModelReroute
-} from '../../../../shared/native-chat/transcript/notices/codex-model-reroute'
-import { CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
+} from '#shared/native-chat/transcript/notices/codex-model-reroute'
+import { CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND } from '#shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import {
   boundPayload,
   CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS,
@@ -17,14 +17,16 @@ import {
   codexGoalRowText,
   codexThreadGoalState
 } from '../../../codex/structured/journal/codex-goal-journal-rows'
-import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
+import { readCodexAutoReviewDenial } from '#shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { classifyProviderFrame } from './provider-frame-disposition'
-import { hookOutcomeRowBody } from '../../../../shared/agent-session/journal/agent-session-hook-outcome'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { hookOutcomeRowBody } from '#shared/agent-session/journal/agent-session-hook-outcome'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type UnhandledProviderFrameJournalItem = {
   body: AgentJournalPlainStatusItem
   turnScope?: AgentJournalTurnScope
+  refusedPrompt?: true
   /** Failures/warnings/hook refusals bypass timeline row caps. */
   classification: 'timeline-substantive' | 'error-surface'
 }
@@ -39,7 +41,7 @@ function serializeProviderPayload(payload: unknown): string {
     const serialized = JSON.stringify(payload)
     return serialized === undefined ? String(payload) : serialized
   } catch (error) {
-    return `[unserializable payload: ${error instanceof Error ? error.message : String(error)}]`
+    return `[unserializable payload: ${errorMessage(error)}]`
   }
 }
 
@@ -102,6 +104,17 @@ function codexHookOutcomeRow(payload: unknown): AgentJournalPlainStatusItem | nu
   return status === 'blocked' || status === 'stopped' ? hookOutcomeRowBody(status, details) : null
 }
 
+/** A Stop hook's message Codex passed to the agent, which goes on working because of it. */
+function codexHookPromptRow(payload: unknown): AgentJournalPlainStatusItem | null {
+  const fragments: unknown[] =
+    isPlainRecord(payload) && Array.isArray(payload.fragments) ? payload.fragments : []
+  const reasons = fragments.flatMap((fragment) => {
+    const text = isPlainRecord(fragment) ? hookText(fragment.text) : null
+    return text ? [text] : []
+  })
+  return reasons.length > 0 ? hookOutcomeRowBody('sent-back', [reasons.join('\n')]) : null
+}
+
 /** Keep readable fallback text whole; clients render only frames carrying a sentence. */
 export function unhandledProviderFrameJournalItem(
   provider: string,
@@ -118,10 +131,16 @@ export function unhandledProviderFrameJournalItem(
   if (hook) {
     return {
       body: hook,
+      refusedPrompt: true,
       classification: 'error-surface',
       // Refused Codex prompts are never echoed, so no message can anchor this row.
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
     }
+  }
+  const hookPrompt =
+    provider === 'codex' && kind === 'item:hookPrompt' ? codexHookPromptRow(payload) : null
+  if (hookPrompt) {
+    return { body: hookPrompt, classification: 'timeline-substantive' }
   }
   const classification =
     options.reportsFailure === true

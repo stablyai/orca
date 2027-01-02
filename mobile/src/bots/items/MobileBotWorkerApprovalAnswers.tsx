@@ -9,11 +9,12 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import { Text, View } from 'react-native'
-import { approvalRecordTool } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
-import { workerApprovalOfferedDecisions } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
+import { Text } from 'react-native'
+import { approvalRecordTool } from '#shared/agent-session/requests/prompts/agent-session-approval-tool'
+import { workerApprovalOfferedDecisions } from '#shared/orchestration/approvals/worker-approval-payload'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
+import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   useMobileWorkerApprovals,
@@ -24,12 +25,13 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   NeedsYouApprovalContext,
-  NeedsYouChips,
+  NeedsYouDecisionButtons,
   sent,
   somethingWrong,
+  type Decision,
   type InlineApprovalConsent,
   type RowAnswers
-} from './MobileBotNeedsYouChips'
+} from './MobileBotNeedsYouChoices'
 import {
   useHeldWorkerApprovalCoordinators,
   useHeldWorkerApprovalIds
@@ -46,7 +48,7 @@ import {
 
 type StreamProps = { client: RpcClient | null; disabled: boolean }
 
-export type WorkerApprovalPrompt = {
+type WorkerApprovalPrompt = {
   approvals: CoordinatorApprovals
   entry: MobileWorkerApproval
   summaryLine: string
@@ -94,7 +96,7 @@ export function HeldWorkerApprovalStreams({
   ))
 }
 
-export function CoordinatorApprovalStream({
+function CoordinatorApprovalStream({
   sessionId,
   client,
   disabled
@@ -191,7 +193,7 @@ export function WorkerApprovalAnswers({
     return null
   }
   const { approvals, entry, summaryLine, consent } = prompt
-  const choices = workerApprovalOfferedDecisions(entry.approval).map((decision) => {
+  const choices = workerApprovalOfferedDecisions(entry.approval).map((decision): Decision => {
     const label =
       decision === 'allow'
         ? t('chat.workerApproval.allow', 'Allow')
@@ -201,7 +203,7 @@ export function WorkerApprovalAnswers({
     return {
       key: `${entry.approval.approvalId}:${decision}`,
       label,
-      quiet: decision === 'deny',
+      role: decision === 'allow' ? 'primary' : decision === 'deny' ? 'decline' : 'more',
       onPress: () =>
         answer(sent(t, label), () => approvals.answer(entry, decision), {
           workerApproval: {
@@ -213,15 +215,16 @@ export function WorkerApprovalAnswers({
     }
   })
   return (
-    <View>
+    // Keyed, or a menu left open, or a tap on its way, would act on the worker's next prompt.
+    <ReadFirst key={entry.approval.approvalId}>
       {!summaryShownInRow ? (
         <Text testID="needs-you-worker-approval-summary" style={styles.summary}>
           {summaryLine}
         </Text>
       ) : null}
       <NeedsYouApprovalContext consent={consent} />
-      <NeedsYouChips choices={choices} title={title} disabled={disabled} />
-    </View>
+      <NeedsYouDecisionButtons choices={choices} title={title} disabled={disabled} />
+    </ReadFirst>
   )
 }
 
@@ -229,8 +232,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   summary: {
     ...type.rowSubtitle,
     color: colors.textSecondary,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
-    paddingBottom: spacing.xs
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingBottom: spacing.sm
   }
 }))

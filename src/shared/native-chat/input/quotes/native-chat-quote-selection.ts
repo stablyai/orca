@@ -6,6 +6,7 @@ import {
 } from '../../../markdown/markdown-math-selection'
 import {
   selectedTextEntersListItem,
+  selectedTextTouchesCodeBlock,
   type SelectionTextOptions
 } from '../../../markdown/selection-list-markers'
 import {
@@ -64,6 +65,8 @@ export { selectedTextEdges, selectionContentBelongsToRoot }
 export const NATIVE_CHAT_QUOTE_SOURCE_PROPS = { 'data-native-chat-quote-source': '' } as const
 /** The same attribute as react-native-web's `dataSet`, for the phone's chat page. */
 export const NATIVE_CHAT_QUOTE_SOURCE_DATASET = { nativeChatQuoteSource: '' } as const
+/** Marks the phone's code text as code, for its chat page. */
+export const NATIVE_CHAT_CODE_DATASET = { nativeChatCodeContent: '' } as const
 
 const QUOTE_SOURCE_SELECTOR = '[data-native-chat-quote-source]'
 
@@ -94,7 +97,7 @@ export function nativeChatSelectionText(
     ? [...root.querySelectorAll(SECRET_SELECTOR)].filter((node) => range.intersectsNode(node))
     : []
   // The selection's own text has no list markers; CSS draws them.
-  if (range && (options.listMarkers || secrets.length > 0)) {
+  if (range && (options.listMarkers || options.codeFences || secrets.length > 0)) {
     const bounded = root.contains(range.commonAncestorContainer)
       ? range
       : (boundedRangeInRoot(range, root) ?? range)
@@ -210,17 +213,19 @@ export function shadowTreeSelection(selection: Selection): { host: Element; rang
   return { host, range }
 }
 
+/** `source` is the marked reply the selection sits in. */
 export function readNativeChatQuotableSelection(
   root: HTMLElement
-): { text: string; range: Range } | null {
+): { text: string; range: Range; source: Element } | null {
   const selection = window.getSelection()
   const shadow = selection ? shadowTreeSelection(selection) : null
   if (selection && shadow) {
-    if (!root.contains(shadow.host) || !shadow.host.closest(QUOTE_SOURCE_SELECTOR)) {
+    const source = root.contains(shadow.host) ? shadow.host.closest(QUOTE_SOURCE_SELECTOR) : null
+    if (!source) {
       return null
     }
     const text = selection.toString().trim()
-    return text ? { text, range: shadow.range } : null
+    return text ? { text, range: shadow.range, source } : null
   }
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
     return null
@@ -240,15 +245,24 @@ export function readNativeChatQuotableSelection(
     }
   } else if (root.contains(range.commonAncestorContainer)) {
     const text = nativeChatSelectionText(selection, root, {
-      listMarkers: selectedTextEntersListItem(edges)
+      listMarkers: selectedTextEntersListItem(edges),
+      codeFences: selectedTextTouchesCodeBlock(edges)
     }).trim()
-    return text === '' ? null : { text, range }
+    return text === '' ? null : { text, range, source }
   }
   const clamped = clampRangeTo(range, source)
-  const text = serializeVisibleRangeText(clamped, source, {
-    listMarkers: selectedTextEntersListItem(selectedTextEdges(clamped))
+  const text = nativeChatRangeText(clamped, source)
+  return text === '' ? null : { text, range: clamped, source }
+}
+
+/** The part of `range` inside `root` as a quote reads it, with list markers and code fences. */
+export function nativeChatRangeText(range: Range, root: Element): string {
+  const clamped = clampRangeTo(range, root)
+  const edges = selectedTextEdges(clamped)
+  return serializeVisibleRangeText(clamped, root, {
+    listMarkers: selectedTextEntersListItem(edges),
+    codeFences: selectedTextTouchesCodeBlock(edges)
   }).trim()
-  return text === '' ? null : { text, range: clamped }
 }
 
 /** Clamping a selection that ends in or crosses another reply would drop reply text the user selected. */

@@ -1,3 +1,4 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
@@ -9,15 +10,15 @@ import {
   type DashboardCardSubagent,
   type DashboardSnapshot
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import { dashboardBucketForDotState } from '../../dashboard/snapshot/dashboard-card-bucket'
-import { dashboardCardDotState } from '../../dashboard/rows/dashboard-row-bucket'
+import { dashboardBucketForDotState } from '@/store/slices/agent-status/projection/dashboard-card-bucket'
+import { dashboardCardDotState } from '@/store/slices/agent-status/projection/dashboard-row-bucket'
 import { isAgentTurnUnacknowledged } from '@/attention/agent-attention-acknowledgement'
 import {
   dashboardCardIndex,
   replaceDashboardCards
 } from '../../dashboard/snapshot/dashboard-card-changes'
 
-export type DashboardAgentStatusPatchResult = {
+type DashboardAgentStatusPatchResult = {
   matched: boolean
   snapshot: DashboardSnapshot
 }
@@ -55,6 +56,8 @@ export function patchDashboardSnapshotFromAgentStatus(
 
   const stateChanged = event.stateStartedAt > card.stateChangedAt
   const restatesTurn = event.state === 'done' && event.sessionBoundary === true
+  // An OMP boundary clears the prompt and reply because the conversation they belonged to is gone.
+  const dropsConversation = restatesTurn && event.agentType === 'omp'
   // Why ack 0: the event is a live turn and the pop-out holds no acks; the next snapshot has them.
   const unseen =
     stateChanged && !restatesTurn ? isAgentTurnUnacknowledged(0, event.stateStartedAt) : card.unseen
@@ -67,9 +70,13 @@ export function patchDashboardSnapshotFromAgentStatus(
   const nextCard: DashboardCard = {
     ...card,
     ...(event.agentType ? { agentType: event.agentType } : {}),
-    ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
-    ...(event.lastAssistantMessage !== undefined
-      ? { lastAgentMessage: event.lastAssistantMessage || undefined }
+    ...(event.prompt
+      ? { task: event.prompt, lastUserMessage: event.prompt }
+      : dropsConversation
+        ? { task: '', lastUserMessage: undefined }
+        : {}),
+    ...(event.lastAssistantMessage !== undefined || dropsConversation
+      ? { lastAgentMessage: agentShownMessage(event.lastAssistantMessage) || undefined }
       : {}),
     ...(event.orchestration?.parentPaneKey
       ? { parentPaneKey: event.orchestration.parentPaneKey }
@@ -83,6 +90,9 @@ export function patchDashboardSnapshotFromAgentStatus(
     statusUpdatedAt: event.receivedAt,
     statusDecaysAt: agentRowStateDecaysAfter({
       state: event.state,
+      agentType: event.agentType ?? card.agentType,
+      workingMode: event.workingMode,
+      mainAgent: event.mainAgent,
       restoredUnconfirmed: event.restoredUnconfirmed,
       updatedAt: event.receivedAt,
       evidenceObservedAt: event.evidenceObservedAt

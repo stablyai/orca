@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import {
   createDeliveredDiffCommentMatcher,
@@ -11,7 +11,7 @@ import {
 import {
   diffCommentSendKey,
   holdNotesForSend
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   enqueueDiffCommentPersist,
@@ -25,7 +25,12 @@ import {
   dismissSentNotesStillListedToast,
   showSentNotesStillListedToast
 } from './sent-notes-still-listed-toast'
-import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
+import {
+  diffCommentEditKey,
+  readOwnedDiffComments,
+  type DiffCommentOwner
+} from './diff-comment-owner'
+import { hasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 
 export type DiffCommentsSlice = {
   getDiffComments: (worktreeId: string | null | undefined) => DiffComment[]
@@ -33,6 +38,10 @@ export type DiffCommentsSlice = {
     owner: DiffCommentOwner,
     input: Omit<DiffComment, 'id' | 'createdAt'>
   ) => Promise<DiffComment | null>
+  moveMarkdownReviewNotes: (
+    owner: DiffCommentOwner,
+    movedPath: (path: string) => string | null
+  ) => void
   updateDiffComment: (owner: DiffCommentOwner, commentId: string, body: string) => Promise<boolean>
   clearDeliveredDiffComments: (
     owner: DiffCommentOwner,
@@ -57,7 +66,7 @@ export type { DiffCommentDeliverySnapshot } from '../../../../../shared/file-rev
 const cleanupsInFlight = new Set<string>()
 
 function markDeliveredDiffCommentsSent(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   get: () => AppState,
   owner: DiffCommentOwner,
   snapshots: readonly DiffCommentDeliverySnapshot[]
@@ -115,6 +124,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     const comment: DiffComment = normalizeDiffComment({
       ...input,
+      ...(input.source === 'markdown' ? { countsFileLines: true } : {}),
       id: createNonSecureContextUuid(),
       createdAt: Date.now()
     })
@@ -131,6 +141,27 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     recordReviewNoteInteraction(get)
     return comment
+  },
+
+  moveMarkdownReviewNotes: (owner, movedPath) => {
+    const result = mutateDiffComments(set, owner, (existing) => {
+      let next: DiffComment[] | null = null
+      for (const [index, note] of existing.entries()) {
+        // Git diff notes stay with the change they describe.
+        const filePath = note.source === 'markdown' ? movedPath(note.filePath) : null
+        if (filePath && filePath !== note.filePath) {
+          next ??= existing.slice()
+          next[index] = { ...note, filePath }
+        }
+      }
+      return next
+    })
+    if (result) {
+      // The move already succeeded. Its Undo must be available while the notes save.
+      enqueueDiffCommentPersist(set, owner.worktreeId, get, result).catch((err: unknown) => {
+        console.error('Failed to move review notes:', err)
+      })
+    }
   },
 
   updateDiffComment: async (owner, commentId, body) => {
@@ -188,10 +219,18 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       return false
     }
     // Why: some launch paths report one success twice; only unchanged notes not already being removed need the host.
-    const pending = filterRevisionsStillListed(
+    const listed = filterRevisionsStillListed(
       comments.filter((snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))),
       shown
     )
+    // Why: the text typed into a note's edit box is reachable only through its card, so a note being edited stays, marked sent.
+    const editing = new Set(
+      listed.filter((note) => hasUnsentReviewText(diffCommentEditKey(owner, note.id)))
+    )
+    if (editing.size > 0) {
+      markDeliveredDiffCommentsSent(set, get, owner, [...editing])
+    }
+    const pending = listed.filter((note) => !editing.has(note))
     if (pending.length === 0) {
       return true
     }
@@ -275,6 +314,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       await enqueueDiffCommentPersist(set, worktreeId, get, result)
     } catch (err) {
       console.error('Failed to persist diff comments:', err)
+      showClearNotesFailedToast()
     }
   },
 

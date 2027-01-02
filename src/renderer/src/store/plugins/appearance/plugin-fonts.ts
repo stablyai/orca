@@ -1,22 +1,22 @@
 import { useEffect } from 'react'
 import { create } from 'zustand'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import {
   isPluginFontFamilyLabel,
   isPluginFontFamilyName,
   isPluginFontWeight,
   parsePluginFontSlot,
   pluginFontFamilyName
-} from '../../../../../shared/plugins/contributions/plugin-font-contribution'
-import { splitFontFamilyList } from '../../../../../shared/styles/font-family-list'
-import { parsePluginImageUrl } from '../../../../../shared/plugins/images/plugin-image-url'
+} from '#shared/plugins/contributions/plugin-font-contribution'
+import { splitFontFamilyList } from '#shared/styles/font-family-list'
+import { parsePluginImageUrl } from '#shared/plugins/images/plugin-image-url'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isLivePlugin, usePluginListDerived } from '../catalog/plugin-contribution-catalog'
 
 type PluginFontFace = { url: string; weight: string; style: 'normal' | 'italic' }
 
 /** A font family from an enabled plugin, under the name Orca registers it as. */
-export type ActivePluginFont = { family: string; faces: PluginFontFace[] }
+type ActivePluginFont = { family: string; faces: PluginFontFace[] }
 
 /** Only URLs main serves for this plugin's own font slots, with the manifest's own rules. */
 function isServedFace(face: PluginFontFace, pluginKey: string): boolean {
@@ -30,9 +30,7 @@ function isServedFace(face: PluginFontFace, pluginKey: string): boolean {
   )
 }
 
-export function collectActivePluginFonts(
-  plugins: readonly PluginHostListEntry[]
-): ActivePluginFont[] {
+function collectActivePluginFonts(plugins: readonly PluginHostListEntry[]): ActivePluginFont[] {
   // Why desktop only: a web client cannot load the scheme main serves fonts from.
   if (isWebClientLocation()) {
     return []
@@ -57,7 +55,7 @@ export function usePluginFontFamilies(): string[] {
 
 // Why a store: xterm and the code editor measure glyphs once per font change, so both re-measure
 // when a plugin family finishes loading. Keys are lowercase, as CSS matches families.
-export const usePluginFontLoadStore = create<{ loaded: ReadonlySet<string> }>()(() => ({
+const usePluginFontLoadStore = create<{ loaded: ReadonlySet<string> }>()(() => ({
   loaded: new Set()
 }))
 
@@ -117,7 +115,7 @@ function loadFamily(family: string): void {
 
 /** Registers enabled plugins' faces and removes those of disabled or uninstalled ones. Faces
  *  load only when text uses them, so registering costs nothing until a font is picked. */
-export function syncPluginFontFaces(fonts: readonly ActivePluginFont[]): void {
+function syncPluginFontFaces(fonts: readonly ActivePluginFont[]): void {
   if (typeof document === 'undefined' || !document.fonts) {
     return
   }

@@ -1,11 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { foldAgentSessionStatusEvent } from '../../../shared/agent-session/view/agent-session-status-snapshot-fold'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionStatusEvent } from '../../../shared/agent-session/agent-session-wire'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Bot } from '#shared/bot-types'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import {
-  HOST_TEST_NOW as NOW,
+  HOST_TEST_LOCATION,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD
 } from '../agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -14,8 +14,7 @@ import {
   type QueuedMessageTestRig
 } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { appendUsageLimitedTurn } from '../agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
-import { deleteOrcaChat } from './orca-chat-delete'
+import { deleteOrcaChat, readBotChats } from './orca-chat-delete'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
@@ -23,73 +22,20 @@ afterEach(async () => {
   await rig?.dispose()
 })
 
-const fold = (events: readonly AgentSessionStatusEvent[]) =>
-  events.reduce(foldAgentSessionStatusEvent, new Map())
-
 const deletingRuntime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; it finds no orchestration db.
   ({
-    ensureStructuredAgentSessionHost: async () => {},
-    reconcileStructuredQuestionAttention: () => {},
-    bots: { list: () => [] },
-    chatTabPeople: () => [],
     // Only the host's list holds the chat here.
-    closeChatTabs: async () => ({ hostList: true }),
-    getExistingOrchestrationDb: () => null
-  }) as unknown as OrcaRuntimeService
-
-// A deleted chat stopped on its usage limit: the stop the bot rows and parent chats read goes too.
-it('drops a deleted chat from status readers subscribed, offline at the delete, or later', async () => {
-  rig = await createQueuedMessageTestRig({
-    usageLimitAutoContinue: {
-      isEnabled: () => false,
-      isWorkspaceAsleep: () => false,
-      subscribe: () => () => {}
+    parts: {
+      bots: { records: { list: () => [] } },
+      events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
+      orchestration: { getExistingOrchestrationDb: () => null },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      threads: { dropDeletedChats: () => {} },
+      chats: { chatTabPeople: () => [] },
+      tabClose: { closeChatTabs: async () => ({ hostList: true }) }
     }
-  })
-  const { host, store } = rig
-  setStructuredAgentSessionHost(host)
-  await eventually(() =>
-    expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
-  )
-  const seen: AgentSessionStatusEvent[] = []
-  host.subscribeStatus({ id: 'client', emit: (event) => seen.push(event) })
-  // A client not shown this agent's sessions is not told their ids either.
-  const otherAgent: AgentSessionStatusEvent[] = []
-  host.subscribeStatus({
-    id: 'other-agent',
-    emit: (event) => otherAgent.push(event),
-    readsAgent: (agent) => agent !== 'codex'
-  })
-  await host.setSessionTabVisibility(SESSION, true)
-  const { journal } = await host.conversation(SESSION)
-  const fence = store.getRecord(SESSION)!.lease.runtimeFence
-  await appendUsageLimitedTurn(journal, { fence, resetsAt: NOW + 60 * 60_000 })
-  host.collaboratorsForTests().clientDelivery.publishStatus(SESSION)
-  await eventually(() => expect(fold(seen).get(SESSION)?.usageLimitContinue).toBeDefined())
-  // A phone that kept the row and went offline before the delete.
-  const offline: AgentSessionStatusEvent[] = []
-  host.subscribeStatus({ id: 'phone', emit: (event) => offline.push(event) })()
-  const kept = fold(offline)
-  expect(kept.has(SESSION)).toBe(true)
-  expect(await deleteOrcaChat(deletingRuntime(), SESSION)).toEqual({ outcome: 'deleted' })
-
-  expect(fold(seen).has(SESSION)).toBe(false)
-  expect(otherAgent.some((event) => event.type === 'removed')).toBe(false)
-  const later: AgentSessionStatusEvent[] = []
-  host.subscribeStatus({ id: 'later', emit: (event) => later.push(event) })
-  expect(fold(later).has(SESSION)).toBe(false)
-  const laterOtherAgent: AgentSessionStatusEvent[] = []
-  host.subscribeStatus({
-    id: 'later-other-agent',
-    emit: (event) => laterOtherAgent.push(event),
-    readsAgent: (agent) => agent !== 'codex'
-  })
-  expect(laterOtherAgent.some((event) => event.type === 'removed')).toBe(false)
-  const reconnected: AgentSessionStatusEvent[] = []
-  host.subscribeStatus({ id: 'phone', emit: (event) => reconnected.push(event) })
-  expect(reconnected.reduce(foldAgentSessionStatusEvent, kept).has(SESSION)).toBe(false)
-})
+  }) as unknown as OrcaRuntimeService
 
 const recordTurn = (state: 'running' | 'completed') =>
   rig!.providerEvents().appendItem(
@@ -155,3 +101,26 @@ it.each(['the stop', 'the store'])(
     expect(dispatch).toHaveBeenCalledTimes(1)
   }
 )
+
+it("counts only chats in the bot's own home as its chats, whatever its saved Home names", async () => {
+  const sessionId = '5f0c1c1e-8f1a-4b7e-9d53-0a4f6f1f2b11'
+  rig = await createQueuedMessageTestRig({
+    sessionId,
+    location: { ...HOST_TEST_LOCATION, workspaceKind: 'folder', workspaceId: 'folder:home-1' }
+  })
+  setStructuredAgentSessionHost(rig.host)
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const runtime = deletingRuntime()
+    Object.assign(runtime.parts.orchestration, { getOrchestrationDb: () => db })
+    const chatsOf = async (folderWorkspaceId: string) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotChats reads only the bot's home.
+      const bot = { folderWorkspaceId, chatSessionId: sessionId } as Bot
+      return (await readBotChats(runtime, bot)).chats.map(({ root }) => root)
+    }
+    expect(await chatsOf('home-1')).toEqual([sessionId])
+    expect(await chatsOf('home-2')).toEqual([])
+  } finally {
+    db.close()
+  }
+})

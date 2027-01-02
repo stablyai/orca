@@ -1,7 +1,7 @@
 import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type {
   GitHubWorkItemProjectOrigin,
   ItemDialogTab
@@ -21,7 +21,7 @@ export type GitHubWorkItemDetailsArgs = {
     itemKey: { id: string; repoId: string },
     reviewRequests: GitHubAssignableUser[]
   ) => void
-  /** A dialog (not the PR page): its user's open act may start a stopped WSL distro (E9). */
+  /** A dialog (not the PR page): its user's open act may start a stopped WSL distro. */
   wakeOnOpen?: boolean
   /** The user's open act that showed this item; each new act wakes once. */
   openAct?: GitHubItemOpenAct
@@ -44,7 +44,7 @@ export type GitHubItemDialogProps = {
   onClose: () => void
   /** Optional Project-origin context; when set, edits route via slug-addressed IPCs against the row's repo (slug routing wins for writes). */
   projectOrigin?: GitHubItemDialogProjectOrigin
-  /** The user's open act that showed this item (E9). */
+  /** The user's open act that showed this item; its read may start a stopped WSL distro. */
   openAct?: GitHubItemOpenAct
 }
 

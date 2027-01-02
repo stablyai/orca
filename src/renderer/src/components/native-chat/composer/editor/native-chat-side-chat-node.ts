@@ -1,16 +1,10 @@
-import {
-  InputRule,
-  Node,
-  ReactNodeViewRenderer,
-  type Editor,
-  type JSONContent
-} from '@tiptap/react'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { InputRule, Node, ReactNodeViewRenderer, type Editor } from '@tiptap/react'
 import { Plugin, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import { SIDE_CHAT_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { NativeChatSideChatPill } from './NativeChatSideChatPill'
+import { pillsToText } from './native-chat-token-pills'
 
-export const SIDE_CHAT_NODE = 'nativeChatSideChat'
 // A literal space only, so the token is exactly what was typed and the draft text never changes.
 const LEADING_COMMAND = /^\/(?:btw|side) /i
 // The pill only means "side chat" where the whole draft parses as one: first, in the first line.
@@ -35,24 +29,6 @@ function leadingCommandPill(state: EditorState): Transaction | null {
         state.schema.nodes[SIDE_CHAT_NODE].create({ token: match[0] })
       )
     : null
-}
-
-/** Pills found where `keep` says no go back to the text they stand for. */
-function pillsToText(state: EditorState, keep: (pos: number) => boolean): Transaction | null {
-  const found: { pos: number; node: ProseMirrorNode }[] = []
-  state.doc.descendants((node, pos) => {
-    if (node.type.name === SIDE_CHAT_NODE && !keep(pos)) {
-      found.push({ pos, node })
-    }
-  })
-  if (found.length === 0) {
-    return null
-  }
-  const tr = state.tr
-  for (const { pos, node } of found.toReversed()) {
-    tr.replaceWith(pos, pos + node.nodeSize, state.schema.text(String(node.attrs.token)))
-  }
-  return tr
 }
 
 function pillAlone({ doc }: EditorState): boolean {
@@ -80,32 +56,10 @@ export function syncSideChatPill(editor: Editor, enabled: boolean): void {
   }
   storage.enabled = enabled
   const { state } = editor
-  const tr = (enabled ? leadingCommandPill(state) : pillsToText(state, () => false)) ?? state.tr
+  const tr =
+    (enabled ? leadingCommandPill(state) : pillsToText(state, SIDE_CHAT_NODE, () => false)) ??
+    state.tr
   editor.view.dispatch(tr.setMeta('preventUpdate', true).setMeta('addToHistory', false))
-}
-
-/** Saved drafts hold the pill as its text, so a build or window without this node keeps the draft. */
-export function withSideChatPillsAsText(node: JSONContent): JSONContent {
-  if (!node.content) {
-    return node
-  }
-  const content: JSONContent[] = []
-  for (const child of node.content) {
-    const next =
-      child.type === SIDE_CHAT_NODE
-        ? { type: 'text', text: String(child.attrs?.token ?? '') }
-        : withSideChatPillsAsText(child)
-    const previous = content.at(-1)
-    if (next.type === 'text' && previous?.type === 'text' && !next.marks && !previous.marks) {
-      content[content.length - 1] = {
-        ...previous,
-        text: `${previous.text ?? ''}${next.text ?? ''}`
-      }
-    } else {
-      content.push(next)
-    }
-  }
-  return { ...node, content }
 }
 
 /** `token` is the typed `/btw ` or `/side `, its space included, so the draft text never changes. */
@@ -169,7 +123,11 @@ export const NativeChatSideChat = Node.create<{ placeholder: () => string }, Sid
         // typed or dropped before it, and undo or redo after side chat went away, return it to text.
         appendTransaction: (transactions, _old, state) =>
           transactions.some((tr) => tr.docChanged)
-            ? pillsToText(state, (pos) => storage.enabled && pos === PILL_POSITION)
+            ? pillsToText(
+                state,
+                SIDE_CHAT_NODE,
+                (_, pos) => storage.enabled && pos === PILL_POSITION
+              )
             : null,
         props: {
           // The visible hint is decoration only; screen readers get the same prompt from the box.

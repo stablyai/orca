@@ -1,4 +1,4 @@
-import type { HostedReviewCreationBlockedReason } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewCreationBlockedReason } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -20,13 +20,13 @@ import {
   transientRefreshState
 } from './checks-panel-review-copy'
 import { branchBlockerState, safetyBlockerState } from './checks-panel-blocker-copy'
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
-import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remotes/git-upstream-status'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { GitPushTarget } from '#shared/worktree/types'
+import { hasUpstreamPatchIdCollision } from '#shared/git/remotes/git-upstream-status'
 import type { OrcaRebaseMarker } from '../../source-control/panel/worktree-operation-store'
 import { orcaRebaseMarkerMatchesCollisionHead } from '../../source-control/sync/orca-rebase-marker'
 
-/** Decide copy/actions/composer together so uncertainty never reads as no review; see docs/design/pr-panel-refresh-guidance.md. */
+/** Decide copy/actions/composer together so uncertainty never reads as no review. */
 export function getChecksPanelReviewState(
   input: ChecksPanelReviewStateInput,
   t: Translate = translate

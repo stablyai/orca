@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
@@ -117,7 +118,9 @@ const CsvGridCell = memo(function CsvGridCell({
           })}
           value={editor.editing.value}
           onChange={(event) => editor.change(event.target.value)}
-          onBlur={() => editor.commit()}
+          onBlur={(event) =>
+            runOnFieldLeave(event.currentTarget, () => editor.commit(), editor.onAppSwitch)
+          }
           onKeyDown={(event) => {
             event.stopPropagation()
             if (event.nativeEvent.isComposing) {
@@ -125,8 +128,8 @@ const CsvGridCell = memo(function CsvGridCell({
             }
             if (editorShortcutMatches('editor.save', event)) {
               event.preventDefault()
-              if (!event.repeat) {
-                editor.save()
+              if (!event.repeat && editor.save()) {
+                focusGrid()
               }
             } else if (event.key === 'Escape') {
               event.preventDefault()

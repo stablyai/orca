@@ -1,4 +1,4 @@
-import type { SidebarInputsDomainChange } from '../../../../shared/sidebar-list/feed/sidebar-inputs-feed-contract'
+import type { SidebarInputsDomainChange } from '#shared/sidebar-list/feed/sidebar-inputs-feed-contract'
 
 /** One published entity: its value and that value's JSON, which the feed diffs and measures. */
 export type FeedEntity = { value: unknown; json: string; bytes: number }
@@ -6,10 +6,10 @@ export type FeedEntity = { value: unknown; json: string; bytes: number }
 /** An entity's change: its new form, or null when it was removed. */
 export type FeedChange = readonly [domain: string, key: string, entity: FeedEntity | null]
 
-export type FeedPageBody = { domains: Record<string, SidebarInputsDomainChange>; bytes: number }
+type FeedPageBody = { domains: Record<string, SidebarInputsDomainChange>; bytes: number }
 
 /** Room left in every page for the reply's other fields; a page token is under 100 bytes. */
-export const FEED_PAGE_ENVELOPE_BYTES = 512
+const FEED_PAGE_ENVELOPE_BYTES = 512
 // `"name":{"upserts":{},"removals":[],"parts":{}},` less the name.
 const DOMAIN_SHELL_BYTES = 44
 // Each entry's quotes, colon and comma.

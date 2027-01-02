@@ -9,6 +9,7 @@ import {
   renderLegacyTerminalWindowsCmdTombstone,
   renderLegacyTerminalWindowsPowerShellTombstone
 } from './legacy-terminal-windows-tombstone'
+import { errorMessage } from '#shared/errors/error-message'
 
 const LEGACY_TERMINAL_ATTRIBUTION_ENABLE_ENV_KEY = 'ORCA_ENABLE_GIT_ATTRIBUTION'
 const LEGACY_TERMINAL_ATTRIBUTION_BYPASS_ENV_KEY = 'ORCA_ATTRIBUTION_BYPASS'
@@ -17,7 +18,7 @@ const LEGACY_SHIM_ROOT_DIR = 'orca-terminal-attribution'
 // Distinguish retired version 7 so rollback rewrites tombstones instead of treating them as active wrappers.
 const LEGACY_SHIM_VERSION = '7-neutralized'
 const NEUTRALIZATION_RETRY_DELAYS_MS = [1_000, 5_000, 15_000, 30_000]
-export const LEGACY_TERMINAL_SHIM_ENV_KEYS = [
+const LEGACY_TERMINAL_SHIM_ENV_KEYS = [
   'ORCA_ENABLE_GIT_ATTRIBUTION',
   'ORCA_GIT_COMMIT_TRAILER',
   'ORCA_GH_PR_FOOTER',
@@ -55,7 +56,7 @@ export function neutralizeLegacyTerminalShimDir(userDataPath: string): void {
     // Running .cmd files may remain locked briefly on Windows.
     console.warn(
       `[legacy-terminal-shim] neutralization attempt ${neutralizationRetryAttempt + 1} failed:`,
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     scheduleNeutralizationRetry(userDataPath)
   }

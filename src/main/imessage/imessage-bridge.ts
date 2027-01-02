@@ -1,5 +1,6 @@
-import { canonicalPeer } from '../../shared/imessage-address'
-import type { Bot } from '../../shared/bot-types'
+import { canonicalPeer } from '#shared/imessage-address'
+import type { Bot } from '#shared/bot-types'
+import { connectorRefusalSentence } from '#shared/connectors/connector-failure-copy'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -9,13 +10,16 @@ import { LocalConnectorAdmission } from '../local-connectors/admission'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendIMessageFiles } from './imessage-bridge-files'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-chat-prompts'
+import { imessagePlainText } from './imessage-plain-text'
 import { clipIMessage, IMessagePromptSlot, isIMessageStop } from './imessage-prompt'
 import {
   drainLocalReplies,
   isLocalDirectDeliveryId,
   LOCAL_POST_DELIVERY_PREFIX,
-  localReplyText
+  localReplyText,
+  sentOutboxPost
 } from '../external-conversations/local-connector-replies'
+import { noteConnectorPost } from '../external-conversations/connector-post-note'
 import type { Binding, Transport } from './imessage-transport'
 import type { SelfRow } from './chat-db-reader'
 
@@ -26,6 +30,7 @@ type Seam = Pick<
   Partial<Pick<ExternalConversationSeam, 'promptShown'>>
 export type BridgeDeps = {
   bot: () => Pick<Bot, 'id' | 'name' | 'agent' | 'paused' | 'members'> | undefined
+  turnsAway?: (botId: string) => boolean
   host: () => ExternalConversationHost
   seam: Seam
   journal: () => ConnectorReplyJournal | null
@@ -97,6 +102,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
   async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
+    if (deps.turnsAway?.(botId)) {
+      return 'retry'
+    }
     const bot = bound()
     if (!bot) {
       return
@@ -132,7 +140,18 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       context: []
     }
     const replyStamp = { account }
-    if (decision.kind === 'notice') {
+    if (
+      (decision.kind === 'admit' ||
+        ('noticeKind' in decision && decision.noticeKind === 'bot_paused')) &&
+      isIMessageStop(text)
+    ) {
+      if (decision.kind === 'notice') {
+        decision.releaseNotice()
+      }
+      if (seam.linkedChat(key, botId)) {
+        await seam.cancel(host, key, row.key)
+      }
+    } else if (decision.kind === 'notice') {
       // Dropped even when the notice fails; a notice held back by the send limit retries next message.
       const sent = await reply(row.key, `paused:${row.key}`, decision.text).catch((e: unknown) =>
         console.warn('[imessage] paused notice failed', e)
@@ -158,10 +177,6 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           prompts.settle(open.prompt.promptId)
         }
       }
-    } else if (isIMessageStop(text)) {
-      if (seam.linkedChat(key, botId)) {
-        await seam.cancel(host, key, row.key)
-      }
     } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
       const result = await deliverLocalMessage(seam, host, key, row.key, {
         agent: bot.agent,
@@ -172,7 +187,17 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       })
       if (result.outcome !== 'accepted') {
         console.warn('[imessage] admission failed', result.outcome, result.reason)
-        return
+        const sentence =
+          result.outcome === 'refused' && connectorRefusalSentence(result, process.platform)
+        const told =
+          sentence &&
+          (await reply(row.key, `refused:${row.key}`, sentence).catch((e: unknown) =>
+            console.warn('[imessage] refusal notice failed', e)
+          ))
+        // Once told, the person sends again: a later try here would answer twice.
+        if (told !== 'submitted' && told !== 'already-attempted') {
+          return
+        }
       }
     }
     if (active) {
@@ -230,16 +255,21 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!current() || !same(row.conversation)) {
         return false
       }
-      const text = localReplyText(row.fill, current()?.name)
-      if (text === null) {
+      const markdown = localReplyText(row.fill, current()?.name)
+      if (markdown === null) {
         return true
       }
+      const text = imessagePlainText(markdown)
       const id = row.fill.answerDeliveryId
       const isPost = id.startsWith(LOCAL_POST_DELIVERY_PREFIX)
       const request = isLocalDirectDeliveryId(id) ? undefined : id
       const result = isPost
         ? await reply(undefined, `answer:${id}`, text)
         : await post(request, `answer:${id}`, text)
+      const sent = result === 'submitted' && sentOutboxPost(row, botId, text)
+      if (sent) {
+        await noteConnectorPost(key, sent)
+      }
       // 'unknown-request' is permanent (pruned request); 'not-ready' is transient (Messages signed out / -600).
       return (
         result === 'submitted' || result === 'already-attempted' || result === 'unknown-request'

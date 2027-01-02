@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readdir, realpath } from 'node:fs/promises'
 import type { Dirent } from 'node:fs'
 import { join } from 'node:path'
@@ -25,6 +26,7 @@ import {
   hasDeclarativePluginContributions,
   requiresPluginContentApproval
 } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { validateDeclaredPluginArtifacts } from '../artifacts/plugin-artifact-validation'
 import { validatePluginFontArtifacts } from '../media/plugin-font-files'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
@@ -53,6 +55,7 @@ export type ValidDiscoveredPlugin = {
   consentFingerprint: string
   /** Content identity included in consent for declarative packs (see hashDeclarativePluginContent). */
   consentContentHash?: string | null
+  manifestDigest?: string
   /** Null for mutable dev trees. */
   contentHash: string | null
   /** Present for team requirements only and bound to the installed bytes. */
@@ -97,8 +100,11 @@ async function readManifestDir(
   installedContentHash?: string
 ): Promise<DiscoveredPlugin> {
   let rawText: string
+  let manifestBytes: Buffer | undefined
   try {
-    rawText = await readPluginManifestText(rootDir)
+    rawText = await readPluginManifestText(rootDir, (bytes) => {
+      manifestBytes = bytes
+    })
   } catch (error) {
     return {
       rootDir,
@@ -115,7 +121,7 @@ async function readManifestDir(
   } catch (error) {
     return {
       rootDir,
-      error: `invalid JSON in ${PLUGIN_MANIFEST_FILENAME}: ${error instanceof Error ? error.message : String(error)}`,
+      error: `invalid JSON in ${PLUGIN_MANIFEST_FILENAME}: ${errorMessage(error)}`,
       isDev
     }
   }
@@ -144,12 +150,7 @@ async function readManifestDir(
     allowCaseMismatch: !isDev
   })
   if (!artifacts.ok) {
-    return {
-      pluginKey,
-      rootDir,
-      error: `invalid declared artifact: ${artifacts.error}`,
-      isDev
-    }
+    return { pluginKey, rootDir, error: `invalid declared artifact: ${artifacts.error}`, isDev }
   }
   // Why dev only: install already ran this on installed trees, which never change in place.
   const fonts = isDev ? await validatePluginFontArtifacts(rootDir, manifest) : { ok: true as const }
@@ -183,6 +184,9 @@ async function readManifestDir(
         ? await devFolderConsentIdentity(rootDir, consentContentIdentity)
         : consentContentIdentity
     ),
+    ...(installedContentHash && !isDev && manifest.contributes.languagePacks.length && manifestBytes
+      ? { manifestDigest: createHash('sha256').update(manifestBytes).digest('hex') }
+      : {}),
     consentContentHash: consentContentIdentity ?? null,
     contentHash: null,
     ...(isDev && manifest.main ? { devRevision } : {}),

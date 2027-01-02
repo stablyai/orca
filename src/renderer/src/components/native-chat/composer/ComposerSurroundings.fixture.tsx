@@ -33,6 +33,12 @@ type Scene = {
   stopped?: boolean
   /** The chat's own approval, or its question folded to a strip, in place of the composer. */
   prompt?: 'approval' | 'folded'
+  /** The composer stays below the card, as while an IME message is being typed. */
+  held?: boolean
+  /** Escape was pressed once in a running turn, so its toast floats above the composer. */
+  escapeToast?: boolean
+  /** Two chats taken back from this person, said on the composer. */
+  endedShares?: boolean
   /** Chinese copy, whose times read in 24-hour form. */
   zh?: boolean | 'zh-Hant'
   /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
@@ -73,6 +79,13 @@ const backScheduled: UsageLimitFixtureState = {
   autoIn: 15,
   frame: true
 }
+
+const endedShareNotices = ['Draft the launch email', 'Sort the guest list'].map((title) => ({
+  key: `chat-share:${title}`,
+  kind: 'chat-share' as const,
+  text: `“${title}” is no longer shared with you.`,
+  onDismiss: () => {}
+}))
 
 const pending = {
   state: 'pending',
@@ -158,6 +171,9 @@ function scene(
     usage,
     stopped = true,
     prompt,
+    held = false,
+    escapeToast = false,
+    endedShares = false,
     zh = false,
     trayRows
   }: Scene
@@ -175,7 +191,7 @@ function scene(
             <NativeChatUsageLimitDock
               messages={usageLimitFixtureMessages(block)}
               agentName={usage.agent}
-              joinTo={question || prompt ? 'prompt' : 'composer'}
+              joinTo={(question || prompt) && !held ? 'prompt' : 'composer'}
             >
               {workerDockFixturePane(
                 bare ? null : <Tray open={open} rows={running} />,
@@ -194,8 +210,13 @@ function scene(
                   tasks: showTasks,
                   hosted: true,
                   dockTranscript: true,
-                  promptReplacesComposer: true,
-                  composer: <RealComposer />,
+                  promptReplacesComposer: !held,
+                  composer: (
+                    <RealComposer
+                      escapeStopArmed={escapeToast}
+                      notices={endedShares ? endedShareNotices : undefined}
+                    />
+                  ),
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                 }
               )}
@@ -244,6 +265,27 @@ export const approval720 = scene(720, { prompt: 'approval', usage: limitHit })
 export const folded320 = scene(320, { prompt: 'folded', usage: back })
 export const folded390 = scene(390, { prompt: 'folded', usage: back })
 export const folded720 = scene(720, { prompt: 'folded', usage: back })
+export const heldQuestion320 = scene(320, { question: true, held: true, usage: back })
+export const heldQuestion390 = scene(390, { question: true, held: true, usage: back })
+export const heldQuestion720 = scene(720, { question: true, held: true, usage: back })
+export const heldQuestion900 = scene(900, { question: true, held: true, usage: back })
+export const heldApproval320 = scene(320, { prompt: 'approval', held: true, usage: limitHit })
+export const heldApproval390 = scene(390, { prompt: 'approval', held: true, usage: limitHit })
+export const heldApproval720 = scene(720, { prompt: 'approval', held: true, usage: limitHit })
+export const heldApproval900 = scene(900, { prompt: 'approval', held: true, usage: limitHit })
+export const escapeToast320 = scene(320, { escapeToast: true, usage: back })
+export const escapeToast390 = scene(390, { escapeToast: true, usage: back })
+export const escapeToast720 = scene(720, { escapeToast: true, usage: back })
+export const escapeToastLimit390 = scene(390, { escapeToast: true, usage: limitHit })
+export const endedShares320 = scene(320, { endedShares: true, usage: limitHit })
+export const endedShares390 = scene(390, { endedShares: true, usage: limitHit })
+export const endedShares720 = scene(720, { endedShares: true, usage: limitHit })
+export const endedSharesHeldQuestion390 = scene(390, {
+  endedShares: true,
+  question: true,
+  held: true,
+  usage: back
+})
 export const zhLimit320 = scene(320, { usage: limitHit, zh: true })
 export const zhAuto390 = scene(390, { usage: autoOn, zh: true })
 export const zhBack720 = scene(720, { usage: back, zh: true })

@@ -3,10 +3,10 @@
 import type {
   RuntimeSyncedTab,
   RuntimeSyncWindowGraph
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { BoundTerminal, MainTerminalSurfaces } from './terminal-surface-index'
 import { surfaceLeafCount } from './terminal-surface-assembled'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyIncrementalComposedGraph } from './graph-sync-cache-oracle'
 import { surfaceDeltaBetween, type MainSurfacesDelta } from './terminal-surface-splice'
 import {
@@ -38,7 +38,7 @@ export function composedGraphDeltaOf(graph: RuntimeSyncWindowGraph): ComposedGra
   return composedGraphDeltas.get(graph) ?? null
 }
 
-export type IncrementalComposeDirtyHints = {
+type IncrementalComposeDirtyHints = {
   /** PTY ids whose registration, liveness, incarnation, or workspace changed; `null` rechecks all bound leaves. */
   dirtyPtyIds?: ReadonlySet<string> | null
   /** Leaf keys whose merged mounted entry changed; `null` diffs against the last mounted snapshot. */

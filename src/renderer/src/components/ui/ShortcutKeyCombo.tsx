@@ -28,8 +28,8 @@ type ShortcutKeyComboProps = {
   separatorClassName?: string
   // Override cap colors when chips sit on a non-default surface (e.g. a filled primary card).
   keyCapClassName?: string
-  /** `compact`: a small flat cap that sits inside a line of text or a button label. */
-  size?: 'default' | 'compact'
+  /** Small separate caps for compact labels, a single chip for the whole chord, or bare keys inside a badge. */
+  size?: 'default' | 'compact' | 'chip' | 'badge' | 'settings'
   /** A faint tint of the surface's own text color instead of a secondary cap. Defaults to on in inverted surfaces. */
   onFill?: boolean
   renderKey?: (key: string) => React.ReactNode
@@ -51,10 +51,19 @@ export function ShortcutKeyCombo({
   const isMac = navigator.userAgent.includes('Mac')
   const invertedSurface = useInvertedSurface()
   const filled = onFill ?? invertedSurface
+  const badge = size === 'badge'
+  const chip = size === 'chip' || badge
+  const settings = size === 'settings'
 
   return (
     <span
-      className={cn('inline-flex items-center gap-1', className)}
+      className={cn(
+        'inline-flex items-center gap-1',
+        settings && 'flex-wrap justify-end @max-[240px]/shortcut-row:gap-0.5',
+        chip && 'shrink-0 gap-0.5 rounded bg-foreground/5 px-1 text-muted-foreground',
+        badge && 'bg-transparent px-0',
+        className
+      )}
       title={
         doubleTap && keys.length > 0
           ? t('auto.components.ShortcutKeyCombo.07eb4985a1', 'Double-tap {{value0}}', {
@@ -68,8 +77,12 @@ export function ShortcutKeyCombo({
           <KeyCap
             label={renderKey ? renderKey(key) : key}
             className={cn(
-              size === 'compact' && 'min-w-0 px-1 py-0 text-2xs shadow-none',
+              settings &&
+                '@max-[240px]/shortcut-row:min-w-4 @max-[240px]/shortcut-row:px-0.5 @max-[240px]/shortcut-row:text-2xs',
+              (chip || size === 'compact') && 'min-w-0 px-1 py-0 text-2xs shadow-none',
               filled && 'border-0 bg-current/15 text-current shadow-none',
+              chip && 'border-0 bg-transparent px-0 font-normal',
+              badge && 'leading-none font-medium text-foreground',
               keyCapClassName
             )}
           />
@@ -78,7 +91,12 @@ export function ShortcutKeyCombo({
             <span
               className={
                 separatorClassName ??
-                cn('mx-0.5 text-xs', filled ? 'text-current/70' : 'text-muted-foreground')
+                cn(
+                  'mx-0.5 text-xs',
+                  filled ? 'text-current/70' : 'text-muted-foreground',
+                  settings && '@max-[240px]/shortcut-row:mx-0 @max-[240px]/shortcut-row:text-2xs',
+                  chip && 'mx-0 text-2xs'
+                )
               }
             >
               +

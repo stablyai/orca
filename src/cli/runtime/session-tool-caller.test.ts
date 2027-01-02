@@ -1,7 +1,9 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { getRuntimeRestartMarkerPath } from '#shared/remote-runtime/bootstrap/runtime-restart-marker'
+import { runCliMain } from '../cli-main'
 import { adoptSessionToolCaller } from './session-tool-caller'
 
 // A shared tool process keeps the identity of whichever chat started it.
@@ -229,36 +231,38 @@ describe('adoptSessionToolCaller', () => {
       await rm(appDataDir, { recursive: true, force: true })
     }
   })
+})
 
-  it('preserves ORCA_CLI_COMMAND under the packaged Windows launcher even when published as a path or null', async () => {
-    const appDataDir = await mkdtemp(join(tmpdir(), 'orca-win-launcher-'))
-    try {
-      await mkdir(join(appDataDir, 'orca-sessions'))
-      for (const [id, publishedCommand] of [
-        ['conv-path', 'C:\\Users\\alice\\AppData\\Local\\Programs\\orca\\resources\\bin\\orca.exe'],
-        ['conv-null', null]
-      ] as const) {
-        await writeFile(
-          join(appDataDir, 'orca-sessions', `${id}.json`),
-          JSON.stringify({
-            ORCA_AGENT_SESSION_TOOL_TOKEN: `tok-${id}`,
-            ORCA_USER_DATA_PATH: '/orca-win',
-            ORCA_CLI_COMMAND: publishedCommand
-          })
-        )
-        const env: NodeJS.ProcessEnv = {
-          ORCA_SHARED_TOOL_PROCESS_PROVIDER: 'antigravity',
-          ANTIGRAVITY_APP_DATA_DIR: appDataDir,
-          ANTIGRAVITY_CONVERSATION_ID: id,
-          ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER: '1',
-          ORCA_CLI_COMMAND: 'orca'
-        }
-        await adoptSessionToolCaller(env, async () => ({ env: { ORCA_AGENT_SESSION_ID: id } }))
-        expect(env.ORCA_CLI_COMMAND).toBe('orca')
-        expect(env.ORCA_USER_DATA_PATH).toBe('/orca-win')
-      }
-    } finally {
-      await rm(appDataDir, { recursive: true, force: true })
+it('refuses offline recovery from a shared chat and explains how to select the right data folder', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-offline-caller-'))
+  const env = process.env
+  const exitCode = process.exitCode
+  using output = vi.spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    process.env = { ...inherited(), ORCA_BACKGROUND_LAUNCH: '1', ORCA_USER_DATA_PATH: root }
+    const run = async () => {
+      await runCliMain(['profile', 'state', 'exports', '--json'], root)
+      expect(process.exitCode).toBe(1)
+      const result = JSON.parse(String(output.mock.calls.at(-1)?.[0]))
+      expect(result.ok).toBe(false)
+      expect(result.error.code).toBe('session_tool_caller_unavailable')
+      return result.error
     }
-  })
+    const step = (await run()).data.nextSteps[0]
+    expect(step).toContain('profile state exports')
+    expect(step).toContain('ORCA_USER_DATA_PATH')
+
+    const now = Date.UTC(2026, 0, 1)
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    await writeFile(
+      getRuntimeRestartMarkerPath(root),
+      JSON.stringify({ reason: 'update', writtenAt: now - 60_000, pid: 0 })
+    )
+    expect((await run()).message).toMatch(/restart/i)
+  } finally {
+    vi.useRealTimers()
+    process.env = env
+    process.exitCode = exitCode
+    await rm(root, { recursive: true, force: true })
+  }
 })

@@ -1,15 +1,12 @@
 import type { Terminal } from '@xterm/xterm'
-import { guardParserHandler } from '@/components/terminal-pane/emulation/terminal-parser-handler-guard'
+import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
+import { isRecord } from '#shared/validation/record'
 
 type InternalRendererControl = {
   hasRenderer: () => boolean
   setRenderer: (renderer: unknown) => void
   handleResize: ((cols: number, rows: number) => void) | null
   createRenderer: () => unknown
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function getLiveCore(terminal: Terminal): Record<string, unknown> | null {
@@ -64,6 +61,7 @@ export function deferCoveredDomRows(terminal: Terminal): (() => void) | undefine
     return
   }
   const refresh = service.refreshRows
+  let hiddenRows: WeakRef<HTMLElement> | undefined
   let first = Infinity
   let last = -1
   const defer = (start: number, end: number): void => {
@@ -76,6 +74,11 @@ export function deferCoveredDomRows(terminal: Terminal): (() => void) | undefine
       return
     }
     delete current.renderRows
+    // Synchronized frames need up-to-date rows, but layout can wait until chat closes.
+    if (beforeSync && current._rowContainer && !current._rowContainer.hidden) {
+      hiddenRows = new WeakRef(current._rowContainer)
+      current._rowContainer.hidden = true
+    }
     if (first <= last) {
       try {
         // Earlier edits in this same write are still pending in the parser's dirty range.
@@ -102,6 +105,10 @@ export function deferCoveredDomRows(terminal: Terminal): (() => void) | undefine
   }
   return () => {
     sync.dispose()
+    const rows = hiddenRows?.deref()
+    if (rows) {
+      rows.hidden = false
+    }
     resume()
   }
 }

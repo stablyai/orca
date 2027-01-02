@@ -1,4 +1,4 @@
-import type { AutomationScheduleRefusalHints } from '../../shared/automations/scheduling/automation-schedule-refusal'
+import type { AutomationScheduleRefusalHints } from '#shared/automations/scheduling/automation-schedule-refusal'
 
 const ONE_TIME_RUN = 'use --once --by <ISO time> (bots only)'
 

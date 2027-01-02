@@ -1,10 +1,16 @@
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { notifyEditorFileChosen } from './editor-file-chosen'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
+import {
+  isEditDroppedOnClose,
+  unmarkDroppedEdits
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { EditorSlice } from '../types/editor-slice'
+import type { OpenFile } from '../types/open-file'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
-import { openFileIndex } from '../tabs/workspace-editor-files'
+import { editorPlacementIndex, openFileIndex } from '../tabs/workspace-editor-files'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { withPreviewEnded } from '../../tabs/tab-preview-flag'
+import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { endsPreviewHere } from '../../tabs/preview-tab-promotion'
 import {
@@ -17,7 +23,7 @@ import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operatio
 import { isSameEditorFileOperationIdentity } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { editorBufferSiblingViewIds } from '../buffers/editor-buffer-views'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Record<string, T> {
   const next = { ...record }
@@ -27,24 +33,41 @@ function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Rec
   return next
 }
 
-function endPreviewTabsOfFile(s: AppState, fileId: string): AppState['unifiedTabsByWorktree'] {
+function previewTabIdsOf(s: AppState, fileId: string): string[] {
+  const { tabIdsByEntityId, tabById } = editorPlacementIndex(s.unifiedTabsByWorktree)
+  return [...(tabIdsByEntityId.get(fileId) ?? [])].filter((id) => tabById.get(id)?.isPreview)
+}
+
+/** An edit or save no server frame answers makes the file's tabs this window's own, kept ones. */
+function keepEditedTabsHere(
+  s: AppState,
+  { id: fileId, worktreeId: home, runtimeEnvironmentId }: OpenFile,
+  edited: boolean
+): AppState['unifiedTabsByWorktree'] {
+  // A save ends no preview, and only a paired server's file can carry its mark.
+  let workspaces: Iterable<string> = runtimeEnvironmentId ? [home] : []
+  if (edited) {
+    const placed = editorPlacementIndex(s.unifiedTabsByWorktree)
+    const flagged = [...(placed.tabIdsByEntityId.get(fileId) ?? [])].some(
+      (id) => placed.tabById.get(id)?.isPreview || placed.tabById.get(id)?.serverEntityId
+    )
+    workspaces = (flagged && placed.workspacesByEntityId.get(fileId)) || []
+  }
   const replacements: [string, Tab[]][] = []
-  for (const [worktreeId, tabs] of Object.entries(s.unifiedTabsByWorktree ?? {})) {
-    let bucketChanged = false
-    const nextTabs = tabs.map((tab) => {
-      if (
-        tab.entityId !== fileId ||
-        !isEditorTabContentType(tab.contentType) ||
-        // Main's frame ends a preview main owns.
-        !endsPreviewHere(s, worktreeId)
-      ) {
-        return tab
-      }
-      bucketChanged = true
-      return withPreviewEnded(tab)
-    })
-    if (bucketChanged) {
-      replacements.push([worktreeId, nextTabs])
+  const endsHere = (tab: Tab): boolean =>
+    tab.entityId === fileId &&
+    Boolean(tab.isPreview || tab.serverEntityId) &&
+    isEditorTabContentType(tab.contentType)
+  for (const worktreeId of workspaces) {
+    const tabs = s.unifiedTabsByWorktree[worktreeId] ?? []
+    // Main's frame ends a preview main owns.
+    if (endsPreviewHere(s, worktreeId) && tabs.some(endsHere)) {
+      replacements.push([
+        worktreeId,
+        tabs.map((tab) =>
+          endsHere(tab) ? omitStoredFields(tab, ['isPreview', 'serverEntityId']) : tab
+        )
+      ])
     }
   }
   return replacements.length > 0
@@ -53,8 +76,8 @@ function endPreviewTabsOfFile(s: AppState, fileId: string): AppState['unifiedTab
 }
 
 export function createOpenFileMutations(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'setActiveFile'
@@ -66,6 +89,8 @@ export function createOpenFileMutations(
   | 'clearSelfMoveEcho'
   | 'clearUntitled'
 > {
+  // A failed ask is not repeated per keystroke: preview tabs already asked for during a file's current unsaved edit.
+  const askedPreviewTabs = new Map<string, Set<string>>()
   return {
     acquireEditorFileOperationProvenance: (file, selected) => {
       let captured: ReturnType<EditorSlice['acquireEditorFileOperationProvenance']> | undefined
@@ -100,7 +125,7 @@ export function createOpenFileMutations(
       }
       return captured
     },
-    setActiveFile: (fileId, targetWorktreeId) => {
+    setActiveFile: (fileId, targetWorktreeId, opts) => {
       // The id index is shared with tab rendering, so activation never walks every open file.
       const file = openFileIndex(get().openFiles).get(fileId)
       if (!file) {
@@ -117,6 +142,10 @@ export function createOpenFileMutations(
             : s.activeFileIdByWorktree
         }
       })
+      if (opts?.recordFocus !== false) {
+        noteUserFilePick(fileId)
+      }
+      notifyEditorFileChosen(fileId)
       const state = get()
       const worktreeId = targetWorktreeId ?? file.worktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
@@ -133,11 +162,19 @@ export function createOpenFileMutations(
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'diff') ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'conflict-review')
       if (item) {
-        state.activateTab?.(item.id, { worktreeId })
+        state.activateTab?.(item.id, { ...opts, worktreeId })
       }
     },
 
     markFileDirty: (fileId, dirty, opts) => {
+      // An edit made after "Don't Save" was never discarded; the new map makes session writers look again.
+      if (
+        dirty &&
+        isEditDroppedOnClose(fileId) &&
+        unmarkDroppedEdits(editorBufferSiblingViewIds(get(), fileId))
+      ) {
+        set((s) => ({ editorDrafts: { ...s.editorDrafts } }))
+      }
       let previewKept = false
       set((s) => {
         // Per-keystroke openFiles rebuilds caused typing lag; preserve no-op identity.
@@ -154,6 +191,17 @@ export function createOpenFileMutations(
         }
         const buffer = editorBufferOf(s, file)
         const needsPreviewClear = dirty && file.isPreview
+        if (dirty) {
+          // A split can preview a file whose shared record is permanent.
+          const asked = askedPreviewTabs.get(fileId)
+          const previewTabIds = previewTabIdsOf(s, fileId)
+          previewKept = file.isPreview === true || previewTabIds.some((id) => !asked?.has(id))
+          if (previewKept) {
+            askedPreviewTabs.set(fileId, new Set(previewTabIds))
+          }
+        } else {
+          askedPreviewTabs.delete(fileId)
+        }
         // Clear disk-equal drafts from clean tabs or shared models can restore stale text; keep differing Markdown whitespace as real unsaved edits.
         const draft = s.editorDrafts[fileId]
         const dropDraft =
@@ -169,23 +217,22 @@ export function createOpenFileMutations(
         ) {
           return s
         }
-        previewKept = needsPreviewClear === true
         return {
           ...writeEditorBuffer(
             s,
             fileId,
             { isDirty: dirty },
-            needsPreviewClear ? { isPreview: undefined } : undefined
+            {
+              ...(needsPreviewClear ? { isPreview: undefined } : {}),
+              // Saved or discarded: text typed later never came with the move.
+              ...(!dirty && file.fromProjectMove ? { fromProjectMove: undefined } : {})
+            }
           ),
           // Why every view: views of one record share one draft.
           ...(dropDraft
             ? { editorDrafts: withoutKeys(s.editorDrafts, editorBufferSiblingViewIds(s, fileId)) }
             : {}),
-          ...(needsPreviewClear
-            ? {
-                unifiedTabsByWorktree: endPreviewTabsOfFile(s, fileId)
-              }
-            : {})
+          unifiedTabsByWorktree: keepEditedTabsHere(s, file, dirty)
         }
       })
       // An edit keeps the preview, as a double click: main promotes its tabs, including one its
@@ -231,7 +278,8 @@ export function createOpenFileMutations(
             ? {
                 ...f,
                 isUntitled: undefined,
-                deleteUntouchedOnClose: undefined
+                deleteUntouchedOnClose: undefined,
+                newlyCreatedUntitled: undefined
               }
             : f
         )

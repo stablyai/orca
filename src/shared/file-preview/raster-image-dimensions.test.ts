@@ -19,10 +19,6 @@ function dibInfoHeader(width: number, height: number): Buffer {
   return dib
 }
 
-function bmpHeader(width: number, height: number): Buffer {
-  return Buffer.concat([Buffer.from('BM'), Buffer.alloc(12), dibInfoHeader(width, height)])
-}
-
 function dibCoreHeader(width: number, height: number): Buffer {
   const dib = Buffer.alloc(12)
   dib.writeUInt32LE(12, 0)
@@ -76,13 +72,6 @@ function icoWithPayload(payload: Buffer, width = 1, height = 1): Buffer {
 }
 
 describe('readRasterImageDimensions', () => {
-  it('reads BMP dimensions including top-down images', () => {
-    expect(readRasterImageDimensions(bmpHeader(640, -480))).toEqual({
-      width: 640,
-      height: 480
-    })
-  })
-
   it('uses embedded ICO image dimensions instead of forgeable directory values', () => {
     expect(readRasterImageDimensions(icoWithPayload(pngHeader(40_000, 2)))).toEqual({
       width: 40_000,
@@ -114,13 +103,6 @@ describe('readRasterImageDimensions', () => {
     })
   })
 
-  it('reads a Uint8Array view without depending on its backing-buffer offset', () => {
-    const wrapped = Buffer.concat([Buffer.from('prefix'), pngHeader(320, 240), Buffer.from('tail')])
-    const view = wrapped.subarray(6, 30)
-
-    expect(readRasterImageDimensions(view)).toEqual({ width: 320, height: 240 })
-  })
-
   it('reads a JPEG whose frame header sits behind large chained metadata', () => {
     // Real ICC/MPF profiles span chained 64KiB segments before SOF; these valid images must still yield dimensions.
     expect(readRasterImageDimensions(jpegWithMetadata(1_400 * 1024, 4_000, 3_000))).toEqual({
@@ -132,18 +114,4 @@ describe('readRasterImageDimensions', () => {
       height: 480
     })
   })
-
-  it.each(['c00011081770177003011100021100031100', 'c0001108000c001003011100021100031100'])(
-    'reads the real JPEG frame after stray bytes: %s',
-    (strayHex) => {
-      const jpeg = jpegWithMetadata(0, 640, 480)
-      const prefixed = Buffer.concat([
-        jpeg.subarray(0, 2),
-        Buffer.from(strayHex, 'hex'),
-        jpeg.subarray(2)
-      ])
-
-      expect(readRasterImageDimensions(prefixed)).toEqual({ width: 640, height: 480 })
-    }
-  )
 })

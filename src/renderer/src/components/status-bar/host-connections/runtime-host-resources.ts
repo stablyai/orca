@@ -15,7 +15,7 @@ export type RuntimeHostResourceResult =
   | { status: 'unreachable' }
   | { status: 'update-required' }
 
-export type RuntimeHostResourceCall = (environmentId: string) => Promise<unknown>
+type RuntimeHostResourceCall = (environmentId: string) => Promise<unknown>
 
 /** Null when the reply arrives after the asking view stopped wanting it, so it is never parsed. */
 export async function readRuntimeHostResources(
@@ -30,15 +30,9 @@ export async function readRuntimeHostResources(
     }
     const snapshot = parseRuntimeHostSnapshot(reply)
     return snapshot ? { status: 'sampled', snapshot } : { status: 'update-required' }
-  } catch (error) {
-    return hasErrorCode(error, 'method_not_found')
-      ? { status: 'update-required' }
-      : { status: 'unreachable' }
+  } catch {
+    return { status: 'unreachable' }
   }
-}
-
-function hasErrorCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code
 }
 
 function finiteNumber(value: unknown): number | null {

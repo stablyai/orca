@@ -1,4 +1,4 @@
-import { useState, type Ref } from 'react'
+import { Fragment, useState, type Ref } from 'react'
 import { Presence } from 'radix-ui/internal'
 import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -11,6 +11,7 @@ import { useElementSize } from '@/hooks/use-element-size'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { shallow } from '@/store/shallow'
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
 import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
 import { NativeChatRailSearch, type RailSearch } from './NativeChatRailSearch'
@@ -37,6 +38,8 @@ export function railSearchCenter(total: number, count: number): string {
   const center = SEARCH_HEIGHT + INSET + MAX_HALF_FOCUS + (searchRows(count) * SEARCH_ROW) / 2
   return `min(50%, calc(${searchTop(total)} + var(--spacing) * ${center}))`
 }
+
+type BoxExtent = { textHeight: number; above: number; below: number }
 
 export function NativeChatRailPreview({
   items,
@@ -70,11 +73,24 @@ export function NativeChatRailPreview({
   const below = search ? count - above : Math.min(after, NEIGHBORS)
   const { ref: measure, size } = useElementSize<HTMLSpanElement>()
   // Measure the text independently of the animated frame so wrapping never feeds back into its height.
-  const half = size?.height ? `${size.height / 2}px` : `calc(var(--spacing) * ${MAX_HALF_FOCUS})`
+  const halfOf = (height: number): string =>
+    height ? `${height / 2}px` : `calc(var(--spacing) * ${MAX_HALF_FOCUS})`
+  const textHeight = size?.height ?? 0
+  const half = halfOf(textHeight)
+  // Shrinking under a wheeling pointer would hand the wheel to the transcript behind.
+  const [held, setHeld] = useState<BoxExtent | null>(null)
+  if (held && !open) {
+    setHeld(null)
+  }
+  const box: BoxExtent = {
+    textHeight: Math.max(textHeight, held?.textHeight ?? 0),
+    above: search ? above : Math.max(above, held?.above ?? 0),
+    below: search ? below : Math.max(below, held?.below ?? 0)
+  }
   const extent = (rows: number): string =>
-    `calc(${half} + var(--spacing) * ${INSET + rows * rowHeight})`
-  const center = extent(above)
-  const tail = extent(below)
+    `calc(${halfOf(box.textHeight)} + var(--spacing) * ${INSET + rows * rowHeight})`
+  const center = extent(box.above)
+  const tail = extent(box.below)
   const height = `calc(${center} + ${tail} + var(--spacing) * ${search ? SEARCH_HEIGHT : 0})`
   // Keep the input still while filtering and clip the outer rows first in short panes.
   const top = search
@@ -98,6 +114,8 @@ export function NativeChatRailPreview({
             : 'pointer-events-none animate-out fade-out-0 motion-safe:slide-out-to-right-1'
         )}
         style={{ top, height: `min(100%, ${height})` }}
+        onWheel={() => setHeld((current) => (shallow(current, box) ? current : box))}
+        onPointerLeave={() => setHeld(null)}
         onPointerDown={(event) => {
           if (!(event.target instanceof HTMLInputElement)) {
             event.preventDefault()
@@ -231,21 +249,21 @@ function PreviewReel({
   const label = (row: NativeChatRailItem, rowIndex: number): React.ReactNode => {
     const text = nativeChatRailItemLabel(row, t)
     const result = matches?.[rowIndex]
-    if (!result?.match || result.item.id !== row.id) {
+    if (!result || result.item.id !== row.id) {
       return text
     }
-    const display = nativeChatRailRowDisplay(text, result.match, rowIndex === index ? 42 : 24)
-    const mark = display.mark
-    if (!mark) {
-      return text
-    }
+    const display = nativeChatRailRowDisplay(text, result.matches, rowIndex === index ? 42 : 24)
     return (
       <>
-        {display.text.slice(0, mark.start)}
-        <mark className="bg-transparent p-0 font-semibold text-theme-accent">
-          {display.text.slice(mark.start, mark.end)}
-        </mark>
-        {display.text.slice(mark.end)}
+        {display.marks.map((mark, markIndex) => (
+          <Fragment key={mark.start}>
+            {display.text.slice(display.marks[markIndex - 1]?.end ?? 0, mark.start)}
+            <mark className="bg-transparent p-0 font-semibold text-theme-accent">
+              {display.text.slice(mark.start, mark.end)}
+            </mark>
+          </Fragment>
+        ))}
+        {display.text.slice(display.marks.at(-1)?.end)}
       </>
     )
   }

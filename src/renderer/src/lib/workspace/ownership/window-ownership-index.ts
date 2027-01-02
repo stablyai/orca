@@ -1,26 +1,26 @@
 import { useSyncExternalStore } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
-import type { Bot } from '../../../../../shared/bot-types'
-import { resolveTabSourceHostId } from '../../../../../shared/bots/workspace-agent-resolution'
+import type { Bot } from '#shared/bot-types'
+import { resolveTabSourceHostId } from '#shared/bots/work/workspace-agent-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowOwnershipSnapshot,
   type WorkspaceWindowClaim
-} from '../../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   EMPTY_WINDOW_OWNERSHIP_LOOKUP,
   buildWindowOwnershipLookup,
   markerWindowKeyForProject,
   markerWindowKeyForWorkspace,
   type WindowOwnershipLookup
-} from '../../../../../shared/window-ownership/window-ownership-lookup'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/window-ownership/window-ownership-lookup'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import {
   claimWindowItem,
   currentWindowKey,
@@ -128,7 +128,7 @@ export function getProjectMarkerWindowKey(
   return markerWindowKeyForProject(lookup, hostId, repoId, thisWindowKey)
 }
 
-/** O(1): whether the current window owns the global floating terminal workspace (W11). */
+/** O(1): whether the current window owns the global floating terminal workspace. */
 export function isFloatingTerminalOwnedByThisWindow(
   lookup: WindowOwnershipLookup = getWindowOwnershipIndex(),
   thisWindowKey: string = currentWindowKey()
@@ -137,8 +137,8 @@ export function isFloatingTerminalOwnedByThisWindow(
 }
 
 /**
- * Transfer ownership of the floating terminal workspace to this window through O1's single
- * ownership service (W11): secondary windows claim it as an extra claim without altering their
+ * Transfer ownership of the floating terminal workspace to this window through main's single
+ * ownership service: secondary windows claim it as an extra claim without altering their
  * active workspace view; the main window releases it from whichever window currently holds it.
  */
 export async function claimFloatingTerminalForThisWindow(): Promise<boolean> {

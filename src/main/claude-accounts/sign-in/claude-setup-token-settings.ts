@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '#shared/agent-accounts/claude/claude-profile-routing'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { readClaudeStateObjectAsync } from './claude-state-login'
 import { writeSecretFileAtomically } from './claude-reauth-credentials'
 

@@ -8,12 +8,22 @@ import {
 import { OrchestrationError } from '../../orchestration-error'
 import { canReleaseWorkerWithoutOwnedTerminal } from '../../terminal-authority/release/terminal-less-worker-release'
 import type { OrchestrationDb } from '../orchestration-db'
+import {
+  refuseClaimedWorkerTerminal,
+  type WorkerTerminalReplacement
+} from '../worker-dispatch/worker-terminal-claim'
 import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
 
+export type WorkerTerminalReleaseOptions = {
+  structuredSessionClosed?: boolean
+  /** The follow-up that replaces this terminal, refused once another start took it. */
+  replacedFor?: WorkerTerminalReplacement
+}
+
 export function requestWorkerTerminalRelease(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   dispatchId: string,
-  options?: { structuredSessionClosed?: boolean }
+  options?: WorkerTerminalReleaseOptions
 ):
   | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
   | { disposition: 'released'; resource: null }
@@ -25,10 +35,14 @@ export function requestWorkerTerminalRelease(
       /** The keep-open revision the release's exit proof speaks for. */
       attempt?: number
     } {
-  this.db.exec('BEGIN IMMEDIATE')
+  db.db.exec('BEGIN IMMEDIATE')
   try {
-    const dispatch = this.getDispatchContextById(dispatchId)
-    const worker = this.getWorkerDispatch(dispatchId)
+    if (options?.replacedFor) {
+      const { handle, runtime, followUpOf } = options.replacedFor
+      refuseClaimedWorkerTerminal(db, handle, runtime, followUpOf)
+    }
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+    const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
     if (!dispatch) {
       throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
     }
@@ -39,7 +53,7 @@ export function requestWorkerTerminalRelease(
           `Dispatch ${dispatchId} is ${dispatch.status}; only a settled dispatch can release.`
         )
       }
-      this.db.exec('COMMIT')
+      db.db.exec('COMMIT')
       return { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
     }
     if (!WORKER_SETTLED_STATES.includes(worker.state)) {
@@ -49,48 +63,46 @@ export function requestWorkerTerminalRelease(
         `Dispatch ${dispatchId} is ${worker.state}; only a settled worker can release. Use worker-stop to cancel an active worker.`
       )
     }
-    const resource = this.getWorkerTerminalResourceByOwner(dispatchId)
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
     if (!resource) {
-      const transferred = this.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId)
+      const transferred = db.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(dispatchId)
       if (transferred || worker.stage === 'released') {
-        this.db.exec('COMMIT')
+        db.db.exec('COMMIT')
         return transferred
           ? { disposition: 'retained', resource: transferred, reason: 'ownership_transferred' }
           : { disposition: 'already_released', resource: null }
       }
       if (!canReleaseWorkerWithoutOwnedTerminal(dispatch, worker, options)) {
-        this.db.exec('COMMIT')
+        db.db.exec('COMMIT')
         return { disposition: 'retained', resource: null, reason: 'no_owned_resource' }
       }
-      this.db
+      db.db
         .prepare(
           `UPDATE worker_dispatches
            SET stage = 'released', agent_terminal_handle = NULL, updated_at = datetime('now')
            WHERE dispatch_id = ? AND state = ? AND stage <> 'released'`
         )
         .run(dispatchId, worker.state)
-      this.db.exec('COMMIT')
+      db.db.exec('COMMIT')
       return { disposition: 'released', resource: null }
     }
     const decision = decideWorkerTerminalRelease(resource)
     if (decision.action === 'already_released') {
-      this.db.exec('COMMIT')
+      db.db.exec('COMMIT')
       return { disposition: 'already_released', resource }
     }
-    if (worker.state === 'stopped' || worker.state === 'abandoned') {
-      const attempt = readWorkerTerminalReleaseAttempt(this, resource.id)
-      this.db.exec('COMMIT')
-      return { disposition: 'retained', resource, reason: 'identity_unproven', attempt }
-    }
-    if (decision.action === 'retained') {
-      const attempt = readWorkerTerminalReleaseAttempt(this, resource.id)
-      this.db.exec('COMMIT')
-      return { disposition: 'retained', resource, reason: decision.reason, attempt }
+    const unproven = worker.state === 'stopped' || worker.state === 'abandoned'
+    if (unproven || decision.action === 'retained') {
+      const reason =
+        decision.action === 'retained' && !unproven ? decision.reason : 'identity_unproven'
+      const attempt = readWorkerTerminalReleaseAttempt(db, resource.id)
+      db.db.exec('COMMIT')
+      return { disposition: 'retained', resource, reason, attempt }
     }
     if (resource.release_state === 'retained' && resource.retained_reason === 'user_requested') {
-      this.db.prepare('DELETE FROM worker_terminal_archives WHERE dispatch_id = ?').run(dispatchId)
+      db.db.prepare('DELETE FROM worker_terminal_archives WHERE dispatch_id = ?').run(dispatchId)
     }
-    this.db
+    db.db
       .prepare(
         `UPDATE worker_terminal_resources
          SET release_state = CASE
@@ -103,13 +115,13 @@ export function requestWorkerTerminalRelease(
          WHERE id = ? AND ${WORKER_TERMINAL_RELEASABLE_ROW_SQL}`
       )
       .run(resource.id)
-    this.db.exec('COMMIT')
+    db.db.exec('COMMIT')
     return {
       disposition: 'requested',
-      resource: this.getWorkerTerminalResource(resource.id) as WorkerTerminalResourceRow
+      resource: db.workerTerminals.getWorkerTerminalResource(resource.id)!
     }
   } catch (error) {
-    this.db.exec('ROLLBACK')
+    db.db.exec('ROLLBACK')
     throw error
   }
 }

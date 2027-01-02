@@ -3,10 +3,10 @@
 import {
   isAgentExecutableToken,
   unwrapAgentCommandSlice
-} from '../../../shared/agent-launch/startup/agent-executable-args'
-import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
-import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-launch/startup/agent-executable-args'
+import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
+import { MCP_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readOpenCodeInlineConfig } from '../../opencode/opencode-inline-config'
 import { withOpenCodeStandaloneServer } from '../../opencode/opencode-private-server'
 import {
@@ -16,7 +16,7 @@ import {
   withTokenReference,
   type TerminalMcpAdapter
 } from './terminal-mcp-delivery'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const opencode: TerminalMcpAdapter = {
   agent: 'opencode',
@@ -48,19 +48,21 @@ export const opencode: TerminalMcpAdapter = {
         : null
     const useV2Schema = isV2 || existingNested !== null
     const ownServers = useV2Schema ? (existingNested ?? {}) : existingMcp
-    const platform = platformOf(launch)
+    const shaped = await shimmed(
+      launch.servers.map((server) => withTokenReference(server, `{env:${MCP_TOKEN_ENV}}`)),
+      platformOf(launch)
+    )
     const skipped: string[] = []
     const mcp = Object.fromEntries(
-      launch.servers.flatMap((given): [string, unknown][] => {
-        const flatEntry = Object.hasOwn(existingMcp, given.name) ? existingMcp[given.name] : null
+      shaped.flatMap((server): [string, unknown][] => {
+        const flatEntry = Object.hasOwn(existingMcp, server.name) ? existingMcp[server.name] : null
         if (
-          Object.hasOwn(ownServers, given.name) ||
+          Object.hasOwn(ownServers, server.name) ||
           (useV2Schema && isPlainRecord(flatEntry) && typeof flatEntry.type === 'string')
         ) {
-          skipped.push(given.name)
+          skipped.push(server.name)
           return []
         }
-        const server = shimmed(withTokenReference(given, `{env:${MCP_TOKEN_ENV}}`), platform)
         return [
           [
             server.name,

@@ -3,6 +3,32 @@
 import { card, region, scrollState, toggle } from './fixture-session.mjs'
 
 export async function runListScrollChecks({ check, scene, assert, shot }) {
+  await check('clipped elapsed labels pause and catch up on reveal', () =>
+    scene('twentyOpen720', { width: 760, height: 900 }, async (page) => {
+      const times = region(page).locator('[data-worker-dock-state="running"] .tabular-nums[title]')
+      const first = times.first()
+      const last = times.last()
+      await first.scrollIntoViewIfNeeded()
+      const before = await last.textContent()
+      await first.filter({ hasText: await first.textContent() }).waitFor({ state: 'detached' })
+      assert((await last.textContent()) === before, 'clipped time changed with the visible one')
+      // Pause the shared interval so its next tick cannot mask a missed reveal notification.
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      try {
+        await last.scrollIntoViewIfNeeded()
+        await last.filter({ hasText: before }).waitFor({ state: 'detached' })
+      } finally {
+        await page.evaluate(() => {
+          delete document.visibilityState
+          document.dispatchEvent(new Event('visibilitychange'))
+        })
+      }
+    })
+  )
+
   for (const [width, sceneName] of [
     [760, 'twentyOpen720'],
     [430, 'twentyOpen390'],

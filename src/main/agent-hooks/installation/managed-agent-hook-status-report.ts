@@ -12,6 +12,8 @@ import {
 import { fileErrorPath } from '../../filesystem/file-write-error'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { reportAgentHookFailure } from './agent-hook-failure-sink'
 
 type HookReportSettings = Partial<
   Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
@@ -105,7 +107,7 @@ export function errorStatus(
     configPath: fileErrorPath(error),
     ...(typeof code === 'string' ? { errorCode: code } : {}),
     managedHooksPresent: false,
-    detail: error instanceof Error ? error.message : String(error)
+    detail: errorMessage(error)
   }
 }
 
@@ -124,7 +126,7 @@ export function skippedStatus(
   }
 }
 
-export const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
+export const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp', 'prime-agent'] as const
 type Agent = (typeof pluginAgents)[number]
 type Write = (report: (error: unknown) => void) => void | 'missing'
 type PluginFile = { path: string; write: Write }
@@ -146,13 +148,18 @@ export function rememberPlugin(id: string, agent: Agent, path: string, write: Wr
   }
 }
 
-export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: Agent) => boolean) {
+export function installPluginAgents(
+  agents: readonly Agent[],
+  allowed?: (agent: Agent) => boolean,
+  homes: PluginFiles = {}
+) {
   const results: AgentHookInstallStatus[] = []
   for (const agent of agents) {
     const installed = new Map<string, boolean>()
     let failure: AgentHookInstallStatus | undefined
     let missing = false
-    for (const [id, files] of waitingPlugins) {
+    const pending = agent === 'prime-agent' ? [] : waitingPlugins
+    for (const [id, files] of homes[agent] ? [...pending, [null, homes] as const] : pending) {
       const target = files[agent]
       if (!target || (files.probing && agent !== 'omp') || allowed?.(agent) === false) {
         continue
@@ -178,12 +185,15 @@ export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: 
       }
       if (installed.get(target.path) && (!fallback || installed.get(fallback.path))) {
         delete files[agent]
-        if (!Object.keys(files).length) {
+        if (id !== null && !Object.keys(files).length) {
           waitingPlugins.delete(id)
         }
       }
     }
     const success = { agent, managedHooksPresent: true, configPath: '', detail: null }
+    if (failure && allowed?.(agent) !== false) {
+      reportAgentHookFailure('setup', agent, failure)
+    }
     if (failure || (installed.size && !missing)) {
       results.push(failure ?? { ...success, state: 'installed' })
     }

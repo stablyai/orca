@@ -1,4 +1,4 @@
-import { boundInlineText } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { fileChangeApprovalDetail } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-file-change-approval-detail'
 import { MAX_CODEX_DETAIL_BYTES } from '../journal/codex-structured-journal-limits'
 import {
   readCodexItemStreamRecord,
@@ -29,15 +29,5 @@ export function codexFileChangeApprovalDetail(changes: unknown): string | null {
       }
     ]
   })
-  if (files.length === 0) {
-    return null
-  }
-  // List every file before diff content so a large first diff cannot hide later paths.
-  const summary = files.map((file) => file.label).join('\n')
-  const patches = files
-    .filter((file) => file.diff.length > 0)
-    .map((file) => (files.length === 1 ? file.diff : `${file.path}\n${file.diff}`))
-  return boundInlineText([summary, ...patches].join('\n\n'), {
-    inlineHeadBytes: MAX_CODEX_DETAIL_BYTES
-  }).text
+  return fileChangeApprovalDetail(files, { inlineHeadBytes: MAX_CODEX_DETAIL_BYTES })
 }

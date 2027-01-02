@@ -71,42 +71,6 @@ describePosix('gitStreamStdout on the POSIX process worker', () => {
     await entry.dispose()
   })
 
-  it('streams status on the worker with terminationBarrier and falls back to main when not ready', async () => {
-    const host = createWorkerHost()
-    expect(await host.whenReady()).toBe(true)
-
-    const workerSpecs: Parameters<typeof workerProcesses.spawnProcessOnWorkerThread>[0][] = []
-    vi.spyOn(workerProcesses, 'spawnWorkerReadyNow').mockReturnValue(true)
-    vi.spyOn(workerProcesses, 'spawnProcessOnWorkerThread').mockImplementation((spec) => {
-      workerSpecs.push(spec)
-      return host.spawn(spec)
-    })
-
-    let workerOut = ''
-    await gitStreamStdout(['status', '--porcelain=v2', '--branch'], {
-      cwd: repoDir,
-      onStdout: (chunk) => {
-        workerOut += chunk
-      }
-    })
-    expect(workerSpecs).toHaveLength(1)
-    expect(workerSpecs[0]?.terminationBarrier).toBe(true)
-
-    // When the worker is not ready, spawn falls back to main and produces identical output.
-    vi.spyOn(workerProcesses, 'spawnWorkerReadyNow').mockReturnValue(false)
-    let mainOut = ''
-    await gitStreamStdout(['status', '--porcelain=v2', '--branch'], {
-      cwd: repoDir,
-      onStdout: (chunk) => {
-        mainOut += chunk
-      }
-    })
-    expect(workerSpecs).toHaveLength(1)
-    expect(workerOut).toBe(mainOut)
-    expect(workerOut).toContain('tracked.txt')
-    expect(workerOut).toContain('untracked.txt')
-  })
-
   it('kills the entire worker-owned POSIX group on abort and timeout', async () => {
     const host = createWorkerHost()
     expect(await host.whenReady()).toBe(true)

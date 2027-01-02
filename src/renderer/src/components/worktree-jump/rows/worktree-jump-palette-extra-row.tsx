@@ -1,6 +1,7 @@
 import type React from 'react'
 import { CommandItem } from '@/components/ui/command'
 import { formatPaletteSessionAge } from '@/components/cmd-j/palette-session-age'
+import { highlightedSearchSnippet } from '@/components/right-sidebar/ai-vault/search/AiVaultSearchEvidence'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ExtraPaletteItem } from '../worktree-jump-palette-model'
@@ -49,6 +50,14 @@ export function WorktreeJumpPaletteExtraRow({
             secondary={result.line}
             sessionAge={formatPaletteSessionAge(result.lastActiveAt, controller.paletteNowMs, t)}
           />
+          {entry.chat?.excerpt !== undefined ? (
+            <div
+              dir="auto"
+              className="mt-1.5 truncate text-start text-[12px] leading-5 text-muted-foreground/88 [&_mark]:bg-transparent [&_mark]:px-0 [&_mark]:font-semibold [&_mark]:text-foreground"
+            >
+              {highlightedSearchSnippet(entry.chat.excerpt)}
+            </div>
+          ) : null}
         </div>
         {result.trailing ? (
           <div className="flex max-w-[40%] shrink-0 items-center gap-1.5">{result.trailing}</div>

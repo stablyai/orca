@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { prefetchedRolloutSize, rolloutHeadReadDeferred } from './codex-rollout-prefetch-scope'
 
@@ -9,6 +10,7 @@ import {
 } from '../../../agent-status/contracts/agent-status-field-normalization'
 import type { AgentSubagentSnapshot } from '../../../agent-status/contracts/agent-status-subagent-snapshot'
 
+import type { CodexOpenQuestion } from './codex-open-question'
 import {
   readCodexSubagentIdentity,
   readsIdentity,
@@ -30,6 +32,8 @@ export type TrackedCodexSubagent = {
   model?: string
   state: 'working' | 'waiting'
   startedAt: number
+  lastWaitAt?: number
+  questionDigest?: string
   /** Last hook-driven state and timestamp; older parent activity must not clear waiting. */
   hookState?: 'working' | 'waiting'
   hookStateAt?: number
@@ -39,6 +43,8 @@ export type TrackedCodexSubagent = {
   /** A hook-supplied rollout still owed an identity read; polls retry it without a parent transcript. */
   identityPendingPath?: string
   identityRetryAt?: number
+  /** The question this child's last hook asked, if any. */
+  openQuestion?: CodexOpenQuestion
   /** Relay session whose own roster listed this child; only that session may retire it by omission. */
   reportedBy?: string
 }
@@ -52,6 +58,8 @@ export function upsertCodexSubagent(
     model?: string
     state: 'working' | 'waiting'
     fromHook?: true
+    newApproval?: boolean
+    openQuestion?: CodexOpenQuestion
   },
   now: number
 ): void {
@@ -62,15 +70,31 @@ export function upsertCodexSubagent(
   const agentType = normalizeOptionalField(fields.agentType, AGENT_TYPE_MAX_LENGTH)
   const description = normalizeOptionalField(fields.description, AGENT_STATUS_TOOL_INPUT_MAX_LENGTH)
   const model = normalizeOptionalField(fields.model, AGENT_MODEL_MAX_LENGTH)
+  const questionDigest =
+    fields.openQuestion && createHash('sha256').update(fields.openQuestion.callId).digest('hex')
   const existing = roster.get(normalizedId)
   if (existing) {
     existing.agentType = agentType ?? existing.agentType
     existing.description = description ?? existing.description
     existing.model = model ?? existing.model
+    // A sibling may keep the aggregate waiting across this child's next question.
+    const nextQuestion = questionDigest && questionDigest !== existing.questionDigest
+    if (
+      fields.fromHook &&
+      fields.state === 'waiting' &&
+      (existing.state !== 'waiting' || fields.newApproval || nextQuestion)
+    ) {
+      existing.lastWaitAt = Math.max(now, (existing.lastWaitAt ?? existing.startedAt) + 1)
+    }
     existing.state = fields.state
     if (fields.fromHook) {
       existing.hookState = fields.state
       existing.hookStateAt = now
+      existing.openQuestion = fields.openQuestion
+      existing.questionDigest = questionDigest
+    } else if (fields.state !== 'waiting') {
+      existing.openQuestion = undefined
+      existing.questionDigest = undefined
     }
     return
   }
@@ -80,7 +104,15 @@ export function upsertCodexSubagent(
     model,
     state: fields.state,
     startedAt: now,
-    ...(fields.fromHook ? { hookState: fields.state, hookStateAt: now } : {})
+    ...(fields.fromHook && fields.state === 'waiting' && { lastWaitAt: now }),
+    ...(fields.fromHook
+      ? {
+          hookState: fields.state,
+          hookStateAt: now,
+          questionDigest,
+          openQuestion: fields.openQuestion
+        }
+      : {})
   })
 }
 
@@ -275,8 +307,12 @@ export function seedCodexSubagentRoster(
       },
       snapshot.startedAt
     )
-    const tracked = reportedBy ? roster.get(snapshot.id.trim()) : undefined
+    const tracked = roster.get(snapshot.id.trim())
     if (tracked) {
+      tracked.lastWaitAt = snapshot.lastWaitAt ?? tracked.lastWaitAt
+      tracked.questionDigest = snapshot.questionDigest
+    }
+    if (tracked && reportedBy) {
       tracked.reportedBy = reportedBy
     }
   }
@@ -294,7 +330,9 @@ export function codexRosterToSnapshots(
     description: tracked.description,
     model: tracked.model,
     state: tracked.state,
-    startedAt: tracked.startedAt
+    startedAt: tracked.startedAt,
+    ...(tracked.questionDigest && { questionDigest: tracked.questionDigest }),
+    ...(tracked.lastWaitAt !== undefined && { lastWaitAt: tracked.lastWaitAt })
   }))
   snapshots.sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id, 'en'))
   return snapshots

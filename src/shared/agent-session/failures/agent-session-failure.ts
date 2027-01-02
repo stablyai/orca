@@ -1,9 +1,10 @@
 import {
   readAgentSwitchFailure,
-  readAgentUpdate,
   readAttachmentProblem,
+  readModelFailureFields,
   type AgentSessionAgentSwitchFailure,
-  type AgentSessionAttachmentProblem
+  type AgentSessionAttachmentProblem,
+  type AgentSessionCliTooOld
 } from './agent-session-failure-details'
 import type { AgentSessionAccountKind } from './agent-session-availability'
 import {
@@ -18,6 +19,11 @@ import {
   readAgentSessionRequestTimeout,
   type AgentSessionRequestTimeout
 } from './agent-session-request-timeout'
+import {
+  readAgentSessionStartProblem,
+  type AgentSessionStartProblem
+} from './agent-session-start-problem'
+import { wslOfflineField, type AgentSessionWslOfflineField } from './agent-session-wsl-offline'
 import { readFailedMcpServer } from './agent-session-mcp-server-failure'
 import { STATUS_ROW_ONLY_FAILURE_KINDS } from './agent-session-status-row-failure-kinds'
 import { structuralValuesEqualIgnoringUndefined } from '../../collections/structural-value-equality'
@@ -30,7 +36,7 @@ import { isPlainRecord } from '../../validation/plain-record'
 // Write typed facts with legacy text/reason sentences that released clients print directly. Set provider detail only at composition; later strings cannot prove authorship.
 
 /** One per situation with its own honest next step; a new one needs copy before it compiles. */
-export const AGENT_SESSION_FAILURE_KINDS = [
+const AGENT_SESSION_FAILURE_KINDS = [
   /** Only an observed exit: the provider stopped while starting. */
   'providerStartFailed',
   'savedConversationMissing',
@@ -66,6 +72,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'launchPreparationFailed',
   'conversationOpenInTerminal',
   'conversationOpenElsewhere',
+  /** Orca's own Codex server never let go of the conversation's file; only its exit does. */
+  'conversationHeldByOrcaServer',
   'providerExited',
   'restartFailed',
   'providerRejected',
@@ -104,6 +112,8 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'backgroundTaskNotStopped',
   'answerUnconfirmed',
   'hostFault',
+  /** Orca stopped the agent because its output could not be saved on a full disk. */
+  'hostDiskFull',
   /** Orca stopped an agent whose start never finished. */
   'hostStopped',
   /** The provider is retrying a request its API refused; not a failure yet. */
@@ -124,7 +134,7 @@ export const AGENT_SESSION_FAILURE_KINDS = [
 ] as const
 export type AgentSessionFailureKind = (typeof AGENT_SESSION_FAILURE_KINDS)[number]
 
-export function isAgentSessionFailureKind(value: unknown): value is AgentSessionFailureKind {
+function isAgentSessionFailureKind(value: unknown): value is AgentSessionFailureKind {
   return typeof value === 'string' && AGENT_SESSION_FAILURE_KINDS.some((kind) => kind === value)
 }
 
@@ -142,7 +152,7 @@ export function isSubmissionRejectionKind(key: unknown): key is SubmissionReject
 
 /** `person`: written by the provider for whoever reads the chat, shown inline. `log`: a stderr
  *  tail or exit status, shown only behind Details. */
-export type ProviderDiagnosticAudience = 'person' | 'log'
+type ProviderDiagnosticAudience = 'person' | 'log'
 
 export type ProviderDiagnostic = {
   text: string
@@ -152,12 +162,10 @@ export type ProviderDiagnostic = {
 /** Bound stderr dumps to the lease exit-reason cap so diagnostics always fit the record. */
 export const MAX_PROVIDER_DIAGNOSTIC_CHARS = 512
 
-export {
-  AGENT_SESSION_ATTACHMENT_PROBLEM_REASONS,
-  type AgentSessionAgentSwitchFailure,
-  type AgentSessionAgentSwitchFailureCause,
-  type AgentSessionAttachmentProblem,
-  type AgentSessionAttachmentProblemReason
+export type {
+  AgentSessionAgentSwitchFailureCause,
+  AgentSessionAttachmentProblem,
+  AgentSessionAttachmentProblemReason
 } from './agent-session-failure-details'
 
 /** What the provider said it is retrying, in its own fields. */
@@ -177,8 +185,10 @@ export type AgentSessionProviderRetry = {
 export const ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND =
   'antigravity-prediction-permission-denied'
 
-export type AgentSessionFailureFact = {
+export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   kind: AgentSessionFailureKind
+  /** On `notSignedIn`: the agent that was not signed in. */
+  agent?: string
   account?: AgentSessionAccountKind
   /** Provider diagnostic, rejected model/plugin identity, or the host error on `launchPreparationFailed`; never Orca's sentence. */
   detail?: ProviderDiagnostic
@@ -203,16 +213,24 @@ export type AgentSessionFailureFact = {
   requestTimeout?: AgentSessionRequestTimeout
   /** On `startFailed`: the configured MCP server the agent's own start rejection blamed. */
   failedMcpServer?: string
+  /** On `startFailed`: why Orca's background service started no agent; `detail` holds only an error code. */
+  startProblem?: AgentSessionStartProblem
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
    *  running agent reported an older one. A fixed capability boundary, never the installed version. */
   agentUpdate?: string
+  /** On `modelUnavailable`: the agent said it has no such model. Absent, the model may still work. */
+  modelConfirmedGone?: true
+  /** On `modelUnavailable`: the agent refused the model because its CLI is too old. */
+  cliTooOld?: AgentSessionCliTooOld
   /** On `agentSwitchFailed`: the target agent and why the switch could not run. */
   agentSwitch?: AgentSessionAgentSwitchFailure
   /** On `providerRejected`: classified before truncation as Google's exact 403 prediction denial. */
   predictionPermissionDenied?: true
+  /** On `providerResponseFailed`: the login works, but its account has no plan the agent may use. */
+  noSubscription?: true
 }
 
-export type AgentSessionBackgroundStop = 'task' | 'all'
+type AgentSessionBackgroundStop = 'task' | 'all'
 
 /** Persisted kinds may be newer; place them only through readAgentSessionFailureFact or the rejection classifier. */
 export type UnreadAgentSessionFailureFact = { kind: string }
@@ -234,6 +252,15 @@ export function providerDiagnostic(
   return bounded ? { text: bounded, audience } : undefined
 }
 
+const MAX_FAILURE_AGENT_CHARS = 128
+
+function readFailureAgent(value: unknown): string | undefined {
+  const agent = typeof value === 'string' ? value.trim() : ''
+  return agent && agent.length <= MAX_FAILURE_AGENT_CHARS && !/\p{Cc}/u.test(agent)
+    ? agent
+    : undefined
+}
+
 export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   kind: TKind,
   extra: Omit<AgentSessionFailureFact, 'kind' | 'usageLimit'> & { usageLimit?: unknown } = {}
@@ -243,8 +270,10 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ? providerDiagnostic(extra.detail.text, extra.detail.audience)
     : undefined
   const usageLimit = readAgentSessionUsageLimit(extra.usageLimit)
+  const agent = kind === 'notSignedIn' ? readFailureAgent(extra.agent) : undefined
   return {
     kind,
+    ...(agent ? { agent } : {}),
     ...(extra.account ? { account: extra.account } : {}),
     ...(detail ? { detail } : {}),
     ...(extra.refusal ? { refusal: extra.refusal } : {}),
@@ -252,6 +281,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.retry ? { retry: extra.retry } : {}),
     ...(usageLimit ? { usageLimit } : {}),
     ...(extra.argumentProblem ? { argumentProblem: extra.argumentProblem } : {}),
+    ...wslOfflineField(extra),
     ...(extra.neverReachedAgent ? { neverReachedAgent: true as const } : {}),
     ...(extra.startFinal ? { startFinal: true as const } : {}),
     ...(extra.backgroundStop ? { backgroundStop: extra.backgroundStop } : {}),
@@ -259,17 +289,23 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(kind === 'startFailed' && extra.failedMcpServer
       ? { failedMcpServer: extra.failedMcpServer }
       : {}),
-    ...(kind === 'modelUnavailable' && readAgentUpdate(extra.agentUpdate)
-      ? { agentUpdate: extra.agentUpdate }
-      : {}),
+    ...(kind === 'startFailed' && extra.startProblem ? { startProblem: extra.startProblem } : {}),
+    ...(kind === 'modelUnavailable' ? readModelFailureFields(extra) : {}),
     ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {}),
     ...(kind === 'providerRejected' && extra.predictionPermissionDenied === true
       ? { predictionPermissionDenied: true as const }
+      : {}),
+    ...(kind === 'providerResponseFailed' && extra.noSubscription === true
+      ? { noSubscription: true as const }
       : {})
   }
 }
 
-export function isProviderDiagnostic(value: unknown): value is ProviderDiagnostic {
+/** The account can't run a turn until something changes on it: a sign-in, or its plan. */
+export const failureRefusesLogin = (fact: AgentSessionFailureFact | undefined): boolean =>
+  fact?.kind === 'notSignedIn' || fact?.noSubscription === true
+
+function isProviderDiagnostic(value: unknown): value is ProviderDiagnostic {
   return (
     isPlainRecord(value) &&
     typeof value.text === 'string' &&
@@ -317,7 +353,9 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
   const argumentProblem = readAgentSessionArgumentProblem(value.argumentProblem)
   const requestTimeout = readAgentSessionRequestTimeout(value.requestTimeout)
   const agentSwitch = readAgentSwitchFailure(value.agentSwitch)
+  const agent = readFailureAgent(value.agent)
   return agentSessionFailureFact(value.kind, {
+    ...(agent ? { agent } : {}),
     ...(value.account === 'managed' || value.account === 'system'
       ? { account: value.account }
       : {}),
@@ -327,6 +365,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(retry ? { retry } : {}),
     usageLimit: value.usageLimit,
     ...(argumentProblem ? { argumentProblem } : {}),
+    ...wslOfflineField(value),
     ...(value.neverReachedAgent === true ? { neverReachedAgent: true as const } : {}),
     ...(value.startFinal === true ? { startFinal: true as const } : {}),
     ...(value.backgroundStop === 'task' || value.backgroundStop === 'all'
@@ -334,11 +373,13 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
       : {}),
     ...(requestTimeout ? { requestTimeout } : {}),
     failedMcpServer: readFailedMcpServer(value.failedMcpServer),
-    ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
+    startProblem: readAgentSessionStartProblem(value.startProblem),
+    ...readModelFailureFields(value),
     ...(agentSwitch ? { agentSwitch } : {}),
     ...(value.kind === 'providerRejected' && value.predictionPermissionDenied === true
       ? { predictionPermissionDenied: true as const }
-      : {})
+      : {}),
+    ...(value.noSubscription === true ? { noSubscription: true as const } : {})
   })
 }
 
@@ -382,5 +423,3 @@ export function withProviderDiagnostic<TError extends Error>(
 ): TError {
   return diagnostic ? Object.assign(error, { providerDiagnostic: diagnostic }) : error
 }
-
-export { agentSessionFailureDetailText } from './agent-session-failure-quoted-detail'
