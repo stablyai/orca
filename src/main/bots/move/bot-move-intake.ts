@@ -37,7 +37,7 @@ export function deliveriesToTake(
 ): readonly unknown[] {
   const { bots } = runtime.parts
   const { departures } = bots.records
-  const leaving = departures.moving()
+  const leaving = departures.leaving()
   if (leaving.size === 0) {
     return raws
   }
@@ -51,7 +51,9 @@ export function deliveriesToTake(
     if (delivery?.kind === 'start') {
       started.set(conversation, botId)
     }
-    const waiting = botId === undefined ? [...leaving] : leaving.has(botId ?? '') ? [botId!] : []
+    // One that says no bot waits only for a move, which ends: a bot can wait for its new owner for long.
+    const waiting =
+      botId === undefined ? [...departures.moving()] : leaving.has(botId ?? '') ? [botId!] : []
     waiting.forEach(departures.turnsAway)
     return waiting.length === 0
   })

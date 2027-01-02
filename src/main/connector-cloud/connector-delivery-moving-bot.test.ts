@@ -34,6 +34,7 @@ function setup() {
   const fake = fakeSeam()
   const sent: ConnectorAck[] = []
   const leaving = new Set(['scout'])
+  const waiting = new Set<string>()
   const turnsAway = vi.fn(() => true)
   const bots = [makeTestBot({ id: 'scout' }), makeTestBot({ id: 'wren' })]
   // By its channel: the chat host isn't there yet, so only the link says whose chat it is.
@@ -45,7 +46,14 @@ function setup() {
   const runtime = {
     parts: {
       bots: {
-        records: { list: () => bots, departures: { moving: () => leaving, turnsAway } },
+        records: {
+          list: () => bots,
+          departures: {
+            leaving: () => new Set([...leaving, ...waiting]),
+            moving: () => leaving,
+            turnsAway
+          }
+        },
         links,
         getExternalConversationSeam() {
           return {
@@ -75,7 +83,7 @@ function setup() {
   const taken = () =>
     [...fake.calls.start.mock.calls, ...fake.calls.send.mock.calls].map(([, , id]) => id)
   const poll = (...batch: unknown[]) => acks.deliverAll(batch, () => 60_000, null)
-  return { leaving, turnsAway, acks, poll, taken, sent }
+  return { leaving, waiting, turnsAway, acks, poll, taken, sent }
 }
 
 // Confirmed here, a message is answered by neither computer.
@@ -144,5 +152,19 @@ it('leaves one that does not say whose it is while a bot is being moved', async 
   poll(message('unknown', 'C7'), { deliveryId: 'from-a-newer-cloud' })
   await new Promise((resolve) => setImmediate(resolve))
   expect([sent, turnsAway.mock.calls.length]).toEqual([[], 2])
+  acks.stop()
+})
+
+// Taken for its old owner, an answer would change the bot's work after somebody else was signed in.
+it('confirms nothing for a bot that waits for its new owner, and holds up no other chat', async () => {
+  const { leaving, waiting, acks, poll, sent } = setup()
+  leaving.clear()
+  waiting.add('scout')
+  poll(message('first', 'C9', 'scout'), message('linked', 'C1'), declined('share', 'scout'))
+  poll(message('unknown', 'C7'), message('other', 'C8', 'wren'))
+  await vi.waitFor(() => expect(acks.settled).toBe(true))
+  const confirmed = new Set(sent.map(({ deliveryId }) => deliveryId))
+  expect(['first', 'linked', 'share'].filter((id) => confirmed.has(id))).toEqual([])
+  expect([confirmed.has('unknown'), confirmed.has('other')]).toEqual([true, true])
   acks.stop()
 })

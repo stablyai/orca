@@ -18,6 +18,8 @@ export type BotMoveIdentity = z.infer<typeof BotMoveIdentity>
 
 /** What a person reads who writes to it meanwhile. */
 export const BOT_IS_MOVING = 'This bot is moving to another computer. Try again in a moment.'
+/** The same where it may also wait for its new owner. */
+export const BOT_IS_UNAVAILABLE = 'This bot is unavailable. Please try again later.'
 
 /** What the cloud last called a bot that ever moved, for the account it was asked as. `deleted`: a person
  *  deleted the bot here. */
@@ -42,12 +44,16 @@ export type BotOldOwner = {
   name: string
   /** The team it was shared with, whose admin takes it. */
   orgId: string
+  /** The account that said so. */
+  to: string
   /** Names this one hand-over, so asking again gets the same answer. */
   moveId: string
   /** When they said so: what was connected on this computer until then is the old owner's. */
   at: number
   /** That is closed. */
   closed?: true
+  /** The cloud was asked for it, and may have given it. */
+  asked?: true
   /** The cloud has given it to the account signed in here; what Orca holds for its old owner is still open. */
   taken?: true
 }

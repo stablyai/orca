@@ -95,7 +95,7 @@ export function installConnectorHost({
   })
   const google = new ConnectorBotGoogle({
     bots: () =>
-      withTeamOffers(store.getBots(), (id) =>
+      withTeamOffers(store.parts.bots.getOurBots(), (id) =>
         runtime.parts.bots.records.shareRoles.offeringTeam(id)
       ),
     accounts: () => getGoogleConnect()?.accounts() ?? null
@@ -146,8 +146,14 @@ export function installConnectorHost({
     runForEvent: (automationId, event, gate) =>
       runtime.parts.commands.automations.runForEvent(automationId, event, gate)
   })
+  const { records } = runtime.parts.bots
   const avatars = new BotAvatarSync({
-    bots: runtime.parts.bots.records,
+    bots: {
+      enabled: () => records.enabled(),
+      readAvatarImage: (...args) => records.readAvatarImage(...args),
+      slackIcons: records.slackIcons,
+      list: () => store.parts.bots.getOurBots()
+    },
     cloud: () => runtime.parts.bots.getConnectorCloud()
   })
   runtime.parts.bots.setConnectorCloud(
@@ -233,6 +239,7 @@ export function installConnectorHost({
         // Each healthy poll says 'answered': that would cut a wait the cloud asked for short.
         if (why !== 'answered') {
           void runtime.parts.bots.teamBotReports.send()
+          runtime.parts.bots.records.oldOwners.settle()
         }
       })
     )

@@ -139,6 +139,7 @@ export function withInMemorySessions<T extends object>(
   fillMissing(store.parts.bots, {
     getLeavingBots: () => new Set(),
     getBotOldOwners: () => [],
+    getOurBots: () => Reflect.get(store, 'getBots')?.() ?? [],
     hasCutMove: () => false
   })
   fillMissing(store.parts.sessionSnapshots, snapshots)
