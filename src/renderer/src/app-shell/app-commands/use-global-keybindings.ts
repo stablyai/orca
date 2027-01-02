@@ -201,7 +201,7 @@ export function useGlobalKeybindings(args: {
 
       const matchShortcut = (actionId: KeybindingActionId): boolean =>
         keybindingMatchesAction(actionId, input, shortcutPlatform, keybindings, {
-          context,
+          context: input.doubleTapModifier ? 'app' : context,
           terminalShortcutPolicy,
           terminalFirstShortcutExceptions
         })

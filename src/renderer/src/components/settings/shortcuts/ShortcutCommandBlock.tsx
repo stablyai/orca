@@ -21,6 +21,9 @@ import { ShortcutUnboundAction } from './ShortcutUnboundAction'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
 import { useTranslate } from '@/i18n/use-translate'
 
+// Only these scopes are dispatched while a terminal has focus.
+const TERMINAL_EXCEPTION_SCOPES = new Set(['global', 'tabs', 'terminal'])
+
 type ShortcutCommandBlockProps = {
   item: KeybindingDefinition
   groupTitle: string
@@ -257,6 +260,7 @@ export function ShortcutCommandBlock({
         {showTerminalException &&
         !clearOnly &&
         hasNonDoubleTapBinding &&
+        TERMINAL_EXCEPTION_SCOPES.has(item.scope) &&
         isKeybindingPotentialTerminalConflict(item) ? (
           <label className="flex w-fit cursor-pointer items-center gap-1.5 ps-2 text-2xs leading-4 text-muted-foreground">
             <Checkbox
