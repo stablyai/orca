@@ -8,7 +8,7 @@ import { useBotHostDown } from '@/lib/bot-host-views'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { ChatWorkersActivity } from '../work/ChatWorkersActivity'
 import { BotUpNextSection } from '../automations/BotUpNextSection'
 import { NO_ACTIVITY, useBotActivityAuthorityRead } from '../work/use-bot-activity'
@@ -78,7 +78,11 @@ import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-
 import { useBotItems } from '../items/list/use-bot-items'
 import { useBotItemsFilter, useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
-import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
+import {
+  useBotItemReading,
+  useBotItemsSeenMark,
+  useMarkBotItemsOpened
+} from '../items/list/use-bot-items-seen-mark'
 import {
   loadedBotItemWalkList,
   useBotItemWalk,
@@ -276,7 +280,9 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
     setReturnTo(null)
     walk.open(uid)
   })
+  const { reading, beginReading } = useBotItemReading(bot, seenAtOpen)
   const openListed = (item: BotItem): void => {
+    beginReading(item)
     const needs = list.groups.needs_you.some((each) => each.uid === item.uid)
     openItem(item.uid, needs ? beginItemChatFollow(bot, item.uid) : undefined)
   }
@@ -284,7 +290,14 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
     setReturnTo(null)
     walk.close()
   }
-  useBotItemOpenRequest(bot, (uid, _owner, follow) => openItem(uid, follow), showList)
+  useBotItemOpenRequest(
+    bot,
+    (uid, _owner, follow) => {
+      beginReading(null)
+      openItem(uid, follow)
+    },
+    showList
+  )
   const back = (): void => {
     const left = walk.close()
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => walkList.groups[id].map((item) => item.uid))
@@ -330,12 +343,15 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
   const teammate = botPickedOther(shownPick, entries)?.label ?? null
   const hasFilterChips = Boolean(list.read && (filter.needsYou || teammate))
   if (openUid && !coldOffline) {
+    const visit = reading?.uid === openUid && itemBot === bot ? reading : null
     return (
       <BotItemOwnerCheck value={checkItemOwner}>
         <BotItemPane
           bot={itemBot}
           uid={openUid}
           listed={listedOpenItem}
+          readThrough={visit?.readThrough}
+          onActivityShown={visit?.onActivityShown}
           walk={walk}
           offline={offline}
           onBack={back}

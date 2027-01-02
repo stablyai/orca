@@ -25,7 +25,7 @@ import {
 } from '@/components/bots/hosts/use-bot-needs-you-items'
 import { botItemForChat, chatSessionIdOfTab } from './activity-inbox-chat-item'
 import { isBotDroppedByLiveHost } from './activity-inbox'
-import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
+import { botItemLeftNeedsYou, reopenKeptItem } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
@@ -72,6 +72,7 @@ export type ActivityInboxEntry =
       at: number
       bot: Bot
       item: BotItem
+      readThrough?: number
       read: boolean
       /** Its host is too old to say what is new to you: it stays until it is answered. */
       todo?: true
@@ -106,6 +107,7 @@ type EntryRowProps = {
   isFirst?: boolean
   selected: boolean
   popoverOpen?: boolean
+  popoverReadThrough?: number
   /** Set for an item Unreads keeps past its reply, which reads nothing: whether it is known to have left Needs you. */
   keptLeft?: boolean
   onPopoverOpenChange?: (key: string, open: boolean, restoreFocus?: boolean) => void
@@ -134,7 +136,13 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
         a.bot === b.bot
       )
     case 'item':
-      return b.kind === 'item' && a.bot === b.bot && a.item === b.item && a.todo === b.todo
+      return (
+        b.kind === 'item' &&
+        a.bot === b.bot &&
+        a.item === b.item &&
+        a.readThrough === b.readThrough &&
+        a.todo === b.todo
+      )
     case 'access':
       return b.kind === 'access' && a.request === b.request && a.bot === b.bot
   }
@@ -145,6 +153,7 @@ function sameEntryRowProps(prev: EntryRowProps, next: EntryRowProps): boolean {
     prev.isFirst === next.isFirst &&
     prev.selected === next.selected &&
     prev.popoverOpen === next.popoverOpen &&
+    prev.popoverReadThrough === next.popoverReadThrough &&
     prev.keptLeft === next.keptLeft &&
     prev.onPopoverOpenChange === next.onPopoverOpenChange &&
     prev.onClosePopover === next.onClosePopover &&
@@ -159,6 +168,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
   isFirst = false,
   selected,
   popoverOpen = false,
+  popoverReadThrough,
   keptLeft,
   onPopoverOpenChange,
   onClosePopover,
@@ -183,6 +193,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
           isFirst={isFirst}
           selected={selected}
           popoverOpen={popoverOpen}
+          popoverReadThrough={popoverReadThrough}
           keptLeft={keptLeft}
           onPopoverOpenChange={onPopoverOpenChange}
           onClosePopover={onClosePopover}
@@ -310,6 +321,7 @@ function ItemEntryRow({
   isFirst,
   selected,
   popoverOpen = false,
+  popoverReadThrough,
   keptLeft,
   onPopoverOpenChange,
   onClosePopover,
@@ -352,6 +364,7 @@ function ItemEntryRow({
   }
   return (
     <ActivityInboxBotItemPopover
+      readThrough={popoverReadThrough}
       bot={bot}
       item={item}
       open={popoverOpen}
@@ -377,13 +390,14 @@ function ItemEntryRow({
           popupExpanded={popoverOpen}
           popupControlsId={controlsId}
           onOpen={(event) => {
-            onOpened(entry)
+            const jumpToBot = getShortcutPlatform() === 'darwin' ? event.metaKey : event.ctrlKey
+            const reopening = gone && canOpenInBot && !jumpToBot && !popoverOpen
+            onOpened(reopening ? reopenKeptItem(entry) : entry)
             // Kept after leaving Needs you: open while the bot is live, unless a landed full Items list already dropped it.
             if (!canOpenInBot) {
               onClosePopover?.()
               return
             }
-            const jumpToBot = getShortcutPlatform() === 'darwin' ? event.metaKey : event.ctrlKey
             if (jumpToBot) {
               openFullInBot()
               return

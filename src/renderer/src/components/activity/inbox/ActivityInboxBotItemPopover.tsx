@@ -72,6 +72,7 @@ function isOwnedPopoverTarget(content: HTMLElement, target: EventTarget | null):
 }
 
 export function ActivityInboxBotItemPopover({
+  readThrough,
   bot,
   item,
   open,
@@ -82,6 +83,7 @@ export function ActivityInboxBotItemPopover({
 }: {
   bot: Bot
   item: BotItem
+  readThrough?: number
   open: boolean
   canOpenInBot?: boolean
   onOpenChange: (open: boolean, restoreFocus?: boolean) => void
@@ -107,6 +109,7 @@ export function ActivityInboxBotItemPopover({
           bot={bot}
           uid={item.uid}
           listed={item}
+          readThrough={readThrough}
           takeFocus={canBotItemPaneTakeFocus}
           commentRef={commentRef}
           onGone={onItemGone}

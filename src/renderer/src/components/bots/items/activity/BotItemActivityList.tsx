@@ -9,7 +9,7 @@ import { isRegisteredCustomAgentId } from '#shared/agent-status/presentation/cus
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { readRegisteredAgentIcon } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../../../../shared/bots/items/bot-items'
+import { parseBotItemEventId, type BotItem, type BotItemEvent } from '#shared/bots/items/bot-items'
 import {
   botItemActivity,
   botItemLiveAskKey,
@@ -180,6 +180,7 @@ export function BotItemActivityList({
   bot,
   item,
   events,
+  readThrough,
   early = false,
   pending,
   quickReplies,
@@ -188,6 +189,8 @@ export function BotItemActivityList({
   bot: Bot
   item: BotItem
   events: readonly BotItemEvent[]
+  /** Last event read before opening. Without a cursor, keep the latest bot comment visible. */
+  readThrough?: number
   /** `events` is only the open question: the rest is not read yet. */
   early?: boolean
   /** Comments sent from the box the host's read doesn't show yet: last, as they were sent. */
@@ -277,7 +280,12 @@ export function BotItemActivityList({
           onJump={jump}
           liveAskId={liveAskId}
           quickReplies={quickReplies}
-          latest={entry.key === latestBotCommentKey}
+          latest={
+            readThrough === undefined
+              ? entry.key === latestBotCommentKey
+              : entry.event.actor.kind !== 'owner' &&
+                (parseBotItemEventId(entry.event.id) ?? 0) > readThrough
+          }
           grows={entry.event.id === grownId}
         />
       )

@@ -2,6 +2,7 @@
 // writes behind reading or re-marking them. Per-item marks sync through the bot's host to paired devices; the bot's
 // seen cursor on its host also advances once every listed item of that bot is read.
 import { useAppStore } from '@/store'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { botRefKey } from '@/lib/bot-hosts'
 import {
   markBotItemsSeen,
@@ -10,13 +11,17 @@ import {
   resendBotItemsCleared
 } from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
-import { isBotNeedsYouItemsReadCurrent } from '@/components/bots/hosts/use-bot-needs-you-items'
+import {
+  botNeedsYouItemsLastRead,
+  isBotNeedsYouItemsReadCurrent
+} from '@/components/bots/hosts/use-bot-needs-you-items'
 import { botHostTakes } from '@/components/bots/hosts/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import type { Bot } from '#shared/bot-types'
 import type { BotItemsListRead } from '#shared/bots/items/bot-item-schema'
 import { botItemEventId, isBotItemSnoozed, type BotItem } from '#shared/bots/items/bot-items'
 import {
+  BOT_ITEM_ACTIVITY_MARKS_MAX,
   botItemMarkKeysByBot,
   type BotItemActivityMark
 } from '#shared/bots/items/bot-item-activity-marks'
@@ -24,6 +29,7 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 import {
   botItemMarkKey,
+  botItemReadThrough,
   botItemOthersLast,
   isBotItemCleared,
   isBotItemUnread,
@@ -119,6 +125,19 @@ export function botItemLeftNeedsYou(
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>
   `item:${botRefKey(bot)}:${item.uid}`
 
+// Leaving Needs you can prune the mark before the bot cursor catches up. Keep this window's reads for previews only.
+const inboxReads = new BoundedMap<string, number>({ maxEntries: BOT_ITEM_ACTIVITY_MARKS_MAX })
+
+function inboxReadThrough(
+  bot: Bot,
+  item: BotItem,
+  seen: number | null,
+  mark: BotItemActivityMark | undefined
+): number | undefined {
+  const local = inboxReads.peek(botItemMarkKey(bot, item)) ?? 0
+  return botItemReadThrough(item, seen === null ? null : Math.max(seen, local), mark)
+}
+
 /** Every Needs you item of the counted bots except cleared ones; the opened one stays even once cleared. */
 export function buildBotItemEntries(
   itemsByBot: BotItemsByBot,
@@ -148,6 +167,7 @@ export function buildBotItemEntries(
         at: item.lastActivityAt,
         bot,
         item,
+        readThrough: inboxReadThrough(bot, item, seen, mark),
         read: !isBotItemUnread(item, seen, mark),
         ...(cleared ? { openedOnly: true as const } : {}),
         ...(todo ? { todo: true as const } : {})
@@ -155,6 +175,31 @@ export function buildBotItemEntries(
     }
   }
   return entries
+}
+
+// A kept row missed list updates since it opened. Refresh its snapshot only on the next open.
+export function reopenKeptItem(entry: ItemEntry): ItemEntry {
+  const { bot, item, readThrough } = entry
+  if (readThrough === undefined) {
+    return entry
+  }
+  const mark = readBotItemMark(useAppStore.getState().botItemActivityMarks, bot, item)
+  const seen = Math.max(readThrough, readBotItemsSeen(bot))
+  // The kept snapshot can predate events another device read or marked unread. Follow the item's current
+  // latest non-owner event so a manual unread on it is not swallowed by the read cursor; a stale unread mark
+  // on an older event must not pull the boundary back once a newer event exists.
+  const live = botNeedsYouItemsLastRead(bot)?.find((candidate) => candidate.uid === item.uid)
+  const othersLast = Math.max(
+    botItemOthersLast(item),
+    live ? botItemOthersLast(live) : 0,
+    mark?.seen ?? 0,
+    mark?.unread ?? 0
+  )
+  const current =
+    othersLast === botItemOthersLast(item)
+      ? item
+      : { ...item, othersLastEventId: botItemEventId(othersLast) }
+  return { ...entry, readThrough: inboxReadThrough(bot, current, seen, mark) }
 }
 
 /** The bot's report, when its list is current as of now: only such a list may move shared state. */
@@ -224,6 +269,13 @@ export function markBotItemEntriesRead(
     return
   }
   const marks = applyItemMarks(news, readBotItemMarkPatch)
+  for (const { bot, item } of news) {
+    const key = botItemMarkKey(bot, item)
+    const seen = marks[key]?.seen
+    if (seen !== undefined) {
+      inboxReads.set(key, Math.max(inboxReads.peek(key) ?? 0, seen))
+    }
+  }
   const bots = new Map(news.map((entry) => [botRefKey(entry.bot), entry.bot]))
   advanceBotItemCursors(itemsByBot, bots.values(), marks)
 }
