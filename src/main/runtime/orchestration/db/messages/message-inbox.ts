@@ -13,6 +13,7 @@ import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { orcaSessionAddressSql } from '../orca-session-address-sql'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
+import { RUN_COORDINATOR_NOTICE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
 import { MESSAGE_ID_UPDATE_BATCH_SIZE, captureMailboxRead } from './message-read-mailboxes'
 
 const MESSAGE_MUTATION_SAVEPOINT = 'message_id_mutation'
@@ -276,6 +277,7 @@ export class MessageInboxStore extends OrchestrationStore {
   }
 
   private clearDelivered(ids: string[], onlySql: string): void {
+    // Passive coordinator notices stay pre-delivered so outage/redrive recovery never wakes an idle coordinator.
     runBatchedMessageMutation(
       this.orchestration,
       ids,
@@ -283,7 +285,8 @@ export class MessageInboxStore extends OrchestrationStore {
         `UPDATE messages
        SET delivered_at = NULL, pointer_enter_pending = 0, pointer_pty_id = NULL,
            pointer_process_incarnation = NULL
-       WHERE read = 0 AND id IN (${placeholders}) ${onlySql}`
+       WHERE read = 0 AND id IN (${placeholders})
+         AND from_handle <> '${RUN_COORDINATOR_NOTICE_SENDER}' ${onlySql}`
     )
   }
 

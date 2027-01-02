@@ -1,4 +1,5 @@
 import type { DisplacedCoordinator } from '#shared/orchestration/displaced-coordinator'
+import { RUN_COORDINATOR_NOTICE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { TerminalRecordsPart } from '../../../../terminal/records/terminal-records-part'
@@ -91,4 +92,45 @@ export function currentCoordinatorAddress(
   run: RunRow
 ): string | null {
   return mailboxAddressOf(currentCoordinator(runtime, db, runCoordinatorKey(run)).key)
+}
+
+const DISPLACED_COORDINATOR_NOTICE_ID_PREFIX = 'msg_run_displaced_'
+
+/** Leaves a passive direct-mailbox notice for a live displaced coordinator without waking it. */
+export function notifyDisplacedCoordinator(
+  db: OrchestrationDb,
+  runId: string,
+  consumerGeneration: number,
+  caller: OrchestrationCoordinatorKey,
+  previous: DisplacedCoordinator | undefined
+): void {
+  if (previous?.liveness !== 'live') {
+    return
+  }
+  const id = `${DISPLACED_COORDINATOR_NOTICE_ID_PREFIX}${runId}_g${consumerGeneration}`
+  const newCoordinator = mailboxAddressOf(caller) ?? 'another coordinator'
+  try {
+    if (db.inbox.getMessageById(id)) {
+      return
+    }
+    db.messages.insertMessage({
+      id,
+      from: RUN_COORDINATOR_NOTICE_SENDER,
+      to: previous.address,
+      type: 'status',
+      priority: 'normal',
+      orcaAuthored: 'run-coordinator-notice',
+      subject: `Run ${runId} coordinator changed`,
+      body: `${newCoordinator} took over Run ${runId} at consumer generation ${consumerGeneration} (replacing generation ${previous.consumerGeneration}). No reply is needed; check with the user if this was not a planned handoff.`,
+      payload: JSON.stringify({
+        kind: 'run_coordinator_displaced',
+        runId,
+        previousConsumerGeneration: previous.consumerGeneration,
+        consumerGeneration,
+        newCoordinator
+      })
+    })
+  } catch (error) {
+    console.warn('[orchestration] failed to notify displaced coordinator', runId, error)
+  }
 }

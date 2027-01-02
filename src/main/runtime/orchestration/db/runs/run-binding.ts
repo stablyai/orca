@@ -28,6 +28,8 @@ type RunBindingRequest = {
   coordinatorOrcaSessionId?: OrcaSessionId | null
   takeoverLegacy?: boolean
   legacyCoordinatorAuthority?: LegacyCoordinatorAuthority
+  /** Invoked after COMMIT with the pre-bind Run row and exact committed generation from the same transaction. */
+  onCommitted?: (committed: { before: RunRow; consumerGeneration: number }) => void
 }
 
 /** What a committed binding changed, for the listeners told after it. */
@@ -48,6 +50,7 @@ export class RunBindingStore extends OrchestrationStore {
       paneKey: params.coordinatorPaneKey,
       orcaSessionId: params.coordinatorOrcaSessionId ?? null
     }
+    let before: RunRow
     let effects: RunBindingEffects
     this.db.exec('BEGIN IMMEDIATE')
     try {
@@ -56,6 +59,7 @@ export class RunBindingStore extends OrchestrationStore {
         this.db.exec('ROLLBACK')
         return undefined
       }
+      before = run
       const facts = this.readBindingFactsOrRefuse(run, coordinator, params)
       const refusal = legacyTakeoverRefusal(
         facts,
@@ -70,6 +74,12 @@ export class RunBindingStore extends OrchestrationStore {
       this.db.exec('ROLLBACK')
       throw error
     }
+    params.onCommitted?.({
+      before,
+      consumerGeneration: effects.rebound
+        ? before.consumer_generation + 1
+        : before.consumer_generation
+    })
     this.announceBinding(params.runId, effects)
     return this.orchestration.runs.getRun(params.runId)
   }
