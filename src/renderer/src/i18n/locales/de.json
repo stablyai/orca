@@ -25857,7 +25857,11 @@
         "titleLimitHit": "Kontolimit erreicht",
         "titleModelLimitHit": "Limit für {{model}} erreicht",
         "titleUnnamedModelLimitHit": "Modell-Limit erreicht",
-        "titleIsBack": "{{agent}} ist wieder verfügbar",
+        "titleSessionReset": "{{agent}}: Sitzungslimit zurückgesetzt",
+        "titleWeeklyReset": "{{agent}}: Wochenlimit zurückgesetzt",
+        "titleWeeklyModelReset": "{{agent}}: Wochenlimit für das Modell zurückgesetzt",
+        "titleCreditsReset": "{{agent}}: Limit für zusätzliche Nutzung zurückgesetzt",
+        "titleLimitReset": "{{agent}}: Limit zurückgesetzt",
         "backAt": "Wieder da um {{time}}",
         "backOn": "Wieder da: {{time}}",
         "autoAt": "Auto um {{time}}",
@@ -26697,7 +26701,11 @@
         "bareGitHubReferencesCopy": "Issues und Pull Requests des Projekts öffnen. owner/repo#123 und vollständige URLs bleiben immer verlinkt.",
         "bareGitHubReferencesSearchNumber": "Issue-Nummer",
         "bareGitHubReferencesSearchAutolink": "Autolink",
-        "bareGitHubReferencesSearchPreview": "Vorschau"
+        "bareGitHubReferencesSearchPreview": "Vorschau",
+        "promptHistoryTitle": "Prompt-Verlauf",
+        "promptHistoryCopy": "Behält deine letzten 50 Prompts aus neuen Chats auf diesem Gerät. Beim Ausschalten werden sie gelöscht.",
+        "promptHistorySearchRecent": "letzte Prompts",
+        "promptHistorySearchPrivacy": "Datenschutz"
       },
       "voice": {
         "setupFailed": "Das Diktat konnte nicht eingerichtet werden.",
@@ -38255,7 +38263,23 @@
     "chooseDraftHost": "Vor dem Senden einen Host für diesen Entwurf auswählen.",
     "hostChanged": "Dieser Host hat sich geändert. Vor dem Senden erneut einen Host auswählen.",
     "hostNeedsProject": "Projekt erforderlich",
-    "hostUnavailable": "Dieser Host ist nicht verfügbar. Einen anderen Host auswählen."
+    "hostUnavailable": "Dieser Host ist nicht verfügbar. Einen anderen Host auswählen.",
+    "promptHistory": {
+      "clear": "Prompt-Verlauf löschen",
+      "turnOff": "Prompt-Verlauf ausschalten",
+      "label": "Letzte Prompts",
+      "search": "Letzte Prompts durchsuchen",
+      "noMatches": "Keine passenden Prompts",
+      "copy": "Prompt kopieren",
+      "remove": "Aus dem Verlauf entfernen",
+      "cleared": "Prompt-Verlauf gelöscht",
+      "undo": "Rückgängig",
+      "turnedOff": "Prompt-Verlauf ist ausgeschaltet",
+      "turnedOffDetail": "Gespeicherte Prompts wurden gelöscht. Wieder einschalten unter Einstellungen > Chat und Sprache > Chat-Oberfläche.",
+      "options": "Optionen für den Prompt-Verlauf",
+      "changeFailed": "Prompt-Verlauf konnte nicht geändert werden",
+      "removed": "Prompt aus dem Verlauf entfernt"
+    }
   },
   "tabMove": {
     "busy": "Dieser Tab wird noch gestartet. Versuche es gleich noch einmal.",
