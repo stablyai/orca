@@ -1,5 +1,6 @@
 import { useRef } from 'react'
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
@@ -162,8 +163,24 @@ export function SkillsFilterToolbar({
                   density="compact"
                   surface="background"
                   inset="leadingIcon"
-                  adornment={filters.query === '' ? 'shortcut' : 'none'}
+                  adornment={hasQuery ? 'trailing' : 'shortcut'}
                 />
+                {hasQuery ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="absolute right-0.5 top-1/2 -translate-y-1/2"
+                    aria-label={t('auto.components.skills.SkillsPage.clearSearch', 'Clear search')}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      clearQuery()
+                      inputRef.current?.focus()
+                    }}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                ) : null}
               </div>
             </RailPageSearch>
           </>
