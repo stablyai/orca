@@ -45,6 +45,8 @@ const BOT_ITEMS_READ_OPS = [
   'owedMail',
   'owedCommentAttachmentUploads',
   'commentAttachmentUploads',
+  'botCommentUploads',
+  'movedItemIds',
   'prWatchByPr',
   'takesMovedItems'
 ] as const
