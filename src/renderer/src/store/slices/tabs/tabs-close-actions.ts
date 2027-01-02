@@ -203,8 +203,6 @@ export function createTabsCloseActions(
             if (closed?.contentType === 'agent-session') {
               retireNativeChatTab(closed, nextUnifiedTabsByWorktree, current)
               releaseRemovedChatTabsLater([closed])
-            } else if (closed?.contentType === 'terminal') {
-              releaseRemovedChatTabsLater([closed])
             }
             const nextGroupsByWorktree = replaceRecordEntries(current.groupsByWorktree, [
               [worktreeId, nextGroups]

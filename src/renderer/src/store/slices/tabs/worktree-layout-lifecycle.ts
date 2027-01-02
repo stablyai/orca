@@ -1,4 +1,3 @@
-import { releaseRemovedChatTabsLater } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-releaser'
 import {
   retirePendingWorkspaceTabs,
   hasPendingEntityTab
@@ -86,11 +85,6 @@ export function removeWorktreeLayout(
     s.openFiles.filter((file) => worktreeIds.has(file.worktreeId)).map((file) => file.id)
   )
   retirePendingWorkspaceTabs(worktreeIds, removedContentIds)
-  releaseRemovedChatTabsLater(
-    [...worktreeIds].flatMap((id) =>
-      (s.unifiedTabsByWorktree[id] ?? []).filter((tab) => tab.contentType === 'terminal')
-    )
-  )
   const placements = keep(omitByWorktree(s.unifiedTabsByWorktree), kept?.unifiedTabs)
   const referenced = new Set(
     Object.values(placements).flatMap((tabs) =>

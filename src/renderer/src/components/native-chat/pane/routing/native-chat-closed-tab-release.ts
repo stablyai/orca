@@ -199,8 +199,4 @@ function releaseGone(
   }
 }
 
-export function ensureRemovedChatTabsReleaser(): void {
-  setRemovedChatTabsReleaser(releaseRemovedChatTabs)
-}
-
-ensureRemovedChatTabsReleaser()
+setRemovedChatTabsReleaser(releaseRemovedChatTabs)
