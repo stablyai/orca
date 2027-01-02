@@ -4,13 +4,15 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { McpServer } from '#shared/mcp-servers/mcp-servers'
 import { McpServersError } from './mcp-servers-error'
 
-/** Which plugin added an entry, under which of its server names; `unsorted` asks the next sync to
- *  learn again whether Orca signs in to it, after a check that couldn't reach the address. */
+/** Which plugin added an entry, under which of its server names; `dev` marks entries from a
+ *  development folder, and `unsorted` asks the next sync to learn again whether Orca signs in to
+ *  it, after a check that couldn't reach the address. */
 const PluginMarkSchema = lazyZodSchema(() =>
   z.object({
     key: z.string(),
     server: z.string(),
     name: z.string(),
+    dev: z.literal(true).optional(),
     unsorted: z.literal(true).optional()
   })
 )

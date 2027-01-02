@@ -255,7 +255,7 @@ export async function rebindCanonicalEndpoint(
     : new Error('Timed out rebinding canonical daemon socket after live handover')
 }
 
-export async function recoverAmbiguousSameProtocolHandover(params: {
+async function recoverAmbiguousSameProtocolHandover(params: {
   incumbent: Pick<DaemonClient, 'request' | 'disconnect'>
   stagedClient: Pick<DaemonClient, 'request' | 'disconnect'> & {
     ensureConnectedWithin?: DaemonClient['ensureConnectedWithin']

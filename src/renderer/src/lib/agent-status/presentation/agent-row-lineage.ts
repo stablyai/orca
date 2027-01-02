@@ -1,7 +1,7 @@
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { buildAgentRowLineageTree } from './agent-row-lineage-model'
 
-export type AgentRowLineagePresentation = {
+type AgentRowLineagePresentation = {
   depth: 0 | 1
   parentPaneKey?: string
   isFirstSibling: boolean
@@ -9,7 +9,7 @@ export type AgentRowLineagePresentation = {
   childCount: number
 }
 
-export type DashboardAgentRowWithLineage = DashboardAgentRow & {
+type DashboardAgentRowWithLineage = DashboardAgentRow & {
   lineage: AgentRowLineagePresentation
 }
 

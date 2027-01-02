@@ -16,7 +16,10 @@ import {
   hostTestMessage,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  standInDispatch,
+  eventually
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { BotGroupRuntime } from './bot-group-runtime'
 
@@ -56,14 +59,14 @@ it('skips running-request reads for warm-idle and cold-idle members at N and 10N
           wrapAdapter: (scripted) => ({
             ...scripted,
             steeringMode: () => 'inject',
-            dispatch: async ({ sessionId, clientMessageId }) => ({
+            dispatch: standInDispatch(async ({ sessionId, clientMessageId }) => ({
               state: 'accepted' as const,
               providerIdentity: {
                 provider: 'claude' as const,
                 sessionId,
                 uuid: `msg-${clientMessageId}`
               }
-            })
+            }))
           })
         })
         for (const sessionId of memberIds.slice(1)) {

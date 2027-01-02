@@ -3,12 +3,12 @@ export type SystemPowerLifecycleListener = {
   onResume: () => void
 }
 
-export type SystemPowerState = 'awake' | 'suspended'
+type SystemPowerState = 'awake' | 'suspended'
 
 // Mirrors awake-clock.ts: uninterrupted running while marked suspended proves a lost resume event.
-export const SYSTEM_SUSPEND_HEARTBEAT_MS = 20_000
-export const SYSTEM_SUSPEND_SLEEP_GAP_MS = 3 * SYSTEM_SUSPEND_HEARTBEAT_MS
-export const SYSTEM_SUSPEND_LOST_RESUME_MS = 2 * 60_000
+const SYSTEM_SUSPEND_HEARTBEAT_MS = 20_000
+const SYSTEM_SUSPEND_SLEEP_GAP_MS = 3 * SYSTEM_SUSPEND_HEARTBEAT_MS
+const SYSTEM_SUSPEND_LOST_RESUME_MS = 2 * 60_000
 
 const listeners = new Set<SystemPowerLifecycleListener>()
 const resumeListeners = new Set<() => void>()

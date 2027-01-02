@@ -17,7 +17,7 @@ import {
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type * as Rpc from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
-import { enqueueRuntimeCall } from './runtime-environment-call-queue'
+import { runtimeCallQueuePool } from './runtime-environment-call-queue'
 import {
   sendRemoteRuntimeConnectionRequestAbortable,
   sendRemoteRuntimeRequestAbortable
@@ -27,6 +27,7 @@ import {
   executeSupportRoutedCall,
   shouldRouteCallBySupport
 } from './runtime-environment-support-routing'
+import { getAcceptedRuntimeEnvironmentCapabilityOutcome } from '../connections/runtime-environment-capability-evidence'
 import { shouldUseSharedControlEnvelope } from '../connections/runtime-environment-shared-control-envelope'
 import { sendEnvelopedOneShotCall } from './runtime-environment-runtime-pinned-send'
 import { resumeAfterIdleStop } from './runtime-environment-idle-stop-resume'
@@ -37,6 +38,7 @@ import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
 } from '../connectivity/runtime-environment-manual-disconnect'
+import { RpcDispatchObservation } from '#shared/remote-runtime/requests/remote-runtime-dispatch-observation'
 import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
 import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
 import { refuseTooOldServer } from './too-old-server-refusal'
@@ -92,7 +94,7 @@ export async function callRuntimeEnvironment(
 }
 
 /** callRuntimeEnvironment past the share's own answers; for a caller that asked them already. */
-export async function callPairedRuntimeEnvironment(
+export function callPairedRuntimeEnvironment(
   userDataPath: string,
   selector: string,
   method: string,
@@ -102,6 +104,8 @@ export async function callPairedRuntimeEnvironment(
   envelope?: Rpc.RuntimeOrchestrationEnvelope,
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+  const startedAt = performance.now()
+  const obs = new RpcDispatchObservation(method)
   return traceTrackedRpcCall(
     {
       scope: 'remote',
@@ -109,23 +113,42 @@ export async function callPairedRuntimeEnvironment(
       // A selector may be the user's environment name; trace only opaque ids.
       ...(ENVIRONMENT_ID_PATTERN.test(selector) ? { environmentId: selector } : {}),
       params,
-      signals: [options?.signal]
+      startedAt,
+      signals: [options?.signal],
+      readDetails: (endAt) => readClientCallDetails(obs, startedAt, endAt)
     },
     () =>
-      callPairedRuntimeEnvironmentInner({
-        userDataPath,
-        selector,
-        method,
-        params,
-        timeoutMs,
-        expectedEnvironmentPairingRevision,
-        envelope,
-        options
-      })
+      obs.observe(() =>
+        callPairedRuntimeEnvironmentInner({
+          obs,
+          userDataPath,
+          selector,
+          method,
+          params,
+          timeoutMs,
+          expectedEnvironmentPairingRevision,
+          envelope,
+          options
+        })
+      )
   )
 }
 
+function readClientCallDetails(obs: RpcDispatchObservation, startedAt: number, endAt: number) {
+  const { queuedAt, dequeuedAt, sentAt, requestId } = obs
+  const queue = queuedAt === undefined ? 0 : (dequeuedAt ?? endAt) - queuedAt
+  return {
+    requestId,
+    attributes: {
+      ...(queuedAt !== undefined && { 'rpc.queue_ms': Math.round(queue) }),
+      'rpc.prep_ms': Math.round((sentAt ?? endAt) - startedAt - queue),
+      ...(sentAt !== undefined && { 'rpc.wire_ms': Math.round(endAt - sentAt) })
+    }
+  }
+}
+
 type PairedRuntimeCall = {
+  obs: RpcDispatchObservation
   userDataPath: string
   selector: string
   method: string
@@ -137,6 +160,7 @@ type PairedRuntimeCall = {
 }
 
 async function callPairedRuntimeEnvironmentInner({
+  obs,
   userDataPath,
   selector,
   method,
@@ -199,13 +223,15 @@ async function callPairedRuntimeEnvironmentInner({
   }
   const environment = await resolveEnvironment(userDataPath, selector)
   // Connect failures reject; retain the dispatched endpoint for hints because queued re-pairing can change it.
-  let endpoint = getPreferredPairedRuntimeConnection(environment).endpoint
+  const connection = getPreferredPairedRuntimeConnection(environment)
+  let endpoint = connection.endpoint
   try {
-    return await enqueueRuntimeCall(
+    return await runtimeCallQueuePool.enqueue(
       environment.id,
       method,
-      () =>
+      obs.wrapQueued(() =>
         resumeAfterIdleStop(async () => {
+          obs.reset()
           if (options?.observeOnly) {
             const current = await resolveEnvironment(userDataPath, environment.id)
             const replacement = runtimeEnvironmentRevisionFailure(
@@ -343,10 +369,20 @@ async function callPairedRuntimeEnvironmentInner({
           )
           markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
           return response
-        }, options?.wake === true),
+        }, options?.wake === true)
+      ),
+      0,
       options?.signal,
       rawParams,
-      options?.chatImage
+      {
+        chatImage: options?.chatImage,
+        sharedControl:
+          getAcceptedRuntimeEnvironmentCapabilityOutcome(
+            environment.id,
+            connection,
+            environment.runtimeId
+          )?.kind === 'supported'
+      }
     )
   } catch (error) {
     if (error instanceof Error && error.name !== 'AbortError') {

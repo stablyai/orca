@@ -143,16 +143,22 @@ export async function prepareStructuredAgentSessionFork(
       sessionId: record.sessionId,
       error
     })
-    return fail(
+    const refusal = agentConversationCopyRefusal(
+      'agent_session_operation_invalid',
+      { reason: 'providerRejected' },
       error instanceof AgentConversationCopyError || error instanceof AgentCliInstallationError
         ? error.message
         : error instanceof Error &&
             (error.name === 'TimeoutError' ||
               (error.cause instanceof Error && error.cause.name === 'TimeoutError'))
           ? `${name} took too long to copy this chat. Try again.`
-          : `${name} could not copy this conversation. Try again.`,
-      'providerRejected'
+          : `${name} could not copy this conversation. Try again.`
     )
+    // Claude's copy worker has ended by now; another agent may still finish its own fork.
+    if (input.agent === 'claude') {
+      refusal.refusal.createAttemptRefusedBeforeCommit = true
+    }
+    return fail(refusal)
   })
   await requireCurrent()
   if (!copy.sessionId.trim() || copy.sessionId === providerSessionId) {

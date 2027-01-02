@@ -41,7 +41,7 @@ export function registerHeadlessPtyRuntime(
       provider: IPtyProvider
     ) => void
   },
-  desktop = false
+  desktop?: { trustSavedRows: boolean }
 ): Promise<void> {
   const session = installPtyIpc({
     runtime,
@@ -63,5 +63,7 @@ export function registerHeadlessPtyRuntime(
   if (!store) {
     return Promise.resolve()
   }
-  return desktop ? hydrateDesktopPtyRegistry(store, runtime) : hydrateLocalPtyRegistryAtBoot(store)
+  return desktop
+    ? hydrateDesktopPtyRegistry(store, runtime, desktop.trustSavedRows)
+    : hydrateLocalPtyRegistryAtBoot(store)
 }

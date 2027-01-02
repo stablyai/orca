@@ -446,6 +446,20 @@ it('keeps owing the reminder when storing it fails, and sends it once storage re
   expect(await worker.readReports()).toHaveLength(2)
 })
 
+// The reminder tells the coordinator to stop the worker, and both timers run out at the same wake.
+it('lets Orca continue a worker first when the computer slept past its reset', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
+  const wake = NOW + 8 * 60 * 60_000
+  await worker.advanceTo(wake)
+  expect(await worker.readReports()).toHaveLength(1)
+  for (let minute = 1; minute <= 12; minute += 1) {
+    await worker.advanceTo(wake + minute * 60_000)
+  }
+  expect(await worker.readReports()).toHaveLength(2)
+})
+
 it('leaves an in-flight worker-stop to settle its own stop when a person closes the chat', async () => {
   const worker = await startWorker()
   worker.database.workerStops.beginWorkerStop(worker.dispatch.id, RUNTIME)
