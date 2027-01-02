@@ -332,6 +332,7 @@ export class BotController {
         await this.persistShares(store, stored)
         this.shareRoles.sharesSaved(bot.id, bot.shares, next.shares)
       }
+      this.shareRoles.botSaved(bot, next)
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
@@ -450,7 +451,12 @@ export class BotController {
     })
   }
 
-  delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
+  /** `moved`: the bot lives on, on another computer. */
+  delete(
+    params: BotDeleteParams,
+    includePending = false,
+    { moved = false } = {}
+  ): Promise<{ deleted: boolean }> {
     const { botId, deleteFolder } = params
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
@@ -483,7 +489,7 @@ export class BotController {
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.shareRoles
-        .saveTeams(new Map([[bot.id, null]]), undefined, bot)
+        .saveTeams(new Map([[bot.id, null]]), moved ? bot.id : undefined, moved ? undefined : bot)
         .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)

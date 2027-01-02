@@ -12,7 +12,11 @@ import {
   type ConnectorResult
 } from '../../connector-cloud/connector-cloud-request'
 import { runWithActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
-import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
+import {
+  DESKTOP_RPC_CALLER,
+  LOCAL_CLI_RPC_CALLER
+} from '../../runtime/rpc/callers/rpc-caller-identity'
+import { makeBot } from '../chats/bot-finished-chat-close.test-fixture'
 import { BotShareRoles } from '../team-share/bot-share-roles'
 import { teamBotEvent } from './team-bot-changes'
 import { TeamBotReports } from './team-bot-reports'
@@ -46,6 +50,8 @@ const fromTeam: BotAccountShare = { ...cleo, shareId: 'team-k1-usr_cleo', level:
 
 const as = <T>(teammate: string | undefined, run: () => T): T =>
   runWithActiveRpcCaller(DESKTOP_RPC_CALLER, run, undefined, undefined, false, undefined, teammate)
+
+const asAgent = <T>(run: () => T): T => runWithActiveRpcCaller(LOCAL_CLI_RPC_CALLER, run)
 
 let dir: string
 beforeEach(() => {
@@ -170,7 +176,7 @@ describe('what a team’s audit log is told of its bots', () => {
     )
     expect(await host.lines()).toEqual([
       { action: 'shared_with_team', actor: OWNER, count: 1 },
-      { action: 'unshared_with_team', actor: OWNER }
+      { action: 'deleted', actor: OWNER }
     ])
   })
 
@@ -267,10 +273,36 @@ describe('what a team’s audit log is told of its bots', () => {
     expect(counts.reduce((sum, count) => sum + count, 0)).toBe(1_800 - 993)
   })
 
-  it('says nothing of a bot that only moved to this computer', async () => {
+  it('says nothing of a bot that only moved, on either computer', async () => {
     const host = serve()
     await as(undefined, () => host.roles.saveTeams(on(), 'bot-1'))
+    host.gone()
+    await as(undefined, () => host.roles.saveTeams(off(), 'bot-1'))
     expect(await host.lines()).toEqual([])
+  })
+
+  it('says which app and which settings, never what they were set to', async () => {
+    const host = serve()
+    await as(undefined, () => host.roles.saveTeams(on()))
+    await host.lines()
+    const bot = { ...makeBot(), id: 'bot-1', name: 'Scout' }
+    const slack = { appId: 'A1', teamId: 'T1' }
+    const member = { id: 'U2', name: 'Cleo Hart', workspaceId: 'T1' }
+    const connected = { ...bot, slack, members: [member], updatedAt: 2 }
+    as('usr_admin', () => host.roles.botSaved(bot, connected))
+    asAgent(() => host.roles.botSaved(connected, { ...connected, name: 'Payroll', paused: true }))
+    as(undefined, () => host.roles.botSaved({ ...connected, paused: true }, connected))
+    host.roles.botSaved(connected, { ...connected, members: [] })
+    as(undefined, () => host.roles.botSaved(connected, bot))
+    // What Orca keeps for itself is no setting.
+    as(undefined, () => host.roles.botSaved(bot, { ...bot, launchRevision: 3, sidebarOrder: 1 }))
+    expect(await host.lines()).toEqual([
+      { action: 'app_connected', actor: 'usr_admin', app: 'slack' },
+      { action: 'settings_changed', byAgent: true, settings: ['name', 'paused'] },
+      { action: 'settings_changed', actor: OWNER, settings: ['resumed'] },
+      { action: 'settings_changed', settings: ['who_can_ask'] },
+      { action: 'app_removed', actor: OWNER, app: 'slack' }
+    ])
   })
 
   it('makes nothing while team bots are off', async () => {

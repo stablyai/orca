@@ -1,4 +1,5 @@
 // Saves the Microsoft companies the cloud says a bot's Teams app is in, so they outlive a restart.
+import { outsideActiveRpcCall } from '../../../callers/active-call'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import {
   BOT_MAX_CONNECTOR_WORKSPACES,
@@ -56,20 +57,23 @@ export async function recordTeams(
 ): Promise<boolean> {
   let current = true
   try {
-    await runtime.parts.bots.records.update(botId, (bot) => {
-      if (accountChanged()) {
-        current = false
-        return null
-      }
-      if ('seen' in change) {
-        return withSeen(bot, stillConnected(botId, change.seen, change.asked), change.domain)
-      }
-      disconnectedAt.set(`${botId}:${change.remove}`, ++disconnects)
-      // Written even with no such row (an older Orca drops them): its people go with this write.
-      return {
-        teamsCompanies: botTeamsCompanies(bot).filter((link) => link.companyId !== change.remove)
-      }
-    })
+    const save = () =>
+      runtime.parts.bots.records.update(botId, (bot) => {
+        if (accountChanged()) {
+          current = false
+          return null
+        }
+        if ('seen' in change) {
+          return withSeen(bot, stillConnected(botId, change.seen, change.asked), change.domain)
+        }
+        disconnectedAt.set(`${botId}:${change.remove}`, ++disconnects)
+        // Written even with no such row (an older Orca drops them): its people go with this write.
+        return {
+          teamsCompanies: botTeamsCompanies(bot).filter((link) => link.companyId !== change.remove)
+        }
+      })
+    // Whoever reads a state now is not who brought it about.
+    await ('seen' in change ? outsideActiveRpcCall(save) : save())
     return current
   } catch (cause) {
     console.error('Failed to save an agent’s Teams state:', cause)
