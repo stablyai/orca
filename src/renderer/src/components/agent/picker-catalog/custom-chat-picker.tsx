@@ -1,7 +1,6 @@
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery,
   toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { DynamicAgentIcon } from '../icons/AgentIcon'
@@ -28,17 +27,6 @@ import type {
 } from '#shared/agent-launch/picker/agent-launch-picker'
 
 // Why: toLowerCase misses İstanbul, a curly apostrophe, final sigma, and a name macOS stores decomposed.
-function customChatNameMatches(name: string, query: string): boolean {
-  const trimmed = query.trim()
-  if (!trimmed) {
-    return true
-  }
-  return includesComposedSearchText(
-    foldSearchText(name),
-    toComposedSearchQuery(foldSearchText(trimmed))
-  )
-}
-
 export function customChatFoldedWordsMatch(haystack: string, query: string): boolean {
   const words = toSearchWords(query)
   if (words.length === 0) {
@@ -90,7 +78,7 @@ export function customChatChoice({
     checked,
     icon: iconAt(14),
     iconAt,
-    matches: (query) => customChatNameMatches(label, query) || customChatNameMatches(agent, query),
+    matches: (query) => customChatFoldedWordsMatch(`${label} ${agent}`, query),
     onSelect,
     customChat: known?.models.length
       ? {
