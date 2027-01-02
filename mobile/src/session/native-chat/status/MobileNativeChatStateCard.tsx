@@ -90,7 +90,7 @@ export function MobileNativeChatStateCard({
   )
 }
 
-const webBalanced = Platform.OS === 'web' && ({ textWrap: 'balance' } as object)
+const webBalanced: object | false = Platform.OS === 'web' && { textWrap: 'balance' }
 
 /** The main way on is filled; the other is plain. */
 function StateCardButton({
