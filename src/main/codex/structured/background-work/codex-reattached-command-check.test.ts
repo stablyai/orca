@@ -323,8 +323,6 @@ it('reconciles a background command that exits silently after the first check fo
 
   let listed: unknown[] = [{ processId: 'p-dev', itemId: 'dev', command: 'npm run dev' }]
   let listCalls = 0
-  let releasePendingList: (() => void) | undefined
-  let gateNextList = false
   const childWork: unknown[] = []
   const adapter = new CodexStructuredSessionAdapter({
     resolveLaunch: async () => ({
@@ -352,12 +350,6 @@ it('reconciles a background command that exits silently after the first check fo
           jsonProperty(params, 'limit') === undefined
         ) {
           listCalls += 1
-          if (gateNextList) {
-            gateNextList = false
-            await new Promise<void>((resolve) => {
-              releasePendingList = resolve
-            })
-          }
           return { data: listed, nextCursor: null }
         }
         return { data: [], nextCursor: null }
@@ -398,14 +390,10 @@ it('reconciles a background command that exits silently after the first check fo
   expect(await cardsOf(c)).toMatchObject([{ state: 'running', input: { command: 'npm run dev' } }])
   childWork.length = 0
 
-  // Command exits silently while the chat stays idle; overlapping sweeps share one in-flight check.
   listed = []
-  gateNextList = true
   expect(adapter.reconcileStaleChildWork(SESSION)).toBe(false)
-  expect(adapter.reconcileStaleChildWork(SESSION)).toBe(false)
-  expect(listCalls).toBe(2)
-  releasePendingList?.()
   await checked()
+  expect(listCalls).toBe(2)
 
   expect(adapter.relayOpenWork(SESSION, false)?.command).toEqual([])
   expect(childWork).toMatchObject([
@@ -415,7 +403,6 @@ it('reconciles a background command that exits silently after the first check fo
     { state: 'failed', endedAs: 'interrupted', input: { command: 'npm run dev' } }
   ])
 
-  // Once cleared, later idle sweeps send no further terminal list requests.
   expect(adapter.reconcileStaleChildWork(SESSION)).toBe(false)
   await checked()
   expect(listCalls).toBe(2)

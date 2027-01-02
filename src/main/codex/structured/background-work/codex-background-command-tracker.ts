@@ -121,20 +121,13 @@ export class CodexBackgroundCommandTracker {
     return backgrounded
   }
 
-  get hasUnproven(): boolean {
-    return this.unproven.size > 0
-  }
-
   /** Re-marks surviving backgrounded processes so a later list check can settle silent exits. */
-  markBackgroundedProcessesUnproven(): boolean {
-    let marked = false
+  markBackgroundedProcessesUnproven(): void {
     for (const [key, command] of this.commands) {
       if (command.backgrounded && command.ranProcess) {
         this.unproven.add(key)
-        marked = true
       }
     }
-    return marked
   }
 
   /** Item IDs of the unproven commands, by thread; each is handed out once until marked again. */
