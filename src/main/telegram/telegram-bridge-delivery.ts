@@ -2,7 +2,7 @@
 import { botPausedSentence } from '#shared/connectors/connector-failure-copy'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { sliceAtExactCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { localItemCards, parseBotItemCardKey } from '../bots/items/bot-item-local-cards'
@@ -173,7 +173,10 @@ export async function resolveTelegramCallback(params: {
         : null
     const asked = open ? (open.header ? `${open.header}\n\n${open.text}` : open.text) : ''
     // Up to v1.4.324 a long question was cut without a line that says so.
-    const cuts = [cutTelegramPrompt(asked), sliceAtCodeUnitLimit(asked, TELEGRAM_MAX_MESSAGE_CHARS)]
+    const cuts = [
+      cutTelegramPrompt(asked),
+      sliceAtExactCodeUnitLimit(asked, TELEGRAM_MAX_MESSAGE_CHARS)
+    ]
     const status =
       open && cuts.some((cut) => cut.trim() === shown.trim())
         ? 'A question is still open. Reply in this chat to answer it.'

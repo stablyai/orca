@@ -2,7 +2,7 @@ export const MAX_SELECT_POPUP_LABEL_LENGTH = 500
 const MAX_SELECT_POPUP_NAME_NODES = 256
 const MAX_SELECT_POPUP_NAME_DEPTH = 32
 
-// Page-side copy of sliceAtCodeUnitLimit: a cut through an emoji would leave a lone surrogate.
+// Page-side copy of sliceAtExactCodeUnitLimit: a cut through an emoji would leave a lone surrogate.
 export const CLIP_SELECT_LABEL = `
   const sliceSafe = (text, limit) => text.slice(0, limit - (text.length > limit && text.charCodeAt(limit - 1) >= 0xd800 && text.charCodeAt(limit - 1) <= 0xdbff ? 1 : 0));
   const clipLabel = (label) => sliceSafe(label, ${MAX_SELECT_POPUP_LABEL_LENGTH});`

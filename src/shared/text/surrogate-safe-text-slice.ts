@@ -1,7 +1,8 @@
 // UTF-16 slice bounds can split astral characters and leave lone surrogates rendered as U+FFFD.
 
-/** Cut to `limit` UTF-16 code units without splitting a trailing surrogate pair. */
-export function sliceAtCodeUnitLimit(value: string, limit: number): string {
+/** Exactly `limit` UTF-16 code units, one less at a surrogate pair. Can split an emoji or accented letter:
+ *  only for text compared with another cut of it (saved, or made by another version or program). */
+export function sliceAtExactCodeUnitLimit(value: string, limit: number): string {
   if (limit <= 0) {
     return ''
   }
@@ -10,6 +11,53 @@ export function sliceAtCodeUnitLimit(value: string, limit: number): string {
   }
   const end = isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit
   return value.slice(0, end)
+}
+
+/** How far to look back for the start of a character: about two of the longest emoji. */
+const MAX_LOOK_BACK = 32
+
+/** Cut to at most `limit` UTF-16 code units, between whole characters as a person sees them.
+ *  One longer than the look-back, or than the whole limit, is cut as the exact cut does. */
+export function sliceAtCodeUnitLimit(value: string, limit: number): string {
+  if (limit > 0 && value.length > limit) {
+    for (let end = limit; end > 0 && end >= limit - MAX_LOOK_BACK; end -= 1) {
+      if (startsCharacter(value, end)) {
+        return value.slice(0, end)
+      }
+    }
+  }
+  return sliceAtExactCodeUnitLimit(value, limit)
+}
+
+// Not Intl.Segmenter: phones have none, and a process waits about 6 ms for its first one.
+const JOINS_NEXT = [
+  '\\r\\u200d\\ud800-\\udfff',
+  // Arabic and Indic signs written in front of their letter, and Indic signs that tie two letters.
+  '\\u0600-\\u0605\\u06dd\\u070f\\u0890\\u0891\\u08e2\\u0d4e\\u{11000}-\\u{11fff}',
+  '\\u094d\\u09cd\\u0acd\\u0b4d\\u0c4d\\u0d4d\\u1039\\u17d2\\u1a60\\u1b44\\u1bab\\ua9c0\\uaaf6\\u{10a3f}',
+  // Loose Hangul parts.
+  '\\u1100-\\u115f\\ua960-\\ua97c'
+].join('')
+const JOINS_PREVIOUS =
+  '\\p{M}\\p{Cf}\\u0e33\\u0eb3\\uff9e\\uff9f\\u1160-\\u11ff\\ud7b0-\\ud7fb\\u{16d63}\\u{16d67}-\\u{16d6a}\\u{1f3fb}-\\u{1f3ff}\\ud800-\\udfff'
+const FLAG_LETTER = '\\u{1f1e6}-\\u{1f1ff}'
+const CHARACTER_START = new RegExp(
+  `(?<![${JOINS_NEXT}])[^${JOINS_PREVIOUS}${FLAG_LETTER}]|(?<=(?:^|[^${JOINS_NEXT}${FLAG_LETTER}])(?:[${FLAG_LETTER}]{2}){0,32})[${FLAG_LETTER}]`,
+  'uy'
+)
+
+/** False when unsure. */
+function startsCharacter(text: string, index: number): boolean {
+  const before = text.charCodeAt(index - 1)
+  const code = text.charCodeAt(index)
+  if (before < 0x300 && code < 0x300) {
+    return before !== 0x0d || code !== 0x0a
+  }
+  if (isHighSurrogate(before)) {
+    return false
+  }
+  CHARACTER_START.lastIndex = index
+  return CHARACTER_START.test(text)
 }
 
 let graphemeSegmenter: Intl.Segmenter | null | undefined
@@ -34,7 +82,7 @@ export function sliceAtGraphemeCodeUnitLimit(value: string, limit: number): stri
   }
   const segmenter = getGraphemeSegmenter()
   if (!segmenter) {
-    return sliceAtCodeUnitLimit(value, limit)
+    return sliceAtExactCodeUnitLimit(value, limit)
   }
   let end = 0
   // Boundaries up to `limit` depend only on earlier text and the code point at `limit` (at most 2 units),
@@ -47,7 +95,7 @@ export function sliceAtGraphemeCodeUnitLimit(value: string, limit: number): stri
     end = nextEnd
   }
   // A first cluster longer than the limit (stacked combining marks) would otherwise clip to nothing.
-  return end === 0 ? sliceAtCodeUnitLimit(value, limit) : value.slice(0, end)
+  return end === 0 ? sliceAtExactCodeUnitLimit(value, limit) : value.slice(0, end)
 }
 
 /** Cut from `start` without stranding a leading low surrogate from a split pair. */
@@ -132,7 +180,7 @@ export function clipAtWord(value: string, limit: number): string {
   if (line.length <= limit) {
     return line
   }
-  const room = sliceAtCodeUnitLimit(line, Math.max(limit - 1, 0))
+  const room = sliceAtExactCodeUnitLimit(line, Math.max(limit - 1, 0))
   // Choose the word break before backing up to a grapheme boundary so the half-room threshold stays fixed.
   const lastSpace = line[room.length] === ' ' ? room.length : room.lastIndexOf(' ')
   const end = lastSpace > room.length / 2 ? lastSpace : room.length

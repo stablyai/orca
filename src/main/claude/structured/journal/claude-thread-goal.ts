@@ -11,7 +11,7 @@ import {
   claudeText,
   type ClaudeMessageEnvelope
 } from './claude-structured-item-translation'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { sliceAtExactCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import { claudeGoalCheckInReason } from './claude-stop-hook-feedback'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
@@ -154,7 +154,7 @@ export class ClaudeThreadGoal {
     if (!goal || !text) {
       return null
     }
-    const shortened = sliceAtCodeUnitLimit(goal.objective, 500)
+    const shortened = sliceAtExactCodeUnitLimit(goal.objective, 500)
     const labels = [goal.objective]
     if (shortened.length < goal.objective.length) {
       labels.push(`${shortened}… [+${goal.objective.length - shortened.length} chars]`)

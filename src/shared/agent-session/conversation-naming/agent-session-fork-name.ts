@@ -4,7 +4,7 @@ import {
   AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH,
   normalizeAgentSessionConversationName
 } from './agent-session-conversation-name'
-import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { sliceAtExactCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 /** A chat's fork ancestry as naming frames carry it. `plainName` marks a fork saved under its
  *  source's name; older forks were saved as "<source> fork". */
@@ -37,7 +37,7 @@ export function agentSessionForkSourceSavedName(
 // The title older builds gave a fork, reproduced so only that exact text is ever trimmed.
 function legacyForkTitle(sourceSavedName: string): string | null {
   return normalizeAgentSessionConversationName(
-    `${sliceAtCodeUnitLimit(sourceSavedName, AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH - 5)} fork`
+    `${sliceAtExactCodeUnitLimit(sourceSavedName, AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH - 5)} fork`
   )
 }
 

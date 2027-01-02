@@ -6,7 +6,7 @@ import {
   foldSearchText
 } from '#shared/locale-lowercase-index'
 import {
-  ellipsizeCodeUnits,
+  sliceAtExactCodeUnitLimit,
   sliceAtGraphemeCodeUnitLimit,
   sliceFromCodeUnitStart
 } from '#shared/text/surrogate-safe-text-slice'
@@ -56,9 +56,7 @@ export function nativeChatFindExcerpt(
   const limit = 2 * EXCERPT_CONTEXT + query.length
   const matchEnd = at - (text.length - tail.length) + query.length
   const head = sliceAtGraphemeCodeUnitLimit(tail, limit)
-  const excerpt =
-    head.length === tail.length || head.length < matchEnd
-      ? ellipsizeCodeUnits(tail, limit)
-      : `${head}…`
+  const shown = head.length < matchEnd ? sliceAtExactCodeUnitLimit(tail, limit) : head
+  const excerpt = shown.length < tail.length ? `${shown}…` : shown
   return start > 0 ? `…${excerpt}` : excerpt
 }

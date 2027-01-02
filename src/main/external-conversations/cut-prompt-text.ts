@@ -1,10 +1,13 @@
 // The one way an app cuts a prompt: nobody should answer one without knowing that words are missing.
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { sliceAtExactCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { capUtf8, openFence } from '../connector-cloud/connector-snapshot'
 
 export const PROMPT_CUT_LINE = '\n… (truncated)'
 export const UTF8 = { size: (text: string) => Buffer.byteLength(text), start: capUtf8 }
-export const CODE_UNITS: typeof UTF8 = { size: (text) => text.length, start: sliceAtCodeUnitLimit }
+export const CODE_UNITS: typeof UTF8 = {
+  size: (text) => text.length,
+  start: sliceAtExactCodeUnitLimit
+}
 
 /** `words` with a code block they leave open closed. */
 export const closeBlock = (words: string): string =>

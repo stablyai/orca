@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   clipAtWord,
+  ellipsizeCodeUnits,
   sliceAtCodeUnitLimit,
+  sliceAtExactCodeUnitLimit,
   sliceAtGraphemeCodeUnitLimit,
   sliceFromCodeUnitStart,
   sliceTailAtCodeUnitLimit
@@ -40,6 +42,19 @@ describe('surrogate-safe slices', () => {
     expect(sliceAtGraphemeCodeUnitLimit('a👍🏽b', 3)).toBe('a')
     expect(sliceAtGraphemeCodeUnitLimit('ae\u0301b', 2)).toBe('a')
     expect(sliceAtGraphemeCodeUnitLimit('ae\u0301b', 3)).toBe('ae\u0301')
+  })
+
+  it('looks back from the limit for a whole character, and never gives up the text for it', () => {
+    const family = '👨‍👩‍👧‍👦'
+    const long = '─'.repeat(5000)
+    expect(ellipsizeCodeUnits(`ab${family}`, 6)).toBe('ab…')
+    expect(sliceAtCodeUnitLimit(`${long}${family}x`, 5005)).toBe(long)
+    expect(sliceAtCodeUnitLimit(`${long}ae\u0301x`, 5002)).toBe(`${long}a`)
+    expect(sliceAtCodeUnitLimit('ab\r\nc', 3)).toBe('ab')
+    expect(sliceAtCodeUnitLimit(`${family}x`, 3)).toBe('👨\u200d')
+    const stacked = `a${'\u0301'.repeat(400)}`
+    expect(sliceAtCodeUnitLimit(stacked, 100)).toBe(stacked.slice(0, 100))
+    expect(sliceAtExactCodeUnitLimit(`ab${family}`, 6)).toBe('ab👨\u200d')
   })
 
   it('falls back to a surrogate-safe cut when the first grapheme cluster exceeds the limit', () => {
