@@ -1,7 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import { COMPOSER_FRAME_LINE } from '#shared/terminal/input/terminal-composer-draft'
 import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
-import { createTerminalLineRing } from '../output/tail/terminal-line-ring'
+import {
+  createTerminalLineRing,
+  EMPTY_TRANSCRIPT_LINE_RING,
+  type TerminalLineRing
+} from '../output/tail/terminal-line-ring'
 import { appendNormalizedToTailBuffer } from '../output/tail/terminal-tail-buffer'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
@@ -12,6 +16,53 @@ import {
 import { computeTerminalTailWaitState } from './terminal-wait-tail-state'
 import { WaitBlockedChecks } from './wait-blocked-checks'
 
+function makePty(tailBuffer: TerminalLineRing): RuntimePtyWorktreeRecord {
+  return {
+    ptyId: 'p',
+    incarnationId: null,
+    worktreeId: 'repo::/wt',
+    connectionId: null,
+    runtimeSessionOwned: false,
+    isWsl: null,
+    wslDistro: null,
+    launchConfig: null,
+    launchToken: null,
+    launchIncarnationId: null,
+    launchAgent: null,
+    launchCommandAgent: null,
+    agentSessionOwners: [],
+    foregroundAgent: null,
+    connected: true,
+    disconnectedAt: null,
+    lastExitCode: null,
+    lastExitCause: null,
+    lastAgentStatus: null,
+    lastAgentStatusObservedLive: false,
+    lastAgentStatusStartedAtEpochMs: null,
+    lastAgentStatusRichInvalidatedAtEpochMs: null,
+    lastOscTitle: null,
+    lastOscTitleAt: null,
+    lastOscTitleEpochMs: null,
+    managementTitle: null,
+    managementTitleAt: null,
+    controllerTitle: null,
+    title: null,
+    titleUpdatedAt: null,
+    lastOutputAt: null,
+    tailBuffer,
+    tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
+    tailTranscriptChars: 0,
+    tailPartialLine: '',
+    tailPendingAnsi: '',
+    tailRedrawCursor: null,
+    tailTruncated: false,
+    tailLinesTotal: 0,
+    tailCutLineNumbers: [],
+    tailPreview: null,
+    waitBlockedAt: null
+  }
+}
+
 // #102727: prose rebuilt retained history, and separators and incomplete boxes caused quadratic scans.
 it.each([20, 200])('avoids history joins across %i scheduled appends', (n) => {
   for (const line of ['普通输出', '说明：“不信任并退出”。']) {
@@ -19,11 +70,7 @@ it.each([20, 200])('avoids history joins across %i scheduled appends', (n) => {
     const append = (text: string) => appendNormalizedToTailBuffer(ring, '', text)
     const seedRow = `${'x'.repeat(120)}\n`
     append(`${seedRow.repeat(1998)}${line}\n`)
-    const pty = {
-      tailBuffer: ring,
-      tailPartialLine: '',
-      waitBlockedAt: null
-    } as RuntimePtyWorktreeRecord
+    const pty = makePty(ring)
     const checks = new WaitBlockedChecks({
       getPty: () => pty,
       getLeaves: () => [],

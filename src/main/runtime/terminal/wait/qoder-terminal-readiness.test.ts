@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { createDraftPasteReadyScanner } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-text-layer'
-import { createTerminalLineRing } from '../output/tail/terminal-line-ring'
+import {
+  createTerminalLineRing,
+  EMPTY_TAIL_LINE_RING,
+  EMPTY_TRANSCRIPT_LINE_RING
+} from '../output/tail/terminal-line-ring'
 import { appendNormalizedToTailBuffer } from '../output/tail/terminal-tail-buffer'
 import { readFreshComposerHold } from './launched-agent-composer-readiness'
 import { isQoderComposerReady } from './qoder-terminal-readiness'
@@ -22,6 +26,7 @@ import { buildTerminalWaitText, computeTerminalTailWaitState } from './terminal-
 import { askingText, wholeWaitText } from './wait-text-questions'
 
 const RULE = '─'.repeat(78)
+const FIXED_NOW = 1_700_000_000_000
 const CLASSIC_RULE = '-'.repeat(78)
 const SUGGESTION =
   ' * \x1b[7mR\x1b[27m\x1b[38;2;108;112;134mun the test suite to verify the fix\x1b[39m'
@@ -315,73 +320,123 @@ describe("Qoder's Chinese folder-trust detection", () => {
   })
 })
 
+function makePty(overrides: Partial<RuntimePtyWorktreeRecord> = {}): RuntimePtyWorktreeRecord {
+  return {
+    ptyId: 'pty',
+    incarnationId: null,
+    worktreeId: 'repo::/wt',
+    connectionId: null,
+    runtimeSessionOwned: false,
+    isWsl: null,
+    wslDistro: null,
+    launchConfig: null,
+    launchToken: null,
+    launchIncarnationId: null,
+    launchAgent: null,
+    launchCommandAgent: null,
+    agentSessionOwners: [],
+    foregroundAgent: null,
+    connected: true,
+    disconnectedAt: null,
+    lastExitCode: null,
+    lastExitCause: null,
+    lastAgentStatus: null,
+    lastAgentStatusObservedLive: false,
+    lastAgentStatusStartedAtEpochMs: null,
+    lastAgentStatusRichInvalidatedAtEpochMs: null,
+    lastOscTitle: null,
+    lastOscTitleAt: null,
+    lastOscTitleEpochMs: null,
+    managementTitle: null,
+    managementTitleAt: null,
+    controllerTitle: null,
+    title: null,
+    titleUpdatedAt: null,
+    lastOutputAt: FIXED_NOW - 5000,
+    tailBuffer: EMPTY_TAIL_LINE_RING,
+    tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
+    tailTranscriptChars: 0,
+    tailPartialLine: '',
+    tailPendingAnsi: '',
+    tailRedrawCursor: null,
+    tailTruncated: false,
+    tailLinesTotal: 0,
+    tailCutLineNumbers: [],
+    tailPreview: null,
+    waitBlockedAt: null,
+    ...overrides
+  }
+}
+
 it('clears only stale Chinese menu blocks after a caught-up Qoder repaint', async () => {
-  const ready = readFileSync(join(__dirname, '../../__fixtures__/qoder-ready.txt'), 'utf8')
-  const menu = `${CHINESE_TRUST_MENU.replaceAll('\n', '\r\n')}\r\n`
-  const english = 'Do you trust this folder?\r\n'
-  const olderBox = `${CHINESE_PLACEHOLDER}\r\n${menu}`
-  const annotated = `${olderBox}\x1b[4;20H(Esc)`
-  for (const [bytes, expected] of [
-    [annotated, 'blocked'],
-    [`\x1b[?1049h${annotated}`, 'blocked'],
-    [`${olderBox}\x1b[4;1H\x1b[2K`, 'blocked'],
-    [
-      `${menu}\x1b[H\x1b[2JHelp says "Type your message or @path/to/file".\r\n--------\r\n> unfinished draft\r\n--------`,
-      'blocked'
-    ],
-    [menu, 'blocked'],
-    [menu.replace('你信任此文件夹', '你信任此\r\n文件夹'), 'blocked'],
-    [english + ready, 'blocked'],
-    [english + menu + ready, 'blocked'],
-    [menu + ready, 'ready-strong'],
-    [`${menu}\x1b[H\x1b[2J${ready}`, 'ready-strong'],
-    [`${menu}\x1b[3A\x1b[J${ready}`, 'ready-strong']
-  ] as const) {
-    const term = new HeadlessEmulator({ cols: 120, rows: 40 })
-    try {
-      await term.write(bytes)
-      const lines = projectTerminalVisibleLines(term).lines
-      const norm = normalizeTerminalChunk(bytes, '')
-      const { lines: ring, partialLine } = appendNormalizedToTailBuffer(
-        createTerminalLineRing({ trackSentinels: true }),
-        '',
-        norm.text,
-        null,
-        norm.hasVerticalControl
-      )
-      const tail = buildTerminalWaitText(ring, partialLine, '')
-      for (const agent of ['qoder', 'qoder-cn'] as const) {
-        const pty = {
-          ptyId: 'pty',
-          launchAgent: agent,
-          lastOutputAt: Date.now() - 5000,
-          lastAgentStatus: null,
-          lastOscTitle: null,
-          lastOscTitleEpochMs: null,
-          tailBuffer: ring,
-          tailPartialLine: partialLine,
-          connected: true
-        } as RuntimePtyWorktreeRecord
-        const input = ptyTuiIdleEvidence(
-          {
-            quiescenceMs: 3000,
-            getAdoptedPtyIdleStatus: () => null,
-            getPaneAgent: () => agent,
-            getFirstPartyAgentStatus: () => null,
-            readScreenLines: () => lines,
-            readCaughtUpRuledScreen: () => ({
-              lines,
-              alternateScreen: bytes.startsWith('\x1b[?1049h')
-            })
-          },
-          pty,
-          () => tail
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(FIXED_NOW)
+  try {
+    const ready = readFileSync(join(__dirname, '../../__fixtures__/qoder-ready.txt'), 'utf8')
+    const menu = `${CHINESE_TRUST_MENU.replaceAll('\n', '\r\n')}\r\n`
+    const english = 'Do you trust this folder?\r\n'
+    const olderBox = `${CHINESE_PLACEHOLDER}\r\n${menu}`
+    const annotated = `${olderBox}\x1b[4;20H(Esc)`
+    for (const [bytes, expected] of [
+      [annotated, 'blocked'],
+      [`\x1b[?1049h${annotated}`, 'blocked'],
+      [`${olderBox}\x1b[4;1H\x1b[2K`, 'blocked'],
+      [
+        `${menu}\x1b[H\x1b[2JHelp says "Type your message or @path/to/file".\r\n--------\r\n> unfinished draft\r\n--------`,
+        'blocked'
+      ],
+      [menu, 'blocked'],
+      [menu.replace('你信任此文件夹', '你信任此\r\n文件夹'), 'blocked'],
+      [english + ready, 'blocked'],
+      [english + menu + ready, 'blocked'],
+      [menu + ready, 'ready-strong'],
+      [`${menu}\x1b[H\x1b[2J${ready}`, 'ready-strong'],
+      [`${menu}\x1b[3A\x1b[J${ready}`, 'ready-strong']
+    ] as const) {
+      const term = new HeadlessEmulator({ cols: 120, rows: 40 })
+      try {
+        await term.write(bytes)
+        const lines = projectTerminalVisibleLines(term).lines
+        const norm = normalizeTerminalChunk(bytes, '')
+        const { lines: ring, partialLine } = appendNormalizedToTailBuffer(
+          createTerminalLineRing({ trackSentinels: true }),
+          '',
+          norm.text,
+          null,
+          norm.hasVerticalControl
         )
-        expect.soft(evaluateTuiIdle(input).kind, `${agent} ${JSON.stringify(bytes)}`).toBe(expected)
+        const tail = buildTerminalWaitText(ring, partialLine, '')
+        for (const agent of ['qoder', 'qoder-cn'] as const) {
+          const pty = makePty({
+            launchAgent: agent,
+            tailBuffer: ring,
+            tailPartialLine: partialLine
+          })
+          const input = ptyTuiIdleEvidence(
+            {
+              quiescenceMs: 3000,
+              getAdoptedPtyIdleStatus: () => null,
+              getPaneAgent: () => agent,
+              getFirstPartyAgentStatus: () => null,
+              readScreenLines: () => lines,
+              readCaughtUpRuledScreen: () => ({
+                lines,
+                alternateScreen: bytes.startsWith('\x1b[?1049h')
+              })
+            },
+            pty,
+            () => tail
+          )
+          expect
+            .soft(evaluateTuiIdle(input).kind, `${agent} ${JSON.stringify(bytes)}`)
+            .toBe(expected)
+        }
+      } finally {
+        term.dispose()
       }
-    } finally {
-      term.dispose()
     }
+  } finally {
+    vi.useRealTimers()
   }
 })
 
