@@ -39,7 +39,7 @@ import {
   getGitHubSourceRuntimeHost
 } from '@/lib/work-items/github/github-source-runtime-context'
 import { refreshPRChecks } from '@/components/github/pr-checks-refresh'
-import { rerunPullRequestChecks } from './rerun'
+import { rerunPRChecks } from '@/components/github/pr-checks-rerun'
 import { requestPRCheckDetails } from '@/components/github/pr-check-details-request'
 import { CHECK_REQUEST_TEXTS } from './request-texts'
 import { fixBrokenPullRequestChecks } from './fix-launch'
@@ -176,7 +176,8 @@ export function ChecksTab({
 
   const handleRerun = useCallback(
     async (failedOnly: boolean) =>
-      rerunPullRequestChecks({
+      rerunPRChecks({
+        texts: CHECK_REQUEST_TEXTS,
         canUseChecksRepoContext,
         rerunning,
         committedChecksContextOwnerRef,

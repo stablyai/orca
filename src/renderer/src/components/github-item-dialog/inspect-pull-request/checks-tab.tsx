@@ -40,7 +40,8 @@ import { resolvePullRequestRepo } from '@/components/github/github-work-item-ide
 import { getCheckDetailsKey } from '@/components/github/pr-check-presentation'
 import { getChecksTabSummaryPresentation } from './checks-tab-summary'
 import { renderCheckRow } from './checks-tab-check-row'
-import { fixBrokenGitHubChecks, rerunGitHubChecksTab } from './checks-tab-actions'
+import { rerunPRChecks } from '@/components/github/pr-checks-rerun'
+import { fixBrokenGitHubChecks } from './checks-tab-actions'
 import { refreshPRChecks } from '@/components/github/pr-checks-refresh'
 import { requestPRCheckDetails } from '@/components/github/pr-check-details-request'
 import { CHECK_REQUEST_TEXTS } from './checks-tab-request-texts'
@@ -161,27 +162,24 @@ export function ChecksTab({
 
   const handleRerun = useCallback(
     async (failedOnly: boolean): Promise<void> =>
-      rerunGitHubChecksTab(
-        {
-          canUseChecksRepoContext,
-          runtimeHost,
-          sourceContext,
-          repoId,
-          repoPath,
-          item: checkOwner,
-          itemNumber: checkOwner.number,
-          itemRepoId: checkOwner.repoId,
-          headSha: checkOwner.headSha,
-          prRepo,
-          mountedRef,
-          committedChecksContextOwnerRef,
-          setRerunningOwner,
-          handleRefresh
-        },
-        getPRCheckRerunHeadSha(list, checkOwner.headSha),
+      rerunPRChecks({
+        texts: CHECK_REQUEST_TEXTS,
+        canUseChecksRepoContext,
+        rerunning,
+        committedChecksContextOwnerRef,
+        setRerunningOwner,
+        runtimeHost,
+        sourceContext,
+        repoId,
+        repoPath,
+        item: checkOwner,
+        headSha: checkOwner.headSha,
+        expectedHeadSha: getPRCheckRerunHeadSha(list, checkOwner.headSha),
+        prRepo,
         failedOnly,
-        rerunning
-      ),
+        mountedRef,
+        handleRefresh
+      }),
     [
       canUseChecksRepoContext,
       checkOwner,

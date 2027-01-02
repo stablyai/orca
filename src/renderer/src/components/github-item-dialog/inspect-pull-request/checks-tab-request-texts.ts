@@ -15,5 +15,11 @@ export const CHECK_REQUEST_TEXTS: PRCheckRequestTexts = {
       'Unable to refresh checks without a repository path.'
     ),
   refreshFailed: () =>
-    translate('auto.components.GitHubItemDialog.0bbdc673c1', 'Failed to refresh checks')
+    translate('auto.components.GitHubItemDialog.0bbdc673c1', 'Failed to refresh checks'),
+  rerunRequested: () =>
+    translate('auto.components.GitHubItemDialog.ddafe851e1', 'Check rerun requested'),
+  rerunsRequested: () =>
+    translate('auto.components.GitHubItemDialog.e463ec935f', 'Check reruns requested'),
+  rerunFailed: () =>
+    translate('auto.components.GitHubItemDialog.9e7c221b8d', 'Failed to rerun checks')
 }

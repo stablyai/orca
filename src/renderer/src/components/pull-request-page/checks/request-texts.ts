@@ -15,5 +15,11 @@ export const CHECK_REQUEST_TEXTS: PRCheckRequestTexts = {
       'Unable to refresh checks without a repository path.'
     ),
   refreshFailed: () =>
-    translate('auto.components.PullRequestPage.246b2c6456', 'Failed to refresh checks')
+    translate('auto.components.PullRequestPage.246b2c6456', 'Failed to refresh checks'),
+  rerunRequested: () =>
+    translate('auto.components.PullRequestPage.5963a6a852', 'Check rerun requested'),
+  rerunsRequested: () =>
+    translate('auto.components.PullRequestPage.18f2af42ac', 'Check reruns requested'),
+  rerunFailed: () =>
+    translate('auto.components.PullRequestPage.788a782bb0', 'Failed to rerun checks')
 }

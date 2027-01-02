@@ -22,4 +22,7 @@ export type PRCheckRequestTexts = {
   detailsFailed: () => string
   refreshNeedsRepository: () => string
   refreshFailed: () => string
+  rerunRequested: () => string
+  rerunsRequested: () => string
+  rerunFailed: () => string
 }
