@@ -146,18 +146,29 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
       return
     }
     const delay = current.projects.complete ? ISSUE_SOURCE_TTL_MS : REPO_SLUG_FAILURE_TTL_MS
-    const timer = setTimeout(() => {
+    const nextFocusCheck = Date.now() + delay
+    const refresh = () => {
       setSnapshot(undefined)
       setAttempt((n) => n + 1)
-    }, delay)
-    return () => clearTimeout(timer)
-  }, [current])
+    }
+    const onFocus = () => {
+      if (Date.now() >= nextFocusCheck) {
+        refresh()
+      }
+    }
+    const timer = setTimeout(refresh, Math.min(5 * 60_000, delay * 2 ** attempt))
+    window.addEventListener('focus', onFocus)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [current, attempt])
   const projects = current?.projects
   const chatSource = current?.chatSource
   return useMemo(() => ({ projects, chatSource, retain }), [projects, chatSource, retain])
 }
 
-const PROJECT_REFERENCE = /[a-zA-Z0-9_.-]#[1-9]/
+const PROJECT_REFERENCE = /(?:^|[^\w./#&-])[\w.-]+#[1-9]/
 
 export function useChatGitHubReferences(isDocument: boolean, content: string) {
   const { githubRepo } = useContext(NativeChatLinkPeekContext)
