@@ -110,27 +110,12 @@ export class WorkerTerminalStore extends OrchestrationStore {
       .get(id) as WorkerTerminalResourceRow | undefined
   }
 
-  getWorkerTerminalResourceByOwner(dispatchId: string): WorkerTerminalResourceRow | undefined
-  getWorkerTerminalResourceByOwner(
-    dispatchId: string,
-    options: { includeReleaseAttempt: true }
-  ): (WorkerTerminalResourceRow & { releaseAttempt: number }) | undefined
-  getWorkerTerminalResourceByOwner(
-    dispatchId: string,
-    options?: { includeReleaseAttempt: true }
-  ): WorkerTerminalResourceRow | undefined {
-    const releaseAttempt = options?.includeReleaseAttempt
-      ? ', COALESCE(a.attempt, 0) AS releaseAttempt'
-      : ''
-    const join = options?.includeReleaseAttempt
-      ? ' LEFT JOIN worker_terminal_release_attempts a ON a.resource_id = worker_terminal_resources.id'
-      : ''
+  getWorkerTerminalResourceByOwner(dispatchId: string): WorkerTerminalResourceRow | undefined {
     // Explicit projection so SyncDatabase caches this per-lineage-step statement; `SELECT *` never is.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
     return this.db
       .prepare(
-        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}${releaseAttempt}
-          FROM worker_terminal_resources${join} WHERE owner_dispatch_id = ?`
+        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST} FROM worker_terminal_resources WHERE owner_dispatch_id = ?`
       )
       .get(dispatchId) as WorkerTerminalResourceRow | undefined
   }

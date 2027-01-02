@@ -18,10 +18,7 @@ import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structur
 import { parseWorkerTerminalPriorOwnerIds } from '../pane-key-match'
 import type { OrchestrationDb } from '../orchestration-db'
 import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
-import {
-  requestWorkerTerminalRelease,
-  type WorkerTerminalReleaseOptions
-} from './worker-terminal-release-request'
+import { requestWorkerTerminalRelease } from './worker-terminal-release-request'
 import {
   canSettleSweptDeadWorkerTerminal,
   listSettledWorkerTerminalsStillOwned,
@@ -253,7 +250,7 @@ export class WorkerTerminalReleaseStore extends OrchestrationStore {
 
   requestWorkerTerminalRelease(
     dispatchId: string,
-    options?: WorkerTerminalReleaseOptions
+    options?: { structuredSessionClosed?: boolean }
   ):
     | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
     | { disposition: 'released'; resource: null }

@@ -18,7 +18,6 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import {
   assertWorkerFollowUpUnclaimed,
   readWorkerResumeSession,
-  workerFollowUpClaimed,
   type WorkerResumeSession
 } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
@@ -43,16 +42,13 @@ import {
   observeChatAssignee
 } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
 import { workerStartOptionsAgent } from '../../../../../orchestration/workers/launch/worker-launch-observation'
+import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
+import { confirmTerminalAgent } from '../start/placement/explicit-worker-terminal-validation'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
-import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
-import { orchestrationTimestampToMs } from '../output/worker-output'
-import {
-  orchestrationReader,
-  readUntilAborted
-} from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
 
 const RELEASE_SETTLE_WAIT_MS = 15_000
 const TURN_END_WAIT_MS = 15_000
+const TURN_END_POLL_MS = 1_000
 
 export type WorkerFollowUpDelivery = 'follow_up' | 'reopened' | 'started_fresh'
 
@@ -107,20 +103,6 @@ export async function chooseWorkerFollowUpPlacement(
   }
   const options = parseStartOptions(worker.start_options)
   const resource = found && (releaseInProgress(found) ? await settledRelease(db, found) : found)
-  const open =
-    resource && !structured && !chat && !released(resource)
-      ? await openWorkerTerminal(
-          runtime,
-          db,
-          latest.id,
-          resource,
-          orchestrationTimestampToMs(
-            db.workerDispatches.getWorkerDispatch(resource.owner_dispatch_id)?.created_at ??
-              latest.created_at
-          ),
-          release
-        )
-      : null
   assertWorkerFollowUpUnclaimed(db, latest.id)
   if (resource && chat) {
     refuseUnsettledWorkerTerminalRelease(resource)
@@ -164,6 +146,10 @@ export async function chooseWorkerFollowUpPlacement(
         : { retainedChat })
     }
   }
+  const open =
+    resource && !released(resource)
+      ? await openWorkerTerminal(runtime, db, latest.id, resource, release)
+      : null
   if (open) {
     return { delivery: 'follow_up', worktreeId, terminal: open }
   }
@@ -227,199 +213,83 @@ async function openWorkerTerminal(
   db: OrchestrationDb,
   followUpOf: string,
   resource: WorkerTerminalResourceRow,
-  attachedAtMs: number,
   release: LeftoverShellRelease
 ): Promise<string | null> {
-  const deadline = Date.now() + TURN_END_WAIT_MS
-  let current = resource
-  for (;;) {
-    if (releaseInProgress(current)) {
-      current = await settledRelease(db, current)
-    }
-    if (released(current)) {
-      return null
-    }
-    refuseUnsettledWorkerTerminalRelease(current)
-    const inspected = await inspectWorkerTerminal(runtime, db, current.owner_dispatch_id)
-    if (inspected.status === 'unverifiable') {
-      throw unverifiable(resource.owner_dispatch_id, inspected.reason ?? 'unknown')
-    }
-    // A changed or unread identity proves nothing about the recorded process either.
-    if (['missing', 'unattached', 'identity_changed'].includes(inspected.status)) {
-      // Before a restart restores its terminals, a worker that still runs has no handle yet.
-      const process = resource.process_incarnation
-        ? await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
-            resource.process_incarnation,
-            resource.host_scope
-          )
-        : 'unverifiable'
-      if (process !== 'exited') {
-        throw unverifiable(resource.owner_dispatch_id, `its process is ${process}`)
-      }
-      return null
-    }
-    const owned = current.ownership_state === 'owned'
-    const live = inspected.status === 'live' ? inspected.terminalHandle : null
-    if (!live) {
-      if (inspected.status === 'exited' && owned) {
-        await releaseLeftoverShell(
-          runtime,
-          db,
-          current,
-          inspected.terminalHandle ?? current.terminal_handle,
-          followUpOf,
-          release
+  const inspected = await inspectWorkerTerminal(runtime, db, resource.owner_dispatch_id)
+  if (inspected.status === 'unverifiable') {
+    throw unverifiable(resource.owner_dispatch_id, inspected.reason ?? 'unknown')
+  }
+  // A changed or unread identity proves nothing about the recorded process either.
+  if (['missing', 'unattached', 'identity_changed'].includes(inspected.status)) {
+    // Before a restart restores its terminals, a worker that still runs has no handle yet.
+    const process = resource.process_incarnation
+      ? await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
+          resource.process_incarnation,
+          resource.host_scope
         )
-      }
-      return null
-    }
-    // Read before presence, so a turn ending in between is read again.
-    const inTurn = runtime.parts.workers.isWorkerAgentInTurn(current)
-    if (await runtime.parts.agents.isTerminalRunningAgent(live)) {
-      return live
-    }
-    // A worker that just reported may still be finishing its turn; wait unless its agent is proven gone.
-    const hookPresence = await runtime.parts.agents
-      .checkTerminalAgentPresence(live, attachedAtMs)
-      .catch(() => null)
-    const agentStillRunning = hookPresence === 'live' || (inTurn && hookPresence !== 'exited')
-    if (agentStillRunning && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 250))
-      const remaining = deadline - Date.now()
-      if (remaining <= 0) {
-        continue
-      }
-      const signal = AbortSignal.timeout(remaining)
-      const state = await readUntilAborted(
-        orchestrationReader().read(db, 'workerLineageRows', { dispatchIds: [followUpOf] }, signal),
-        signal
-      ).catch(() => null)
-      if (!state && signal.aborted) {
-        continue
-      }
-      const claimed = state?.followUpIds.get(followUpOf)
-      if (claimed) {
-        throw workerFollowUpClaimed(followUpOf, claimed)
-      }
-      const refreshed = state?.lineages.get(followUpOf)?.resource
-      if (
-        refreshed?.id !== resource.id ||
-        refreshed.owner_dispatch_id !== resource.owner_dispatch_id ||
-        refreshed.process_incarnation !== resource.process_incarnation ||
-        refreshed.host_scope !== resource.host_scope
-      ) {
-        throw unverifiable(
-          resource.owner_dispatch_id,
-          'its terminal custody could not be confirmed'
-        )
-      }
-      current = refreshed
-      continue
-    }
-    const confirmed = await confirmLiveTerminalWithoutAgent(
-      runtime,
-      live,
-      inspected.terminal?.incarnationId ?? null,
-      hookPresence,
-      agentStillRunning
-    )
-    if (confirmed === 'agent') {
-      return live
-    }
-    if (confirmed !== 'exited') {
-      throw unverifiable(resource.owner_dispatch_id, confirmed.reason)
-    }
-    if (owned) {
-      await releaseLeftoverShell(runtime, db, current, live, followUpOf, release)
+      : 'unverifiable'
+    if (process !== 'exited') {
+      throw unverifiable(resource.owner_dispatch_id, `its process is ${process}`)
     }
     return null
   }
+  const live = inspected.status === 'live' ? inspected.terminalHandle : null
+  if (live && (await agentStillInTerminal(runtime, resource, live))) {
+    return live
+  }
+  if ((live || inspected.status === 'exited') && resource.ownership_state === 'owned') {
+    // Another start may have taken this terminal while its agent was read.
+    assertWorkerFollowUpUnclaimed(db, followUpOf)
+    refuseClaimedWorkerTerminal(db, live ?? undefined, runtime, followUpOf)
+    await releaseLeftoverShell(runtime, db, resource.owner_dispatch_id, release)
+  }
+  return null
 }
 
-/** Confirm a live terminal whose cached presence read negative is actually a leftover shell before closing it. */
-async function confirmLiveTerminalWithoutAgent(
+/** A missed read is no exit: while the agent's turn is under way, only proof that it is gone ends the wait. */
+async function agentStillInTerminal(
   runtime: OrcaRuntimeService,
-  handle: string,
-  expectedIncarnationId: string | null,
-  hookPresence: 'live' | 'unverifiable' | 'exited' | null,
-  agentStillRunning: boolean
-): Promise<'agent' | 'exited' | { reason: string }> {
-  const inspected = await runtime.parts.queries
-    .inspectTerminalProcess(handle, {
-      ...(expectedIncarnationId ? { expectedIncarnationId } : {}),
-      scanChildProcesses: true
-    })
-    .catch(() => null)
-  if (
-    inspected?.foregroundProcess &&
-    (await runtime.parts.agents.isTerminalRunningAgent(handle, {
-      foregroundProcess: inspected.foregroundProcess,
-      retryForegroundWrappers: false
-    }))
-  ) {
-    return 'agent'
+  resource: WorkerTerminalResourceRow,
+  handle: string
+): Promise<boolean> {
+  const { agents, workers } = runtime.parts
+  const deadline = Date.now() + TURN_END_WAIT_MS
+  for (;;) {
+    // Read before presence, so a turn that ends in between is read once more.
+    const inTurn = workers.isWorkerAgentInTurn(resource)
+    const { running, inspected } = await confirmTerminalAgent(runtime, handle)
+    if (running || !inTurn) {
+      return running
+    }
+    const process = await agents.checkTerminalAgentPresence(handle, 0).catch(() => null)
+    if (inspected?.idleShellProven || process === 'exited') {
+      return false
+    }
+    if (Date.now() >= deadline) {
+      throw unverifiable(resource.owner_dispatch_id, `its process is ${process ?? 'unverifiable'}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, TURN_END_POLL_MS))
   }
-  const evidence = inspected?.foregroundProcessEvidence
-  if (hookPresence === 'exited' || evidence?.verdict === 'exited') {
-    return 'exited'
-  }
-  // A stale in-turn signal yields only to a proven idle shell; otherwise keep the live terminal.
-  if (agentStillRunning) {
-    return hookPresence !== 'live' && inspected?.idleShellProven ? 'exited' : 'agent'
-  }
-  if (!inspected) {
-    return { reason: 'its foreground process could not be read' }
-  }
-  if (evidence?.verdict === 'live' || inspected.idleShellProven) {
-    // POSIX leaves foregroundProcess null when only the shell is in front; a non-shell program is not a leftover shell.
-    return !inspected.foregroundProcess || isShellProcess(inspected.foregroundProcess)
-      ? 'exited'
-      : { reason: `foreground process: ${inspected.foregroundProcess}` }
-  }
-  const failedRead =
-    evidence?.reason === 'windows_ssh_foreground_unavailable' ? undefined : evidence?.reason
-  const reason = inspected.reason ?? failedRead
-  if (reason || !inspected.foregroundProcess) {
-    return { reason: reason ?? 'its foreground process could not be read' }
-  }
-  if (
-    isShellProcess(inspected.foregroundProcess) &&
-    inspected.childProcessEvidence !== 'children'
-  ) {
-    return 'exited'
-  }
-  return { reason: `foreground process: ${inspected.foregroundProcess}` }
 }
 
 /** The agent exited and left Orca's shell behind: close it the way worker-release does before replacing it. */
 async function releaseLeftoverShell(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  observed: WorkerTerminalResourceRow,
-  handle: string,
-  followUpOf: string,
+  dispatchId: string,
   release: LeftoverShellRelease
 ): Promise<void> {
   release.admit()
-  const dispatchId = observed.owner_dispatch_id
-  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId, {
-    leftoverShell: { followUpOf, observed, handle, runtime }
-  })
-  if (requested.disposition === 'retained') {
-    throw unverifiable(dispatchId, 'the leftover terminal could not be released')
-  }
+  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId)
   if (requested.disposition === 'requested') {
     release.requested(dispatchId)
-    const completed = await completeWorkerTerminalRelease({
+    await completeWorkerTerminalRelease({
       runtime,
       db,
       dispatchId,
       resource: requested.resource,
       keepBound: true
     })
-    if (completed.state !== 'released' && completed.state !== 'already_released') {
-      throw unverifiable(dispatchId, 'the leftover terminal release did not settle')
-    }
   }
 }
 

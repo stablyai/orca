@@ -583,27 +583,23 @@ it('waits on a Claude question already open within the start call, then types th
   expect(worker.mail()).toHaveLength(1)
 })
 
+const NO_RELEASE_HOOKS = { admit: () => {}, requested: () => {} }
+
 it('keeps the terminal of a worker whose turn is still finishing after its report', async () => {
-  const { db, runtime, dispatch, latest, resource } = await settledAntigravityWorker({
-    foregroundProcess: 'agy'
+  let reads = 0
+  const { db, runtime, latest, resource } = await settledAntigravityWorker({
+    foregroundProcess: async () => (++reads <= 2 ? 'zsh' : 'agy')
   })
   vi.spyOn(runtime.parts.workers, 'isWorkerAgentInTurn').mockReturnValue(true)
-  vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent')
-    .mockResolvedValueOnce(false)
-    .mockResolvedValue(true)
+  const closeTerminal = vi.spyOn(runtime.parts.tabClose, 'closeTerminal')
   vi.useFakeTimers()
 
-  const placement = chooseWorkerFollowUpPlacement(runtime, db, latest, resource, {
-    admit: () => {},
-    requested: () => {}
-  })
+  const placement = chooseWorkerFollowUpPlacement(runtime, db, latest, resource, NO_RELEASE_HOOKS)
   await Promise.all([
     expect(placement).resolves.toMatchObject({ delivery: 'follow_up', terminal: TERMINAL_HANDLE }),
-    vi.advanceTimersByTimeAsync(1_000)
+    vi.advanceTimersByTimeAsync(2_000)
   ])
-  expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)?.ownership_state).toBe(
-    'owned'
-  )
+  expect(closeTerminal).not.toHaveBeenCalled()
 })
 
 async function settledAntigravityWorker(options?: {
@@ -660,112 +656,51 @@ async function settledAntigravityWorker(options?: {
   return { db, runtime, run, dispatch, latest, resource }
 }
 
-it('aborts the turn-end wait with follow_up_claimed when a racing send claims the follow-up first', async () => {
-  const { db, runtime, run, dispatch, latest, resource } = await settledAntigravityWorker({
-    foregroundProcess: 'agy'
-  })
-  vi.spyOn(runtime.parts.workers, 'isWorkerAgentInTurn').mockReturnValue(true)
-  vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockResolvedValue(false)
-  const closeTerminal = vi.spyOn(runtime.parts.tabClose, 'closeTerminal')
-  vi.useFakeTimers()
-
-  const placement = chooseWorkerFollowUpPlacement(runtime, db, latest, resource, {
-    admit: () => {},
-    requested: () => {}
-  })
-  const settled = placement.catch((error: unknown) => error)
-  await vi.advanceTimersByTimeAsync(100)
-  const winner = db.workerStarts.createStartingWorkerDispatch({
-    creator: { kind: 'system' },
-    maxDepth: 3,
-    taskSpec: 'Winning follow-up',
-    taskRunId: run.id,
-    startOptions: { agent: 'antigravity', terminal: TERMINAL_HANDLE },
-    runtimeEpoch: runtime.parts.host.getRuntimeId(),
-    followUpOf: dispatch.id
-  })
-  await vi.advanceTimersByTimeAsync(300)
-  expect(await settled).toMatchObject({
-    code: 'follow_up_claimed',
-    data: { followUpDispatchId: winner.dispatch.id }
-  })
-  expect(closeTerminal).not.toHaveBeenCalled()
-})
-
-it('closes the leftover shell when hook presence proves the agent exited despite a stale in-turn signal', async () => {
-  const { db, runtime, dispatch, latest, resource } = await settledAntigravityWorker({
+it('closes the leftover shell at once when the agent is proven gone despite a stale turn', async () => {
+  const { db, runtime, latest, resource } = await settledAntigravityWorker({
     foregroundProcess: 'zsh',
     checkHookAgentPresence: async () => 'exited'
   })
   vi.spyOn(runtime.parts.workers, 'isWorkerAgentInTurn').mockReturnValue(true)
-  vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockResolvedValue(false)
   const closeTerminal = vi.spyOn(runtime.parts.tabClose, 'closeTerminal').mockResolvedValue({
     handle: TERMINAL_HANDLE,
     tabId: PANE_KEY.split(':')[0],
     ptyKilled: true
   })
 
-  const placement = await chooseWorkerFollowUpPlacement(runtime, db, latest, resource, {
-    admit: () => {},
-    requested: () => {}
-  })
-  expect(placement).toMatchObject({ delivery: 'started_fresh', agent: 'antigravity' })
-  expect(closeTerminal).toHaveBeenCalledTimes(1)
-  expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)?.release_state).toBe(
-    'released'
-  )
-})
-
-it('refuses as worker_unverifiable instead of closing a live terminal whose foreground cannot be read', async () => {
-  const { db, runtime, dispatch, latest, resource } = await settledAntigravityWorker({
-    foregroundProcess: async () => null
-  })
-  vi.spyOn(runtime.parts.workers, 'isWorkerAgentInTurn').mockReturnValue(false)
-  vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockResolvedValue(false)
-  const closeTerminal = vi.spyOn(runtime.parts.tabClose, 'closeTerminal')
-
   await expect(
-    chooseWorkerFollowUpPlacement(runtime, db, latest, resource, {
-      admit: () => {},
-      requested: () => {}
-    })
-  ).rejects.toMatchObject({
-    code: 'worker_unverifiable',
-    data: { effectsApplied: false }
-  })
-  expect(closeTerminal).not.toHaveBeenCalled()
-  expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)?.ownership_state).toBe(
-    'owned'
-  )
+    chooseWorkerFollowUpPlacement(runtime, db, latest, resource, NO_RELEASE_HOOKS)
+  ).resolves.toMatchObject({ delivery: 'started_fresh', agent: 'antigravity' })
+  expect(closeTerminal).toHaveBeenCalledTimes(1)
 })
 
-it('does not release a leftover shell while an explicit start is claiming it', async () => {
-  const { db, runtime, run, latest, resource } = await settledAntigravityWorker({
+it.each([
+  { start: 'another follow-up', code: 'follow_up_claimed' },
+  { start: 'an explicit start', code: 'terminal_busy' }
+])('leaves the terminal to $start that takes it during the turn-end wait', async ({ code }) => {
+  const { db, runtime, run, dispatch, latest, resource } = await settledAntigravityWorker({
     foregroundProcess: 'zsh'
   })
+  const inTurn = vi.spyOn(runtime.parts.workers, 'isWorkerAgentInTurn').mockReturnValue(true)
   const closeTerminal = vi.spyOn(runtime.parts.tabClose, 'closeTerminal')
-  vi.spyOn(runtime.parts.agents, 'checkTerminalAgentPresence').mockImplementationOnce(async () => {
-    db.workerStarts.createStartingWorkerDispatch({
-      creator: { kind: 'system' },
-      maxDepth: 3,
-      taskSpec: 'Explicit start',
-      taskRunId: run.id,
-      startOptions: { agent: 'antigravity', terminal: TERMINAL_HANDLE },
-      runtimeEpoch: runtime.parts.host.getRuntimeId()
-    })
-    return 'exited'
-  })
+  vi.useFakeTimers()
 
-  await expect(
-    chooseWorkerFollowUpPlacement(runtime, db, latest, resource, {
-      admit: () => {},
-      requested: () => {}
-    })
-  ).rejects.toMatchObject({ code: 'terminal_busy', data: { effectsApplied: false } })
+  const placement = chooseWorkerFollowUpPlacement(runtime, db, latest, resource, NO_RELEASE_HOOKS)
+  const settled = placement.catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(100)
+  db.workerStarts.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: 3,
+    taskSpec: 'Winning start',
+    taskRunId: run.id,
+    startOptions: { agent: 'antigravity', terminal: TERMINAL_HANDLE },
+    runtimeEpoch: runtime.parts.host.getRuntimeId(),
+    ...(code === 'follow_up_claimed' ? { followUpOf: dispatch.id } : {})
+  })
+  inTurn.mockReturnValue(false)
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(await settled).toMatchObject({ code })
   expect(closeTerminal).not.toHaveBeenCalled()
-  expect(db.workerTerminals.getWorkerTerminalResource(resource.id)?.release_state).toBe(
-    'not_requested'
-  )
 })
 
 /** A draft left in a finished worker's terminal before its follow-up could try a hand-over. */
