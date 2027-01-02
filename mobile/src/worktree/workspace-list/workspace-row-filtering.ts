@@ -12,6 +12,7 @@ import {
 import { toSearchWords } from '#shared/quick-open/quick-open-path-search'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
+import { withFilteredOutAncestors } from './workspace-lineage-ancestors'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
 import { rowMatchesSearchWords } from './workspace-list-search'
 
@@ -134,14 +135,21 @@ export function filterWorktrees(
   childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
   extraSearchMatch?: (worktree: Worktree) => boolean
 ): Worktree[] {
-  const result = filterWorkspaceRows(
+  const facts = phoneRowFacts(
     worktrees,
-    filters,
-    phoneRowFacts(worktrees, repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
+    repoHostIdByRepoId,
+    hiddenProjects,
+    childrenByParentIdentity
   )
+  const result = filterWorkspaceRows(worktrees, filters, facts)
   const searchWords = toSearchWords(search)
   if (searchWords.length === 0) {
-    return result
+    return withFilteredOutAncestors(
+      result,
+      worktrees,
+      childrenByParentIdentity,
+      (w) => !facts.isInHiddenProject(w)
+    )
   }
   let extraDescendants: Set<string> | undefined
   if (extraSearchMatch && childrenByParentIdentity?.size) {

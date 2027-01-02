@@ -22,7 +22,8 @@ import {
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectLineageStoreInstallationId,
-  selectSidebarChildrenByParentIdentity
+  selectSidebarChildrenByParentIdentity,
+  SIDEBAR_CHILDREN_FIELDS
 } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import {
   createBotWorkerStampsLookup,
@@ -129,15 +130,7 @@ export function selectBotStoreInstallationId(
     : undefined
 }
 
-const lineageFields = [
-  ...installationFields,
-  'worktreesByRepo',
-  'worktreeLineageById',
-  'crossStoreLineageByStoreKey',
-  'workspaceLineageByChildKey',
-  'pendingSidebarParents',
-  'folderWorkspaces'
-] as const
+const lineageFields = SIDEBAR_CHILDREN_FIELDS
 
 const NO_CHILDREN: ReadonlyMap<string, readonly Worktree[]> = new Map()
 
