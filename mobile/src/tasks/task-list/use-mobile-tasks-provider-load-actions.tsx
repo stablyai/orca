@@ -1,13 +1,10 @@
 import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
 import {
-  isJiraLoginUsable,
-  jiraLoginIdentity,
   saveJiraAccount,
   readJiraConnection,
   reconcileJiraConnection,
   type JiraRefreshOutcome
 } from '../providers/jira/jira-mobile-connection'
-import { isAnswerLost } from '../../transport/rpc/host-answer-lost'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
   PER_REPO_FETCH_LIMIT,
@@ -51,7 +48,6 @@ export type ProviderLoadActionsInput = Pick<
   | 'hostId'
   | 'keepSettings'
   | 'jiraAccountBindingRef'
-  | 'jiraConnection'
   | 'setJiraConnection'
   | 'jiraStatusRequestIdRef'
   | 'setLinearConnected'
@@ -78,7 +74,6 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     hostId,
     keepSettings,
     jiraAccountBindingRef,
-    jiraConnection,
     setJiraConnection,
     jiraStatusRequestIdRef,
     taskUiReady,
@@ -109,7 +104,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (clientRef.current !== client || jiraStatusRequestIdRef.current !== requestId) {
         return 'unavailable'
       }
-      setJiraConnection((current) => (statusClient ? read : reconcileJiraConnection(current, read)))
+      setJiraConnection((current) => reconcileJiraConnection(current, read))
       return 'refreshed'
     },
     [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef]
@@ -128,25 +123,11 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (clientRef.current !== client) {
         throw new TrackerAccountDestinationError('changed', true)
       }
-      const binding = jiraAccountBindingRef.current
-      const identity = jiraLoginIdentity(args)
-      const pending =
-        identity && !isJiraLoginUsable(jiraConnection, identity) ? identity : undefined
-      if (binding) {
-        binding.pending = pending
-      }
-      try {
-        return await saveJiraAccount(target, args, async () => {
-          if (clientRef.current === client) {
-            await refreshJiraConnection(target)
-          }
-        })
-      } catch (error) {
-        if (!isAnswerLost(error) && binding && pending && binding.pending === pending) {
-          binding.pending = undefined
+      return saveJiraAccount(target, args, async () => {
+        if (clientRef.current === client) {
+          await refreshJiraConnection(target)
         }
-        throw error
-      }
+      })
     },
     [
       client,
@@ -155,7 +136,6 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       hostCapabilities,
       hostId,
       jiraAccountBindingRef,
-      jiraConnection,
       refreshJiraConnection
     ]
   )

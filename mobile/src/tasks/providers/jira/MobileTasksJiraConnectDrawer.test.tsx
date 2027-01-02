@@ -5,6 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
+import type { JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
+import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '#shared/work-items/task-source-runtime-capabilities'
+import { markRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import { MOBILE_TASKS_CAPABILITY } from '../../screen-state/mobile-tasks-capability'
+import { useMobileTasksClientSettingsActions } from '../../screen-state/use-mobile-tasks-client-settings-actions'
+import { useMobileTasksRouteAndItemState } from '../../screen-state/use-mobile-tasks-route-and-item-state'
+import { useMobileTasksRuntimeHydration } from '../../screen-state/use-mobile-tasks-runtime-hydration'
+import { selectMobileTasksJiraSite } from '../../screen/mobile-tasks-filter-selection'
 import { bindTrackerAccount } from '../../task-list/tracker-account-host'
 import { useMobileTasksProviderLoadActions } from '../../task-list/use-mobile-tasks-provider-load-actions'
 import { renderMobileTasksJiraConnectDrawer } from './MobileTasksJiraConnectDrawer'
@@ -49,9 +57,44 @@ vi.mock('../../../platform/external-links/external-link', () => ({
   openExternalLink: vi.fn()
 }))
 
+const route = vi.hoisted(() => ({
+  hostId: 'desktop-a',
+  client: null as unknown,
+  state: 'connected',
+  hostCapabilities: [] as string[]
+}))
+vi.mock('expo-router', () => ({ useLocalSearchParams: () => ({ hostId: route.hostId }) }))
+vi.mock('../../../navigation/route-handoff', () => ({ useRouteHandoff: () => null }))
+vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => null }))
+vi.mock('../../../transport/connection/host-client-hooks', () => ({ useHostClient: () => route }))
+vi.mock('../../../transport/connection/client-context-connection-metrics', () => ({
+  useHostConnectionInputs: () => ({ lastConnectedAt: 1 })
+}))
+vi.mock('../../../components/host-connection/host-protocol-gates-context', () => ({
+  useHostProtocolGates: () => route
+}))
+vi.mock('../../repositories/use-host-repo-list', () => ({ useHostRepoList: () => null }))
+vi.mock('../../repositories/use-task-host-repos', () => ({
+  useTaskHostRepos: ({ desktopClient }: { desktopClient: unknown }) => ({
+    client: desktopClient,
+    repos: []
+  })
+}))
+
 const CAPS = [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
 
-function syntheticDesktop(state: { trackerAccountHost: string; offline?: boolean }) {
+type JiraStatus = {
+  sites: JiraSite[]
+  selectedSiteId: JiraSiteSelection
+  held?: Promise<unknown>
+}
+
+function syntheticDesktop(state: {
+  trackerAccountHost: string
+  offline?: boolean
+  jira?: JiraStatus
+  connect?: () => unknown
+}) {
   const sent: { method: string; executionHost: unknown }[] = []
   const client: RpcClient = {
     sendRequest: vi.fn(async (method: string, _params?: unknown, options?: unknown) => {
@@ -77,7 +120,14 @@ function syntheticDesktop(state: { trackerAccountHost: string; offline?: boolean
         if (state.offline) {
           throw new Error('Offline')
         }
-        return reply({ connected: true, sites: [] })
+        await state.jira?.held
+        return reply({ connected: true, sites: [], ...state.jira })
+      }
+      if (method === 'status.get') {
+        return reply({ capabilities: route.hostCapabilities })
+      }
+      if (method === 'jira.connect' && state.connect) {
+        return reply(await state.connect())
       }
       return reply({ ok: true })
     }),
@@ -92,6 +142,8 @@ function syntheticDesktop(state: { trackerAccountHost: string; offline?: boolean
   }
   return { client, sent }
 }
+
+const DRAFT = ['acme.atlassian.net', 'dev@acme.com', 'jira-secret-token']
 
 let tree: ReactTestRenderer | null = null
 afterEach(() => {
@@ -182,13 +234,9 @@ function sheetHeader(renderer: ReactTestRenderer) {
   return renderer.root.find((node) => String(node.type) === 'SheetHeader')
 }
 
-function fillDraft(renderer: ReactTestRenderer): void {
+function fillDraft(renderer: ReactTestRenderer, draft = DRAFT): void {
   const fields = textFields(renderer)
-  act(() => {
-    fields[0]!.props.onChangeText('acme.atlassian.net')
-    fields[1]!.props.onChangeText('dev@acme.com')
-    fields[2]!.props.onChangeText('jira-secret-token')
-  })
+  act(() => draft.forEach((text, index) => fields[index]!.props.onChangeText(text)))
 }
 
 function draftValues(renderer: ReactTestRenderer): string[] {
@@ -244,5 +292,223 @@ describe('MobileTasksJiraConnectDrawer paired-host setup guard', () => {
         async () => {}
       )
     ).rejects.toThrow('Lost reply')
+  })
+})
+
+const site = (id: string, accessRefused = false): JiraSite => ({
+  id,
+  siteUrl: `https://${id}.atlassian.net`,
+  displayName: id,
+  email: `${id}@acme.com`,
+  accountId: id,
+  authType: 'cloud',
+  accessRefused
+})
+const REFUSED_A = site('a', true)
+const B = site('b')
+const C = site('c')
+const C_DRAFT = ['c.atlassian.net/jira/your-work?tab=1', 'C@ACME.COM', 'replacement-token']
+const B_DRAFT = ['b.atlassian.net', 'b@acme.com', 'replacement-token']
+
+function useTasks() {
+  const state = useMobileTasksRouteAndItemState()
+  const tasksSupported =
+    state.tasksSupportState.kind === 'supported' && state.tasksSupportState.client === state.client
+  const settings = useMobileTasksClientSettingsActions({
+    ...state,
+    tasksSupported,
+    setTaskStateHydrated: () => {},
+    setRuntimeTaskSettings: () => {},
+    setTrustedOrcaHooks: () => {},
+    setLinearStatusPickerItem: () => {},
+    taskUiReady: tasksSupported
+  } as never)
+  const inert = new Proxy({}, { get: () => () => {} }) as never
+  return useMobileTasksProviderLoadActions(
+    useMobileTasksRuntimeHydration(settings, inert, inert, inert, inert)
+  )
+}
+
+const settle = (run: () => unknown = () => {}) =>
+  act(async () => {
+    run()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  })
+
+/** Tasks on its real state, binding, hydration and refresh, with Connect Jira open from refused site A. */
+async function openFormFromRefusedA(draft = C_DRAFT) {
+  let tasks!: ReturnType<typeof useTasks>
+  function Tasks() {
+    tasks = useTasks()
+    return renderMobileTasksJiraConnectDrawer(tasks)
+  }
+  const desktop: Parameters<typeof syntheticDesktop>[0] & { jira: JiraStatus } = {
+    trackerAccountHost: 'local',
+    jira: { sites: [REFUSED_A, B], selectedSiteId: 'b' }
+  }
+  const queries = { client: new QueryClient({ defaultOptions: { queries: { gcTime: 0 } } }) }
+  const show = (next: Partial<typeof route>) =>
+    settle(() => {
+      Object.assign(route, next)
+      const element = createElement(QueryClientProvider, queries, createElement(Tasks))
+      if (tree) {
+        tree.update(element)
+      } else {
+        tree = create(element)
+      }
+    })
+  const pick = (id: string) => act(() => selectMobileTasksJiraSite(tasks as never, id))
+  const open = () =>
+    settle(() => {
+      tasks.bindJiraAccountHost()
+      tasks.setShowJiraConnect(true)
+    })
+  await show({
+    hostId: 'desktop-a',
+    client: syntheticDesktop(desktop).client,
+    state: 'connected',
+    hostCapabilities: [
+      ...CAPS,
+      MOBILE_TASKS_CAPABILITY,
+      JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY
+    ]
+  })
+  pick('a')
+  await open()
+  fillDraft(tree!, draft)
+  return {
+    desktop,
+    pick,
+    open,
+    shown: () => ({ draft: draftValues(tree!), site: tasks.jiraConnection.selection }),
+    submit: () => settle(() => void sheetHeader(tree!).props.trailing.onPress()),
+    cancel: () => settle(() => sheetHeader(tree!).props.leading.onPress()),
+    retry: () => settle(() => tasks.retryTasksHydration()),
+    reconnect: async () => {
+      await show({ state: 'disconnected' })
+      await show({ state: 'connected' })
+    },
+    replaceConnection: () => show({ client: syntheticDesktop(desktop).client }),
+    switchComputer: () =>
+      show({
+        hostId: 'desktop-b',
+        client: syntheticDesktop({ trackerAccountHost: 'local' }).client
+      })
+  }
+}
+
+const loseAnswer = () => {
+  throw markRpcDeliveryUnknown(new Error('Connection lost'))
+}
+const CLOSED: string[] = []
+
+describe('an open Connect Jira form keeps the typed token and picked site', () => {
+  it('through reconnects and a Tasks retry, until Cancel', async () => {
+    const form = await openFormFromRefusedA()
+    const kept = { draft: C_DRAFT, site: 'a' }
+    await form.reconnect()
+    expect(form.shown()).toEqual(kept)
+    form.desktop.jira = { sites: [REFUSED_A, B, C], selectedSiteId: 'all' }
+    await form.reconnect()
+    expect(form.shown()).toEqual(kept)
+    await form.retry()
+    expect(form.shown()).toEqual(kept)
+    await form.cancel()
+    await form.reconnect()
+    expect(form.shown()).toEqual({ draft: CLOSED, site: 'all' })
+  })
+
+  it('but never into another paired computer', async () => {
+    const form = await openFormFromRefusedA()
+    await form.switchComputer()
+    await form.open()
+    expect(form.shown().draft).toEqual(['', '', ''])
+  })
+
+  it('when a sign-in is refused after that login started working elsewhere', async () => {
+    const form = await openFormFromRefusedA()
+    const answer = Promise.withResolvers<unknown>()
+    form.desktop.connect = () => answer.promise
+    await form.submit()
+    form.desktop.jira.sites = [REFUSED_A, B, C]
+    await form.retry()
+    await settle(() => answer.resolve({ ok: false, error: 'Invalid credentials' }))
+    expect(form.shown()).toEqual({ draft: C_DRAFT, site: 'a' })
+    await form.reconnect()
+    expect(form.shown()).toEqual({ draft: C_DRAFT, site: 'a' })
+  })
+
+  it.each([
+    { name: 'the login already worked', draft: B_DRAFT, email: undefined },
+    { name: 'the text was edited since', draft: C_DRAFT, email: 'other@acme.com' }
+  ])('when an answer is lost but $name', async ({ draft, email }) => {
+    const form = await openFormFromRefusedA(draft)
+    form.desktop.connect = loseAnswer
+    await form.submit()
+    const typed = draft.with(1, email ?? draft[1]!)
+    fillDraft(tree!, email ? typed : [])
+    form.desktop.jira.sites = [REFUSED_A, B, C]
+    await form.reconnect()
+    expect(form.shown()).toEqual({ draft: typed, site: 'a' })
+  })
+})
+
+describe('Connect Jira closes on the site just signed in', () => {
+  it.each(['before', 'after'])('when a status read %s the lost answer shows it', async (order) => {
+    const form = await openFormFromRefusedA()
+    const answer = Promise.withResolvers<unknown>()
+    form.desktop.connect = () => answer.promise.then(loseAnswer)
+    await form.submit()
+    form.desktop.jira = { sites: [REFUSED_A, B, C], selectedSiteId: 'a' }
+    if (order === 'before') {
+      await form.retry()
+      expect(form.shown().draft).toEqual(C_DRAFT)
+    }
+    await settle(() => answer.resolve(null))
+    if (order === 'after') {
+      await form.reconnect()
+    }
+    expect(form.shown()).toEqual({ draft: CLOSED, site: 'c' })
+  })
+
+  it('when the opening site works again too', async () => {
+    const form = await openFormFromRefusedA()
+    form.desktop.jira.sites = [site('a'), B]
+    await form.reconnect()
+    form.desktop.connect = () => {
+      form.desktop.jira = { sites: [site('a'), B, C], selectedSiteId: 'c' }
+      return { ok: true }
+    }
+    await form.submit()
+    expect(form.shown()).toEqual({ draft: CLOSED, site: 'c' })
+  })
+
+  it('when the connection was replaced before the save finished', async () => {
+    const form = await openFormFromRefusedA(B_DRAFT)
+    const status = Promise.withResolvers<unknown>()
+    form.desktop.connect = () => {
+      form.desktop.jira.held = status.promise
+      return { ok: true }
+    }
+    await form.submit()
+    form.desktop.jira = { sites: [REFUSED_A, B], selectedSiteId: 'b' }
+    await form.replaceConnection()
+    await settle(() => status.resolve(null))
+    expect(form.shown()).toEqual({ draft: CLOSED, site: 'b' })
+  })
+
+  it('and a later check leaves a newer pick alone', async () => {
+    const form = await openFormFromRefusedA()
+    form.desktop.connect = () => {
+      form.desktop.offline = true
+      return { ok: true }
+    }
+    await form.submit()
+    form.desktop.offline = false
+    form.desktop.jira = { sites: [REFUSED_A, B, C], selectedSiteId: 'c' }
+    form.pick('b')
+    await settle(() => savedNotice()?.onConfirm())
+    expect(savedNotice()).toBeUndefined()
+    expect(form.shown()).toEqual({ draft: CLOSED, site: 'b' })
   })
 })

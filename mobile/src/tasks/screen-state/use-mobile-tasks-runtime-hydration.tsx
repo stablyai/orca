@@ -1,6 +1,5 @@
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
 import {
-  isJiraLoginUsable,
   reconcileJiraConnection,
   withJiraOpeningSelection,
   type MobileJiraConnection
@@ -290,31 +289,18 @@ export function useMobileTasksRuntimeHydration(
       setError('')
       // Jira is advisory and must not delay the other providers.
       const jiraRequestId = ++jiraStatusRequestIdRef.current
-      const recoveryBinding = jiraAccountBindingRef.current
-      const pendingJira = recoveryBinding?.pending
       void readTaskJiraStatus(queryClient, hostId, client)
         .then((connection) => {
           if (stale || jiraStatusRequestIdRef.current !== jiraRequestId) {
             return
           }
-          const activeBinding = jiraAccountBindingRef.current
-          if (
-            pendingJira &&
-            activeBinding === recoveryBinding &&
-            activeBinding.pending === pendingJira &&
-            isJiraLoginUsable(connection, pendingJira)
-          ) {
-            jiraAccountBindingRef.current = null
-            setShowJiraConnect(false)
-            setJiraConnection((current) => replaceEqualDeep(current, connection))
-            return
-          }
+          const binding = jiraAccountBindingRef.current
           // Unchanged keeps its identity, so the list read it feeds is not restarted.
           setJiraConnection((current) =>
             replaceEqualDeep(
               current,
-              activeBinding
-                ? withJiraOpeningSelection(connection, activeBinding.openingSelection)
+              binding
+                ? withJiraOpeningSelection(connection, binding.openingSelection)
                 : current.sitePicked
                   ? reconcileJiraConnection(current, connection)
                   : connection

@@ -4,6 +4,8 @@ import type { Translate } from '../../../i18n/mobile-i18n'
 import { loadErrorLine } from '../../../components/feedback/load-error-description'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { TrackerAccountDestinationError } from '../../task-list/tracker-account-host'
+import { isAnswerLost } from '../../../transport/rpc/host-answer-lost'
+import { usableJiraSite, type JiraLogin } from './jira-mobile-connection'
 import { JiraConnectRefusedError } from './mobile-jira-operations'
 
 const EMPTY_DRAFT = { siteUrl: '', email: '', apiToken: '' }
@@ -11,25 +13,31 @@ const EMPTY_DRAFT = { siteUrl: '', email: '', apiToken: '' }
 export type JiraConnectFormModel = Pick<
   ConnectionPresentationModel,
   | 'client'
+  | 'clientRef'
   | 'connectJiraAccount'
   | 'hostId'
   | 'jiraAccountBindingRef'
+  | 'jiraConnection'
   | 'setError'
+  | 'setJiraConnection'
   | 'setShowFilterSheet'
   | 'setShowJiraConnect'
   | 'showJiraConnect'
   | 'taskUiReady'
 >
 
-/** The typed credentials and the one connect attempt under way. An answer that comes after the sheet hid, or after
- *  the phone moved to another computer, is dropped. */
+/** The typed credentials and the one connect attempt under way. An answer that comes after the sheet hid, the text
+ *  changed, or the phone moved to another computer, is dropped. */
 export function useJiraConnectForm(model: JiraConnectFormModel, t: Translate) {
   const {
     client,
+    clientRef,
     connectJiraAccount,
     hostId,
     jiraAccountBindingRef,
+    jiraConnection,
     setError: setScreenError,
+    setJiraConnection,
     setShowFilterSheet,
     setShowJiraConnect,
     showJiraConnect: visible,
@@ -40,6 +48,9 @@ export function useJiraConnectForm(model: JiraConnectFormModel, t: Translate) {
   const [connecting, setConnecting] = useState(false)
   const [error, setError] = useState('')
   const [savedTarget, setSavedTarget] = useState<RpcClient | null>(null)
+  // A login the computer saved, or may have saved before its answer was lost.
+  const [sent, setSent] = useState<(JiraLogin & { saved: boolean }) | null>(null)
+  const signedIn = sent !== null && (sent.saved || !!usableJiraSite(jiraConnection, sent))
   // Discard typed credentials whenever the sheet hides, reopens, or switches paired host. A reconnect keeps them.
   const [drawerContext, setDrawerContext] = useState(() => ({ visible, hostId, client }))
   const hostChanged = drawerContext.hostId !== hostId
@@ -51,6 +62,7 @@ export function useJiraConnectForm(model: JiraConnectFormModel, t: Translate) {
     setDrawerContext({ visible, hostId, client })
     if (drawerContext.visible !== visible || hostChanged) {
       setDraft(EMPTY_DRAFT)
+      setSent(null)
     }
     setError('')
     setConnecting(false)
@@ -59,7 +71,19 @@ export function useJiraConnectForm(model: JiraConnectFormModel, t: Translate) {
     return () => {
       attemptRef.current += 1
     }
-  }, [visible, hostId, client])
+  }, [visible, hostId])
+  // From the current render, so a save whose connection was replaced still closes the form on its site.
+  useLayoutEffect(() => {
+    if (sent && signedIn) {
+      jiraAccountBindingRef.current = null
+      setJiraConnection((current) => {
+        const site = usableJiraSite(current, sent)
+        return site ? { ...current, selection: site.id } : current
+      })
+      setDraft(EMPTY_DRAFT)
+      setShowJiraConnect(false)
+    }
+  }, [signedIn])
   const ready =
     taskUiReady && Boolean(draft.siteUrl.trim() && draft.email.trim() && draft.apiToken.trim())
   const dirty =
@@ -73,9 +97,9 @@ export function useJiraConnectForm(model: JiraConnectFormModel, t: Translate) {
     }
   }
   const edit = (field: keyof typeof EMPTY_DRAFT) => (next: string) => {
-    if (jiraAccountBindingRef.current) {
-      jiraAccountBindingRef.current.pending = undefined
-    }
+    attemptRef.current += 1
+    setConnecting(false)
+    setSent(null)
     setDraft((current) => ({ ...current, [field]: next }))
     setError('')
   }
@@ -83,29 +107,32 @@ export function useJiraConnectForm(model: JiraConnectFormModel, t: Translate) {
     if (!ready || connecting) {
       return
     }
-    if (jiraAccountBindingRef.current) {
-      jiraAccountBindingRef.current.pending = undefined
-    }
     const attempt = ++attemptRef.current
+    const login = { siteUrl: draft.siteUrl.trim(), email: draft.email.trim() }
+    const wasUsable = usableJiraSite(jiraConnection, login) !== undefined
+    setSent(null)
     setConnecting(true)
     setError('')
     try {
       const outcome = await connectJiraAccount({
-        siteUrl: draft.siteUrl.trim(),
-        email: draft.email.trim(),
+        ...login,
         apiToken: draft.apiToken.trim()
       })
       if (attemptRef.current !== attempt) {
         return
       }
-      jiraAccountBindingRef.current = null
-      setDraft(EMPTY_DRAFT)
-      setShowJiraConnect(false)
-      if (outcome?.kind === 'saved-refresh-failed') {
+      setSent({ ...login, saved: true })
+      if (outcome?.kind === 'saved-refresh-failed' && clientRef.current === client) {
         setSavedTarget(outcome.target)
       }
     } catch (err) {
       if (attemptRef.current !== attempt) {
+        return
+      }
+      if (isAnswerLost(err) && !wasUsable) {
+        setSent({ ...login, saved: false })
+      }
+      if (clientRef.current !== client) {
         return
       }
       if (err instanceof TrackerAccountDestinationError && err.requiresReopen) {

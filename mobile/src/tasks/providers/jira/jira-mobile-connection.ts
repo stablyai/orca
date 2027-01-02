@@ -24,11 +24,10 @@ export type MobileJiraConnection = {
   sitePicked?: true
 }
 
-type PendingJiraConnect = { siteUrl: string; email: string }
+export type JiraLogin = Pick<JiraSite, 'siteUrl' | 'email'>
 
 export type JiraAccountBinding = TrackerAccountBinding & {
   openingSelection: JiraSiteSelection | null
-  pending?: PendingJiraConnect
 }
 
 const DISCONNECTED: MobileJiraConnection = {
@@ -103,36 +102,25 @@ export function withJiraOpeningSelection(
     : connection
 }
 
-export function jiraLoginIdentity(args: {
-  siteUrl: string
-  email: string
-}): PendingJiraConnect | null {
-  const email = args.email.trim().toLowerCase()
-  if (!email) {
-    return null
-  }
+function jiraLoginKey(login: JiraLogin): string | null {
   try {
-    return { siteUrl: normalizeJiraSiteUrl(args.siteUrl), email }
+    const email = login.email.trim().toLowerCase()
+    return email && `${normalizeJiraSiteUrl(login.siteUrl)} ${email}`
   } catch {
+    // A site kept from an earlier launch can lack its email.
     return null
   }
 }
 
-export function isJiraLoginUsable(
+/** The site this login opens, unless the phone cannot tell that it works. */
+export function usableJiraSite(
   connection: MobileJiraConnection,
-  login: PendingJiraConnect
-): boolean {
-  return (
-    connection.connected &&
-    !connection.credentialError &&
-    connection.sites.some((site) => {
-      if (site.accessRefused === true) {
-        return false
-      }
-      const identity = jiraLoginIdentity(site)
-      return identity?.siteUrl === login.siteUrl && identity.email === login.email
-    })
-  )
+  login: JiraLogin
+): JiraSite | undefined {
+  const key = jiraLoginKey(login)
+  return key && connection.connected && !connection.credentialError
+    ? connection.sites.find((site) => site.accessRefused !== true && jiraLoginKey(site) === key)
+    : undefined
 }
 
 function resolveJiraSiteSelection(
