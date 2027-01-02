@@ -4623,6 +4623,14 @@
   },
   "worktree": {
     "delete": {
+      "cloudVmBatch_one": "Deletes these workspaces and their cloud VM. Anything you haven’t pushed will be lost.",
+      "cloudVmBatch_other": "Deletes these workspaces and their cloud VMs. Anything you haven’t pushed will be lost.",
+      "cloudVmChildren_one": "Also deletes {{count}} child workspace and its cloud VM. Anything you haven’t pushed will be lost.",
+      "cloudVmChildren_other": "Also deletes {{count}} child workspaces and their cloud VM. Anything you haven’t pushed will be lost.",
+      "cloudVmMixed_one": "Deletes {{count}} worktree and a cloud VM, with anything on it you haven’t pushed. Other branches are kept if unmerged.",
+      "cloudVmMixed_other": "Deletes {{count}} worktrees and a cloud VM, with anything on it you haven’t pushed. Other branches are kept if unmerged.",
+      "cloudVmsToo_one": "A cloud VM is deleted too. Anything on it you haven’t pushed will be lost.",
+      "cloudVmsToo_other": "{{count}} cloud VMs are deleted too. Anything on them you haven’t pushed will be lost.",
       "loss": {
         "changes_one": "{{count}} uncommitted change",
         "changes_other": "{{count}} uncommitted changes",
