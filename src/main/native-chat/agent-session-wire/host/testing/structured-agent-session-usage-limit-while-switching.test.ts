@@ -7,10 +7,16 @@ import {
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE,
   automaticSwitchMovedTurnItemIds
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { MOVED_NOTE_FIRST_NUMBER } from '../../../agent-session-journal/input-order/journal-account-move'
 import {
-  automaticSwitchMoveClientMessageId,
-  automaticSwitchNoteClientMessageId
+  automaticSwitchNoteClientMessageId,
+  readAutomaticSwitchNote
 } from '#shared/agent-session/journal/automatic-switch-note'
+
+const movedNoteKey = (turnItemId: string) =>
+  agentJournalSubmissionKey(
+    `${automaticSwitchNoteClientMessageId(turnItemId)}:${MOVED_NOTE_FIRST_NUMBER}`
+  )
 import { manualPickChat } from './structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
 import { expect, it, vi } from 'vitest'
 import {
@@ -22,7 +28,10 @@ import {
   agentSessionRefusalFailure,
   type AgentSessionWriteKind
 } from '#shared/agent-session/failures/agent-session-write-failure'
-import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalSubmissionKey,
+  parseAgentJournalItemKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW as NOW,
@@ -338,12 +347,7 @@ it.each([
   async (worked, reports) => {
     const chat = await manualPickChat({ switchingOn: true })
     const journal = await chat.journal()
-    const note = (name: string) =>
-      journal.reads.item(
-        agentJournalSubmissionKey(
-          automaticSwitchMoveClientMessageId(agentJournalSubmissionKey(name))
-        )
-      )
+    const note = (name: string) => journal.reads.item(movedNoteKey(agentJournalSubmissionKey(name)))
     await appendReports(journal, chat.fence(), 'report-a', reports)
     const b = await continueOn(chat, 'b', 1_000)
     const second = {
@@ -410,12 +414,7 @@ it('recovers a missing move after a restart and leaves a committed move alone', 
     NOW + 25_000,
     'continued'
   )
-  const note = () =>
-    journal.reads.item(
-      agentJournalSubmissionKey(
-        automaticSwitchMoveClientMessageId(agentJournalSubmissionKey('usage-limited'))
-      )
-    )
+  const note = () => journal.reads.item(movedNoteKey(agentJournalSubmissionKey('usage-limited')))
   expect(await note()).toBeFalsy()
   const { sessions } = chat.host.collaboratorsForTests()
   auto.moveAccountLabel = label
@@ -459,10 +458,7 @@ it.each(['Continue', 'new message', 'held message'] as const)(
       'Codex',
       () => true
     )
-    const note = () =>
-      journal.reads.item(
-        agentJournalSubmissionKey(automaticSwitchMoveClientMessageId(cut.turnItemId))
-      )
+    const note = () => journal.reads.item(movedNoteKey(cut.turnItemId))
     expect(await note()).toBeFalsy()
     let id = hostTestOperationId()
     if (held) {
@@ -752,30 +748,23 @@ it('folds a refused retry when only the turns after the limited one are loaded',
 it('keeps Moved to when an onward stay-put reason follows an earlier stay-put reason on the same cut', async () => {
   const chat = await manualPickChat({ switchingOn: true })
   const journal = await chat.journal()
-  const cut = (await journal.reads.usageLimitCut())!
+  const cut = { ...(await journal.reads.usageLimitCut())!, turnEndedAt: NOW }
   const home = chat.current.store.getRecord(SESSION)!.accountHome
   const writer = createAutomaticSwitchNoteWriter(
     chat.host,
     () => true,
-    (error) => {
-      throw error
+    (e) => {
+      throw e
     }
   )
-  // 1. Every account is out of usage first (takes the base reason id, hop 0).
+  // 1. All accounts out of usage (base reason id); 2. B works ("Moved to B."); 3. B signed out (hop 1).
   await writer.writeResult(
-    {
-      reasons: [
-        {
-          cut: { id: SESSION, cut: { ...cut, turnEndedAt: NOW }, home },
-          reason: 'all-cooling-down'
-        }
-      ]
-    },
+    { reasons: [{ cut: { id: SESSION, cut, home }, reason: 'all-cooling-down' }] },
     'Codex',
     () => true
   )
-  // 2. Chat moves to B and B does some work ("Moved to B.").
   const b = await continueOn(chat, 'b', 1_000)
+  const second = agentJournalSubmissionKey('second')
   await appendRunningTurn(journal, {
     name: 'second',
     fence: chat.fence(),
@@ -786,20 +775,16 @@ it('keeps Moved to when an onward stay-put reason follows an earlier stay-put re
   await journal.appendItem(
     { provider: 'orca', clientMessageId: 'reply-b' },
     { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Working' }] },
-    {
-      fence: chat.fence(),
-      turnScope: { kind: 'turn', turnItemId: agentJournalSubmissionKey('second') }
-    }
+    { fence: chat.fence(), turnScope: { kind: 'turn', turnItemId: second } }
   )
   await eventually(async () => expect(await moveTexts(journal)).toEqual(['Moved to B.']))
-  // 3. B is signed out in that same turn with no account left (hop 1 reason line).
   await writer.writeResult(
     {
       reasons: [
         {
           cut: {
             id: SESSION,
-            cut: { ...cut, turnEndedAt: NOW },
+            cut,
             home,
             onward: { accountId: 'b', signedOutAt: NOW + 30_000, cause: 'signed-out' }
           },
@@ -814,11 +799,41 @@ it('keeps Moved to when an onward stay-put reason follows an earlier stay-put re
   )
   const { items } = await readTestJournalSnapshot(journal)
   const texts = items.flatMap((item) => (item.body.kind === 'status' ? [item.body.text] : []))
-  expect(texts).toContain(
-    'All saved Codex accounts are out of usage. This chat will continue once one resets.'
+  expect(texts).toEqual(
+    expect.arrayContaining([
+      'All saved Codex accounts are out of usage. This chat will continue once one resets.',
+      'Moved to B.',
+      'B is signed out, and no other Codex account is ready. Sign in to B to continue.'
+    ])
   )
-  expect(texts).toContain('Moved to B.')
-  expect(texts).toContain(
-    'B is signed out, and no other Codex account is ready. Sign in to B to continue.'
-  )
+  // Exact id parser from tag v1.4.330 (src/shared/agent-session/journal/automatic-switch-note.ts).
+  const readV14330TurnItemId = (itemId: string): string | null => {
+    const id = itemId.startsWith('orca:') ? parseAgentJournalItemKey(itemId) : null
+    if (id?.provider !== 'orca' || !id.clientMessageId.startsWith('automatic-switch:')) {
+      return null
+    }
+    const named = id.clientMessageId.slice('automatic-switch:'.length)
+    const base = named.replace(/:[1-9]\d*$/, '')
+    return named !== base && parseAgentJournalItemKey(base) !== null ? base : named
+  }
+  const movedItem = items.find((i) => i.body.kind === 'status' && i.body.text === 'Moved to B.')!
+  expect(movedItem.itemId).toBe(movedNoteKey(cut.turnItemId))
+  expect(readV14330TurnItemId(movedItem.itemId)).toBe(cut.turnItemId)
+  expect(readAutomaticSwitchNote(movedItem.itemId, 'Moved to B.')).toEqual({
+    turnItemId: cut.turnItemId,
+    onward: true,
+    move: { to: 'B' }
+  })
+  expect(await journal.reads.input({ kind: 'account-move' })).toMatchObject({ move: null })
+  for (const codexTurn of ['codex:thread-1:turn-1:0', 'codex:thread-1:turn-1:1']) {
+    const base = automaticSwitchNoteClientMessageId(codexTurn)
+    for (const [key, text, onward, move] of [
+      [movedNoteKey(codexTurn), 'Moved to B.', true, { to: 'B' }],
+      [agentJournalSubmissionKey(base), 'All saved Codex accounts are out of usage.', false, null],
+      [agentJournalSubmissionKey(`${base}:1`), 'B is signed out.', true, null]
+    ] as const) {
+      expect(readV14330TurnItemId(key)).toBe(codexTurn)
+      expect(readAutomaticSwitchNote(key, text)).toEqual({ turnItemId: codexTurn, onward, move })
+    }
+  }
 })

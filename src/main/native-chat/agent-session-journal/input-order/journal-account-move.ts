@@ -1,6 +1,5 @@
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
-  automaticSwitchMoveClientMessageId,
   automaticSwitchNoteClientMessageId,
   readAutomaticSwitchMove
 } from '#shared/agent-session/journal/automatic-switch-note'
@@ -25,6 +24,8 @@ import {
 } from '../status/journal-sql-usage-limit-lookup'
 
 const MAX_TURNS = 64
+// Stay-put reason lines use one more than the accounts already tried, so they never reach here; older apps read any number behind the turn.
+export const MOVED_NOTE_FIRST_NUMBER = 1000
 
 export type JournalAccountMove = {
   turnItemId: string
@@ -124,11 +125,11 @@ function movesWritten(state: JournalSqlStatusContext, last: string, turnItemId: 
     })
 }
 
-/** The first free move-note id under the stopped turn, disjoint from stay-put reason ids. */
+/** The first free move-note id under the stopped turn, starting above stay-put reason numbers. */
 function freeNoteId(state: JournalSqlStatusContext, stoppedTurnId: string): string | undefined {
-  const base = automaticSwitchMoveClientMessageId(stoppedTurnId)
+  const base = automaticSwitchNoteClientMessageId(stoppedTurnId)
   for (let hop = 0; hop <= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT + 1; hop++) {
-    const name = hop ? `${base}:${hop}` : base
+    const name = `${base}:${MOVED_NOTE_FIRST_NUMBER + hop}`
     if (!state.displayed(agentJournalSubmissionKey(name))) {
       return name
     }
