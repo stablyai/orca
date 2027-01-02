@@ -3,7 +3,7 @@ import {
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
 import { readFirstString } from '../../interactive-tool'
-import { readBoundedString } from '../../grok-result-discovery'
+import { readBoundedString } from '../grok/grok-result-discovery'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
