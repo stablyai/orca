@@ -80,7 +80,7 @@ export class TeamBotReports {
       return false
     }
   })
-  private sending = false
+  private sending: Promise<void> | null = null
   private failures = 0
   private retry: ReturnType<typeof setTimeout> | undefined
 
@@ -108,24 +108,24 @@ export class TeamBotReports {
   add(lines: readonly TeamBotLine[]): void {
     if (lines.length > 0 && this.deps.on()) {
       this.keep([...this.lines, ...lines])
-      this.send()
+      void this.send()
     }
   }
 
-  /** Sends what waits for the account signed in now; also called as one signs in and Orca starts. */
-  send(): void {
-    if (this.sending) {
-      return
+  /** Sends what waits for the account signed in now, until a try fails; also called as one signs in and
+   *  Orca starts. */
+  send(): Promise<void> {
+    if (!this.sending) {
+      clearTimeout(this.retry)
+      this.sending = this.sendAll()
+        .catch((error: unknown) => {
+          console.warn('[bots] could not tell the team’s audit log of a change', error)
+        })
+        .finally(() => {
+          this.sending = null
+        })
     }
-    clearTimeout(this.retry)
-    this.sending = true
-    void this.sendAll()
-      .catch((error: unknown) => {
-        console.warn('[bots] could not tell the team’s audit log of a change', error)
-      })
-      .finally(() => {
-        this.sending = false
-      })
+    return this.sending
   }
 
   stop(): void {
@@ -147,7 +147,7 @@ export class TeamBotReports {
       const sent = await cloud.call(PATH, body, z.undefined())
       if (!sent.ok && !refusedForGood(sent)) {
         this.retry = setTimeout(
-          () => this.send(),
+          () => void this.send(),
           connectorRetryDelayMs(this.failures++, sent, Math.random, RETRY_MAX_MS)
         )
         this.retry.unref?.()

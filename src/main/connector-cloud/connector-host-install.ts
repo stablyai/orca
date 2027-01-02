@@ -220,7 +220,7 @@ export function installConnectorHost({
   stops.push(onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => avatars.changed()))
   if (connector) {
     stops.push(connector.onBack((why) => avatars.retryOwed(why)))
-    stops.push(connector.onBack(() => runtime.parts.bots.teamBotReports.send()))
+    stops.push(connector.onBack(() => void runtime.parts.bots.teamBotReports.send()))
   }
   avatars.changed()
   const teamEveryone = new BotTeamEveryone({
@@ -239,7 +239,7 @@ export function installConnectorHost({
   runtime.parts.bots.botTeamEveryone = teamEveryone
   teamEveryone.start()
   stops.push(() => teamEveryone.stop())
-  runtime.parts.bots.teamBotReports.send()
+  void runtime.parts.bots.teamBotReports.send()
   stops.push(() => runtime.parts.bots.teamBotReports.stop())
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({

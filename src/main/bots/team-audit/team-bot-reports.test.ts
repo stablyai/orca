@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -84,7 +84,7 @@ function serve(options: { on?: boolean; answer?: ConnectorResult<undefined> } = 
   })
   const save = (before: BotShare[], after: BotShare[]) => roles.sharesSaved('bot-1', before, after)
   const lines = async () => {
-    await new Promise((done) => setTimeout(done, 20))
+    await reports.send()
     return sent
       .splice(0)
       .flatMap(({ events }) => events)
@@ -140,7 +140,7 @@ describe('what a team’s audit log is told of its bots', () => {
     host.gone()
     await as(undefined, () => host.roles.saveTeams(off(), { id: 'bot-1', name: 'Scout' }))
     as(undefined, () => host.save([cleo], []))
-    await new Promise((done) => setTimeout(done, 20))
+    await host.reports.send()
     expect(host.sent.map(({ orgId, bot }) => [orgId, bot])).toEqual(
       host.sent.map(() => ['org_acme', { id: 'bot-1', name: 'Scout' }])
     )
@@ -161,18 +161,18 @@ describe('what a team’s audit log is told of its bots', () => {
   it('keeps a line over a restart until the server has it, as the same line', async () => {
     const offline = serve({ answer: UNREADABLE_ANSWER })
     await as(undefined, () => offline.roles.saveTeams(on()))
-    await new Promise((done) => setTimeout(done, 50))
+    await vi.waitFor(() =>
+      expect(readFileSync(join(dir, 'team-bot-reports.json'), 'utf8')).toContain('shared_with_team')
+    )
+    await offline.reports.send()
     offline.reports.stop()
     const again = serve()
     again.state.account = 'usr_other'
-    again.reports.send()
     expect(await again.lines()).toEqual([])
     again.state.account = OWNER
-    again.reports.send()
-    await new Promise((done) => setTimeout(done, 20))
+    await again.reports.send()
     expect(again.sent[0]?.events).toEqual(offline.sent[0]?.events)
-    again.reports.send()
-    await new Promise((done) => setTimeout(done, 20))
+    await again.reports.send()
     expect(again.sent).toHaveLength(1)
   })
 
@@ -183,7 +183,6 @@ describe('what a team’s audit log is told of its bots', () => {
     await host.lines()
     host.state.answer = TAKEN
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 24 * 60 * 60 * 1000)
-    host.reports.send()
     expect(await host.lines()).toEqual([{ action: 'entries_lost', count: 2 }])
     vi.restoreAllMocks()
   })
