@@ -203,7 +203,9 @@ export function useGrabMode(
         }
         grabTabIdRef.current = null
         setState('error')
-        setError(result.reason)
+        const remoteNotReady =
+          transport !== ipcBrowserGuestToolsTransport && result.reason === 'Guest not ready'
+        setError(remoteNotReady ? getGrabEnableError('not-ready') : result.reason)
         return
       }
     }
