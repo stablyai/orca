@@ -184,7 +184,8 @@ export function useAccountsPaneUsageActions(
         if (
           mountedRef.current &&
           currentScopeKeyRef.current === scopeAtStart &&
-          model.claudeAccounts.systemDefaultNeedsSignIn &&
+          (model.claudeAccounts.systemDefaultNeedsSignIn ||
+            model.claudeAccounts.accounts.some((account) => account.needsSignIn)) &&
           // macOS drops the roster's warning on a timer, signed in or not; other hosts check the login file.
           (loginWorks || ownerPlatform !== 'darwin')
         ) {

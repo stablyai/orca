@@ -71,6 +71,7 @@ afterEach(async () => {
     await cleanup()
   }
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 const writeLogin = (home: string, emailAddress: string, accountUuid?: string, org?: string) => {
@@ -326,6 +327,32 @@ it('refuses to select a managed account whose access and refresh logins both exp
 
   await expect(service.selectAccount('0')).rejects.toThrow(/sign in/i)
   expect(settings().activeClaudeManagedAccountId).toBeNull()
+})
+
+it('lists a fully expired login as signed out, but never a renewed or missing one', async () => {
+  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  const { service, home } = savedAccounts([{}])
+  // The second is the list a usage update pushes.
+  const needsSignIn = async () => [
+    (await service.listAccountsAsync()).accounts[0]?.needsSignIn,
+    (await service.withSystemDefaultSignInStatus(service.listAccounts())).accounts[0]?.needsSignIn
+  ]
+  writeExpiredLogin(home('0'), 'a@example.test')
+  expect(await needsSignIn()).toEqual([true, true])
+
+  // On macOS an old file can sit beside a working Keychain login.
+  platform.mockReturnValue('darwin')
+  expect(await needsSignIn()).toEqual([undefined, undefined])
+  platform.mockReturnValue('linux')
+
+  // Claude may keep the login elsewhere, so a missing file proves nothing.
+  rmSync(join(home('0'), '.credentials.json'))
+  expect(await needsSignIn()).toEqual([undefined, undefined])
+
+  writeExpiredLogin(home('0'), 'a@example.test')
+  expect(await needsSignIn()).toEqual([true, true])
+  writeLogin(home('0'), 'a@example.test')
+  expect(await needsSignIn()).toEqual([undefined, undefined])
 })
 
 it('writes nothing on listing and never hands the user ID to a list or a window', () => {

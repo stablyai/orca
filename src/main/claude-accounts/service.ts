@@ -6,6 +6,7 @@ import type {
 } from '../../shared/agent-accounts/managed-account-types'
 import { ClaudeAccountRegistration } from './sign-in/claude-account-registration'
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
+import { withEndedClaudeLogins } from './selection/claude-ended-logins'
 import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
 import {
   ClaudeAccountSelection,
@@ -126,10 +127,13 @@ export class ClaudeAccountService {
     return this.withSystemDefaultSignInStatus(this.selection.list())
   }
 
-  readonly withSystemDefaultSignInStatus = (
+  /** Every list a client sees passes here: adds what reading the login files tells. */
+  readonly withSystemDefaultSignInStatus = async (
     state: ClaudeRateLimitAccountsState
   ): Promise<ClaudeRateLimitAccountsState> =>
-    withClaudeSystemDefaultSignInStatus(state, () => this.runtimeAuth.router.systemDefaultHome())
+    withClaudeSystemDefaultSignInStatus(await withEndedClaudeLogins(state), () =>
+      this.runtimeAuth.router.systemDefaultHome()
+    )
 
   addAccount(
     target: ClaudeAccountSelectionTarget = {},
