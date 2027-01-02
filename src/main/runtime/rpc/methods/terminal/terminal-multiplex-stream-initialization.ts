@@ -65,6 +65,8 @@ export async function initializeMultiplexStream(
     ackRecoveryImageOutdated: false,
     ackRecoverySnapshotInFlight: false,
     ackRecoveryAwaitedBytes: 0,
+    ackRecoveryFenceBytes: 0,
+    ackRecoveryWaitingSince: null,
     ackPendingHoldbackBytes: 0,
     ackAdmittedPacedWindowBytes: null,
     ackOutputWaited: false,

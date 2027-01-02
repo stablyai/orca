@@ -12,8 +12,14 @@ import type { TerminalMultiplexStream } from './terminal-stream-types'
 import {
   ackLinkHasRoomForHistory,
   creditAckWindow,
-  releaseAckPendingHoldbackIfDrained
+  isAckPacingActive,
+  settleAckPendingOutput
 } from './terminal-multiplex-ack-window'
+import {
+  canRequestOwedHistory,
+  fenceAckRecovery,
+  nextAckRecovery
+} from './terminal-multiplex-ack-recovery-order'
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import {
   markYieldedQueriesDiscardedInFrames,
@@ -24,18 +30,13 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
   const { runtime, streams } = state
   const linkHasRoomForHistory = (stream: TerminalMultiplexStream): boolean =>
     ackLinkHasRoomForHistory(state, stream)
-  state.sendAckRecoverySnapshot = async (stream: TerminalMultiplexStream): Promise<void> => {
-    if (
-      !isMultiplexStreamAttached(state, stream) ||
-      stream.outputPaused ||
-      stream.exitDrainTimer ||
-      stream.ackRecoverySnapshotInFlight ||
-      // Images bypass ACK windows, so one per drained window keeps a slow link from queueing them without bound.
-      stream.ackRecoveryAwaitedBytes > 0
-    ) {
+  state.sendAckRecoverySnapshot = async (requester: TerminalMultiplexStream): Promise<void> => {
+    const stream = nextAckRecovery(state, requester)
+    if (!stream) {
       return
     }
     stream.ackRecoverySnapshotInFlight = true
+    state.ackRecoverySnapshotsInFlight += 1
     stream.ackRecoveryImageOutdated = false
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
@@ -50,6 +51,10 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         stream.outputPaused ||
         stream.exitDrainTimer
       ) {
+        return
+      }
+      // A sibling that started before pacing did may have published meanwhile; overflow stays set for the next drain.
+      if (isAckPacingActive(state) && state.ackRecoveryFenceBytes > 0) {
         return
       }
       if (!serialized) {
@@ -84,7 +89,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       if (!publication.published) {
         throw new Error('Remote terminal recovery snapshot was not published.')
       }
-      stream.ackRecoveryAwaitedBytes = stream.ackInFlightBytes
+      fenceAckRecovery(state, stream)
       if (state.linkEstimate.enabled) {
         state.linkEstimate.noteImageSent(publication.bytes)
       }
@@ -102,7 +107,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           (total, chunk) => total + chunk.bytes.byteLength,
           0
         )
-        releaseAckPendingHoldbackIfDrained(state, stream)
+        settleAckPendingOutput(state, stream)
       }
       stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated
       stream.ackRecoveryHistoryOwed = !carriesHistory
@@ -117,16 +122,21 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       )
       state.detachStream(stream.streamId, 'unverifiable')
     } finally {
+      state.ackRecoverySnapshotsInFlight -= 1
       if (streams.get(stream.streamId) === stream) {
         stream.ackRecoverySnapshotInFlight = false
-        state.flushAllAckPendingOutput()
       }
+      // Even if this pane detached, another may be waiting for its turn.
+      state.flushAllAckPendingOutput()
     }
   }
   state.flushAckPendingOutput = (
     stream: TerminalMultiplexStream,
     maxChunks = Number.POSITIVE_INFINITY
   ): number => {
+    if (!stream.ackPendingOutputOverflowed) {
+      stream.ackRecoveryWaitingSince = null
+    }
     if (stream.outputPaused) {
       return 0
     }
@@ -160,13 +170,13 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         })
       }
     }
-    releaseAckPendingHoldbackIfDrained(state, stream)
+    settleAckPendingOutput(state, stream)
     if (
       stream.ackRecoveryHistoryOwed &&
       stream.ackPendingOutput.length === 0 &&
       // Flagging overflow while the gate holds the image would queue live output (echo) behind it.
-      stream.ackRecoveryAwaitedBytes === 0 &&
-      linkHasRoomForHistory(stream)
+      linkHasRoomForHistory(stream) &&
+      canRequestOwedHistory(state, stream)
     ) {
       // The flood settled: one recovery now replaces the screen-only image and its history.
       stream.ackPendingOutputOverflowed = true

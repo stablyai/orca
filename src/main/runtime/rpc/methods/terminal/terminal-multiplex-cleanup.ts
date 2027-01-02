@@ -2,10 +2,7 @@ import { RESET_AFTER_BYTE_GAP } from '#shared/terminal/protocol/input-modes/term
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { beginExitDrain } from './terminal-multiplex-exit-drain'
 import { answerUndeliveredYieldedQueries } from './terminal-multiplex-yielded-queries'
-import {
-  releaseAckPendingHoldbackIfDrained,
-  releaseAckWindow
-} from './terminal-multiplex-ack-window'
+import { settleAckPendingOutput, releaseAckWindow } from './terminal-multiplex-ack-window'
 
 export function installMultiplexCleanup(state: TerminalMultiplexConnection): void {
   const { runtime, streams, pendingPtyWaitControllers, emit, signal } = state
@@ -61,7 +58,7 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     releaseAckWindow(state, stream)
     stream.ackPendingOutput = []
     stream.ackPendingOutputBytes = 0
-    releaseAckPendingHoldbackIfDrained(state, stream)
+    settleAckPendingOutput(state, stream)
     stream.ackPendingOutputOverflowed = false
     stream.ackOutputWaited = false
     stream.ackRecoverySnapshotInFlight = false

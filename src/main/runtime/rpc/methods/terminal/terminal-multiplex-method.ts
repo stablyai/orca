@@ -65,9 +65,13 @@ export const TERMINAL_MULTIPLEX_METHODS = [
           TERMINAL_MULTIPLEX_MAX_QUEUED_PTY_WAITS_PER_CONNECTION
         ),
         ackTotalInFlightBytes: 0,
+        ackRecoveryFenceBytes: 0,
+        ackRecoverySnapshotsInFlight: 0,
         ackTotalWindowBytes: TERMINAL_MULTIPLEX_ACK_TOTAL_INITIAL_WINDOW_BYTES,
         linkEstimate: new TerminalMultiplexLinkEstimate(),
         ackTotalHoldbackBytes: 0,
+        ackPacedTurn: null,
+        ackPacedTurnPassedBytes: 0,
         ackFlushCursorStreamId: null,
         resolveMultiplex,
         multiplexClosed,

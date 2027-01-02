@@ -37,10 +37,16 @@ export type TerminalMultiplexConnectionBase = {
   pendingPtyWaitControllers: Map<number, Set<AbortController>>
   ptyWaitAdmission: MultiplexPtyWaitAdmission
   ackTotalInFlightBytes: number
+  // While pacing: bytes from every stream still ahead of the last recovery image; the next waits for zero.
+  ackRecoveryFenceBytes: number
+  ackRecoverySnapshotsInFlight: number
   ackTotalWindowBytes: number
   linkEstimate: TerminalMultiplexLinkEstimate
-  // Sum of streams' paced pending headroom, bounded by the connection window legacy would have used.
+  // Sum of streams' held bytes above the legacy pending cap, bounded by the connection window legacy would have used.
   ackTotalHoldbackBytes: number
+  // The pane whose next chunk is waiting for room, and what echoes have sent past it.
+  ackPacedTurn: TerminalMultiplexStream | null
+  ackPacedTurnPassedBytes: number
   ackFlushCursorStreamId: number | null
   resolveMultiplex: () => void
   multiplexClosed: Promise<void>
