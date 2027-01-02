@@ -1,5 +1,7 @@
 import { useLocalSearchParams } from 'expo-router'
 import { Image, StyleSheet, Text, View } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
+import { ISKRA_PATH, ISKRA_VIEW_BOX } from '#shared/mcp-servers/iskra-logo'
 import { composioLogoUrl } from '#shared/composio/composio-apps'
 import { MobileConnectorLogo } from '../../bots/connectors/MobileConnectorSourceIcon'
 import { remoteImageRead } from '../../files/markdown/mobile-markdown-image-source'
@@ -39,10 +41,17 @@ export function AppLogo({ slug, size = 20 }: { slug: string; size?: number }) {
     { exec: 'local' },
     { slug },
     {
-      enabled: !own
+      enabled: !own && slug !== 'iskra'
     }
   )
   const box = { width: size, height: size, borderRadius: radii.mark }
+  if (slug === 'iskra') {
+    return (
+      <Svg width={size} height={size} viewBox={ISKRA_VIEW_BOX}>
+        <Path d={ISKRA_PATH} fill={colors.textPrimary} />
+      </Svg>
+    )
+  }
   if (own) {
     return <MobileConnectorLogo source={slug} size={size} />
   }
