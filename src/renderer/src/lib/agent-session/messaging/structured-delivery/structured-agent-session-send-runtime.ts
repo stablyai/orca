@@ -32,6 +32,7 @@ export type StructuredAgentSessionSendDisposition = 'queued' | 'dispatched'
 export type StructuredAgentSessionSendSettlement = {
   outcome: StructuredAgentSessionSendOutcome
   disposition?: StructuredAgentSessionSendDisposition
+  backendLost?: true
 }
 
 type SendRuntime = {
@@ -49,6 +50,9 @@ export type PendingSendReservation = {
   settlement: Promise<StructuredAgentSessionSendSettlement>
   retry?: () => void
   cancel?: (reason: 'dismiss' | 'stop' | 'drop') => void
+  returnAfterLoss?: () => void
+  deferStop?: () => void
+  flushDeferredStop?: () => void
 }
 
 export const runtimes = new Map<string, SendRuntime>()
@@ -142,21 +146,27 @@ export function finish(
   entry: StructuredAgentSessionPendingSend,
   outcome: StructuredAgentSessionSendOutcome,
   keep?: Partial<StructuredAgentSessionPendingSend>,
-  disposition?: StructuredAgentSessionSendDisposition
+  disposition?: StructuredAgentSessionSendDisposition,
+  backendLost?: boolean
 ): void {
   const runtime = runtimes.get(entry.clientMessageId)
   if (runtime) {
     runtime.activity.settle(false)
     clearTimeout(runtime.deadline)
     runtimes.delete(entry.clientMessageId)
-    runtime.resolve({ outcome, ...(disposition ? { disposition } : {}) })
+    runtime.resolve({
+      outcome,
+      ...(disposition ? { disposition } : {}),
+      ...(backendLost ? { backendLost: true } : {})
+    })
   }
   updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, keep ?? null)
 }
 
 function returnToComposer(
   entry: StructuredAgentSessionPendingSend,
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  independent?: boolean
 ): boolean {
   try {
     return handBackStructuredAgentSessionMessage(
@@ -168,7 +178,7 @@ function returnToComposer(
       {
         replyCustody: entry.replyCustody?.(),
         // Each unissued chat send has its own slot, even when the words match.
-        independent: entry.returnOnPageHide === true && !entry.issued
+        independent: independent ?? (entry.returnOnPageHide === true && !entry.issued)
       }
     )
   } catch (error) {
@@ -180,13 +190,14 @@ function returnToComposer(
 export function handBack(
   entry: StructuredAgentSessionPendingSend,
   notice: readonly AgentSessionWriteNoticePart[] | null,
-  expiredUploadIds?: ReadonlySet<string>
+  expiredUploadIds?: ReadonlySet<string>,
+  options?: { independent?: boolean }
 ): void {
   try {
     if (entry.callerKeepsText) {
       return
     }
-    const saved = returnToComposer(entry, expiredUploadIds)
+    const saved = returnToComposer(entry, expiredUploadIds, options?.independent)
     if (!saved && entry.returnOnPageHide && !entry.issued) {
       retryDraftJournal = true
     }
@@ -204,8 +215,11 @@ export function handBack(
   }
 }
 
-export function retainUnconfirmed(entry: StructuredAgentSessionPendingSend): void {
-  finish(entry, 'unconfirmed', { phase: 'unconfirmed' })
+export function retainUnconfirmed(
+  entry: StructuredAgentSessionPendingSend,
+  backendLost?: boolean
+): void {
+  finish(entry, 'unconfirmed', { phase: 'unconfirmed' }, undefined, backendLost)
 }
 
 /** Settled by the host's answer, from the send's own reply or the journal, whichever comes first. */
