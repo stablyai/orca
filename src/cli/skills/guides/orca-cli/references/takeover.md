@@ -46,7 +46,7 @@ Write it to a new file outside the repository and send the whole file back with 
 ## Agents on a paired server
 
 - Mail one with `ORCA orchestration send --on <server> --to <term_…|orca_session_id:…> --subject '<text>' --body-file <file>`. Your own Orca carries it; replies arrive in your own `check`.
-- A bot there takes `--to bot:<name>` with `--on <server>`, and `--chat <id|new>` or `--item <n>` as on this computer. It treats the request as its owner's, and its answer comes back to your own `check` as a local bot's does.
+- A bot there takes `--to bot:<name>` with `--on <server>`, and `--chat <id|new>` or `--item <n>` as on this computer. The request counts as its owner's or, for a bot someone else shared with your owner, as your owner's. Its answer comes back to your own `check` as a local bot's does.
 - Answer mail from another server with plain `ORCA orchestration reply --id <msg_id> --body-file <file>`; it goes back where it came from. `reply --on` is refused.
 - Your mail and workers stay on your own Orca. `send` and `worker-start` with `--environment` (or an inherited `ORCA_ENVIRONMENT`) are refused with the `--on` command to run instead. `check` takes no `--on` and no server: replies from other servers already arrive in it. With `--environment` (or `ORCA_ENVIRONMENT`) it is refused with `mailbox_is_local`; drop the server. Read-only `inbox`, `worker-list`, and `run-list` with `--environment` show that server's records.
 - If an Orca is too old to carry mail between servers, the send fails with `server_mail_unsupported` and nothing is sent.
@@ -75,7 +75,7 @@ Write it to a new file outside the repository and send the whole file back with 
 ## Other chats (`bot chats` & `--chat new`)
 
 - **List chats**: `ORCA bot chats [--bot <name>]` lists your other chats (or another bot's) with each chat's title, last ask, and last answer.
-- **Close finished chats**: `ORCA bot chats close <chat-id>... [--bot <name>]` closes your own or another of your owner's bots' chats; no need to ask first, `ORCA bot chats open <chat-id>` brings one back. For "close all my old chats", take the ids of `ORCA bot chats --bot <name> --json` with an old `lastActivityAt` and pass up to 100 at a time: what is still in use stays open.
+- **Close finished chats**: `ORCA bot chats close <chat-id>... [--bot <name>]` closes your own or another of your owner's bots' chats; no need to ask first, `ORCA bot chats open <chat-id>` brings one back. For "close all my old chats", take the ids of `ORCA bot chats --bot <name> --json` with an old `lastActivityAt` and pass up to 100 at a time: what is still in use stays open. A chat that answers Slack or another app only loses its tab (`tab-closed`): it still answers there and stays in the list.
 - **Ask another chat**: when asked about another chat ("ask my other chat about X", "what did the PR chat decide"), pick it by title and last ask, then read its last answer there or ask it with:
   ```text
   ORCA orchestration send --to bot:<name> --chat <id> --type question --subject '<topic>' --body-file <file>

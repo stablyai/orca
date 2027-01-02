@@ -1,5 +1,4 @@
 import type { JiraSite } from '../../shared/jira/jira-types'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY } from '../../shared/jira/jira-agent-capability'
 import {
   getMatchingJiraSites,
@@ -35,7 +34,7 @@ export async function resolveJiraTarget(
       `Choose one Jira site ID; --${siteFlag} all is unsupported.`
     )
   }
-  const runtime = await context.client.call<RuntimeStatus>('status.get')
+  const runtime = await context.client.call('status.get')
   if (!runtime.result.capabilities?.includes(JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

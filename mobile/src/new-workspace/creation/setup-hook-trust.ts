@@ -1,5 +1,5 @@
 import { hostRepoId } from '../../tasks/repositories/twin-repo-ids'
-import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import {
   canUseRepoWideTrust,
   isOrcaHookContentApproved,
@@ -7,9 +7,9 @@ import {
   type OrcaHookTrustKind,
   withOrcaHookRepoAlwaysTrusted,
   withOrcaHookScriptConfirmed
-} from '../../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
-import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '../../../../src/shared/hashing/orca-hook-content-hash'
-import type { SetupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '#shared/hashing/orca-hook-content-hash'
+import type { SetupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
@@ -30,7 +30,7 @@ function approvalsLoadFailed(): string {
   )
 }
 
-export type SetupHookTrust = {
+type SetupHookTrust = {
   contentHash: string
   scriptContent: string
 }

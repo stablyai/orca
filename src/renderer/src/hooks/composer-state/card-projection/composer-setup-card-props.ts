@@ -1,48 +1,27 @@
-import { getDefaultSetupDecision } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
 import type { ComposerGroups } from '../composer-groups'
 
 export function composerSetupCardProps(
   groups: Pick<
     ComposerGroups,
-    | 'runtimeTargetSelection'
-    | 'asyncComposerState'
-    | 'setupAgentStartupPolicy'
-    | 'derivedComposerState'
+    'runtimeTargetSelection' | 'setupAgentStartupPolicy' | 'groupSetup' | 'setupScript'
   >
 ) {
   const { isProjectGroupTarget } = groups.runtimeTargetSelection
-  const { setupDecision, chooseSetupDecision } = groups.asyncComposerState
+  const { groupSetup, setupScript } = groups
   const { policy, changePolicy } = groups.setupAgentStartupPolicy
-  const {
-    groupSetup,
-    setupConfig,
-    requiresExplicitSetupChoice,
-    shouldWaitForSetupCheck,
-    setupPolicy,
-    resolvedSetupDecision
-  } = groups.derivedComposerState
+  const setup = isProjectGroupTarget ? groupSetup : setupScript
 
   return {
-    setupConfig: isProjectGroupTarget ? groupSetup.setupConfig : setupConfig,
-    requiresExplicitSetupChoice: isProjectGroupTarget
-      ? groupSetup.requiresExplicitSetupChoice
-      : requiresExplicitSetupChoice,
-    setupDecision: isProjectGroupTarget ? groupSetup.decision : setupDecision,
-    defaultSetupDecision: isProjectGroupTarget
-      ? null
-      : shouldWaitForSetupCheck
-        ? null
-        : getDefaultSetupDecision(Boolean(setupConfig), setupPolicy),
-    onSetupDecisionChange: isProjectGroupTarget ? groupSetup.setDecision : chooseSetupDecision,
+    setupConfig: setup.setupConfig,
+    requiresExplicitSetupChoice: setup.requiresExplicitSetupChoice,
+    setupDecision: setup.decision,
+    defaultSetupDecision: isProjectGroupTarget ? null : setupScript.defaultDecision,
+    onSetupDecisionChange: setup.setDecision,
     setupAgentStartupPolicy: isProjectGroupTarget ? groupSetup.startupPolicy : policy,
     onSetupAgentStartupPolicyChange: isProjectGroupTarget
       ? groupSetup.setStartupPolicy
       : changePolicy,
-    shouldWaitForSetupCheck: isProjectGroupTarget
-      ? groupSetup.shouldWaitForSetupCheck
-      : shouldWaitForSetupCheck,
-    resolvedSetupDecision: isProjectGroupTarget
-      ? groupSetup.resolvedSetupDecision
-      : resolvedSetupDecision
+    shouldWaitForSetupCheck: setup.shouldWaitForSetupCheck,
+    resolvedSetupDecision: setup.resolvedSetupDecision
   }
 }

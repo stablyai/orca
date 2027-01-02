@@ -1,6 +1,7 @@
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { terminalExitError } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { terminalExitError } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
 import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
@@ -28,6 +29,7 @@ type PlacedWorkerReadiness = {
   workerChat: boolean
   /** False for an agent opened after its worktree was made, which no wait-for-setup wrapper holds. */
   inStartupTerminal: boolean
+  briefOnResume?: boolean
   setupStage: WorkerSetupStageArgs
   readiness: WorkerReadinessWaitArgs
   reusedProcess?: AgentPromptExpectedBinding
@@ -38,19 +40,19 @@ type PlacedWorkerReadiness = {
 
 /** Hands the brief over once the placed worker can take it: now when ready within the caller's
  *  budget, else from the background wait, returning the receipt that says so. */
-export async function handOverWhenReady(
+export async function handOverWhenReady<Receipt>(
   args: PlacedWorkerReadiness & {
     launchedAt: number
     receipt: Pick<
       Parameters<typeof continueWorkerStartInBackground>[0],
       'runId' | 'taskId' | 'launch' | 'mode' | 'warning'
     >
-    handOver: (deliveryDeadline?: number) => Promise<unknown>
+    handOver: (deliveryDeadline?: number) => Promise<Receipt>
     bindTerminal: () => void
     onHandedOver: (outcome: unknown) => void
     fail: (error: unknown, failedStage?: string) => Promise<unknown>
   }
-): Promise<unknown> {
+): Promise<Receipt | WorkerStartReceipt> {
   const { setupStage } = args
   const setupEnd = watchLaunchSetupEnd(args)
   // A structured worker's one Setup wait: the background wait takes it over if the budget ends first.
@@ -78,7 +80,8 @@ export async function handOverWhenReady(
     })
     pending = hold && { blockedReason: hold }
   }
-  if (!pending) {
+  // A resume already has its pointer. A timeout leaves delivery unconfirmed, never waiting to paste.
+  if (!pending || (args.briefOnResume && !pending.blockedReason)) {
     setupEnd?.dispose()
     setupWatch?.dispose()
     try {
@@ -246,7 +249,7 @@ export async function wakeReusedSleptAgent(
     return null
   }
   const processIncarnation = runtime.parts.resume.sleptAgents.paneForHandle(placed.terminalHandle)
-    ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
+    ? runtime.parts.records.getTerminalProcessIncarnation(placed.terminalHandle)
     : null
   const wake = runtime.parts.resume.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
   if (!wake) {

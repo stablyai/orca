@@ -4,15 +4,21 @@ import {
 } from '../mcp-apps/native-chat-mcp-app-chat'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatWaitingAgentMailRowsContext } from '../queue/NativeChatWaitingAgentMailActions'
-import { slackPeopleOf } from '../../../../../shared/connectors/slack-mention-tokens'
+import type { AgentSessionHistoryPage } from '#shared/agent-session/agent-session-wire'
+import { chatPeopleSeed, slackPeopleOf } from '#shared/connectors/slack-mention-tokens'
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import {
   projectionBesideStreamedText,
   rowsBesideStreamedText
-} from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { NativeChatMessageList } from '../NativeChatMessageList'
+import { NativeChatHostClockOffsetContext } from '../conversation/turns/native-chat-host-clock-context'
 import { NativeChatSideChatForkPointContext } from '../messages/actions/native-chat-fork-context'
-import { NativeChatSlackPeopleContext } from '../native-chat-markdown-mentions'
+import {
+  NativeChatInvocationsContext,
+  NativeChatSlackPeopleContext
+} from '../native-chat-markdown-mentions'
+import { nativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
 import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { NativeChatToolRunWindowProvider } from '../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatGalleryCoveredFocusContext } from '../media/images/gallery/native-chat-image-gallery-context'
@@ -32,7 +38,7 @@ import {
   NativeChatWorkflowAgentTranscript,
   type NativeChatWorkflowAgentSource
 } from './NativeChatWorkflowAgentTranscript'
-import { workflowAgentIdOfView } from '../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
+import { workflowAgentIdOfView } from '#shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
 import { NativeChatSubagentSheetHost } from './NativeChatSubagentSheetLayer'
 
@@ -83,6 +89,8 @@ export function NativeChatSubagentTranscripts({
   find,
   transport,
   workflowAgents,
+  hostClockOffsetMs = 0,
+  askers,
   ...props
 }: React.ComponentProps<typeof NativeChatMessageList> & {
   /** The chat's status pane key, which also names it to the sidebar's subagent rows. */
@@ -92,12 +100,20 @@ export function NativeChatSubagentTranscripts({
   transport?: NativeChatStructuredComposerTransport
   /** Absent where the chat's host runs no workflows of its own (a terminal chat). */
   workflowAgents?: NativeChatWorkflowAgentSource
+  /** Client minus host clock, for the rows' running times; a workflow agent's bring their own. */
+  hostClockOffsetMs?: number
+  askers?: AgentSessionHistoryPage['askers']
 }): React.JSX.Element {
   const mcpAppChat = useNativeChatMcpAppChat(
     transport,
     props.session.agent,
     props.journalHostWork,
     props.session.sessionId ?? null
+  )
+  const sessionCommands = transport?.sessionCommands
+  const invocations = useMemo(
+    () => nativeChatInvocations(props.session.agent, sessionCommands),
+    [props.session.agent, sessionCommands]
   )
   const host = useContext(NativeChatSubagentSheetHost)
   const stop = host?.stop
@@ -154,7 +170,8 @@ export function NativeChatSubagentTranscripts({
         : { ...props.session, messages: mainMessages },
     [mainMessages, props.session]
   )
-  const slackPeople = useMemo(() => slackPeopleOf(mainMessages), [mainMessages])
+  const seed = useMemo(() => chatPeopleSeed(askers), [askers])
+  const slackPeople = useMemo(() => slackPeopleOf(mainMessages, seed), [mainMessages, seed])
   const mainRef = useRef<HTMLDivElement>(null)
   const sheetView = useCallback(
     () =>
@@ -201,13 +218,15 @@ export function NativeChatSubagentTranscripts({
         <NativeChatSlackPeopleContext value={slackPeople}>
           {/* A sheet opened over an open image viewer takes the focus the viewer gives up. */}
           <NativeChatGalleryCoveredFocusContext value={sheetView}>
-            <NativeChatMessageList
-              {...props}
-              session={mainSession}
-              journalItems={mainItems}
-              isVisible={isVisible && shown === null}
-              subagentView={main}
-            />
+            <NativeChatHostClockOffsetContext value={hostClockOffsetMs}>
+              <NativeChatMessageList
+                {...props}
+                session={mainSession}
+                journalItems={mainItems}
+                isVisible={isVisible && shown === null}
+                subagentView={main}
+              />
+            </NativeChatHostClockOffsetContext>
           </NativeChatGalleryCoveredFocusContext>
         </NativeChatSlackPeopleContext>
       </div>
@@ -232,20 +251,21 @@ export function NativeChatSubagentTranscripts({
                     runtimeContext={props.runtimeContext}
                   />
                 ) : (
-                  <NativeChatMessageList
-                    key={openId}
-                    session={props.session}
-                    journalItems={props.journalItems}
-                    journalSubmissions={props.journalSubmissions}
-                    journalLatestTurn={props.journalLatestTurn}
-                    subagentRoster={props.subagentRoster}
-                    subagentView={shown}
-                    isVisible={isVisible}
-                    isWorking={false}
-                    expandSignal={props.expandSignal}
-                    structuredAttachments={props.structuredAttachments}
-                    runtimeContext={props.runtimeContext}
-                  />
+                  <NativeChatHostClockOffsetContext key={openId} value={hostClockOffsetMs}>
+                    <NativeChatMessageList
+                      session={props.session}
+                      journalItems={props.journalItems}
+                      journalSubmissions={props.journalSubmissions}
+                      journalLatestTurn={props.journalLatestTurn}
+                      subagentRoster={props.subagentRoster}
+                      subagentView={shown}
+                      isVisible={isVisible}
+                      isWorking={false}
+                      expandSignal={props.expandSignal}
+                      structuredAttachments={props.structuredAttachments}
+                      runtimeContext={props.runtimeContext}
+                    />
+                  </NativeChatHostClockOffsetContext>
                 )}
               </NativeChatWaitingAgentMailRowsContext>
             </NativeChatInSubagentSheet>
@@ -254,5 +274,9 @@ export function NativeChatSubagentTranscripts({
       ) : null}
     </NativeChatToolRunWindowProvider>
   )
-  return <NativeChatMcpAppChatContext value={mcpAppChat}>{transcripts}</NativeChatMcpAppChatContext>
+  return (
+    <NativeChatInvocationsContext value={invocations}>
+      <NativeChatMcpAppChatContext value={mcpAppChat}>{transcripts}</NativeChatMcpAppChatContext>
+    </NativeChatInvocationsContext>
+  )
 }

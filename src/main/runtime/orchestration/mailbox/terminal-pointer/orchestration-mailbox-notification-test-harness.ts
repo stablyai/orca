@@ -3,8 +3,10 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
+import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type Database from '../../../../sqlite/sync-database'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { SleptPaneResume } from '../routing/slept-pane-resume'
@@ -14,6 +16,7 @@ import type {
 } from '../../../terminal/recovery/restored-pane-start'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
+import type { AgentStatusStoreView } from '../../../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { MAILBOX_REPO, mailboxLayoutStore } from './orchestration-mailbox-layout-store.test-fixture'
 import {
   bindPaneFirst,
@@ -234,7 +237,7 @@ export async function createRuntime(
     },
     options.isWsl
   )
-  runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
+  runtime.parts.records.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
   if (options.headless) {
     publishHeadlessRuntimeGraph(runtime.parts.graph)
     return { runtime, write, requestRepaint }
@@ -265,6 +268,57 @@ export async function createRuntime(
   return { runtime, write, requestRepaint }
 }
 
+/** The hook server's row for the first pane, moved by the agent's own hook events. */
+export function createPaneHookRow(agent: 'claude' | 'kimi') {
+  let row: AgentStatusIpcPayload | null = null
+  const listeners: Parameters<AgentStatusStoreView['subscribeStatusRowMutations']>[0][] = []
+  const store: AgentStatusStoreView = {
+    getStatusSnapshot: () => (row ? [row] : []),
+    getStatusSnapshotForPane: (paneKey) => (row?.paneKey === paneKey ? [row] : []),
+    subscribeStatusRowMutations: (listener) => {
+      listeners.push(listener)
+      return () => {}
+    },
+    subscribeStatusFreshness: () => () => {}
+  }
+  return {
+    store,
+    runtimeOptions: {
+      getAgentStatusSnapshot: store.getStatusSnapshot,
+      getAgentStatusSnapshotForPane: store.getStatusSnapshotForPane,
+      getPublicAgentStatusSnapshotForPane: store.getStatusSnapshotForPane
+    },
+    hook: (eventName: string, fields: Record<string, unknown> = {}): void => {
+      const normalized = normalizeHookPayload(
+        createHookListenerState(),
+        agent,
+        {
+          paneKey: PANE_KEY,
+          env: `env-${agent}`,
+          payload: JSON.stringify({
+            hook_event_name: eventName,
+            session_id: `${agent}-sess-1`,
+            ...fields
+          })
+        },
+        `env-${agent}`
+      )!
+      const before = row
+      const receivedAt = Date.now()
+      row = {
+        ...normalized.payload,
+        paneKey: PANE_KEY,
+        worktreeId: WORKTREE_ID,
+        terminalHandle: TERMINAL_HANDLE,
+        connectionId: null,
+        receivedAt,
+        stateStartedAt: receivedAt
+      }
+      listeners.forEach((listener) => listener({ before, after: row }))
+    }
+  }
+}
+
 export async function registerSecondPane(
   runtime: OrcaRuntimeService,
   leafId = SECOND_LEAF_ID,
@@ -276,7 +330,7 @@ export async function registerSecondPane(
     incarnationId: 'mailbox-second-incarnation',
     agentLaunchAuthority: { launchToken: SECOND_LAUNCH_TOKEN, launchAgent: 'codex' }
   })
-  runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+  runtime.parts.records.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
   await runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       ...(includeFirstPane

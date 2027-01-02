@@ -3,7 +3,7 @@ import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { CONNECTOR_SOURCES } from '#shared/connectors/external-conversation-link'
 import type { BotWorkRow } from './bot-work-store'
 
-export const BOT_WORK_CLOSE_REASONS = [
+const BOT_WORK_CLOSE_REASONS = [
   'stopped',
   'task_gone',
   'workspace_gone',
@@ -39,6 +39,9 @@ CREATE INDEX IF NOT EXISTS idx_bot_work_live_bot
   ON bot_work (bot_id) WHERE closed_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_bot_work_closed_at
   ON bot_work (closed_at) WHERE closed_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bot_work_superseded_dispatch
+  ON bot_work (dispatch_id)
+  WHERE closed_at IS NOT NULL AND close_reason = 'superseded' AND current = 0;
 -- From builds that tracked each row's pull request and woke the bot on it.
 DROP INDEX IF EXISTS bot_work_live_pr;
 DROP TABLE IF EXISTS bot_pr_wakes;

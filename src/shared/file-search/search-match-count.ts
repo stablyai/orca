@@ -13,7 +13,7 @@ export function normalizeSearchFileMatchCount(
   return Math.max(matchCount, fileResult.matches.length)
 }
 
-export function normalizeSearchFileResult(fileResult: SearchFileResult): SearchFileResult {
+function normalizeSearchFileResult(fileResult: SearchFileResult): SearchFileResult {
   return {
     ...fileResult,
     matchCount: normalizeSearchFileMatchCount(fileResult)

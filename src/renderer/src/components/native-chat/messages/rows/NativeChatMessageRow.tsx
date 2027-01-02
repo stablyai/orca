@@ -96,6 +96,7 @@ export type MessageRowProps = {
   activeTurnIsWorking?: boolean
   /** This row's tool run is the turn's last, so it is the one still live. */
   trailingRun?: boolean
+  trailingProse?: boolean
   /** Response controls would overlap the next row. */
   continuesTurn?: boolean
   /** Its turn opens with an automation's row, which already stands for a quiet reply. */

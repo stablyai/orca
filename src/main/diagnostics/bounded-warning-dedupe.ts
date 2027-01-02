@@ -1,4 +1,4 @@
-export const DEFAULT_WARNING_DEDUPE_MAX_KEYS = 256
+const DEFAULT_WARNING_DEDUPE_MAX_KEYS = 256
 
 // Bound dynamic path/provider keys while suppressing repeated diagnostics.
 export function shouldEmitBoundedWarning(

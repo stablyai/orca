@@ -45,7 +45,6 @@ export function useTaskPageComposerActions(
   const { selectedLinearWorkspaceId, jiraSites } = groups.accountScope
   const { taskSource } = groups.sourceState
   const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
-  const { gitlabDialogItem } = groups.gitlabPage
   const { dialogWorkItem } = groups.codeHostDetail
   const { selectedJiraIssue } = groups.jiraDetail
   const { selectedLinearIssue, clearSelectedLinearIssue } = groups.linearDetail
@@ -197,8 +196,12 @@ export function useTaskPageComposerActions(
   )
   // The menu that starts this refresh also switches workspace, so a late reply can be for the old one.
   const showRefreshedTeams = useLatestHandler(
-    (workspaceId: typeof selectedLinearWorkspaceId, teams: LinearTeam[]) => {
-      if (workspaceId === selectedLinearWorkspaceId) {
+    (
+      workspaceId: typeof selectedLinearWorkspaceId,
+      sourceContext: typeof linearTaskSourceContext,
+      teams: LinearTeam[]
+    ) => {
+      if (workspaceId === selectedLinearWorkspaceId && sourceContext === linearTaskSourceContext) {
         setAvailableTeams(teams)
       }
     }
@@ -206,15 +209,22 @@ export function useTaskPageComposerActions(
   const handleLinearScopeOpen = useCallback((): void => {
     void checkLinearConnection(true)
     void listLinearTeams(selectedLinearWorkspaceId, {
-      force: true
+      force: true,
+      sourceContext: linearTaskSourceContext
     })
       .then((teams) => {
-        showRefreshedTeams(selectedLinearWorkspaceId, teams)
+        showRefreshedTeams(selectedLinearWorkspaceId, linearTaskSourceContext, teams)
       })
       .catch(() => {
         console.warn('[TaskPage] Failed to refresh Linear teams')
       })
-  }, [checkLinearConnection, listLinearTeams, selectedLinearWorkspaceId, showRefreshedTeams])
+  }, [
+    checkLinearConnection,
+    linearTaskSourceContext,
+    listLinearTeams,
+    selectedLinearWorkspaceId,
+    showRefreshedTeams
+  ])
   const handleLinearAccessConnected = useCallback((): void => {
     setLinearTeamRefreshNonce((n) => n + 1)
     setLinearRefreshNonce((n) => n + 1)
@@ -272,7 +282,6 @@ export function useTaskPageComposerActions(
   const taskPageListChromeHidden = shouldHideTaskPageListChrome({
     taskSource,
     hasGitHubDetail: Boolean(dialogWorkItem),
-    hasGitLabDetail: Boolean(gitlabDialogItem),
     hasJiraDetail: Boolean(selectedJiraIssue),
     hasLinearIssueDetail: Boolean(selectedLinearIssue),
     hasLinearProjectContext: Boolean(selectedLinearProject),

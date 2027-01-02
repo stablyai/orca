@@ -19,7 +19,7 @@ import {
 } from '../../client/navigation/client-session-tab-selection'
 import { tabOwnerOfDevice } from './person-workspace-target'
 
-export type SessionTabListOwnersHost = {
+type SessionTabListOwnersHost = {
   getStore(): RuntimeStore | null
   getBots(): readonly Bot[]
   getShareDevices(): BotShareDevices | null

@@ -72,12 +72,12 @@ export function orcadServerFolderCatalogFor(
   )
 }
 
+/** Runs after the commit, also on later connects: each enable holds to the server that answers it. */
 export function orcadServerAutomationEnablerFor(
   environment: KnownRuntimeEnvironment
 ): EnableServerAutomation {
   const pairingCode = encodePairingOffer(getPreferredPairingOffer(environment))
-  const options = environment.runtimeId ? { expectedRuntimeId: environment.runtimeId } : {}
-  return (automation) => enableRemoteOrcadAutomation(pairingCode, automation, options)
+  return (automation) => enableRemoteOrcadAutomation(pairingCode, automation)
 }
 
 export function conversionCollaborators(): Pick<

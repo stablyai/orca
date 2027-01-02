@@ -1,8 +1,9 @@
 import { z } from 'zod'
+import { BUN_AOT_STAGED_HELPERS } from '../../runtime/bun-aot-rollout-policy'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { DAEMON_ADOPTED_APP_VERSION_MATCH } from '../daemon-adoption-telemetry'
 
-export const BUN_AOT_HELPER_SWITCH_STATES = [
+const BUN_AOT_HELPER_SWITCH_STATES = [
   'on',
   'killed',
   'all_killed',
@@ -66,7 +67,9 @@ export const bunAotRuntimeLifecycleSchema = lazyZodSchema(() =>
       bytes: z.number().int().nonnegative().optional(),
       error_code: z.string().max(120).optional(),
       // Whether the crashed or hung terminal daemon was started by the app version that reports it.
-      daemon_app_version_match: z.enum(DAEMON_ADOPTED_APP_VERSION_MATCH).optional()
+      daemon_app_version_match: z.enum(DAEMON_ADOPTED_APP_VERSION_MATCH).optional(),
+      // Set when the user's Restart ended the hung daemon; absent when Orca ended it by itself.
+      ended_by_restart: z.boolean().optional()
     })
     .strict()
 )
@@ -79,11 +82,21 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
       enrollment: z.enum(['opt_in', 'rollout', 'bundled']).optional(),
       ready_ms: z.number().int().nonnegative().optional(),
       failure_ms: z.number().int().nonnegative().optional(),
+      // Helpers with their own switch only: `no` changes nothing, `first` is remembered, `off` ends Bun for this version.
+      failure_counted: z.enum(['no', 'first', 'off']).optional(),
+      // Where a macOS terminal daemon on Bun was given up on, and what had used its time.
+      launch_step: z.enum(['before_bootstrap', 'bootstrap', 'waiting_for_answer']).optional(),
+      launch_job: z.enum(['starting', 'running', 'stopped', 'missing', 'unreadable']).optional(),
+      launch_time_left: z.enum(['none', 'lt_5s', '5s_10s', 'gte_10s']).optional(),
+      previous_job_wait: z.enum(['lt_1s', '1s_3s', 'gte_3s']).optional(),
+      launch_slept: z.boolean().optional(),
+      // On a good start: the one before it on this version got no answer in time.
+      after_slow_start: z.literal(true).optional(),
       rss_mb: z.number().int().nonnegative().optional(),
       fallback_reason: z.string().max(120).optional(),
       exit_code: z.number().int().optional(),
       // Absent on start and failed-start rows.
-      phase: z.enum(['adopted', 'exited', 'memory', 'busy']).optional(),
+      phase: z.enum(['adopted', 'exited', 'found_ended', 'memory', 'busy']).optional(),
       daemon_kind: z.enum(['terminal', 'provider_relay']).optional(),
       // Which Bun build a daemon row is about; `jit` is the fast one. Absent on plain Node rows.
       daemon_build: z.enum(['jit', 'aot']).optional(),
@@ -91,8 +104,12 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
       xterm_fast_path: z.boolean().optional(),
       daemon_app_version_match: z.enum(DAEMON_ADOPTED_APP_VERSION_MATCH).optional(),
       helper_switch: z.enum(BUN_AOT_HELPER_SWITCH_STATES).optional(),
+      // Absent up to 1.4.325, whose Macs read `macos-daemon-v4`.
+      helper_switch_name: z.enum(BUN_AOT_STAGED_HELPERS).optional(),
       uptime_bucket: z.enum(BUN_AOT_HELPER_UPTIME_BUCKETS).optional(),
       exit_signal: z.enum(BUN_AOT_HELPER_EXIT_SIGNALS).optional(),
+      // What launchd had on the ended macOS terminal daemon; `missing` is not proof of a harmless end.
+      daemon_job: z.enum(['stopped', 'missing', 'unread']).optional(),
       busy_reply_ms: z.number().int().nonnegative().optional(),
       busy_reply_max_ms: z.number().int().nonnegative().optional(),
       memory_mb: z.number().int().nonnegative().optional(),

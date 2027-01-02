@@ -6,10 +6,11 @@ import {
   offset,
   shift,
   type Boundary,
+  type Middleware,
   type Placement
 } from '@floating-ui/dom'
 import type { CSSProperties } from 'react'
-import type { ContextualTourStepPlacement } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+import type { ContextualTourStepPlacement } from '#shared/feature-education/contextual-tours/contextual-tours'
 
 export type ContextualTourPanelPlacement = 'top' | 'right' | 'bottom' | 'left'
 
@@ -22,6 +23,8 @@ export type ContextualTourFloatingPosition = {
 const PANEL_GAP = 12
 const COLLISION_PADDING = 12
 const ARROW_PADDING = 16
+// Past a group heading, onto the first row.
+const ARROW_START_OFFSET = 46
 const ARROW_WIDTH = 18
 const ARROW_HEIGHT = 8
 
@@ -45,13 +48,26 @@ export const CONTEXTUAL_TOUR_ARROW_SIZE = {
 // Keep arrow placement outside the panel’s matching border so their outlines remain continuous.
 export const CONTEXTUAL_TOUR_PANEL_BORDER_WIDTH = 1
 
-export async function getContextualTourFloatingPosition(args: {
+/** On a tall target, a centered arrow would point past its first rows. */
+const startArrow: Middleware = {
+  name: 'startArrow',
+  fn: ({ y, rects: { reference, floating } }) => {
+    const lowest = floating.height - ARROW_HEIGHT - ARROW_PADDING
+    const centered = (reference.height - ARROW_HEIGHT) / 2
+    const start = reference.y - y + Math.min(centered, ARROW_START_OFFSET)
+    return { data: { y: Math.max(ARROW_PADDING, Math.min(start, lowest)) } }
+  }
+}
+
+async function getContextualTourFloatingPosition(args: {
   arrowElement: Element
   floatingElement: HTMLElement
   panelHost: HTMLElement | null
   preferredPlacement?: ContextualTourStepPlacement
   /** Align the panel with the target's start edge instead of centering it. */
   alignStart?: boolean
+  /** Point at the target's first row instead of its middle. */
+  arrowAtStart?: boolean
   targetElement: Element
 }): Promise<ContextualTourFloatingPosition> {
   const initialPlacement = args.preferredPlacement ?? 'right'
@@ -67,11 +83,14 @@ export async function getContextualTourFloatingPosition(args: {
       flip({
         boundary,
         padding: COLLISION_PADDING,
+        // The start arrow follows the row, so a short window slides the panel instead of flipping it.
+        crossAxis: !args.arrowAtStart,
         fallbackPlacements: FALLBACK_PLACEMENTS[initialPlacement].map(aligned)
       }),
       // Allow target overlap when nothing fits so host overflow clipping cannot hide panel buttons.
       shift({ boundary, padding: COLLISION_PADDING, crossAxis: true }),
-      arrow({ element: args.arrowElement, padding: ARROW_PADDING })
+      arrow({ element: args.arrowElement, padding: ARROW_PADDING }),
+      args.arrowAtStart && startArrow
     ]
   })
 
@@ -79,7 +98,10 @@ export async function getContextualTourFloatingPosition(args: {
   const panelPosition: CSSProperties = { left: result.x, top: result.y }
   const arrowPosition = getContextualTourArrowPosition({
     arrowX: result.middlewareData.arrow?.x,
-    arrowY: result.middlewareData.arrow?.y,
+    arrowY:
+      (args.arrowAtStart && (panelPlacement === 'left' || panelPlacement === 'right')
+        ? result.middlewareData.startArrow?.y
+        : undefined) ?? result.middlewareData.arrow?.y,
     panelPlacement
   })
 
@@ -92,6 +114,7 @@ export function watchContextualTourFloatingPosition(args: {
   panelHost: HTMLElement | null
   preferredPlacement?: ContextualTourStepPlacement
   alignStart?: boolean
+  arrowAtStart?: boolean
   targetElement: Element
   onPosition: (position: ContextualTourFloatingPosition) => void
 }): () => void {

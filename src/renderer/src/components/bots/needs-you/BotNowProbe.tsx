@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
 
 export type BotNowCounts = { needsYou: number; connectorsNeedingOwner: number }

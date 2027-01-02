@@ -1,3 +1,4 @@
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type {
   MessagePriority,
   MessageType
@@ -6,6 +7,7 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
+import { customAcpLaunchSpecFor } from '../../../../../acp/launch/custom-acp-launch-registry'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import {
   resolveBareOrchestrationRecipient,
@@ -30,7 +32,7 @@ import {
 } from './send-delivery-admission'
 
 import type { SendParams } from './send-params'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
@@ -75,9 +77,11 @@ function listRunGroupCandidates(args: {
     }
     const paneKey =
       row.paneKey ??
-      (row.agentTerminalHandle ? runtime.getLiveTerminalPaneKey(row.agentTerminalHandle) : null)
+      (row.agentTerminalHandle
+        ? runtime.parts.records.getLiveTerminalPaneKey(row.agentTerminalHandle)
+        : null)
     const handle =
-      (paneKey ? runtime.getTerminalHandleForPaneKey(paneKey) : null) ??
+      (paneKey ? runtime.parts.records.getTerminalHandleForPaneKey(paneKey) : null) ??
       row.agentTerminalHandle ??
       to
     // Nested coordinators consume their child Run mailbox, not their parent Dispatch mailbox.
@@ -122,7 +126,9 @@ export async function sendGroupMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   withSendWarnings: SendReceipt
-}): Promise<unknown> {
+  /** `joinsWorkersItMails` */
+  joinWorker?: (mail: { to: string; redirectedDispatchId?: string }) => void
+}): Promise<OrchestrationSendResult> {
   const {
     params,
     runtime,
@@ -225,7 +231,8 @@ export async function sendGroupMessage(args: {
     groupAddress,
     from,
     candidates,
-    (handle: string) => statuses.get(handle) ?? null
+    (handle: string) => statuses.get(handle) ?? null,
+    (agentId: string) => customAcpLaunchSpecFor(agentId) !== null
   )
   if (handles.length === 0) {
     // Preserve the recovery addresses even when every worker was skipped.
@@ -263,7 +270,13 @@ export async function sendGroupMessage(args: {
     ? `${senderRecipient.runId ?? ''}\u0000${senderRecipient.to}`
     : undefined
   const uniqueRecipients = filterReadableGroupRecipients(
-    { runtime, db, senderMailboxKey, warnings: groupWarnings, messageType: params.type },
+    {
+      mail: runtime.parts.mail,
+      db,
+      senderMailboxKey,
+      warnings: groupWarnings,
+      messageType: params.type
+    },
     deliverableRecipients
   )
   if (uniqueRecipients.length === 0) {
@@ -307,6 +320,7 @@ export async function sendGroupMessage(args: {
       delegation: false
     }))
   )
+  uniqueRecipients.forEach((recipient) => args.joinWorker?.(recipient))
   groupWarnings.push(
     ...resolvedRecipients.flatMap((resolution) =>
       resolution.ok ? (resolution.warning ? [resolution.warning] : []) : [resolution.warning]
@@ -319,8 +333,8 @@ export async function sendGroupMessage(args: {
   }
   return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () => {
     for (const message of messages) {
-      runtime.notifyMessageArrived(message.to_handle, message.type)
+      runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     }
-    armStrandedGroupMessages(runtime, db, messages)
+    armStrandedGroupMessages(runtime, messages)
   })
 }

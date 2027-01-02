@@ -1,21 +1,21 @@
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { PtyRegistryPart } from '../../terminal/lifecycle/pty-registry-part'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { peekOpenedAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-slot'
 import { readSessionParties } from '../../orchestration/addressing/session-party-reader'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -30,10 +30,11 @@ import {
 import { observeStructuredSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredWorkerHostScope } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { ReferenceAgentCandidate, ReferenceAgentIndex } from './runtime-reference-find'
+import type { RuntimeOrchestrationPart } from '../../orchestration/runtime-orchestration-part'
 
 export type ReferenceAgentSource = {
-  getOrchestrationFleetAgentStatusSnapshot: () => readonly FleetAgentStatusEvidence[]
   parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationFleetAgentStatusSnapshot'>
     agents: Pick<PaneAgentsPart, 'getAgentProviderSessionRows'>
     registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
   }
@@ -139,7 +140,7 @@ export function createReferenceAgentIndex(
     providerSessions.set(key, rows)
   }
   const latest = new Map<string, FleetAgentStatusEvidence>()
-  for (const evidence of runtime.getOrchestrationFleetAgentStatusSnapshot()) {
+  for (const evidence of runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot()) {
     const { binding, activity } = evidence
     const key = JSON.stringify([activity.connectionId, activity.worktreeId, activity.paneKey])
     const previous = latest.get(key)

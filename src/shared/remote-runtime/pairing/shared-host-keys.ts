@@ -8,6 +8,7 @@ import type { PairedRuntimeConnection } from './paired-runtime-connection'
 import type { PairingRelay } from './mobile-relay-pairing-offer'
 import { runtimeRelayEndpoint } from './runtime-relay-endpoint'
 
+export const SHARED_HOST_PAIRING_REVISION = 0
 const SHARED_HOST_TOKEN_PREFIX = 'shared-host:'
 
 export type SharedHost = {
@@ -15,6 +16,8 @@ export type SharedHost = {
   name: string
   /** Who shared it, for naming its host as their computer; absent from a test double. */
   ownerName?: string
+  /** What the agent is for, as its owner shared it. */
+  purpose?: string
   /** The host's latest offer: its Relay reach and key, and this device's id there. */
   offer: { relay: PairingRelay; hostPublicKeyB64: string; deviceId: string }
   credential: PairedE2EEDeviceKeyCredential
@@ -31,7 +34,7 @@ export type SharedHostRegistry = {
   ready: () => Promise<void>
 }
 
-/** A process that never holds shares (a headless host's own profile). */
+/** A process that never holds shares (the desktop's backend: its window's process owns them). */
 export const NO_SHARED_HOSTS: SharedHostRegistry = {
   host: () => null,
   environmentIds: () => [],
@@ -47,7 +50,7 @@ let registered = new Promise<void>((resolve) => (markRegistered = resolve))
 // fenced on it, and a host that restarted answers from a new one.
 const answeredRuntimeIds = new Map<string, string>()
 
-/** Set once by each process: the desktop's and `orca serve`'s kept shares, or NO_SHARED_HOSTS. Null
+/** Set once by each process: the desktop's and a server's kept shares, or NO_SHARED_HOSTS. Null
  *  only in tests that end. */
 export function setSharedHosts(registry: SharedHostRegistry | null) {
   hosts = registry
@@ -107,7 +110,7 @@ export function sharedHostEnvironment(environmentId: string): KnownRuntimeEnviro
   return {
     id: environmentId,
     name: host.name,
-    createdAt: 0,
+    createdAt: SHARED_HOST_PAIRING_REVISION,
     updatedAt: 0,
     pairedDeviceId: host.offer.deviceId,
     lastUsedAt: null,

@@ -7,6 +7,9 @@ import {
   type UnifiedPatchSection
 } from './native-chat-unified-patch'
 
+/** Header parsing cuts names at a tab and trims them, so such a name would be shown wrong. */
+export const UNSAFE_PATCH_HEADER_PATH = /[\t\r\n]|^\s|\s$/
+
 const FILE_COUNT_PATH = /^\d+ files?$/
 
 /** Codex reports a change to several files under the path `N files`, which names no file. */
@@ -19,8 +22,8 @@ const MOVE_MARKER = /(?:^|\n)Moved to: (.+)$/
 
 export function splitMoveMarker(patch: string): { body: string; movedTo: string | null } {
   const match = MOVE_MARKER.exec(patch)
-  return match
-    ? { body: patch.slice(0, match.index), movedTo: match[1]!.trim() }
+  return match?.[1]?.trim()
+    ? { body: patch.slice(0, match.index), movedTo: match[1] }
     : { body: patch, movedTo: null }
 }
 
@@ -42,6 +45,50 @@ function cutHeaderNames(section: UnifiedPatchSection, path: string | undefined):
   return (
     section.fromGitHeader && (name === null || name === 'b' || (path?.startsWith(name) ?? false))
   )
+}
+
+/** Whether the sections are the files Codex counted: git-headed, in order, and all of them unless cut. */
+function sectionsMatchPaths(
+  sections: readonly UnifiedPatchSection[],
+  cutHeader: UnifiedPatchSection | null,
+  cut: boolean,
+  paths: readonly string[]
+): boolean {
+  const sectionCount = sections.length + (cutHeader ? 1 : 0)
+  const countFits = cut
+    ? sections.length > 0 && sectionCount <= paths.length
+    : sections.length === paths.length
+  return (
+    countFits &&
+    (!cutHeader || cutHeaderNames(cutHeader, paths[sections.length])) &&
+    sections.every(
+      (section, index) =>
+        section.fromGitHeader && (section.oldPath ?? section.path) === paths[index]
+    )
+  )
+}
+
+type ParsedPatchBody =
+  | ReturnType<typeof summarizeUnifiedPatch>
+  | ReturnType<typeof editLinesFromUnifiedPatch>
+
+function changedFile(
+  file: Pick<NativeChatEditFile, 'path' | 'oldPath' | 'changeKind' | 'truncated'>,
+  parsed: ParsedPatchBody,
+  summaryOnly: boolean
+): NativeChatEditFileSummary {
+  if (summaryOnly) {
+    return {
+      ...file,
+      added: parsed && 'added' in parsed ? parsed.added : 0,
+      removed: parsed && 'removed' in parsed ? parsed.removed : 0
+    }
+  }
+  return finalizeEditFile({
+    ...file,
+    lines: parsed && 'lines' in parsed ? parsed.lines : [],
+    lineNumbersKnown: parsed && 'lineNumbersKnown' in parsed ? parsed.lineNumbersKnown : false
+  })
 }
 
 export function editFilesFromPatchText(
@@ -76,18 +123,11 @@ export function editFilesFromPatchText(
   const last = split.sections.at(-1)
   const cutHeader = fileCount !== null && cut && last && !last.body.startsWith('@@') ? last : null
   const sections = cutHeader ? split.sections.slice(0, -1) : split.sections
-  // A count names no file: accept only git-headed sections that match paths, all of them unless cut.
+  // A count names no file, so the listed paths have to.
   if (
     fileCount !== null &&
     (changedPaths?.length !== fileCount ||
-      (cut
-        ? sections.length === 0 || split.sections.length > fileCount
-        : sections.length !== fileCount) ||
-      (cutHeader && !cutHeaderNames(cutHeader, changedPaths[sections.length])) ||
-      !sections.every(
-        (section, index) =>
-          section.fromGitHeader && (section.oldPath ?? section.path) === changedPaths[index]
-      ))
+      !sectionsMatchPaths(sections, cutHeader, cut, changedPaths))
   ) {
     return null
   }
@@ -104,7 +144,7 @@ export function editFilesFromPatchText(
     if (!parsed && section.path === null) {
       return []
     }
-    const metadata = {
+    const file = {
       path: named(section),
       oldPath: section.oldPath,
       changeKind: section.changeKind,
@@ -112,20 +152,7 @@ export function editFilesFromPatchText(
         (cut && (fileCount === null || index === split.sections.length - 1)) ||
         (parsed?.truncated ?? false)
     }
-    return [
-      summaryOnly
-        ? {
-            ...metadata,
-            added: parsed && 'added' in parsed ? parsed.added : 0,
-            removed: parsed && 'removed' in parsed ? parsed.removed : 0
-          }
-        : finalizeEditFile({
-            ...metadata,
-            lines: parsed && 'lines' in parsed ? parsed.lines : [],
-            lineNumbersKnown:
-              parsed && 'lineNumbersKnown' in parsed ? parsed.lineNumbersKnown : false
-          })
-    ]
+    return [changedFile(file, parsed, summaryOnly)]
   })
   // Files past the cut changed too; only their lines are missing.
   const pastCut = fileCount === null ? [] : (changedPaths ?? []).slice(sections.length)
@@ -146,6 +173,24 @@ export function editFilesFromPatchText(
   if (moved.movedTo !== null && files.length === 1 && files[0]) {
     const only = files[0]
     return [{ ...only, path: moved.movedTo, oldPath: only.path, changeKind: 'renamed' }]
+  }
+  // Only trust a bare move marker when Codex would have given literal file contents a header.
+  if (
+    files.length === 0 &&
+    moved.movedTo &&
+    fallbackPath &&
+    !UNSAFE_PATCH_HEADER_PATH.test(fallbackPath) &&
+    fallbackPath !== moved.movedTo &&
+    !cut &&
+    moved.body.trim() === ''
+  ) {
+    const file = {
+      path: moved.movedTo,
+      oldPath: fallbackPath,
+      changeKind: 'renamed' as const,
+      truncated: false
+    }
+    return [changedFile(file, null, summaryOnly)]
   }
   return files.length > 0 ? files : null
 }

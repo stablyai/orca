@@ -2,6 +2,7 @@ import { withoutFullAccessEnv } from '../../../../shared/agent-launch/permission
 import { buildLaunchProxyEnv } from '../../../../shared/network/network-proxy'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
@@ -31,7 +32,9 @@ export function structuredAgentLaunchEnv(
   platform: NodeJS.Platform = process.platform
 ): Record<string, string> {
   const agentEnv = isTuiAgent(agent)
-    ? withoutFullAccessEnv(agent, resolveTuiAgentLaunchEnv(agent, settings), platform)
+    ? expandHomeEnv(
+        withoutFullAccessEnv(agent, resolveTuiAgentLaunchEnv(agent, settings), platform)
+      )
     : {}
   const scopedAccountEnv = scopeHostAccountLaunchEnv(agent, accountEnv)
   const explicit = overlayEnvironmentVariables(

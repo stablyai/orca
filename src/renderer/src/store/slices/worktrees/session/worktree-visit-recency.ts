@@ -2,13 +2,10 @@ import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-w
 import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import { isPersonWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getWorktreeIdFromVisitKey,
   getWorktreeVisitKey,
@@ -86,20 +83,21 @@ export function createPruneLastVisitedTimestamps(
     set((s) => {
       // Prune only hydrated repo entries; global pruning would erase disconnected SSH recency before its rows load.
       const validIdsByRepo = new Map<string, Set<string>>()
-      const validWorktreeIds = new Set<string>()
+      const listedIds = new Set<string>()
       const validVisitKeys = new Set<string>()
       const keptIds = new Set<string>()
       const addValidWorktree = (worktree: { id: string; hostId?: ExecutionHostId }): void => {
-        validWorktreeIds.add(worktree.id)
+        listedIds.add(worktree.id)
         validVisitKeys.add(getWorktreeVisitKey(worktree.id, worktree.hostId))
       }
       for (const [repoId, list] of Object.entries(selectWorktreesByRepo(s))) {
+        // A worktree created during startup can be listed before the next scan sees it.
+        list.forEach(addValidWorktree)
         // An empty list is the not-yet-hydrated shape, not an authoritative "no worktrees".
         if (selectDetectedWorktreesByRepo(s)[repoId] || list.length === 0) {
           continue
         }
         validIdsByRepo.set(repoId, new Set(list.map((worktree) => worktree.id)))
-        list.forEach(addValidWorktree)
       }
       for (const [repoId, result] of Object.entries(selectDetectedWorktreesByRepo(s))) {
         if (result.authoritative) {
@@ -121,20 +119,11 @@ export function createPruneLastVisitedTimestamps(
         }
         // Legacy bare keys remain valid when any host still publishes the id;
         // qualified keys must match the exact host-qualified row.
-        if (getWorktreeIdFromVisitKey(key) === key ? repoIds.has(id) : validVisitKeys.has(key)) {
+        if (id === key ? listedIds.has(id) : validVisitKeys.has(key)) {
           next[key] = ts
         } else {
           changed = true
         }
-      }
-      // Default-tab admission is a write-once guard: drop it only when no list still shows the id,
-      // since a just-created worktree or a restored placeholder can be missing from the scan.
-      const listedIds = new Set<string>()
-      for (const list of Object.values(selectWorktreesByRepo(s))) {
-        list.forEach((worktree) => listedIds.add(worktree.id))
-      }
-      for (const result of Object.values(selectDetectedWorktreesByRepo(s))) {
-        result.worktrees.forEach((worktree) => listedIds.add(worktree.id))
       }
       let defaultsChanged = false
       const nextDefaults: Record<string, true> = {}

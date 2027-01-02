@@ -1,16 +1,20 @@
 import { selectedSavedAccount } from '../../providers/accounts/selected-saved-account'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
+import { readStructuredJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import type { LookUsageLimit } from './bot-background-run-history'
 
-export function botBackgroundUsageLimit(runtime: OrcaRuntimeService): {
+export function botBackgroundUsageLimit(
+  runtime: ChatHostRuntime & { parts: { host: Pick<RuntimeHostPart, 'requireStore'> } }
+): {
   usageLimitOf: (sessionId: string) => Promise<LookUsageLimit | null>
   selectedAccount: (agent: string) => string | undefined
 } {
   return {
     usageLimitOf: async (sessionId) => {
       const host = await requireStructuredHost(runtime)
-      const cut = await (await host.journalReads(sessionId)).usageLimitCut()
+      const cut = await readStructuredJournal(host, sessionId, (reads) => reads.usageLimitCut())
       if (!cut) {
         return null
       }
@@ -23,6 +27,9 @@ export function botBackgroundUsageLimit(runtime: OrcaRuntimeService): {
       }
     },
     selectedAccount: (agent) =>
-      selectedSavedAccount(agent, runtime.requireStore().getSettings().antigravityChatAuth)
+      selectedSavedAccount(
+        agent,
+        runtime.parts.host.requireStore().getSettings().antigravityChatAuth
+      )
   }
 }

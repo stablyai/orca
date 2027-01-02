@@ -1,9 +1,6 @@
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import {
-  isTuiAgent,
-  TUI_AGENT_CONFIG
-} from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { isTuiAgent, TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 
 export type WindowsShiftEnterEncoding = 'alt-enter' | 'csi-u'
@@ -20,7 +17,7 @@ type WindowsShiftEnterPaneState = {
 
 /** Resolve without key-path PTY I/O; current process/shell evidence overrides
  * launch ownership. Hook status is excluded because PTY output can forge it. */
-export function resolveWindowsShiftEnterEncoding(
+function resolveWindowsShiftEnterEncoding(
   signals: WindowsShiftEnterAgentSignals
 ): WindowsShiftEnterEncoding {
   if (signals.foreground?.shellForeground) {

@@ -1,4 +1,3 @@
-import { AppWindow, History } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Repo } from '#shared/repository/repo-types'
@@ -31,13 +30,13 @@ export function useThreadListLanes(
   groupBy: UnifiedSidebarView['threadGroupBy'],
   repoMap: Map<string, Repo>,
   active: readonly SidebarThread[],
-  currentWorkspace: Worktree | undefined
+  shownWorkspaces: ReadonlySet<Worktree>
 ): ThreadListLanes | null {
   const t = useTranslate()
   const byReview = groupBy === 'pr-status'
   const selectReviews = useMemo(
-    () => (byReview ? createThreadReviewSelector(repoMap, active, currentWorkspace) : () => null),
-    [byReview, repoMap, active, currentWorkspace]
+    () => (byReview ? createThreadReviewSelector(repoMap, active, shownWorkspaces) : () => null),
+    [byReview, repoMap, active, shownWorkspaces]
   )
   const reviews = useAppStoreKeyWhen(byReview, 'prCache', selectReviews, null)
   return useMemo<ThreadListLanes | null>(() => {
@@ -54,19 +53,20 @@ export function useThreadListLanes(
                 ? t('sidebar.cardSlot.needsYou', 'Needs you')
                 : activityStatusLabel(status, t),
             depth: 0,
-            agentStatus: status
+            agentStatus: status,
+            visual: null
           })),
           {
             key: 'threads:agent:open',
             label: t('threads.open', 'Open'),
             depth: 0,
-            visual: { icon: AppWindow, tone: 'text-muted-foreground' }
+            visual: null
           },
           {
             key: 'threads:agent:closed',
             label: t('threads.closed', 'Closed'),
             depth: 0,
-            visual: { icon: History, tone: 'text-muted-foreground' }
+            visual: null
           }
         ],
         keyOf: (_, thread) => {

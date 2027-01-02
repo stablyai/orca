@@ -6,7 +6,7 @@ import { ActivityThreadContextMenu } from './activity-thread-context-menu'
 import { ActivityThreadRow } from './activity-thread-row'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityVirtualItemDescriptor } from './activity-thread-virtual-items'
-import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 
 type ContextMenuProps = Parameters<typeof ActivityThreadContextMenu>[0]
 

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import type { WebSocket } from 'ws'
 import type { Bot } from '#shared/bot-types'
-import { ShareAcceptDelivery } from '#shared/connector-share-contract'
+import { ShareAcceptDelivery } from '#shared/connectors/connector-share-contract'
 import { acceptBotShare } from '../bots/sharing/bot-team-share-deliveries'
 import { withTeamSharingOn } from '../bots/team-share/team-sharing-switch.test-fixture'
 import { openBotTeamShareOffer, openComputerCode } from '#shared/bots/sharing/bot-team-share-seal'
@@ -17,7 +17,7 @@ import {
   THIS_COMPUTER_PATH,
   type ComputerOpenAnswer,
   type PendingComputerOpen
-} from '#shared/connector-computer-contract'
+} from '#shared/connectors/connector-computer-contract'
 import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
 import { ORCA_CLOUD_PHONE_SIGN_IN_FLAG } from '#shared/orca-profiles/orca-cloud-capabilities'
 import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
@@ -171,6 +171,7 @@ beforeEach(async () => {
         publicKey: server.getE2EEPublicKey() ?? ''
       }),
       onComputerReady: () => () => {},
+      keyTold: async () => {},
       passes,
       teammates: new TeammatePhones({
         passes,
@@ -449,7 +450,7 @@ describe('a phone opened by sign-in, once connected', () => {
         }))
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share checks read only a bot's id and shares.
-      vi.spyOn(runtime.bots, 'list').mockReturnValue([bot] as unknown as Bot[])
+      vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([bot] as unknown as Bot[])
     })
     const bobs = (over: Record<string, unknown> = {}) =>
       pass({ sub: 'bob', sid: 'rtf_bob', ...over })
@@ -476,7 +477,8 @@ describe('a phone opened by sign-in, once connected', () => {
       })
       await acceptBotShare(
         {
-          bots: runtime.bots,
+          bots: runtime.parts.bots.records,
+          accessOf: () => 'full',
           mintOffer: (ask) => server.mintBotShareOffer(ask),
           revokeDevices: async () => true,
           putOffer: async (_bot, _share, { sealedOffer }) => {

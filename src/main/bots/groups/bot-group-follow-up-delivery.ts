@@ -68,12 +68,16 @@ async function personTurnToJoin(
   if (steering !== 'inject') {
     return undefined
   }
+  if (!host.mayHaveRunningTurn(sessionId)) {
+    return undefined
+  }
   const reads = await host.journalReads(sessionId)
   const running = await reads.runningRequest()
   if (running?.kind !== 'turn') {
     return undefined
   }
   const { snapshot } = await reads.operationWindow({
+    caller: 'bot-group-follow-up-delivery',
     itemIds: [running.id],
     throughAnchoredTurns: true,
     turnShape: true
@@ -95,7 +99,7 @@ async function personTurnToJoin(
 
 function queuesFollowUps(groups: Pick<BotGroupRuntime, 'runtime'>): boolean {
   try {
-    return botQueueFollowUps(groups.runtime.requireStore().getSettings())
+    return botQueueFollowUps(groups.runtime.parts.host.requireStore().getSettings())
   } catch {
     // A runtime without its store (tests, early startup) keeps queueing, as before.
     return true

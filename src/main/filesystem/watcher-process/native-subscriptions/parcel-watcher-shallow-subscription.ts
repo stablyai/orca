@@ -27,7 +27,7 @@ export function startShallowWatcher(
     : startShallowDirectoryWatcher(rootPath, relativePaths, onEvents, onError)
 }
 
-export function startShallowDirectoryWatcher(
+function startShallowDirectoryWatcher(
   rootPath: string,
   relativePaths: readonly string[],
   onEvents: (events: ParcelWatcherEvent[]) => void,

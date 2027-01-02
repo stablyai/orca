@@ -5,7 +5,7 @@ import type {
   HostedReviewCreationEligibility,
   HostedReviewCreationEligibilityArgs,
   HostedReviewInfo
-} from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '../../types'
 import { deferAsyncActions } from '../../lazy-async-slice-actions'
@@ -77,7 +77,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
       const { repoOwnerExecutionHostId: _ownerHostId, ...requestArgs } = args
       const { repoPath: _repoPath, worktreePath, ...runtimeArgs } = requestArgs
       void _repoPath
-      return callRuntimeRpc<HostedReviewCreationEligibility>(
+      return callRuntimeRpc(
         target,
         'hostedReview.getCreationEligibility',
         {
@@ -219,6 +219,8 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
                     readOutcome === 'provider'
                       ? generation
                       : state.hostedReviewCache[cacheKey]?.providerReadGeneration,
+                  readGeneration: generation,
+                  readOutcome,
                   // Why: fallback PR hints come from this branch's PR cache; preserve that provenance separately from request identity.
                   ...(review?.provider === 'github' &&
                   options?.linkedGitHubPR == null &&

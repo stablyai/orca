@@ -1,10 +1,10 @@
 import { useMobileAsyncQuestionHides } from './use-mobile-native-chat-prompt-dismiss'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import type {
   AskAnswerSelection,
   NativeChatAnswerSendHooks
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 import type { useMobileBridgeChatPromptWrites } from './use-mobile-bridge-chat-prompt-writes'
 import { useTerminalAskWait } from './mobile-native-chat-prompt-drafts'
@@ -138,6 +138,7 @@ export function useMobileNativeChatPromptController({
   const promptCards = useMobileNativeChatPromptCards({
     terminal: {
       permission: legacyNativeChatPermission,
+      interactivePrompt: status?.interactivePrompt,
       waitStartedAt: nativeChatPromptStartedAt,
       scopeKey,
       sessionKey: streamIdentity,

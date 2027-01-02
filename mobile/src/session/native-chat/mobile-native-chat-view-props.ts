@@ -21,8 +21,10 @@ import type {
 import type { ComponentProps } from 'react'
 import type { MobileNativeChatSendProps } from './composer/MobileNativeChatComposer'
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
-import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
+import type { MobileNativeChatFailedSend } from './composer/delivery/use-mobile-native-chat-send-error'
+import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
+import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 
 // unreachable: the host is out and nothing can wait for it, so the composer gives way to why.
@@ -41,6 +43,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     error?: string
     // Permanent read failure replaces the pane because further chat actions cannot succeed.
     readFailedFinally?: boolean
+    onRetryRead?: () => void
     /** A sent /clear hid the old rows: show a blank list until its divider lands, not the new-chat copy. */
     clearing?: boolean
     agent?: string | null
@@ -76,6 +79,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     getSendCompletionGeneration: () => number
     getComposerEditGeneration: () => number
     pending: MobileNativeChatPendingItem[]
+    onWithdrawPending?: (id: string) => void
     // Retain local preview URIs after authoritative image messages replace optimistic rows.
     imagePreviewsByMessageId?: Record<string, string[]>
     composerScopeKey?: string | null
@@ -88,10 +92,11 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     isAttaching?: boolean
     inputLockReason?: MobileNativeChatInputLockReason | null
     /** Why a `disconnected` lock holds: which host is out, and Reconnect when it can help. */
-    hostOutage?: ComponentProps<typeof MobileNativeChatInputLockStatus>['hostOutage']
+    hostOutage?: MobileNativeChatHostOutage | null
     // Report send failures here only while mounted; the route uses a toast otherwise.
     sendErrorMessage?: string | null
     onClearSendError?: () => void
+    failedSend?: MobileNativeChatFailedSend
     /** Present for an error that stays until dismissed, such as a failed Continue. */
     onDismissSendError?: () => void
     filePaths?: string[]
@@ -106,6 +111,10 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     structuredComposer?: MobileNativeChatStructuredComposer | null
     askRequiresTerminal?: boolean
     promptKey?: string | null
+    /** Setup while the agent is missing from the chat's computer; sending waits for it. */
+    agentInstall?: MobileAgentInstall | null
+    /** The failed start the composer says until the agent runs again. */
+    startFailure?: NativeChatMessage | null
     onOpenFile?: (relativePath: string) => void
     keyboardInset?: number
   }

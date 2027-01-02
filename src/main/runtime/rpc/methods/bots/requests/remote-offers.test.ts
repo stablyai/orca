@@ -5,8 +5,8 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { installFakeAppEnvironment } from '../../../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { makeTestBot } from '../../../../../../shared/bots/core/bot.test-fixture'
-import { BotRemoteOfferReservation } from '../../../../../../shared/rpc-contract/bot-remote-offer-params'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import { BotRemoteOfferReservation } from '#shared/rpc-contract/bot-remote-offer-params'
 import { BotController } from '../../../../../bots/core/bot-controller'
 import { deleteAutomationsOfBot } from '../../../../../bots/automations/bot-automations-removal'
 import { type botHomeFolder, localBotHomeFilesystem } from '../../../../../bots/workspaces/bot-home'
@@ -89,12 +89,15 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
     createFolderWorkspace,
     deleteFolderWorkspace: async (id) => store.removeFolderWorkspace(id),
     deleteBotAutomations: (botId) =>
-      deleteAutomationsOfBot(store.listAutomations(), botId, (id) => runtime.deleteAutomation(id)),
+      deleteAutomationsOfBot(store.listAutomations(), botId, (id) =>
+        runtime.parts.commands.automations.delete(id)
+      ),
     botsRoot: () => home,
     slackIconsRoot: () => join(dir, 'bot-slack-icons'),
+    shareRolesFile: () => join(dir, 'bot-share-roles.json'),
     filesystem
   })
-  Object.assign(runtime.parts.bots, { bots })
+  Object.assign(runtime.parts.bots, { records: bots })
   const dispatcher = new RpcDispatcher({
     runtime,
     methods: [...BOT_REMOTE_OFFER_METHODS, BOT_CREATE_METHOD]
@@ -191,20 +194,24 @@ describe('paired bot offer acceptance', () => {
   it('rolls back an incomplete template and fences delayed submits before permitting a local retry', async () => {
     const { source, destination, reserve } = await pairedHosts()
     const reservation = await reserve(template)
-    const createSchedule = destination.runtime.createAutomation.bind(destination.runtime)
+    const createSchedule = destination.runtime.parts.commands.automations.create.bind(
+      destination.runtime.parts.commands.automations
+    )
     const readWorkspaces = destination.store.getFolderWorkspaces.bind(destination.store)
     let siblingId: string | undefined
-    vi.spyOn(destination.runtime, 'createAutomation').mockImplementationOnce(async (...args) => {
-      expect(destination.store.getBots()).toEqual([])
-      expect(destination.store.getBotsIncludingPending()).toHaveLength(1)
-      await createSchedule(...args)
-      const [workspace] = readWorkspaces()
-      siblingId = destination.store.createFolderWorkspace(workspace).id
-      vi.spyOn(destination.store, 'getFolderWorkspaces').mockImplementation(() =>
-        readWorkspaces().toReversed()
-      )
-      throw new Error('schedule failed')
-    })
+    vi.spyOn(destination.runtime.parts.commands.automations, 'create').mockImplementationOnce(
+      async (...args) => {
+        expect(destination.store.getBots()).toEqual([])
+        expect(destination.store.getBotsIncludingPending()).toHaveLength(1)
+        await createSchedule(...args)
+        const [workspace] = readWorkspaces()
+        siblingId = destination.store.createFolderWorkspace(workspace).id
+        vi.spyOn(destination.store, 'getFolderWorkspaces').mockImplementation(() =>
+          readWorkspaces().toReversed()
+        )
+        throw new Error('schedule failed')
+      }
+    )
     await expect(
       destination.call('bots.offer.create', { reservation, create: template })
     ).rejects.toThrow('schedule failed')
@@ -232,7 +239,7 @@ describe('paired bot offer acceptance', () => {
     const { destination, reserve } = await pairedHosts()
     const reservation = await reserve(template)
     const submit = { reservation, create: template }
-    vi.spyOn(destination.runtime, 'createAutomation').mockRejectedValueOnce(
+    vi.spyOn(destination.runtime.parts.commands.automations, 'create').mockRejectedValueOnce(
       new Error('schedule failed')
     )
     vi.spyOn(destination.bots, 'delete').mockRejectedValueOnce(new Error('cleanup interrupted'))
@@ -280,7 +287,7 @@ describe('paired bot offer acceptance', () => {
   }) => {
     const { source, destination, reserve } = await pairedHosts()
     const markers: (string | undefined)[] = []
-    const stop = source.runtime.onClientEvent((event) => {
+    const stop = source.runtime.parts.events.clientEvents.on((event) => {
       if (event.type === 'botsChanged' && event.botIds?.includes(offer.botId)) {
         const saved = readPersistedState(join(dirname(source.home), 'orca-data.json'))
         const proposer = saved.bots?.find(({ id }) => id === offer.botId)

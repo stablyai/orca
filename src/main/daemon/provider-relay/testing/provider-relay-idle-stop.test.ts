@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProviderRelayIdleStop } from '../provider-relay-idle-stop'
 import type { ProviderDetachedJobs } from '../../../provider-process/provider-detached-jobs'
 import { readProviderRelayDetachPolicy } from '../provider-relay-detach-policy'
+import { CLAUDE_RELAY_WORK_MARKERS } from '../../../claude/relay/claude-relay-markers'
+import { claudeRelayOpenWorkOf } from '../../../claude/structured/turns/claude-structured-control-actions'
+import type { ClaudeDispatchWaiter } from '../../../claude/structured/claude-structured-dispatch-state'
+import type { ClaudeSession } from '../../../claude/structured/claude-structured-session-state'
 import { CODEX_RELAY_WORK_MARKERS } from '../../../codex/app-server/codex-app-server-relay'
+import { ProviderRelayCarriedWork } from '../../../provider-relay/provider-relay-carried-work'
 
 const IDLE_MS = 30 * 60_000
 const T = 'thread-1'
@@ -45,6 +50,13 @@ function rig() {
     pendingCount: () => state.pending,
     unacked: () => state.unacked?.map((line, i) => ({ seq: i + 1, line })) ?? null,
     detachedJobs: async () => state.jobs,
+    askingCount: () => 0,
+    awaitingStart: () => false,
+    startApprovals: () => {},
+    workRequests: () => {},
+    unread: () => false,
+    idleUnread: () => {},
+    log: () => {},
     stop
   })
   idle.configure(policy())
@@ -61,9 +73,78 @@ function rig() {
   return { idle, state, stop, line, detach }
 }
 
+function claudeOpenWork(dispatchWaiters: Partial<ClaudeDispatchWaiter>[]) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claudeRelayOpenWorkOf reads only these fields.
+  const session = {
+    providerSessionId: 's',
+    childWork: { live: new Map() },
+    dispatchWaiters
+  } as unknown as ClaudeSession
+  return claudeRelayOpenWorkOf(new Map([['chat-1', session]]))('chat-1', false)
+}
+
+const claudePolicy = (open: Record<string, string[][]> | null) => ({
+  idleStopMs: IDLE_MS,
+  markers: [...CLAUDE_RELAY_WORK_MARKERS.markers],
+  ...(open ? { open } : {})
+})
+
 describe('provider relay idle stop', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
+
+  it('ends a detached Claude turn on a result after usage and tracks the next queued turn', () => {
+    const { idle, state, line } = rig()
+    state.attached = false
+    idle.arm({
+      idleStopMs: IDLE_MS,
+      markers: [...CLAUDE_RELAY_WORK_MARKERS.markers],
+      open: { turn: [['s']] }
+    })
+    for (const start of [
+      '{"type":"command_lifecycle","state":"started","session_id":"s"}',
+      '{"type":"system","subtype":"init","session_id":"s"}'
+    ]) {
+      line('{"session_id":"s","usage":{},"type":"result"}')
+      expect(idle.finished).toBe(true)
+      line(start)
+      expect(idle.finished).toBe(false)
+    }
+  })
+
+  it.each([
+    { label: 'started', commandLifecycle: 'started' as const, stops: 0 },
+    { label: 'only queued', commandLifecycle: 'queued' as const, stops: 1 },
+    { label: 'unconfirmed', commandLifecycle: undefined, stops: 1 }
+  ])(
+    'keeps a silent detached Claude for a send it started, not a refusable one ($label)',
+    async ({ commandLifecycle, stops }) => {
+      const { idle, state, stop } = rig()
+      state.attached = false
+      idle.arm(claudePolicy(claudeOpenWork([{ commandLifecycle }])))
+      await vi.advanceTimersByTimeAsync(IDLE_MS + 60_000)
+      expect(stop).toHaveBeenCalledTimes(stops)
+    }
+  )
+
+  it('keeps a silent Claude across a second quit until its started send ends', async () => {
+    const { idle, state, stop, line } = rig()
+    state.attached = false
+    idle.arm(claudePolicy(claudeOpenWork([{ commandLifecycle: 'started' }])))
+    state.attached = true
+    idle.disarm()
+    // As the reopened app does: it carries the daemon's open work and merges it at its own quit.
+    const carried = new ProviderRelayCarriedWork(CLAUDE_RELAY_WORK_MARKERS.markers)
+    carried.take(idle.carriedWork().openWork)
+    state.attached = false
+    idle.arm(claudePolicy(carried.merge(claudeOpenWork([{ sentBeforeReopen: true }]))))
+    await vi.advanceTimersByTimeAsync(2 * IDLE_MS)
+    expect(stop).not.toHaveBeenCalled()
+
+    line('{"type":"result","session_id":"s"}')
+    await vi.advanceTimersByTimeAsync(IDLE_MS + 60_000)
+    expect(stop).toHaveBeenCalledOnce()
+  })
 
   it('is idle exactly when no turn, approval or agent-reported background command is open', async () => {
     const r = rig()

@@ -1,4 +1,5 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import {
@@ -9,13 +10,15 @@ import {
 
 export type { CombinedDiffViewSuccession }
 
-type CachedCombinedDiffViewState = {
+export type CachedCombinedDiffViewState = {
   entrySignature: string
   gitStatusSignature: string
   sections: DiffSection[]
   sectionHeights: Record<number, number>
   loadedIndices: number[]
-  /** A section reloads from disk, so a remount rebuilds the view and keeps only its unsaved sections. */
+  /** The list the tab was opened with; its rows are continued only for that same list. */
+  listSnapshot?: readonly GitStatusEntry[]
+  /** Holds only the unsaved sections of a closed duplicate view; a mount builds the other rows from disk. */
   requiresReload?: true
 }
 
@@ -105,7 +108,8 @@ export function readCombinedDiffViewMemory(
 export function claimCombinedDiffView(
   viewKey: string,
   worktreeId: string,
-  succession?: CombinedDiffViewSuccession
+  succession?: CombinedDiffViewSuccession,
+  mayHaveChanged: (section: DiffSection) => boolean = () => true
 ): CombinedDiffViewLease {
   if (memoryByViewKey.get(viewKey)?.worktreeId !== worktreeId) {
     memoryByViewKey.delete(viewKey)
@@ -127,7 +131,23 @@ export function claimCombinedDiffView(
       'claim'
     )
     if (source) {
-      writeViewMemory(viewKey, { ...source, succession: tag })
+      // A closed tab hears of no file changes, but a committed file must keep its review.
+      const { view } = source
+      const stale = new Set(view?.sections.filter(mayHaveChanged))
+      const inherited = view && {
+        ...view,
+        sections: view.sections.map<DiffSection>((section) =>
+          stale.has(section)
+            ? {
+                ...section,
+                ...(hasUnsavedEdit(section) ? { baselineStale: true } : {}),
+                ...(section.diffResult ? { unreadSinceReopen: true } : {})
+              }
+            : section
+        ),
+        loadedIndices: view.loadedIndices.filter((index) => !stale.has(view.sections[index]))
+      }
+      writeViewMemory(viewKey, { ...source, view: inherited, succession: tag })
     }
   }
   return lease
@@ -157,14 +177,18 @@ export function rememberCombinedDiffView(
   trimInactiveDiffBodies()
 }
 
-/** Keeps the current sections by reference, so marking stays O(1) per reloaded section. */
-export function markCombinedDiffViewForReload(
+/** A remount reads only this row again; the other rows may be the last copy of a committed review. */
+export function markCombinedDiffSectionUnread(
   lease: CombinedDiffViewLease | null,
-  sections: DiffSection[]
+  index: number
 ): void {
   const memory = lease ? memoryByViewKey.get(lease.viewKey) : undefined
   const view = memory && memory.worktreeId === lease?.worktreeId ? memory.view : undefined
-  rememberCombinedDiffView(lease, { view: view && { ...view, sections, requiresReload: true } })
+  if (view?.loadedIndices.includes(index)) {
+    rememberCombinedDiffView(lease, {
+      view: { ...view, loadedIndices: view.loadedIndices.filter((loaded) => loaded !== index) }
+    })
+  }
 }
 
 // Dirty edits and save conflicts must survive invalidation; loading and on-demand sections hold no body to release.
@@ -206,11 +230,7 @@ function trimInactiveDiffBodies(): void {
   let retainedCharacters = 0
   for (const [viewKey, memory] of memoryByViewKey) {
     const view = isMountedViewKey(viewKey) ? undefined : memory.view
-    // A remount rebuilds a reload-marked view from disk, so its clean bodies are already dead.
-    if (view?.requiresReload && cachedBodyCharacters(view) > 0) {
-      const sections = view.sections.filter(hasUnsavedEdit)
-      memoryByViewKey.set(viewKey, { ...memory, view: { ...view, sections } })
-    } else if (view) {
+    if (view) {
       retainedCharacters += cachedBodyCharacters(view)
     }
   }

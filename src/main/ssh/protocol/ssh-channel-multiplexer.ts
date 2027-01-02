@@ -22,7 +22,7 @@ type SshMultiplexerRequestOptions = {
 const REQUEST_TIMEOUT_MS = 30_000
 
 // Use typed request timeout identity; matching wording misclassified unrelated failures.
-export const SSH_MUX_REQUEST_TIMEOUT_CODE = 'SSH_MUX_REQUEST_TIMEOUT'
+const SSH_MUX_REQUEST_TIMEOUT_CODE = 'SSH_MUX_REQUEST_TIMEOUT'
 
 function sshMuxRequestTimeoutError(method: string, timeoutMs: number): Error {
   return Object.assign(new Error(`Request "${method}" timed out after ${timeoutMs}ms`), {

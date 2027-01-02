@@ -2,20 +2,20 @@
 // Not exactly-once: cursors advance at SDK enqueue/hold acceptance (a quit before flush loses the event) and persist via the
 // debounced settings save (a crash before that save can re-emit after restart), so dashboards dedupe per install_id.
 
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { utcDayIndex } from '../../shared/telemetry/telemetry-day'
-import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
-import type { EventName, EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { utcDayIndex } from '#shared/telemetry/telemetry-day'
+import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
+import type { EventName, EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type {
   FirstAgentInteractionSource,
   MeaningfulActivityTrigger
-} from '../../shared/telemetry/schemas/telemetry-protected-milestone-schemas'
-import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
+} from '#shared/telemetry/schemas/telemetry-protected-milestone-schemas'
+import type { TelemetrySettings } from '#shared/telemetry/telemetry-settings-types'
 import type { Store } from '../persistence/loading-store/store'
 import { consumeBurstToken } from './burst-cap'
 import { validate } from './validator'
 
-export type ProtectedMilestone =
+type ProtectedMilestone =
   | { name: 'first_agent_interaction'; props: EventProps<'first_agent_interaction'> }
   | { name: 'meaningful_activity_day'; props: EventProps<'meaningful_activity_day'> }
 

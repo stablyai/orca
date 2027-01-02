@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatRowKeys } from '../projection/mobile-native-chat-row-keys'
 import {
   DRAW_AHEAD_SCREENS,
@@ -40,7 +40,7 @@ export {
 }
 
 export const FIRST_ROWS = 24
-const DRAW_BATCH = 12
+export const DRAW_BATCH = 12
 // When >= 1.5 screens of draw-ahead already exist, top up in small steps to stay within one 16ms frame budget.
 const PREFETCH_BATCH = 4
 const MAX_EXTEND_ROWS = DRAW_BATCH * 3
@@ -54,7 +54,7 @@ const FETCH_REACH_SCREENS = 10
 const FETCH_AHEAD_MS = 1_000
 const MOTION_IDLE_MS = 150
 
-export type WindowStepGate = {
+type WindowStepGate = {
   allow: (fromLayout: boolean, resume: () => void, preferYield?: boolean) => boolean
   reset: () => void
 }
@@ -140,11 +140,11 @@ function nearOldestRow(
   height: number,
   rowHeights: RowHeightsState
 ): boolean {
-  // At the edge the browser stops reporting motion until the outstanding page lands.
-  const atEdge = abovePx <= 1
-  if ((!atEdge && first > FETCH_AHEAD_ROWS) || abovePx >= FETCH_REACH_SCREENS * height) {
+  if (first > FETCH_AHEAD_ROWS || abovePx >= FETCH_REACH_SCREENS * height) {
     return false
   }
+  // Only carry the last fling across a wait when the phone has no older rows left to draw.
+  const atEdge = first === 0 && abovePx <= 1
   const movingFor = atEdge ? FETCH_AHEAD_MS : MOTION_IDLE_MS
   const speed =
     m.lastMove !== undefined && Date.now() - m.lastMove < movingFor ? (m.upwardPxPerMs ?? 0) : 0

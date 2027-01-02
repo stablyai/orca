@@ -1,6 +1,6 @@
 /** Choose prompt delivery from the built, quoted line: control bytes edit/submit, MAX_CANON truncates (1024 on macOS),
  * and cmd caps at 8191. Paste fallback requires launched-agent-foreground proof or it could reach an exited agent’s shell.
- * startup-line-typed-length.live-shell.test.ts measures real shells through the ready barrier, including config beyond its 1.5s cap;
+ * Measured in real shells through the ready barrier, also with config slower than its 1.5s cap:
  * only zsh preserved multiline input in both timings, with short individual lines. Long zsh lines still failed. */
 
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'

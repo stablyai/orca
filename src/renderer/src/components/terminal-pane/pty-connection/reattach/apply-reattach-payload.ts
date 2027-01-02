@@ -19,7 +19,11 @@ export function createReattachPayloadHandlers(
   fitAfterReattachRestore: () => Promise<void>
   restoreImagesAfterPresent: () => Promise<void>
 } {
-  const { restoreImagesAfterPresent, ...replayText } = createPlaceholderImageReplay(session, ctx)
+  const { restoreImagesAfterPresent, ...replayText } = createPlaceholderImageReplay(session, {
+    ptyId: ctx.ptyId,
+    paintedSeq: ctx.connectResult?.snapshot ? undefined : ctx.prefetchedParkModelSnapshot?.seq,
+    isCurrent: ctx.isCurrentReattachPayload
+  })
 
   /** Paints the best source the host sent, or null if none. Resolves false once the payload is stale. */
   const paintPayload = (): Promise<boolean> | null => {
@@ -45,8 +49,15 @@ export function createReattachPayloadHandlers(
       return
     }
     const painting = paintPayload()
-    if (painting && !(await painting)) {
-      return
+    try {
+      if (painting && !(await painting)) {
+        return
+      }
+    } finally {
+      // A replaced attach leaves the wake to its successor; otherwise it is over, even if the paint failed.
+      if (ctx.isCurrentReattachPayload()) {
+        session.wokenFromSleep = false
+      }
     }
     if (ctx.shouldApplyStructuralPayload) {
       await waitForTerminalReplayWritesParsed(session.pane.terminal)

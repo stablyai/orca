@@ -1,5 +1,10 @@
 import { isKnownHarnessInjectedUserTurnText } from '#shared/agent-session/journal/harness-injected-user-turns'
-import { isEditorContextBlock } from '../parsing/session-scanner-text-normalization'
+import { claudePromptAfterReminders } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-leading-system-reminder'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
+import {
+  isEditorContextBlock,
+  withoutOtherChats
+} from '../parsing/session-scanner-text-normalization'
 import { getFirstUserPromptCaptureMode } from './session-scanner-first-user-prompt-capture'
 import { stripGrokUserQueryEnvelope } from '../scanners/grok/session-scanner-grok-user-text'
 // Import directly to avoid a cycle through the session-scanner-values re-export.
@@ -16,40 +21,32 @@ export function shouldCaptureFullFirstUserPrompt(): boolean {
 }
 
 /** Preserve prompt newlines for copy/reuse; exclude empty, harness and non-text content. */
-export function extractFullFirstUserPromptText(value: unknown): string | null {
-  if (typeof value === 'string') {
-    return finalizeFullFirstUserPrompt(value)
-  }
-
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    const blockText = firstUserPromptContentItemText(value)
-    return blockText != null ? finalizeFullFirstUserPrompt(blockText) : null
-  }
-
-  if (!Array.isArray(value)) {
-    return null
-  }
-
+export function extractFullFirstUserPromptText(
+  value: unknown,
+  agent?: AiVaultAgent
+): string | null {
+  const isBlockList = Array.isArray(value)
   const parts: string[] = []
-  for (const item of value) {
+  for (const item of isBlockList ? value : [value]) {
     const text = firstUserPromptContentItemText(item)
-    if (text != null && !isEditorContextBlock(text)) {
-      parts.push(text)
+    if (text == null || (isBlockList && isEditorContextBlock(text))) {
+      continue
     }
+    parts.push(text)
   }
-  if (parts.length === 0) {
-    return null
+  if (agent !== 'claude') {
+    return normalizeFullFirstUserPromptText(parts.join('\n'))
   }
-  return finalizeFullFirstUserPrompt(parts.join('\n'))
+  const wrapper = parts[0]?.match(/^\s*<user_query>/i)?.[0] ?? ''
+  if (wrapper) {
+    parts[0] = parts[0].slice(wrapper.length)
+  }
+  return normalizeFullFirstUserPromptText(wrapper + claudePromptAfterReminders(parts))
 }
 
 export function normalizeFullFirstUserPromptText(value: string): string | null {
-  return finalizeFullFirstUserPrompt(value)
-}
-
-function finalizeFullFirstUserPrompt(value: string): string | null {
   const unwrapped = stripGrokUserQueryEnvelope(value.replace(/^\uFEFF/, ''))
-  const trimmed = unwrapped.trim()
+  const trimmed = withoutOtherChats(unwrapped.trim())
   if (!trimmed) {
     return null
   }

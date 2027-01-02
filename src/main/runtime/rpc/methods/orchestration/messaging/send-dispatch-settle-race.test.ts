@@ -93,7 +93,8 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
 
   function setupRunningWorker(
     sessionId: string,
-    originRef?: string
+    originRef?: string,
+    creator = SESSION_X
   ): {
     dispatchId: string
     taskId: string
@@ -107,10 +108,10 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     const { dispatch, task } = h.db.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'Active worker task',
       taskRunId: runId,
-      creator: { kind: 'session', orcaSessionId: SESSION_X },
+      creator: { kind: 'session', orcaSessionId: creator },
       maxDepth: 3,
       startOptions: { agent: 'claude' },
-      runtimeEpoch: h.runtime.getRuntimeId(),
+      runtimeEpoch: h.runtime.parts.host.getRuntimeId(),
       ...(originRef ? { originRef } : {})
     })
     h.db.workerAuthority.prepareStartingWorkerAuthority({
@@ -253,7 +254,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       sessionRecord(SESSION_X, { location: { workspaceId: BOT_HOME_WORKSPACE } })
     )
     h.records.set(SESSION_ASKER, sessionRecord(SESSION_ASKER))
-    vi.spyOn(h.runtime.bots, 'list').mockReturnValue([
+    vi.spyOn(h.runtime.parts.bots.records, 'list').mockReturnValue([
       makeTestBot({
         id: 'bot_target',
         name: 'Docs',
@@ -346,12 +347,12 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     )
     const number = itemsStore.get(uid)!.number
     const remote = memoryBotItemsRemote(itemsStore)
-    vi.spyOn(h.runtime.bots, 'assertEnabled').mockImplementation(() => {})
+    vi.spyOn(h.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
     Object.assign(hostRef.current!, { hasSession: () => true, subscribeStatus: () => () => {} })
     vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue(partialRuntimeStore())
     vi.spyOn(BotsDbWorkerClient.prototype, 'items').mockReturnValue(remote)
-    vi.spyOn(h.runtime.botWork, 'started').mockResolvedValue()
-    h.runtime.botItems.store()
+    vi.spyOn(h.runtime.parts.bots.botWork, 'started').mockResolvedValue()
+    h.runtime.parts.bots.botItems.store()
     return { uid, number, remote }
   }
 
@@ -375,11 +376,126 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   }
 
   afterEach(() => {
-    h.runtime.botItems.dispose()
+    h.runtime.parts.bots.botItems.dispose()
     itemsStore?.dispose()
     itemsStore = undefined
     h.close()
     vi.restoreAllMocks()
+  })
+
+  function setupNestedQuestion() {
+    const parent = setupRunningWorker(SESSION_Y)
+    const child = setupRunningWorker(SESSION_ASKER, undefined, SESSION_Y)
+    const question = (to?: string) =>
+      sendDispatcher.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: ADDRESS_ASKER,
+            to,
+            type: 'question',
+            subject: 'Which branch?',
+            payload: JSON.stringify({ taskId: child.taskId, dispatchId: child.dispatchId })
+          },
+          { sessionId: SESSION_ASKER }
+        )
+      )
+    return { parent, child, question }
+  }
+
+  it('returns unanswered helper questions to the Run even after the parent reads them', async () => {
+    const { parent, child, question } = setupNestedQuestion()
+    const mailbox = `dispatch:${parent.dispatchId}`
+    const id = idOf(resultOf(await question()).message)
+    const read = idOf(resultOf(await question()).message)
+    const explicit = idOf(resultOf(await question(mailbox)).message)
+    h.db.inbox.markAsRead([read], { kind: 'session', sessionId: SESSION_Y })
+    // A hold is in the question's thread, but it is not a reply.
+    for (const threadId of [id, read]) {
+      const from = formatOrcaSessionAddress(SESSION_Y)
+      const hold = {
+        from,
+        to: `dispatch:${child.dispatchId}`,
+        threadId,
+        subject: 'Asking the user'
+      }
+      resultOf(
+        await sendDispatcher.dispatch(
+          orchestrationRequest('orchestration.send', hold, { sessionId: SESSION_Y })
+        )
+      )
+    }
+    resultOf(
+      await sendDispatcher.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          { from: ADDRESS_X, to: mailbox, type: 'question', subject: 'For the parent' },
+          { sessionId: SESSION_X }
+        )
+      )
+    )
+    expect(h.db.inbox.getMessageById(id)?.to_handle).toBe(mailbox)
+    const done = workerDoneRequest(parent)
+    const wake = vi.spyOn(h.runtime.parts.mail, 'notifyMessageArrived')
+    resultOf(await sendDispatcher.dispatch(done))
+    const inbox = h.db.inbox.getUnreadMessages(`run:${runId}`).map((m) => m.id)
+    expect(inbox).toContain(read)
+    expect(inbox).toContain(id)
+    expect(h.db.inbox.getMessageById(explicit)?.to_handle).toBe(mailbox)
+    expect(h.db.inbox.getUnreadMessages(mailbox).map((m) => m.subject)).toContain('For the parent')
+    expect(wake).toHaveBeenCalledWith(`run:${runId}`, 'question')
+    h.db.inbox.markAsRead([id], { kind: 'session', sessionId: SESSION_X })
+    wake.mockClear()
+    resultOf(await sendDispatcher.dispatch(done))
+    expect(wake).toHaveBeenCalledWith(`run:${runId}`, 'question')
+  })
+
+  it('hands back only unread questions while the helper is stopping', async () => {
+    const { parent, child, question } = setupNestedQuestion()
+    const read = idOf(resultOf(await question()).message)
+    const unread = idOf(resultOf(await question()).message)
+    h.db.inbox.markAsRead([read], { kind: 'session', sessionId: SESSION_Y })
+    h.db.workerStops.beginWorkerStop(child.dispatchId, h.runtime.parts.host.getRuntimeId())
+    resultOf(await sendDispatcher.dispatch(workerDoneRequest(parent)))
+
+    expect(h.db.inbox.getMessageById(read)).toMatchObject({
+      to_handle: `dispatch:${parent.dispatchId}`,
+      read: 1
+    })
+    expect(h.db.inbox.getMessageById(unread)).toMatchObject({ to_handle: `run:${runId}`, read: 0 })
+  })
+
+  it('keeps a helper question in its Run when the parent coordinates another Run', async () => {
+    const { question } = setupNestedQuestion()
+    const from = formatOrcaSessionAddress(SESSION_Y)
+    const params = { from, objective: 'Other Run' }
+    const request = orchestrationRequest('orchestration.runCreate', params, {
+      sessionId: SESSION_Y
+    })
+    resultOf(await h.dispatch(request))
+    expect(resultOf(await question()).message).toMatchObject({ to_handle: `run:${runId}` })
+  })
+
+  it('routes an unaddressed nested question to the parent while it takes mail', async () => {
+    const { parent, question } = setupNestedQuestion()
+    const receipt = resultOf(await question())
+    expect(receipt.message).toMatchObject({ to_handle: `dispatch:${parent.dispatchId}` })
+    expect(h.db.inbox.getUnreadMessages(`dispatch:${parent.dispatchId}`)).toMatchObject([
+      { subject: 'Which branch?' }
+    ])
+    expect(resultOf(await question(`run:${runId}`)).message).toMatchObject({
+      to_handle: `run:${runId}`
+    })
+
+    Object.assign(hostRef.current!, {
+      captureAgentStartDestination: async () => {
+        h.db.workerStops.beginWorkerStop(parent.dispatchId, h.runtime.parts.host.getRuntimeId())
+        h.db.workerStops.settleWorkerStop(parent.dispatchId)
+        return null
+      }
+    })
+    expect(resultOf(await question()).message).toMatchObject({ to_handle: `run:${runId}` })
+    expect(getFollowUpDispatch(h.db, parent.dispatchId)).toBeUndefined()
   })
 
   it('never strands mail in a closed mailbox when send and worker_done race (without --for)', async () => {
@@ -476,7 +592,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     expect(await remote.get(uid)).toMatchObject({ status: 'working', waitEvent: null })
 
     const wait = await remote.set(uid, { status: 'waiting', note: 'Waiting for checks' }, actor)
-    h.runtime.botItems.dispatchChanged(id)
+    h.runtime.parts.bots.botItems.dispatchChanged(id)
     await flushAsyncFollowThrough()
     expect(await remote.get(uid)).toMatchObject({ status: 'waiting', waitEvent: wait.eventId })
   })

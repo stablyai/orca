@@ -3,8 +3,8 @@ import { join } from 'node:path'
 
 /** Persist the probe's poison verdict immediately: crashes mid-repair can precede the repair-result marker. Later launches can gate before creating a renderer the deferred probe cannot save. */
 
-export const WINDOWS_INSTALL_DIR_ACL_POISON_MARKER_FILE = 'windows-install-dir-acl-poison.json'
-export const WINDOWS_INSTALL_DIR_ACL_POISON_SCHEME_VERSION = 1
+const WINDOWS_INSTALL_DIR_ACL_POISON_MARKER_FILE = 'windows-install-dir-acl-poison.json'
+const WINDOWS_INSTALL_DIR_ACL_POISON_SCHEME_VERSION = 1
 
 type PoisonMarker = {
   schemeVersion: number

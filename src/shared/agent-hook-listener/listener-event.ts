@@ -47,6 +47,8 @@ export type AgentHookEventPayload = {
   promptInteractionKey?: string
   /** Raw agent hook event name, used by main-process transition guards. */
   hookEventName?: string
+  /** A Codex Stop with an explicit null rollout and no preceding turn on this listener. */
+  unboundCodexStop?: true
   /** The agent's end hook named a user's quit, so its conversation ended too; in-process only. */
   endedByUser?: true
   /** Provider-owned turn identity (Claude UUID or opaque Grok prompt id). */

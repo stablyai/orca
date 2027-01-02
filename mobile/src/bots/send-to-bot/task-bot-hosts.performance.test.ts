@@ -1,5 +1,5 @@
 import type * as RelayFeed from '../../worktree/execution-hosts/relay-hosts-feed'
-import * as homes from '../../../../src/shared/bots/workspaces/bot-homes'
+import * as homes from '#shared/bots/workspaces/bot-homes'
 import * as catalog from '../core/host-bot-store'
 import * as purposes from '../create/use-bot-purposes'
 import * as updates from '../../host-screen/identity/updates/keyed-update-listeners'
@@ -8,13 +8,13 @@ import * as query from '@tanstack/react-query'
 import type { SendTaskTarget } from './send-task-target'
 import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { useSendTaskToBot } from './use-send-task-to-bot'
 import { useTaskBotHosts } from './use-task-bot-hosts'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import * as counts from '../../../../src/shared/testing/operation-count.test-support'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import * as counts from '#shared/testing/operation-count.test-support'
 import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { readHostBots } from '../core/host-bots-read'
@@ -30,6 +30,7 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => true }) },
   Platform: { OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default }
 }))
+vi.mock('../../components/bottom-drawer/sheet-top-fade', () => ({ SheetTopFade: 'Fade' }))
 vi.mock('../../components/bottom-drawer/keyed-bottom-drawer', () => ({ KeyedBottomDrawer: 'D' }))
 vi.mock('../../components/composer-input/MessageBox', () => ({ MessageBox: 'Input' }))
 vi.mock('../../components/icons/TaskProviderLogo', () => ({ TaskProviderLogo: 'Logo' }))
@@ -137,11 +138,10 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
     result = useTaskBotHosts({ ...source, desktopClient: client }, options)
     return null
   }
-  function project(itemType: string) {
+  function project() {
     query.notifyManager.setScheduler(queueMicrotask)
     onTestFinished(() => query.notifyManager.setScheduler(query.defaultScheduler))
-    const projectRowItem = { itemType, content: itemType === 'ISSUE' ? issue.task : {} }
-    const model = { ...source, desktopClient: client, actionItem: null, projectRowItem }
+    const model = { ...source, desktopClient: client, actionItem: issue }
     return open(function Project() {
       renders++
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes only the model fields read by useSendTaskToBot.
@@ -177,7 +177,7 @@ function detail(size: number, id: string, scenario: Scenario = {}, bots: unknown
       }
     },
     async showLocal(length: number) {
-      onTestFinished(project('ISSUE'))
+      onTestFinished(project())
       await this.release()
       const bots: PhoneBot[] = Array.from({ length }, (_, i) => ({ ...triage, id: String(i) }))
       act(() => publishHostBots(`${id}\nlocal`, { bots, hideBotCreated: false }))
@@ -254,7 +254,7 @@ for (const size of [10, 100]) {
       churn += Number(!k)
       return () => ((churn += Number(!k)), off())
     })
-    onTestFinished(page.project('ISSUE'))
+    onTestFinished(page.project())
     await page.release()
     await page.show()
     const host = `runtime:${size - 1}` as const
@@ -331,16 +331,6 @@ for (const size of [10, 100]) {
       expect.soft([sheets, maps, changes], phase).toEqual([0, 0, 0])
       const bodies = phase === 'equal' ? 0 : phase === 'toggle' ? size * 1.5 : size
       expect.soft(projections, phase).toBe(bodies)
-    }
-  })
-  it.each(['DRAFT_ISSUE', 'REDACTED'])(`skips %s at ${size}`, async (type) => {
-    const page = detail(size, `${type}${size}`)
-    for (const row of [type, 'ISSUE']) {
-      const close = page.project(row)
-      await page.release()
-      close()
-      const calls = row === type ? 0 : size + 1
-      expect.soft([page.probes.length, page.lists.length]).toEqual([calls, calls])
     }
   })
   it.each([false, true])(`#84908 projections at ${size}, open=%s`, async (open) => {

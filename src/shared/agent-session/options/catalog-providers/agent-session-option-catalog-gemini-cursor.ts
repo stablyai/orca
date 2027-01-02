@@ -1,3 +1,4 @@
+import type { AgentSessionOptionsResult } from '../protocol/agent-session-options-result'
 import type {
   AgentSessionOptionCatalog,
   CatalogModel,
@@ -44,7 +45,7 @@ const CURSOR_CLI_EFFORTS = [
 ]
 // What `cursor-agent models` ids add after the chat server's id: Claude's `-thinking` (its ids
 // without it are non-thinking), effort and Fast.
-export const CURSOR_CLI_MODEL_SUFFIX = new RegExp(
+const CURSOR_CLI_MODEL_SUFFIX = new RegExp(
   `^(-thinking)?(?:-(${CURSOR_CLI_EFFORTS.map(({ value }) => value).join('|')}))?(-fast)?$`
 )
 
@@ -57,13 +58,6 @@ export const CURSOR_CHAT_EFFORT_IDS: ReadonlyMap<string, string> = new Map([
 // Chat-server Grok generations whose suffixed variants `cursor-agent models` only lists as
 // `cursor-<id>-…`; the bare id stays unprefixed. Newer Grok 4.7 ids are never prefixed.
 const CURSOR_PREFIXED_CHAT_MODEL_IDS = new Set(['grok-4.5', 'grok-4.6'])
-
-/** Whether an id already names a `cursor-agent models` variant rather than a chat server model. */
-function isCursorCliVariant(modelId: string): boolean {
-  return [...modelId].some(
-    (char, index) => char === '-' && index > 0 && CURSOR_CLI_MODEL_SUFFIX.test(modelId.slice(index))
-  )
-}
 
 const CURSOR_EFFORT: CatalogOption = {
   id: 'effort',
@@ -146,8 +140,14 @@ export const CURSOR_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     if (modelId === 'auto' || modelId === 'default') {
       return 'auto'
     }
-    if (isCursorCliVariant(modelId)) {
-      return modelId
+    const suffixAt = [...modelId].findIndex(
+      (char, i) => char === '-' && i > 0 && CURSOR_CLI_MODEL_SUFFIX.test(modelId.slice(i))
+    )
+    if (suffixAt !== -1) {
+      const base = modelId.slice(0, suffixAt)
+      return CURSOR_PREFIXED_CHAT_MODEL_IDS.has(base) && !modelId.startsWith('-thinking', suffixAt)
+        ? `cursor-${modelId}`
+        : modelId
     }
     // The CLI spells the chat server's `extra-high` as `xhigh`.
     const effort =
@@ -166,4 +166,99 @@ export const CURSOR_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     return `${prefix}${modelId}${suffix}`
   },
   listModels: { command: 'cursor-agent models', parse: parseCursorCatalogModels }
+}
+
+type CursorChatModel = {
+  model: string
+  effort?: string
+  fastMode: 'true' | 'false'
+  thinking: 'true' | 'false'
+}
+
+// Older Claude ids lead with the version: claude-4.6-opus-high-thinking-fast.
+const LEGACY_CLAUDE_ID = /^claude-(\d+(?:\.\d+)?)-([a-z]+)(-[a-z-]+?)??(-thinking)?(-fast)?$/
+
+function cliModelChoices(value: string, listed: readonly string[]): CursorChatModel | null {
+  const id = value.replace(/^cursor-/, '')
+  let named: CursorChatModel | null = null
+  let matchedLength = 0
+  // The longest listed id wins, so a model whose own id ends in an effort or Fast word keeps it.
+  for (const model of listed) {
+    const suffix =
+      model.length > matchedLength && id.startsWith(model)
+        ? CURSOR_CLI_MODEL_SUFFIX.exec(id.slice(model.length))
+        : null
+    if (suffix) {
+      const [, thinking, effort, fast] = suffix
+      matchedLength = model.length
+      named = {
+        model,
+        ...(effort ? { effort } : {}),
+        fastMode: fast ? 'true' : 'false',
+        thinking: thinking ? 'true' : 'false'
+      }
+    }
+  }
+  return named
+}
+
+export function unlistedCursorChatModel(
+  value: string,
+  models: readonly { id: string }[]
+): CursorChatModel | null {
+  const listed = models.map((model) => model.id)
+  const [, version, name, effort = '', thinking = '', fast = ''] =
+    LEGACY_CLAUDE_ID.exec(value) ?? []
+  return (
+    cliModelChoices(value, listed) ??
+    (version && name
+      ? cliModelChoices(
+          `claude-${name}-${version.replace('.', '-')}${thinking}${effort}${fast}`,
+          listed
+        )
+      : null)
+  )
+}
+
+export function cursorListedEffort(
+  effort: string | undefined,
+  model: { readonly efforts: readonly { readonly value: string }[] }
+): string | undefined {
+  const alias = effort ? CURSOR_CHAT_EFFORT_IDS.get(effort) : undefined
+  return alias &&
+    !model.efforts.some(({ value }) => value === effort) &&
+    model.efforts.some(({ value }) => value === alias)
+    ? alias
+    : effort
+}
+
+export function cursorPickerModel(result: AgentSessionOptionsResult) {
+  const { current, models, listedModelIds } = result
+  const id = current.model
+  if (
+    !id ||
+    current.acceptedInputSources?.model !== 'saved' ||
+    result.modelsKnown === false ||
+    !/^(?:cursor-)?claude-/.test(id)
+  ) {
+    return undefined
+  }
+  // The host may append the chat's own unlisted model to a finished catalog.
+  const exact = models.find((row) => row.id === id)
+  if (
+    listedModelIds?.includes(id) ||
+    (exact && (exact.effortsKnown !== false || !listedModelIds))
+  ) {
+    return undefined
+  }
+  const named = unlistedCursorChatModel(id, exact ? models.filter((row) => row !== exact) : models)
+  const row = named && models.find((entry) => entry.id === named.model)
+  if (!named || !row || (listedModelIds && !listedModelIds.includes(row.id))) {
+    return undefined
+  }
+  const effort = cursorListedEffort(
+    current.acceptedInputSources.effort ? current.effort : named.effort,
+    row
+  )
+  return { id, model: row.id, effort, fastMode: row.supportsFastMode ? named.fastMode : undefined }
 }

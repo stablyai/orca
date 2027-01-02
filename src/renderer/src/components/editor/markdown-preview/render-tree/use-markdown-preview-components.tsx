@@ -2,6 +2,7 @@ import React, { useContext, useMemo } from 'react'
 import type { Components } from 'react-markdown'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import CodeBlockCopyButton from './CodeBlockCopyButton'
+import { MarkdownPreviewDetails } from './MarkdownPreviewDetails'
 import {
   MarkdownPreviewImage,
   MarkdownPreviewImageContext,
@@ -42,6 +43,7 @@ import { MarkdownGitHubCallout } from '@/components/comment-markdown/markdown-gi
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { readGitHubCalloutKind } from '../../../../../../shared/github/markdown/github-callouts'
 import { useTranslate } from '@/i18n/use-translate'
+import { MarkdownPreviewTable } from './MarkdownPreviewTable'
 
 // A fresh listing updates wiki links without reparsing the entire Markdown body.
 export const MarkdownPreviewDocIndexContext = React.createContext(getMarkdownDocumentIndex([]))
@@ -79,6 +81,7 @@ function annotatedHeading(
 // Why: review-note state reaches blocks through context; new component types would remount the
 // whole document and reset its scroll position.
 const annotatedBlockComponents = {
+  details: MarkdownPreviewDetails,
   pre: function MarkdownPreviewPre({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     const { imageContext, onModifierClick } = useContext(MarkdownPreviewImageContext)
@@ -136,12 +139,14 @@ const annotatedBlockComponents = {
       )
     )
   },
-  table: function MarkdownPreviewTable({ node, children, ...props }) {
+  table: function MarkdownPreviewAnnotatedTable({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     return wrapAnnotatedBlock(
       'table',
       node as MarkdownPreviewPositionNode,
-      <table {...props}>{children}</table>
+      <MarkdownPreviewTable node={node} {...props}>
+        {children}
+      </MarkdownPreviewTable>
     )
   },
   li: function MarkdownPreviewListItem({ node, children, ...props }) {
@@ -203,11 +208,13 @@ export function useMarkdownPreviewComponents({
   foundation,
   viewport,
   filePath,
+  scrollCacheKey,
   onOpenDocument
 }: {
   foundation: MarkdownPreviewFoundation
   viewport: Pick<MarkdownPreviewViewport, 'scrollToAnchor'>
   filePath: string
+  scrollCacheKey: string
   onOpenDocument?: (
     document: MarkdownDocument,
     options?: { anchor?: string | null }
@@ -262,8 +269,12 @@ export function useMarkdownPreviewComponents({
     }
   )
   const previewImageContext = useMemo<MarkdownPreviewImageContextValue>(
-    () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext }, onModifierClick }),
-    [filePath, imageRuntimeContext, onModifierClick]
+    () => ({
+      imageContext: { filePath, runtimeContext: imageRuntimeContext },
+      scrollCacheKey,
+      onModifierClick
+    }),
+    [filePath, imageRuntimeContext, scrollCacheKey, onModifierClick]
   )
 
   const components = useMemo<Components>(() => {

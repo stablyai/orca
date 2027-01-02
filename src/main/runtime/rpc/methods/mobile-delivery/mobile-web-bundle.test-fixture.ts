@@ -115,8 +115,12 @@ export function writeSyntheticMobileWebBundle(
 export function mobileWebBundleDispatcher(): RpcDispatcher {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: neither mobileWeb.bundle method takes a runtime argument, so the dispatcher reads only its id and its browser routing.
   const runtime = {
-    getRuntimeId: () => 'test-runtime',
-    parts: { browser: noClientBrowserPages }
+    parts: {
+      host: {
+        getRuntimeId: () => 'test-runtime'
+      },
+      browser: noClientBrowserPages
+    }
   } as unknown as OrcaRuntimeService
   return new RpcDispatcher({ runtime, methods: MOBILE_WEB_BUNDLE_METHODS })
 }

@@ -93,13 +93,19 @@ it('drops only the removed server’s in-flight sync, not another server’s ack
     })
   }
   const runtime: FederationRuntime = {
-    getOrchestrationDb: () => db,
-    syncOrchestrationFederatedDispatch: async (id) => {
-      await federation.syncDispatch(id)
-    },
-    resolveOrchestrationWorkerServer: (selector) => federation.resolveWorkerServer(selector),
-    callOrchestrationWorkerServer: (...args) => federation.callWorkerServer(...args),
-    notifyMessageArrived: () => {}
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        syncOrchestrationFederatedDispatch: async (id) => {
+          await federation.syncDispatch(id)
+        },
+        resolveOrchestrationWorkerServer: (selector) => federation.resolveWorkerServer(selector),
+        callOrchestrationWorkerServer: (
+          ...args: Parameters<RuntimeOrchestrationFederation['callWorkerServer']>
+        ) => federation.callWorkerServer(...args)
+      },
+      mail: { notifyMessageArrived: () => {} }
+    }
   }
   federation = new RuntimeOrchestrationFederation(runtime, transport)
 

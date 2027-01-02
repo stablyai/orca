@@ -1,11 +1,14 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import pg from 'pg'
 import { parseIntoClientConfig } from 'pg-connection-string'
 import { schemaLockTarget } from '@orca-cloud/postgres-schema'
+import { AfterCommitQueue } from './after-commit-queue.js'
 import { applyPostgresStartupSchema } from './postgres-startup-schema.js'
 import { PreparedStatements } from './prepared-statements.js'
+import { returnsRows } from './row-returning-sql.js'
+import { SqliteDatabase } from './sqlite-cloud-database.js'
 
 const POSTGRES_LOCK_TIMEOUT_MS = 1_000
 const POSTGRES_CONNECTION_TIMEOUT_MS = 2_000
@@ -20,52 +23,8 @@ const POSTGRES_TRANSACTION_ATTEMPTS = 3
 const PREPARED_REPORT_INTERVAL_MS = 60_000
 const POSTGRES_RETRY_MAX_DELAY_MS = 25
 const SQLITE_BUSY_TIMEOUT_MS = 5_000
-const SQLITE_STATEMENT_CACHE_MAX = 256
 const SQLITE_PRAGMAS =
   'PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = 8388608; PRAGMA temp_store = MEMORY;'
-
-type CloseableStatementSync = StatementSync & { close?: () => void }
-
-// Skip DDL/PRAGMA statements from cache so schema changes never hold stale prepared handles.
-function isCacheableSqliteSql(sql: string): boolean {
-  return !/^\s*(create|alter|drop|pragma|begin|commit|rollback|vacuum)\b/i.test(sql)
-}
-
-class SqliteStatementCache {
-  private readonly cache = new Map<string, CloseableStatementSync>()
-
-  constructor(private readonly database: DatabaseSync) {}
-
-  prepare(sql: string): { statement: CloseableStatementSync; cached: boolean } {
-    if (!isCacheableSqliteSql(sql)) {
-      return { statement: this.database.prepare(sql) as CloseableStatementSync, cached: false }
-    }
-    const existing = this.cache.get(sql)
-    if (existing) {
-      this.cache.delete(sql)
-      this.cache.set(sql, existing)
-      return { statement: existing, cached: true }
-    }
-    const statement = this.database.prepare(sql) as CloseableStatementSync
-    this.cache.set(sql, statement)
-    if (this.cache.size > SQLITE_STATEMENT_CACHE_MAX) {
-      const oldestKey = this.cache.keys().next().value
-      if (oldestKey !== undefined) {
-        const evicted = this.cache.get(oldestKey)
-        this.cache.delete(oldestKey)
-        evicted?.close?.()
-      }
-    }
-    return { statement, cached: true }
-  }
-
-  clear(): void {
-    for (const statement of this.cache.values()) {
-      statement.close?.()
-    }
-    this.cache.clear()
-  }
-}
 
 export type SqlRow = Record<string, unknown>
 
@@ -87,53 +46,9 @@ export type CloudDatabase = {
   close(): Promise<void>
 }
 
-// One transaction attempt's afterCommit callbacks.
-class AfterCommitQueue {
-  private callbacks: (() => void)[] | null = []
-
-  add(fn: () => void): void {
-    if (!this.callbacks) {
-      throw new Error('after_commit_requires_open_transaction')
-    }
-    this.callbacks.push(fn)
-  }
-
-  discard(): void {
-    this.callbacks = null
-  }
-
-  run(): void {
-    const callbacks = this.callbacks ?? []
-    this.callbacks = null
-    for (const fn of callbacks) {
-      try {
-        const result: unknown = fn()
-        if (result instanceof Promise) {
-          result.catch(logAfterCommitFailure)
-        }
-      } catch (error) {
-        logAfterCommitFailure(error)
-      }
-    }
-  }
-}
-
-function logAfterCommitFailure(error: unknown): void {
-  console.warn(
-    JSON.stringify({
-      event: 'orca_cloud_database_after_commit_failed',
-      error: error instanceof Error ? error.name : typeof error
-    })
-  )
-}
-
 function postgresSql(sql: string): string {
   let index = 0
   return sql.replace(/\?/g, () => `$${++index}`)
-}
-
-function returnsRows(sql: string): boolean {
-  return /^\s*(select|with)/i.test(sql) || /returning/i.test(sql)
 }
 
 async function runPostgres(
@@ -152,110 +67,6 @@ async function runPostgres(
   } catch (error) {
     prepared?.noteFailure(text, name, error)
     throw error
-  }
-}
-
-class SqliteTransaction implements CloudDatabase {
-  readonly dialect = 'sqlite' as const
-
-  constructor(
-    protected readonly database: DatabaseSync,
-    protected readonly statements: SqliteStatementCache,
-    private readonly afterCommitQueue?: AfterCommitQueue
-  ) {}
-
-  async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
-    const { statement, cached } = this.statements.prepare(sql)
-    const bound = params.map((value) => (value === undefined ? null : value)) as never[]
-    try {
-      if (returnsRows(sql)) {
-        return statement.all(...bound) as SqlRow[]
-      }
-      const result = statement.run(...bound)
-      return [{ changes: Number(result.changes) }]
-    } finally {
-      if (!cached) {
-        statement.close?.()
-      }
-    }
-  }
-
-  async transaction<T>(operation: (transaction: CloudDatabase) => Promise<T>): Promise<T> {
-    return await operation(this)
-  }
-
-  // BEGIN IMMEDIATE already holds SQLite’s single writer lock.
-  async lockQuotaScope(): Promise<void> {}
-
-  async tryLockScope(): Promise<boolean> {
-    return true
-  }
-
-  async tryLockSharedScope(): Promise<boolean> {
-    return true
-  }
-
-  afterCommit(fn: () => void): void {
-    if (!this.afterCommitQueue) {
-      throw new Error('after_commit_requires_transaction')
-    }
-    this.afterCommitQueue.add(fn)
-  }
-
-  async close(): Promise<void> {}
-}
-
-class SqliteDatabase extends SqliteTransaction {
-  // Serialize callers: synchronous node:sqlite has no nested transactions, so overlapping queries/BEGIN would interleave.
-  private tail: Promise<void> = Promise.resolve()
-
-  constructor(database: DatabaseSync) {
-    super(database, new SqliteStatementCache(database))
-  }
-
-  override async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
-    const previous = this.tail
-    let release!: () => void
-    this.tail = new Promise((resolve) => (release = resolve))
-    await previous
-    try {
-      return await super.query(sql, params)
-    } finally {
-      release()
-    }
-  }
-
-  override async transaction<T>(operation: (transaction: CloudDatabase) => Promise<T>): Promise<T> {
-    const previous = this.tail
-    let release!: () => void
-    this.tail = new Promise((resolve) => (release = resolve))
-    await previous
-    const afterCommit = new AfterCommitQueue()
-    let result: T
-    try {
-      this.database.exec('BEGIN IMMEDIATE')
-      const transaction = new SqliteTransaction(this.database, this.statements, afterCommit)
-      try {
-        result = await operation(transaction)
-        this.database.exec('COMMIT')
-      } catch (error) {
-        afterCommit.discard()
-        if (this.database.isTransaction) {
-          this.database.exec('ROLLBACK')
-        }
-        throw error
-      }
-    } finally {
-      release()
-    }
-    afterCommit.run()
-    return result
-  }
-
-  override async close(): Promise<void> {
-    await this.tail
-    this.statements.clear()
-    this.database.close()
   }
 }
 
@@ -391,7 +202,14 @@ function isPostgresReadTimeout(error: unknown): error is Error {
 }
 
 // pg may keep broken or timed-out sessions marked queryable until socket end; destroy on release so the pool never reuses them.
-const POSTGRES_SESSION_ENDING_CODES = new Set(['57P01', '57P02', '57P03', '57P04', '57P05', '25P03'])
+const POSTGRES_SESSION_ENDING_CODES = new Set([
+  '57P01',
+  '57P02',
+  '57P03',
+  '57P04',
+  '57P05',
+  '25P03'
+])
 function shouldDestroyPostgresClient(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) {
     return false
