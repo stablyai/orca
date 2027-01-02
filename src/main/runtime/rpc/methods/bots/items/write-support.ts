@@ -17,7 +17,7 @@ import {
   terminalItemLinkRefusal,
   terminalWorkerTargetOfRef
 } from '../../../../../../shared/bots/items/bot-item-terminal-ref'
-import { botNotFound } from '../../../../../bots/requests/bot-request-policy'
+import { botNotHere } from '../../../../../bots/requests/bot-request-policy'
 import { botHomeSpellings } from '../../../../../bots/workspaces/bot-home'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
@@ -179,11 +179,15 @@ export async function writeResult(
 }
 
 /** A bot named the way mail names it, or `me`: the caller's own bot. */
-export function botNamed(value: string, writer: Bot, bots: readonly Bot[]): Bot {
+export function botNamed(
+  value: string,
+  writer: Bot,
+  { records }: RpcContext['runtime']['parts']['bots']
+): Bot {
   const name = parseBotAddress(value) ?? value
-  const bot = name.toLowerCase() === 'me' ? writer : botOfAddress(bots, name)
+  const bot = name.toLowerCase() === 'me' ? writer : botOfAddress(records.list(), name)
   if (!bot) {
-    throw new BotItemError('invalid_argument', botNotFound(name, bots).message)
+    throw new BotItemError('invalid_argument', botNotHere(name, records).message)
   }
   return bot
 }

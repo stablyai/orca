@@ -103,7 +103,7 @@ export function useBotTeamShareList(
   const account = useBotHostOrcaAccount(bot.hostId, !bot.shareViewer)
   const everyone = useBotTeamEveryone(bot, readsTeam)
   const levels = useBotShareLevels(bot)
-  // An Admin's list: its host sends it one, and the computer and accounts are the owner's.
+  // An Admin's or a Member's list: its host sends it one, and the computer and accounts are the owner's.
   const viewer = bot.shareViewer
   const shares = viewer ? (levels ? viewer.people : undefined) : bot.shares
   const ownersName = viewer
@@ -254,7 +254,9 @@ export function useBotTeamShareList(
   )?.shareId
   const listed = teamSharePeople(shares).map((person): TeamSharePerson => ({
     ...person,
-    ...(viewer && (person.level === 'admin' || person.fromTeam) ? { fixed: true } : {}),
+    ...(viewer && (viewer.role === 'member' || person.level === 'admin' || person.fromTeam)
+      ? { fixed: true }
+      : {}),
     ...(person.key === ownId ? { you: true } : {})
   }))
   const people = listed.filter((person) => {

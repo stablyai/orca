@@ -1,4 +1,5 @@
 import { nativeChatLocationHref, routeNativeChatHref } from './native-chat-href-routing'
+import { isHtmlFilePath } from '../../file-links/html-file-url'
 import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
 import { parseFileLinkLocation, parseLineColumn } from '../../file-links/file-link-location'
 import {
@@ -175,8 +176,9 @@ function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): 
   }
 }
 
+const CHAT_FILE_LINK_OPTIONS = { acceptsFileAnchor: isHtmlFilePath }
 // Prose only links paths with a separator. Inline code can still name a bare file.
-const PROSE_OPTIONS = { skipBareFilenames: true }
+const PROSE_OPTIONS = { ...CHAT_FILE_LINK_OPTIONS, skipBareFilenames: true }
 
 function appendTextSegment(
   value: string,
@@ -240,7 +242,7 @@ function exactFileLink(
   value: string,
   find: FindFileLink,
   windowsHost: boolean,
-  readings = extractTerminalFileLinkReadings(value, windowsHost)
+  readings = extractTerminalFileLinkReadings(value, windowsHost, CHAT_FILE_LINK_OPTIONS)
 ): ParsedTerminalFileLink | null {
   const { links, guesses } = readings
   // Literal paths with an unmatched `)` are returned as guesses so host verification decides.
@@ -321,7 +323,7 @@ function inlineCodeFileLink(
   if (!value) {
     return null
   }
-  const readings = extractTerminalFileLinkReadings(value, windowsHost)
+  const readings = extractTerminalFileLinkReadings(value, windowsHost, CHAT_FILE_LINK_OPTIONS)
   // Dotted bare words still need separators, keeping versions/model names plain.
   const bare = [...readings.links, ...readings.guesses].find(
     (candidate) =>
@@ -357,6 +359,9 @@ function transformFileLinks(
   insideAnchor = false
 ): boolean {
   if (node.type === 'link') {
+    if (isDetectedNativeChatPathLink(node) || authoredNativeChatLinkUrl(node) !== undefined) {
+      return false
+    }
     const route = routeNativeChatHref(node.url)
     if (route.kind === 'file' && route.pathKind !== 'literal') {
       // The location encoding is lossy (`a.png%3A3` reads back as line 3), so keep what was written.

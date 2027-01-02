@@ -12,7 +12,7 @@ import {
   trackSameNameRemoteBase
 } from '../../../git/worktrees/creation/worktree-add'
 import { REMOVAL_STAT_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
-import { addMemberWorktreeOrUndo } from './task-folder-member-worktree-add'
+import { addMemberWorktree } from './task-folder-member-worktree-add'
 import { chosenRemoteDefaultBase, taskFolderBaseCandidates } from './task-folder-remote-base'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
@@ -251,12 +251,15 @@ export async function addTaskFolderGitMember(
   const base = await resolveTaskFolderMemberBaseRef(args)
   const upstream = !base && args.refreshRemoteBase ? await refreshedMemberUpstream(args) : undefined
   const startPoint = base ?? upstream
-  await addMemberWorktreeOrUndo({
+  const hookWarning = await addMemberWorktree({
     repoPath: args.repoPath,
     checkoutPath: args.checkoutPath,
     branch,
     startPoint
   })
+  if (hookWarning) {
+    args.onWarning?.(`${args.memberDisplayName}: ${hookWarning}`)
+  }
   const wslDistro = parseWslUncPath(args.checkoutPath)?.distro
   const options = wslDistro ? { wslDistro } : {}
   if (upstream) {

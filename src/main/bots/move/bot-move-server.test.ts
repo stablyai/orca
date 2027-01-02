@@ -22,6 +22,11 @@ import { botMarksHeard, botMarksSaid, stepBotMove } from './bot-move-server'
 const h = pollClientHarness()
 afterEach(closeTestStores)
 
+const noCloud = {
+  call: async () => ({ ok: false as const, retryAfterMs: null, status: null, error: null }),
+  withConnection: async <T>(run: () => Promise<T>) => await run()
+}
+
 /** This computer, started on what the last run left on disk, with its real store. */
 function start() {
   const root = h.userDataPath
@@ -36,6 +41,7 @@ function start() {
     botsRoot: () => join(root, 'bots'),
     slackIconsRoot: () => join(root, 'icons'),
     shareRolesFile: () => join(root, 'roles.json'),
+    connectorCloud: () => ({ ...noCloud, signedInAccount: () => 'ada' }),
     filesystem: { ...localBotHomeFilesystem }
   })
   const connect = (withMarks = true, triggers?: () => ConnectorTrigger[]) =>
@@ -197,6 +203,31 @@ describe('the mark of a bot that ever moved', () => {
     expect(paged!.deleted).not.toHaveProperty(other)
     expect(botMarksSaid(store, 'ada').deleted).toEqual({ [other]: 'its' })
     client.stop()
+  })
+
+  /** The cloud marked the bot, and somebody deleted it here before this computer heard so. */
+  async function deletedUnheard() {
+    const here = start()
+    const { id } = await here.bots.create({ name: 'Scout', agent: 'claude' })
+    const { id: other } = await here.bots.create({ name: 'Other', agent: 'claude' })
+    h.fake.botMarks.set(id, 'm1')
+    await here.bots.delete({ botId: id, deleteFolder: true })
+    return { ...here, id, other }
+  }
+
+  it('is learned for a bot that was deleted before this computer knew it', async () => {
+    const { bots, connect, id, other, mark } = await deletedUnheard()
+    const client = connect()
+    await settle(1_000)
+    await client.settled()
+    // No hello is sent for it: the next one deletes the bot.
+    expect(mark(id)).toEqual({ account: 'ada', mark: 'm1', deleted: true })
+    await change(bots, other, 'Robin')
+    client.sayChanged()
+    await settle(1_000)
+    await client.settled()
+    client.stop()
+    expect([h.fake.botMarks.has(id), mark(id)]).toEqual([false, undefined])
   })
 
   it('does not say a bot is deleted that is elsewhere by now, or that is still here', async () => {

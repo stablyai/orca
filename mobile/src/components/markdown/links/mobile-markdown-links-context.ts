@@ -1,13 +1,19 @@
 import { createContext, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { createNativeChatFileLinkHooks } from '#shared/native-chat/file-access/native-chat-file-link-hooks'
 import type { NativeChatFileLinkExistence } from '#shared/native-chat/file-access/native-chat-file-link-existence'
+import type { FileLinkExists } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
 import type { GitHubRepoReference } from '#shared/github/markdown/github-reference-links'
+
+export type MobileFileLinkExistence = NativeChatFileLinkExistence & {
+  /** Paths linked only by unverified heuristic fallback (outside workspace or older host). */
+  isUnverifiedFallback?: FileLinkExists
+}
 
 /** What a chat or file preview knows about its workspace for links in its text; absent elsewhere. */
 export type MobileMarkdownLinks = {
   /** Null until the workspace's folder is known; paths then link without a check. */
-  fileLinks: NativeChatFileLinkExistence | null
+  fileLinks: MobileFileLinkExistence | null
   /** Confirms the paths the phone's own detector finds; without it they link unchecked. */
   detectedFileLinks?: NativeChatFileLinkExistence | null
   /** Where bare `#123` points; `qualified-only` links just `owner/repo#123`; null links neither. */

@@ -40,7 +40,11 @@ export function continuedRequest(
   return {
     rootRequestId,
     rootSequence,
-    serves: source?.serves ?? { id: rootRequestId, ...(text ? { text } : {}) }
+    serves: source?.serves ?? {
+      // Mail on an older question's thread continues that request, but answers the post that asked.
+      id: source ? rootOf(source).rootRequestId : rootRequestId,
+      ...(text ? { text } : {})
+    }
   }
 }
 

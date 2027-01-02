@@ -34,7 +34,7 @@ export async function getGitConfigValue(
   }
 }
 
-function isUrlValuedRemote(remote: string): boolean {
+export function isUrlValuedRemote(remote: string): boolean {
   return /^[A-Za-z][A-Za-z0-9+.-]*:\/\//.test(remote) || /^[^@/:]+@[^:]+:.+/.test(remote)
 }
 

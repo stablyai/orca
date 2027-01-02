@@ -2,18 +2,27 @@ import type { PRCheckJob, PRCheckStep } from '../../github/checks/check-types'
 
 export type StepOutcome = 'success' | 'failure' | 'skipped' | 'pending'
 
+/** Whether a job or step needs a look; `action_required` counts here, unlike in classifyCheckOutcome. */
+export function isFailedCheckState(state: string | null | undefined): boolean {
+  return (
+    state === 'failure' ||
+    state === 'failed' ||
+    state === 'action_required' ||
+    state === 'cancelled' ||
+    state === 'stale' ||
+    state === 'startup_failure' ||
+    state === 'timed_out'
+  )
+}
+
 export function resolveStepOutcome(step: Pick<PRCheckStep, 'status' | 'conclusion'>): StepOutcome {
-  switch (step.conclusion ?? step.status) {
+  const state = step.conclusion ?? step.status
+  if (isFailedCheckState(state)) {
+    return 'failure'
+  }
+  switch (state) {
     case 'success':
       return 'success'
-    case 'failure':
-    case 'failed':
-    case 'action_required':
-    case 'cancelled':
-    case 'stale':
-    case 'startup_failure':
-    case 'timed_out':
-      return 'failure'
     case 'skipped':
     case 'neutral':
       return 'skipped'

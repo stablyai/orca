@@ -37,9 +37,13 @@ export type BotStore = Pick<
     bots:
       | 'getBotOfferRow'
       | 'saveBotOfferRow'
+      | 'getArrivedMoves'
       | 'getBotArrivals'
       | 'getBotDepartures'
+      | 'getBotHandOvers'
       | 'getLeavingBots'
+      | 'getBotOldOwners'
+      | 'getOurBots'
       | 'getBotMarks'
       | 'hasBotId'
   }>

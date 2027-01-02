@@ -5,17 +5,25 @@
  * N/10N cycles, hidden panels take 0 commits on matching cache updates, and delayed mutations reconcile.
  */
 
-import { act, useLayoutEffect } from 'react'
+import { act, useLayoutEffect, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { workItemDetailsCache } from '@/lib/work-items/github/work-item-details-cache'
 import { useChecksPanelGroups } from './ChecksPanel'
 import type { ChecksPanelGroups } from './panel/panel-groups'
+import { refreshGitHubSidebarCaches } from './refresh/hosted-review-manual-refresh'
+import { getSidebarWorkItemDetailsCacheKey } from './review-data/use-pull-request-sidebar-details'
 import {
+  checkReads,
+  detailsDriver,
+  countCacheNotifies,
+  DetailsSidecar,
   CHECK_SAMPLE,
   COMMENT_SAMPLE,
   ELIGIBILITY,
   makeCheck,
   makeComment,
+  makeDetails,
   makePR,
   makeWt,
   prKeyFor,
@@ -31,6 +39,7 @@ import { prChecksCacheSuffix, prCommentsCacheSuffix } from '@/store/github/cache
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { PRComment } from '#shared/github/comments/comment-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { Worktree } from '#shared/worktree/types'
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -128,13 +137,22 @@ const seedPRs = (specs: [string, string, PRInfo, string?, Partial<Worktree>?][])
 }
 const seedOne = (id: string, prOv?: Partial<PRInfo>, wtOv?: Partial<Worktree>) =>
   seedPRs([[id, 'feature-42', makePR(42, prOv), 'head-1', wtOv]])[0]
-const ZERO_OBS = { checksSkel: 0, commentsSkel: 0, commits: 0, commentCommits: 0 }
-type Obs = typeof ZERO_OBS & { groups: ChecksPanelGroups | null }
-const makeObs = (): Obs => ({ ...ZERO_OBS, groups: null })
+const ZERO_OBS = { checksSkel: 0, commentsSkel: 0, commits: 0, commentCommits: 0, sk: 0 }
+type Obs = typeof ZERO_OBS & {
+  withDetails: boolean
+  groups: ChecksPanelGroups | null
+  details: GitHubWorkItemDetails | null
+}
+const makeObs = (withDetails = false): Obs => ({
+  ...ZERO_OBS,
+  groups: null,
+  details: null,
+  withDetails
+})
 const resetObs = (o: Obs) => Object.assign(o, ZERO_OBS)
 const skels = (o: Obs) => [o.checksSkel, o.commentsSkel]
 
-function PanelProbe(p: { wt: Worktree; obs: Obs; visible?: boolean }): null {
+function PanelProbe(p: { wt: Worktree; obs: Obs; visible?: boolean }): ReactElement | null {
   const visible = p.visible ?? true
   const groups = useChecksPanelGroups({
     isPanelVisible: visible,
@@ -161,7 +179,7 @@ function PanelProbe(p: { wt: Worktree; obs: Obs; visible?: boolean }): null {
       void ((p.obs.checksSkel += Number(coldChecks)), (p.obs.commentsSkel += Number(coldComments))),
     [coldChecks, coldComments, p.obs]
   )
-  return null
+  return p.obs.withDetails ? <DetailsSidecar g={groups} obs={p.obs} /> : null
 }
 
 let container: HTMLDivElement
@@ -215,6 +233,7 @@ beforeAll(() => import('@/store/github/github-async-actions').then(() => undefin
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-16T12:00:00Z'))
+  workItemDetailsCache.clear()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -223,6 +242,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  workItemDetailsCache.clear()
   useAppStore.setState(initialStore, true)
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -659,4 +679,164 @@ describe('pull request sidebar revisit panel policy', () => {
     expectZero(counts, baseline)
     expect(commentIds(obs)).toEqual([301, 302])
   })
+})
+describe('pull request sidebar details revisit scale contract', () => {
+  const budget = (rpc: number, run: Parameters<typeof checkReads>[1]) => () =>
+    checkReads(rpc, (size, reads) => {
+      act(() => root.render(null))
+      workItemDetailsCache.clear()
+      useAppStore.setState(initialStore, true)
+      return run(size, reads)
+    })
+  it(
+    'skips details reads and broadcasts on unobserved manual Refresh',
+    budget(0, async (clicks) => {
+      const { counts } = setupIpcHarness()
+      detailsDriver()
+      const obs = await mountWarm(seedOne('wt-refresh-unobserved'))
+      const key = getSidebarWorkItemDetailsCacheKey(REPO, makePR(42))
+      const heldPrior = new Promise<GitHubWorkItemDetails | null>(() => {})
+      workItemDetailsCache.set(key, { details: null, fetchedAt: 0, pending: heldPrior })
+      const notifies = await countCacheNotifies(async () => {
+        for (let i = 0; i < clicks; i += 1) {
+          await act(() => obs.groups!.manualRefresh.handleRefresh())
+        }
+        await refreshGitHubSidebarCaches(REPO, makePR(42))
+      })
+      const entry = workItemDetailsCache.get(key)
+      expect([notifies, entry?.pending]).toEqual([0, heldPrior])
+      expect([counts.prChecks, counts.prComments]).toEqual([1 + clicks, 1 + clicks])
+    })
+  )
+  it(
+    'refreshes observed details without blocking, recovers and stops after unmount',
+    budget(4, async (size, reads) => {
+      setupIpcHarness()
+      const { read, wakes, hold } = detailsDriver()
+      const wt = seedOne('wt-refresh-observed')
+      const obs = makeObs(true)
+      const runRefresh = () =>
+        act(async () => {
+          await obs.groups!.manualRefresh.handleRefresh()
+          await vi.advanceTimersByTimeAsync(10)
+        })
+      renderProbe(wt, obs)
+      await tick()
+      expect([reads(), obs.details?.body]).toEqual([1, 'PR description body'])
+      const pending = hold()
+      let settled = false
+      const refreshP = startAct(() =>
+        obs.groups!.manualRefresh.handleRefresh().then(() => void (settled = true))
+      )
+      await tick()
+      await act(async () => void (await refreshP))
+      const rs = obs.groups!.refreshState
+      expect(settled).toBe(true)
+      expect([rs.isRefreshing, rs.refreshInFlightRef.current]).toEqual([false, false])
+      expect([reads(), wakes().at(-1)]).toEqual([2, true])
+      await act(async () => {
+        pending.resolve(makeDetails(makePR(42), 'warmed after refresh'))
+        await Promise.resolve()
+      })
+      expect(obs.details?.body).toBe('warmed after refresh')
+      read.mockRejectedValueOnce(new Error('temporary details error'))
+      await runRefresh()
+      expect(obs.groups!.refreshState.isRefreshing).toBe(false)
+      expect(obs.details?.body).toBe('warmed after refresh')
+      read.mockResolvedValueOnce(makeDetails(makePR(42), 'recovered after failure'))
+      await runRefresh()
+      expect(obs.details?.body).toBe('recovered after failure')
+      renderProbe(null, obs)
+      const panelObs = await mountWarm(wt)
+      const notifies = await countCacheNotifies(async () => {
+        for (let i = 0; i < size; i++) {
+          await act(() => panelObs.groups!.manualRefresh.handleRefresh())
+        }
+      })
+      expect(notifies).toBe(0)
+    })
+  )
+
+  it(
+    'keeps one details read and zero skeletons on warm revisits',
+    budget(1, async (cycles, reads) => {
+      const spies = ([window, document] as const).flatMap((t) => [
+        vi.spyOn(t, 'addEventListener'),
+        vi.spyOn(t, 'removeEventListener')
+      ])
+      setupIpcHarness()
+      const { wakes } = detailsDriver()
+      const [wtA] = seedPRs([['wt-a', 'feature-42', makePR(42), 'head-a']])
+      const wtOther = makeWt('wt-other', 'clean-branch', 'head-other')
+      useAppStore.setState((s) => ({
+        worktreesByRepo: { [REPO.id]: [wtA, wtOther] },
+        prCache: { ...s.prCache, [prKeyFor('clean-branch')]: { data: null, fetchedAt: Date.now() } }
+      }))
+      const obs = makeObs(true)
+      renderProbe(wtA, obs)
+      await tick()
+      expect([reads(), wakes()]).toEqual([1, [undefined]])
+      obs.sk = 0
+      for (let i = 0; i < cycles; i += 1) {
+        renderProbe(i % 2 === 0 ? null : wtOther, obs)
+        await tick(50)
+        renderProbe(wtA, obs)
+        await tick(50)
+      }
+      renderProbe(null, obs)
+      expect([reads(), obs.sk, vi.getTimerCount()]).toEqual([1, 0, 0])
+      const winAdds = spies[0].mock.calls.filter(
+        ([evt]) => evt !== 'orca:github-work-item-details-cache-mutated'
+      ).length
+      expect(spies[1].mock.calls.length).toBeGreaterThanOrEqual(winAdds)
+      expect(spies[3].mock.calls.length).toBeGreaterThanOrEqual(spies[2].mock.calls.length)
+      spies.forEach((s) => s.mockRestore())
+    })
+  )
+
+  it(
+    'dedupes cold mounts, revalidates once on updatedAt and caps the cache at 50',
+    budget(61, async (size, reads) => {
+      setupIpcHarness()
+      const { hold } = detailsDriver()
+      const deferred = hold()
+      const wt = seedOne('wt-details-overlap')
+      const obs = makeObs(true)
+      renderProbes(
+        Array.from({ length: size }, (_, idx): [string, Worktree] => [`d-${idx}`, wt]),
+        obs
+      )
+      await tick()
+      expect(reads()).toBe(1)
+      await act(async () => (deferred.resolve(makeDetails(makePR(42))), await Promise.resolve()))
+      renderProbe(null, obs)
+      obs.sk = 0
+      await tick(16_000)
+      renderProbe(wt, obs)
+      await tick()
+      expect([reads(), obs.sk]).toEqual([1, 0])
+      await tick(1_000)
+      const updated = {
+        data: makePR(42, { updatedAt: '2026-12-16T10:05:00Z' }),
+        fetchedAt: Date.now()
+      }
+      act(() =>
+        useAppStore.setState((s) => ({
+          prCache: { ...s.prCache, [prKeyFor('feature-42')]: updated }
+        }))
+      )
+      await tick()
+      expect([reads(), obs.sk]).toEqual([2, 0])
+      const specs: [string, string, PRInfo][] = Array.from({ length: 60 }, (_, i) => [
+        `wt-cap-${i + 1}`,
+        `branch-${i + 1}`,
+        makePR(i + 1)
+      ])
+      for (const w of seedPRs(specs)) {
+        renderProbe(w, obs)
+        await tick(5)
+      }
+      expect(workItemDetailsCache.size).toBe(50)
+    })
+  )
 })

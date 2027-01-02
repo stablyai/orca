@@ -146,6 +146,7 @@ function FullList({
         }}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
+        aria-expanded={open}
       >
         <Text style={[styles.lineMeta, toolType(fontScale).meta]}>
           {nativeChatTaskListCopy(t).showAll}

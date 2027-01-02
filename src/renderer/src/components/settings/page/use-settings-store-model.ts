@@ -306,7 +306,6 @@ export function useSettingsStoreModel() {
     sourceControlAiPromptDiscardSignal,
     setSourceControlAiPromptDiscardSignal,
     confirm,
-    hiddenExperimentalUnlocked,
     setHiddenExperimentalUnlocked,
     optInOnlyExperimentRows,
     runtimeEnvironments,

@@ -24,6 +24,9 @@ export type MobileWebBundlePackRecord = {
   readonly wireBytes: Uint8Array<ArrayBuffer>
 }
 
+/** A record the stream ended inside: `wireBytes` is full length, with its first `written` bytes received. */
+export type MobileWebBundlePackCutRecord = MobileWebBundlePackRecord & { readonly written: number }
+
 const ENCODER = new TextEncoder()
 const DECODER = new TextDecoder('utf-8', { fatal: true })
 const MAX_PATH_BYTES = 255
@@ -188,6 +191,10 @@ export class MobileWebBundlePackRecordReader {
     if (this.headerLen > 0 || this.active !== null) {
       throw new Error('mobile web bundle pack stream ended mid-record')
     }
+  }
+
+  cutRecord(): MobileWebBundlePackCutRecord | null {
+    return this.active
   }
 
   private neededHeaderBytes(): number {

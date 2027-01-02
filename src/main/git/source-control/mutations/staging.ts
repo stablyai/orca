@@ -6,6 +6,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { bulkPathspecCommands, gitReportedPath, literalPathspec } from '../git-pathspec'
 import { withoutVanishedPaths } from './vanished-stage-paths'
+import { gitExecStaging } from './git-exec-staging'
 import {
   findPathsBehindLinkedFolders,
   isBeyondSymlinkRefusal,
@@ -68,7 +69,7 @@ export async function stageFile(
   try {
     const { trackedPaths } = await partitionTrackedStagePaths(worktreePath, [filePath], options)
     try {
-      await gitExecFileAsync(
+      await gitExecStaging(
         [
           'add',
           ...(trackedPaths.length > 0 ? ['--update'] : []),
@@ -155,7 +156,7 @@ export function resolveConflict(
         (await findPathsBehindLinkedFolders(worktreePath, [filePath], executionOptions)).size > 0
       invalidateGitReadCaches()
       try {
-        await gitExecFileAsync(
+        await gitExecStaging(
           ['rm', '--force', '--quiet', ...(keepWorktree ? ['--cached'] : []), '--', pathspec],
           gitOptionsForWorktree(worktreePath, executionOptions)
         )
@@ -211,7 +212,7 @@ export async function bulkStageFiles(
       let remaining = paths
       while (remaining.length > 0) {
         try {
-          await gitExecFileAsync(
+          await gitExecStaging(
             ['add', '--ignore-errors', ...flags, '--pathspec-from-file=-', '--pathspec-file-nul'],
             {
               ...gitOptionsForWorktree(worktreePath, options),
@@ -278,7 +279,7 @@ export async function stageWorktreeChanges(
     const receipt = await stageGitWorktreeScope(
       scope,
       (args, stdin) =>
-        gitExecFileAsync(args, stdin === undefined ? gitOptions : { ...gitOptions, stdin }),
+        gitExecStaging(args, stdin === undefined ? gitOptions : { ...gitOptions, stdin }),
       { excludedUntrackedPaths }
     ).catch(async (error: unknown) => {
       if (isPartialStageFailure(error)) {

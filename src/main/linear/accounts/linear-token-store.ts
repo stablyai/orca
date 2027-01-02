@@ -255,9 +255,11 @@ export async function saveTestedConnection(
     }
     // A test never replaces another key the workspace has by now: both stay.
     const kept = await loadToken({ force: true, workspaceId: workspace.id })
-    if (kept && kept !== apiKey) {
+    if (kept ? kept !== apiKey : await workspaceTokenFileCache.mayExist(workspace.id)) {
       return true
     }
+    // Read first: a test that fails here has filed nothing.
+    await getWorkspaceFile()
     await saveWorkspaceToken(workspace.id, apiKey)
     await upsert(workspace, { select: true, keyAccepted: true })
     if (savedAs === LEGACY_WORKSPACE_ID) {

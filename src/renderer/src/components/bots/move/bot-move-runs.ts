@@ -73,8 +73,13 @@ const isRunOf = ({ botId, from, to, progress }: BotMoveRun, bot: BotRef): boolea
 /** `watched`: false where no computer can take a bot, so nothing is asked. */
 export const useBotMoveRun = (bot: BotRef | null, watched: boolean): BotMoveRun | undefined =>
   useSyncExternalStore(watched && bot ? subscribe : nothing, () =>
-    watched && bot ? runs.find((run) => isRunOf(run, bot)) : undefined
+    // The newest: an earlier one may still say what it left behind.
+    watched && bot ? runs.findLast((run) => isRunOf(run, bot)) : undefined
   )
+
+/** Whether this bot is on its way from the computer named. Never where no computer takes bots. */
+export const isBotLeaving = (bot: BotRef): boolean =>
+  runs.some((run) => 'phase' in run.progress && isRunOf(run, bot))
 
 /** Resolves once the bot has moved or stays. It goes on when this window closes. */
 export async function runBotMove(

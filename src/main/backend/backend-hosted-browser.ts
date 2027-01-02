@@ -1,3 +1,4 @@
+import { createHostedBridge } from './backend-hosted-bridge'
 import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { createRemoteBrowserHttpsProxy } from '../browser/network/tunnels/remote-browser-https-proxy'
 import {
@@ -8,6 +9,7 @@ import { awaitSshStartupReady } from '../ssh/application/ssh-startup-ready'
 import { getSshTargetRegistryStore } from '../ssh/targets/ssh-target-registry'
 import {
   HOSTED_BROWSER_EVENT,
+  type HostedBridgeQuery,
   type HostedCall,
   type HostedChange,
   type HostedPage,
@@ -17,7 +19,10 @@ import {
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getPreferredPairedRuntimeConnection } from '#shared/remote-runtime/host-catalog/runtime-environments'
-import type { RemoteRuntimeTransportSubscription } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import type {
+  RemoteRuntimeTransportSubscription,
+  RemoteRuntimeTransportSubscriptionCallbacks
+} from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { PairedRuntimeBrowserNetworkRoute } from '../browser/network/execution-routes/paired-runtime-browser-network-route'
 import { browserHostIdleStopRefusal } from '../browser/client-hosts/leases/browser-host-lease-idle-stop'
@@ -98,6 +103,23 @@ function applyPage(ids: Set<string> | undefined, { page, held }: HostedPage) {
   }
 }
 
+function isBridgeQuery(
+  call: HostedCall | HostedBridgeQuery | HostedChange
+): call is HostedBridgeQuery {
+  return call.op === 'candidates' || call.op === 'bridgeSupport'
+}
+
+function subscriptionCallbacks(
+  id: string,
+  notify: (event: HostedEvent) => void
+): RemoteRuntimeTransportSubscriptionCallbacks {
+  return {
+    onResponse: (response) => notify({ id, op: 'response', response }),
+    onError: (error) => notify({ id, op: 'error', code: error.code, message: error.message }),
+    onClose: (code, reason) => notify({ id, op: 'closed', code, reason })
+  }
+}
+
 function hostedServers(servers: { environmentId: string; viewHost?: string }[]) {
   const pages = new Map(servers.map(({ environmentId }) => [environmentId, new Set<string>()]))
   return {
@@ -123,6 +145,7 @@ export function createHostedBrowserSockets(
   closeHost: PlacementHost['closeHost'],
   servers: Parameters<typeof hostedServers>[0] = []
 ) {
+  const bridge = createHostedBridge(root, control)
   const { pages, ...hosts } = hostedServers(servers)
   const handles = new Map<string, Handle>()
   const sshHandlesByTarget = new Map<string, string>()
@@ -210,7 +233,7 @@ export function createHostedBrowserSockets(
 
   async function invoke(params: unknown, signal: AbortSignal) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port sends these operations.
-    const call = params as HostedCall | HostedChange
+    const call = params as HostedCall | HostedBridgeQuery | HostedChange
     if (call.op === 'change') {
       if (call.page === undefined) {
         pages.delete(call.environmentId)
@@ -218,6 +241,9 @@ export function createHostedBrowserSockets(
         applyPage(pages.get(call.environmentId), { page: call.page, held: call.held === true })
       }
       return
+    }
+    if (isBridgeQuery(call)) {
+      return bridge.query(call, signal)
     }
     const { id } = call
     const current = handles.get(id)
@@ -237,6 +263,7 @@ export function createHostedBrowserSockets(
           return current.route.reconnect()
         }
         break
+      case 'bridge':
       case 'lease':
         break
       case 'suspend':
@@ -271,6 +298,10 @@ export function createHostedBrowserSockets(
     }
     const abort = new AbortController()
     const cancel = () => void close(id).catch(() => {})
+    const retireHandle = () => {
+      void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
+      cancel()
+    }
     const notify = (event: HostedEvent) => {
       void control.call(HOSTED_BROWSER_EVENT, event, abort.signal).catch(cancel)
     }
@@ -278,8 +309,7 @@ export function createHostedBrowserSockets(
     const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environmentId)
     const retire = (removed: string) => {
       if (removed === environmentId) {
-        void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
-        cancel()
+        retireHandle()
       }
     }
     const offRemoval = onRuntimeEnvironmentRemoved(retire)
@@ -312,6 +342,20 @@ export function createHostedBrowserSockets(
         })
         handle.route = route
         return await route.start()
+      }
+      const finishSubscription = (subscription: RemoteRuntimeTransportSubscription) => {
+        if (abort.signal.aborted) {
+          subscription.close()
+          abort.signal.throwIfAborted()
+        }
+        handle.subscription = subscription
+        return subscription.requestId
+      }
+      const callbacks = subscriptionCallbacks(id, notify)
+      if (call.op === 'bridge') {
+        return finishSubscription(
+          await bridge.open(call.environmentId, callbacks, abort.signal, retireHandle)
+        )
       }
       // Placement normally establishes the host's protocol and relay link. A fresh core has neither.
       const { timeoutMs } = call
@@ -351,28 +395,20 @@ export function createHostedBrowserSockets(
           'Browser host lease attach timed out.'
         )
       }
-      const subscription = await subscribePreparedRemoteRuntimeTransport(
-        environmentId,
-        connection,
-        'browser.clientHost.attach',
-        call.params,
-        remaining,
-        {
-          onResponse: (response) => notify({ id, op: 'response', response }),
-          onError: (error) => notify({ id, op: 'error', code: error.code, message: error.message }),
-          onClose: (code, reason) => notify({ id, op: 'closed', code, reason })
-        },
-        { clientCapabilities: call.clientCapabilities, signal: abort.signal }
+      return finishSubscription(
+        await subscribePreparedRemoteRuntimeTransport(
+          environmentId,
+          connection,
+          'browser.clientHost.attach',
+          call.params,
+          remaining,
+          callbacks,
+          { clientCapabilities: call.clientCapabilities, signal: abort.signal }
+        )
       )
-      if (abort.signal.aborted) {
-        subscription.close()
-        abort.signal.throwIfAborted()
-      }
-      handle.subscription = subscription
-      return subscription.requestId
     } catch (error) {
       await close(id)
-      if (call.op === 'lease' && error instanceof RemoteRuntimeClientError) {
+      if (call.op !== 'route' && error instanceof RemoteRuntimeClientError) {
         return { code: error.code, message: error.message }
       }
       throw error
@@ -381,10 +417,12 @@ export function createHostedBrowserSockets(
     }
   }
   return {
+    installBridge: bridge.install,
     invoke,
     ...hosts,
     dispose: async () => {
       pages.clear()
+      bridge.dispose()
       await Promise.allSettled([...handles.keys()].map(close))
     }
   }

@@ -1,3 +1,4 @@
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
@@ -147,12 +148,13 @@ export class RuntimeClientSettingsController {
     const hooks = pending ? await pending : null
     let beforeSettings = this.store.getSettings()
     const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
+    let agentHookStatuses: AgentHookInstallStatus[] | undefined
     if (hooks) {
       const saved = await hooks.saveAgentHookEdit(this.store, patch)
       hookReconcile.trackHookSetting(saved.before, saved.result, updates)
       beforeSettings = saved.before
       if (!hookReconcile.isModeOnlyHookEdit(updates)) {
-        await saved.hookResult
+        agentHookStatuses = await saved.hookResult
       }
     } else {
       this.store.updateSettings(patch, { notifyListeners: true })
@@ -167,9 +169,18 @@ export class RuntimeClientSettingsController {
     }
     const reconcile = hookReconcile.settingsUpdateHookReconcile(beforeSettings, settings, updates)
     if (reconcile) {
-      await this.reconcileManagedAgentHooks({ hermesOnly: reconcile === 'hermes', heldProof })
+      const reconciled = await this.reconcileManagedAgentHooks({
+        hermesOnly: reconcile === 'hermes',
+        heldProof
+      })
+      if (reconcile === 'all' && reconciled) {
+        agentHookStatuses = reconciled
+      }
     }
-    return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
+    return {
+      settings: projectRuntimeClientSettingsUpdateReply(this.get(), updates),
+      ...(agentHookStatuses?.length ? { agentHookStatuses } : {})
+    }
   }
 
   getTerminalQuickCommands(): TerminalQuickCommand[] {
@@ -281,7 +292,9 @@ export class RuntimeClientSettingsController {
   private reconcileManagedAgentHooks({
     hermesOnly = false,
     heldProof = hookReconcile.pendingBirthProof()
-  }: { hermesOnly?: boolean; heldProof?: Promise<void> | null } = {}): Promise<void> {
+  }: { hermesOnly?: boolean; heldProof?: Promise<void> | null } = {}): Promise<
+    AgentHookInstallStatus[] | undefined
+  > {
     const generation = hermesOnly ? this.reconciliationGeneration : ++this.reconciliationGeneration
     const run = () =>
       hookReconcile.runManagedHookReconcile({
@@ -294,7 +307,10 @@ export class RuntimeClientSettingsController {
     const reconciliation = this.reconciliationTail.then(() =>
       heldProof ? heldProof.then(run) : run()
     )
-    this.reconciliationTail = reconciliation.catch(() => {})
+    this.reconciliationTail = reconciliation.then(
+      () => undefined,
+      () => undefined
+    )
     return reconciliation
   }
 }

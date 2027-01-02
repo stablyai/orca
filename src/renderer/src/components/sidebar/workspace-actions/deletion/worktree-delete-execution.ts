@@ -13,11 +13,7 @@ import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-oper
 import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
-import {
-  isConfirmedWorktree,
-  type WorktreeDeleteSource,
-  type WorktreeDeleteWithToastOptions
-} from './worktree-delete-request'
+import { isConfirmedWorktree, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 import { showLazyPreservedBranchBatchToast } from './preserved-branches/load-preserved-branch-batch-toast'
@@ -32,7 +28,10 @@ function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>)
   }
 }
 
-type WorktreeDeleteTarget = WorktreeDeleteSource & Pick<Worktree, 'displayName' | 'repoId' | 'path'>
+type WorktreeDeleteTarget = Pick<
+  Worktree,
+  'id' | 'instanceId' | 'displayName' | 'repoId' | 'path' | 'hostId' | 'runtimeOwnerEnvironmentId'
+>
 
 function getDeleteHost(target: Pick<Worktree, 'hostId'>): string {
   return target.hostId ?? LOCAL_EXECUTION_HOST_ID
@@ -246,8 +245,8 @@ export async function runWorktreeDeletesInParallel(
         if (!currentTarget || !isConfirmedWorktree(currentTarget, target)) {
           clearWorktreeDeleteTargetState(target)
           listChanged = true
-          // A replacement is still on disk, so what contains it stays; a vanished row only passes on its children's.
-          return descendantKept || currentTarget !== undefined
+          // A replaced target still passes a kept descendant on to its own lineage parent.
+          return descendantKept
         }
         // A remaining child lives below this target or in its lineage, so deleting it is unsafe.
         if (descendantKept) {

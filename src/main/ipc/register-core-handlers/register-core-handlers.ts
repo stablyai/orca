@@ -304,6 +304,7 @@ export async function registerCoreHandlers({
         import('../wsl/wsl-move-main-ports'),
         import('../wsl/lazy-wsl-drive-project-handlers')
       ])
+      const ports = wslMoveMainPorts()
       registerWslMoveWiring(
         store,
         runtime,
@@ -311,9 +312,9 @@ export async function registerCoreHandlers({
           list: () => lifecycleOptions.getPairedDevices?.() ?? null,
           settled: () => lifecycleOptions.pairedDevicesSettled?.() ?? false
         },
-        wslMoveMainPorts()
+        ports
       )
-      registerLazyWslDriveProjectHandlers(store, runtime)
+      registerLazyWslDriveProjectHandlers(store, runtime, ports)
     } else {
       registerNonWindowsWslIpcStubs()
     }

@@ -12,6 +12,7 @@ import type {
   RebindEndpointRequest,
   RebindEndpointResult
 } from '../protocol/daemon-handover-protocol'
+import { CHATS_ASIDE_ADDRESS_COUNT } from '../protocol/daemon-protocol-version'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import {
   abortTerminalHostHandover,
@@ -372,7 +373,8 @@ export class DaemonHandoverController {
     if (version === this.servingVersion) {
       return null
     }
-    const movesAside = version === this.protocolVersion - 1
+    const movesAside =
+      version < this.protocolVersion && version >= this.protocolVersion - CHATS_ASIDE_ADDRESS_COUNT
     if (!movesAside && version !== this.protocolVersion) {
       return 'unsupported_version'
     }

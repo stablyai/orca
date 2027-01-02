@@ -1,147 +1,204 @@
 export type Obj = Record<string, unknown>
-const RESERVED = new Set(['__proto__', 'constructor', 'prototype'])
-export const isReservedPrototypeKey = (k: string): boolean => RESERVED.has(k)
-export const isActualPlainObject = (v: unknown): v is Obj =>
-  typeof v === 'object' &&
-  v !== null &&
-  !Array.isArray(v) &&
-  (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null)
-export const ownValue = <T>(o: Readonly<Record<string, T>> | undefined, k: string): T | undefined =>
-  o && Object.hasOwn(o, k) ? o[k] : undefined
-export function denseEvery(v: unknown, pred: (item: unknown, i: number) => boolean): boolean {
-  if (!Array.isArray(v)) {
+type KnownKeys = Readonly<Record<string, unknown>>
+type NestedKnownKeys = Readonly<Record<string, KnownKeys>>
+
+const RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+
+export const isReservedPrototypeKey = (key: string): boolean => RESERVED_KEYS.has(key)
+
+export const isActualPlainObject = (value: unknown): value is Obj =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+
+export const ownValue = <T>(
+  object: Readonly<Record<string, T>> | undefined,
+  key: string
+): T | undefined => (object && Object.hasOwn(object, key) ? object[key] : undefined)
+
+/** `Array.every`, but false for anything that is not an array or has holes. */
+export function denseEvery(
+  value: unknown,
+  predicate: (item: unknown, index: number) => boolean
+): boolean {
+  if (!Array.isArray(value)) {
     return false
   }
-  for (let i = 0; i < v.length; i += 1) {
-    if (!Object.hasOwn(v, i) || !pred(v[i], i)) {
+  for (let index = 0; index < value.length; index += 1) {
+    if (!Object.hasOwn(value, index) || !predicate(value[index], index)) {
       return false
     }
   }
   return true
 }
-export const noReservedDeep = (v: unknown): boolean =>
-  typeof v !== 'object' || v === null
-    ? true
-    : Array.isArray(v)
-      ? denseEvery(v, noReservedDeep)
-      : isActualPlainObject(v) &&
-        Object.entries(v).every(([k, e]) => !RESERVED.has(k) && noReservedDeep(e))
-export const DROP_RESERVED = Symbol('drop-reserved')
-export function stripReservedDeep(v: unknown): unknown {
-  if (typeof v !== 'object' || v === null) {
-    return v
+
+/** Whether the value is free of reserved keys, array holes and class instances at every depth. */
+export function noReservedDeep(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return true
   }
-  if (Array.isArray(v)) {
-    let out: unknown[] | null = null
-    for (let i = 0; i < v.length; i += 1) {
-      const c = Object.hasOwn(v, i) ? stripReservedDeep(v[i]) : DROP_RESERVED
-      out = c === DROP_RESERVED || c !== v[i] ? (out ?? v.slice(0, i)) : out
-      if (out && c !== DROP_RESERVED) {
-        out.push(c)
+  if (Array.isArray(value)) {
+    return denseEvery(value, noReservedDeep)
+  }
+  return (
+    isActualPlainObject(value) &&
+    Object.entries(value).every(([key, child]) => !RESERVED_KEYS.has(key) && noReservedDeep(child))
+  )
+}
+
+/** What `stripReservedDeep` returns for a value its parent must leave out. */
+export const DROP_RESERVED = Symbol('drop-reserved')
+
+/** Removes what `noReservedDeep` refuses. */
+export function stripReservedDeep(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) {
+    return value
+  }
+  if (Array.isArray(value)) {
+    let copy: unknown[] | null = null
+    for (let index = 0; index < value.length; index += 1) {
+      const stripped = Object.hasOwn(value, index) ? stripReservedDeep(value[index]) : DROP_RESERVED
+      if (stripped === DROP_RESERVED || stripped !== value[index]) {
+        copy ??= value.slice(0, index)
+      }
+      if (copy && stripped !== DROP_RESERVED) {
+        copy.push(stripped)
       }
     }
-    return out ?? v
+    return copy ?? value
   }
-  if (!isActualPlainObject(v)) {
+  if (!isActualPlainObject(value)) {
     return DROP_RESERVED
   }
-  let out: Obj | null = null
-  const entries = Object.entries(v)
-  for (let i = 0; i < entries.length; i += 1) {
-    const [k, val] = entries[i]
-    const c = RESERVED.has(k) ? DROP_RESERVED : stripReservedDeep(val)
-    out = c === DROP_RESERVED || c !== val ? (out ?? Object.fromEntries(entries.slice(0, i))) : out
-    if (out && c !== DROP_RESERVED) {
-      out[k] = c
+  let copy: Obj | null = null
+  const entries = Object.entries(value)
+  for (let index = 0; index < entries.length; index += 1) {
+    const [key, child] = entries[index]
+    const stripped = RESERVED_KEYS.has(key) ? DROP_RESERVED : stripReservedDeep(child)
+    if (stripped === DROP_RESERVED || stripped !== child) {
+      copy ??= Object.fromEntries(entries.slice(0, index))
+    }
+    if (copy && stripped !== DROP_RESERVED) {
+      copy[key] = stripped
     }
   }
-  return out ?? v
+  return copy ?? value
 }
-export function splitKnownKeys(
-  raw: unknown,
-  shape: Readonly<Record<string, unknown>>,
-  nested?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
-) {
+
+/** Sorts an object's keys into those in `shape` and the rest, such as fields a newer version saved.
+ *  Extras holding a reserved key are left out. */
+export function splitKnownKeys(raw: unknown, shape: KnownKeys, nested?: NestedKnownKeys) {
   if (!isActualPlainObject(raw)) {
     return null
   }
   const known: Obj = {}
   const extras: Obj = {}
   const nestedExtras: Record<string, Obj> = {}
-  for (const [k, e] of Object.entries(raw)) {
-    if (!RESERVED.has(k)) {
-      if (Object.hasOwn(shape, k)) {
-        const sub = nested && Object.hasOwn(nested, k) ? splitKnownKeys(e, nested[k]) : null
-        known[k] = sub ? sub.known : e
-        if (sub) {
-          nestedExtras[k] = sub.extras
-        }
-      } else if (noReservedDeep(e)) {
-        extras[k] = e
+  for (const [key, value] of Object.entries(raw)) {
+    if (RESERVED_KEYS.has(key)) {
+      continue
+    }
+    if (Object.hasOwn(shape, key)) {
+      const nestedSplit =
+        nested && Object.hasOwn(nested, key) ? splitKnownKeys(value, nested[key]) : null
+      known[key] = nestedSplit ? nestedSplit.known : value
+      if (nestedSplit) {
+        nestedExtras[key] = nestedSplit.extras
       }
+    } else if (noReservedDeep(value)) {
+      extras[key] = value
     }
   }
   return { known, extras, nestedExtras }
 }
-const sameJson = (a: unknown, b: unknown): boolean =>
-  Object.is(a, b) ||
-  (Array.isArray(a) && Array.isArray(b)
-    ? a.length === b.length && denseEvery(a, (v, i) => Object.hasOwn(b, i) && sameJson(v, b[i]))
-    : isActualPlainObject(a) &&
-      isActualPlainObject(b) &&
-      Object.keys(a).length === Object.keys(b).length &&
-      Object.keys(a).every((k) => Object.hasOwn(b, k) && sameJson(a[k], b[k])))
-export const isOpaqueEcho = (v: unknown, st: Obj | undefined, k: string) =>
-  v !== undefined &&
-  st !== undefined &&
-  Object.hasOwn(st, k) &&
-  noReservedDeep(v) &&
-  sameJson(v, st[k])
-const allEcho = (ex: Obj, prev: Obj | undefined) =>
-  Object.entries(ex).every(([k, e]) => isOpaqueEcho(e, prev, k))
+
+function sameJson(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) {
+    return true
+  }
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return (
+      left.length === right.length &&
+      denseEvery(left, (item, index) => Object.hasOwn(right, index) && sameJson(item, right[index]))
+    )
+  }
+  return (
+    isActualPlainObject(left) &&
+    isActualPlainObject(right) &&
+    Object.keys(left).length === Object.keys(right).length &&
+    Object.keys(left).every((key) => Object.hasOwn(right, key) && sameJson(left[key], right[key]))
+  )
+}
+
+/** Whether a sender only repeats the value already stored under `key`, which this version may not understand. */
+export const isOpaqueEcho = (value: unknown, stored: Obj | undefined, key: string) =>
+  value !== undefined &&
+  stored !== undefined &&
+  Object.hasOwn(stored, key) &&
+  noReservedDeep(value) &&
+  sameJson(value, stored[key])
+
+const areAllOpaqueEchoes = (extras: Obj, stored: Obj | undefined) =>
+  Object.entries(extras).every(([key, value]) => isOpaqueEcho(value, stored, key))
+
+/** Whether every extra of a `splitKnownKeys` result repeats what is stored. */
 export const splitMatchesStored = (
-  sp: { extras: Obj; nestedExtras: Record<string, Obj> },
-  prev: Obj | undefined
+  split: { extras: Obj; nestedExtras: Record<string, Obj> },
+  stored: Obj | undefined
 ): boolean =>
-  allEcho(sp.extras, prev) &&
-  Object.entries(sp.nestedExtras).every(([nk, ne]) => {
-    const pv = ownValue(prev, nk)
-    return allEcho(ne, isActualPlainObject(pv) ? pv : undefined)
+  areAllOpaqueEchoes(split.extras, stored) &&
+  Object.entries(split.nestedExtras).every(([key, extras]) => {
+    const storedChild = ownValue(stored, key)
+    return areAllOpaqueEchoes(extras, isActualPlainObject(storedChild) ? storedChild : undefined)
   })
-export const indexById = (st: unknown) =>
+
+export const indexById = (rows: unknown) =>
   new Map(
-    Array.isArray(st)
-      ? st.flatMap((r) => (isActualPlainObject(r) && typeof r.id === 'string' ? [[r.id, r]] : []))
+    Array.isArray(rows)
+      ? rows.flatMap((row) =>
+          isActualPlainObject(row) && typeof row.id === 'string' ? [[row.id, row]] : []
+        )
       : []
   )
-function carryObj(next: Obj, ex: Obj, nested?: Record<string, Obj>): Obj {
-  let out: Obj | undefined
-  for (const [k, v] of Object.entries(ex)) {
-    if (v !== undefined && !Object.hasOwn(next, k)) {
-      ;(out ??= { ...next })[k] = v
+
+/** Adds the extras that `next` does not set itself. */
+function carryExtras(next: Obj, extras: Obj, nestedExtras?: Record<string, Obj>): Obj {
+  let copy: Obj | undefined
+  for (const [key, value] of Object.entries(extras)) {
+    if (value !== undefined && !Object.hasOwn(next, key)) {
+      copy ??= { ...next }
+      copy[key] = value
     }
   }
-  for (const [nk, ne] of nested ? Object.entries(nested) : []) {
-    const cur = ownValue(next, nk)
-    const m = isActualPlainObject(cur) ? carryObj(cur, ne) : cur
-    if (m !== cur) {
-      ;(out ??= { ...next })[nk] = m
+  for (const [key, childExtras] of nestedExtras ? Object.entries(nestedExtras) : []) {
+    const child = ownValue(next, key)
+    const carriedChild = isActualPlainObject(child) ? carryExtras(child, childExtras) : child
+    if (carriedChild !== child) {
+      copy ??= { ...next }
+      copy[key] = carriedChild
     }
   }
-  return out ?? next
+  return copy ?? next
 }
+
+/** Keeps the unknown fields of stored rows when a sender rewrites those rows without them. */
 export function carryRowsById(
-  v: unknown,
-  st: unknown,
-  shape: Readonly<Obj>,
-  nested?: Readonly<Record<string, Readonly<Obj>>>
+  rows: unknown,
+  storedRows: unknown,
+  shape: KnownKeys,
+  nested?: NestedKnownKeys
 ): unknown {
-  const byId = indexById(st)
-  return Array.isArray(v) && byId.size > 0
-    ? v.map((raw) => {
-        const id = isActualPlainObject(raw) && typeof raw.id === 'string' ? raw.id.trim() : ''
-        const sp = isActualPlainObject(raw) ? splitKnownKeys(byId.get(id), shape, nested) : null
-        return isActualPlainObject(raw) && sp ? carryObj(raw, sp.extras, sp.nestedExtras) : raw
-      })
-    : v
+  const storedById = indexById(storedRows)
+  if (!Array.isArray(rows) || storedById.size === 0) {
+    return rows
+  }
+  return rows.map((row) => {
+    if (!isActualPlainObject(row)) {
+      return row
+    }
+    const id = typeof row.id === 'string' ? row.id.trim() : ''
+    const storedSplit = splitKnownKeys(storedById.get(id), shape, nested)
+    return storedSplit ? carryExtras(row, storedSplit.extras, storedSplit.nestedExtras) : row
+  })
 }

@@ -49,6 +49,8 @@ export type StructuredAgentSessionPendingSend = {
   sentWhileStopping?: true
   /** Each image's SSH connection, in body order, so a returned image still opens remotely. */
   imageConnectionIds?: readonly (string | null)[]
+  /** Checking whether the local backend recorded an unconfirmed send; shows the waiting line until settled. */
+  checkingLostSend?: true
   /** Read when the message comes back to the chat's composer: the reply custody its send took the
    *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
    *  the chat's reply since; otherwise the words keep their quote. */
@@ -66,6 +68,27 @@ type SessionSends = {
 
 const EMPTY_STRUCTURED_AGENT_SESSION_SENDS: readonly StructuredAgentSessionPendingSend[] = []
 const sessions = new Map<string, SessionSends>()
+const entryObservers = new Map<string, Set<() => void>>()
+
+/** Internal observer for entry transitions without counting as a mounted view watcher. */
+export function subscribeStructuredAgentSessionPendingSendChanges(
+  sessionId: string,
+  observer: () => void
+): () => void {
+  let observers = entryObservers.get(sessionId)
+  if (!observers) {
+    observers = new Set()
+    entryObservers.set(sessionId, observers)
+  }
+  observers.add(observer)
+  const owned = observers
+  return () => {
+    owned.delete(observer)
+    if (owned.size === 0 && entryObservers.get(sessionId) === owned) {
+      entryObservers.delete(sessionId)
+    }
+  }
+}
 
 function sessionSends(sessionId: string): SessionSends {
   let state = sessions.get(sessionId)
@@ -89,6 +112,14 @@ export function publishStructuredAgentSessionSends(
   Object.assign(state, change)
   for (const listener of state.listeners) {
     listener()
+  }
+  if ('entries' in change) {
+    const observers = entryObservers.get(sessionId)
+    if (observers) {
+      for (const observer of Array.from(observers)) {
+        observer()
+      }
+    }
   }
 }
 
