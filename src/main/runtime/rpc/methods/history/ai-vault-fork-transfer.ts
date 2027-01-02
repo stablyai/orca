@@ -79,7 +79,7 @@ export const AI_VAULT_FORK_TRANSFER_METHODS = [
       if (workspace.connectionId || isWslUncPath(workspace.path)) {
         throw new ChatForkTransferError('chat_fork_import_target_unsupported')
       }
-      claudeDestinationBucket(workspace.path)
+      await claudeDestinationBucket(workspace.path)
       return chatForkTransferStore().beginImport(chatForkTransferOwner(context), {
         worktreeId: workspace.id,
         workspacePath: workspace.path,
