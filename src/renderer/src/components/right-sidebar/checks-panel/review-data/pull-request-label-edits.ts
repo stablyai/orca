@@ -14,7 +14,7 @@ function scopeOf({ name }: HostedReviewLabel): string | null {
   return end > 0 ? name.slice(0, end + 2) : null
 }
 
-/** On most GitLab plans a label replaces the other one of its scope. */
+/** On paid GitLab plans a label replaces the other one of its scope. */
 export const gitLabLabelRules: typeof labelRules = {
   ...labelRules,
   slotOf: (label) => scopeOf(label) ?? label.name
