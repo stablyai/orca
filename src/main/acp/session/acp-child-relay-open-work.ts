@@ -1,6 +1,4 @@
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { AgentSessionIdleConfirmation } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { awakeNow } from '../../power/awake-clock'
 import { ompSubagentsEnded } from '../acp-dialects/omp-subagents-ended'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
@@ -73,23 +71,17 @@ export function acpHasHiddenBackgroundWork(
 }
 
 /** Whether all OMP left unknown is its subagents, and its own transcripts show each one ended. */
-async function onlyEndedOmpSubagents(session: AcpStructuredChild): Promise<boolean> {
-  const { connection, lane } = session
-  if (!lane || connection.kept?.openWorkUntracked) {
-    return false
-  }
-  const { providerSessionId, idleWork } = lane.translator
-  const turn = idleWork.lastTurn
-  // A check still waiting on its disk may have read files that are out of date by now.
-  if (!turn || turn.checking || !idleWork.holdsOnly('agent-registry')) {
-    return false
-  }
-  turn.checking = true
+async function onlyEndedOmpSubagents({ connection, lane }: AcpStructuredChild): Promise<boolean> {
+  const idleWork = lane?.translator.idleWork
+  const turnEndedAt = idleWork?.turnEndedAt
   return (
-    (await ompSubagentsEnded(providerSessionId, turn).finally(() => (turn.checking = false))) &&
+    !!idleWork &&
+    turnEndedAt !== undefined &&
+    connection.kept?.openWorkUntracked !== true &&
+    idleWork.holdsOnly('agent-registry') &&
+    (await ompSubagentsEnded(lane.translator.providerSessionId, turnEndedAt)) &&
     // A turn that ran during those reads may have left work of its own.
-    session.lane === lane &&
-    idleWork.lastTurn === turn &&
+    idleWork.turnEndedAt === turnEndedAt &&
     idleWork.holdsOnly('agent-registry')
   )
 }
@@ -110,9 +102,9 @@ export function acpChildConfirmIdle(
   }
   // OMP background jobs/services can outlive their turn without sending ACP completion frames.
   if (ompHasUnknownBackgroundWork(session)) {
-    // A disk that stops answering must not hold up who asked, such as a bot's deletion.
-    return withTimeout(onlyEndedOmpSubagents(session), 30_000, false).then((ended) =>
-      ended ? (confirmKnownWork(session, now) ?? 'idle') : 'unknown'
+    return onlyEndedOmpSubagents(session).then(
+      (ended) => (ended ? (confirmKnownWork(session, now) ?? 'idle') : 'unknown'),
+      () => 'unknown'
     )
   }
   return confirmKnownWork(session, now)
@@ -150,9 +142,6 @@ export function acpChildReconcileStaleWork(
   session: AcpStructuredChild | undefined,
   now = Date.now()
 ): boolean {
-  if (session && ompHasUnknownBackgroundWork(session)) {
-    awakeNow() // Keeps it noticing sleeps, for `ompSubagentsEnded`.
-  }
   const lane = session && !session.ended && session.journalClosed === null ? session.lane : null
   if (!lane || session?.turns?.running !== false || lane.openTurnId !== null) {
     return false

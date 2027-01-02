@@ -35,12 +35,10 @@ export type AcpTurnSettlementSink = {
 }
 
 export function openAcpPromptTurn(
-  { lane, now }: Pick<AcpStructuredTurnsDeps, 'lane' | 'now'>,
+  lane: AcpStructuredTurnsDeps['lane'],
   send: AcpTurnSend
 ): { promptId: string } {
   lane.agentTurn.end()
-  // Not `requestedAt`: a message can be prepared while the turn before it still runs.
-  lane.translator.idleWork.lastTurn = { sentAt: now(), endedAt: Infinity }
   const opened = lane.translator.openPrompt(send.clientMessageId, send.requestedAt)
   lane.apply(opened.events)
   return opened

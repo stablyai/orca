@@ -103,7 +103,6 @@ export async function createAgyHarness({ answersEarlier = true } = {}) {
     prompts,
     settlements,
     cancels: () => cancels,
-    lastTurn: () => lane.translator.idleWork.lastTurn,
     /** Each settled message: the turn it joined, or how it settled. */
     settled: () =>
       Object.fromEntries(

@@ -55,7 +55,7 @@ export function acpFlightTakesSteer(
 export const pickAcpCancel = (a: AcpPromptCancel | null, b: AcpPromptCancel): AcpPromptCancel =>
   a === 'stop' || b === 'stop' ? 'stop' : a === 'close' || b === 'close' ? 'close' : 'steer'
 
-/** An agent's own command, `/retry` among them, can end while work a stopped turn left still runs. */
+/** An agent's own command (`/retry`, `/tan`) can end while work it or a stopped turn left still runs. */
 function isAgentCommand({ prompt }: AcpTurnSend): boolean {
   const text = prompt.find((block) => block.type === 'text' && /\S/.test(block.text))
   return text?.type === 'text' && /^\s*\/(?!skill:)/.test(text.text)
@@ -90,10 +90,8 @@ export function settleAcpAnsweredPrompt(
   const nextTurn =
     !retire && !ctx.isEnded() && next ? acpPromptTurnId(next.clientMessageId) : undefined
   const endedAt = now()
-  const { lastTurn } = lane.translator.idleWork
-  if (lastTurn && result.stopReason === 'end_turn' && !isAgentCommand(send)) {
-    lastTurn.endedAt = endedAt
-  }
+  lane.translator.idleWork.turnEndedAt =
+    result.stopReason === 'end_turn' && !isAgentCommand(send) ? endedAt : undefined
   lane.apply(
     nextTurn !== undefined
       ? lane.translator.promptResult(clientMessageId, result, endedAt, cancel, nextTurn)

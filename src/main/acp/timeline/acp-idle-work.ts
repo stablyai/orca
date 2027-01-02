@@ -1,5 +1,4 @@
 import { BoundedMap } from '#shared/collections/bounded-map'
-import { awakeNow } from '../../power/awake-clock'
 import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-handoff-fields'
 
 export type AcpIdleWorkChange = {
@@ -15,8 +14,8 @@ export class AcpIdleWork {
   private seq = 0
   private evictedMinStart: number | null = null
   private unreportedHoldUntil = 0
-  /** The last message's turn. One cut short, whose work can outlive it, keeps `endedAt` Infinity. */
-  lastTurn?: { sentAt: number; endedAt: number; checking?: boolean }
+  /** When the last turn ended, if a message's own turn ran to its end; any other can leave work unseen. */
+  turnEndedAt: number | undefined
   private readonly open = new BoundedMap<string, number>({ maxEntries: 512 })
   private readonly callStartedAt = new BoundedMap<string, number>({
     maxEntries: 256,
@@ -41,7 +40,7 @@ export class AcpIdleWork {
     this.callStartedAt.clear()
     this.evictedMinStart = null
     this.unreportedHoldUntil = 0
-    this.lastTurn = undefined
+    this.turnEndedAt = undefined
     this.seq = 0
   }
 
@@ -76,7 +75,6 @@ export class AcpIdleWork {
       for (const key of change.open ?? []) {
         if (!this.open.has(key)) {
           this.open.set(key, ++this.seq)
-          awakeNow() // Starts the samples that show a server, which gets no power events, its sleeps.
         }
       }
     }
