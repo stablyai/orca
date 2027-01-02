@@ -5251,6 +5251,7 @@
         "shownCount_one": "{{count}}개 표시됨",
         "gitlabSearchIssues": "GitLab 이슈 또는 #123 검색",
         "gitlabSearchMrs": "GitLab MR 검색",
+        "gitlabSearchTodos": "내 할 일 검색",
         "blockedBadge": "차단됨",
         "blockedByOpenIssues_other": "열린 이슈 {{count}}개로 인해 차단됨",
         "blockedByOpenIssues_one": "열린 이슈 {{count}}개로 인해 차단됨"

@@ -6881,6 +6881,7 @@
         },
         "gitlabSearchIssues": "Поиск задач GitLab или #123",
         "gitlabSearchMrs": "Поиск запросов на слияние GitLab",
+        "gitlabSearchTodos": "Поиск в моих делах",
         "blockedBadge": "Заблокировано",
         "blockedByOpenIssues_one": "Заблокировано {{count}} открытой задачей",
         "blockedByOpenIssues_other": "Заблокировано {{count}} открытыми задачами",

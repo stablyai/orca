@@ -6591,6 +6591,7 @@
         "gitlabLoadFailed": "GitLab iş kayıtları yüklenemedi. Yeniden denemek için sayfayı yenileyin.",
         "gitlabSearchIssues": "GitLab sorunlarını veya #123 ara",
         "gitlabSearchMrs": "GitLab merge request'lerini ara",
+        "gitlabSearchTodos": "Yapılacaklarımda ara",
         "blockedBadge": "Engellendi",
         "blockedByOpenIssues_one": "{{count}} açık sorun tarafından engelleniyor",
         "blockedByOpenIssues_other": "{{count}} açık sorun tarafından engelleniyor"

@@ -6591,6 +6591,7 @@
         },
         "gitlabSearchIssues": "GitLab-Issues oder #123 suchen",
         "gitlabSearchMrs": "GitLab-Merge-Requests suchen",
+        "gitlabSearchTodos": "Meine Aufgaben suchen",
         "blockedBadge": "Blockiert",
         "blockedByOpenIssues_one": "Blockiert durch {{count}} offenes Issue",
         "blockedByOpenIssues_other": "Blockiert durch {{count}} offene Issues"

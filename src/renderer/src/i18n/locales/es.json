@@ -5345,6 +5345,7 @@
         },
         "gitlabSearchIssues": "Buscar issues de GitLab o #123",
         "gitlabSearchMrs": "Buscar merge requests de GitLab",
+        "gitlabSearchTodos": "Buscar en mis tareas pendientes",
         "blockedBadge": "Bloqueado",
         "blockedByOpenIssues_one": "Bloqueado por {{count}} issue abierto",
         "blockedByOpenIssues_other": "Bloqueado por {{count}} issues abiertos",

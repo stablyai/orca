@@ -6129,6 +6129,7 @@
         },
         "gitlabSearchIssues": "Rechercher des issues GitLab ou #123",
         "gitlabSearchMrs": "Rechercher des merge requests GitLab",
+        "gitlabSearchTodos": "Rechercher dans mes tâches",
         "blockedBadge": "Bloquée",
         "blockedByOpenIssues_one": "Bloquée par {{count}} issue ouverte",
         "blockedByOpenIssues_other": "Bloquée par {{count}} issues ouvertes",

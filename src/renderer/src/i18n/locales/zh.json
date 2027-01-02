@@ -5251,6 +5251,7 @@
         "shownCount_one": "已显示 {{count}} 项",
         "gitlabSearchIssues": "搜索 GitLab 议题或 #123",
         "gitlabSearchMrs": "搜索 GitLab 合并请求",
+        "gitlabSearchTodos": "搜索我的待办",
         "blockedBadge": "已阻塞",
         "blockedByOpenIssues_one": "被 {{count}} 个未关闭的议题阻塞",
         "blockedByOpenIssues_other": "被 {{count}} 个未关闭的议题阻塞"

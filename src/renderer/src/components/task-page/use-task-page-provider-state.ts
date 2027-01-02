@@ -90,6 +90,7 @@ export function useTaskPageProviderState(
   const gitlabDialogItem = pageData.openGitLabWorkItem ?? null
 
   const [gitlabView, setGitlabView] = useState<'issues' | 'mrs' | 'todos'>('mrs')
+  const [gitlabTodoSearch, setGitlabTodoSearch] = useState('')
   const gitlabTodosRepoKey = primaryRepo?.path
     ? JSON.stringify([primaryRepo.id, getRepoExecutionHostId(primaryRepo), primaryRepo.path])
     : null
@@ -159,6 +160,8 @@ export function useTaskPageProviderState(
       displayedGitLabItems
     },
     gitlabTodoList: {
+      gitlabTodoSearch,
+      setGitlabTodoSearch,
       gitlabTodosRepoKey,
       setGitlabTodosState,
       gitlabTodos: currentTodos?.todos ?? [],

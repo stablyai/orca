@@ -19584,6 +19584,7 @@
         "gitlabLoadFailed": "Não foi possível carregar itens de trabalho do GitLab. Atualize para tentar novamente.",
         "gitlabSearchIssues": "Buscar issues do GitLab ou #123",
         "gitlabSearchMrs": "Buscar merge requests do GitLab",
+        "gitlabSearchTodos": "Buscar em minhas tarefas",
         "blockedBadge": "Bloqueada",
         "blockedByOpenIssues_one": "Bloqueada por {{count}} issue aberta",
         "blockedByOpenIssues_other": "Bloqueada por {{count}} issues abertas",

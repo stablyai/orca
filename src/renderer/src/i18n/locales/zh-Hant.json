@@ -6588,6 +6588,7 @@
         "shownCount_one": "已顯示 {{count}} 項",
         "gitlabSearchIssues": "搜尋 GitLab 議題或 #123",
         "gitlabSearchMrs": "搜尋 GitLab 合併請求",
+        "gitlabSearchTodos": "搜尋我的待辦事項",
         "blockedBadge": "受阻",
         "blockedByOpenIssues_one": "因 {{count}} 個未關閉的議題而受阻",
         "blockedByOpenIssues_other": "因 {{count}} 個未關閉的議題而受阻"

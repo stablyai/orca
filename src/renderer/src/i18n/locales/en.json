@@ -6605,6 +6605,7 @@
         "shownCount_one": "{{count}} shown",
         "gitlabSearchIssues": "Search GitLab issues or #123",
         "gitlabSearchMrs": "Search GitLab merge requests",
+        "gitlabSearchTodos": "Search My Todos",
         "blockedBadge": "Blocked",
         "blockedByOpenIssues_one": "Blocked by {{count}} open issue",
         "blockedByOpenIssues_other": "Blocked by {{count}} open issues"

@@ -5,6 +5,8 @@ import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { filterGitLabTodos } from './gitlab-todo-search'
+
 export function TaskPageGitLabTodoList({
   groups
 }: {
@@ -13,7 +15,9 @@ export function TaskPageGitLabTodoList({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const { primaryRepo } = groups.repoScope
-  const { gitlabTodos, gitlabTodosLoading, gitlabTodosError } = groups.gitlabTodoList
+  const { gitlabTodos, gitlabTodosLoading, gitlabTodosError, gitlabTodoSearch } =
+    groups.gitlabTodoList
+  const visibleTodos = filterGitLabTodos(gitlabTodos, gitlabTodoSearch)
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
       <RailPageScroll className="min-h-0 flex-initial overflow-y-auto scroll-pt-8 scrollbar-sleek">
@@ -58,18 +62,28 @@ export function TaskPageGitLabTodoList({
             ))}
           </div>
         ) : null}
-        {!gitlabTodosLoading && !gitlabTodosError && gitlabTodos.length === 0 ? (
+        {!gitlabTodosError &&
+        visibleTodos.length === 0 &&
+        (!gitlabTodosLoading || gitlabTodos.length > 0) ? (
           <div className="px-4 py-12 text-center text-sm text-muted-foreground">
-            {primaryRepo
-              ? t('auto.components.TaskPage.d591aac6ae', 'No pending todos. You’re all caught up!')
-              : t(
+            {!primaryRepo
+              ? t(
                   'auto.components.TaskPage.03da966159',
                   'Select a project so we can authenticate to GitLab.'
-                )}
+                )
+              : gitlabTodos.length === 0
+                ? t(
+                    'auto.components.TaskPage.d591aac6ae',
+                    'No pending todos. You’re all caught up!'
+                  )
+                : t(
+                    'auto.components.taskPageEmptyState.noGitLabWorkDescription',
+                    'No GitLab work matches this filter.'
+                  )}
           </div>
         ) : null}
         <div className="divide-y divide-border/50">
-          {gitlabTodos.map((todo) => (
+          {visibleTodos.map((todo) => (
             <div
               role="button"
               tabIndex={0}

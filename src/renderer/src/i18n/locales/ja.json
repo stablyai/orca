@@ -5251,6 +5251,7 @@
         "shownCount_one": "{{count}} 件を表示",
         "gitlabSearchIssues": "GitLab の Issue または #123 を検索",
         "gitlabSearchMrs": "GitLab の MR を検索",
+        "gitlabSearchTodos": "自分の ToDo を検索",
         "blockedBadge": "ブロック中",
         "blockedByOpenIssues_other": "{{count}} 件のオープンな Issue によりブロック中"
       },
