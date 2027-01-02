@@ -64,12 +64,20 @@ function mapImageMediaVerbError(error: unknown): unknown {
 
 async function pickImageItems(
   verbs: NativeVerbs,
-  source: MobileImageSource,
+  source: MobileImageSource | 'libraryWithVideos',
   multiple: boolean
 ): Promise<readonly BridgeMediaItem[]> {
   try {
     return await verbs.pickMedia(source, multiple)
   } catch (error) {
+    // Older shells reject the new source before opening the picker.
+    if (
+      source === 'libraryWithVideos' &&
+      error instanceof NativeVerbError &&
+      error.reason === 'native_verb_params'
+    ) {
+      return pickImageItems(verbs, 'library', multiple)
+    }
     throw mapImageMediaVerbError(error)
   }
 }
@@ -77,7 +85,7 @@ async function pickImageItems(
 async function* readPicked(
   verbs: NativeVerbs,
   items: readonly BridgeMediaItem[],
-  source: MobileImageSource
+  source: MobileImageSource | 'libraryWithVideos'
 ): AsyncGenerator<PickedMobileImage> {
   const unread = [...items]
   try {
@@ -86,7 +94,8 @@ async function* readPicked(
       const item = unread[0]!
       index += 1
       const fileName =
-        source === 'files' && !isPickedImageMime(item.mime)
+        (source === 'files' && !isPickedImageMime(item.mime)) ||
+        item.mime.toLowerCase().startsWith('video/')
           ? await pickedFileName(verbs, item, index)
           : undefined
       const base64 = await readStagedMediaItem(verbs, item)

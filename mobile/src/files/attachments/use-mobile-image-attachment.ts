@@ -1,3 +1,4 @@
+import { mobileFileLimitMessage } from './mobile-file-limit-message'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '#shared/clipboard/clipboard-image'
 import { errorMessage } from '#shared/errors/error-message'
@@ -8,6 +9,7 @@ import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
   ImageLibraryPermissionError,
   MobileFileTooLargeError,
+  pickLibraryWithVideos,
   type MobileImageSource
 } from '../../platform/media-picking/media-picker-contract'
 import {
@@ -52,10 +54,10 @@ type AttachmentAttempt = { cancelFrame: (() => void) | null }
 function formatAttachedCountSummary(attachedCount: number): string {
   const names =
     attachedCount === 1
-      ? translate('session.queuedMessageCardRow.images_one', '{{count}} image', {
+      ? translate('sourceControl.commitDetail.files_one', '{{count}} file', {
           count: attachedCount
         })
-      : translate('session.queuedMessageCardRow.images_other', '{{count}} images', {
+      : translate('sourceControl.commitDetail.files_other', '{{count}} files', {
           count: attachedCount
         })
   return translate('chat.receipt.attachedFiles', 'Attached: {{names}}', { names })
@@ -136,7 +138,8 @@ export function useMobileImageAttachment({
           terminal: activeHandle,
           deviceToken: deviceTokenRef.current,
           getConnectionId: getActiveWorktreeConnectionId,
-          pickImages: picker.pickImages,
+          pickImages: (from) =>
+            from === 'library' ? pickLibraryWithVideos(picker) : picker.pickImages(from),
           onUploadStart: () => {
             setPhase('uploading')
             onUploadStart()
@@ -158,10 +161,14 @@ export function useMobileImageAttachment({
             ? translate('session.useImageAttachment.disconnected', 'Attach failed (disconnected)')
             : rootError instanceof ImageLibraryPermissionError
               ? translate('session.useImageAttachment.permissionDenied', 'Photo permission denied')
-              : rootError instanceof MobileFileTooLargeError ||
-                  errorMessage(rootError) === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
-                ? translate('session.useImageAttachment.imageTooLarge', 'Image too large to attach')
-                : translate('session.useImageAttachment.attachFailed', 'Attach failed')
+              : rootError instanceof MobileFileTooLargeError
+                ? mobileFileLimitMessage(rootError.fileName)
+                : errorMessage(rootError) === CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+                  ? translate(
+                      'session.useImageAttachment.imageTooLarge',
+                      'Image too large to attach'
+                    )
+                  : translate('session.useImageAttachment.attachFailed', 'Attach failed')
         showToast(
           attachedCount > 0 ? `${formatAttachedCountSummary(attachedCount)} · ${reason}` : reason,
           attachedCount > 0 ? 2500 : 1500
