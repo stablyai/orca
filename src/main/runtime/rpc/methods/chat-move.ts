@@ -31,6 +31,7 @@ import {
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { defineStreamingMethod, type RpcContext } from '../core'
+import { botMoveFaultOf } from '../../../bots/move/bot-move-fault'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
 export async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
@@ -144,7 +145,14 @@ function finish(host: Host, identity: ChatMoveIdentity, answer: 'arrived' | 'can
       answer === 'cancelled' &&
       host.hasSession(sessionId) &&
       store.chatMove(sessionId)?.state === 'locked'
-        ? await host.withClosedMoveJournal(sessionId, save)
+        ? await host.withClosedMoveJournal(sessionId, save).catch((error: unknown) => {
+            // Saved before its journal failed to open again: nobody would ask once more to let the chat go on.
+            if (store.chatMove(sessionId)) {
+              throw error
+            }
+            console.warn('[chat-move] could not open a chat again after its move ended', error)
+            return 'released' as const
+          })
         : await save()
     if (state !== 'released' && state !== 'moved') {
       throw new Error('chat_move_changed')
@@ -193,6 +201,30 @@ export function streamMove(
   })
 }
 
+/** What a moving bot's chat answers on the new computer until the bot is there, or null. */
+async function botChatAnswer(
+  ctx: RpcContext,
+  host: Awaited<ReturnType<typeof moveHost>>,
+  step: Extract<ChatMoveStep, { action: 'create' | 'decision' | 'cancel' }>,
+  identity: ChatMoveIdentity
+): Promise<ChatMoveStepReply | null> {
+  const { botMove } = identity
+  if (!botMove) {
+    return null
+  }
+  if (step.action === 'cancel') {
+    // It is installed, or given up, with the whole bot.
+    return { reason: 'unsupported' }
+  }
+  if (step.action === 'create') {
+    const fault = await botMoveFaultOf(keepBotChat(ctx, host, step))
+    return fault ?? { identity, answer: 'absent' }
+  }
+  // Its chat is here only with the bot; until then the old computer keeps it and asks again.
+  const settled = await ctx.runtime.parts.bots.records.arrivals.settled(botMove)
+  return settled ? null : { identity, answer: 'absent' }
+}
+
 export async function runStep(
   ctx: RpcContext,
   step: ChatMoveStep,
@@ -219,18 +251,9 @@ export async function runStep(
   const identity = ChatMoveIdentity.strip().parse(step)
   if (step.action === 'create' || step.action === 'decision' || step.action === 'cancel') {
     const host = await moveHost(ctx, identity, 'target')
-    const { botMove } = identity
-    if (botMove && step.action === 'cancel') {
-      // It is installed, or given up, with the whole bot.
-      return { reason: 'unsupported' }
-    }
-    if (botMove && step.action === 'create') {
-      await keepBotChat(ctx, host, step)
-      return { identity, answer: 'absent' }
-    }
-    // A bot's chat is here only with its bot; until then the old computer keeps it and asks again.
-    if (botMove && !(await ctx.runtime.parts.bots.records.arrivals.settled(botMove))) {
-      return { identity, answer: 'absent' }
+    const early = await botChatAnswer(ctx, host, step, identity)
+    if (early) {
+      return early
     }
     const answer =
       step.action === 'create'

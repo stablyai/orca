@@ -68,7 +68,7 @@ async function move() {
 /** A package as another computer could have made it. */
 async function unpack(index: Record<string, unknown>, bytes = '') {
   const text = Buffer.from(
-    JSON.stringify({ folders: [], files: [], links: [], records: null, ...index })
+    JSON.stringify({ folders: [], files: [], links: [], records: null, sums: {}, ...index })
   )
   const length = Buffer.alloc(4)
   length.writeUInt32LE(text.length)
@@ -89,6 +89,8 @@ describe("a bot's folder on its way to another computer", () => {
     mkdirSync(join(home, 'empty', 'inner'), { recursive: true })
     chmodSync(write('tools/run.sh', 'echo'), 0o755)
     chmodSync(write('key', 'k'), 0o600)
+    // More than most computers give a new file by themselves.
+    chmodSync(write('shared', 's'), 0o666)
     mkdirSync(join(home, 'own'), { mode: 0o700 })
     utimesSync(join(home, 'memory', 'places.md'), 1_700_000_000, 1_700_000_000)
 
@@ -101,7 +103,9 @@ describe("a bot's folder on its way to another computer", () => {
     expect(lstatSync(join(there, 'memory', 'places.md')).mtimeMs).toBe(1_700_000_000_000)
     if (process.platform !== 'win32') {
       const modeOf = (path: string) => lstatSync(join(there, path)).mode & 0o777
-      expect(['tools/run.sh', 'key', 'own'].map(modeOf)).toEqual([0o755, 0o600, 0o700])
+      expect(['tools/run.sh', 'key', 'own', 'shared'].map(modeOf)).toEqual([
+        0o755, 0o600, 0o700, 0o666
+      ])
     }
   })
 
@@ -163,6 +167,56 @@ describe("a bot's folder on its way to another computer", () => {
       }
     )
 
+    // It would arrive without its character, and nothing would say so.
+    it('is refused when SOUL.md leads out of the home by another link', async () => {
+      writeFileSync(join(root, 'outside'), 'its character')
+      rmSync(join(home, 'SOUL.md'))
+      mkdirSync(join(home, 'notes'))
+      symlinkSync('notes/soul', join(home, 'SOUL.md'))
+      symlinkSync(join(root, 'outside'), join(home, 'notes', 'soul'))
+      await expect(pack()).rejects.toMatchObject({ reason: 'invalid', path: 'SOUL.md' })
+    })
+
+    it('brings SOUL.md along through links that stay in the home', async () => {
+      renameSync(join(home, 'SOUL.md'), join(home, 'mine.md'))
+      mkdirSync(join(home, 'notes'))
+      symlinkSync('notes/soul', join(home, 'SOUL.md'))
+      symlinkSync('mine.md', join(home, 'notes', 'mine.md'))
+      writeFileSync(join(home, 'notes', 'real.md'), 'its character')
+      symlinkSync('real.md', join(home, 'notes', 'soul'))
+      await move()
+      expect(readFileSync(join(there, 'SOUL.md'), 'utf8')).toBe('its character')
+    })
+
+    it.runIf(process.platform === 'darwin')(
+      'brings SOUL.md along when its link spells the file otherwise',
+      async () => {
+        renameSync(join(home, 'SOUL.md'), join(home, 'Mine.md'))
+        symlinkSync('mine.md', join(home, 'SOUL.md'))
+        await move()
+        expect(readFileSync(join(there, 'SOUL.md'), 'utf8')).toBe('I am Scout')
+      }
+    )
+
+    // On a computer where Soul and soul are one file the second link can't be made, and SOUL.md leads to Soul.
+    it('is refused there when SOUL.md would say something else', async () => {
+      const files = ['notes/Soul', 'notes/real.md'].map((path) => fileOf(path))
+      const index = {
+        folders: [{ path: 'notes', mode: 0o755 }],
+        files,
+        links: [{ path: 'SOUL.md', to: 'notes/Soul' }],
+        sums: { 'SOUL.md': sumOf(Buffer.from('b')) }
+      }
+      await expect(unpack(index, 'ab')).rejects.toMatchObject({
+        reason: 'invalid',
+        path: 'SOUL.md'
+      })
+      rmSync(there, { recursive: true })
+      rmSync(records(), { force: true })
+      await unpack({ ...index, sums: { 'SOUL.md': sumOf(Buffer.from('a')) } }, 'ab')
+      expect(readFileSync(join(there, 'SOUL.md'), 'utf8')).toBe('a')
+    })
+
     it('is refused when it is a link itself', async () => {
       const real = join(root, 'real')
       renameSync(home, real)
@@ -199,7 +253,8 @@ describe("a bot's folder on its way to another computer", () => {
     'puts no file at %j',
     async (path) => {
       await expect(unpack({ files: [fileOf(path)] }, 'x')).rejects.toThrow('damaged')
-      await expect(unpack({ folders: [{ path, mode: 0o755 }] })).rejects.toThrow()
+      rmSync(there, { recursive: true })
+      await expect(unpack({ folders: [{ path, mode: 0o755 }] })).rejects.toThrow('damaged')
       expect(existsSync(join(root, 'out'))).toBe(false)
     }
   )
@@ -233,10 +288,18 @@ describe("a bot's folder on its way to another computer", () => {
   it.each(['SOUL.md', 'MEMORY.md', 'bot.json'])(
     'can be tried again when %s is missing for a moment',
     async (path) => {
+      const words = readFileSync(join(home, path))
       rmSync(join(home, path))
+      const back = setTimeout(() => writeFileSync(join(home, path), words), 100)
       await expect(pack()).rejects.toMatchObject({ reason: 'changed', path })
+      clearTimeout(back)
     }
   )
+
+  it('says so when a file without which it is another bot stays away', async () => {
+    rmSync(join(home, 'SOUL.md'))
+    await expect(pack()).rejects.toMatchObject({ reason: 'absent', path: 'SOUL.md' })
+  })
 
   it.each([
     ['cut short', () => truncateSync(join(home, 'z.md'), 3)],
@@ -339,7 +402,9 @@ describe('a second copy of the folder', () => {
     expect(await land()).toEqual([])
     expect(readFileSync(join(there, 'files', 'large.bin')).equals(large)).toBe(true)
     expect(lstatSync(join(there, 'files', 'large.bin')).mtimeMs).toBe(1_600_000_000_000)
-    expect(lstatSync(join(there, 'files', 'run.sh')).mode & 0o777).toBe(0o755)
+    if (process.platform !== 'win32') {
+      expect(lstatSync(join(there, 'files', 'run.sh')).mode & 0o777).toBe(0o755)
+    }
     expect(['memory/same.md', 'memory/new.md', 'MEMORY.md', 'SOUL.md'].map(kept)).toEqual([
       'milk',
       'new',
@@ -371,6 +436,32 @@ describe('a second copy of the folder', () => {
       records: ['work']
     })
   })
+
+  it.skipIf(process.platform === 'win32')('names a link out of the folder only once', async () => {
+    const { packed } = await packBotFolder(home, packedAt(), {})
+    symlinkSync('/etc', join(home, 'etc'))
+    expect((await changedSinceCopy(home, {}, packed)).files).toEqual(['etc'])
+    rmSync(packedAt())
+    // No copy can hold it: else the bot would be copied for ever.
+    const next = await packBotFolder(home, packedAt(), {})
+    expect((await changedSinceCopy(home, {}, next.packed)).files).toEqual([])
+  })
+
+  // Every comparison would find it changed, and the bot would be copied for ever.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'is refused with the name of a file that cannot be read',
+    async () => {
+      const secret = write('files/secret', 'one')
+      const { packed } = await packBotFolder(home, packedAt(), {})
+      chmodSync(secret, 0)
+      expect((await changedSinceCopy(home, {}, packed)).files).toEqual(['files/secret'])
+      rmSync(packedAt())
+      await expect(packBotFolder(home, packedAt(), {})).rejects.toMatchObject({
+        reason: 'unreadable',
+        path: 'files/secret'
+      })
+    }
+  )
 
   it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {
     const script = write('run.sh', 'one')

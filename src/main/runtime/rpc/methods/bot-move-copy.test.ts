@@ -45,7 +45,14 @@ function twoBots() {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a copy reads only which bots there are
   const ctx = {
-    runtime: { parts: { bots: { records: { list: () => bots } } } }
+    runtime: {
+      parts: {
+        bots: {
+          records: { list: () => bots },
+          getConnectorCloud: () => ({ signedInAccount: () => 'ada' })
+        }
+      }
+    }
   } as unknown as RpcContext
   const moves = ids.map((botId) => ({
     botId,
@@ -101,5 +108,10 @@ it('compares a bot with no copy of an earlier try', async () => {
   const next = { ...moves[0]!, moveId: moves[1]!.moveId }
   expect(await changedInMovingBot(ctx, next)).toBeNull()
   await pack(next, 2)
+  // A late step of the earlier try takes nothing from this one.
+  await expect(pack(moves[0]!, 3)).rejects.toThrow('changed')
+  const other = { ...next, moveId: 'e0a1c0f4-4f0b-4c35-8a35-1c6f0a0f7b11', account: 'bob' }
+  await expect(pack(other, 3)).rejects.toThrow('bot_move_other_account')
   expect(await changedInMovingBot(ctx, next)).toEqual({ files: [], records: [] })
+  await pack(next, 3)
 })

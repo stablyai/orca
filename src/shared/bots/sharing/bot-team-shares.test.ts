@@ -4,7 +4,9 @@ import {
   BOT_MAX_SHARES,
   BOT_SHARES_FULL,
   BotSharesSchema,
+  savedBotShare,
   withBotShareInvites,
+  withBotShareRenewed,
   withBotShareResolved,
   type BotShare
 } from './bot-team-shares'
@@ -90,8 +92,8 @@ describe('bot share list', () => {
     const asked: BotShare = { ...invite, level: 'member' }
     const [account] = withBotShareResolved([asked], resolved)!
     expect(account).toMatchObject({ kind: 'account', level: 'member' })
-    // Another address of Alice's, from before levels: an Admin's.
-    const other: BotShare = { ...invite, shareId: 'b', email: 'al@example.com' }
+    // Another address of Alice's.
+    const other: BotShare = { ...invite, shareId: 'b', email: 'al@example.com', level: 'admin' }
     const twice = { ...resolved, shareId: 'b', email: 'al@example.com' }
     expect(withBotShareResolved([account!, other], twice)).toEqual([{ ...account, level: 'admin' }])
     expect(withBotShareResolved([account!, { ...other, level: 'member' }], twice)).toEqual([
@@ -100,6 +102,13 @@ describe('bot share list', () => {
     // Share again names the level a declined row has, so it stays.
     const declined = { ...account!, declinedAt: 2 }
     expect(withBotShareResolved([declined, other], twice)).toEqual([declined])
+    // Saved without one before levels, a renewed row is a Member's: an older Orca gives it nothing.
+    const { level: _level, ...older } = declined
+    const [renewed] = withBotShareRenewed([older], older.shareId, () => ({
+      shareId: 'renewed',
+      addedAt: 3
+    }))
+    expect(savedBotShare(renewed!)).toMatchObject({ shareId: 'renewed', kind: 'member' })
     // An Admin's invite leaves somebody from the team, and what they answered, as they were.
     const fromTeam = { ...account!, shareId: 'team-key-alice', level: undefined, acceptedAt: 2 }
     const byAdmin = { name: 'Ben', email: 'ben@example.com' }

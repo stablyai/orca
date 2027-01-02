@@ -42,8 +42,22 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import type { NativeChatFirstScreen } from '#shared/bots/create/bot-first-screen'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+
+/** While Install or the sign-in strip shows, it already says what is missing and offers the fix.
+ *  So does a new bot's first screen for a Command that can't run. */
+function unavailableToSay<Unavailable extends { reason: string }>(
+  unavailable: Unavailable | null | undefined,
+  saidByStrip: boolean,
+  firstScreen: NativeChatFirstScreen | null
+): Unavailable | null | undefined {
+  const saidByFirstScreen =
+    unavailable?.reason === 'agentCommandNotRunnable' &&
+    firstScreen?.refused?.kind === unavailable.reason
+  return saidByStrip || saidByFirstScreen ? null : unavailable
+}
 
 export function useNativeChatStructuredPaneNotices({
   props,
@@ -64,6 +78,7 @@ export function useNativeChatStructuredPaneNotices({
   hostSendGate,
   hostNotice,
   kickoffSignIn,
+  firstScreen = null,
   fork
 }: {
   props: Omit<NativeChatStructuredViewProps, 'mode'>
@@ -84,6 +99,8 @@ export function useNativeChatStructuredPaneNotices({
   hostSendGate: ReturnType<typeof useNativeChatHostSendGate>
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
+  /** A new bot's first screen says why its setup failed, so the composer doesn't. */
+  firstScreen?: NativeChatFirstScreen | null
   hostNotice: NativeChatComposerNotice | null
   fork: NativeChatForkSurface | undefined
 }) {
@@ -162,8 +179,7 @@ export function useNativeChatStructuredPaneNotices({
     onRechecked
   })
   const availability = useNativeChatAvailabilityNotice({
-    // While Install or the sign-in strip shows, it already says what is missing and offers the fix.
-    unavailable: installing || install.signIn ? null : unavailable,
+    unavailable: unavailableToSay(unavailable, installing || install.signIn !== null, firstScreen),
     setup,
     agent: props.agent,
     wslDistro: continuation.view.wslDistro,
@@ -220,9 +236,10 @@ export function useNativeChatStructuredPaneNotices({
     phase: hostPhase,
     agentName: agentLabel,
     host: continuation.view,
-    fork
+    fork,
+    onFirstScreen: firstScreen !== null
   })
-  if (startFailure && !installing) {
+  if (startFailure && !installing && !firstScreen) {
     notices.push(startFailure)
   }
   if (hostNotice) {
@@ -246,5 +263,5 @@ export function useNativeChatStructuredPaneNotices({
     }),
     [setup, signInInComposer, backgroundWork, hideRowInstall]
   )
-  return { setup: rowSetup, notices: shown }
+  return { setup: rowSetup, notices: shown, setupFailure: firstScreen ? startFailure : null }
 }

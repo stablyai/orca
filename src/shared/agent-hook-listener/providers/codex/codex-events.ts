@@ -49,7 +49,7 @@ import {
   pendingCodexAsyncQuestion,
   trackCodexAsyncQuestions
 } from './codex-async-questions'
-import { readCodexOpenQuestion } from './codex-open-question'
+import { readCodexOpenQuestion, type CodexOpenQuestion } from './codex-open-question'
 import { parentReadDeferred, reviewerEvidenceDeferred } from './codex-rollout-prefetch-scope'
 import { retireCodexPaneTranscripts } from './codex-pane-transcript-retirement'
 
@@ -207,6 +207,134 @@ function resolveCodexLeadModel(
   }
 }
 
+/** Reads a child's rollout before its approval is classified; the shared parent rollout fills the whole roster. */
+function readChildApprovalRollout(
+  state: HookListenerState,
+  paneKey: string,
+  transcriptPath: string
+): void {
+  const transcriptState = getOrCreateCodexSubagentTranscriptState(state, paneKey)
+  if (sameRollout(transcriptState.parent.filePath, transcriptPath)) {
+    reconcileCodexSubagentTranscript(
+      transcriptState,
+      getOrCreateCodexSubagentRoster(state, paneKey),
+      transcriptPath
+    )
+  } else {
+    reconcileCodexSubagentReviewer(transcriptState, transcriptPath)
+  }
+}
+
+/** Records in the roster what a child's own event says about it. */
+function recordCodexChildEvent(
+  state: HookListenerState,
+  eventName: unknown,
+  paneKey: string,
+  hookPayload: Record<string, unknown>,
+  child: {
+    agentId: string
+    transcriptPath: string | undefined
+    stateName: 'working' | 'waiting' | 'done'
+    toolName: string | undefined
+    openQuestion: CodexOpenQuestion | undefined
+  }
+): ReturnType<typeof getOrCreateCodexSubagentRoster> {
+  const { agentId, transcriptPath, stateName, toolName, openQuestion } = child
+  // Why: reconcile the child rollout reviewer before classifying its approval, including after relay restart.
+  const childState = resolveCodexApprovalOwnedState(
+    state,
+    eventName,
+    paneKey,
+    transcriptPath,
+    stateName
+  )
+  const roster = getOrCreateCodexSubagentRoster(state, paneKey)
+  upsertCodexSubagent(
+    roster,
+    agentId,
+    {
+      agentType: readString(hookPayload, 'agent_type'),
+      model: readString(hookPayload, 'model'),
+      state: childState === 'waiting' ? 'waiting' : 'working',
+      fromHook: true,
+      newApproval: eventName === 'PermissionRequest' && !!toolName,
+      openQuestion
+    },
+    Date.now()
+  )
+  return roster
+}
+
+/** Reads the root's rollout when the event names it, and notes the question this event opens. */
+function readCodexLeadRollout(
+  state: HookListenerState,
+  paneKey: string,
+  eventName: unknown,
+  transcriptPath: string | undefined,
+  openQuestion: CodexOpenQuestion | undefined
+): CodexSubagentTranscriptState | undefined {
+  const transcript = transcriptPath
+    ? getOrCreateCodexSubagentTranscriptState(state, paneKey)
+    : state.codexSubagentTranscriptByPaneKey.get(paneKey)
+  if (transcript) {
+    if (transcriptPath) {
+      const roster = getOrCreateCodexSubagentRoster(state, paneKey)
+      reconcileCodexSubagentTranscript(transcript, roster, transcriptPath)
+    }
+    // Set after the read (unless deferred): unread pre-hook bytes may only reject an earlier question.
+    transcript.openQuestion = transcriptPath && !parentReadDeferred() ? openQuestion : undefined
+    if (eventName === 'UserPromptSubmit' || eventName === 'SessionStart') {
+      transcript.rootTurn.interrupted = false
+    }
+  }
+  return transcript
+}
+
+/** Records the root's turn: its state, when it started, how it ended and its model. */
+function recordCodexLeadTurn(
+  state: HookListenerState,
+  eventName: unknown,
+  paneKey: string,
+  hookPayload: Record<string, unknown>,
+  lead: {
+    leadState: 'working' | 'waiting' | 'done'
+    startsTurn: boolean
+    transcript: CodexSubagentTranscriptState | undefined
+  }
+): ReturnType<typeof setCodexMainAgentTurnState> {
+  const { leadState, startsTurn, transcript } = lead
+  const previousLead = state.codexLeadStateByPaneKey.get(paneKey)
+  const turnId = readString(hookPayload, 'turn_id')
+  const sessionId = readString(hookPayload, 'session_id')
+  // Why: Codex fires no Stop for a failed turn, so a Stop for one is the rollout's end replayed.
+  const turnEnd =
+    eventName === 'Stop' && previousLead?.state !== 'done' && turnId !== undefined
+      ? codexTranscriptTurnEnd(transcript, turnId)
+      : undefined
+  const failedTurn = turnEnd?.end === 'failed'
+  const { model, lastHookModel } = resolveCodexLeadModel(
+    eventName,
+    hookPayload,
+    previousLead,
+    transcript
+  )
+  return setCodexMainAgentTurnState(state, paneKey, {
+    state: leadState,
+    ...(startsTurn &&
+    ((turnId && turnId !== previousLead?.turnId) ||
+      (sessionId && sessionId !== previousLead?.sessionId))
+      ? { stateStartedAt: Date.now() }
+      : {}),
+    ...(failedTurn
+      ? { outcome: 'failure' as const, ...(turnEnd.failure ? { failure: turnEnd.failure } : {}) }
+      : codexLeadOutcomeForEvent(eventName, previousLead, leadState)),
+    model,
+    lastHookModel,
+    sessionId,
+    turnId: turnId ?? (startsTurn ? null : undefined)
+  })
+}
+
 export function normalizeCodexEvent(
   state: HookListenerState,
   eventName: unknown,
@@ -246,60 +374,21 @@ export function normalizeCodexEvent(
     retireCodexPaneTranscripts(state, paneKey)
   }
   if (agentId && transcriptPath && eventName === 'PermissionRequest') {
-    const transcriptState = getOrCreateCodexSubagentTranscriptState(state, paneKey)
-    if (sameRollout(transcriptState.parent.filePath, transcriptPath)) {
-      reconcileCodexSubagentTranscript(
-        transcriptState,
-        getOrCreateCodexSubagentRoster(state, paneKey),
-        transcriptPath
-      )
-    } else {
-      reconcileCodexSubagentReviewer(transcriptState, transcriptPath)
-    }
+    readChildApprovalRollout(state, paneKey, transcriptPath)
   }
   const openQuestion = readCodexOpenQuestion(eventName, hookPayload)
-  const transcript = agentId
-    ? undefined
-    : transcriptPath
-      ? getOrCreateCodexSubagentTranscriptState(state, paneKey)
-      : state.codexSubagentTranscriptByPaneKey.get(paneKey)
-  if (transcript) {
-    if (transcriptPath) {
-      const roster = getOrCreateCodexSubagentRoster(state, paneKey)
-      reconcileCodexSubagentTranscript(transcript, roster, transcriptPath)
-    }
-    // Set after the read (unless deferred): unread pre-hook bytes may only reject an earlier question.
-    transcript.openQuestion = transcriptPath && !parentReadDeferred() ? openQuestion : undefined
-    if (eventName === 'UserPromptSubmit' || eventName === 'SessionStart') {
-      transcript.rootTurn.interrupted = false
-    }
-  }
   if (agentId) {
-    // Why: reconcile the child rollout reviewer before classifying its approval, including after relay restart.
-    const childState = resolveCodexApprovalOwnedState(
-      state,
-      eventName,
-      paneKey,
-      transcriptPath,
-      stateName
-    )
-    const roster = getOrCreateCodexSubagentRoster(state, paneKey)
-    upsertCodexSubagent(
-      roster,
+    const roster = recordCodexChildEvent(state, eventName, paneKey, hookPayload, {
       agentId,
-      {
-        agentType: readString(hookPayload, 'agent_type'),
-        model: readString(hookPayload, 'model'),
-        state: childState === 'waiting' ? 'waiting' : 'working',
-        fromHook: true,
-        newApproval: eventName === 'PermissionRequest' && !!toolName,
-        openQuestion
-      },
-      Date.now()
-    )
+      transcriptPath,
+      stateName,
+      toolName,
+      openQuestion
+    })
     enrichCodexSubagentIdentity(roster, agentId, transcriptPath)
     return buildCodexChildDrivenStatusPayload(state, eventName, paneKey, hookPayload)
   }
+  const transcript = readCodexLeadRollout(state, paneKey, eventName, transcriptPath, openQuestion)
 
   if (eventName === 'Stop' && !hasCodexTranscriptSubagents(state, paneKey)) {
     // Clear the existing roster so missing child Stops cannot reseed stale children from the previous row (CLI0.144).
@@ -318,36 +407,10 @@ export function normalizeCodexEvent(
     trackCodexAsyncQuestions(state, paneKey, eventName, hookPayload) && ownedState === 'working'
       ? 'waiting'
       : ownedState
-  const previousLead = state.codexLeadStateByPaneKey.get(paneKey)
-  const turnId = readString(hookPayload, 'turn_id')
-  const sessionId = readString(hookPayload, 'session_id')
-  // Why: Codex fires no Stop for a failed turn, so a Stop for one is the rollout's end replayed.
-  const turnEnd =
-    eventName === 'Stop' && previousLead?.state !== 'done' && turnId !== undefined
-      ? codexTranscriptTurnEnd(transcript, turnId)
-      : undefined
-  const failedTurn = turnEnd?.end === 'failed'
-  const startsTurn = activityEventName === 'UserPromptSubmit'
-  const { model, lastHookModel } = resolveCodexLeadModel(
-    eventName,
-    hookPayload,
-    previousLead,
+  const record = recordCodexLeadTurn(state, eventName, paneKey, hookPayload, {
+    leadState,
+    startsTurn: activityEventName === 'UserPromptSubmit',
     transcript
-  )
-  const record = setCodexMainAgentTurnState(state, paneKey, {
-    state: leadState,
-    ...(startsTurn &&
-    ((turnId && turnId !== previousLead?.turnId) ||
-      (sessionId && sessionId !== previousLead?.sessionId))
-      ? { stateStartedAt: Date.now() }
-      : {}),
-    ...(failedTurn
-      ? { outcome: 'failure' as const, ...(turnEnd.failure ? { failure: turnEnd.failure } : {}) }
-      : codexLeadOutcomeForEvent(eventName, previousLead, leadState)),
-    model,
-    lastHookModel,
-    sessionId,
-    turnId: turnId ?? (startsTurn ? null : undefined)
   })
   return buildCodexStatusPayload(state, eventName, promptText, paneKey, hookPayload, {
     ...resolveCodexPaneStatus(state, paneKey, record),

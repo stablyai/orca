@@ -9,6 +9,7 @@ import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent
 import { decodeJournalOutcome } from '../outcomes/journal-outcome-codec'
 import { outcomeFormat3Card } from '../outcomes/journal-outcome-format-3'
 import { z } from 'zod'
+import type { JournalInputSource } from '../input-order/journal-input-source-schema'
 import type { JournalOutcomeSource } from '../outcomes/journal-outcome-format'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import { refreshJournalInputCandidate } from '../input-order/journal-input-obligations'
@@ -19,6 +20,8 @@ import {
 } from '../input-order/journal-input-source'
 import { DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED } from '../projection/journal-dispatch-doubt-reasons'
 import type Database from '../../../sqlite/sync-database'
+
+type OrderedAdmissions = [id: string, admission: JournalInputSource][]
 
 /** Restore runtime views from retained admissions; newest complete records still own deletion. */
 export function restoreRetainedJournalInputs(
@@ -35,7 +38,24 @@ export function restoreRetainedJournalInputs(
   const ordered = [...memoryJournalMap(state.inputs.sources)].sort(
     ([, a], [, b]) => (journalInputSourceSequence(a) ?? 0) - (journalInputSourceSequence(b) ?? 0)
   )
-  const families = new Map<string, typeof ordered>()
+  const families = restoreAdmissions(db, state, source, ordered, acceptedPrefix)
+  restoreCardSelections(db, state, source, families)
+  restoreReturnedCommands(state)
+  restoreProviderEchoes(db, state, source, prefixRevisions)
+  for (const [id] of ordered) {
+    refreshJournalInputCandidate(state, id)
+  }
+}
+
+/** Re-links each admission to its send; returns the admissions of each queued card, oldest first. */
+function restoreAdmissions(
+  db: Database.Database,
+  state: JournalReducerState,
+  source: JournalOutcomeSource,
+  ordered: OrderedAdmissions,
+  acceptedPrefix: ReadonlyMap<string, AgentJournalSubmission> | undefined
+): ReadonlyMap<string, OrderedAdmissions> {
+  const families = new Map<string, OrderedAdmissions>()
   const owner = journalInputOrder(state)
   const personal = restoredJournalPersonAcceptance(db, state, source)
   for (const [id, admission] of ordered) {
@@ -65,6 +85,16 @@ export function restoreRetainedJournalInputs(
       state.inputs.rejections.set(id, send)
     }
   }
+  return families
+}
+
+/** Which admission each queued card stood for when it was first recorded. */
+function restoreCardSelections(
+  db: Database.Database,
+  state: JournalReducerState,
+  source: JournalOutcomeSource,
+  families: ReadonlyMap<string, OrderedAdmissions>
+): void {
   const first =
     db.prepare(`SELECT seq,field,entry_key,format,ordinal,value_json,deleted FROM journal_outcomes
     WHERE generation=? AND field='queue.cards' AND entry_key=? AND seq<=? ORDER BY seq LIMIT 1`)
@@ -100,16 +130,10 @@ export function restoreRetainedJournalInputs(
     const decision = latest
       ? latestSubmission.get(source.generation, JSON.stringify(latest), source.through)
       : undefined
-    const decisionSequence = typeof decision?.seq === 'number' ? decision.seq : Infinity
-    const terminalBeforeSelection =
-      send &&
-      (send.dispatchState === 'accepted' || send.dispatchState === 'rejected') &&
-      (send.dispatchState === 'accepted'
-        ? (state.receipts.get(latest!)?.cursor.sequence ?? decisionSequence) < value.seq
-        : typeof decision?.seq === 'number' && decision.seq < value.seq)
+    const settledBefore = isSettledBefore(state, latest, send, decision?.seq, value.seq)
     const selected =
       card.consumedAs ??
-      (card.holdReason === 'delivery_unconfirmed' && !terminalBeforeSelection ? latest : undefined)
+      (card.holdReason === 'delivery_unconfirmed' && !settledBefore ? latest : undefined)
     if (selected) {
       state.inputs.presentations.set(selected, card)
       const current = state.queue.cards.get(id)
@@ -118,6 +142,24 @@ export function restoreRetainedJournalInputs(
       }
     }
   }
+}
+
+/** Whether the send was already accepted or rejected when the record at `sequence` was written. */
+function isSettledBefore(
+  state: JournalReducerState,
+  id: string | undefined,
+  send: AgentJournalSubmission | undefined,
+  decidedAt: unknown,
+  sequence: number
+): boolean {
+  if (send?.dispatchState === 'accepted') {
+    const decisionSequence = typeof decidedAt === 'number' ? decidedAt : Infinity
+    return (state.receipts.get(id!)?.cursor.sequence ?? decisionSequence) < sequence
+  }
+  return send?.dispatchState === 'rejected' && typeof decidedAt === 'number' && decidedAt < sequence
+}
+
+function restoreReturnedCommands(state: JournalReducerState): void {
   state.queue.returnedCommands.clear()
   for (const card of memoryJournalMap(state.queue.cards).values()) {
     if (card.consumedAs && state.normalizedHandOffs.has(card.consumedAs)) {
@@ -127,6 +169,15 @@ export function restoreRetainedJournalInputs(
       state.queue.returnedCommands.add(card.messageId)
     }
   }
+}
+
+/** Marks the items whose provider has echoed them back. */
+function restoreProviderEchoes(
+  db: Database.Database,
+  state: JournalReducerState,
+  source: JournalOutcomeSource,
+  prefixRevisions: ReadonlyMap<string, number> | undefined
+): void {
   const removals =
     db.prepare(`SELECT seq,field,entry_key,format,ordinal,value_json,deleted FROM journal_outcomes
     WHERE generation=? AND field='tombstones' AND entry_key=? AND seq>? AND seq<=? ORDER BY seq`)
@@ -164,8 +215,5 @@ export function restoreRetainedJournalInputs(
     if (item.revision > (prefixRevisions?.get(native) ?? 0) + 2 * restatements) {
       state.inputs.echoes.add(native)
     }
-  }
-  for (const [id] of ordered) {
-    refreshJournalInputCandidate(state, id)
   }
 }

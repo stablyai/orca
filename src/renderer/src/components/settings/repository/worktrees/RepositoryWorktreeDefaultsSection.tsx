@@ -4,6 +4,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Repo } from '#shared/repository/repo-types'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
+import { runOnFieldLeave } from '../../../ui/run-on-field-leave'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { BaseRefPicker } from '../../../source-control/BaseRefPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
@@ -219,7 +220,10 @@ export function RepositoryWorktreeDefaultsSection({
           onTextChange={() => {
             editedLocationRepoRef.current = repo.id
           }}
-          onBlur={(e) => void saveLocation(e.currentTarget.value)}
+          onBlur={(e) => {
+            const field = e.currentTarget
+            runOnFieldLeave(field, () => void saveLocation(field.value))
+          }}
           onWindowClose={saveLocation}
           className="h-9 text-sm"
         />
