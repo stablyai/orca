@@ -38375,5 +38375,41 @@
     "back": "返回",
     "next": "下一步",
     "gotIt": "知道了"
+  },
+  "websites": {
+    "edit": "編輯網站…",
+    "address": {
+      "invalid": "請輸入網站位址，例如 linear.app。",
+      "blockedScheme": "只能固定網址。此位址以「{{scheme}}:」開頭。",
+      "credentials": "請從此位址移除使用者名稱和密碼。",
+      "insecure": "此位址不安全。",
+      "useHttps": "改用 https",
+      "duplicate": "{{name}} 已固定。",
+      "openIt": "開啟",
+      "label": "位址",
+      "placeholder": "貼上連結或輸入位址"
+    },
+    "fromHistory": "你造訪過的網站",
+    "icon": "圖示",
+    "iconFromSite": "網站本身的圖示",
+    "iconLetter": "{{color}} 背景上的字母",
+    "note": {
+      "local": "在這台電腦上開啟。圖示會在你首次造訪後顯示。",
+      "unreached": "Orca 無法查詢這個網站。你仍然可以固定它：它可能需要登入或使用你的 VPN。",
+      "signIn": "接下來，請在頁面上登入，或從其他瀏覽器匯入登入資訊。"
+    },
+    "editTitle": "編輯網站",
+    "name": "名稱",
+    "defaultLogins": "你的瀏覽器分頁",
+    "openLinksIn": "新分頁連結的開啟位置",
+    "linksInOrca": "Orca 瀏覽器分頁",
+    "linksInSystem": "你的預設瀏覽器",
+    "backToPinned": "返回固定的頁面",
+    "linkCopied": "已複製連結",
+    "copyLink": "複製連結",
+    "limit": "最多可固定 {{count}} 個網站。請先取消固定其中一個。",
+    "iconUpload": "上傳圖片…",
+    "iconCustom": "你的圖片",
+    "iconFailed": "無法使用該圖片。請改用 10 MB 以下的 PNG、JPEG、WebP、SVG 或 ICO 檔案。"
   }
 }

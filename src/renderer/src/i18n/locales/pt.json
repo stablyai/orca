@@ -39110,5 +39110,41 @@
     "back": "Voltar",
     "next": "Próximo",
     "gotIt": "Entendi"
+  },
+  "websites": {
+    "edit": "Editar site…",
+    "address": {
+      "invalid": "Digite o endereço de um site, como linear.app.",
+      "blockedScheme": "Só é possível fixar endereços da web. Este começa com “{{scheme}}:”.",
+      "credentials": "Remova o nome de usuário e a senha deste endereço.",
+      "insecure": "Este endereço não é seguro.",
+      "useHttps": "Usar https em vez disso",
+      "duplicate": "{{name}} já está fixado.",
+      "openIt": "Abrir",
+      "label": "Endereço",
+      "placeholder": "Cole um link ou digite um endereço"
+    },
+    "fromHistory": "Sites que você visita",
+    "icon": "Ícone",
+    "iconFromSite": "Ícone do próprio site",
+    "iconLetter": "Letra sobre {{color}}",
+    "note": {
+      "local": "Abre neste computador. O ícone aparece após sua primeira visita.",
+      "unreached": "O Orca não conseguiu consultar este site. Você ainda pode fixá-lo: talvez ele exija login ou sua VPN.",
+      "signIn": "Em seguida, faça login na página ou importe seu login de outro navegador."
+    },
+    "editTitle": "Editar site",
+    "name": "Nome",
+    "defaultLogins": "Suas abas do navegador",
+    "openLinksIn": "Abrir links de nova aba em",
+    "linksInOrca": "Uma aba do navegador do Orca",
+    "linksInSystem": "Seu navegador padrão",
+    "backToPinned": "Voltar à página fixada",
+    "linkCopied": "Link copiado",
+    "copyLink": "Copiar link",
+    "limit": "Você pode fixar até {{count}} sites. Desafixe um primeiro.",
+    "iconUpload": "Enviar imagem…",
+    "iconCustom": "Sua imagem",
+    "iconFailed": "Não foi possível usar essa imagem. Tente um arquivo PNG, JPEG, WebP, SVG ou ICO de até 10 MB."
   }
 }
