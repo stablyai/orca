@@ -25832,7 +25832,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} não pode pedir aprovação antes de agir, então este chat continua com {{agent}} enquanto ele solicita aprovação.",
         "agentSwitchFailed": "Não foi possível trocar de agente, então este chat continua com {{agent}}.",
         "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat.",
-        "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login."
+        "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login.",
+        "promptAnswerInvalidDate": "\"{{field}}\" precisa de uma data válida (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" precisa de uma data e hora válidas com deslocamento de fuso horário (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" não é uma resposta válida."
       },
       "writeNotice": {
         "notDoneReadHistory": "Não foi possível carregar o histórico deste chat.",
@@ -25920,7 +25923,8 @@
         "pickDropsApprovals": "Esse agente não pode pedir aprovação antes de agir, e este chat pede aprovação, então o chat permanece no agente atual.",
         "pickUnavailable": "Esse agente não está disponível no computador que executa este chat, então o chat permanece no agente atual. Instale-o lá ou escolha outro agente.",
         "workerTaskOpen": "Este chat ainda tem uma tarefa de worker aberta.",
-        "waitForWorkerTask": "Tente novamente após a conclusão dessa tarefa."
+        "waitForWorkerTask": "Tente novamente após a conclusão dessa tarefa.",
+        "promptAnswerInvalid": "Esta resposta não é válida."
       },
       "newRowsAnnouncement": "Novas mensagens chegaram enquanto você estava ausente",
       "newRowsMarker": "Novas",

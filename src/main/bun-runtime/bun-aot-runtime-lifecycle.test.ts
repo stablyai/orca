@@ -374,7 +374,6 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
         tokenPath,
         appVersion
       })
-      await run?.saved
       if (process.platform === 'win32') {
         await expect
           .poll(async () => (await readBunDaemonRuns(runtimeDir))[0]?.windowsLogonId)
