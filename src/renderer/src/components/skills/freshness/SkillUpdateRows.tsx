@@ -16,7 +16,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { SkillUpdateRow, type SkillReplaceToggle, type SkillRowPhase } from './SkillUpdateRow'
-import type { SkillBackupLocation } from '@/lib/skills/presentation/skill-backup-location'
+import {
+  skillBackupPaths,
+  type SkillBackupLocation
+} from '@/lib/skills/presentation/skill-backup-location'
 
 // Why: what Update changes reads first, then what it leaves for the user.
 const ROW_ORDER: readonly BundledSkillPlanState[] = [
@@ -27,12 +30,13 @@ const ROW_ORDER: readonly BundledSkillPlanState[] = [
   'current'
 ]
 
-/** A finished run lists what it changed and what it left; untouched skills stay off. */
+/** A finished run lists what it changed, moved and left; untouched skills stay off. */
 function resultShowsRow(outcome: BundledSkillOutcome | undefined): boolean {
   return Boolean(
     outcome &&
     (bundledSkillOutcomeText(outcome) !== 'No change' ||
-      outcome.ops.some((op) => op.kind === 'leave'))
+      outcome.ops.some((op) => op.kind === 'leave') ||
+      skillBackupPaths(outcome.ops).length > 0)
   )
 }
 

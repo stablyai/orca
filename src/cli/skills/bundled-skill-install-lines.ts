@@ -12,7 +12,8 @@ import {
 } from '#shared/skills/bundled/bundled-skill-backup-refusal'
 import {
   BUNDLED_SKILL_LEAVE_REASON_TEXT,
-  BUNDLED_SKILL_PLAN_OP_TEXT
+  BUNDLED_SKILL_PLAN_OP_TEXT,
+  bundledSkillOpLeftovers
 } from '#shared/skills/bundled/bundled-skill-summary'
 
 function leaveText(reason: string | undefined): string {
@@ -23,8 +24,12 @@ function leaveText(reason: string | undefined): string {
   return `Update skipped: ${text}`
 }
 
-function describePlanOp(op: BundledSkillOp): string {
-  return op.kind === 'leave' ? leaveText(op.reason) : BUNDLED_SKILL_PLAN_OP_TEXT[op.kind]
+function describePlanOp(op: BundledSkillOp, backupFolder: string): string {
+  if (op.kind === 'leave') {
+    return leaveText(op.reason)
+  }
+  const text = BUNDLED_SKILL_PLAN_OP_TEXT[op.kind]
+  return op.kind === 'replace' ? `${text}. Old copy moves to ${backupFolder}` : text
 }
 
 function describeRefusal(notice: BundledSkillRefusalNotice, backupFolder: string): string {
@@ -107,9 +112,15 @@ export function hasReplaceableLeave(plan: BundledSkillPlan): boolean {
   )
 }
 
-export function describePlan(plan: BundledSkillPlan): string[] {
+/** Names every copy the run would move, and where to. */
+export function describePlan(plan: BundledSkillPlan, backupFolder: string): string[] {
   return plan.skills.flatMap((entry) => [
     entry.name,
-    ...entry.ops.map((op) => `  ${op.path}: ${describePlanOp(op)}`)
+    ...entry.ops.flatMap((op) => [
+      `  ${op.path}: ${describePlanOp(op, backupFolder)}`,
+      ...bundledSkillOpLeftovers(op).map(
+        (path) => `  ${path}: Left-over copy moves to ${backupFolder}`
+      )
+    ])
   ])
 }

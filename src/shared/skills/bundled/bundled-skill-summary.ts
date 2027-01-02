@@ -11,7 +11,11 @@ import {
 } from './bundled-skill-plan'
 import type { SkillInstallProviderId } from '../installation/skill-install-providers'
 import { bundledSkillOpPublished } from './bundled-skill-backup-refusal'
-import { bundledSkillLocation, type BundledSkillLocation } from './bundled-skill-locations'
+import {
+  bundledSkillLocation,
+  collapseHomePath,
+  type BundledSkillLocation
+} from './bundled-skill-locations'
 
 /** Ordered by precedence: a skill shows its highest state. */
 export type BundledSkillPlanState = 'current' | 'attention' | 'install' | 'update' | 'repair'
@@ -60,10 +64,18 @@ export const BUNDLED_SKILL_PLAN_OP_TEXT: Readonly<
   restore: 'Repair'
 }
 
+/** Old copies an interrupted update left beside `op`, which the next run moves to backups. */
+export function bundledSkillOpLeftovers(op: Pick<BundledSkillOp, 'cleanup'>): string[] {
+  return op.cleanup.flatMap((item) => (item.action === 'backup' ? [item.path] : []))
+}
+
 /** One location's summary state; other owners' and other builds' copies read as current. */
 function opPlanState(
-  op: Pick<BundledSkillOp, 'kind' | 'reason' | 'previous'>
+  op: Pick<BundledSkillOp, 'kind' | 'reason' | 'previous' | 'cleanup'>
 ): BundledSkillPlanState {
+  if (bundledSkillOpLeftovers(op).length > 0) {
+    return 'repair'
+  }
   // Other owners’ same-named skills, and another Orca build's copy, are listed without flagging them.
   if (op.kind === 'leave' && (op.reason === 'other' || op.reason === 'other-build')) {
     return 'current'
@@ -94,6 +106,8 @@ export type BundledSkillPlanSkillSummary = {
   state: BundledSkillPlanState
   /** One per planned location, labelled by agent; the dialog's rows and location table. */
   locations: BundledSkillLocation[]
+  /** Leftover copies this run moves to backups, with the planned host's home shown as `~`. */
+  leftovers: string[]
   upToDate: boolean
 }
 
@@ -104,6 +118,9 @@ export function summarizeBundledSkillPlan(plan: BundledSkillPlan): BundledSkillP
       name: entry.name,
       state,
       locations: entry.ops.map((op) => bundledSkillLocation(op, plan.homeDirectory)),
+      leftovers: entry.ops
+        .flatMap(bundledSkillOpLeftovers)
+        .map((path) => collapseHomePath(path, plan.homeDirectory)),
       upToDate: state === 'current' && entry.ops.every((op) => op.kind === 'keep')
     }
   })

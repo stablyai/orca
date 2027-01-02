@@ -11,7 +11,11 @@ import {
 } from '#shared/skills/capabilities/skill-install-capability'
 import { bundledSkillNames } from '#shared/skills/bundled/bundled-skill-names'
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
-import { captureRuntimeTargetPairing } from '../../rpc/environment-revisions/runtime-target-pairing'
+import { runtimeEnvironmentPairingChangedError } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
+import {
+  captureRuntimeTargetPairing,
+  type RuntimeTargetPairing
+} from '../../rpc/environment-revisions/runtime-target-pairing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import {
   runtimeEnvironmentCapabilityProof,
@@ -51,6 +55,13 @@ function localPlanRequest(
   }
 }
 
+// The host each remote plan came from: a re-paired server ID can name a machine nobody reviewed,
+// and identical skills there give the same digest.
+const planPairings = new WeakMap<
+  BundledSkillPlan,
+  RuntimeTargetPairing<Extract<BundledSkillTarget, { kind: 'environment' }>>
+>()
+
 /** Plans on the host that runs the agents; a paired host plans its own disk, never this one's. */
 export async function planBundledSkillsOnTarget(
   target: BundledSkillTarget,
@@ -76,16 +87,18 @@ export async function planBundledSkillsOnTarget(
   const plan = await callRuntimeRpc(pairing.target, 'skills.planBundledOrca', request, {
     timeoutMs: BUNDLED_SKILL_PLAN_TIMEOUT_MS
   })
+  planPairings.set(plan, pairing)
   return { kind: 'plan', plan }
 }
 
-/** Runs the plan `request` produced on `target`, identified by its digest. */
+/** Runs the `plan` that `request` produced, and only on the host that planned it. */
 export async function executeBundledSkillsOnTarget(
   target: BundledSkillTarget,
-  planDigest: string,
+  plan: BundledSkillPlan,
   request: BundledSkillPlanRequest,
   beforeSend?: () => void
 ): Promise<BundledSkillInstallResult> {
+  const { planDigest } = plan
   if (target.kind === 'ssh') {
     throw new Error('skill-install-ssh-host-not-served')
   }
@@ -96,7 +109,11 @@ export async function executeBundledSkillsOnTarget(
       request: localPlanRequest(target, request)
     })
   }
-  const pairing = captureRuntimeTargetPairing(target)
+  const pairing = planPairings.get(plan)
+  if (!pairing) {
+    throw runtimeEnvironmentPairingChangedError()
+  }
+  pairing.assertCurrent()
   if (!(await supportsSelectedNames(target.environmentId, request.names))) {
     throw new Error('Update Orca on the server to install renamed Orca skills.')
   }

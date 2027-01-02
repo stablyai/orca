@@ -4,7 +4,7 @@ import {
 } from '@/lib/skills/presentation/skill-update-backup-warnings'
 import { bundledSkillSetupAttentionMessage } from '@/lib/skills/presentation/bundled-skill-setup-result-copy'
 import {
-  bundledSkillReplaceConfirmation,
+  bundledSkillMoveConfirmation,
   bundledSkillSetupChanges,
   type BundledSkillSetupChanges
 } from '@/lib/skills/presentation/bundled-skill-setup-copy'
@@ -170,12 +170,14 @@ export function useBundledSkillInstall(options: {
             message: bundledSkillSetupAttentionMessage(planned.plan)
           }
         } else {
-          if (request.force) {
-            const question = bundledSkillReplaceConfirmation(planned.plan, backupHost)
+          const question = bundledSkillMoveConfirmation(planned.plan, backupHost)
+          // A retry with nothing left to move skips this and finishes its remaining work.
+          if (question || setup) {
             const callerIsCurrent = (): boolean =>
               mountedRef.current && setup?.isCurrent?.() !== false
-            // Why a plan with no question may go on: a retry whose copies already moved has work to finish.
-            if (question ? !callerIsCurrent() : setup) {
+            // Why an actual replace: agreeing to move a leftover is no consent to run setup.
+            const setupApplies = !setup || bundledSkillSetupChanges(planned.plan).replaced
+            if (!setupApplies || !callerIsCurrent()) {
               return stop()
             }
             if (question && !(await confirm(question))) {
@@ -198,14 +200,9 @@ export function useBundledSkillInstall(options: {
               return stop()
             }
           }
-          const result = await executeBundledSkillsOnTarget(
-            target,
-            planned.plan.planDigest,
-            request,
-            () => {
-              submittedHome = planned.plan.homeDirectory
-            }
-          )
+          const result = await executeBundledSkillsOnTarget(target, planned.plan, request, () => {
+            submittedHome = planned.plan.homeDirectory
+          })
           next = {
             kind: 'done',
             result,

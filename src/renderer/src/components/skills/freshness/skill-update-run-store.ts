@@ -1,5 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import type { BundledSkillInstallResult } from '../../../../../shared/skills/bundled/bundled-skill-plan'
+import type {
+  BundledSkillInstallResult,
+  BundledSkillPlan
+} from '../../../../../shared/skills/bundled/bundled-skill-plan'
 import {
   summarizeBundledSkillOutcomes,
   type BundledSkillResultSummary
@@ -9,7 +12,9 @@ import {
   bundledSkillTargetKey,
   type BundledSkillTarget
 } from '@/lib/skills/runtime/bundled-skill-target'
+import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { executeBundledSkillsOnTarget } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import {
   getSkillFreshnessUpdateDialogRequest,
@@ -132,11 +137,11 @@ export function useLatestSkillUpdateRun(): SkillUpdateRun {
   return useSyncExternalStore(subscribeSkillUpdateRun, read, read)
 }
 
-/** Executes the plan the user reviewed on `target`, identified by its digest. */
+/** Executes the plan the user reviewed on `target`. */
 export async function startSkillUpdateRun(request: {
   target: BundledSkillTarget
   names: string[]
-  planDigest: string
+  plan: BundledSkillPlan
   force: string[]
 }): Promise<void> {
   const { target, names } = request
@@ -149,7 +154,7 @@ export async function startSkillUpdateRun(request: {
   slot.token = token
   latestTargetKey = targetKey
   setRun(targetKey, { state: 'running', targetKey, names, startedAt: Date.now() })
-  const settled = await executeBundledSkillsOnTarget(target, request.planDigest, {
+  const settled = await executeBundledSkillsOnTarget(target, request.plan, {
     force: request.force
   }).then(
     (result): SkillUpdateRun => {
@@ -169,7 +174,12 @@ export async function startSkillUpdateRun(request: {
       targetKey,
       names,
       finishedAt: Date.now(),
-      message: readIpcErrorDetail(error) ?? String(error)
+      message: isRuntimeEnvironmentPairingChangedError(error)
+        ? translate(
+            'auto.lib.dropFailureReason.hostUnreachable',
+            'The connection to the host changed or dropped. Try again.'
+          )
+        : (readIpcErrorDetail(error) ?? String(error))
     })
   )
   // Why: a completion for a run that was acknowledged or replaced is stale.
