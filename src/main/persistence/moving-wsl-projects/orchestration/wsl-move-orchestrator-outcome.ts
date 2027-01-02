@@ -52,6 +52,7 @@ export type WslMoveOutcome =
       error?: string
       detail?: string
       openTerminals?: WslMoveOpenTerminals
+      openTerminalsMore?: number
       undone?: true
       excused?: true
     }
@@ -75,6 +76,7 @@ const waitsForUnsavedText = (preview: WslMovePreview | WslMoveResult): boolean =
 /** Not for a terminal whose folder is unknown: it may be open elsewhere. */
 function openTerminalsOf(result: WslMovePreview | WslMoveResult): {
   openTerminals?: WslMoveOpenTerminals
+  openTerminalsMore?: number
 } {
   const names =
     'terminalNames' in result &&
@@ -82,11 +84,13 @@ function openTerminalsOf(result: WslMovePreview | WslMoveResult): {
       result.missingWorkspaceReason === 'terminal_running')
       ? (result.terminalNames ?? [])
       : []
+  const more = names.length - WSL_MOVE_OPEN_TERMINALS_MAX
   return names.length > 0
     ? {
         openTerminals: names
           .slice(0, WSL_MOVE_OPEN_TERMINALS_MAX)
-          .map((name) => sliceAtCodeUnitLimit(name, WSL_MOVE_OPEN_TERMINAL_NAME_MAX))
+          .map((name) => sliceAtCodeUnitLimit(name, WSL_MOVE_OPEN_TERMINAL_NAME_MAX)),
+        ...(more > 0 ? { openTerminalsMore: more } : {})
       }
     : {}
 }

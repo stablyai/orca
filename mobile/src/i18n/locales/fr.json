@@ -6822,7 +6822,8 @@
       "connectLinear": "Connecter Linear",
       "source": "Créer dans",
       "linearTeamsEmpty": "Aucune équipe Linear trouvée. Vérifiez la connexion à Linear sur votre ordinateur.",
-      "linearTeamsFailed": "Impossible de charger les équipes Linear."
+      "linearTeamsFailed": "Impossible de charger les équipes Linear.",
+      "draftLoadFailed": "Impossible de charger votre brouillon"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal vierge"
@@ -10762,6 +10763,7 @@
       "backToBots": "Retour aux bots",
       "newChat": "Nouveau chat",
       "yourChats": "Vos chats",
+      "backLabel": "Bots",
       "reconnecting": "Reconnexion à l’ordinateur de {{owner}}…"
     },
     "newAgentChatUnavailable": "Indisponible",
@@ -10821,6 +10823,18 @@
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
       "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+    },
+    "people": {
+      "title": "Personnes",
+      "admin": "Administrateur",
+      "member": "Membre",
+      "declined": "Refusé",
+      "emailNotSent": "E-mail non envoyé",
+      "invited": "Invité"
+    },
+    "member": {
+      "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
+      "adminOnly": "Seul un administrateur peut faire cela."
     }
   },
   "hostMutation": {

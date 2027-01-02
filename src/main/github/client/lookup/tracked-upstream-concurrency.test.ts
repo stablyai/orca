@@ -36,6 +36,10 @@ vi.mock('../../repositories/local-git-config-signature', () => ({
       : Promise.resolve(h.signature)
 }))
 
+vi.mock('../../../git/remotes/effective-git-config-signature', () => ({
+  readGlobalAndSystemGitConfigSignature: () => Promise.resolve(undefined)
+}))
+
 import { setLocalGitRuntimeRouter } from '../../../git/command-runner/host-routing/local-git-runtime-route'
 import { getReviewBranchSource, getTrackedUpstreamBranch } from './tracked-upstream-branch'
 import {

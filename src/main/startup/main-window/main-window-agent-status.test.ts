@@ -11,10 +11,10 @@ it('carries the registered failure to the main-owned window for only that turn',
       records: { ptyOfStatusPane: () => null },
       catalog: { resolveWorkspaceIdentity: () => null },
       agents: {
+        agentTransitions: gate.trigger,
         getAgentStatusOrchestrationContextForPaneKey: () => undefined,
         getAgentStatusTerminalHandleForPaneKey: () => undefined
       },
-      usageLimits: { terminalUsageLimit: gate.trigger },
       launches: { getLaunchStatementForPaneKey: () => null }
     }
   }

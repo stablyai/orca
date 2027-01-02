@@ -231,6 +231,7 @@ export function BrowserPageAnnotationTray({
                       }}
                     />
                     <BrowserAnnotationImageStrip
+                      worktreeId={worktreeId}
                       images={editImages.images}
                       onRemove={(id) => {
                         editImages.removeImage(id)

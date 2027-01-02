@@ -233,7 +233,7 @@ function useLeaving(card: AgentListRow | undefined): AgentListRow | undefined {
     if (card !== undefined) {
       return
     }
-    const timer = setTimeout(drop, MOTION_ROLES.menuClose.scaleMs)
+    const timer = setTimeout(drop, MOTION_ROLES.menuClose.opacityMs)
     return () => clearTimeout(timer)
   }, [card, drop])
   return card ?? last
