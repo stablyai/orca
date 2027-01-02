@@ -152,6 +152,8 @@ export type OrchestrationRpcResults = {
   'orchestration.inbox': {
     messages: OrchestrationMessageSummary[]
     count: number
+    /** Present only when the server applied a worktree filter, including on empty pages. */
+    worktreeId?: string
     otherMailboxes?: string[]
   }
   'orchestration.partyLocation': OrchestrationPartyLocationResult

@@ -7,6 +7,7 @@ import {
 } from '../questions/question-states-read'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { exposeMessageTimestamps } from '../utc-timestamp'
+import type { InboxWorktree } from './inbox-worktree-handles'
 
 // One page is copied onto the runtime's thread at once and must fit the reader's capped heap.
 const PAGE_MAX_ROWS = 500
@@ -16,6 +17,7 @@ export type InboxReplyArgs = {
   messageId?: string
   mailbox?: string
   runId?: string
+  worktree?: InboxWorktree
   /** Only worker questions still waiting for an answer, read or not. */
   pendingQuestions?: boolean
   /** SQLite's LIMIT: a negative one is no limit. */
@@ -35,7 +37,8 @@ export type InboxReplyPage = { messages: InboxReplyMessage[]; more: boolean }
 /** Newest mail first, read or not, without marking it read. A page is never empty while mail remains. */
 export function readInboxReply(
   connection: OrchestrationDbConnection,
-  { messageId, mailbox, runId, pendingQuestions, limit, beforeSequence }: InboxReplyArgs
+  { messageId, mailbox, runId, worktree, pendingQuestions, limit, beforeSequence }: InboxReplyArgs,
+  worktreeHandles?: readonly string[]
 ): InboxReplyPage {
   // Why: an `(? IS NULL OR run_id = ?)` predicate hides the sequence indexes and scans the table.
   const filters: string[] = []
@@ -51,6 +54,20 @@ export function readInboxReply(
   if (mailbox !== undefined) {
     filters.push('to_handle = ?')
     filterArgs.push(mailbox)
+  }
+  if (worktree) {
+    // Only the reader thread loads worker history. Never drop the filter on an in-place read.
+    if (!worktreeHandles) {
+      throw new Error('Worktree inbox history needs an orchestration database file')
+    }
+    if (!worktreeHandles.length) {
+      return { messages: [], more: false }
+    }
+    const values = JSON.stringify(worktreeHandles)
+    filters.push(
+      '(from_handle IN (SELECT value FROM json_each(?)) OR to_handle IN (SELECT value FROM json_each(?)))'
+    )
+    filterArgs.push(values, values)
   }
   if (beforeSequence !== undefined) {
     filters.push('sequence < ?')

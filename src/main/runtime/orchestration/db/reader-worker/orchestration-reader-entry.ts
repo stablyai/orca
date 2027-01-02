@@ -31,6 +31,7 @@ import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import { readRemoteWorkPending, readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
+import { inboxWorktreeHandles } from '../messages/inbox-worktree-handles'
 import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import {
   readAutomationRunsDailyOutcomes,
@@ -167,7 +168,11 @@ function runRead(
         : null
     }
     case 'inboxReply':
-      return readInboxReply(connection, request.args)
+      return readInboxReply(
+        connection,
+        request.args,
+        request.args.worktree ? inboxWorktreeHandles(connection, request.args.worktree) : undefined
+      )
     case 'workerHandoffs':
       return readWorkerHandoffs(connection, request.args)
     case 'remoteWorkPending':

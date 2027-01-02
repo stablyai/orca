@@ -113,6 +113,9 @@ function buildCall(
         }
       }
     case 'orchestration inbox':
+      if (has('worktree')) {
+        throw new Error(LEGACY_RELAY_CLI_UNSUPPORTED)
+      }
       return {
         method: 'orchestration.inbox',
         params: { ...self, limit: cappedInboxLimit(numberFlag(flags, 'limit')) }
