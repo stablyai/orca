@@ -98,6 +98,15 @@ function open(key: string, resource: Resource, target: RuntimeClientTarget): voi
           settle(byAgent)
         }
       },
+      onLost: () => {
+        if (live()) {
+          settled()
+          if (resource.model.state === 'pending') {
+            resource.model = { state: 'unavailable' }
+            listeners.notify()
+          }
+        }
+      },
       onError: lose,
       onClose: lose
     }

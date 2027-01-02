@@ -25,6 +25,7 @@ import * as shares from '../bots/sharing/bot-team-share-deliveries'
 import { connectorTriggers, runTriggerDelivery } from './connector-triggers'
 import { hostNeedsConnector } from './connector-connection-need'
 import type { WebhookHostService } from '../webhooks/webhook-host-service'
+import { deliveriesToTake } from '../bots/move/bot-move-intake'
 import { botMarksHeard, botMarksSaid, type BotMarkStore } from '../bots/move/bot-move-server'
 import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migration'
 import { turnAutomations } from './connector-turn-automations'
@@ -238,6 +239,7 @@ export function createConnectorCloud({
       sharesSaved: () => runtime.parts.bots.records.sharesSaved(),
       triggers: () =>
         connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
+      deliveriesToTake: (raws) => deliveriesToTake(runtime, raws),
       runTrigger: (delivery) =>
         runTriggerDelivery(
           {
