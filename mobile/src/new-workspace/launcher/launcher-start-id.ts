@@ -222,7 +222,7 @@ export async function releaseLauncherStartId(key: string, id: string): Promise<b
       startPersisted = await clearStartRow(startKey, hostId)
     } else if (!saved && clearPending.has(startKey)) {
       startPersisted = await clearStartRow(startKey, hostId)
-    } else if (!saved) {
+    } else if (!saved || saved.id !== id) {
       startPersisted = await persistDurableDraftFields(startKey)
     }
     if (!startPersisted) {
@@ -274,10 +274,16 @@ export async function clearLauncherStart(
       }
       return false
     }
-    const legacy = readSavedStart(readDurableDraftFields(key).start)
+    const rawLegacy = readDurableDraftFields(key).start
+    const legacy = readSavedStart(rawLegacy)
     if (legacy && !waiting.has(legacy.id)) {
       updateDurableDraftField(key, 'start', '', hostId)
-      return persistDurableDraftFields(key)
+      if (!(await persistDurableDraftFields(key))) {
+        if (options?.restoreOnFailure && rawLegacy && !readDurableDraftFields(key).start) {
+          updateDurableDraftField(key, 'start', rawLegacy, hostId)
+        }
+        return false
+      }
     }
     return true
   })
@@ -294,8 +300,8 @@ export function forgetClearedLauncherStart(key: string, clearing?: 'prompt' | 'a
   const { prompt, attachments, sending, start } = readDurableDraftFields(key)
   if (
     sending ||
-    (clearing !== 'prompt' && prompt?.trim()) ||
-    (clearing !== 'attachments' && attachments)
+    (clearing === undefined && (prompt?.trim() || attachments)) ||
+    (clearing === 'attachments' && prompt?.trim())
   ) {
     return
   }

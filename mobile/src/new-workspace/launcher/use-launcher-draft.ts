@@ -72,7 +72,7 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
       }
       const current = readDurableDraftFields(key).prompt ?? ''
       const next = typeof update === 'function' ? update(current) : update
-      if (!next.trim()) {
+      if (!next.trim() && current.trim()) {
         forgetClearedLauncherStart(key, 'prompt')
       }
       setPromptField(next)
@@ -88,7 +88,7 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
       }
       const current = readDurableDraftFields(key).attachments ?? ''
       const next = typeof update === 'function' ? update(current) : update
-      if (!next) {
+      if (!next && current) {
         forgetClearedLauncherStart(key, 'attachments')
       }
       setAttachmentsField(next)

@@ -406,7 +406,12 @@ it('deletes the start id row before clearing the prompt or sending row', async (
   expect(saved()).toHaveProperty('sending')
   expect(store.get(startKey)).toHaveProperty('start')
 
-  // Recovering via recoverCutOffSends flushes the deferred start delete before clearing sending.
+  // Recovering via recoverCutOffSends schedules a retry while still failing, then flushes start delete before clearing sending.
+  storage.onWrite = (key, value) => !(key === startKey && value === null)
+  expect(app.recoverCutOffSends(row)).toBe(10_000)
+  await vi.waitFor(() => {
+    expect(saved()).toHaveProperty('sending')
+  })
   const deferRecoveryWrites: { key: string; value: unknown }[] = []
   storage.onWrite = (key, value) => {
     deferRecoveryWrites.push({ key, value })
@@ -418,6 +423,7 @@ it('deletes the start id row before clearing the prompt or sending row', async (
     expect(saved()).not.toHaveProperty('sending')
   })
   storage.onWrite = null
+  expect(app.recoverCutOffSends(row)).toBeUndefined()
   const deferStartAt = deferRecoveryWrites.findIndex((w) => w.key === startKey && w.value === null)
   const deferSendingClearedAt = deferRecoveryWrites.findIndex(
     (w) => w.key === row.key && !Object(w.value ?? {}).sending
@@ -425,15 +431,26 @@ it('deletes the start id row before clearing the prompt or sending row', async (
   expect(deferStartAt).toBeGreaterThanOrEqual(0)
   expect(deferSendingClearedAt).toBeGreaterThan(deferStartAt)
 
-  // 4. clearLauncherStart still enforces a pending start-id delete even when an unrelated sending exists.
+  // 4. releaseLauncherStartId confirms a replacement id persisted on disk, and clearLauncherStart enforces a pending delete even with sending set.
   const { releaseLauncherStartId } = await import('./launcher-start-id')
   const unrelated = app.sendLauncherDraft(row, { prompt: '', note: 'keep', attachments: '' })
   await unrelated.ask()
   app.type('prompt', text.prompt)
   const withSending = await reserveLauncherStartId(row.key, 'workspace', text.prompt)
   stopAwaitingLauncherStart(withSending.id)
-  storage.onWrite = (key, value) => !(key === startKey && value === null)
+  storage.onWrite = (key) => key !== startKey
   expect(await releaseLauncherStartId(row.key, withSending.id)).toBe(false)
+  const replacement = await reserveLauncherStartId(row.key, 'workspace', 'replacement prompt')
+  stopAwaitingLauncherStart(replacement.id)
+  // Replacement failed to write to disk, so releasing the older id must still fail until disk no longer holds it.
+  expect(await releaseLauncherStartId(row.key, withSending.id)).toBe(false)
+  storage.onWrite = null
+  expect(await releaseLauncherStartId(row.key, withSending.id)).toBe(true)
+  expect(JSON.parse(String(Object(store.get(startKey)).start))).toMatchObject({
+    id: replacement.id
+  })
+  storage.onWrite = (key, value) => !(key === startKey && value === null)
+  expect(await releaseLauncherStartId(row.key, replacement.id)).toBe(false)
   const { clearLauncherStart } = await import('./launcher-start-id')
   expect(await clearLauncherStart(row.key)).toBe(false)
   storage.onWrite = null
@@ -519,10 +536,11 @@ it('deletes the start id row before clearing the prompt or sending row', async (
     '@"/store/a.jpg"'
   )
   reopenedStarts.stopAwaitingLauncherStart(attachStart.id)
-  reopenedStarts.forgetClearedLauncherStart(row.key, 'prompt')
+  // Empty reopen keeps an uncertain attachment-only start id, while clearing nonempty prompt text beside an attachment invalidates it.
+  reopenedStarts.forgetClearedLauncherStart(row.key)
   await reopenedStarts.flushLauncherStart(row.key)
   expect(store.get(startKey)).toHaveProperty('start')
-  reopenedStarts.forgetClearedLauncherStart(row.key, 'attachments')
+  reopenedStarts.forgetClearedLauncherStart(row.key, 'prompt')
   await reopenedStarts.flushLauncherStart(row.key)
   expect(store.get(startKey)).toBeNull()
 })

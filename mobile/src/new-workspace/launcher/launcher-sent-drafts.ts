@@ -105,20 +105,25 @@ async function retryDeferredWithStartClear(row: DraftRow, entry: DeferredFinish)
   }
 }
 
-function applyDeferredSync(row: DraftRow): void {
+const DEFERRED_START_RETRY_MS = 10_000
+
+function applyDeferredSync(row: DraftRow): boolean {
   const pending = deferred.get(row.key)
   if (!pending) {
-    return
+    return false
   }
+  let hasPendingStartClear = false
   for (const entry of Array.from(pending)) {
     if (!entry.clearStart) {
       if (removeDeferred(row.key, entry)) {
         entry.run()
       }
     } else {
+      hasPendingStartClear = true
       void retryDeferredWithStartClear(row, entry)
     }
   }
+  return hasPendingStartClear
 }
 
 async function applyDeferred(row: DraftRow): Promise<void> {
@@ -331,8 +336,7 @@ export function sendLauncherDraft(
 /** Brings back a send whose answer never came, as when the app was closed during the create. */
 export function recoverCutOffSends(row: DraftRow): number | undefined {
   const { key, hostId } = row
-  applyDeferredSync(row)
-  let retryIn: number | undefined
+  let retryIn: number | undefined = applyDeferredSync(row) ? DEFERRED_START_RETRY_MS : undefined
   const cutOff: SentDraft[] = []
   updateDurableDraftField(
     key,
