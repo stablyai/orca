@@ -361,6 +361,8 @@ orca chat rename --name "Migrate auth"
 
 Renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
 
+If you no longer have the launch response, run `orca agent list --json` on the target host. Pass the chat’s full `orca_session_id:` value to `--session`. A copied chat tab ID works too. The new name also appears in Session History and on paired phones.
+
 ## Files
 
 ```bash
