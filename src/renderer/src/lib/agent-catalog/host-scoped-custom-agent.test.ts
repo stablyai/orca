@@ -14,10 +14,19 @@ import {
 import { getAgentLabel } from './agent-catalog'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import {
-  automationFilterExecutionHostId,
+  automationAgentFilterKey,
   automationRowExecutionHostId,
-  filterAutomationAgentOptions
+  filterAutomationAgentOptions,
+  formatAutomationAgentFilterValues
 } from '@/components/automations/listing/automation-list-agent-filter'
+import {
+  EMPTY_AUTOMATION_LIST_FILTER,
+  filterAutomationListRows
+} from '@/components/automations/listing/automation-list-view'
+import {
+  makeAutomation,
+  makeAutomationListRow
+} from '@/components/automations/automations-page-fixtures'
 import { queuedCommandStop } from '@/components/native-chat/queue/structured-agent-session-sending-queued-cards'
 import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import { resourceChatName } from '@/components/status-bar/resources/popover/resource-chat-name'
@@ -36,6 +45,8 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 
 const PAIRED_ENV_ID = 'env-paired-test'
 const PAIRED_HOST_ID = toRuntimeExecutionHostId(PAIRED_ENV_ID)
+const SECOND_PAIRED_ENV_ID = 'wsl:lab-box'
+const SECOND_PAIRED_HOST_ID = toRuntimeExecutionHostId(SECOND_PAIRED_ENV_ID)
 const CUSTOM_AGENT_ID = 'custom-acp-shared-bot'
 const CAPS = [STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY]
 
@@ -89,11 +100,11 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
 
   beforeEach(() => {
     callRuntimeRpcMock.mockReset()
-    forgetHostStructuredAgents([LOCAL_EXECUTION_HOST_ID, PAIRED_HOST_ID])
+    forgetHostStructuredAgents([LOCAL_EXECUTION_HOST_ID, PAIRED_HOST_ID, SECOND_PAIRED_HOST_ID])
   })
 
   afterEach(() => {
-    forgetHostStructuredAgents([LOCAL_EXECUTION_HOST_ID, PAIRED_HOST_ID])
+    forgetHostStructuredAgents([LOCAL_EXECUTION_HOST_ID, PAIRED_HOST_ID, SECOND_PAIRED_HOST_ID])
     useAppStore.setState({
       settings: originalSettings,
       runtimeStatusByEnvironmentId: originalStatuses
@@ -116,31 +127,51 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
 
     expect(getAgentLabel(CUSTOM_AGENT_ID, LOCAL_EXECUTION_HOST_ID)).toBe('Local Bot')
     expect(filterAutomationAgentOptions([localCustom], 'Local Bot')).toEqual([
-      { id: CUSTOM_AGENT_ID, label: 'Local Bot' }
+      {
+        id: automationAgentFilterKey(CUSTOM_AGENT_ID, LOCAL_EXECUTION_HOST_ID),
+        agentId: CUSTOM_AGENT_ID,
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        label: 'Local Bot'
+      }
     ])
     expect(filterAutomationAgentOptions([localCustom], 'Office Bot')).toEqual([])
 
     // Paired host selected in host filter resolves and searches the paired host's own custom agents.
-    const pairedHostKey = `runtime:${PAIRED_ENV_ID}:self`
-    const pairedExecutionHost = automationFilterExecutionHostId(
-      [pairedHostKey],
-      [
-        {
-          stableKey: pairedHostKey,
-          stableRef: {
-            authority: { kind: 'runtime', environmentId: PAIRED_ENV_ID },
-            selector: { kind: 'self' }
-          }
+    const pairedHostKey = `host:runtime:${PAIRED_ENV_ID}:self`
+    const hostEntries = [
+      {
+        stableKey: 'host:desktop:self',
+        authorityLabel: 'This computer',
+        stableRef: { authority: { kind: 'desktop' as const }, selector: { kind: 'self' as const } }
+      },
+      {
+        stableKey: pairedHostKey,
+        authorityLabel: 'Office Mac',
+        stableRef: {
+          authority: { kind: 'runtime' as const, environmentId: PAIRED_ENV_ID },
+          selector: { kind: 'self' as const }
         }
-      ]
-    )
-    expect(pairedExecutionHost).toBe(PAIRED_HOST_ID)
-    expect(filterAutomationAgentOptions([localCustom], 'Office Bot', pairedExecutionHost)).toEqual([
-      { id: CUSTOM_AGENT_ID, label: 'Office Bot' }
+      }
+    ]
+    expect(
+      filterAutomationAgentOptions([localCustom], 'Office Bot', {
+        selectedHostKeys: [pairedHostKey],
+        hostEntries
+      })
+    ).toEqual([
+      {
+        id: automationAgentFilterKey(CUSTOM_AGENT_ID, PAIRED_HOST_ID),
+        agentId: CUSTOM_AGENT_ID,
+        executionHostId: PAIRED_HOST_ID,
+        label: 'Office Bot'
+      }
     ])
-    expect(filterAutomationAgentOptions([localCustom], 'Local Bot', pairedExecutionHost)).toEqual(
-      []
-    )
+    expect(
+      filterAutomationAgentOptions([localCustom], 'Local Bot', {
+        selectedHostKeys: [pairedHostKey],
+        hostEntries
+      })
+    ).toEqual([])
     expect(
       automationRowExecutionHostId({
         catalogRef: {
@@ -151,15 +182,18 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
     ).toBe(PAIRED_HOST_ID)
     expect(automationRowExecutionHostId({ catalogRef: null })).toBe(LOCAL_EXECUTION_HOST_ID)
 
-    // Stale local catalog after a local rename stays searchable by displayed label, new config name, and id.
+    // Stale local catalog after a local rename resolves to the updated local settings name immediately.
     await seedHostAgents(LOCAL_EXECUTION_HOST_ID, null, [
       makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Old Local Name' })
     ])
-    expect(filterAutomationAgentOptions([localCustom], 'Old Local Name')).toEqual([
-      { id: CUSTOM_AGENT_ID, label: 'Old Local Name' }
-    ])
+    expect(getAgentLabel(CUSTOM_AGENT_ID, LOCAL_EXECUTION_HOST_ID)).toBe('Local Bot')
     expect(filterAutomationAgentOptions([localCustom], 'Local Bot')).toEqual([
-      { id: CUSTOM_AGENT_ID, label: 'Old Local Name' }
+      {
+        id: automationAgentFilterKey(CUSTOM_AGENT_ID, LOCAL_EXECUTION_HOST_ID),
+        agentId: CUSTOM_AGENT_ID,
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        label: 'Local Bot'
+      }
     ])
   })
 
@@ -302,5 +336,306 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
     }
     expect(resourceChatName(unnamedChat, PAIRED_HOST_ID)).toBe('Remote Prod')
     expect(resourceChatName(unnamedChat, LOCAL_EXECUTION_HOST_ID)).toBe('Local Dev')
+  })
+
+  it('prefers local custom agent settings on unscoped and local lookups while keeping remote and invalid hosts isolated (STA-44186)', async () => {
+    const localCustom: CustomAcpAgentConfig = {
+      id: CUSTOM_AGENT_ID,
+      name: 'Local Bot',
+      command: 'local-bot',
+      args: []
+    }
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ customAcpAgents: [localCustom] })
+    })
+    // Paired host finishes loading before the local host.
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
+      makeRegisteredAgent({
+        agent: CUSTOM_AGENT_ID,
+        displayName: 'Office Bot',
+        iconUrl: 'https://office.example/icon.png'
+      })
+    ])
+    await seedHostAgents(LOCAL_EXECUTION_HOST_ID, null, [
+      makeRegisteredAgent({
+        agent: CUSTOM_AGENT_ID,
+        displayName: 'Old Local Bot',
+        iconUrl: 'https://local.example/icon.png'
+      })
+    ])
+
+    expect(getAgentLabel(CUSTOM_AGENT_ID)).toBe('Local Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, LOCAL_EXECUTION_HOST_ID)).toBe('Local Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, ' local ')).toBe('Local Bot')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, ' local ')?.url).toBe(
+      'https://local.example/icon.png'
+    )
+
+    // Remote, unparseable, blank, and restarted-runtime hosts stay strictly isolated.
+    expect(getAgentLabel(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBe('Office Bot')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, PAIRED_HOST_ID)?.url).toBe(
+      'https://office.example/icon.png'
+    )
+    expect(getAgentLabel(CUSTOM_AGENT_ID, 'ssh:box-1')).toBe('ACP Shared Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, 'not-a-valid-host')).toBe('ACP Shared Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, '')).toBe('ACP Shared Bot')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, '')).toBeNull()
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, 'not-a-valid-host')).toBeNull()
+    setPairedRuntimeId('rt-2')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBeNull()
+
+    // Local custom CLI agent sharing an ID with a paired ACP agent prefers the local name.
+    const localCli = {
+      id: CUSTOM_AGENT_ID,
+      name: 'Local CLI',
+      command: 'local-cli',
+      args: []
+    }
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ customCliAgents: [localCli] })
+    })
+    expect(getAgentLabel(CUSTOM_AGENT_ID)).toBe('Local CLI')
+
+    // Unscoped paired-only agent (not in local settings) still resolves the paired name.
+    useAppStore.setState({ settings: createGlobalSettingsFixture({}) })
+    setPairedRuntimeId('rt-1')
+    expect(getAgentLabel(CUSTOM_AGENT_ID)).toBe('Office Bot')
+  })
+
+  it('keeps paired custom agent filters host-scoped across All hosts, host clearing, and built-ins (STA-44185)', async () => {
+    const localCustom: CustomAcpAgentConfig = {
+      id: CUSTOM_AGENT_ID,
+      name: 'Local Bot',
+      command: 'local-bot',
+      args: []
+    }
+    const pairedOnlyId = 'custom-acp-office-only'
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ customAcpAgents: [localCustom] })
+    })
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
+      makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Office Bot' }),
+      makeRegisteredAgent({ agent: pairedOnlyId, displayName: 'Deploy Helper' })
+    ])
+
+    const pairedHostKey = `host:runtime:${PAIRED_ENV_ID}:self`
+    const secondPairedHostKey = `host:runtime:${encodeURIComponent(SECOND_PAIRED_ENV_ID)}:self`
+    const hostEntries = [
+      {
+        stableKey: 'host:desktop:self',
+        authorityLabel: 'This computer',
+        stableRef: { authority: { kind: 'desktop' as const }, selector: { kind: 'self' as const } }
+      },
+      {
+        stableKey: pairedHostKey,
+        authorityLabel: 'Office Mac',
+        stableRef: {
+          authority: { kind: 'runtime' as const, environmentId: PAIRED_ENV_ID },
+          selector: { kind: 'self' as const }
+        }
+      }
+    ]
+    const localRow = makeAutomationListRow({
+      automation: makeAutomation({
+        id: 'local-custom',
+        name: 'Local run',
+        agentId: CUSTOM_AGENT_ID
+      }),
+      catalogRef: hostEntries[0].stableRef
+    })
+    const pairedRow = makeAutomationListRow({
+      automation: makeAutomation({
+        id: 'paired-custom',
+        name: 'Office run',
+        agentId: CUSTOM_AGENT_ID
+      }),
+      catalogRef: hostEntries[1].stableRef
+    })
+    const pairedOnlyRow = makeAutomationListRow({
+      automation: makeAutomation({ id: 'paired-only', name: 'Deploy run', agentId: pairedOnlyId }),
+      catalogRef: hostEntries[1].stableRef
+    })
+    const localClaudeRow = makeAutomationListRow({
+      automation: makeAutomation({ id: 'local-claude', name: 'Local Claude', agentId: 'claude' }),
+      catalogRef: hostEntries[0].stableRef
+    })
+    const pairedClaudeRow = makeAutomationListRow({
+      automation: makeAutomation({ id: 'paired-claude', name: 'Office Claude', agentId: 'claude' }),
+      catalogRef: hostEntries[1].stableRef
+    })
+    const allRows = [localRow, pairedRow, pairedOnlyRow, localClaudeRow, pairedClaudeRow]
+
+    // Pick Office Bot while filtered to Office Mac.
+    const officeOption = filterAutomationAgentOptions([localCustom], 'Office Bot', {
+      selectedHostKeys: [pairedHostKey],
+      hostEntries
+    })[0]
+    expect(officeOption).toEqual({
+      id: `${PAIRED_HOST_ID}|${CUSTOM_AGENT_ID}`,
+      agentId: CUSTOM_AGENT_ID,
+      executionHostId: PAIRED_HOST_ID,
+      label: 'Office Bot'
+    })
+    expect(formatAutomationAgentFilterValues([officeOption.id], [pairedHostKey], hostEntries)).toBe(
+      'Office Bot'
+    )
+
+    // Clearing Host keeps Office Bot labeled with Office Mac, checked in the menu, and matching only Office Mac rows.
+    expect(formatAutomationAgentFilterValues([officeOption.id], [], hostEntries)).toBe(
+      'Office Bot · Office Mac'
+    )
+    expect(
+      filterAutomationListRows(allRows, {
+        ...EMPTY_AUTOMATION_LIST_FILTER,
+        agentIds: [officeOption.id]
+      }).map((row) => row.automation.id)
+    ).toEqual(['paired-custom'])
+    expect(
+      filterAutomationAgentOptions([localCustom], 'shared-bot', {
+        selectedHostKeys: [],
+        hostEntries,
+        selectedAgentIds: [officeOption.id]
+      })
+    ).toEqual([
+      {
+        id: `${LOCAL_EXECUTION_HOST_ID}|${CUSTOM_AGENT_ID}`,
+        agentId: CUSTOM_AGENT_ID,
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        label: 'Local Bot · This computer'
+      },
+      {
+        id: `${PAIRED_HOST_ID}|${CUSTOM_AGENT_ID}`,
+        agentId: CUSTOM_AGENT_ID,
+        executionHostId: PAIRED_HOST_ID,
+        label: 'Office Bot · Office Mac'
+      }
+    ])
+
+    // Selecting Local Bot under All hosts matches only local rows, never paired Office Bot rows.
+    const localOption = filterAutomationAgentOptions([localCustom], 'Local Bot', {
+      selectedHostKeys: [],
+      hostEntries
+    })[0]
+    expect(localOption.id).toBe(`${LOCAL_EXECUTION_HOST_ID}|${CUSTOM_AGENT_ID}`)
+    expect(
+      filterAutomationListRows(allRows, {
+        ...EMPTY_AUTOMATION_LIST_FILTER,
+        agentIds: [localOption.id]
+      }).map((row) => row.automation.id)
+    ).toEqual(['local-custom'])
+
+    // Paired-only custom agent stays labeled and toggleable under All hosts and even when switched to local host only.
+    const deployOption = filterAutomationAgentOptions([localCustom], 'Deploy Helper', {
+      selectedHostKeys: [],
+      hostEntries
+    })[0]
+    expect(deployOption).toEqual({
+      id: `${PAIRED_HOST_ID}|${pairedOnlyId}`,
+      agentId: pairedOnlyId,
+      executionHostId: PAIRED_HOST_ID,
+      label: 'Deploy Helper · Office Mac'
+    })
+    expect(
+      formatAutomationAgentFilterValues([deployOption.id], ['host:desktop:self'], hostEntries)
+    ).toBe('Deploy Helper · Office Mac')
+    expect(
+      filterAutomationAgentOptions([localCustom], 'Deploy Helper', {
+        selectedHostKeys: ['host:desktop:self'],
+        hostEntries,
+        selectedAgentIds: [deployOption.id]
+      })
+    ).toEqual([deployOption])
+
+    // Legacy single-host scope narrows options and omits redundant host suffix when selectedHostKeys is empty.
+    expect(
+      filterAutomationAgentOptions([localCustom], 'shared-bot', {
+        selectedHostKeys: [],
+        legacyHostScopeKey: pairedHostKey,
+        hostEntries
+      })
+    ).toEqual([officeOption])
+    expect(
+      formatAutomationAgentFilterValues([officeOption.id], [], hostEntries, {
+        legacyHostScopeKey: pairedHostKey
+      })
+    ).toBe('Office Bot')
+
+    // Unknown selected host key does not silently leak local custom agents.
+    expect(
+      filterAutomationAgentOptions([localCustom], 'Local Bot', {
+        selectedHostKeys: ['host:runtime:missing-env:self'],
+        hostEntries
+      })
+    ).toEqual([])
+
+    // Two paired runtimes with colliding custom agent IDs stay distinct, and non-canonical keys deduplicate.
+    const nextStatuses = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
+    nextStatuses.set(SECOND_PAIRED_ENV_ID, {
+      status: {
+        runtimeId: 'rt-lab-1',
+        rendererGraphEpoch: 0,
+        graphStatus: 'ready',
+        authoritativeWindowId: null,
+        liveTabCount: 0,
+        liveLeafCount: 0
+      },
+      checkedAt: 1
+    })
+    useAppStore.setState({ runtimeStatusByEnvironmentId: nextStatuses })
+    callRuntimeRpcMock.mockResolvedValueOnce({
+      agents: [makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Lab Bot' })]
+    })
+    await loadHostStructuredAgents(SECOND_PAIRED_HOST_ID, CAPS, 'rt-lab-1', true)
+    const threeHostEntries = [
+      ...hostEntries,
+      {
+        stableKey: secondPairedHostKey,
+        authorityLabel: 'Lab Box',
+        stableRef: {
+          authority: { kind: 'runtime' as const, environmentId: SECOND_PAIRED_ENV_ID },
+          selector: { kind: 'self' as const }
+        }
+      }
+    ]
+    const nonCanonicalLabKey = `runtime:${SECOND_PAIRED_ENV_ID}|${CUSTOM_AGENT_ID}`
+    expect(
+      filterAutomationAgentOptions([localCustom], 'shared-bot', {
+        selectedHostKeys: [pairedHostKey, secondPairedHostKey],
+        hostEntries: threeHostEntries,
+        selectedAgentIds: [nonCanonicalLabKey]
+      })
+    ).toEqual([
+      {
+        id: `${PAIRED_HOST_ID}|${CUSTOM_AGENT_ID}`,
+        agentId: CUSTOM_AGENT_ID,
+        executionHostId: PAIRED_HOST_ID,
+        label: 'Office Bot · Office Mac'
+      },
+      {
+        id: `${SECOND_PAIRED_HOST_ID}|${CUSTOM_AGENT_ID}`,
+        agentId: CUSTOM_AGENT_ID,
+        executionHostId: SECOND_PAIRED_HOST_ID,
+        label: 'Lab Bot · Lab Box'
+      }
+    ])
+
+    // Paired runtime restart drops stale paired display names without leaking local custom names.
+    setPairedRuntimeId('rt-2')
+    expect(formatAutomationAgentFilterValues([officeOption.id], [], hostEntries)).toBe(
+      'ACP Shared Bot · Office Mac'
+    )
+
+    // Built-in agents stay bare and continue matching across all hosts.
+    const claudeOption = filterAutomationAgentOptions([localCustom], 'Claude', {
+      selectedHostKeys: [pairedHostKey],
+      hostEntries
+    }).find((option) => option.agentId === 'claude')
+    expect(claudeOption?.id).toBe('claude')
+    expect(
+      filterAutomationListRows(allRows, {
+        ...EMPTY_AUTOMATION_LIST_FILTER,
+        agentIds: [claudeOption!.id]
+      }).map((row) => row.automation.id)
+    ).toEqual(['local-claude', 'paired-claude'])
   })
 })

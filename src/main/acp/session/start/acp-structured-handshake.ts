@@ -15,9 +15,11 @@ import {
   AcpConversationBackendChanged,
   acpReplacement,
   acpVerifyReplacementSession,
+  failKeepingSavedAcpSession,
   reopenAcpSession,
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
+import type { AcpAgentError } from '../../transport/acp-errors'
 import { acpStartWarningRows } from './acp-start-warning-rows'
 import { acpTurnsDialectDeps } from './acp-turns-dialect-deps'
 import { acpBeforeResumeReplacement } from './acp-session-replacement-log'
@@ -126,6 +128,7 @@ export async function initializeAcpStructuredSession(
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null = null
+  let reopenRefusal: AcpAgentError | undefined
   let replayed: AcpLoadHistoryFrame[] | null = null
   const acceptSession = (accepted: NonNullable<typeof started>): void => {
     assertStarting()
@@ -207,6 +210,7 @@ export async function initializeAcpStructuredSession(
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
     } else {
       takeover = outcome.takeover
+      reopenRefusal = outcome.refusal
     }
   }
   await settleAcpSessionMigration(launch, connection.kept, started, resume, assertStarting)
@@ -218,6 +222,22 @@ export async function initializeAcpStructuredSession(
   }
   if (!liveLane) {
     throw new Error('ACP session did not open')
+  }
+  if (reopenRefusal) {
+    const mayReturn = spec.dialect.savedModelMayReturn?.(
+      reopenRefusal,
+      options.read().models.map((model) => model.id),
+      (acquire.options ?? launch.intendedOptions)?.model
+    )
+    if (mayReturn) {
+      await failKeepingSavedAcpSession(
+        mayReturn,
+        reopenRefusal,
+        connection,
+        initialized,
+        started.sessionId
+      )
+    }
   }
   cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options, child)
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
