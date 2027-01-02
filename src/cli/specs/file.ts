@@ -21,13 +21,15 @@ export const FILE_COMMAND_SPECS: CommandSpec[] = [
       '--line and --column use 1-based positions; --column requires --line. Without --focus, the position is applied when you select the file. Markdown opens in source view for positioning. Older hosts open the file without positioning.',
       'The file opens as a tab in that worktree without changing what you are looking at, even in the worktree on screen. --focus brings you to it; agents should pass --focus only when the user asked to see the file.',
       'The path may be relative to the selected worktree or an absolute path inside that worktree. A leading ./ or ../ resolves from the current directory locally. When --worktree is omitted, local CLI calls infer the current Orca worktree from cwd.',
+      '--worktree floating opens the file in the Floating Workspace. From a terminal or chat there, active, current and an omitted --worktree select it too, unless cwd is inside another workspace.',
       FILE_OPEN_SYMLINK_HINT,
       'A server with no app window (`orca serve`, orcad) cannot open tabs, so this fails with renderer_unavailable and opens nothing.'
     ],
     examples: [
       'orca file open src/App.tsx',
       'orca file open src/App.tsx --line 42 --column 7 --focus',
-      'orca file open --path docs/readme.md --worktree active --focus'
+      'orca file open --path docs/readme.md --worktree active --focus',
+      'orca file open notes.md --worktree floating'
     ]
   },
   {

@@ -372,6 +372,8 @@ orca file open-changed --mode both --worktree active --json
 
 Paths are relative to the selected worktree; a leading `./` resolves from the current directory locally. `--line` and `--column` are 1-based; a column requires a line. Positions are applied when you select the file, or immediately with `--focus`. Markdown switches to source view for positioning. Older hosts open the file without positioning. `open-changed` reads git status and opens changed files in edit, diff, or both modes. Tabs open without changing what you are looking at; pass `--focus` to be brought to them.
 
+`orca file open notes.md --worktree floating` opens a file from the Floating Workspace's folder as a tab there. From a terminal or chat in the Floating Workspace, `active`, `current` and an omitted `--worktree` select it too, unless the current directory is inside another workspace.
+
 `orca file open` checks where symlinks and Windows junctions lead. Even if the link is in your worktree, the host refuses a target outside its allowed directories. If you trust that file, select it yourself in the desktop app on that host.
 
 ## Built-in browser

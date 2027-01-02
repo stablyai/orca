@@ -15,6 +15,7 @@ import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import type { CatalogRow } from './workspace-catalog-row'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -236,6 +237,16 @@ async function selectCallerChatWorkspace(
   return parseWorkspaceKey(worktreeId)?.type === 'folder'
     ? worktreeId
     : selectWorktreeIdOnHost(catalog, worktreeId, hostId)
+}
+
+export async function isCallerInFloatingWorkspace(client: RuntimeClient): Promise<boolean> {
+  if (client.isRemote || isLaunchedByAnotherRuntime(process.env, client.userDataPath)) {
+    return false
+  }
+  const callerIds = getCallerWorkspaceIds()
+  return callerIds.length > 0
+    ? callerIds.some(isFloatingWorkspaceId)
+    : isFloatingWorkspaceId(await readCallerChatWorkspaceId(client))
 }
 
 /** A chat's child drops its launching pane's workspace env, so ask the host; anything unresolved is undefined. */
