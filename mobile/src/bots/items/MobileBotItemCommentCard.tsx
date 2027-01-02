@@ -11,6 +11,8 @@ import {
 } from '../../../../src/shared/bots/items/bot-item-actor-name'
 import { botItemQuestionShape } from '../../../../src/shared/bots/items/bot-item-ask'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
+import { botItemCommentImages } from '#shared/bots/items/bot-items'
+import { prepareBotItemCommentText } from '#shared/bots/bot-item-inline-image-markers'
 import type { Bot } from '../../../../src/shared/bot-types'
 import { botInitial } from '../../../../src/shared/bots/avatars/bot-avatar-fallback'
 import {
@@ -30,10 +32,10 @@ import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
-  mobileBotItemCommentWords,
-  MobileBotItemCommentAttachments,
+  mobileBotItemCommentBodyWords,
   type MobileBotItemAttachmentSource
 } from './MobileBotItemCommentAttachments'
+import { MobileBotItemInlineCommentAttachments } from './MobileBotItemInlineCommentAttachments'
 import { MobileBotItemQuestionLines } from './MobileBotItemQuestionLines'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotItemProse } from './bot-item-prose-scale'
@@ -122,7 +124,11 @@ export function MobileBotItemCommentCard({
   const time = useMobileMessageTime()
   const prose = useBotItemProse()
   const shape = botItemQuestionShape(event.data)
-  const text = mobileBotItemCommentWords({ ...event.data, text: entry.beside ?? shape.body })
+  const bodyWords = mobileBotItemCommentBodyWords({
+    ...event.data,
+    text: entry.beside ?? shape.body
+  })
+  const text = prepareBotItemCommentText(bodyWords, botItemCommentImages(event.data)).text
   const showSender = showsBotItemSenderHeader(event.actor)
   const name = showSender ? botItemActorName(event, item, t, viewer) : undefined
   return (
@@ -156,20 +162,23 @@ export function MobileBotItemCommentCard({
         {replyTo ? (
           <MobileBotItemReplyQuote text={replyTo.text} onShowQuestion={onShowQuestion ?? null} />
         ) : null}
-        <MobileBotItemCommentAttachments
+        <MobileBotItemInlineCommentAttachments
           data={event.data}
+          text={text}
           {...attachments}
           fontScale={prose.fontScale}
-        >
-          {text.trim() ? (
-            <MobileNativeChatMarkdown
-              content={text}
-              rangeSelectable={INLINE_TEXT_SELECTION}
-              textScale={prose.textScale}
-              lineSpacing={prose.lineSpacing}
-            />
-          ) : null}
-        </MobileBotItemCommentAttachments>
+          renderBody={(renderImage) =>
+            text.trim() ? (
+              <MobileNativeChatMarkdown
+                content={text}
+                rangeSelectable={INLINE_TEXT_SELECTION}
+                textScale={prose.textScale}
+                lineSpacing={prose.lineSpacing}
+                renderImage={renderImage}
+              />
+            ) : null
+          }
+        />
         {shape.decisions.length > 0 ? (
           <MobileBotItemQuestionLines
             shape={shape}

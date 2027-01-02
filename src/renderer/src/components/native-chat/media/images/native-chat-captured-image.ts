@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useState } from 'react'
 import type { ImageRef } from './transcript-image-source'
 
 // A tile that moves to its saved copy is still the same image.
@@ -49,9 +49,12 @@ export function useNativeChatFollowedImage(
       setViewed(block ? { block, index: followed } : null)
     }
   }, [followed, images, moved])
-  const setViewing = (index: number | null, from: readonly ImageRef[] = images): void => {
-    const block = index === null ? undefined : from[index]
-    setViewed(block && index !== null ? { block, index } : null)
-  }
+  const setViewing = useCallback(
+    (index: number | null, from: readonly ImageRef[] = images): void => {
+      const block = index === null ? undefined : from[index]
+      setViewed(block && index !== null ? { block, index } : null)
+    },
+    [images]
+  )
   return [followed === -1 ? null : followed, setViewing]
 }
