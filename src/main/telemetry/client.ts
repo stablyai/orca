@@ -1,14 +1,16 @@
 // All main/IPC telemetry shares shutdown → sampling → burst cap → consent → validation → capture ordering. Cap before settings reads to bound renderer flood cost; disable person profiles per capture because the Node SDK lacks an init-time equivalent.
 
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type { PostHog } from 'posthog-node'
 import type * as events from '#shared/telemetry/telemetry-event-classification'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import type { OptInVia } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type { Store } from '../persistence/loading-store/store'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
 import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { createSidebarChoiceReporter } from './sidebar-choice'
+import * as routineCleanup from './routine-cleanup-filter'
 import * as sampling from './event-sampling'
 import * as openPerformanceSummary from './open-performance-summary'
 import * as protectedMilestones from './protected-milestones'
@@ -26,6 +28,7 @@ import * as postHogStart from './posthog-client-start'
 import * as transport from './posthog-transport'
 import { captureOptOutThenOptOutSdk } from './opt-out-capture'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
+import * as dailyUsage from './daily-usage-rollup'
 import * as remote from './remote-outcome-rollup'
 import {
   resolveTrackedDashboardActive,
@@ -34,10 +37,16 @@ import {
   trackedDashboardActiveDays
 } from './agent-dashboard-active-days'
 import { commonPropsSchema, validate } from './validator'
-import { createAppOpenedTracker, mergeAppOpenedProps } from './signing-provider'
+import {
+  appOpenedEventIdForLaunch,
+  createAppOpenedTracker,
+  mergeAppOpenedProps,
+  observeAppOpenedFlush
+} from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
 import { createListenerSet } from '#shared/collections/listener-set'
 
+export { appOpenedEventIdForLaunch } from './signing-provider'
 export { shouldOptOutSdkAtInit } from './posthog-transport'
 
 // Compile-time feature flag, independent of the build-identity gate — both must be satisfied to transmit.
@@ -89,14 +98,7 @@ export type InitTelemetryOptions = {
   sessionId?: string
   launchId?: string
   desktopCoreOwner?: events.DesktopCoreOwnerTelemetryMark
-}
-
-export function appOpenedEventIdForLaunch(launchId: string): string {
-  const bytes = createHash('sha256').update(`app_opened:${launchId}`).digest().subarray(0, 16)
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80
-  const hex = bytes.toString('hex')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+  isServeMode?: boolean
 }
 
 const telemetryAdmissionListeners = createListenerSet()
@@ -130,7 +132,15 @@ export function initTelemetry(
   setRolloutInstallId(store.getSettings().telemetry?.installId ?? null)
   resetBurstCapsForSession()
   dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0
-  sampling.resetEventSamplingForSession()
+  const isOrdinaryDesktopMain =
+    options?.desktopCoreOwner !== 'backend' &&
+    options?.desktopCoreOwner !== 'backend_restarted' &&
+    options?.isServeMode !== true
+  sampling.resetEventSamplingForSession({
+    dedupeAgentStarted: isOrdinaryDesktopMain,
+    enforceDeliveryRules: isOrdinaryDesktopMain
+  })
+  routineCleanup.setRoutineCleanupFiltering(isOrdinaryDesktopMain)
   openPerformanceSummary.resetOpenPerformanceSummary()
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
@@ -139,6 +149,7 @@ export function initTelemetry(
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
+  dailyUsage.resetDailyUsageSession()
   bindAgentHookTelemetrySession(store, track, onTelemetryAvailable, isTelemetryEnabled)
   bindUpdaterTelemetrySession(track)
   postHogStart.resetStart()
@@ -184,11 +195,18 @@ export function initTelemetry(
     getStore: () => (shuttingDown ? null : storeRef),
     isStartDeferred: postHogStart.isStartDeferred,
     onTelemetryEnabled: () => telemetryAdmissionListeners.notify(),
-    onTelemetryDisabled: syncFirstHookHeardListener
+    onTelemetryDisabled: () => {
+      syncFirstHookHeardListener()
+      postHogStart.dropHeldEvent('usage_daily')
+      dailyUsage.clearPendingDailyUsage(storeRef)
+    }
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
   startOwnedSidebarChoices(false)
   openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
+  if (isOrdinaryDesktopMain) {
+    dailyUsage.bindDailyUsageSession(installId)
+  }
   telemetryAdmissionListeners.notify()
 }
 
@@ -228,12 +246,31 @@ function ensurePostHogClient(): PostHog | null {
     return posthog
   }
   try {
+    const settings = storeRef.getSettings()
     // Apply consent as it stands now; the live per-event check already gated each held capture.
-    posthog = transport.createPostHogClient(start.writeKey, resolveConsent(storeRef.getSettings()))
-    attachAppOpenedFlushPersistence(posthog)
-    if (optOutPending) {
-      start.held = start.held.filter((m) => m.event !== 'remote_outcomes_daily')
-    }
+    posthog = transport.createPostHogClient(start.writeKey, resolveConsent(settings))
+    stopObservingAppOpenedFlush?.()
+    stopObservingAppOpenedFlush =
+      activeLaunchId && appOpenedUuid
+        ? observeAppOpenedFlush(
+            posthog,
+            activeLaunchId,
+            appOpenedUuid,
+            () => storeRef,
+            () => shuttingDown
+          )
+        : null
+    start.held = start.held.filter((m) =>
+      optOutPending && (m.event === 'remote_outcomes_daily' || m.event === 'usage_daily')
+        ? false
+        : m.event !== 'usage_daily' ||
+          dailyUsage.canReplayHeldUsageDaily(
+            settings,
+            m.distinctId,
+            commonProps?.install_id,
+            m.properties?.usage_day
+          )
+    )
     postHogStart.replayHeld(posthog, start.held)
   } catch (err) {
     // Callers include opt-out and quit, which must still complete without a client.
@@ -242,50 +279,9 @@ function ensurePostHogClient(): PostHog | null {
   return posthog
 }
 
-function attachAppOpenedFlushPersistence(client: PostHog): void {
-  stopObservingAppOpenedFlush?.()
-  stopObservingAppOpenedFlush = null
-  const launchId = activeLaunchId
-  const expectedUuid = appOpenedUuid
-  if (!launchId || !expectedUuid) {
-    return
-  }
-  stopObservingAppOpenedFlush = client.on('flush', (sent: unknown) => {
-    if (!Array.isArray(sent)) {
-      return
-    }
-    const flushedAppOpened = sent.some(
-      (msg) =>
-        msg !== null &&
-        typeof msg === 'object' &&
-        'event' in msg &&
-        msg.event === 'app_opened' &&
-        'uuid' in msg &&
-        msg.uuid === expectedUuid
-    )
-    if (!flushedAppOpened) {
-      return
-    }
-    stopObservingAppOpenedFlush?.()
-    stopObservingAppOpenedFlush = null
-    const store = storeRef
-    const telemetry = store?.getSettings().telemetry
-    if (!store || !telemetry || telemetry.appOpenedLastLaunchId === launchId) {
-      return
-    }
-    try {
-      store.updateSettings({ telemetry: { ...telemetry, appOpenedLastLaunchId: launchId } })
-      // Shutdown already joins a final profile save after the SDK drains.
-      if (!shuttingDown) {
-        store.parts.flushBarriers.flushTracked()
-      }
-    } catch (err) {
-      console.warn('[telemetry] failed to persist app_opened launch id', err)
-    }
-  })
-}
-
 export const isTelemetryInitialized = (): boolean => storeRef !== null
+export const isRoutineCleanupFilteringActive = (): boolean =>
+  !shuttingDown && storeRef !== null && routineCleanup.shouldFilterRoutineCleanupReports()
 
 export const telemetrySettings = (): GlobalSettings['telemetry'] | undefined =>
   storeRef?.getSettings().telemetry
@@ -303,6 +299,18 @@ export function isTelemetryEnabled(): boolean {
 
 export const onTelemetryAvailable = telemetryAdmissionListeners.subscribe
 
+export function recordDailyFeatureInteraction(id: FeatureInteractionId): void {
+  const installId = activeInstallId()
+  if (!installId || !storeRef || !dailyUsage.isDailyUsageActive()) {
+    return
+  }
+  const settings = storeRef.getSettings()
+  if (resolveConsent(settings).effective !== 'enabled') {
+    return
+  }
+  dailyUsage.recordFeatureInteractionUsage(id, settings, installId, Date.now())
+}
+
 /** Returns synchronous admission in normal mode, or the backend's real admission promise in backend mode. */
 export function trackAndConfirm<N extends events.EventName>(
   name: N,
@@ -314,75 +322,121 @@ export function trackAndConfirm<N extends events.EventName>(
   return track(name, props)
 }
 
+type TrackOutcome = 'tracked' | 'daily_suppressed' | 'routine_skipped' | 'dropped'
+
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
+  return trackEvent(name, props) === 'tracked'
+}
+
+export function trackAgentStarted(
+  props: events.EventProps<'agent_started'>,
+  observeDailySuppression = false
+): TrackOutcome {
+  return trackEvent('agent_started', props, observeDailySuppression)
+}
+
+export const trackLegacyJournalRetirement = (
+  props: events.EventProps<'legacy_journal_retirement'>
+): TrackOutcome => trackEvent('legacy_journal_retirement', props)
+
+function trackRemoteOutcomeObserved(id: string, props: Readonly<Record<string, unknown>>): boolean {
+  const key = props && typeof props === 'object' && 'key' in props ? props.key : null
+  const bucket = typeof key === 'string' && key.startsWith('bot_item_show_') ? 'item' : 'other'
+  const expiries = observationExpiries[bucket]
+  if (!remote.inCohort(id) || performance.now() < (expiries.at(-30) ?? 0)) {
+    return false
+  }
+  observationExpiries[bucket] = [...expiries.slice(-29), performance.now() + 60_000]
+  const result = isTelemetryEnabled() && validate('remote_outcome_observed', props)
+  return Boolean(result && result.ok && remote.rollUpRemoteOutcome(result.props))
+}
+
+function trackEvent<N extends events.EventName>(
+  name: N,
+  props: events.EventProps<N>,
+  observeDailySuppression = false
+): TrackOutcome {
   if (!storeRef && mainTelemetryForwarder) {
     void mainTelemetryForwarder(name, props).catch(() => false)
-    return false
+    return 'dropped'
   }
   const id = activeInstallId()
   if (!id || !storeRef) {
-    return false
+    return 'dropped'
   }
   if (name === 'remote_outcome_observed') {
-    const key = props && typeof props === 'object' && 'key' in props ? props.key : null
-    const bucket = typeof key === 'string' && key.startsWith('bot_item_show_') ? 'item' : 'other'
-    const expiries = observationExpiries[bucket]
-    if (!remote.inCohort(id) || performance.now() < (expiries.at(-30) ?? 0)) {
-      return false
-    }
-    observationExpiries[bucket] = [...expiries.slice(-29), performance.now() + 60_000]
-    const result = isTelemetryEnabled() && validate(name, props)
-    return result && result.ok && remote.rollUpRemoteOutcome(result.props)
+    return trackRemoteOutcomeObserved(id, props) ? 'tracked' : 'dropped'
   }
   const now = Date.now()
+  const dailyRuleOutcome = dailyUsage.tryRecordDailyRuleEvent(name, props, storeRef, id, now)
+  if (dailyRuleOutcome !== null) {
+    return dailyRuleOutcome
+  }
   const installSampleRate = sampling.telemetryInstallSampleRate(name, props, id)
   const sampleRate =
     installSampleRate ?? sampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
   const sampledOut =
     sampleRate === 0 ||
     (installSampleRate === undefined && sampleRate < 1 && Math.random() >= sampleRate)
-  // Milestones derive from every observation, so sampling and budgets cannot hide them.
+  const suppressed = routineCleanup.suppressedTrackOutcome(
+    observeDailySuppression,
+    name,
+    props,
+    installSampleRate,
+    sampleRate
+  )
+  // Milestones and daily usage derive from every consented input, so sampling and budgets cannot hide them.
   const milestoneDay = protectedMilestones.observationDay(name)
-  if (sampledOut && milestoneDay === null) {
-    return false
+  const countsDailyUsage = dailyUsage.isCountedUsageEvent(name)
+  if (sampledOut && milestoneDay === null && !countsDailyUsage && !suppressed) {
+    return 'dropped'
   }
 
   const dashboardActive = resolveTrackedDashboardActive(name, props, now)
   // Drop repeat observations before they can exhaust the session-wide event budget.
   if (dashboardActive?.alreadyTracked) {
-    return false
+    return 'dropped'
   }
 
   // Cap floods before expensive live consent reads, including opted-out renderers.
+  // usage_daily is main-only and bounded by its persisted daily claim; keep remote_outcomes_daily's 10-row cap independent.
   const withinBudget =
-    !sampledOut && (name === 'remote_outcomes_daily' ? dailyRows++ < 10 : consumeBurstToken(name))
-  if (!withinBudget && milestoneDay === null) {
-    return false
+    !sampledOut &&
+    (name === 'usage_daily'
+      ? true
+      : name === 'remote_outcomes_daily'
+        ? dailyRows++ < 10
+        : consumeBurstToken(name))
+  if (!withinBudget && milestoneDay === null && !countsDailyUsage && !suppressed) {
+    return 'dropped'
   }
 
   // Read persisted consent live to respect current preferences/env precedence.
   const settings = storeRef.getSettings()
   const consent = resolveConsent(settings)
   if (consent.effective !== 'enabled') {
-    return false
+    return 'dropped'
   }
 
   // Validate schemas, exact keys, enums and bounded strings at one entry point.
   const result = validate(name, props)
   if (!result.ok) {
-    return false
+    return 'dropped'
   }
   if (milestoneDay !== null) {
     protectedMilestones.record(name, result.props, settings, milestoneDay)
   }
+  if (countsDailyUsage) {
+    dailyUsage.recordUsageEvent(name, result.props, settings, id, now)
+  }
   if (!withinBudget) {
-    return false
+    return suppressed ?? 'dropped'
   }
   if (
     dashboardActive &&
     shouldSkipPersistedDashboardActiveDay(settings, dashboardActive.surface, dashboardActive.day)
   ) {
-    return false
+    return 'dropped'
   }
   const captureProps =
     name === 'app_opened'
@@ -392,7 +446,7 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
         : result.props
 
   if (name === 'native_chat_picker_item_accepted') {
-    return rollUpPickerAccept(result.props, now, storeRef, track)
+    return rollUpPickerAccept(result.props, now, storeRef, track) ? 'tracked' : 'dropped'
   }
   enqueueCapture(name, captureProps)
   sampling.noteTelemetryEventQueued(name, result.props, now, storeRef)
@@ -400,7 +454,7 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   if (dashboardActive) {
     saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
   }
-  return true
+  return 'tracked'
 }
 
 function enqueueCapture(name: events.EventName, props: Readonly<Record<string, unknown>>): void {
@@ -429,6 +483,8 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
   void (!optedIn && openPerformanceSummary.clearOpenPerformanceSummary())
   void (!optedIn && syncFirstHookHeardListener())
   void (!optedIn && remote.clearRemoteOutcomes())
+  void (!optedIn && postHogStart.dropHeldEvent('usage_daily'))
+  void (!optedIn && dailyUsage.clearPendingDailyUsage(storeRef))
   try {
     // Start before consent changes: opt-out must flush held events and enqueue its own event first.
     await startPostHogClient()
@@ -493,8 +549,10 @@ export async function shutdownTelemetry(): Promise<void> {
   // Send any pending summaries before closing the door; cleared first so a second quit sends nothing.
   openPerformanceSummary.flushOpenPerformanceSummary()
   remote.flushRemoteOutcomes(true)
+  dailyUsage.checkpointDailyUsage(storeRef, { force: true })
   // Fence before flushing so late IPC cannot enqueue.
   shuttingDown = true
+  dailyUsage.resetDailyUsageSession()
   sidebarChoices?.stop()
   sidebarChoices = undefined
   dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0

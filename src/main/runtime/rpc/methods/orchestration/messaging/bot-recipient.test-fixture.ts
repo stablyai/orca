@@ -8,6 +8,7 @@ import type { BotConversationActsFor } from '../../../../orchestration/db/bot-re
 import { vi, type Mock } from 'vitest'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { latestStructuredAgentSessionUserItem } from '../../../../../../shared/agent-session/requests/structured-agent-session-latest-request'
+import { isRunningAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { RpcContext } from '../../../core'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -63,6 +64,12 @@ export const botSessionTabsMock = {
 }
 export const botChatSessionMock = {
   requireStructuredHost: async () => ({
+    currentWork: async (sessionId: string) => ({
+      activeTurn: () => {
+        const item = journals[sessionId]?.findLast((one) => isRunningAgentJournalTurn(one.body))
+        return item ? { item } : null
+      }
+    }),
     journalReads: async (sessionId: string) => {
       const items = journals[sessionId] ?? []
       return {
@@ -92,7 +99,8 @@ export const botChatSessionMock = {
 }
 export const botChatMailHoldMock = {
   chatHoldsAgentMail: async (_runtime: unknown, sessionId: string) =>
-    failureHeldChats.has(sessionId)
+    failureHeldChats.has(sessionId),
+  heldChatContinuesAt: async () => undefined
 }
 export const botChatStatusLineMock = {
   noteInChat: (sessionId: string | undefined, text: string) => {
@@ -239,8 +247,8 @@ export function serveLiveChats(): void {
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
 }
 
-/** WORKER dispatched on a Run that Ranger's thread coordinates. */
-export function dispatchWorker(db: OrchestrationDb) {
+/** WORKER dispatched on a Run that Ranger's thread coordinates, `by` the thread itself or Orca. */
+export function dispatchWorker(db: OrchestrationDb, by: 'thread' | 'system' = 'system') {
   const run = db.runs.createRun({
     objective: 'Ranger run',
     coordinatorHandle: null,
@@ -251,7 +259,10 @@ export function dispatchWorker(db: OrchestrationDb) {
   return db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `orca_session_id:${WORKER}`,
-    creator: { kind: 'system' },
+    creator:
+      by === 'system'
+        ? { kind: 'system' }
+        : { kind: 'session', orcaSessionId: testOrcaSessionId(RANGER_THREAD) },
     maxDepth: Number.MAX_SAFE_INTEGER
   })
 }

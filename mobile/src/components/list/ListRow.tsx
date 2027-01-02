@@ -27,6 +27,8 @@ export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
 
 /** Past this a 180 pt value can leave the title less than one word's width. */
 const NARROW_VALUE_TEXT_SCALE = 1.4
+// Wrapped, it would break inside the word ("Weekday/s").
+const SHORT_WORD = /^\S{1,12}$/
 
 type ListRowProps = {
   title: string
@@ -71,6 +73,8 @@ type ListRowProps = {
   valueColor?: string
   /** A small mark before the value, e.g. an agent's logo. */
   valueIcon?: ReactNode
+  /** A long value gives way instead of a short title. */
+  keepTitle?: boolean
   /** Anything after the value: a switch, a badge, a spinner. */
   accessory?: ReactNode
   /** Draws ›: the row pushes another page, or a page inside its sheet. */
@@ -79,6 +83,8 @@ type ListRowProps = {
   picker?: boolean
   /** Draws a check: the row is the picked option. */
   selected?: boolean
+  /** Lights the row: the page it opens stands beside the list. */
+  current?: boolean
   /** A checkbox row that draws its own tick: its state for screen readers. */
   checked?: boolean
   /** A row that shows or hides content under it: its state for screen readers. */
@@ -131,10 +137,12 @@ export function ListRow({
   valueLines: askedValueLines = 1,
   valueColor,
   valueIcon,
+  keepTitle = false,
   accessory,
   navigates = false,
   picker = false,
   selected,
+  current = false,
   checked,
   expanded,
   destructive = false,
@@ -175,7 +183,7 @@ export function ListRow({
     accent && listRowStyles.titleAccent
   ]
   const main = (
-    <View style={listRowStyles.main}>
+    <View style={[listRowStyles.main, keepTitle && listRowStyles.mainKept]}>
       {titleEllipsis && !wrapTitle && titlePrefix === undefined ? (
         <MiddleEllipsisText style={titleStyle} text={title} email={titleEllipsis === 'email'} />
       ) : (
@@ -242,6 +250,7 @@ export function ListRow({
               valueLines > 1 && listRowStyles.valueWrapped,
               textScale > NARROW_VALUE_TEXT_SCALE &&
                 valueIcon === undefined &&
+                !SHORT_WORD.test(value) &&
                 listRowStyles.valueNarrow,
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }
@@ -305,14 +314,16 @@ export function ListRow({
           ? {
               ...inertState,
               ...(checked !== undefined && { checked }),
-              ...(expanded !== undefined && { expanded })
+              ...(expanded !== undefined && { expanded }),
+              ...(current && { selected: true })
             }
           : { ...inertState, checked: selected, selected }
       }
       // The page reads only the aria form.
       aria-checked={selected ?? checked}
+      aria-current={current || undefined}
       testID={testID}
-      style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
+      style={({ pressed }) => [...rowStyle, (pressed || current) && listRowStyles.pressed]}
     >
       {content}
     </Pressable>
@@ -362,7 +373,7 @@ function WithIcon({
 
 const listRowStylesSheet = themedStyleSheet((colors) => ({
   row: {
-    minHeight: 56,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -376,6 +387,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   leading: { minWidth: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
   leadingTop: { alignSelf: 'flex-start' },
   main: { flex: 1, minWidth: 0, gap: 2 },
+  mainKept: { flexShrink: 0, flexBasis: 'auto' },
   marked: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start' },
   marker: {
     minWidth: 48,
@@ -403,12 +415,7 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1
   },
   subtitleMono: { fontFamily: typography.monoFamily },
-  value: {
-    ...type.rowValue,
-    color: colors.textSecondary,
-    flexShrink: 1,
-    maxWidth: 180
-  },
+  value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
   valueWrapped: { textAlign: 'right' },
   valueNarrow: { maxWidth: '40%' },
   valueCompact: {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { rememberRegisteredAgentMarks } from '../../../agents/registered-agent-marks'
 import {
   AGENT_SESSION_AGENTS_METHOD,
   decodeAgentSessionAgentsResult,
@@ -10,11 +11,17 @@ const AGENTS_READ_RETRIES_MS = [2_000, 8_000, 30_000]
 
 /** The host's registered agents, or null when the read failed or was not an agent list. */
 export function readMobileRegisteredAgents(
-  client: RpcClient
+  client: RpcClient,
+  hostScope?: string | null
 ): Promise<AgentSessionRegisteredAgent[] | null> {
+  const scope = hostScope ?? client.getHostScope?.()
   return client
     .sendRequest(AGENT_SESSION_AGENTS_METHOD, {})
     .then((response) => (response.ok ? decodeAgentSessionAgentsResult(response.result) : null))
+    .then((rows) => {
+      rememberRegisteredAgentMarks(rows, scope)
+      return rows
+    })
     .catch(() => null)
 }
 

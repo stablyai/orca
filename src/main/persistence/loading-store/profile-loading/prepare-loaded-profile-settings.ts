@@ -237,7 +237,9 @@ export function prepareLoadedProfileSettings(
     mobilePairingAddressesNeedSave(settings, mobilePairingAddresses) ||
     // Persist repaired notification fields so bad disk values do not recur on launch.
     persistedNotificationSettingsRepaired(settings?.notifications, normalizedNotifications) ||
-    savedValueRepaired(settings?.sourceControlGroupOrder, normalizedSourceControlGroupOrder)
+    savedValueRepaired(settings?.sourceControlGroupOrder, normalizedSourceControlGroupOrder) ||
+    (settings?.compactWorktreeCards !== undefined &&
+      typeof settings.compactWorktreeCards !== 'boolean')
   ) {
     markNeedsSave()
   }
@@ -259,9 +261,11 @@ export function prepareLoadedProfileSettings(
     migratedWindowsRuntimeDefault,
     migratedLocalAccountRuntime: migrateLocalAccountRuntime(settings, defaults.settings),
     loadedCompactWorktreeCards:
-      settings?.compactWorktreeCards ??
-      settings?.experimentalCompactWorktreeCards ??
-      defaults.settings.compactWorktreeCards,
+      typeof settings?.compactWorktreeCards === 'boolean'
+        ? settings.compactWorktreeCards
+        : typeof settings?.experimentalCompactWorktreeCards === 'boolean'
+          ? settings.experimentalCompactWorktreeCards
+          : defaults.settings.compactWorktreeCards,
     ...mobilePairingAddresses,
     normalizedNotifications,
     normalizedSourceControlGroupOrder,

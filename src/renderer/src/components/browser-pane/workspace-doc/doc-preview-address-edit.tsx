@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import BrowserAddressBar from '@/components/browser-pane/assemble-chrome/address-bar/BrowserAddressBar'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { resolveBrowserAddressBarSubmission } from '@/components/browser-pane/navigate/browser-address-bar-navigation'
 import { translate } from '@/i18n/i18n'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
@@ -133,6 +134,18 @@ export function DocPreviewAddressEdit({
     [exitEdit, previewId]
   )
 
+  const openWorkspaceDoc = useCallback(
+    (docLocation: BrowserPageDocLocation): void => {
+      if (isSameWorkspaceDocTarget(docLocation, worktreeId, identity.absolutePath)) {
+        onReload()
+      } else {
+        convertBrowserPageToWorkspaceDoc(previewId, docLocation)
+      }
+      exitEdit()
+    },
+    [exitEdit, identity.absolutePath, onReload, previewId, worktreeId]
+  )
+
   const submit = useCallback((): void => {
     const typed = inputRef.current?.value ?? ''
     if (typed === editableAddress || typed === identity.absolutePath) {
@@ -140,24 +153,11 @@ export function DocPreviewAddressEdit({
       onReload()
       return
     }
-    const trimmed = typed.trim()
-    const isExplicitRelative = isExplicitRelativeDocPath(trimmed)
-    // Normalize Windows' leading .\ to ./ while keeping interior separators for joinPath.
-    const normalizedDocInput = trimmed.startsWith('.\\') ? `./${trimmed.slice(2)}` : typed
+    const isExplicitRelative = isExplicitRelativeDocPath(typed.trim())
     // Workspace paths retarget the preview or activate the document’s existing tab.
-    const docTarget = resolveTypedWorkspaceDocAddress(
-      useAppStore.getState(),
-      worktreeId,
-      normalizedDocInput
-    )
+    const docTarget = resolveTypedWorkspaceDocAddress(useAppStore.getState(), worktreeId, typed)
     if (docTarget.status === 'workspace-doc') {
-      if (isSameWorkspaceDocTarget(docTarget.docLocation, worktreeId, identity.absolutePath)) {
-        exitEdit()
-        onReload()
-        return
-      }
-      convertBrowserPageToWorkspaceDoc(previewId, docTarget.docLocation)
-      exitEdit()
+      openWorkspaceDoc(docTarget.docLocation)
       return
     }
     if (docTarget.status === 'unsupported') {
@@ -182,7 +182,7 @@ export function DocPreviewAddressEdit({
     identity.absolutePath,
     navigateToUrl,
     onReload,
-    previewId,
+    openWorkspaceDoc,
     worktreeId
   ])
 
@@ -198,7 +198,17 @@ export function DocPreviewAddressEdit({
         if (event.currentTarget.contains(event.relatedTarget as Node | null)) {
           return
         }
-        exitTimerRef.current = window.setTimeout(() => setEditing(false), 200)
+        const scheduleExit = (): void => {
+          if (exitTimerRef.current !== null) {
+            window.clearTimeout(exitTimerRef.current)
+          }
+          exitTimerRef.current = window.setTimeout(() => setEditing(false), 200)
+        }
+        if (event.target instanceof HTMLElement) {
+          runOnFieldLeave(event.target, scheduleExit)
+        } else {
+          scheduleExit()
+        }
       }}
       onFocus={() => {
         if (exitTimerRef.current !== null) {
@@ -216,10 +226,7 @@ export function DocPreviewAddressEdit({
         onChange={setValue}
         onSubmit={submit}
         onNavigate={navigateToUrl}
-        onOpenWorkspaceDoc={(docLocation) => {
-          convertBrowserPageToWorkspaceDoc(previewId, docLocation)
-          exitEdit()
-        }}
+        onOpenWorkspaceDoc={openWorkspaceDoc}
         inputRef={inputRef}
         dismissSuggestionsRef={dismissSuggestionsRef}
       />

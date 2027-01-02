@@ -1,6 +1,6 @@
 import { useQuickCommandEditor, type QuickCommandSession } from './quick-command-recovery'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { BottomDrawer, PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent, useDiscardQuestion } from '../../components/sheets/ConfirmModal'
 import {
@@ -23,6 +23,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 // The menu closes, then opens the sheet: its read stays wanted across that gap.
 const MENU_HANDOFF_MS = 1000
+const VIEW_DEPTH = { list: 0, editor: 1, agent: 2, delete: 2, discard: 2 } as const
 
 function useMenuHandoff(menuOpen: boolean): boolean {
   const [held, setHeld] = useState(menuOpen)
@@ -212,35 +213,36 @@ export function QuickCommandsSheet(props: Props) {
     view === 'delete'
       ? { dismissible: false, onDismissBlocked: () => setView('editor') }
       : guard.dismissProps
+  // A level of its own, so the list under the editor keeps its place through the question too.
+  const level = guard.question ? 'discard' : view
 
   return (
-    <BottomDrawer visible={visible} question={guard.question} {...dismissProps} onClose={close}>
-      <Fragment key={view}>
+    <BottomDrawer visible={visible} {...dismissProps} onClose={close}>
+      <PushLevels level={level} depth={VIEW_DEPTH[level]}>
+        {guard.question}
         {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
-        {visible && view === 'editor' && draft ? (
+        {visible && level === 'editor' && draft ? (
           <SheetHeader
             title={title}
             leading={{
               label: t('common.cancel', 'Cancel'),
-              symbol: 'close',
               onPress: () => guard.leave(backToList),
               takesBack: true
             }}
             trailing={
               retry
-                ? { label: t('common.retry', 'Retry'), symbol: 'reset', onPress: retry }
+                ? { label: t('common.retry', 'Retry'), onPress: retry }
                 : {
                     label: draft.id
                       ? t('common.save', 'Save')
                       : t('session.quickCommandsSheet.add', 'Add'),
-                    symbol: 'check',
                     onPress: () => void handleSave(),
                     disabled: !ready || !isQuickCommandDraftValid(draft, agentPromptMaxLength),
                     busy: saving
                   }
             }
           />
-        ) : view === 'agent' ? (
+        ) : level === 'agent' ? (
           <SheetHeader
             title={title}
             onBack={{
@@ -251,11 +253,11 @@ export function QuickCommandsSheet(props: Props) {
               }
             }}
           />
-        ) : view === 'delete' ? null : (
+        ) : level === 'delete' || level === 'discard' ? null : (
           <SheetHeader title={title} />
         )}
 
-        {view === 'list' ? (
+        {level === 'list' ? (
           <QuickCommandsList
             repoCommands={repoCommands}
             globalCommands={globalCommands}
@@ -272,7 +274,7 @@ export function QuickCommandsSheet(props: Props) {
           />
         ) : null}
 
-        {view === 'delete' && draft?.id ? (
+        {level === 'delete' && draft?.id ? (
           <ConfirmContent
             title={t('common.delete', 'Delete')}
             message={[
@@ -296,7 +298,7 @@ export function QuickCommandsSheet(props: Props) {
           />
         ) : null}
 
-        {view === 'editor' && draft ? (
+        {level === 'editor' && draft ? (
           <QuickCommandEditorForm
             draft={draft}
             error={error}
@@ -316,7 +318,7 @@ export function QuickCommandsSheet(props: Props) {
           />
         ) : null}
 
-        {view === 'agent' && draft ? (
+        {level === 'agent' && draft ? (
           <QuickCommandAgentPicker
             selected={draft.agent}
             onSelect={(agent) => {
@@ -326,7 +328,7 @@ export function QuickCommandsSheet(props: Props) {
             }}
           />
         ) : null}
-      </Fragment>
+      </PushLevels>
     </BottomDrawer>
   )
 }

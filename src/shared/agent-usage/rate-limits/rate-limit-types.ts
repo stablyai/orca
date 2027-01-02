@@ -68,6 +68,8 @@ export type UsageRateLimitFailureKind =
   | 'delegated-refresh-required'
   | 'deferred-by-live-session'
   | 'keychain-unavailable'
+  /** Cursor on a Mac: nobody let Orca read Cursor's Keychain entry yet; a person's refresh asks. */
+  | 'keychain-permission-needed'
   | 'missing-scope'
   /** The account is authenticated but not entitled to the product being polled. */
   | 'no-subscription'
@@ -104,6 +106,7 @@ export type UsageRateLimitMetadata = {
   authProvenance?: string
   /** Grok: the login behind a reading or an expired sign-in, only compared and never shown. Older hosts omit it. */
   loginIdentity?: string
+  grokPlanRefused?: true
   lastSuccessfulSource?: UsageRateLimitSource
   /** Unix ms timestamp before which usage refetches should not be attempted (from HTTP Retry-After). */
   retryAtMs?: number
@@ -130,6 +133,8 @@ export type UsageRateLimitMetadata = {
   /** Antigravity: chats on this host sign in with this, so they bill Google Cloud per use; the
    *  reading then carries no plan windows. Older hosts omit it. */
   chatBilledMethod?: AntigravityChatBilledMethod
+  /** Reconstructed from persisted readings on startup; never proves room until freshly read. */
+  hydrated?: true
 }
 
 export type AntigravityChatBilledMethod = 'gemini-api-key' | 'agent-platform'
@@ -272,6 +277,8 @@ export type CursorAccountStatus = {
   planType: string | null
   tokenFresh: boolean
   error: string | null
+  /** macOS: a refresh here may ask to read Cursor's Keychain entry; not a failure. Older hosts omit it. */
+  keychainPermissionNeeded?: true
 }
 
 export type CopilotAccountStatus = {

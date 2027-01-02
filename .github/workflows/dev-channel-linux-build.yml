@@ -325,29 +325,27 @@ jobs:
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
 
       # Inline so refs predating the wait can still use the trusted dispatch workflow.
+      - name: Checkout the wait for GitHub
+        if: inputs.stage_only && inputs.orcad_template
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          # .build is never packaged.
+          path: .build/workflow-tools
+          sparse-checkout: config/scripts/release/publication/github-refusals.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Wait for the qualified orcad template
         if: inputs.stage_only && inputs.orcad_template
         uses: actions/github-script@v8
         with:
           script: |
-            const deadline = Date.now() + 30 * 60_000
-            while (Date.now() < deadline) {
-              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
-                ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
-              })
-              const lanes = jobs.filter(job => job.name.startsWith('orcad-template / '))
-              const failed = lanes.find(job => job.status === 'completed' &&
-                ['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure'].includes(job.conclusion))
-              if (failed) throw new Error(`Template qualification failed: ${failed.name}`)
-              const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
-                ...context.repo, run_id: context.runId, per_page: 100
-              })
-              const ready = artifacts.some(artifact => artifact.name === 'orcad-template' && !artifact.expired)
-              const completed = lanes.length > 0 && lanes.every(job => job.status === 'completed')
-              if (ready && (process.env.WAIT_FOR_TEMPLATE_COMPLETION !== '1' || completed)) return
-              await new Promise(resolve => setTimeout(resolve, 15_000))
-            }
-            throw new Error('Timed out waiting for the qualified orcad template')
+            const { pathToFileURL } = require('node:url')
+            const { waitForTemplate } = await import(
+              pathToFileURL(`${process.env.GITHUB_WORKSPACE}/.build/workflow-tools/config/scripts/release/publication/github-refusals.mjs`)
+            )
+            await waitForTemplate({ github, context, core })
 
       # After the app build so nothing that cleans out/ can drop it; electron-builder ships it.
       - name: Download the orcad deployment template

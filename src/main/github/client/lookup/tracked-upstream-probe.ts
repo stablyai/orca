@@ -51,13 +51,13 @@ export async function probeTrackedUpstreamSnapshot(
     }
     return !routeChanged
   }
-  const startingGitConfigSignature = await readTrackedUpstreamConfigSignature(repoPath, route)
+  const startingConfig = await readTrackedUpstreamConfigSignature(repoPath, route)
   if (!routeIsCurrent()) {
     return TRACKED_UPSTREAM_ROUTE_CHANGED
   }
   if (
     route.signed &&
-    startingGitConfigSignature === undefined &&
+    startingConfig === undefined &&
     (await isNonGitHostDirectory({ repoPath, connectionId: null }))
   ) {
     return {
@@ -101,26 +101,27 @@ export async function probeTrackedUpstreamSnapshot(
       probeFailed = true
     }
   }
-  const endingGitConfigSignature = routeIsCurrent()
+  const endingConfig = routeIsCurrent()
     ? await readTrackedUpstreamConfigSignature(repoPath, route)
     : undefined
-  const torn = startingGitConfigSignature !== endingGitConfigSignature
+  const torn = startingConfig?.signature !== endingConfig?.signature
   const coherent = routeIsCurrent() && !torn
+  const signedConfig = torn ? undefined : endingConfig
   return {
     // Joined callers and the published entry share the deadline from probe completion.
-    expiresAt: Date.now() + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
+    expiresAt: Date.now() + (signedConfig?.ttlMs ?? TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS),
     // Do not cache failed or incoherent snapshots; later lookups must be able to retry.
     cacheable: coherent && !probeFailed,
     coherent,
     probeFailed,
-    ...(!torn && endingGitConfigSignature ? { gitConfigSignature: endingGitConfigSignature } : {}),
+    ...(signedConfig ? { gitConfigSignature: signedConfig.signature } : {}),
     upstreamsByBranchName: EMPTY_UPSTREAMS_MAP,
     rawUpstreamsByBranchName,
     ...(reviewSourceResolver ? { reviewSourceResolver } : {})
   }
 }
 
-export async function probeRawTrackedUpstreamBranches(
+async function probeRawTrackedUpstreamBranches(
   repoPath: string,
   connectionId?: string | null,
   localGitOptions: TrackedUpstreamLocalGitOptions &

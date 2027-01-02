@@ -9,7 +9,8 @@ import type { Repo } from '#shared/repository/repo-types'
 import { removeCompanionCheckout } from './companion-checkout-removal'
 import {
   assertCompanionMembersCleanForRemoval,
-  cleanupCompanionMembersForWorktree
+  cleanupCompanionMembersForWorktree,
+  ensureCompanionsDeletable
 } from './project-worktree-companion-cleanup'
 import {
   materializePlainFolderTaskFolder,
@@ -184,7 +185,7 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
         anchorCheckoutPath: ''
       })
     ).rejects.toThrow(/uncommitted changes/i)
-    // A phone forces every delete and never lists this file, so its force can't delete it.
+    // A phone never lists this file, so its delete, forced or not, can't take it.
     await expect(
       assertCompanionMembersCleanForRemoval({
         members: materialized.members,
@@ -245,6 +246,28 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(await fs.readFile(configPath, 'utf8')).toBe('{}')
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')
+  })
+
+  it("removes a member with a clean submodule in a phone's delete that is not forced", async () => {
+    const { taskRoot, member } = await materializeApiCompanion()
+    const lib = await createTempDir('orca-plain-lib-')
+    initGitRepo(lib)
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'protocol.file.allow=always', ...args], {
+        cwd: member.checkoutPath,
+        stdio: 'ignore'
+      })
+    git('submodule', 'add', lib, 'lib')
+    git('commit', '-m', 'add lib')
+    const members = { members: [member], anchorCheckoutPath: '' }
+
+    await assertCompanionMembersCleanForRemoval({ ...members, checkForcedChanges: true })
+    await cleanupCompanionMembersForWorktree({
+      ...members,
+      taskFolderRoot: taskRoot,
+      keepCompanionChanges: true
+    })
+    await expect(fs.lstat(member.checkoutPath)).rejects.toThrow()
   })
 
   it('shares a suffix when an unprefixed branch already exists in the second Git member', async () => {
@@ -473,6 +496,24 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
 
     expect((await fs.lstat(member.checkoutPath)).isDirectory()).toBe(true)
   })
+
+  // Git alone deletes the companion's other files before it reports the protected folder.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'refuses a delete while a companion holds a protected folder',
+    async () => {
+      const { taskRoot, member } = await materializeApiCompanion()
+      const blocked = path.join(member.checkoutPath, 'data')
+      await fs.mkdir(blocked)
+      await fs.writeFile(path.join(blocked, 'rows'), 'x')
+      await fs.chmod(blocked, 0o555)
+      try {
+        const meta = { taskFolderRoot: taskRoot, taskFolderMembers: [member] }
+        await expect(ensureCompanionsDeletable(meta)).rejects.toThrow(blocked)
+      } finally {
+        await fs.chmod(blocked, 0o755)
+      }
+    }
+  )
 
   it('keeps nested relative paths starting with .. while rejecting parent traversal', () => {
     const anchor = path.join(os.tmpdir(), 'orca-anchor')

@@ -1,4 +1,5 @@
 import { THREAD_HOME_REQUEST } from '../../../../shared/folder-workspaces/thread-home'
+import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { AppStoreGet, AppStoreSet } from '../types'
@@ -96,7 +97,9 @@ export function createFolderWorkspaceCreateAction(
           )
         )
       }
-      throw new Error(`${title}. ${description}`)
+      throw new Error(
+        description === outcomeUnknownText() ? description : `${title}. ${description}`
+      )
     }
   }
 }

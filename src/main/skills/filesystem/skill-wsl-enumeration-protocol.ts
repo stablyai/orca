@@ -47,7 +47,7 @@ export const WSL_INSPECT_PATHS_SCRIPT = [
   'done'
 ].join('\n')
 
-export class WslEnumerationProtocolError extends Error {
+class WslEnumerationProtocolError extends Error {
   constructor() {
     super('skill-install-wsl-guest-operation-failed')
     this.name = 'WslEnumerationProtocolError'

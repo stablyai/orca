@@ -26,7 +26,7 @@ const UNREADABLE_LEASE_GRACE_MS = 60_000
 
 type LeaseRecord = { pid: number; linuxStartTicks: string; bootId: string }
 
-export type ProcessStartTicksRead =
+type ProcessStartTicksRead =
   | { status: 'present'; startTicks: string }
   | { status: 'missing' }
   | { status: 'unavailable' }
@@ -36,7 +36,7 @@ export type AppImageLeaseProcessReader = {
   readBootId(): Promise<string | undefined>
 }
 
-export function resolveAppImageGenerationOfRoot(
+function resolveAppImageGenerationOfRoot(
   cacheRootPath: string,
   rootPath: string
 ): AppImageGenerationLocation | null {
@@ -225,7 +225,7 @@ async function isOlderThan(path: string, ageMs: number): Promise<boolean> {
   }
 }
 
-export const linuxLeaseProcessReader: AppImageLeaseProcessReader = {
+const linuxLeaseProcessReader: AppImageLeaseProcessReader = {
   async readStartTicks(pid) {
     try {
       const startTicks = parseLinuxStartTicks(await readFile(`/proc/${pid}/stat`, 'utf8'))

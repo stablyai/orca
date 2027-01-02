@@ -19,7 +19,7 @@ import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import type { Row } from '#shared/sidebar-list/row-types'
 import type { SectionRowsArgs } from './sidebar-list-model'
 import { getLogicalRepoOrderRankById } from '#shared/sidebar-list/sections/project-section-order'
-import { useEmptyProjectPlaceholderRepoIds } from './use-empty-project-placeholders'
+import { useEmptyProjectPlaceholderRepos } from './use-empty-project-placeholders'
 import { sectionSidebarFeedRows } from '#shared/sidebar-list/feed/sidebar-feed-rows'
 import { deferHostSectionCollapse } from '#shared/sidebar-list/hosts/host-section-collapse'
 import {
@@ -99,13 +99,17 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   // Why: manual header order is bound to state.repos; Recent/Smart derive order from the sorted worktree stream.
   const allRepoIds = useMemo(() => repos.map((r) => r.id), [repos])
   const repoOrder = useMemo(() => getLogicalRepoOrderRankById(allRepoIds), [allRepoIds])
-  const placeholderRepoIds = useEmptyProjectPlaceholderRepoIds({
+  // Same-id registrations on two hosts: each row and project header needs its own host's.
+  const repoOfWorktree = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
+  const placeholderRepos = useEmptyProjectPlaceholderRepos({
     groupBy: args.groupBy,
     repos,
     visibleRepos: args.visibleReposForRows,
     visibleWorktrees: worktrees,
     filterRepoIds: args.filterRepoIds,
     sweepsSleepingMainWorktrees: args.sweepsSleepingMainWorktrees,
+    hideDefaultBranchWorkspace: args.hideDefaultBranchWorkspace,
+    repoOf: repoOfWorktree,
     defaultHostId
   })
 
@@ -138,8 +142,6 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     setHostDragActive,
     handleReorderHostSections
   } = useHostSectionOrder(hostOptions)
-  // Same-id registrations on two hosts: each row and project header needs its own host's.
-  const repoOfWorktree = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   // PR cache and workspace statuses only affect grouping in their respective modes.
   const prCacheForPlan = args.groupBy === 'pr-status' ? args.prCache : null
   const workspaceStatusesForPlan =
@@ -163,7 +165,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         worktreeMap: args.worktreeMap,
         nestLineage: true,
         projectGroups: args.visibleProjectGroupsForRows,
-        placeholderRepoIds,
+        placeholderRepos,
         importedWorktreesByRepo: args.importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo: args.newExternalWorktreesInboxByRepo,
         pendingCreations,
@@ -198,7 +200,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.projectGrouping,
       args.visibleProjectGroupsForRows,
       args.visibleFolderWorkspacesForRows,
-      placeholderRepoIds,
+      placeholderRepos,
       args.importedWorktreesByRepo,
       args.newExternalWorktreesInboxByRepo,
       pendingCreations,
@@ -274,7 +276,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     rows,
     sectionRows,
     allRepoIds,
-    placeholderRepoIds,
+    placeholderRepos,
     hostDragActive,
     handleReorderHostSections,
     setHostDragActive

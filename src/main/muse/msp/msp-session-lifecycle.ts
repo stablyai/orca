@@ -42,7 +42,7 @@ import type { MuseMspSubagents } from './msp-subagents'
 
 const OPEN_TIMEOUT_MS = 30_000
 
-export async function openOrResumeMuseSession(input: {
+async function openOrResumeMuseSession(input: {
   connection: MspConnection
   launch: MuseMspResolvedLaunch
   sessionConfig: MspSessionConfig | undefined

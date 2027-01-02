@@ -8,7 +8,7 @@ import { registerWorkspaceCleanupRunnerLoader } from '../workspaces/cleanup/work
 import { createWorkspaceCleanupRunnerGate } from '../workspaces/cleanup/workspace-cleanup-runner-gate'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
-import { hasWslMoveJournalFiles } from '../startup/wsl-move-startup-probe'
+import { hasWslMoveJournalFiles } from '../startup/wsl-move-journal-probe'
 import { afterAgentHookDecision } from '../agent-hooks/installation/agent-hook-host-settings'
 
 // Headless serve has no first window; timer fallback must still sweep trash.

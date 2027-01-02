@@ -33,7 +33,7 @@ import { useMobileBrowserRequest } from '../page-interaction/use-mobile-browser-
 import { notePositionedWheelSupport } from '../page-interaction/use-mobile-browser-wheel-queue'
 
 type MobileBrowserStreamArgs = {
-  addressFocusedRef: { current: boolean }
+  keepsTypedAddressRef: { current: boolean }
   binaryScreencastGranted: boolean
   browserViewMode: MobileBrowserViewMode
   busyRef: { current: boolean }
@@ -42,7 +42,7 @@ type MobileBrowserStreamArgs = {
   connected: boolean
   frameMetadata: BrowserScreencastFrameMetadata | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
-  /** Null while the app is away; each return to the foreground is a new value. */
+  /** Null while the app is away or the screen is covered; each return to the foreground is a new value. */
   foregroundVisit: number | null
   hostName: string | null
   onToast: (message: string) => void
@@ -85,7 +85,7 @@ function noPictureMessage(hostName: string | null): string {
 
 export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
   const {
-    addressFocusedRef,
+    keepsTypedAddressRef,
     binaryScreencastGranted,
     browserViewMode,
     busyRef,
@@ -288,7 +288,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
           return
         }
         handleBrowserScreencastEvent({
-          addressFocusedRef,
+          keepsTypedAddressRef,
           busyRef,
           clearStartupTimer,
           event: payload as ScreencastEvent,

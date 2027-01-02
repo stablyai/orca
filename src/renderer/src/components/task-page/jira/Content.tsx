@@ -25,6 +25,7 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { getJiraBoardColumnOrderScopeKey } from './boards/task-page-jira-board-column-order'
+import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 export function TaskPageJiraContent({
   groups
 }: {
@@ -83,12 +84,15 @@ export function TaskPageJiraContent({
     jiraTaskSourceScopeKey,
     boardTarget ? boardTargetContextKey : null
   ])
+  // An open issue keeps its page, and any text typed there, when Jira refuses a request.
+  const jiraRefused =
+    !selectedJiraIssue && isJiraAccessRefused(jiraStatus.sites ?? [], selectedJiraSiteId)
   return taskSource === 'jira' ? (
     !jiraStatusReady ? (
       <div className="mt-4 flex items-center justify-center py-14">
         <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
       </div>
-    ) : !jiraConnected ? (
+    ) : !jiraConnected || jiraRefused ? (
       <div className="mt-4 flex flex-col items-center justify-center rounded-md border border-border/50 bg-muted/50 px-6 py-14 text-center shadow-sm">
         <JiraIcon className="mb-4 size-8 text-muted-foreground/60" />
         <p className="text-base font-medium text-foreground">

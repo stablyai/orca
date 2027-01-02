@@ -62,13 +62,13 @@ internal class OrcaMobileWebShellView(
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     document?.resume()
-    document?.followTextSize()
+    document?.followDisplaySettings()
   }
 
   // Reaches only an attached view; a covered screen's catches up as it comes back.
   override fun onConfigurationChanged(newConfig: Configuration) {
     super.onConfigurationChanged(newConfig)
-    document?.followTextSize()
+    document?.followDisplaySettings()
   }
 
   // Stay paused whenever off-window so the page reads hidden, as a buried WKWebView does on iOS.

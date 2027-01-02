@@ -30,9 +30,11 @@ import {
   locateCaptureIndex,
   parseGitBool,
   saveCaptureIndex,
-  StaleCaptureIndexError
+  StaleCaptureIndexError,
+  type ClaimedCaptureIndex
 } from './git-checkpoint-capture-index'
 import { CheckpointDiskSpaceError, diskSpaceCheck } from './git-checkpoint-disk-space'
+import type { CaptureLook } from './git-checkpoint-capture-look'
 import {
   attributesChangedBetweenTrees,
   type CaptureIndexLocation
@@ -40,7 +42,11 @@ import {
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { exists, publishPrivateGitObjects } from './git-checkpoint-objects'
-import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
+import {
+  PRIVATE_OBJDIR_PREFIX,
+  privateObjdirsInUse,
+  sweepStaleCheckpointScratch
+} from './git-checkpoint-scratch-sweep'
 import { captureHeadCheckpoint, resolveCleanHead, seedCaptureIndex } from './git-checkpoint-seed'
 import { commitCheckpointTree, writeCheckpointTree } from './git-checkpoint-tree'
 import { CheckpointUnreadFileError } from './git-checkpoint-unread-files'
@@ -55,8 +61,7 @@ type CaptureOptions = {
   indexOnly?: boolean
   /** Asked before new objects are published; false discards them. */
   mayStore?: (bytes: number) => boolean
-  /** Skips looking for a clean tree; a stale `true` only costs the general capture. */
-  differsFromHead?: boolean
+  look?: CaptureLook
 }
 
 export type CaptureGitCheckpointResult = {
@@ -83,26 +88,65 @@ async function capturePopulatedSubmodules(
     await captureWorkingTree({ ...target, cwd: subCwd }, checkpointRef, {
       ...options,
       includeSubmodules: false,
-      differsFromHead: false
+      look: undefined
     })
   }
 }
 
-async function captureOnce(
+function trackChildExits(
   target: CheckpointGitTarget,
+  pending: Set<Promise<void>>
+): CheckpointGitTarget {
+  if (target.terminationBarrier) {
+    return target
+  }
+  return {
+    ...target,
+    onChildTermination: (ended) => {
+      target.onChildTermination?.(ended)
+      pending.add(ended)
+      const forget = (): void => {
+        pending.delete(ended)
+      }
+      void ended.then(forget, forget)
+    }
+  }
+}
+
+/** The look compared files with the kept index as it was, not as changed to follow HEAD. */
+function reusableDirtyFiles(
+  { dirty }: CaptureLook,
+  claim: ClaimedCaptureIndex | undefined
+): CaptureLook['dirty'] {
+  return claim && !claim.updated && dirty?.tree === claim.tree ? dirty : undefined
+}
+
+async function requireClaimedBlobs(claim: ClaimedCaptureIndex | undefined): Promise<void> {
+  if (claim && !(await claim.blobsExist)) {
+    throw new StaleCaptureIndexError()
+  }
+}
+
+async function captureOnce(
+  rawTarget: CheckpointGitTarget,
   checkpointRef: string,
   rebuildIndex: boolean,
   options: CaptureOptions
 ): Promise<CaptureGitCheckpointResult | null> {
+  const look = options.look ?? {}
   const { gitCommonDir, indexPath, topLevel, prefix, headExists, head } =
-    await resolveCaptureRepository(target)
+    look.repository ?? (await resolveCaptureRepository(rawTarget))
   const token = randomUUID()
   const tempIndexPath = path.join(gitCommonDir, `orca-checkpoint-index-${token}`)
   const keptIndexPath = `${tempIndexPath}.keep`
   const sharedObjects = path.join(gitCommonDir, 'objects')
-  const privateObjects = await mkdtemp(path.join(sharedObjects, 'tmp_objdir-orca-checkpoint-'))
+  const privateObjects = await mkdtemp(path.join(sharedObjects, PRIVATE_OBJDIR_PREFIX))
+  const privateObjdirName = path.basename(privateObjects)
+  privateObjdirsInUse.add(privateObjdirName)
   const privateLfs = path.join(privateObjects, 'lfs')
   void sweepStaleCheckpointScratch(gitCommonDir)
+  const pendingChildExits = new Set<Promise<void>>()
+  const target = trackChildExits(rawTarget, pendingChildExits)
   const lfsStorageConfig = ['-c', `lfs.storage=${privateLfs}`] as const
   const commitEnv = buildCheckpointEnv({
     ...CHECKPOINT_IDENTITY_ENV,
@@ -112,7 +156,7 @@ async function captureOnce(
   const longPaths = checkpointLongPathsArgs(target.wslDistro)
   let claimed: CaptureIndexLocation | undefined
   try {
-    const config = await readCaptureConfig(target)
+    const config = look.config ?? (await readCaptureConfig(target))
     const lfsFilters = listLfsFilterNames(config.stdout)
     const autocrlfActive = isGitAutocrlfActive(lastGitConfigValue(config.stdout, 'core.autocrlf'))
     const sparseValue = lastGitConfigValue(config.stdout, 'core.sparsecheckout')
@@ -121,7 +165,8 @@ async function captureOnce(
       const help = await runCheckpointGit(target, ['add', '-h'], { allowNonZeroExit: true })
       sparseCheckout = /--(?:\[no-\])?sparse\b/.test(`${help.stdout}${help.stderr}`)
     }
-    const workspaceIgnored = await isWorkspaceIgnored(target, prefix)
+    // A look at the kept index is only taken when the workspace is not ignored.
+    const workspaceIgnored = look.dirty ? false : await isWorkspaceIgnored(target, prefix)
     const captureIndex =
       topLevel === undefined || sparseCheckout || workspaceIgnored
         ? undefined
@@ -138,7 +183,7 @@ async function captureOnce(
     if (options.indexOnly && captureIndex === undefined) {
       throw new Error('checkpoint index cannot be kept for this workspace')
     }
-    const previousTree =
+    const claim =
       captureIndex === undefined || rebuildIndex
         ? undefined
         : await claimCaptureIndex({
@@ -148,8 +193,10 @@ async function captureOnce(
             prefix,
             head,
             indexFile: tempIndexPath,
-            env: commitEnv
+            env: commitEnv,
+            looked: look.dirty
           })
+    const previousTree = claim?.tree
     claimed = previousTree === undefined ? undefined : captureIndex?.location
     if (headExists && previousTree === undefined) {
       await seedCaptureIndex({
@@ -176,6 +223,7 @@ async function captureOnce(
         updateOnly: workspaceIgnored,
         exclusions,
         lfsFilters,
+        known: reusableDirtyFiles(look, claim),
         env: commitEnv,
         // Only a pass without the short capture budget can write enough to fill the disk.
         ...(options.indexOnly
@@ -207,18 +255,17 @@ async function captureOnce(
       }
       unopenedFolders = await stageFiles(exclusions)
     }
+    await requireClaimedBlobs(claim)
     const treeOid = await writeCheckpointTree({
       target,
       lfsStorageConfig,
       lfsFilters,
       env: commitEnv
     })
-    if (
+    const stale =
       previousTree !== undefined &&
-      (await attributesChangedBetweenTrees({ target, previousTree, tree: treeOid, env: commitEnv }))
-    ) {
-      throw new StaleCaptureIndexError()
-    }
+      attributesChangedBetweenTrees({ target, previousTree, tree: treeOid, env: commitEnv })
+    void Promise.resolve(stale).catch(() => {})
     const keptIndex =
       captureIndex !== undefined &&
       // Without commits, an index is only worth keeping once a capture ran out of time.
@@ -238,6 +285,9 @@ async function captureOnce(
           unopenedFolders,
           env: commitEnv
         })
+    if (await stale) {
+      throw new StaleCaptureIndexError()
+    }
     await publishPrivateGitObjects(privateObjects, sharedObjects, target.signal, options.mayStore)
     if (commitOid !== null) {
       await runCheckpointGit(target, ['update-ref', checkpointRef, commitOid])
@@ -249,7 +299,7 @@ async function captureOnce(
     if (options.indexOnly && !saved) {
       throw new Error('checkpoint index could not be kept')
     }
-    await capturePopulatedSubmodules(target, checkpointRef, topLevel, options)
+    await capturePopulatedSubmodules(rawTarget, checkpointRef, topLevel, options)
     return commitOid === null ? null : { commitOid, gitCommonDir }
   } catch (error) {
     // Running out of time or space says nothing about the kept index; any other failure may come from it.
@@ -258,12 +308,28 @@ async function captureOnce(
     }
     throw error
   } finally {
-    await Promise.all([
-      rm(tempIndexPath, { force: true }).catch(() => {}),
-      rm(`${tempIndexPath}.lock`, { force: true }).catch(() => {}),
-      rm(keptIndexPath, { force: true }).catch(() => {}),
-      rm(privateObjects, { recursive: true, force: true }).catch(() => {})
-    ])
+    const removeScratch = async (): Promise<boolean> => {
+      const results = await Promise.allSettled([
+        rm(tempIndexPath, { force: true }),
+        rm(`${tempIndexPath}.lock`, { force: true }),
+        rm(keptIndexPath, { force: true }),
+        rm(privateObjects, { recursive: true, force: true })
+      ])
+      return results.every((result) => result.status === 'fulfilled')
+    }
+    // Snapshot pending exits before removeScratch so a child exiting mid-rm still triggers a retry.
+    const exits = [...pendingChildExits]
+    const removed = await removeScratch()
+    // On Windows a timed-out git child can still hold privateObjects or tempIndexPath handles
+    // during finally; retry once its termination settles without delaying the caller.
+    if (!removed && exits.length > 0) {
+      void Promise.allSettled(exits).then(async () => {
+        await removeScratch()
+        privateObjdirsInUse.delete(privateObjdirName)
+      })
+    } else {
+      privateObjdirsInUse.delete(privateObjdirName)
+    }
   }
 }
 
@@ -279,7 +345,9 @@ async function captureWorkingTree(
     await capturePopulatedSubmodules(target, checkpointRef, undefined, options)
     return captured
   }
-  const cleanHead = options.differsFromHead ? null : await resolveCleanHead(target)
+  const cleanHead = options.look?.differsFromHead
+    ? null
+    : await (options.look?.clean ?? resolveCleanHead(target, options.look?.config))
   if (cleanHead !== null) {
     const commitOid = options.indexOnly
       ? null
@@ -292,7 +360,7 @@ async function captureWorkingTree(
     return await captureOnce(target, checkpointRef, false, options)
   } catch (error) {
     if (error instanceof StaleCaptureIndexError) {
-      return captureOnce(target, checkpointRef, true, options)
+      return captureOnce(target, checkpointRef, true, { ...options, look: undefined })
     }
     throw error
   }
@@ -302,7 +370,7 @@ async function captureWorkingTree(
 export async function captureGitCheckpoint(
   target: CheckpointGitTarget,
   checkpointRef: string,
-  options: Pick<CaptureOptions, 'differsFromHead'> = {}
+  options: Pick<CaptureOptions, 'look'> = {}
 ): Promise<CaptureGitCheckpointResult> {
   const captured = await captureWorkingTree(target, checkpointRef, options)
   if (!captured) {

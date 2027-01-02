@@ -62,6 +62,7 @@ import {
 // The window renders its own collapse, so planning never re-runs on a toggle.
 const PLANNED_UNCOLLAPSED: ReadonlySet<string> = new Set()
 
+/** Use the phone’s builder over main’s domains, adding desktop state and pending writes; cards read window records. */
 export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
   const { filterState, sortBy, groupBy, repos, defaultHostId, settings } = args
   useSidebarListSession()
@@ -75,6 +76,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     useShallow((s) => creationKeys(s, 'hidden'))
   )
   const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
+  const { setWorkspaceHostOrder } = appStoreActions
   const domains = useMemo(
     () =>
       withWindowCreations(
@@ -270,16 +272,17 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     [rendered.sectionRows, worktreeByIdentity, folderByKey]
   )
   const allRepoIds = useMemo(() => repos.map((repo) => repo.id), [repos])
+  const { orderedHostOptions } = planned
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
-      appStoreActions.setWorkspaceHostOrder(
+      setWorkspaceHostOrder(
         mergeDraggedHostSectionOrder(
           orderedVisibleHostIds,
           workspaceHostOrder,
-          planned.orderedHostOptions.map((host) => host.id)
+          orderedHostOptions.map((host) => host.id)
         )
       ),
-    [planned.orderedHostOptions, workspaceHostOrder]
+    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
   )
 
   return {
@@ -298,7 +301,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       rows: rendered.rows,
       sectionRows,
       allRepoIds,
-      placeholderRepoIds: planned.placeholderRepoIds,
+      placeholderRepos: planned.placeholderRepos,
       hostDragActive,
       handleReorderHostSections,
       setHostDragActive

@@ -126,19 +126,21 @@ async function resolveContainedFileTarget(
     return { status: 'error', error }
   }
 
+  const notRegularFile: PathResolution = {
+    status: 'invalid',
+    message: `${fileName} is not a regular file.`
+  }
   if (!entryStat.isSymbolicLink()) {
-    return entryStat.isFile()
-      ? { status: 'ok', path: candidate }
-      : { status: 'invalid', message: `${fileName} is not a regular file.` }
+    return entryStat.isFile() ? { status: 'ok', path: candidate } : notRegularFile
   }
 
   try {
     const realTarget = resolve(await realpathWithoutArchiveLock(candidate))
     const targetStat = await stat(realTarget)
-    if (!targetStat.isFile() || !(await isStrictlyInsideRepo(realTarget, canonicalRepo))) {
+    if (!(await isStrictlyInsideRepo(realTarget, canonicalRepo))) {
       return { status: 'outside' }
     }
-    return { status: 'ok', path: realTarget }
+    return targetStat.isFile() ? { status: 'ok', path: realTarget } : notRegularFile
   } catch (error) {
     if (hasErrorCode(error, 'ELOOP')) {
       return { status: 'outside' }
@@ -246,11 +248,14 @@ export async function resolveContainedIssueCommandClearPath(
   return join(unwrapOrThrow(orcaDir, ORCA_DIR), ISSUE_COMMAND_FILENAME)
 }
 
-/** Canonical `.gitignore` path inside `repoPath` for appending `.orca`, or null if escaping. */
+/** Canonical `.gitignore` path inside `repoPath` for appending `.orca`, or null if escaping; throws any other reason. */
 export async function resolveContainedGitignoreWritePath(repoPath: string): Promise<string | null> {
   const repo = await resolveCanonicalRepo(repoPath)
+  if (repo.status === 'error') {
+    throw repo.error
+  }
   if (repo.status !== 'ok') {
-    return null
+    throw new Error('Could not resolve the repository path')
   }
   const target = await resolveContainedFileTarget(
     repo.canonicalRepo,
@@ -258,5 +263,5 @@ export async function resolveContainedGitignoreWritePath(repoPath: string): Prom
     repo.canonicalRepo,
     true
   )
-  return target.status === 'ok' ? target.path : null
+  return target.status === 'outside' ? null : unwrapOrThrow(target, '.gitignore')
 }

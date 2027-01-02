@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Eye, Laptop, Mail, Moon, UserRound, Users, type LucideIcon } from 'lucide-react-native'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { SharedBotPhoneRequest } from '../../../../src/shared/bots/sharing/bot-share-phone'
 import type { AgentCardService } from '../../../../src/shared/bots/sharing/agent-card-contract'
 import {
@@ -25,7 +26,7 @@ import {
 } from '../../bots/connectors/MobileConnectorSourceIcon'
 import { answerShareRequest, watchShareRequests } from './home-shared-agents'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, typography, type } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -61,17 +62,32 @@ const FACT_ICONS: readonly LucideIcon[] = [Laptop, Eye, Moon]
 function inviteFacts(
   t: ReturnType<typeof useMobileTranslation>,
   owner: string,
-  agent: string
+  { botName: agent, shareId, agentCard }: SharedBotPhoneRequest
 ): string[] {
   return [
-    t(
-      'bots.share.invite.ownWorkspace',
-      'You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.',
-      { owner }
-    ),
-    t('bots.share.invite.everyoneSeesChats', 'Everyone with access sees all of {{name}}’s chats.', {
-      name: agent
-    }),
+    // A team's Members get chats alone, and no role is known yet.
+    isTeamShareId(shareId)
+      ? t(
+          'bots.share.invite.ownChats',
+          'You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.',
+          { owner }
+        )
+      : t(
+          'bots.share.invite.ownWorkspace',
+          'You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.',
+          { owner }
+        ),
+    agentCard?.membersSeeOwnChats
+      ? t(
+          'bots.share.invite.membersSeeOwnChats',
+          'People who can change {{name}} see all of its chats. Others see only their own.',
+          { name: agent }
+        )
+      : t(
+          'bots.share.invite.everyoneSeesChats',
+          'Everyone with access sees all of {{name}}’s chats.',
+          { name: agent }
+        ),
     t('bots.share.invite.pausesThere', 'It pauses while that computer is off.')
   ]
 }
@@ -109,7 +125,7 @@ function InviteSheetContent({
             </Text>
           ) : null}
           <ListGroup>
-            {inviteFacts(t, owner, request.botName).map((fact, index) => {
+            {inviteFacts(t, owner, request).map((fact, index) => {
               const Icon = FACT_ICONS[index] ?? Laptop
               return (
                 <ListRow
@@ -259,10 +275,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
   divider: {
     position: 'absolute',
     top: 0,
-    right: spacing.lg,
+    right: 0,
     left: spacing.lg + 32 + spacing.md,
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator
+    backgroundColor: colors.borderSubtle
   },
   main: { flex: 1, minWidth: 0 },
   dimmed: { opacity: 0.6 },
@@ -278,7 +294,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgBase
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  title: { ...type.rowTitle, flexShrink: 1, color: colors.textSecondary, fontWeight: '500' },
+  title: { flexShrink: 1, fontSize: 15, color: colors.textSecondary, fontWeight: '500' },
   lineRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
   person: {
     width: 14,
@@ -288,10 +304,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     backgroundColor: colors.bgRaised
   },
-  line: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
+  line: { flexShrink: 1, fontSize: 13, color: colors.textMuted },
   invited: { flexDirection: 'row', flexShrink: 1, minWidth: 0 },
   fixed: { flexShrink: 0 },
-  view: { ...type.rowSubtitle, fontWeight: '600', color: colors.accentBlue },
+  view: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
   purpose: {
     fontSize: typography.bodySize,
     color: colors.textSecondary,
@@ -312,10 +328,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    height: 28,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: colors.translucentFill
+    height: 24,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.control,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
   },
   chipText: { fontSize: typography.metaSize, color: colors.textPrimary },
   pressed: { opacity: feedback.pressedOpacity }

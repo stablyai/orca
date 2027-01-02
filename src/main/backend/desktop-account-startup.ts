@@ -1,3 +1,6 @@
+import { installWslOrcadAccountShim } from '../startup/wsl-startup/wsl-orcad-account-env-wiring'
+import { reconcileRetainedCodexPanes } from '../startup/pty-startup/desktop-terminal-restore'
+import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
   peekCodexPaneAccount,
   warmCodexPaneAccounts
@@ -25,14 +28,17 @@ export async function startDesktopAccounts(
   createAccounts: (
     options: ReturnType<typeof desktopAccountOptions>
   ) => ReturnType<typeof createOrcadAccountServices>,
-  desktopTerminal: BackendCoreHost['desktopTerminal']
+  desktopTerminal: BackendCoreHost['desktopTerminal'],
+  onStarted: (home: CodexRuntimeHomeService) => void
 ) {
   const desktop = createDesktopAccountStartup(store, registerCleanup)
   const accountLaunch = createAccounts(desktop.options)
   if (!accountLaunch) {
     return { accountLaunch, desktopTerminal }
   }
+  installWslOrcadAccountShim(store, accountLaunch)
   await desktop.start(accountLaunch.codexRuntimeHome)
+  onStarted(accountLaunch.codexRuntimeHome)
   return { accountLaunch, desktopTerminal: { ...desktopTerminal, ...desktop.pty } }
 }
 
@@ -65,6 +71,11 @@ function createDesktopAccountStartup(
         unwatch()
       })
       await Promise.all([startDesktopAccountTasks(store, migration), warmCodexPaneAccounts()])
+      if (getDaemonProvider()) {
+        void reconcileRetainedCodexPanes(home, () => store.getSettings(), 'backend').catch(
+          (error) => console.warn('[codex] retained pane reconciliation failed:', error)
+        )
+      }
     },
     pty: {
       onCodexHomePtySpawned: (args) =>

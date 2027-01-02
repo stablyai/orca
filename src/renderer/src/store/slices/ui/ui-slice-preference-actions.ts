@@ -67,6 +67,7 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
     sortBy: 'recent',
     setSortBy: (s) => set({ sortBy: s }),
 
+    // Why: bare set — persists only via the debounced window.api.ui.set writer in App.tsx, not on its own.
     projectOrderBy: 'manual',
     setProjectOrderBy: (p) => set({ projectOrderBy: p }),
 
@@ -80,10 +81,8 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
     // Why: host scope is presentation/filtering only — must never trigger resource teardown (terminals, browser pages).
     setWorkspaceHostScope: (scope) => {
       const normalized = normalizeExecutionHostScope(scope)
-      set({
-        workspaceHostScope: normalized,
-        visibleWorkspaceHostIds: normalized === 'all' ? null : [normalized]
-      })
+      const visibleWorkspaceHostIds = normalized === 'all' ? null : [normalized]
+      set({ workspaceHostScope: normalized, visibleWorkspaceHostIds })
     },
     visibleWorkspaceHostIds: null,
     setVisibleWorkspaceHostIds: (ids) => {

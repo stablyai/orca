@@ -36,7 +36,10 @@ export type MobileNativeChatTurnDisclosureInput = {
 
 export type MobileNativeChatTurnDisclosureResult = {
   active: NativeChatTurnStatus | null
+  /** The runs that name opened steps, whatever is folded. */
   presentation: MobileNativeChatRunPresentation
+  /** The members of each run on screen, by its head's index. */
+  drawnRuns: ReadonlyMap<number, readonly NativeChatMessage[]>
   activeActivityText: string | null
   onToggleTurn: (turnKey: string) => void
   resolveRow: (index: number, message: NativeChatMessage) => MobileNativeChatTurnRow

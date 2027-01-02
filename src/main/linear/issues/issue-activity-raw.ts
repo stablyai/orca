@@ -19,7 +19,7 @@ type RawActivityActorBot = {
   userDisplayName?: string | null
 }
 
-export type RawActivityNode = {
+type RawActivityNode = {
   id: string
   createdAt?: string | null
   updatedAt?: string | null

@@ -4,6 +4,7 @@ import {
   type ExecutionHostScope
 } from '../../execution-host/execution-host'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
+import type { Repo } from '../../repository/repo-types'
 import { getLogicalRepoOrderRankById } from '../sections/project-section-order'
 import type { SidebarFeedCatalog } from '../catalog/sidebar-feed-catalog'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
@@ -30,7 +31,7 @@ import {
 import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
-import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
+import { getEmptyProjectPlaceholderRepos } from '../catalog/empty-project-placeholder-repos'
 import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet,
@@ -91,7 +92,7 @@ export type SidebarFeedPlan = {
   plan: ReturnType<typeof planSidebarRows>
   worktreeMap: Map<string, Worktree>
   lineageById: Record<string, WorktreeLineage>
-  placeholderRepoIds: Set<string>
+  placeholderRepos: Map<string, Repo>
   visibleProjectGroups: readonly ProjectGroup[]
   visibleFolderWorkspaces: readonly FolderWorkspace[]
   workspaceHostOrder: readonly ExecutionHostId[]
@@ -121,6 +122,7 @@ export function planSidebarFeedRows(
   const retained = new Set(domains.retention?.retainedIds)
   const rankByIdentity = new Map(rankedIdentities.map((identity, rank) => [identity, rank]))
   const factsOf = (worktree: Worktree) => byIdentity.get(getWorktreeHostIdentity(worktree))?.facts
+  const isDefaultBranch = (worktree: Worktree) => factsOf(worktree)?.defaultBranch === true
   const pairedDeviceIdsByEnvironment = feedPairedDeviceIdsByEnvironment(domains)
   const projectWindowScope = extras.projectWindowScope
   const isTabScope = projectWindowScope?.kind === 'tab'
@@ -170,7 +172,7 @@ export function planSidebarFeedRows(
       hostId: (worktree) => feedWorktreeHostId(index, worktree, defaultHostId),
       isOtherClient: (worktree) =>
         isWorkspaceOwnedBySomeoneElse(worktree, pairedDeviceIdsByEnvironment),
-      isDefaultBranch: (worktree) => factsOf(worktree)?.defaultBranch === true,
+      isDefaultBranch,
       isAutomationCreated: (worktree) => factsOf(worktree)?.automationCreated === true,
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
@@ -237,15 +239,19 @@ export function planSidebarFeedRows(
     { repos: visibleRepos, folderWorkspaces: foldersHere }
   )
   const hostOptions = buildFeedHostOptions(domains, repos, view)
-  const placeholderRepoIds = projectWindowScope
-    ? new Set<string>()
-    : getEmptyProjectPlaceholderRepoIds({
+  const placeholderRepos = projectWindowScope
+    ? new Map<string, Repo>()
+    : getEmptyProjectPlaceholderRepos({
         groupBy,
         repos: visibleRepos,
         worktreesByRepo,
         visibleWorktrees,
         filterRepoIds: view.filters.filterRepoIds,
         sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees(view.filters),
+        hideDefaultBranchWorkspace: view.filters.hideDefaultBranchWorkspace,
+        repoOf: index.repoOf,
+        // The row filter's own reader, so a header stands in exactly for the rows it hid.
+        isDefaultBranch,
         hiddenProjects
       })
   const hostScoped = !projectWindowScope && usesSidebarHostSections(view)
@@ -268,7 +274,7 @@ export function planSidebarFeedRows(
     worktreeMap,
     nestLineage: true,
     projectGroups: visibleProjectGroups,
-    placeholderRepoIds,
+    placeholderRepos,
     importedWorktreesByRepo: filterRepoCandidateMapForProjectWindow(
       extras.importedWorktreesByRepo,
       projectWindowScope
@@ -312,7 +318,7 @@ export function planSidebarFeedRows(
     plan,
     worktreeMap,
     lineageById,
-    placeholderRepoIds,
+    placeholderRepos,
     visibleProjectGroups,
     visibleFolderWorkspaces,
     workspaceHostOrder,

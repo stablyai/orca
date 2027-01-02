@@ -1,4 +1,5 @@
 import './assets/renderer.css'
+import './lib/keyboard-layout/desktop-shortcut-layout'
 import { StrictMode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Toaster } from '@/components/ui/sonner'
@@ -6,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from './components/dismiss/confirmation/confirmation-dialog'
 import DeleteWorktreeDialog from './components/sidebar/workspace-actions/deletion/DeleteWorktreeDialog'
 import PreservedBranchBatchReviewModal from './components/sidebar/workspace-actions/deletion/preserved-branches/PreservedBranchBatchReviewModal'
+import OrcaYamlTrustDialog from './components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialog'
 import WorkspaceSpacePage from './components/workspace-space/WorkspaceSpacePage'
 import {
   fromSpaceWindowMessage,
@@ -20,6 +22,8 @@ import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root
 import { I18nProvider } from './i18n/I18nProvider'
 import { hasInFlightWorkspaceSpaceScan } from './store/slices/workspace-cleanup/workspace-space'
 import { useAppStore } from './store/index'
+import { sanitizeTrustedOrcaHooks } from './store/slices/ui/ui-slice-hydration-sanitizers'
+import { readTrustBeforeEachPrompt } from './runtime/repo-hooks/hook-trust-prompt-queue'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
@@ -29,6 +33,11 @@ const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 // Why before settings arrive: the window otherwise paints without a light or dark mode.
 applyDocumentTheme('system', { disableTransitions: false })
+readTrustBeforeEachPrompt(async () => {
+  // A failed read counts as no approval, so the question is asked.
+  const ui = await window.api.ui.get().catch(() => null)
+  useAppStore.setState({ trustedOrcaHooks: sanitizeTrustedOrcaHooks(ui?.trustedOrcaHooks) })
+})
 
 function SpaceWindowRoot(): React.JSX.Element {
   const { t } = useTranslation()
@@ -90,6 +99,7 @@ function SpaceWindowRoot(): React.JSX.Element {
           </div>
           {activeModal === 'delete-worktree' ? <DeleteWorktreeDialog /> : null}
           {activeModal === 'preserved-branch-review' ? <PreservedBranchBatchReviewModal /> : null}
+          {activeModal === 'confirm-orca-yaml-hooks' ? <OrcaYamlTrustDialog /> : null}
         </ConfirmationDialogProvider>
         <Toaster closeButton toastOptions={{ className: 'font-sans text-sm' }} />
       </TooltipProvider>

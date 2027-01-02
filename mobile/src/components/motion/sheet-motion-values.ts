@@ -28,3 +28,5 @@ export const REDUCED_MOTION_DISMISS_FADE_MS = 150
 
 // A second tap this soon after the first is the same double tap.
 export const SECOND_TAP_MS = 400
+// A finger on its way to one of several buttons that look the same is slower to notice that another came there.
+export const ALIKE_TAP_MS = 600

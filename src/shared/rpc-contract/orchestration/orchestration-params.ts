@@ -116,6 +116,8 @@ export const ReplyParams = lazyZodSchema(() =>
 export const InboxParams = lazyZodSchema(() =>
   z.object({
     limit: OptionalFiniteNumber,
+    // One message, however old; the other filters still apply.
+    id: OptionalString,
     // Filter inbox by handle to agree with check --all.
     terminal: OptionalString,
     // Only this Run's mail; a paired Orca's inbox is always narrowed to its Run.
@@ -139,9 +141,23 @@ export const TaskCreateParams = lazyZodSchema(() =>
   })
 )
 
+const TASK_LIST_STATUSES = [
+  'pending',
+  'ready',
+  'dispatched',
+  'completed',
+  'failed',
+  'blocked'
+] as const
+const TASK_LIST_STATUS_ERROR = `Invalid --status. Expected one of: ${TASK_LIST_STATUSES.join(', ')}.`
+
 export const TaskListParams = lazyZodSchema(() =>
   z.object({
-    status: z.enum(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked']).optional(),
+    status: z
+      .enum(TASK_LIST_STATUSES, {
+        error: TASK_LIST_STATUS_ERROR
+      })
+      .optional(),
     ready: OptionalBoolean,
     // Why: server-side truncation keeps --brief cheap over SSH/relay instead of shipping full specs the CLI throws away.
     brief: OptionalBoolean,

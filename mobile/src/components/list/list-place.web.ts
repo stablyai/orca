@@ -1,18 +1,13 @@
-import type { ScrollableList } from './list-place'
+import type { ListPlace, RowFrames, ScrollableList } from './list-place'
 
 // The react-native-web VirtualizedList inside a FlatList or SectionList; a ScrollView has none.
 type VirtualRows = {
-  _frames: Readonly<Record<string, unknown>>
+  /** Where every row was measured. A search measures its matches again, at their places among the matches. */
+  _frames: RowFrames
   _scrollMetrics: { offset: number; velocity: number; contentLength: number }
   _updateCellsToRender: () => void
   _hiPriInProgress?: boolean
   forceUpdate: (then: () => void) => void
-}
-
-export type ListPlace = {
-  y: number
-  /** Where every row was measured. A search measures its matches again, at their places among the matches. */
-  frames?: VirtualRows['_frames']
 }
 
 function virtualRows(list: ScrollableList): VirtualRows | undefined {

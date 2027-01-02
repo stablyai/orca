@@ -1,18 +1,13 @@
 import type React from 'react'
-import { useId, useState, useSyncExternalStore } from 'react'
+import { useId, useState } from 'react'
 import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
 import { ClaudeIcon, DroidIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
 import { cn } from '@/lib/class-names'
 import { recomputeOn } from '@/lib/recompute-on'
-import {
-  hostStructuredAgentsVersion,
-  readRegisteredAgentIcon,
-  subscribeHostStructuredAgents
-} from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { readRegisteredAgentIcon } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useAppStateView } from '@/store/retained-views/app-state-view'
-import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { customAcpAgentIcon, type CustomAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
@@ -104,29 +99,29 @@ export function DynamicAgentIcon({
   size: number
   className?: string
 }): React.JSX.Element {
-  const agentsVersion = useSyncExternalStore(
-    subscribeHostStructuredAgents,
-    hostStructuredAgentsVersion
-  )
-  const view = useAppStateView()
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const localConfig = useAppStoreKey('settings', (settings) =>
-    executionHostId && executionHostId !== LOCAL_EXECUTION_HOST_ID
+    executionHostId !== undefined && parseExecutionHostId(executionHostId)?.kind !== 'local'
       ? undefined
       : (settings?.customAcpAgents?.find((entry) => entry.id === agent) ??
         settings?.customCliAgents?.find((entry) => entry.id === agent))
   )
   const resolvedIcon =
     icon ??
-    recomputeOn([agentsVersion, agent, executionHostId, view], () =>
-      readRegisteredAgentIcon(
-        agent,
-        executionHostId,
-        executionHostId ? readRuntimeStatusesForView(view) : undefined
-      )
-    ) ??
-    customAcpAgentIcon(localConfig)
-  const fallbackLetter = recomputeOn([agentsVersion, agent, label, localConfig?.name], () =>
-    (label ?? localConfig?.name ?? getAgentLabel(agent)).charAt(0).toUpperCase()
+    (localConfig
+      ? customAcpAgentIcon(localConfig)
+      : recomputeOn([revision, agent, executionHostId, statuses], () =>
+          readRegisteredAgentIcon(agent, executionHostId, statuses)
+        ))
+  const fallbackLetter = recomputeOn(
+    [revision, agent, executionHostId, label, localConfig?.name, statuses],
+    () => {
+      const source =
+        label?.trim() ||
+        localConfig?.name?.trim() ||
+        getAgentLabel(agent, executionHostId, statuses).trim()
+      return Array.from(source)[0]?.toUpperCase() ?? '?'
+    }
   )
   if (resolvedIcon) {
     return (
@@ -136,11 +131,11 @@ export function DynamicAgentIcon({
         monochrome={resolvedIcon.monochrome}
         size={size}
         className={className}
-        fallbackLetter={fallbackLetter || '?'}
+        fallbackLetter={fallbackLetter}
       />
     )
   }
-  return <AgentLetterIcon letter={fallbackLetter || '?'} size={size} className={className} />
+  return <AgentLetterIcon letter={fallbackLetter} size={size} className={className} />
 }
 
 export function AgentIcon({
@@ -149,7 +144,8 @@ export function AgentIcon({
   icon,
   size = 14,
   className,
-  monochrome = false
+  monochrome = false,
+  executionHostId
 }: {
   agent: string | null | undefined
   label?: string
@@ -157,6 +153,7 @@ export function AgentIcon({
   size?: number
   className?: string
   monochrome?: boolean
+  executionHostId?: string
 }): React.JSX.Element {
   const mutedClass = monochrome ? cn('grayscale opacity-75', className) : className
   // Unknown identity gets a neutral glyph so Codex panes cannot briefly display Claude’s icon before hooks arrive.
@@ -227,6 +224,13 @@ export function AgentIcon({
     )
   }
   return (
-    <DynamicAgentIcon agent={agent} label={label} icon={icon} size={size} className={className} />
+    <DynamicAgentIcon
+      agent={agent}
+      label={label}
+      icon={icon}
+      size={size}
+      className={className}
+      executionHostId={executionHostId}
+    />
   )
 }

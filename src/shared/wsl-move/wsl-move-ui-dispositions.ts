@@ -86,6 +86,10 @@ export const UI_STATE_DISPOSITIONS = {
   hiddenWslMovedProjectKeys: notApplicableDisposition(
     38,
     'Names already-moved projects by the ids a move keeps; pruned once a project is no longer moved.'
+  ),
+  pinnedProjectIds: notApplicableDisposition(
+    38,
+    'Project ids are kept; only a pin on one of several same-host checkouts names its host and must be set again.'
   )
 } as const satisfies Partial<Record<keyof PersistedUIState, WslMoveFieldDisposition>>
 
@@ -147,6 +151,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'workspaceBoardOpacity',
   'workspaceBoardColumnWidth',
   'sidebarBotsHeight',
+  'sidebarBotsHeightIsExact',
   'sidebarThreadsHeight',
   'sidebarThreadsSizedWithoutProjects',
   'sidebarProjectsFirst',
@@ -184,6 +189,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'worktreeCardsIntroNoticeSeen',
   'worktreeCardsV2IntroNoticeSeen',
   'worktreeCardsMinimalDisplayIntroSeen',
+  'threadsStatusTipSeen',
   'appRailIntroSeen',
   'claudeDiffPanelNoticeSeen',
   'wslMovedSectionCollapsed',
@@ -254,7 +260,7 @@ type UnclassifiedUiField = Exclude<
 const uiStateExhaustive: [UnclassifiedUiField] extends [never] ? true : never = true
 void uiStateExhaustive
 
-/** Settings are desktop-global. These are the ones holding a path, each decided (item 41). */
+/** Settings are desktop-global. These are the ones holding a path, each decided. */
 export const SETTINGS_KEYS_NAMING_A_PATH = {
   workspaceDir: 'Desktop default for new workspaces; the host has its own.',
   floatingTerminalCwd: 'The floating terminal stays a desktop terminal; D4 rewrites a UNC cwd.',

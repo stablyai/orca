@@ -5,11 +5,11 @@ import {
   isHiddenPtyDeliveryGateEnabled,
   isHiddenRendererPty,
   shouldDropHiddenRendererPtyData
-} from '../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+} from '../../../pty/delivery/pty-hidden-delivery-gate'
 import {
   visibleRendererPtys,
   visibleRendererPtySince
-} from '../../../ipc/pty/delivery/visibility-state'
+} from '../../../pty/delivery/visibility-state'
 
 // Longer than a viewer's reply round trip over a slow link.
 const HOST_PANE_REVEAL_GRACE_MS = 2_000
@@ -20,7 +20,7 @@ type TerminalModelQueryAuthoritySettings = Pick<
 >
 
 /** Require both hidden-delivery switches plus the independent responder switch; otherwise no authoritative drop marks exist. */
-export function isTerminalModelQueryAuthorityEnabled(
+function isTerminalModelQueryAuthorityEnabled(
   settings: TerminalModelQueryAuthoritySettings | null | undefined
 ): boolean {
   return isHiddenPtyDeliveryGateEnabled(settings) && settings?.terminalModelQueryAuthority !== false

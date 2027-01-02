@@ -71,7 +71,7 @@ function hostSectionRows(
     worktreeMap: new Map(worktrees.map((entry) => [entry.id, entry])),
     nestLineage: false,
     projectGroups,
-    placeholderRepoIds: new Set(),
+    placeholderRepos: new Map(),
     importedWorktreesByRepo: new Map(),
     newExternalWorktreesInboxByRepo: new Map(),
     pendingCreations: [],

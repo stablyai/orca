@@ -1,4 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
+import type { AgentSessionUsageLimitWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { NativeChatUsageLimitAutoContinueState } from './native-chat-usage-limit-auto-continue-setting'
 
 /** unknown: no time to wait for. waiting: before Continue applies. ready: Continue applies now. */
@@ -7,7 +8,7 @@ export type UsageLimitPhase = 'unknown' | 'waiting' | 'ready'
 type UsageLimitRowWordsInput = {
   phase: UsageLimitPhase
   /** The provider's own reset has passed. Continue can apply sooner (an account switch), when
-   *  the account may still be spent, so only this claims the agent has usage again. */
+   *  the account may still be spent, so only this claims the limit has reset. */
   usageAgain: boolean
   /** The agent's display name, or the translated generic agent. */
   agent: string
@@ -36,6 +37,8 @@ type UsageLimitRowWordsInput = {
   actionable?: boolean
   /** The account the chat moved to, itself out of quota until `manualTime`. */
   limitedAccount?: string
+  /** Which limit it was; unset when the host did not say. */
+  window?: AgentSessionUsageLimitWindow
   /** Set when the limit is one model's own; `family` names it when the chat's model is known. */
   modelLimit?: { family?: string }
 }
@@ -278,21 +281,57 @@ function limitHitTitle(input: UsageLimitRowWordsInput, t: Translate): string {
     : t('components.native-chat.usageLimitActions.titleUnnamedModelLimitHit', 'Model limit hit')
 }
 
+/** Names no model: the host may not say which, and the chat may be on another by now. */
+function limitResetTitle(input: UsageLimitRowWordsInput, t: Translate): string {
+  const { agent } = input
+  switch (input.window) {
+    case 'session':
+      return t(
+        'components.native-chat.usageLimitActions.titleSessionReset',
+        "{{agent}}'s session limit has reset",
+        { agent }
+      )
+    case 'weekly':
+      return t(
+        'components.native-chat.usageLimitActions.titleWeeklyReset',
+        "{{agent}}'s weekly limit has reset",
+        { agent }
+      )
+    case 'weeklyModel':
+      return t(
+        'components.native-chat.usageLimitActions.titleWeeklyModelReset',
+        "{{agent}}'s weekly model limit has reset",
+        { agent }
+      )
+    case 'credits':
+      return t(
+        'components.native-chat.usageLimitActions.titleCreditsReset',
+        "{{agent}}'s extra usage limit has reset",
+        { agent }
+      )
+    case undefined:
+      return t(
+        'components.native-chat.usageLimitActions.titleLimitReset',
+        "{{agent}}'s limit has reset",
+        { agent }
+      )
+  }
+}
+
 /** What a usage-limit row says: its title, the line under it, and what a screen reader hears. */
 export function usageLimitRowWords(
   input: UsageLimitRowWordsInput,
   t: Translate
 ): UsageLimitRowWords {
-  const status = accessibleStatus(input, t)
+  // A time ending in an abbreviation ("2:30 p. m.") already closes its sentence.
+  const status = accessibleStatus(input, t).replace(/(?<!\.)\.\.(?=\s|$)/g, '.')
   const shownSubline = subline(input, t)
   return {
     title:
       input.phase !== 'ready'
         ? limitHitTitle(input, t)
         : input.usageAgain
-          ? t('components.native-chat.usageLimitActions.titleIsBack', '{{agent}} is back', {
-              agent: input.agent
-            })
+          ? limitResetTitle(input, t)
           : t(
               'components.native-chat.usageLimitActions.titleCanContinueNow',
               '{{agent}} can continue now',

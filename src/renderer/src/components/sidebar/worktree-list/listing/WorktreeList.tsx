@@ -236,11 +236,13 @@ const WorktreeList = React.memo(function WorktreeList({
     hasFilters,
     visibleWorktreeCount: visibleWorktrees.length,
     visibleFolderWorkspaceCount: listedFolders.length,
-    placeholderRepoCount: rowModel.placeholderRepoIds.size,
+    placeholderRepoCount: rowModel.placeholderRepos.size,
     importedWorktreeCardCount: externalWorktreeCards.importedWorktreesByRepo.size
   })
-  const canCollapseProjects = projectCollapseKeys.length > 0
-  useProjectsCollapseShortcut(canCollapseProjects && !filtersHideAllRows, handleToggleAllProjects)
+  useProjectsCollapseShortcut(
+    projectCollapseKeys.length > 0 && !filtersHideAllRows,
+    handleToggleAllProjects
+  )
   const announceProjectCollapse = useProjectsCollapseAllAnnouncement(
     Boolean(projectsCollapseTarget) &&
       groupBy === 'repo' &&
@@ -270,7 +272,7 @@ const WorktreeList = React.memo(function WorktreeList({
 
   return (
     <ProjectOrderPreview value={preview}>
-      {projectsCollapseTarget && canCollapseProjects
+      {projectsCollapseTarget && projectCollapseKeys.length > 0
         ? createPortal(
             <ProjectsCollapseAllButton
               allCollapsed={allProjectsCollapsed}
@@ -313,7 +315,7 @@ const WorktreeList = React.memo(function WorktreeList({
         pinnedDisplayPolicy={pinnedDisplayPolicy}
         projectOrderBy={projectOrderBy}
         toggleGroup={handleToggleGroup}
-        onToggleAllProjects={canCollapseProjects ? handleToggleAllProjects : undefined}
+        onToggleAllProjects={projectCollapseKeys.length > 0 ? handleToggleAllProjects : undefined}
         recordSectionToggleScrollAnchorRef={recordSectionToggleScrollAnchorRef}
         collapsedGroups={effectiveCollapsedGroups}
         handleCreateForRepo={openHeaderCreateComposer}

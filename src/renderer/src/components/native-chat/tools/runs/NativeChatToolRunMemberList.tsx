@@ -26,7 +26,7 @@ export function NativeChatToolRunMemberList({
   /** Every tool block of the run; `headerBlocks` is those minus its asks. */
   blocks: NativeChatBlock[]
   headerBlocks: NativeChatBlock[]
-  /** The run's one command, which opens with the run. */
+  /** The call that opens with the run: the one its line named, or the run's one command. */
   openedCommand?: NativeChatToolCallBlock
   /** Rows the transcript draws among the calls, such as the thoughts between them. */
   asides?: NativeChatToolRunAsides
@@ -50,7 +50,16 @@ export function NativeChatToolRunMemberList({
   )
   // Kept from when the run was opened: a second call must not close the first under the reader.
   const [openedRowKey] = useState(
-    () => rows.find((row) => row.kind === 'line' && row.block === openedCommand)?.key
+    () =>
+      rows.find(
+        (row) =>
+          row.kind === 'line' &&
+          openedCommand !== undefined &&
+          (row.block === openedCommand ||
+            (row.block.type === 'tool-call' &&
+              row.block.callId !== undefined &&
+              row.block.callId === openedCommand.callId))
+      )?.key
   )
 
   const renderRow = useCallback(

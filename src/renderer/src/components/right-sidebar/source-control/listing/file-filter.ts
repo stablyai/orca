@@ -1,7 +1,8 @@
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '../../../../../../shared/quick-open/quick-open-path-search'
 
 export const SOURCE_CONTROL_FILE_FILTER_QUERY_MAX_BYTES = 2 * 1024
@@ -31,7 +32,7 @@ export function getSourceControlFileFilterState(query: string): SourceControlFil
   if (!trimmed) {
     return { normalizedFilter: '', tooLarge: false }
   }
-  return { normalizedFilter: trimmed.toLowerCase(), tooLarge: false }
+  return { normalizedFilter: foldSearchText(trimmed), tooLarge: false }
 }
 
 export function filterSourceControlPathEntries<T extends SourceControlPathEntry>(
@@ -44,9 +45,9 @@ export function filterSourceControlPathEntries<T extends SourceControlPathEntry>
   if (!filter.normalizedFilter) {
     return entries
   }
-  const query = toComposedSearchQuery(filter.normalizedFilter)
-  const matches = (path: string): boolean => includesComposedSearchText(path.toLowerCase(), query)
-  return entries.filter(
-    ({ path, oldPath }) => matches(path) || (oldPath !== undefined && matches(oldPath))
-  )
+  const searchWords = toSearchWords(filter.normalizedFilter)
+  return entries.filter(({ path, oldPath }) => {
+    const text = foldSearchText(`${path}\n${oldPath ?? ''}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
+  })
 }

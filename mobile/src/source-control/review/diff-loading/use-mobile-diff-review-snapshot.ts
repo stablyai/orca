@@ -77,20 +77,15 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
   )
   // The same git.status entry Changes shows, so Review opened from it starts from those rows.
   const worktreeReview = worktreeId !== '' && commitOid === null && filter !== 'commit'
-  const {
-    data: statusRead,
-    dataUpdatedAt: statusReadAt,
-    isFetching: readingStatus
-  } = useHostQuery(gitStatusQuery, { hostId, client }, target, NO_INPUT, {
-    enabled: worktreeReview
-  })
-  // A diff read since the newest status was asked for already has what that status saw.
-  const statusAskedAt = useRef(0)
-  useEffect(() => {
-    if (readingStatus) {
-      statusAskedAt.current = Date.now()
+  const { data: statusRead, dataUpdatedAt: statusReadAt } = useHostQuery(
+    gitStatusQuery,
+    { hostId, client },
+    target,
+    NO_INPUT,
+    {
+      enabled: worktreeReview
     }
-  }, [readingStatus, statusReadAt])
+  )
   const compare = useReviewCompareTarget({ ...input, target, statusRead })
   useUserOpenRead(gitStatusOpenKey(worktreeId), worktreeReview && client !== null)
   // The status read the shown snapshot was built from; AWAITING while a build waits for its first read.
@@ -407,7 +402,6 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     /** What the screen draws: the review, or what is known of it while its own reads are out. */
     review: shown.kind === 'ready' ? shown : opening,
     statusReadAt,
-    statusAskedAt,
     // A past commit has none: it can't change.
     readAt: worktreeReview ? rowsReadAt(statusRead, statusReadAt) : null,
     target,

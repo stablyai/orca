@@ -87,9 +87,12 @@ export type MetricEvent =
   // Edge-native director endpoints (director.ts): label '<route>:<status>' ('assign:200',
   // 'connect:101'), or 'config:<problem>' for a malformed DIRECTOR_* setup (per isolate). Also,
   // besides the status: 'resolve:unassigned' (a host not held here), and from the host object
-  // 'assign:elsewhere' / 'assign:take_back'. Alerts: alerts-rules.ts (DIRECTOR_NON_STATUS_LABELS).
+  // 'assign:elsewhere' / 'assign:take_back' / 'assign:owner_claim' (another account asked for the
+  // host), and 'owner_transferred' once such a claim is proven. Alerts: alerts-rules.ts
+  // (DIRECTOR_NON_STATUS_LABELS).
   // From the legacy director's pushes: 'legacy_<op>:refused' (DIRECTOR_TAKE_BACK), and
-  // 'legacy_assign:devices_kept' (a push onto a natively assigned host left its devices alone).
+  // 'legacy_assign:devices_kept' (a push onto a natively assigned host left its devices alone) or
+  // 'legacy_assign:owner_claim' (a push for another account, recorded as a claim).
   | 'director'
   // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
   // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).

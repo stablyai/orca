@@ -2,6 +2,7 @@
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
 import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { decodeMarkdownEntity } from '#shared/text/html-entities'
 import { GLOB_DOUBLE_STAR_PATTERN, maskQuotedGlobMarks } from '#shared/markdown/markdown-glob-stars'
 import {
   codeSpanEnds,
@@ -23,7 +24,7 @@ type Paragraph = {
 }
 type ParagraphStyle = Omit<Paragraph, 'start' | 'end'>
 
-export type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
+type MarkdownText = { text: string; paragraphs: Paragraph[]; spans: Span[] }
 
 // CommonMark's ASCII punctuation: the characters a backslash escapes.
 const PUNCTUATION = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/.source
@@ -31,7 +32,8 @@ const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
 const AMPERSAND_REFERENCE = /&(?:amp|AMP|#0{0,5}38|#[xX]0{0,4}26);/g
 // Decode in one pass so an escaped ampersand cannot start a character reference.
 const LINK_ESCAPE = new RegExp(`${ESCAPED_PUNCTUATION.source}|${AMPERSAND_REFERENCE.source}`, 'g')
-const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
+const ENTITY = String.raw`&(?:#[xX][\da-fA-F]{1,6}|#\d{1,7}|[A-Za-z][A-Za-z\d]{0,31});`
+const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)|${ENTITY}`, 'g')
 const LABEL_CHAR = String.raw`\\.|[^[\]\\]`
 // A path such as `app/[[...slug]]/page.tsx` nests two deep.
 const LABEL = String.raw`((?:${LABEL_CHAR}|\[(?:${LABEL_CHAR}|\[(?:${LABEL_CHAR})*\](?!\())*\](?!\())+)`
@@ -117,6 +119,11 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
     marks.lastIndex = last
     if (escaped !== undefined) {
       text += escaped
+      continue
+    }
+    if (whole.startsWith('&')) {
+      // Docs drops form feeds and returns, shifting later styles, and reads leading tabs as list levels.
+      text += decodeMarkdownEntity(whole).replace(/[\t\f\r]/, ' ')
       continue
     }
     const start = offset + text.length
@@ -431,6 +438,7 @@ export async function appendRequests(
     endIndex: base + Math.max(part.end, part.start + 1)
   })
   // Inserted text takes the style around it; clear that first, then apply the Markdown's own.
+  // Font size is kept so the text still matches a body someone resized by hand.
   const requests: unknown[] = [
     { insertText: { location: { index }, text: `${newParagraph ? '\n' : ''}${converted.text}` } },
     { deleteParagraphBullets: { range: all } },
@@ -442,7 +450,12 @@ export async function appendRequests(
       }
     },
     {
-      updateTextStyle: { range: all, textStyle: {}, fields: 'bold,italic,link,weightedFontFamily' }
+      updateTextStyle: {
+        range: all,
+        textStyle: {},
+        fields:
+          'bold,italic,underline,strikethrough,smallCaps,baselineOffset,foregroundColor,backgroundColor,link,weightedFontFamily'
+      }
     }
   ]
   for (const paragraph of converted.paragraphs) {

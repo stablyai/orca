@@ -10,6 +10,8 @@ import {
   singleDollarRejection,
   rejectsSingleDollarOpen
 } from '#shared/markdown/markdown-math-rules'
+import { TRANSPORT_PREFIX } from '../document/rich-markdown-source-transport'
+import { paragraphInlineTokens } from './rich-markdown-paragraph-tokens'
 import type { EncodeText } from './rich-markdown-prose-entities'
 
 /** Chat's single-dollar rule for Marked, so prices and shell variables stay text. */
@@ -30,13 +32,20 @@ export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly Mar
     const char = src[end]
     if (char === '$' && !escaped) {
       const latex = src.slice(1, end)
-      return rejectsSingleDollarClose(latex, src, end, previous?.raw?.at(-1)) ||
+      // In a paragraph, a `$$` run closes no single-dollar formula, as in chat.
+      return (src[end + 1] === '$' && paragraphInlineTokens.has(tokens)) ||
+        rejectsSingleDollarClose(latex, src, end, previous?.raw?.at(-1)) ||
         isDollarAmount(latex)
         ? undefined
         : // Untrimmed: the rule leaves no edge whitespace, and trimming is what glued `cost $300`.
           { type: 'inlineMath', raw: src.slice(0, end + 1), latex }
     }
-    if (char === '`' || isPriceProse(char)) {
+    // Raw HTML and doc links are read before formulas, as in READ_BEFORE_MATH.
+    if (
+      char === '`' ||
+      (char === '[' && src.startsWith(TRANSPORT_PREFIX, end)) ||
+      isPriceProse(char)
+    ) {
       return undefined
     }
     escaped = !escaped && char === '\\'

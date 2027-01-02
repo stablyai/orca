@@ -11,7 +11,7 @@ export function registerLazyCodexAccountHandlers(
 ): void {
   // Settings reads the current link on mount; broadcasts carry later changes.
   codexAccounts.onPendingLoginUrlChanged(broadcastCodexPendingLoginUrl)
-  codexAccounts.setWslLoginUrlOpener((url) => openAccountSignInLink('codex', url))
+  codexAccounts.setLoginUrlOpener((url) => openAccountSignInLink('codex', url))
 
   registerLazyIpcHandleGroup(CODEX_ACCOUNT_IPC_CHANNELS, async (ipc) => {
     const { registerCodexAccountHandlers } = await import('./codex-accounts')

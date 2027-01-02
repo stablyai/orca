@@ -55,6 +55,10 @@ export class MobileDesktopRelay {
       runtimeClients?: RelayedRuntimeClients
       relayedPhoneServers: RelayedPhoneServers
       allocateStreamId: () => number
+      trackWorkspaceRemoval?: (
+        environmentId: string,
+        sshTargetId?: string
+      ) => ((reply: unknown) => void) | undefined
       prepareBrowserHost?: (host: MobileDesktopRelayHost) => Promise<string | null>
     }
   ) {
@@ -171,6 +175,11 @@ export class MobileDesktopRelay {
         }
         if (!socket.send(outgoing)) {
           this.endLink(link, unavailable('The server connection could not take the request.'))
+        } else if (request.method === 'worktree.rm') {
+          const settle = this.options.trackWorkspaceRemoval?.(environmentId, host.sshTargetId)
+          if (settle) {
+            link.replies.observeReply(request.id, settle)
+          }
         } else if (redemption) {
           redemption.forwarded = true
         }
