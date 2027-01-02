@@ -38486,6 +38486,7 @@
     "unpinned": "Anheftung von {{name}} aufgehoben",
     "undo": "Rückgängig machen",
     "openedInTab": "{{host}} in einem Browser-Tab geöffnet",
+    "openInOrcaNeedsLocalWorkspace": "Wähle einen lokalen Arbeitsbereich aus, um dies in einem Browser-Tab zu öffnen.",
     "rename": "Umbenennen"
   }
 }
