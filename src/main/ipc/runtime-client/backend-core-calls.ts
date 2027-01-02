@@ -79,10 +79,11 @@ export function createBackendDesktopCoreCalls(
       args: [call]
     }
     if (call.call === 'getSshTarget' || call.call === 'listLocalSshTargetIds') {
+      const limit = AbortSignal.timeout(60_000)
       return backend.readRuntimeControl(
         BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
         params,
-        signal ?? AbortSignal.timeout(60_000)
+        signal ? AbortSignal.any([signal, limit]) : limit
       )
     }
     return (call.call === 'restoreTerminals' ||

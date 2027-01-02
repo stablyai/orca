@@ -201,50 +201,64 @@ export async function localSshBrowserRouteDependencies(): Promise<LocalSshBrowse
   }
 }
 
-export async function retainLocalSshBrowserRoute(
+async function retainHostedSshBrowserRoute(
   targetId: string,
-  dependencies?: LocalSshBrowserRouteDependencies,
+  factory: HostedSshBrowserRouteFactory,
   signal?: AbortSignal
 ): Promise<BrowserRouteProxyEndpoint> {
-  const hosted = createHostedRoute !== undefined && dependencies === undefined
   let route = routesByTargetId.get(targetId)
-  if (!route) {
-    route = hosted
-      ? createHostedRoute!(
-          targetId,
-          (endpoint) => onEndpointChanged?.(targetId, endpoint) ?? Promise.resolve()
-        )
-      : new LocalSshBrowserRoute(
-          targetId,
-          dependencies ?? (await localSshBrowserRouteDependencies())
-        )
+  if (!route || route instanceof LocalSshBrowserRoute) {
+    route = factory(
+      targetId,
+      (endpoint) => onEndpointChanged?.(targetId, endpoint) ?? Promise.resolve()
+    )
     routesByTargetId.set(targetId, route)
   }
-  const hostedRoute = hosted && !(route instanceof LocalSshBrowserRoute) ? route : null
-  if (hostedRoute) {
-    hostedWaiters.set(hostedRoute, (hostedWaiters.get(hostedRoute) ?? 0) + 1)
-  }
+  hostedWaiters.set(route, (hostedWaiters.get(route) ?? 0) + 1)
   try {
-    const address = hostedRoute ? await hostedRoute.listen(signal) : await route.listen()
-    return hostedRoute ? address : { host: '127.0.0.1', port: address.port }
+    return await route.listen(signal)
   } catch (error) {
-    const keepHosted =
-      hostedRoute !== null &&
-      ((hostedWaiters.get(hostedRoute) ?? 1) > 1 || hasLivePartitions?.(targetId) === true)
+    const keepHosted = (hostedWaiters.get(route) ?? 1) > 1 || hasLivePartitions?.(targetId) === true
     if (!keepHosted && routesByTargetId.get(targetId) === route) {
       routesByTargetId.delete(targetId)
       void route.close().catch(() => {})
     }
     throw error
   } finally {
-    if (hostedRoute) {
-      const remaining = (hostedWaiters.get(hostedRoute) ?? 1) - 1
-      if (remaining > 0) {
-        hostedWaiters.set(hostedRoute, remaining)
-      } else {
-        hostedWaiters.delete(hostedRoute)
-      }
+    const remaining = (hostedWaiters.get(route) ?? 1) - 1
+    if (remaining > 0) {
+      hostedWaiters.set(route, remaining)
+    } else {
+      hostedWaiters.delete(route)
     }
+  }
+}
+
+export async function retainLocalSshBrowserRoute(
+  targetId: string,
+  dependencies?: LocalSshBrowserRouteDependencies,
+  signal?: AbortSignal
+): Promise<BrowserRouteProxyEndpoint> {
+  if (createHostedRoute !== undefined && dependencies === undefined) {
+    return retainHostedSshBrowserRoute(targetId, createHostedRoute, signal)
+  }
+  let route = routesByTargetId.get(targetId)
+  if (!route) {
+    route = new LocalSshBrowserRoute(
+      targetId,
+      dependencies ?? (await localSshBrowserRouteDependencies())
+    )
+    routesByTargetId.set(targetId, route)
+  }
+  try {
+    const address = await route.listen()
+    return { host: '127.0.0.1', port: address.port }
+  } catch (error) {
+    if (routesByTargetId.get(targetId) === route) {
+      routesByTargetId.delete(targetId)
+    }
+    void route.close().catch(() => {})
+    throw error
   }
 }
 

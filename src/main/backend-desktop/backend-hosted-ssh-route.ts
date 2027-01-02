@@ -1,4 +1,5 @@
 import type { HostedSshRouteReply } from '#shared/backend/backend-hosted-browser'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import type { HostedSshBrowserRoute } from '../browser/routing/local-host-partitions/local-ssh-browser-route'
@@ -7,6 +8,34 @@ import {
   type BrowserRouteProxyEndpoint
 } from '../browser/routing/sessions/browser-route-session-policy'
 import { openHostedHandle, type HostedBrowserBackend } from './backend-hosted-browser'
+
+function waitForBackendConnected(
+  backend: HostedBrowserBackend,
+  signal: AbortSignal,
+  failError: () => Error
+): Promise<void> {
+  const { connected, unavailable } = backend.getConnectionState()
+  if (connected) {
+    return Promise.resolve()
+  }
+  if (unavailable || signal.aborted) {
+    return Promise.reject(failError())
+  }
+  return new Promise((resolve, reject) => {
+    const done = (error?: Error) => (
+      off(),
+      signal.removeEventListener('abort', onAbort),
+      error ? reject(error) : resolve()
+    )
+    const onAbort = () => done(failError())
+    const off = backend.onConnectionStateChanged((next) => {
+      if (next.connected || next.unavailable) {
+        done(next.connected ? undefined : failError())
+      }
+    })
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+}
 
 export function hostedSshRoute(
   backend: HostedBrowserBackend,
@@ -20,6 +49,7 @@ export function hostedSshRoute(
   let gone = false
   let established = false
   let generation = 0
+  let reopeningGeneration: number | undefined
   const closing = new AbortController()
   const failError = () =>
     new Error(
@@ -39,37 +69,43 @@ export function hostedSshRoute(
     }
   }
 
+  const reopenAfterRestart = async (attemptGen: number): Promise<void> => {
+    if (reopeningGeneration === attemptGen) {
+      return
+    }
+    reopeningGeneration = attemptGen
+    try {
+      for (const ms of [0, 200, 500, 1000, 2000]) {
+        if (ms > 0) {
+          await delayUnlessAborted(ms, closing.signal)
+        }
+        if (
+          closed ||
+          generation !== attemptGen ||
+          endpoint ||
+          !backend.getConnectionState().connected
+        ) {
+          return
+        }
+        try {
+          await start()
+          return
+        } catch {
+          // Spaced retries for transient post-restart errors; stopped by close or next disconnect.
+        }
+      }
+    } finally {
+      reopeningGeneration = reopeningGeneration === attemptGen ? undefined : reopeningGeneration
+    }
+  }
+
   const offConnection = backend.onConnectionStateChanged(({ connected }) => {
     if (!closed && !connected) {
       dropHandle(true)
     } else if (!closed && established && !opening && !endpoint) {
-      void start().catch(() => {})
+      void reopenAfterRestart(generation)
     }
   })
-
-  const waitConnected = (signal: AbortSignal): Promise<void> => {
-    const { connected, unavailable } = backend.getConnectionState()
-    if (connected) {
-      return Promise.resolve()
-    }
-    if (unavailable || signal.aborted) {
-      return Promise.reject(failError())
-    }
-    return new Promise((resolve, reject) => {
-      const done = (error?: Error) => (
-        off(),
-        signal.removeEventListener('abort', onAbort),
-        error ? reject(error) : resolve()
-      )
-      const onAbort = () => done(failError())
-      const off = backend.onConnectionStateChanged((next) => {
-        if (next.connected || next.unavailable) {
-          done(next.connected ? undefined : failError())
-        }
-      })
-      signal.addEventListener('abort', onAbort, { once: true })
-    })
-  }
 
   async function connect(): Promise<BrowserRouteProxyEndpoint> {
     if (closed) {
@@ -134,7 +170,7 @@ export function hostedSshRoute(
         throw failError()
       }
       if (!backend.getConnectionState().connected) {
-        await waitConnected(combined)
+        await waitForBackendConnected(backend, combined, failError)
       }
       const before = generation
       try {

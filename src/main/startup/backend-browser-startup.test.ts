@@ -150,7 +150,17 @@ function setupMain(callRuntimeControl = vi.fn().mockRejectedValue(new Error('dis
     orcaProfileId: 'default',
     profileDirectory: '/tmp/orca-test/profiles/default',
     nativeSettings: settings,
-    backend: { callRuntimeControl, readRuntimeControl: callRuntimeControl }
+    backend: {
+      callRuntimeControl,
+      readRuntimeControl: callRuntimeControl,
+      getConnectionState: () => ({
+        connected: true,
+        unavailable: false,
+        phase: 'ready',
+        incarnation: '1'
+      }),
+      onConnectionStateChanged: () => () => {}
+    }
   })
   const hub: Hub = {
     initializeBrowserSessionsForApp: vi.fn(async () => {}),

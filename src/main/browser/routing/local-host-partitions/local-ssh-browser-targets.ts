@@ -8,26 +8,46 @@ export type BrowserSshTargets = {
 }
 
 let backend: BrowserSshTargets | undefined
+let lastTargetIds: string[] = []
 
 export function setBrowserSshTargets(source: BrowserSshTargets | undefined): void {
   backend = source
+  lastTargetIds = []
 }
 
 export async function browserSshTarget(
   id: string,
   signal?: AbortSignal
 ): Promise<SshTarget | undefined> {
-  return backend
-    ? ((await backend.getSshTarget(id, signal)) ?? undefined)
-    : getSshTargetRegistryStore()?.getTarget(id)
+  if (!backend) {
+    return getSshTargetRegistryStore()?.getTarget(id)
+  }
+  const target = (await backend.getSshTarget(id, signal)) ?? undefined
+  if (target && !lastTargetIds.includes(target.id)) {
+    lastTargetIds.push(target.id)
+  }
+  return target
 }
 
 export async function isRegisteredSshTarget(id: string, signal?: AbortSignal): Promise<boolean> {
   return (await browserSshTarget(id, signal)) !== undefined
 }
 
-export async function browserSshTargetIds(signal?: AbortSignal): Promise<string[]> {
-  return backend
-    ? backend.listLocalSshTargetIds(signal)
-    : (persistedStore?.getSshTargets() ?? []).map((target) => target.id)
+export async function browserSshTargetIds(
+  signal?: AbortSignal,
+  fallbackToLast = false
+): Promise<string[]> {
+  if (!backend) {
+    return (persistedStore?.getSshTargets() ?? []).map((target) => target.id)
+  }
+  try {
+    const ids = await backend.listLocalSshTargetIds(signal)
+    return (lastTargetIds = [...ids])
+  } catch (error) {
+    if (!fallbackToLast) {
+      throw error
+    }
+    console.warn('[browser-route] Could not list SSH targets during profile delete:', error)
+    return [...lastTargetIds]
+  }
 }

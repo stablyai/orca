@@ -37,7 +37,7 @@ export type BackendBrowserStartupOptions = {
   orcaProfileId: string
   profileDirectory: string
   nativeSettings: NativeSettingsProjection
-  backend: BackendRuntimeControlClient & Partial<HostedBrowserBackend>
+  backend: BackendRuntimeControlClient & HostedBrowserBackend
 }
 
 export type BackendBrowserStartupHandle = {
@@ -131,35 +131,31 @@ export function startBackendBrowserStartup(
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
-      const [{ setBrowserSshTargets }, { setHostedSshBrowserRouteFactory }, { hostedSshRoute }] =
-        await Promise.all([
-          import('../browser/routing/local-host-partitions/local-ssh-browser-targets'),
-          import('../browser/routing/local-host-partitions/local-ssh-browser-route'),
-          import('../backend-desktop/backend-hosted-ssh-route')
-        ])
+      const [
+        { browserSshTargetIds, setBrowserSshTargets },
+        { setHostedSshBrowserRouteFactory },
+        { hostedSshRoute }
+      ] = await Promise.all([
+        import('../browser/routing/local-host-partitions/local-ssh-browser-targets'),
+        import('../browser/routing/local-host-partitions/local-ssh-browser-route'),
+        import('../backend-desktop/backend-hosted-ssh-route')
+      ])
       if (disposed) {
         return
       }
       setBrowserSshTargets(coreCalls)
-      if (backend.getConnectionState && backend.onConnectionStateChanged) {
-        const hostedBackend: HostedBrowserBackend = {
-          callRuntimeControl: backend.callRuntimeControl,
-          getConnectionState: backend.getConnectionState,
-          onConnectionStateChanged: backend.onConnectionStateChanged
-        }
-        setHostedSshBrowserRouteFactory((targetId, onEndpoint) =>
-          hostedSshRoute(hostedBackend, targetId, {
-            onEndpoint,
-            onGone: () => {
-              void import('../ipc/ssh/ssh-electron-desktop-host')
-                .then(({ clearTargetBrowserStorage }) => clearTargetBrowserStorage(targetId))
-                .catch((error) =>
-                  console.warn('[browser] Failed to clear removed SSH storage', error)
-                )
-            }
-          })
-        )
-      }
+      setHostedSshBrowserRouteFactory((targetId, onEndpoint) =>
+        hostedSshRoute(backend, targetId, {
+          onEndpoint,
+          onGone: () => {
+            void import('../ipc/ssh/ssh-electron-desktop-host')
+              .then(({ clearTargetBrowserStorage }) => clearTargetBrowserStorage(targetId))
+              .catch((error) =>
+                console.warn('[browser] Failed to clear removed SSH storage', error)
+              )
+          }
+        })
+      )
       disposeSsh = () => {
         setHostedSshBrowserRouteFactory(undefined)
         setBrowserSshTargets(undefined)
@@ -172,7 +168,8 @@ export function startBackendBrowserStartup(
         allowUnreadKeychain: false,
         routeMaintenance: await routeMaintenance,
         // Fetch current SSH targets from the backend; failing throws so live SSH jars are never swept.
-        listLocalSshTargetIds: () => coreCalls.listLocalSshTargetIds()
+        listLocalSshTargetIds: () => browserSshTargetIds(),
+        sweepMissingLocalSshProfiles: true
       })
       hub.browserSiteDisplayController.followZoomSettings(nativeSettings)
       hub.browserManager.setSiteDisplayController(hub.browserSiteDisplayController)

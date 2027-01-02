@@ -123,11 +123,8 @@ setBrowserClientRouteWebContentsProbe((webContentsId) => {
 
 const pinnedProxyRestorers = new Set<() => Promise<void>>()
 
-export function registerPinnedProxyRestorer(restore: () => Promise<void>): () => void {
+export function registerPinnedProxyRestorer(restore: () => Promise<void>): void {
   pinnedProxyRestorers.add(restore)
-  return () => {
-    pinnedProxyRestorers.delete(restore)
-  }
 }
 
 if (isDesktopCoreOwnerBackend()) {

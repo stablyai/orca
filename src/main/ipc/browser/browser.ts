@@ -160,23 +160,42 @@ export function registerBrowserHandlers(
       if (typeof args?.targetId !== 'string' || args.targetId.length === 0) {
         throw new Error('browser_local_route_target_invalid')
       }
-      const { requireLocalSshBrowserRouteTarget } =
-        await import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
-      const signal = AbortSignal.timeout(60_000)
-      requireLocalSshBrowserRouteTarget(
-        await browserSshTarget(args.targetId, signal),
-        args.expectedSshTargetGeneration
-      )
-      const { prepareLocalSshBrowserPartition } =
-        await import('../../browser/routing/local-host-partitions/local-ssh-browser-partitions')
-      return prepareLocalSshBrowserPartition({
-        signal,
+      const browserProfileId =
+        typeof args.browserProfileId === 'string' && args.browserProfileId.length > 0
+          ? args.browserProfileId
+          : 'default'
+      const skipProbe = args.skipProbe === true
+      const [{ hasHostedSshBrowserRouteFactory, requireLocalSshBrowserRouteTarget }, partitions] =
+        await Promise.all([
+          import('../../browser/routing/local-host-partitions/local-ssh-browser-route'),
+          import('../../browser/routing/local-host-partitions/local-ssh-browser-partitions')
+        ])
+      const signal = hasHostedSshBrowserRouteFactory() ? AbortSignal.timeout(60_000) : undefined
+      let target: Awaited<ReturnType<typeof browserSshTarget>>
+      let answered = false
+      try {
+        target = await browserSshTarget(args.targetId, signal)
+        answered = true
+      } catch (error) {
+        if (
+          !signal ||
+          !partitions.hasPreparedLocalSshBrowserPartition({
+            targetId: args.targetId,
+            browserProfileId,
+            skipProbe
+          })
+        ) {
+          throw error
+        }
+      }
+      if (answered) {
+        requireLocalSshBrowserRouteTarget(target, args.expectedSshTargetGeneration)
+      }
+      return partitions.prepareLocalSshBrowserPartition({
+        ...(signal ? { signal } : {}),
         targetId: args.targetId,
-        browserProfileId:
-          typeof args.browserProfileId === 'string' && args.browserProfileId.length > 0
-            ? args.browserProfileId
-            : 'default',
-        skipProbe: args.skipProbe === true
+        browserProfileId,
+        skipProbe
       })
     }
   )

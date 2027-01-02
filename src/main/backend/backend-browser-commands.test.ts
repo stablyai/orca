@@ -425,11 +425,16 @@ function fakeSshBackend(
   connected: boolean,
   call: (call: { op: string; targetId?: string }) => Promise<unknown>
 ) {
-  let state = {
+  let state: {
+    connected: boolean
+    unavailable: boolean
+    phase: 'starting' | 'ready'
+    incarnation: string | null
+  } = {
     connected,
     unavailable: false,
-    phase: (connected ? 'ready' : 'starting') as 'starting' | 'ready',
-    incarnation: connected ? ('inc-1' as string | null) : null
+    phase: connected ? 'ready' : 'starting',
+    incarnation: connected ? 'inc-1' : null
   }
   const listeners = new Set<(next: typeof state) => void>()
   return {
