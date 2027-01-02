@@ -7,10 +7,13 @@ import {
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemLinkKind,
+  type BotItemMetadata,
+  type BotItemMetadataField,
   type BotItemStatus
 } from '../../../shared/bots/items/bot-items'
 import {
   eventRecordOf,
+  integer,
   itemRecordOf,
   linkRecordOf,
   optionalInteger,
@@ -52,6 +55,12 @@ export { peopleScope, type BotItemListQuery }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
 export type { BotItemOwnerShowQuery, BotItemOwnerShowRows }
+
+const METADATA_COLUMNS = {
+  status: 'status',
+  updatedAt: 'updated_at',
+  version: 'version'
+} as const satisfies Record<BotItemMetadataField, string>
 
 export class BotItemsReads {
   constructor(
@@ -155,6 +164,30 @@ export class BotItemsReads {
       )
       .all()
       .map((row) => String(row.uid))
+  }
+
+  metadata(
+    query: Pick<BotItemListQuery, 'botId' | 'actsForAccounts'> & {
+      numbers: readonly BotItemMetadata['number'][]
+      fields: readonly BotItemMetadataField[]
+    }
+  ): BotItemMetadata[] {
+    const person = peopleScope(query)
+    const columns = query.fields.map((field) => METADATA_COLUMNS[field]).join(', ')
+    return this.db
+      .prepare(
+        `SELECT items.number, ${columns}
+         FROM json_each(?) AS named CROSS JOIN items
+         WHERE items.number = named.value AND items.owner_bot_id = ?${person.sql}
+         ORDER BY named.key`
+      )
+      .all(JSON.stringify(query.numbers), query.botId, ...person.args)
+      .map((row) => ({
+        number: integer(row, 'number'),
+        ...(row.status !== undefined ? { status: statusOf(row.status) } : {}),
+        ...(row.updated_at !== undefined ? { updatedAt: integer(row, 'updated_at') } : {}),
+        ...(row.version !== undefined ? { version: integer(row, 'version') } : {})
+      }))
   }
 
   /** The bot's own items, newest change first, with exact counts per status. */

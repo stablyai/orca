@@ -352,6 +352,18 @@ Use this for routing only. A child process can inherit the same session context.
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 
+Use `orca bot item metadata` to read selected metadata for specific items.
+
+```bash
+orca bot item metadata --bot "Review" --ids 12,34 --fields status,updatedAt,version --json
+```
+
+Use 1 to 100 distinct item numbers and one or more distinct fields from `status`, `updatedAt`, and `version`. Without `--bot`, the command uses the calling chat or run's bot. The host applies the default item list's caller scope and includes closed items.
+
+`result.botId` identifies the selected bot. `result.items` contains matching rows in request order, each with its `number` and only the requested fields. `result.missing` contains requested numbers that are absent or outside the bot or caller's scope. Duplicate numbers or fields fail the request.
+
+Each call reads one SQLite snapshot. Wait for your write to finish before reading back your change. `updatedAt` is the stored Unix time in milliseconds. Compare `version` for the same item across reads, even when `updatedAt` is unchanged, because multiple writes can share one millisecond. The snapshot can become stale as soon as the read completes. For a subsequent `bot item set` on the same host, pass the version as `--expected-version` to guard against a stale write. Hosts without `bots.items.metadata` return an error.
+
 ## Chats
 
 ```bash

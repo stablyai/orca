@@ -27,6 +27,7 @@ const BOT_ITEMS_READ_OPS = [
   'linkedDispatchRefs',
   'workingDispatchItemUids',
   'list',
+  'metadata',
   'chatsHoldingItems',
   'openInChats',
   'needsYou',
@@ -92,7 +93,8 @@ const BOT_ITEMS_READ_ONLY_OPS: ReadonlySet<BotItemsOp> = new Set([
   'ownerShowRows',
   'showRows',
   'viewRows',
-  'list'
+  'list',
+  'metadata'
 ])
 
 export function isBotItemsReadOnlyOp(op: string): op is BotItemsOp {

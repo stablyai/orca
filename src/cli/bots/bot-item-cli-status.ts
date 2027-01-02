@@ -4,6 +4,7 @@ import {
   type BotItem,
   BOT_ITEM_STATUSES,
   type BotItemEvent,
+  type BotItemMetadata,
   type BotItemStatus
 } from '#shared/bots/items/bot-items'
 
@@ -35,13 +36,13 @@ export function botItemStatusFlagWords(): string {
 
 export type BotItemsView = {
   item?: BotItem
-  items?: BotItem[]
+  items?: BotItemMetadata[]
   events?: BotItemEvent[]
   counts?: Partial<Record<BotItemStatus, number>>
 }
 
-function jsonItem(item: BotItem): Record<string, unknown> {
-  return { ...item, status: jsonStatus(item.status) }
+function jsonItem(item: BotItemMetadata): Record<string, unknown> {
+  return item.status === undefined ? { ...item } : { ...item, status: jsonStatus(item.status) }
 }
 
 function jsonEvent(event: BotItemEvent): BotItemEvent {

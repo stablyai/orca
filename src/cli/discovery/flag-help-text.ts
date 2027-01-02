@@ -48,6 +48,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'keep-open': '--keep-open            Stay open after the worker finishes',
   'spec-file': '--spec-file <path|->  Read the spec from a file or stdin',
   id: '--id <id>             Identifier for a target item or permission',
+  ids: '--ids <n[,n]>         Item numbers to read, up to 100',
+  fields: '--fields <f[,f]>      Metadata fields: status, updatedAt, version',
   issue: '--issue <number|null>  Linked GitHub issue number',
   'gitlab-issue':
     '--gitlab-issue <number|url|null> Linked GitLab issue number or URL; null clears on set',

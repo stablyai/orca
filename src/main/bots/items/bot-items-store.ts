@@ -172,6 +172,7 @@ export class BotItemsStore {
   }
 
   list: BotItemsReads['list'] = (...args) => this.readSnapshot(() => this.reads.list(...args))
+  metadata: BotItemsReads['metadata'] = (...args) => this.reads.metadata(...args)
   chatsHoldingItems: BotItemsReads['chatsHoldingItems'] = (...args) =>
     this.reads.chatsHoldingItems(...args)
   openInChats: BotItemsReads['openInChats'] = (...args) => this.reads.openInChats(...args)

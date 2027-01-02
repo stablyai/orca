@@ -58,7 +58,11 @@ export const BOT_ITEM_WRITE_METHOD_NAMES = [
 ] as const
 
 /** Item reads see only what the calling chat or worker may reach, so the CLI names its caller too. */
-export const BOT_ITEM_READ_METHOD_NAMES = ['bots.items.list', 'bots.items.show'] as const
+export const BOT_ITEM_READ_METHOD_NAMES = [
+  'bots.items.list',
+  'bots.items.metadata',
+  'bots.items.show'
+] as const
 
 /** Longer text is refused, so details go in a file the item links. */
 export const BOT_ITEM_LIMITS = {
@@ -334,6 +338,10 @@ export type BotItem = BotItemDescriptionFields & {
   updatedAt: number
   closedAt: number | null
 }
+
+export const BOT_ITEM_METADATA_FIELDS = ['status', 'updatedAt', 'version'] as const
+export type BotItemMetadataField = (typeof BOT_ITEM_METADATA_FIELDS)[number]
+export type BotItemMetadata = Pick<BotItem, 'number'> & Partial<Pick<BotItem, BotItemMetadataField>>
 
 /** How the Items list and item view show an item's number: `#35`. */
 export const formatBotItemNumber = (number: number): string => `#${number}`

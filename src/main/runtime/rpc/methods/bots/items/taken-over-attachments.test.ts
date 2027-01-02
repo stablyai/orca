@@ -34,6 +34,8 @@ import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { agentSessionRecordFixture } from '../../../../../native-chat/testing/agent-session-record-test-fixture'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { RpcDispatcher } from '../../../dispatcher'
+import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.test-fixtures'
 import { BOT_ITEMS_METHODS } from './bots-items'
 import { botItemMailId, sendBotItemMail } from './items-mail'
 import { memoryBotItemsRemote } from '../../orchestration/messaging/bot-recipient.test-fixture'
@@ -132,6 +134,8 @@ beforeEach(async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these ports are used, over real item, attachment and mail stores.
   runtime = {
     parts: {
+      host: { getRuntimeId: () => 'seeded-runtime' },
+      browser: noClientBrowserPages,
       commands: { automations: { list: () => [] } },
       bots: {
         lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
@@ -260,4 +264,70 @@ it("claims a shown item's files only for the verified chat that reads it", async
   looks.clear()
   await showTo({ sessionId: OTHER_HOME })
   expect(claims(OTHER_HOME)).toEqual(uploads)
+})
+
+it('serializes only selected item metadata from the requested bot', async () => {
+  const seed = (botId: string, label: string, chatId = SIDE) => {
+    const actor = { kind: 'bot', botId, chatId } as const
+    const { uid } = items.add(
+      {
+        ownerBotId: botId,
+        chatId,
+        source: { kind: 'chat', title: null },
+        title: `title-canary-${label}`,
+        description: `body-canary-${label}`,
+        status: 'working',
+        links: []
+      },
+      actor,
+      1_800_000_000_000
+    )
+    items.comment(uid, `history-canary-${label}`, actor, [], 1_800_000_000_001)
+    return uid
+  }
+  const uid = seed('maker', 'selected')
+  seed('maker', 'unselected')
+  seed('fixer', 'other-bot', OTHER_HOME)
+  seed('maker', 'second-selected')
+  const dispatcher = new RpcDispatcher({ runtime, methods: BOT_ITEMS_METHODS })
+  const read = async (method: string, params: unknown) => {
+    let frame = ''
+    await dispatcher.dispatchStreaming(
+      { id: 'fixture', authToken: 'fixture', method, params },
+      (response) => {
+        frame = response
+      }
+    )
+    return frame
+  }
+
+  const before = await read('bots.items.show', { item: '1' })
+  expect(before).toContain('title-canary-selected')
+  expect(before).toContain('body-canary-selected')
+  expect(before).toContain('history-canary-selected')
+
+  const request = { bot: 'maker', numbers: [4, 3, 1, 99], fields: ['status', 'version'] }
+  const frame = await read('bots.items.metadata', request)
+  expect(JSON.parse(frame)).toMatchObject({ ok: true })
+  expect(JSON.parse(frame).result).toEqual({
+    botId: 'maker',
+    items: [
+      { number: 4, status: 'working', version: 2 },
+      { number: 1, status: 'working', version: 2 }
+    ],
+    missing: [3, 99]
+  })
+  expect(frame).not.toContain('-canary-')
+
+  items.comment(uid, 'history-canary-new', SIDE_BOT, [], 1_800_000_000_002)
+  const later = await read('bots.items.metadata', {
+    ...request,
+    numbers: [1],
+    fields: ['updatedAt', 'version']
+  })
+  expect(JSON.parse(later).result).toEqual({
+    botId: 'maker',
+    items: [{ number: 1, updatedAt: 1_800_000_000_002, version: 3 }],
+    missing: []
+  })
 })

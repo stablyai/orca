@@ -25,6 +25,8 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { tryReadMetadata } from '../runtime/profile/metadata'
 import { callerChat } from '../automations/automation-caller-chat'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { parseBotItemNumber } from '#shared/bots/items/bot-items'
+import { BotItemsMetadata } from '#shared/rpc-contract/bots-items-params'
 import { callBots, findBot } from './bot-client'
 import { botItemAskAdviceWithout } from '../../shared/bots/items/bot-item-ask-advice'
 import { botItemAskFromFlags, botItemAskParams } from './bot-item-ask-flags'
@@ -250,6 +252,26 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
     print(result, json, (value) => formatBotItemList(value, Date.now()))
+  },
+  'bot item metadata': async ({ flags, client, json }) => {
+    if (!json) {
+      throw new RuntimeClientError('invalid_argument', 'bot item metadata requires --json.')
+    }
+    const params = BotItemsMetadata.safeParse({
+      ...callerChat(),
+      bot: getPresentStringFlag(flags, 'bot'),
+      numbers: getRequiredStringFlag(flags, 'ids').split(',').map(parseBotItemNumber),
+      fields: getRequiredStringFlag(flags, 'fields')
+        .split(',')
+        .map((field) => field.trim())
+    })
+    if (!params.success) {
+      const issue = params.error.issues[0]!
+      const flag = issue.path[0] === 'numbers' ? 'ids' : String(issue.path[0])
+      throw new RuntimeClientError('invalid_argument', `Invalid --${flag}: ${issue.message}`)
+    }
+    const result = await callBots(client, 'bots.items.metadata', params.data)
+    print(result, true, () => '')
   },
   'bot item show': async ({ flags, client, json }) => {
     const result = await callBots(client, 'bots.items.show', {

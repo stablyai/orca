@@ -21,7 +21,7 @@ import type { BotConnectorsView } from '../bots/connectors/bot-connectors-view'
 import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { BotItemShown } from '../bots/items/bot-item-question-view'
 import type { BotItemsListRead } from '../bots/items/bot-item-schema'
-import type { BotItem, BotItemEvent, BotItemStatus } from '../bots/items/bot-items'
+import type { BotItem, BotItemEvent, BotItemMetadata, BotItemStatus } from '../bots/items/bot-items'
 import type { BotDeleted, BotDeletePlan } from '../bots/deletion/bot-delete-plan'
 import type { BotAskRow } from '../bots/needs-you/bot-ask-row'
 import type { BotActivityRead } from '../bots/work/bot-activity-schema'
@@ -236,6 +236,11 @@ export type BotRpcResults = {
     items: BotItem[]
     counts: Partial<Record<BotItemStatus, number>>
     nextCursor?: string
+  }
+  'bots.items.metadata': {
+    botId: BotItem['owner']['botId']
+    items: BotItemMetadata[]
+    missing: BotItem['number'][]
   }
   'bots.items.owner.comment': { eventId: string | null }
   'bots.items.owner.list': BotItemsListRead
