@@ -20,6 +20,14 @@ type Reads = Pick<CodexAppServerConnection, 'request'>
 /** Caps unloaded-ancestor hops so cyclic or malformed metadata cannot loop forever. */
 const MAX_ANCESTOR_HOPS = 16
 
+type SubtreeSearchInput = {
+  reads: Reads
+  roots: Iterable<string>
+  timeoutMs: number
+  spawnSources?: CodexThreadSpawnSources
+  isHeldByOther?: (threadId: string) => boolean
+}
+
 type CodexLoadedSubtreeResult = {
   /** False when the loaded list or a still-loaded thread's spawn-source read failed. */
   ok: boolean
@@ -40,111 +48,53 @@ function parseSpawnSource(result: unknown): CodexThreadSpawnSource {
   return { parentThreadId, label: codexSubagentPathLabel(path) ?? nickname }
 }
 
-/**
- * Finds every loaded thread in a chat's subagent tree via `thread/loaded/list` plus transitive
- * parent spawn links (including unloaded intermediate ancestors via `thread/read` /
- * `CodexThreadSpawnSources`), bounded to four concurrent reads under one phase deadline.
- */
-export async function discoverCodexLoadedSubtree(input: {
-  reads: Reads
-  roots: Iterable<string>
-  timeoutMs: number
-  spawnSources?: CodexThreadSpawnSources
-  isHeldByOther?: (threadId: string) => boolean
-}): Promise<CodexLoadedSubtreeResult> {
-  const subtree = new Set<string>()
-  for (const root of input.roots) {
-    if (root && !input.isHeldByOther?.(root)) {
-      subtree.add(root)
-    }
-  }
-  let loaded: Set<string>
-  try {
-    loaded = await listCodexLoadedThreads(input.reads)
-  } catch (error) {
-    if (isCodexAppServerUnsupportedError(error)) {
-      return { ok: false, loaded: new Set(subtree), subtree, loadedSubtree: [...subtree] }
-    }
-    return { ok: false, loaded: new Set(), subtree, loadedSubtree: [] }
-  }
-  const parentByThread = new Map<string, string>()
-  const visited = new Set<string>(subtree)
-  const failedLoaded: string[] = []
-  let failedAncestor = false
-  const deadline = Date.now() + input.timeoutMs * 2
+/** Follows threads to the ones that spawned them, and keeps those whose source must be read first. */
+class CodexSpawnParentSearch {
+  readonly parentByThread = new Map<string, string>()
+  private unread: string[] = []
+  private readonly visited: Set<string>
 
-  const readOne = async (threadId: string): Promise<CodexThreadSpawnSource | undefined> => {
-    const remainingMs = deadline - Date.now()
-    if (remainingMs <= 0) {
-      return undefined
-    }
-    const load = (budgetMs: number) =>
-      input.reads
-        .request(
-          'thread/read',
-          { threadId, includeTurns: false },
-          { timeoutMs: Math.min(input.timeoutMs, budgetMs) }
-        )
-        .then(parseSpawnSource)
-    return input.spawnSources
-      ? input.spawnSources.read(threadId, deadline, load)
-      : load(remainingMs).catch(() => undefined)
+  constructor(
+    subtree: ReadonlySet<string>,
+    private readonly input: Pick<SubtreeSearchInput, 'spawnSources' | 'isHeldByOther'>
+  ) {
+    this.visited = new Set(subtree)
   }
 
-  let frontier: string[] = []
-  const enqueueIfUnresolved = (startId: string): void => {
+  get hasUnread(): boolean {
+    return this.unread.length > 0
+  }
+
+  takeUnread(): string[] {
+    const { unread } = this
+    this.unread = []
+    return unread
+  }
+
+  /** Climbs known sources until a visited, foreign, root or unread thread. */
+  climb(startId: string): void {
     let threadId: string | undefined = startId
     while (threadId) {
-      if (visited.has(threadId) || input.isHeldByOther?.(threadId)) {
+      if (this.visited.has(threadId) || this.input.isHeldByOther?.(threadId)) {
         return
       }
-      visited.add(threadId)
-      const cached: CodexThreadSpawnSource | undefined = input.spawnSources?.get(threadId)
+      this.visited.add(threadId)
+      const cached: CodexThreadSpawnSource | undefined = this.input.spawnSources?.get(threadId)
       if (cached === undefined) {
-        frontier.push(threadId)
+        this.unread.push(threadId)
         return
       }
       if (!cached?.parentThreadId) {
         return
       }
-      parentByThread.set(threadId, cached.parentThreadId)
+      this.parentByThread.set(threadId, cached.parentThreadId)
       threadId = cached.parentThreadId
     }
   }
+}
 
-  for (const threadId of loaded) {
-    enqueueIfUnresolved(threadId)
-  }
-
-  for (let hop = 0; hop <= MAX_ANCESTOR_HOPS && frontier.length > 0; hop += 1) {
-    const batch = frontier
-    frontier = []
-    const discoveredParents: string[] = []
-    await mapSettledWithConcurrency(batch, CODEX_SHARED_METADATA_READS, async (threadId) => {
-      const source = await readOne(threadId)
-      if (source === undefined) {
-        if (loaded.has(threadId)) {
-          failedLoaded.push(threadId)
-        } else {
-          failedAncestor = true
-        }
-      } else if (source?.parentThreadId) {
-        parentByThread.set(threadId, source.parentThreadId)
-        discoveredParents.push(source.parentThreadId)
-      }
-    })
-    for (const parentId of discoveredParents) {
-      enqueueIfUnresolved(parentId)
-    }
-  }
-
-  // Unresolved ancestors left in frontier after hitting MAX_ANCESTOR_HOPS leave ownership unproven.
-  let ok = !failedAncestor && frontier.length === 0
-  if (ok && failedLoaded.length > 0) {
-    // A thread that unloaded while we read it is gone; one still loaded leaves ownership unknown.
-    const after = await listCodexLoadedThreads(input.reads).catch(() => null)
-    ok = after !== null && failedLoaded.every((threadId) => !after.has(threadId))
-  }
+/** Adds every thread spawned, directly or through others, by a thread already in `subtree`. */
+function addDescendants(subtree: Set<string>, parentByThread: ReadonlyMap<string, string>): void {
   const childrenByParent = new Map<string, string[]>()
   for (const [threadId, parentThreadId] of parentByThread) {
     let children = childrenByParent.get(parentThreadId)
@@ -167,6 +117,87 @@ export async function discoverCodexLoadedSubtree(input: {
       }
     }
   }
+}
+
+/**
+ * Finds every loaded thread in a chat's subagent tree via `thread/loaded/list` plus transitive
+ * parent spawn links (including unloaded intermediate ancestors via `thread/read` /
+ * `CodexThreadSpawnSources`), bounded to four concurrent reads under one phase deadline.
+ */
+export async function discoverCodexLoadedSubtree(
+  input: SubtreeSearchInput
+): Promise<CodexLoadedSubtreeResult> {
+  const subtree = new Set<string>()
+  for (const root of input.roots) {
+    if (root && !input.isHeldByOther?.(root)) {
+      subtree.add(root)
+    }
+  }
+  let loaded: Set<string>
+  try {
+    loaded = await listCodexLoadedThreads(input.reads)
+  } catch (error) {
+    if (isCodexAppServerUnsupportedError(error)) {
+      return { ok: false, loaded: new Set(subtree), subtree, loadedSubtree: [...subtree] }
+    }
+    return { ok: false, loaded: new Set(), subtree, loadedSubtree: [] }
+  }
+  const search = new CodexSpawnParentSearch(subtree, input)
+  const failedLoaded: string[] = []
+  let failedAncestor = false
+  const deadline = Date.now() + input.timeoutMs * 2
+
+  const readOne = async (threadId: string): Promise<CodexThreadSpawnSource | undefined> => {
+    const remainingMs = deadline - Date.now()
+    if (remainingMs <= 0) {
+      return undefined
+    }
+    const load = (budgetMs: number) =>
+      input.reads
+        .request(
+          'thread/read',
+          { threadId, includeTurns: false },
+          { timeoutMs: Math.min(input.timeoutMs, budgetMs) }
+        )
+        .then(parseSpawnSource)
+    return input.spawnSources
+      ? input.spawnSources.read(threadId, deadline, load)
+      : load(remainingMs).catch(() => undefined)
+  }
+
+  for (const threadId of loaded) {
+    search.climb(threadId)
+  }
+
+  for (let hop = 0; hop <= MAX_ANCESTOR_HOPS && search.hasUnread; hop += 1) {
+    const batch = search.takeUnread()
+    const discoveredParents: string[] = []
+    await mapSettledWithConcurrency(batch, CODEX_SHARED_METADATA_READS, async (threadId) => {
+      const source = await readOne(threadId)
+      if (source === undefined) {
+        if (loaded.has(threadId)) {
+          failedLoaded.push(threadId)
+        } else {
+          failedAncestor = true
+        }
+      } else if (source?.parentThreadId) {
+        search.parentByThread.set(threadId, source.parentThreadId)
+        discoveredParents.push(source.parentThreadId)
+      }
+    })
+    for (const parentId of discoveredParents) {
+      search.climb(parentId)
+    }
+  }
+
+  // Ancestors left unread after hitting MAX_ANCESTOR_HOPS leave ownership unproven.
+  let ok = !failedAncestor && !search.hasUnread
+  if (ok && failedLoaded.length > 0) {
+    // A thread that unloaded while we read it is gone; one still loaded leaves ownership unknown.
+    const after = await listCodexLoadedThreads(input.reads).catch(() => null)
+    ok = after !== null && failedLoaded.every((threadId) => !after.has(threadId))
+  }
+  addDescendants(subtree, search.parentByThread)
   const loadedSubtree = [...subtree].filter((threadId) => loaded.has(threadId))
   return { ok, loaded, subtree, loadedSubtree }
 }

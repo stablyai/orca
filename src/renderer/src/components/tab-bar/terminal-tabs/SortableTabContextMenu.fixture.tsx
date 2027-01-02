@@ -1,15 +1,52 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { FixtureCodeBackdrop } from '../../../component-fixtures/FixtureCodeBackdrop'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { SortableTabContextMenu } from './SortableTabContextMenu'
 
 const noop = (): void => {}
 
-function makeMenuFixture(color: string | null) {
+function makeMenuFixture(
+  color: string | null,
+  options?: { nativeChat?: boolean; regenerating?: boolean }
+) {
+  const isNativeChat = options?.nativeChat === true
+  const regenerating = options?.regenerating === true
   return defineFixture({
     width: 320,
+    setup: isNativeChat
+      ? () => {
+          setLocalRuntimeCapabilitiesForTests([
+            STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY
+          ])
+          const runtime = window.api.runtime
+          const subscribe = runtime.subscribe.bind(runtime)
+          runtime.subscribe = async (request, onResponse) => {
+            if (request.method !== 'agentSession.subscribeStatus') {
+              return subscribe(request, onResponse)
+            }
+            setTimeout(() =>
+              onResponse({
+                id: 'fixture',
+                ok: true,
+                result: {
+                  type: 'snapshot',
+                  sessions: [],
+                  namingActiveSessionIds: regenerating ? ['chat-1'] : [],
+                  conversationNames: [
+                    { sessionId: 'chat-1', conversationName: 'X response feedback' }
+                  ]
+                },
+                _meta: { runtimeId: 'fixture' }
+              })
+            )
+            return { unsubscribe: () => {}, sendBinary: () => {} }
+          }
+        }
+      : undefined,
     render: () => (
-      <div className="relative h-[380px] overflow-hidden bg-background">
+      <div className="relative h-[420px] overflow-hidden bg-background">
         <FixtureCodeBackdrop />
         <ContextMenu>
           <ContextMenuTrigger asChild>
@@ -20,14 +57,15 @@ function makeMenuFixture(color: string | null) {
           <SortableTabContextMenu
             open
             tab={{ id: 'tab-1', worktreeId: 'wt-1', color }}
+            executionHostId={isNativeChat ? 'local' : undefined}
             unifiedTabId="tab-1"
             groupId="group-1"
-            isActive
             tabCount={3}
             hasTabsToRight
             hasTabsToLeft={false}
             isPinned={false}
-            onActivate={noop}
+            canContinueInTerminal={!isNativeChat}
+            nativeChat={isNativeChat ? { sessionId: 'chat-1', agent: 'claude' } : undefined}
             onClose={noop}
             onCloseOthers={noop}
             onCloseToRight={noop}
@@ -51,3 +89,8 @@ function makeMenuFixture(color: string | null) {
 
 export const open = makeMenuFixture(null)
 export const openWithSelectedEndColor = makeMenuFixture('#14b8a6')
+export const nativeChatOpen = makeMenuFixture(null, { nativeChat: true })
+export const nativeChatRegenerating = makeMenuFixture(null, {
+  nativeChat: true,
+  regenerating: true
+})

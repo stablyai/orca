@@ -10,7 +10,7 @@ import {
 import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -65,14 +65,12 @@ export function MobileDiffReviewFilesSheet({
   const list = useRef<FlatList<(typeof rows)[number]>>(null)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(() => {
-    const composedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
-    const matches = (path: string) =>
-      includesComposedSearchText(foldSearchText(path), composedQuery)
+    const words = toSearchWords(query)
     const entries: TreeEntry[] = queue
-      .filter(
-        ({ filePath, oldPath }) =>
-          !composedQuery.lower || matches(filePath) || (oldPath !== undefined && matches(oldPath))
-      )
+      .filter(({ filePath, oldPath }) => {
+        const text = foldSearchText(`${filePath}\n${oldPath ?? ''}`)
+        return words.every((word) => includesComposedSearchText(text, word))
+      })
       .map((item) => ({ path: item.filePath, item }))
     // Folders come first, as on desktop; files inside a folder keep the queue's next/previous order.
     const order = new Map(queue.map((item, index) => [item.key, index]))
@@ -83,7 +81,7 @@ export function MobileDiffReviewFilesSheet({
     )
     return flattenSourceControlTree(
       compactSourceControlTree(tree),
-      composedQuery.lower ? new Set() : collapsed
+      words.length > 0 ? new Set() : collapsed
     )
   }, [collapsed, query, queue])
 
@@ -103,7 +101,7 @@ export function MobileDiffReviewFilesSheet({
       <SheetHeader
         title={t('components.diffReviewFilesSheet.title', 'Files')}
         subtitle={subtitle}
-        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
+        trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
       />
       <MobileSearchField
         value={query}
@@ -164,6 +162,7 @@ function FolderRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ expanded }}
+      aria-expanded={expanded}
       style={({ pressed }) => [
         styles.folderRow,
         { paddingLeft: spacing.lg + node.depth * INDENT },
@@ -208,6 +207,8 @@ function FileRow({
         // One path can be both staged and unstaged, so the label names which one this row opens.
         accessibilityLabel={`${item.filePath}, ${mobileDiffReviewItemSubtitle(item.scope, t)}`}
         accessibilityState={{ selected: current }}
+        // The page reads only the aria form.
+        aria-current={current || undefined}
         style={({ pressed }) => [styles.fileMain, pressed && pressedStyle]}
       >
         <Text style={[styles.status, { color: statusColor(item.status, colors) }]}>

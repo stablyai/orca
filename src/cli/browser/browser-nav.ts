@@ -5,6 +5,7 @@ import type { BrowserRpcResults } from '#shared/rpc-contract/browser/browser-rpc
 import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
+  formatPdf,
   formatScreenshot,
   formatSnapshot,
   saveBrowserPdf,
@@ -169,7 +170,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   pdf: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.pdf', target)
-    printBrowserResult(saveBrowserPdf(result), json, (v) => `PDF saved to ${v.path}`)
+    printBrowserResult(saveBrowserPdf(result), json, formatPdf)
   },
   'full-screenshot': async ({ flags, client, cwd, json }) => {
     const format = getOptionalImageFormatFlag(flags, 'format') ?? 'png'

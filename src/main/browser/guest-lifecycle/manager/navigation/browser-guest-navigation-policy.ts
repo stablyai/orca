@@ -31,7 +31,10 @@ import type { BrowserTabUserAgents } from './browser-tab-user-agents'
 
 type BrowserGuestNavigationPolicyDeps = {
   guests: Pick<BrowserGuestLookup, 'guestIdByPageId' | 'pageIdByGuestId' | 'popupOwnerByGuestId'>
-  navigations: Pick<BrowserPendingNavigations, 'start' | 'redirect' | 'fail' | 'forget'>
+  navigations: Pick<
+    BrowserPendingNavigations,
+    'start' | 'noteChosenByPage' | 'redirect' | 'fail' | 'forget'
+  >
   userAgents: Pick<BrowserTabUserAgents, 'presentAtNavigationStart' | 'retarget' | 'settleDemand'>
   loadErrors: Pick<BrowserGuestLoadErrors, 'report' | 'hide' | 'restoreHidden' | 'dropHidden'>
   rowState: Pick<
@@ -68,6 +71,7 @@ export class BrowserGuestNavigationPolicy {
     const willNavigateHandler = (event: Electron.Event, url: string): void => {
       // Electron emits this for renderer navigations even if the initiating frame is gone.
       browserStartedLoad = false
+      this.deps.navigations.noteChosenByPage(guest.id)
       if (isLocalFileLinkFromLocalPage(guest, url)) {
         return
       }
@@ -122,14 +126,9 @@ export class BrowserGuestNavigationPolicy {
         return
       }
       if (errorCode === -3) {
-        // An abort must restore the error hidden when navigation started.
-        if (this.deps.loadErrors.restoreHidden(guest.id)) {
-          this.deps.notices.guestChanged(guest.id)
-        }
         return
       }
       this.deps.rowState.forgetHttpStatus(guest.id)
-      this.deps.loadErrors.dropHidden(guest.id)
       this.deps.loadErrors.report(
         guest.id,
         errorCode,
@@ -166,7 +165,12 @@ export class BrowserGuestNavigationPolicy {
         this.deps.rowState.clearFavicon(guest.id)
       }
       // getURL() still names the committed document; UA writers need the in-flight target.
-      this.deps.navigations.start(guest.id, url, isStartedByOwnPage(guest, event.initiator))
+      this.deps.navigations.start(
+        guest.id,
+        url,
+        isStartedByOwnPage(guest, event.initiator),
+        isInPlace ? 'same-document' : event.initiator ? 'with-initiator' : 'without-initiator'
+      )
       void this.deps.userAgents.presentAtNavigationStart(guest, url, isInPlace)
       this.deps.certificateTrust()?.onMainFrameNavigationStarted(guest.id)
       // Replacement navigation must not replay a previous pre-registration failure.
@@ -248,6 +252,14 @@ export class BrowserGuestNavigationPolicy {
       }
     }
 
+    // Stop, a download and an answer without a page (204) end a load that never commits or fails.
+    const didStopLoadingHandler = (): void => {
+      if (this.deps.loadErrors.restoreHidden(guest.id)) {
+        this.deps.notices.guestChanged(guest.id)
+      }
+      offscreenStateChangedHandler()
+    }
+
     // Subframe commits and failures (an error page is a failure, not a commit) settle that frame.
     const subframeSettled = (...args: unknown[]): void => {
       const [isMainFrame, processId, routingId] = args.slice(-3)
@@ -274,7 +286,7 @@ export class BrowserGuestNavigationPolicy {
     bind('page-favicon-updated', faviconUpdatedHandler)
     bind('page-title-updated', offscreenStateChangedHandler)
     bind('did-start-loading', offscreenStateChangedHandler)
-    bind('did-stop-loading', offscreenStateChangedHandler)
+    bind('did-stop-loading', didStopLoadingHandler)
     bind('did-frame-navigate', subframeSettled)
     bind('did-fail-provisional-load', subframeSettled)
     bind('ipc-message', subframeUnloaded)

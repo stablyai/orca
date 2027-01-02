@@ -1,11 +1,15 @@
 import { defineMethod } from '../../core'
-import { MOBILE_PROJECT_SECTIONS_METHOD } from '../../../../../shared/sidebar-list/catalog/mobile-project-sections-contract'
+import {
+  MOBILE_PROJECT_SECTIONS_METHOD,
+  type MobileProjectSectionCatalog
+} from '#shared/sidebar-list/catalog/mobile-project-sections-contract'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { readMobileProjectSectionsWithWindow } from '../../../sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { requireSwitchedOn } from '../../../construction/require-sidebar-inputs-enabled'
 import {
   readCachedSidebarProjectCatalog,
-  readSidebarProjectCatalog
+  readSidebarProjectCatalog,
+  withSavedServerProjects
 } from '../../../sidebar-inputs/catalog/sidebar-project-catalog'
 
 export const MOBILE_PROJECT_SECTIONS_METHODS = [
@@ -26,20 +30,31 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
           )
         }
       }
-      const isLiveSnapshot = (snapshot: ReturnType<typeof readMobileProjectSectionsWithWindow>) =>
+      type WindowSnapshot = ReturnType<typeof readMobileProjectSectionsWithWindow>
+      const isLiveSnapshot = (
+        snapshot: WindowSnapshot
+      ): snapshot is WindowSnapshot & { catalog: MobileProjectSectionCatalog } =>
         snapshot.catalog !== null &&
         runtime.parts.window.isAuthoritativeWindowLive(snapshot.windowId) !== false
       const snapshot = readMobileProjectSectionsWithWindow()
-      // Prefer the authoritative desktop renderer snapshot while its publishing window is still live.
-      if (isLiveSnapshot(snapshot)) {
-        mobileRelayHosts?.pauseProjectCatalogs?.()
-        return { catalog: snapshot.catalog }
-      }
-      // Without a live renderer snapshot (startup, closed windows, or headless orca serve), read own store + paired servers.
       const store = runtime.parts.host.peekStore()
       if (!store) {
         return { catalog: snapshot.catalog }
       }
+      // Phones keep listing an unreached server's workspaces, so its saved projects must still group them.
+      const withUnreachedServers = async (catalog: MobileProjectSectionCatalog) => ({
+        catalog: await withSavedServerProjects(
+          catalog,
+          store,
+          async () => (await mobileRelayHosts?.unreachedServerIds().catch(() => [])) ?? []
+        )
+      })
+      // Prefer the authoritative desktop renderer snapshot while its publishing window is still live.
+      if (isLiveSnapshot(snapshot)) {
+        mobileRelayHosts?.pauseProjectCatalogs?.()
+        return withUnreachedServers(snapshot.catalog)
+      }
+      // Without a live renderer snapshot (startup, closed windows, or headless orca serve), read own store + paired servers.
       const servers = await (mobileRelayHosts
         ?.projectCatalogs(() => {
           if (!isLiveSnapshot(readMobileProjectSectionsWithWindow())) {
@@ -51,15 +66,13 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       const latest = readMobileProjectSectionsWithWindow()
       if (isLiveSnapshot(latest)) {
         mobileRelayHosts?.pauseProjectCatalogs?.()
-        return { catalog: latest.catalog }
+        return withUnreachedServers(latest.catalog)
       }
       if (servers.length === 0 && latest.catalog !== null) {
         // Retain the last renderer catalog if paired servers are offline or warming while windowless.
-        return { catalog: latest.catalog }
+        return withUnreachedServers(latest.catalog)
       }
-      return {
-        catalog: readCachedSidebarProjectCatalog(store, servers)
-      }
+      return withUnreachedServers(readCachedSidebarProjectCatalog(store, servers))
     }
   })
 ]

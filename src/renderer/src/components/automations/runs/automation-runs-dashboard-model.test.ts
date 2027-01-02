@@ -52,6 +52,7 @@ describe('Automation Runs search', () => {
     const t: Translate = (_key, _fallback, options) => `Ejecución #${String(options?.number)}`
     const entries = entriesFor(t)
     expect(matching(entries, 'Ejecución #2')).toEqual(['run-2'])
+    expect(matching(entries, 'ejecucion #2')).toEqual(['run-2'])
     expect(matching(entries, 'Run 2')).toEqual(['run-2'])
   })
 })

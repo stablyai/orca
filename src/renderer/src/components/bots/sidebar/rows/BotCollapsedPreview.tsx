@@ -23,6 +23,7 @@ import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace
 import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
 import { cn } from '@/lib/class-names'
 import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual-range'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -81,15 +82,16 @@ export function useBotPreviewFacts(
       rows.map(({ bot, home }, index) => {
         const entry = homeWorkersByHostIdentity.get(getFolderWorkspaceHostIdentity(home))
         const mark = hostMarks[index]
+        const others = isOthersBot(bot)
         const facts = botPreviewFacts({
-          own: entry?.own ?? 'inactive',
-          workspaces: entry?.workerStatuses ?? EMPTY_WORKER_STATUSES,
-          homeUnread: home.isUnread,
+          own: (!others && entry?.own) || 'inactive',
+          workspaces: (!others && entry?.workerStatuses) || EMPTY_WORKER_STATUSES,
+          homeUnread: home.isUnread && !others,
           paused: bot.paused
         })
-        const attention = facts.attention || mark === 'a'
+        const attention = facts.attention || (mark === 'a' && !others)
         // Agent Activity ranks what the row shows: a down host's cached marks rank as quiet.
-        const hostDown = botHostDownOfMark(mark)
+        const hostDown = botHostDownOfMark(mark) ?? (others ? 'offline' : null)
         const sortSignal: BotPreviewSignal = hostDown
           ? null
           : mark === 'p'
@@ -116,8 +118,9 @@ function botPreviewFaceRing(fact: BotPreviewFact): BotPreviewFaceRing {
 
 function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
   const ring = botPreviewFaceRing(fact)
+  const others = othersBotText(t, fact.bot)
   const status = fact.hostDown
-    ? botHostDownText(t, fact.hostDown)
+    ? (others ?? botHostDownText(t, fact.hostDown))
     : ring === 'attention'
       ? t('sidebar.cardSlot.needsYou', 'Needs you')
       : ring === 'working'

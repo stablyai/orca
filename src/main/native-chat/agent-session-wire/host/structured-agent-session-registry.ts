@@ -1,4 +1,5 @@
 import { sessionCrewChanges } from '../../../runtime/orchestration/crew/crew-changes'
+import type { JournalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import type { StructuredAgentSessionHost } from './structured-agent-session-host'
 
 let host: StructuredAgentSessionHost | null = null
@@ -82,4 +83,16 @@ export function getStructuredAgentSessionHost(): StructuredAgentSessionHost | nu
 
 export function structuredAgentIdle(agent: string, recovered: boolean): boolean {
   return recovered && !host?.reads.hasRunningAgent(agent)
+}
+
+/** Uses `readJournal` on a real host, falling back to `journalReads` for minimal test doubles. */
+export async function readStructuredJournal<T>(
+  host: Pick<StructuredAgentSessionHost, 'journalReads'> &
+    Partial<Pick<StructuredAgentSessionHost, 'readJournal'>>,
+  sessionId: string,
+  read: (reads: JournalSqlReads) => Promise<T>
+): Promise<T> {
+  return host.readJournal
+    ? host.readJournal(sessionId, read)
+    : read(await host.journalReads(sessionId))
 }

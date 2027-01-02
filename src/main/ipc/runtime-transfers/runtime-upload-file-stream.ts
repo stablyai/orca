@@ -18,7 +18,7 @@ export const RUNTIME_UPLOAD_SLICE_BYTES = 384 * 1024
 
 const RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS = 30_000
 
-export type RuntimeUploadFileStreamArgs = RuntimeUploadFileStreamRequest & {
+type RuntimeUploadFileStreamArgs = RuntimeUploadFileStreamRequest & {
   /** Canonical environment id or the complete relayed WSL id. */
   environmentId: string
   userDataPath: string
@@ -41,7 +41,7 @@ export async function streamExternalFileToRuntime(
   })
 }
 
-export type ExternalFileSliceStreamArgs = {
+type ExternalFileSliceStreamArgs = {
   /** Client-local path of the dropped source (file, or root of a dropped directory). */
   sourceRootPath: string
   /** Path of this file within the dropped directory; empty when the source is a file. */

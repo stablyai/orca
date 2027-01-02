@@ -107,6 +107,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
           taskFolder: materializedTaskFolder,
           baseRef: remoteTrackingBase?.ref ?? baseBranch,
           branchName,
+          createdBranch: created.branch,
           checkoutExistingBranch,
           pushTarget: configuredPushTarget,
           sparseDirectories,

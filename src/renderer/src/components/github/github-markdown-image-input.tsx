@@ -14,14 +14,14 @@ export function GitHubMarkdownImageInput({
   imageUrl,
   imageInputRef,
   setImageUrl,
-  setImageInputOpen,
+  onClose,
   insertImageUrl,
   disabled
 }: {
   imageUrl: string
   imageInputRef: RefObject<HTMLInputElement | null>
   setImageUrl: (value: string) => void
-  setImageInputOpen: (open: boolean) => void
+  onClose: () => void
   insertImageUrl: () => void
   disabled: boolean
 }) {
@@ -69,12 +69,6 @@ export function GitHubMarkdownImageInput({
             event.preventDefault()
             event.stopPropagation()
             submit()
-            return
-          }
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            event.stopPropagation()
-            setImageInputOpen(false)
           }
         }}
         placeholder={t('auto.components.github.GitHubMarkdownComposer.f24783f470', 'https://...')}
@@ -85,7 +79,7 @@ export function GitHubMarkdownImageInput({
       <Button type="submit" size="xs" disabled={disabled || !bounded}>
         {t('auto.components.github.GitHubMarkdownComposer.e3bd59143c', 'Insert')}
       </Button>
-      <Button type="button" variant="ghost" size="xs" onClick={() => setImageInputOpen(false)}>
+      <Button type="button" variant="ghost" size="xs" onClick={onClose}>
         {t('auto.components.github.GitHubMarkdownComposer.015b4e607d', 'Cancel')}
       </Button>
       {error.hint ? <div className="basis-full">{error.hint}</div> : null}

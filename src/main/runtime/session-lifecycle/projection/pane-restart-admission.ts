@@ -70,7 +70,9 @@ export class PaneRestartAdmission {
     const rows = recorded.paneKey ? this.host.getAgentStatusRowsForPane(recorded.paneKey) : []
     if (
       rows.some(
-        (row) => conversationAgentOf(row.agentType) === 'claude' && row.executionHost === 'shared'
+        (row) =>
+          conversationAgentOf(row.agentType, row.harness) === 'claude' &&
+          row.executionHost === 'shared'
       )
     ) {
       return 'shared_session'
