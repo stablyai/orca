@@ -1,4 +1,5 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatKeybinding, formatKeybindingList } from '../../../../shared/keybindings/formatting'
 import { getEffectiveKeybindingsForAction } from '../../../../shared/keybindings/effective'
 import { isDoubleTapBinding } from '../../../../shared/keybindings/normalization'
@@ -104,7 +105,7 @@ export function formatOptionalPrimaryShortcutLabel(
 }
 
 export function useOptionalShortcutLabel(actionId: KeybindingActionId): string | null {
-  const keybindings = useAppStateValue((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   return formatOptionalShortcutLabel(actionId, keybindings)
 }
 

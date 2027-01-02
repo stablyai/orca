@@ -5,28 +5,49 @@ import { useNativeChatDictation } from '../../../native-chat/composer/editor/use
 
 type TextSelection = { start: number; end: number; text: string }
 
-/** Dictation button state and target registration for the Needs-you "Other…" inline textarea. */
+const joinLines = (text: string): string => text.replace(/[\r\n\u2028\u2029]/g, ' ')
+
+/** Dictation button state and target registration for a question's inline textarea. */
 export function useBotItemOtherDictation({
   rowRef,
   fieldRef,
   value,
   onChange,
-  active
+  active,
+  answerCard,
+  step,
+  onStart,
+  clean = joinLines
 }: {
   rowRef: RefObject<HTMLDivElement | null>
   fieldRef: RefObject<HTMLTextAreaElement | null>
   value: string
   onChange: (next: string) => void
   active: boolean
+  /** Selects the card around the row, which then takes the words for its open question only. */
+  answerCard?: string
+  /** The question shown, when one row serves several. */
+  step?: number
+  /** Dictation into this field was asked for, by its mic or the shortcut. */
+  onStart?: () => void
+  clean?: (transcript: string) => string
 }) {
   const valueRef = useRef(value)
   const onChangeRef = useRef(onChange)
+  const cleanRef = useRef(clean)
+  const onStartRef = useRef(onStart)
   const selectionRef = useRef<TextSelection | null>(null)
   const pendingCaretRef = useRef<{ caret: number; text: string } | null>(null)
   useLayoutEffect(() => {
     valueRef.current = value
     onChangeRef.current = onChange
+    cleanRef.current = clean
+    onStartRef.current = onStart
   })
+  useLayoutEffect(() => {
+    selectionRef.current = null
+    pendingCaretRef.current = null
+  }, [step])
   useLayoutEffect(() => {
     const pending = pendingCaretRef.current
     pendingCaretRef.current = null
@@ -38,20 +59,30 @@ export function useBotItemOtherDictation({
       input.setSelectionRange(pending.caret, pending.caret)
     }
   }, [fieldRef, value])
-  const dictation = useNativeChatDictation(fieldRef, false)
+  const startRef = useRef({
+    focus: () => {
+      onStartRef.current?.()
+      rowRef.current?.querySelector('textarea')?.focus()
+    }
+  })
+  const dictation = useNativeChatDictation(startRef, false)
 
   useLayoutEffect(() => {
-    const element = rowRef.current
-    if (!active || !element) {
+    const row = rowRef.current
+    const element = answerCard ? row?.closest<HTMLElement>(answerCard) : row
+    if (!active || !row || !element) {
       return
     }
-    return registerDictationComposerTarget(element, (raw) => {
+    const insert = (raw: string): boolean => {
       if (!element.isConnected || element.closest('fieldset')?.disabled) {
         return false
       }
-      const text = raw.replace(/[\r\n\u2028\u2029]/g, ' ')
+      const text = cleanRef.current(raw)
+      if (!text) {
+        return true
+      }
       const current = valueRef.current
-      const input = fieldRef.current
+      const input = row.querySelector('textarea')
       const hasDomSelection =
         input !== null &&
         input.value === current &&
@@ -78,9 +109,19 @@ export function useBotItemOtherDictation({
       selectionRef.current = { start: caret, end: caret, text: next }
       pendingCaretRef.current = { caret, text: next }
       onChangeRef.current(next)
+      // Unchanged text re-runs no caret effect, and later words would replace what is still selected.
+      if (focused && next === current) {
+        input.setSelectionRange(caret, caret)
+      }
       return true
-    })
-  }, [active, fieldRef, rowRef])
+    }
+    return registerDictationComposerTarget(
+      element,
+      insert,
+      undefined,
+      answerCard ? startRef.current.focus : undefined
+    )
+  }, [active, answerCard, rowRef])
 
   return {
     dictation,

@@ -8,7 +8,11 @@ import type { StructuredAgentSessionSendMutation } from '../../../../../../share
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { registerDictationComposerTarget } from '@/store/slices/dictation/dictation-composer-registry'
+import {
+  getDictationComposerTarget,
+  registerDictationComposerTarget,
+  retireDictationAnswer
+} from '@/store/slices/dictation/dictation-composer-registry'
 import {
   createDictationKeptRecording,
   type DictationKeptRecording
@@ -215,4 +219,72 @@ it('back in the chat before the words land, its composer alone sends them', asyn
   await pressEnterThenShow([B, A], 'review this')
   expect(shownSends).toEqual([A])
   expect(sends).toEqual([])
+})
+
+/** Submit pressed on an open question while words are on their way, then `late` arrives. */
+async function answerWhileSpeaking(options: {
+  spokenHere: boolean
+  leaveQuestion?: boolean
+  late?: string
+}): Promise<{ landed: string[]; atOnce: number; presses: number }> {
+  const root = { current: document.createElement('div') }
+  const landed: string[] = []
+  let presses = 0
+  const unregister = registerDictationComposerTarget(
+    root.current,
+    (text) => landed.push(text) > 0,
+    undefined,
+    () => {}
+  )
+  const deliver = createDictationTranscriptDelivery()
+  const kept: DictationKeptRecording = createDictationKeptRecording(
+    options.spokenHere
+      ? { kind: 'composer', ...getDictationComposerTarget(root.current)!, root: root.current }
+      : null,
+    deliver,
+    {}
+  )
+  const sessionRef: RefObject<DictationSession> = {
+    current: { phase: 'listening', run: 1, sessionId: 'speech', heardFinalText: true }
+  }
+  let release = async (_run: number, _confirmed: boolean): Promise<void> => {}
+  let press = (): void => {}
+  function Card(): null {
+    release = useDictationQueuedSend(sessionRef, { current: kept }).release
+    press = useSendAfterDictation(root, () => void presses++)
+    return null
+  }
+  render(<Card />)
+  if (options.spokenHere) {
+    deliver('first', kept.target)
+    await deliver.settled()
+  }
+  act(() => press())
+  const atOnce = presses
+  if (options.leaveQuestion) {
+    retireDictationAnswer(root.current)
+  }
+  if (options.late) {
+    deliver(options.late, kept.target)
+  }
+  await act(() => release(1, true))
+  unregister()
+  return { landed, atOnce, presses }
+}
+
+it('drops a waiting press once its question was left, even though words had landed', async () => {
+  const stayed = await answerWhileSpeaking({ spokenHere: true })
+  expect(stayed).toEqual({ landed: ['first'], atOnce: 0, presses: 1 })
+  const left = await answerWhileSpeaking({ spokenHere: true, leaveQuestion: true })
+  expect(left).toEqual({ landed: ['first'], atOnce: 0, presses: 0 })
+})
+
+it('answers at once and takes no words when the recording was not for that question', async () => {
+  const answer = await answerWhileSpeaking({ spokenHere: false, late: 'stray' })
+  expect(answer).toEqual({ landed: [], atOnce: 1, presses: 1 })
+})
+
+it('refuses late words once the question was answered another way', async () => {
+  const picked = await answerWhileSpeaking({ spokenHere: true, leaveQuestion: true, late: 'late' })
+  expect(picked.landed).toEqual(['first'])
 })

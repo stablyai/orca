@@ -2,6 +2,10 @@ import { useCallback, useState, type RefObject } from 'react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { dispatchDictationControl } from '../../../dictation/dictation-control-events'
+import type { DictationState } from '#shared/speech/speech-types'
+
+const isDictationActive = (state: DictationState): boolean =>
+  state === 'starting' || state === 'listening' || state === 'stopping'
 
 export function useNativeChatDictation(
   textareaRef: RefObject<{ focus: () => void } | null>,
@@ -15,13 +19,9 @@ export function useNativeChatDictation(
   stopHoldDictation: () => void
 } {
   const [dictationPressed, setDictationPressed] = useState(false)
-  const dictationState = useAppStoreKey('dictationState')
+  const dictationActive = useAppStoreKey('dictationState', isDictationActive)
   const voiceSettings = useAppStoreKey('settings', (settings) => settings?.voice)
-  const isDictating =
-    dictationPressed ||
-    dictationState === 'starting' ||
-    dictationState === 'listening' ||
-    dictationState === 'stopping'
+  const isDictating = dictationPressed || dictationActive
   const dictationDisabled =
     !isDictating && (disabled || (isPairedWebClientWindow() && !voiceSettings?.enabled))
   const focusForDictation = useCallback(() => textareaRef.current?.focus(), [textareaRef])

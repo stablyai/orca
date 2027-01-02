@@ -104,6 +104,10 @@ export function captureInsertionTarget(): DictationInsertionTarget | null {
   }
   if (target?.kind === 'composer') {
     followDictationDraft(target)
+    if (target.answer) {
+      target.answer.recording = true
+      target.answer.focus()
+    }
   }
   return target
 }

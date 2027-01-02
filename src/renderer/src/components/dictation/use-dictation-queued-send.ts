@@ -4,6 +4,7 @@ import { useCallback, useEffect, useInsertionEffect, useRef, useState, type RefO
 import { isDictationUnderway, type DictationSession } from './dictation-session-machine'
 import { dispatchDictationControl } from './dictation-control-events'
 import {
+  dictationAnswerIn,
   followDictationDraft,
   getDictationComposerTarget
 } from '@/store/slices/dictation/dictation-composer-registry'
@@ -14,7 +15,8 @@ import {
 import type { DictationKeptRecording } from './dictation-kept-recording'
 import { getUtf8ByteLength } from '../../../../shared/text/utf8-byte-limits'
 
-export type DictationQueuedSendKind = 'chat' | 'terminal'
+/** `answer` waits without sending yet: it opens the next question. */
+export type DictationQueuedSendKind = 'chat' | 'terminal' | 'answer'
 
 type QueuedSend = (stillQueued: () => boolean) => void | Promise<void>
 
@@ -24,7 +26,10 @@ function matchesComposer(
   root: HTMLElement,
   scopeKey?: string
 ): boolean {
-  return target.scopeKey ? target.scopeKey === scopeKey : target.root === root
+  if (target.answer || !target.scopeKey) {
+    return target.root === root && target.answer === dictationAnswerIn(root)
+  }
+  return target.scopeKey === scopeKey
 }
 
 type ComposerSendQueue = (
@@ -62,11 +67,15 @@ export function useSendAfterDictation<Intent>(
   const released = useRef<typeof pending>(null)
   const waiting = useRef(false)
   const queued = useRef(false)
+  // Without a scope no draft is saved, so the toast would be untrue.
+  const savesDraft = useRef(scopeKey !== undefined)
   useInsertionEffect(
     () => () => {
       if (waiting.current) {
         waiting.current = false
-        toastSendCanceled()
+        if (savesDraft.current) {
+          toastSendCanceled()
+        }
       }
     },
     []
@@ -152,10 +161,14 @@ export function useDictationQueuedSend(
 
   useEffect(() => {
     composerSendQueue = (root, scopeKey, send, cancel) => {
+      if (sessionRef.current.sessionId === null) {
+        return false
+      }
       const kept = keptRef.current
-      if (kept && !kept.target && sessionRef.current.sessionId !== null) {
+      if (kept && !kept.target) {
         const composer = getDictationComposerTarget(root)
-        if (composer && composer.scopeKey === scopeKey) {
+        // An answer takes only words that were spoken for it.
+        if (composer && !composer.answer && composer.scopeKey === scopeKey) {
           kept.target = { kind: 'composer', ...composer, root }
           followDictationDraft(kept.target)
         }
@@ -164,7 +177,10 @@ export function useDictationQueuedSend(
       if (target?.kind !== 'composer') {
         return false
       }
-      return matchesComposer(target, root, scopeKey) && queue('chat', send, cancel)
+      if (!matchesComposer(target, root, scopeKey)) {
+        return false
+      }
+      return queue(target.answer?.submits?.() === false ? 'answer' : 'chat', send, cancel)
     }
     return () => {
       composerSendQueue = null
@@ -214,7 +230,10 @@ export function useDictationQueuedSend(
         return
       }
       // A cancel or failure while the words were landing drops the send.
-      const stillQueued = (): boolean => sessionRef.current.run === run
+      const target = keptRef.current?.target
+      const stillQueued = (): boolean =>
+        sessionRef.current.run === run &&
+        !(target?.kind === 'composer' && target.answer?.live === false)
       await sendIfStillQueued(
         queued.send,
         confirmed && landed && !!delivery.landedText().trim(),
