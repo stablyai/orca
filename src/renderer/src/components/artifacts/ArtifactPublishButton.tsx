@@ -5,15 +5,13 @@ import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/compon
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import { ArtifactLinkLookupStatus } from './ArtifactLinkLookupStatus'
 import { ArtifactPublishedLinkPanel } from './ArtifactPublishedLinkPanel'
 import { ArtifactSharingOffNotice } from './ArtifactSharingOffNotice'
 import { ArtifactSharePrompt } from './ArtifactSharePrompt'
 import { useArtifactLinkCopy } from './use-artifact-link-copy'
 import { useDismissOnEmbeddedPageFocus } from './use-dismiss-on-embedded-page-focus'
+import { useArtifactSharingAccess } from './use-artifact-sharing-access'
 import { usePublishedArtifactLink } from './use-published-artifact-link'
 import {
   publishArtifactFromSurface,
@@ -85,29 +83,17 @@ function ArtifactShareControl({
     }
   }, [open])
   const popoverContentRef = useRef<HTMLDivElement>(null)
-  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
-  const openSettingsPage = appStoreActions.openSettingsPage
-  const openSettingsTarget = appStoreActions.openSettingsTarget
-  const settings = useAppStoreKey('settings')
-  const signedIn = authStatus?.state === 'connected'
-  const signingIn = useAppStoreKey('orcaProfileSignInProgress', Boolean)
-  const signInUnavailable = authStatus?.configured === false && !signedIn
-  const teamBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)
-  const sharingEnabled = !teamBlocked && settings?.artifactSharingEnabled === true
-  // A web client cannot grant this; only its host's Settings can.
-  const canTurnOnSharing =
-    !teamBlocked && !sharingEnabled && settings !== null && !isWebClientLocation()
-  const sharingAllowed = sharingEnabled || canTurnOnSharing
-  const canShare = sharingAllowed && (signedIn || authStatus?.configured === true)
-  const accountKey =
-    authStatus?.state === 'connected'
-      ? JSON.stringify([
-          authStatus.activeProfileId,
-          authStatus.cloud?.userId ?? null,
-          authStatus.cloud?.cloudProfileId ?? null,
-          authStatus.cloud?.activeOrgId ?? null
-        ])
-      : null
+  const {
+    signedIn,
+    signingIn,
+    signInUnavailable,
+    teamBlocked,
+    sharingEnabled,
+    canTurnOnSharing,
+    sharingAllowed,
+    canShare,
+    accountKey
+  } = useArtifactSharingAccess()
   const lookupKey = accountKey ? JSON.stringify([accountKey, sourceKey]) : null
   const { copied, copyLink, markCopied } = useArtifactLinkCopy()
 
@@ -173,8 +159,8 @@ function ArtifactShareControl({
 
   const openArtifactsSettings = (): void => {
     setOpen(false)
-    openSettingsTarget({ pane: 'artifacts', repoId: null })
-    openSettingsPage()
+    appStoreActions.openSettingsTarget({ pane: 'artifacts', repoId: null })
+    appStoreActions.openSettingsPage()
   }
 
   // Setup steps still get explained first; after that the icon itself is the share button.
@@ -281,32 +267,8 @@ function ArtifactShareControl({
           linkPanel
         ) : sharing ? (
           sharePrompt
-        ) : checkingLink ? (
-          <div className="flex items-center justify-center gap-2 p-6 text-xs text-muted-foreground transition-opacity delay-200 duration-0 starting:opacity-0">
-            <Loader2 className="size-3.5 animate-spin" />
-            {t(
-              'auto.components.artifacts.ArtifactPublishButton.checkingLink',
-              'Checking for an existing link…'
-            )}
-          </div>
-        ) : lookupStatus === 'error' ? (
-          <div className="space-y-3 p-4">
-            <p className="text-xs leading-5 text-muted-foreground">
-              {t(
-                'auto.components.artifacts.ArtifactPublishButton.checkFailed',
-                'Could not check for an existing link.'
-              )}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full"
-              onClick={publishedLinkLookup.retry}
-            >
-              {t('auto.components.artifacts.ArtifactPublishButton.tryAgain', 'Try again')}
-            </Button>
-          </div>
+        ) : checkingLink || lookupStatus === 'error' ? (
+          <ArtifactLinkLookupStatus checking={checkingLink} onRetry={publishedLinkLookup.retry} />
         ) : publishedLink && !held ? (
           linkPanel
         ) : sharingAllowed ? (
