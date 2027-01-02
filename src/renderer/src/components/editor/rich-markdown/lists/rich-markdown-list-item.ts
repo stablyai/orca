@@ -21,7 +21,8 @@ export function separateFromText(
   previous?: JSONContent
 ): string {
   // A list or quote takes in an HTML line directly under it, or one indented to its text.
-  if (child.type === 'rawMarkdownHtmlBlock' && TAKES_LINE_BELOW.includes(previous?.type ?? '')) {
+  const isHtml = child.type === 'rawMarkdownHtmlBlock' || child.type === 'details'
+  if (isHtml && TAKES_LINE_BELOW.includes(previous?.type ?? '')) {
     return `\n${markdown.trimStart()}`
   }
   const followsText = previous?.type === 'paragraph' && previous.content?.length
