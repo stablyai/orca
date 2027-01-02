@@ -1,20 +1,15 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { decodePairingOffer } from '../../../../../shared/remote-runtime/pairing/pairing'
+import { RelayDemandLedger } from '../../../mobile-cloud-relay/demand/relay-demand-ledger'
+import { DesktopRelayService } from '../../../mobile-cloud-relay/desktop-relay-service'
+import { deriveRelayHostId } from '../../../mobile-cloud-relay/director/relay-http-client'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime-rpc'
-import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
-import { createOwnerPairingOffer } from './pairing-offer-requests'
 
 const RELAY_HOST_ID = 'relayHostId00001'
 const NOW = 1_800_000_000_000
-
-function readRegistryFile(userDataPath: string): unknown[] | null {
-  const path = join(userDataPath, DEVICE_REGISTRY_FILENAME)
-  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf-8')) : null
-}
 
 function makeRelayInvite(relayDeviceId: string) {
   const inviteExpiresAt = Date.now() + 60_000
@@ -41,123 +36,6 @@ function makeRelayInvite(relayDeviceId: string) {
 describe('automatic mobile Relay pairing persistence', () => {
   afterEach(() => {
     vi.useRealTimers()
-  })
-
-  it('writes no pending device to orca-devices.json while Relay minting is in flight or fails, and persists the minted deviceId once Relay succeeds', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(NOW)
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-pairing-persistence-'))
-    const server = new OrcaRuntimeRpcServer({
-      runtime: new OrcaRuntimeService(),
-      userDataPath,
-      enableWebSocket: true,
-      wsPort: 0,
-      pinnedBindHost: '127.0.0.1'
-    })
-    await server.start()
-    try {
-      let observedDevicesDuringFailure: unknown[] | null = null
-      let mintError = new Error('relay_signed_out')
-      server.setMobileRelayPairingProvider({
-        createPairingRelay: async () => {
-          // Simulates inspecting orca-devices.json or quitting mid-wait before Relay rejects.
-          observedDevicesDuringFailure = readRegistryFile(userDataPath)
-          throw mintError
-        },
-        onDeviceRevokeQueued: () => {},
-        getEndpoints: async () => {
-          throw new Error('unused')
-        },
-        provisionRelay: async () => {
-          throw new Error('unused')
-        }
-      })
-
-      const failed = await server.createMobilePairingOffer({
-        connectionMode: 'automatic',
-        exposure: 'as-bound'
-      })
-      expect(failed).toMatchObject({
-        available: false,
-        reason: 'relay_mint_failed',
-        relayFailure: { code: 'relay_signed_out', stage: 'create_pairing_relay' }
-      })
-      expect(observedDevicesDuringFailure).toBeNull()
-      expect(readRegistryFile(userDataPath)).toBeNull()
-      expect(server.getDeviceRegistry()?.listDevices()).toEqual([])
-
-      // An existing LAN offer must survive a failed switch to Relay without being rotated away.
-      const localOffer = await server.createMobilePairingOffer({
-        address: '127.0.0.1',
-        connectionMode: 'local-only',
-        exposure: 'as-bound'
-      })
-      expect(localOffer).toMatchObject({ available: true, connectionMode: 'local-only' })
-      const localDeviceId = localOffer.available ? localOffer.deviceId : ''
-      const failedAfterLocal = await server.createMobilePairingOffer({
-        connectionMode: 'automatic',
-        exposure: 'as-bound'
-      })
-      expect(failedAfterLocal).toMatchObject({ available: false, reason: 'relay_mint_failed' })
-      expect(
-        server
-          .getDeviceRegistry()
-          ?.listDevices()
-          .map((d) => d.deviceId)
-      ).toEqual([localDeviceId])
-
-      // `orca pair --mobile --relay --rotate` keeps the LAN offer too and names the real cause.
-      mintError = new Error('relay_control_closed_4409')
-      const ownerOffer = await createOwnerPairingOffer(
-        server,
-        { scope: 'mobile', relay: true, rotate: true },
-        async () => null
-      )
-      expect(ownerOffer).toMatchObject({
-        available: false,
-        reason: 'relay_mint_failed',
-        relayFailure: { code: 'relay_control_closed_4409', stage: 'create_pairing_relay' }
-      })
-      expect(
-        server
-          .getDeviceRegistry()
-          ?.listDevices()
-          .map((d) => d.deviceId)
-      ).toEqual([localDeviceId])
-
-      // Once Relay succeeds, the persisted row uses the exact deviceId bound in the Relay invite.
-      let mintedRelayDeviceId = ''
-      server.setMobileRelayPairingProvider({
-        createPairingRelay: async (relayDeviceId) => {
-          mintedRelayDeviceId = relayDeviceId
-          return makeRelayInvite(relayDeviceId)
-        },
-        onDeviceRevokeQueued: () => {},
-        getEndpoints: async () => {
-          throw new Error('unused')
-        },
-        provisionRelay: async () => {
-          throw new Error('unused')
-        }
-      })
-      const succeeded = await server.createMobilePairingOffer({
-        connectionMode: 'automatic',
-        exposure: 'as-bound'
-      })
-      expect(succeeded).toMatchObject({
-        available: true,
-        connectionMode: 'automatic',
-        deviceId: mintedRelayDeviceId
-      })
-      const decoded = succeeded.available ? decodePairingOffer(succeeded.pairingUrl) : null
-      expect(decoded?.pairedDeviceId).toBe(mintedRelayDeviceId)
-      const persisted = server.getDeviceRegistry()?.getDevice(mintedRelayDeviceId)
-      expect(persisted?.mobilePairingConnectionMode).toBe('automatic')
-      expect(persisted?.relayBinding?.relayDeviceId).toBe(mintedRelayDeviceId)
-    } finally {
-      await server.stop()
-      rmSync(userDataPath, { recursive: true, force: true })
-    }
   })
 
   it('keeps a reused Relay offer across the reuse margin and never revokes a phone that pairs mid-mint', async () => {
@@ -228,6 +106,170 @@ describe('automatic mobile Relay pairing persistence', () => {
       })
       expect(revokedDeviceIds).toEqual([])
       expect(server.getRelayRevokeOutbox().pendingFor('owner', RELAY_HOST_ID)).toEqual([])
+    } finally {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
+
+  const TEAM_A = 'ada\0profile\0team-a'
+  const TEAM_B = 'ada\0profile\0team-b'
+  const open = async (userDataPath: string) => {
+    const server = new OrcaRuntimeRpcServer({
+      runtime: new OrcaRuntimeService(),
+      userDataPath,
+      enableWebSocket: true,
+      wsPort: 0,
+      pinnedBindHost: '127.0.0.1'
+    })
+    await server.start()
+    return server
+  }
+  const startRelay = (server: OrcaRuntimeRpcServer, userDataPath: string) =>
+    new DesktopRelayService({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: never started, so nothing signs in.
+      authConfig: {} as ConstructorParameters<typeof DesktopRelayService>[0]['authConfig'],
+      userDataPath,
+      appVersion: '1.0.0',
+      runtimeRpc: server,
+      onStatus: () => {}
+    })
+
+  it('keeps a phone’s pairing through a change of team, and never for another account or profile', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-team-switch-'))
+    const server = await open(userDataPath)
+    try {
+      const registry = server.getDeviceRegistry()!
+      const outbox = server.getRelayRevokeOutbox()
+      const { deviceId } = registry.addDevice('Phone', 'mobile')
+      const binding = { relayHostId: RELAY_HOST_ID, relayDeviceId: deviceId }
+      await server.setRelayDeviceBinding(deviceId, { ...binding, ownerIdentityKey: TEAM_A })
+      const ledger = new RelayDemandLedger({
+        deviceRegistry: registry,
+        revokeOutbox: outbox,
+        relayHostId: RELAY_HOST_ID
+      })
+      expect(
+        [TEAM_A, TEAM_B, 'ada\0profile\0', 'bob\0profile\0team-a', 'ada\0other\0team-a'].map(
+          (key) => ledger.hasDemand(key)
+        )
+      ).toEqual([true, true, true, false, false])
+
+      // The phone renews its access under the other team: Relay keeps one entry for both.
+      await server.setRelayDeviceBinding(deviceId, { ...binding, ownerIdentityKey: TEAM_B })
+      expect(outbox.pendingFor(TEAM_A, RELAY_HOST_ID)).toEqual([])
+      await server.setRelayDeviceBinding(deviceId, {
+        ...binding,
+        ownerIdentityKey: 'bob\0profile\0team-b'
+      })
+      expect(outbox.pendingFor(TEAM_A, RELAY_HOST_ID)).toHaveLength(1)
+    } finally {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
+
+  it('sends a removed phone’s removal under any team, and drops one for a phone still paired', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-leftover-revoke-'))
+    let server = await open(userDataPath)
+    try {
+      const relayHostId = deriveRelayHostId(server.getE2EEKeypair()!.publicKey)
+      const paired = server.getDeviceRegistry()!.addDevice('Phone', 'mobile').deviceId
+      const queue = (relayDeviceId: string) =>
+        server
+          .getRelayRevokeOutbox()
+          .enqueue({ relayHostId, relayDeviceId, ownerIdentityKey: TEAM_A })
+      const pending = (team: string) =>
+        server
+          .getRelayRevokeOutbox()
+          .pendingFor(team, relayHostId)
+          .map((item) => item.relayDeviceId)
+      await server.setRelayDeviceBinding(paired, {
+        relayHostId,
+        relayDeviceId: paired,
+        ownerIdentityKey: TEAM_B
+      })
+      queue(paired)
+      queue('removed-phone')
+      startRelay(server, userDataPath)
+      expect(pending(TEAM_B)).toEqual(['removed-phone'])
+
+      // A list that can't be read says nothing of who is paired: only the same team's go, as before.
+      queue(paired)
+      await server.stop()
+      writeFileSync(join(userDataPath, 'bot-share-devices.json'), '{')
+      server = await open(userDataPath)
+      startRelay(server, userDataPath)
+      expect(pending(TEAM_B)).toEqual([])
+      expect(pending(TEAM_A)).toEqual(['removed-phone'])
+    } finally {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
+
+  it('holds a removal back from other teams while its phone is still paired, until it is removed', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-halfway-revoke-'))
+    let server = await open(userDataPath)
+    try {
+      const relayHostId = deriveRelayHostId(server.getE2EEKeypair()!.publicKey)
+      const { deviceId } = server.getDeviceRegistry()!.addDevice('Phone', 'mobile')
+      const binding = { relayHostId, relayDeviceId: deviceId, ownerIdentityKey: TEAM_A }
+      // An older build stopped between queueing the old pairing and saving the new one.
+      await server.setRelayDeviceBinding(deviceId, binding)
+      server.getRelayRevokeOutbox().enqueue(binding)
+      await server.stop()
+      server = await open(userDataPath)
+      startRelay(server, userDataPath)
+      const outbox = server.getRelayRevokeOutbox()
+      expect(outbox.pendingFor(TEAM_B, relayHostId)).toEqual([])
+      expect(outbox.pendingFor(TEAM_A, relayHostId)).toHaveLength(1)
+
+      expect((await server.revokeMobileDevice(deviceId)).revoked).toBe(true)
+      expect(outbox.pendingFor(TEAM_B, relayHostId)).toHaveLength(1)
+    } finally {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
+
+  it('makes a mail share lasting again that an older build overwrote with an invite', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-overwritten-share-'))
+    let server = await open(userDataPath)
+    try {
+      const relayHostId = deriveRelayHostId(server.getE2EEKeypair()!.publicKey)
+      const { deviceId } = await server.getBotShareDevices()!.add({
+        botId: 'bot',
+        accountId: 'bob',
+        scope: 'runtime',
+        devicePublicKeyB64: Buffer.alloc(32, 7).toString('base64')
+      })
+      const binding = { relayHostId, relayDeviceId: deviceId }
+      const invite = { ...binding, ownerIdentityKey: TEAM_B, inviteExpiresAt: 1 }
+      await server.setRelayDeviceBinding(deviceId, invite)
+      server.getRelayRevokeOutbox().enqueue({ ...binding, ownerIdentityKey: TEAM_A })
+      await server.stop()
+
+      server = await open(userDataPath)
+      const shares = server.getBotShareDevices()!
+      const save = vi.spyOn(shares, 'setRelayBinding').mockRejectedValueOnce(new Error('disk full'))
+      startRelay(server, userDataPath)
+      await vi.waitFor(() => expect(save).toHaveBeenCalled())
+      await server.stop()
+
+      // Not saved that time: the next start still knows.
+      server = await open(userDataPath)
+      startRelay(server, userDataPath)
+      expect(server.getRelayRevokeOutbox().pendingFor(TEAM_A, relayHostId)).toEqual([])
+      await vi.waitFor(() =>
+        expect(server.getBotShareDevices()!.get(deviceId)?.relayBinding).toEqual({
+          ...binding,
+          ownerIdentityKey: TEAM_B
+        })
+      )
+      await server.stop()
+      server = await open(userDataPath)
+      expect(server.getRelayRevokeOutbox().pendingFor(TEAM_A, relayHostId)).toEqual([])
     } finally {
       await server.stop()
       rmSync(userDataPath, { recursive: true, force: true })

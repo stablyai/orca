@@ -2,7 +2,7 @@ import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-cha
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 
-function hasTranscriptSelection(root: HTMLElement | null): boolean {
+export function hasTranscriptSelection(root: HTMLElement | null): boolean {
   const selection = root?.ownerDocument.getSelection()
   if (!root || !selection || selection.isCollapsed) {
     return false
@@ -77,5 +77,5 @@ export function useNativeChatSelectedHistory({
       [retainHistory, sourceKey]
     )
   )
-  return { protectSelection, deferTrim, cancelTrim }
+  return { protectSelection, deferTrim, cancelTrim, selecting: selectedSource === sourceKey }
 }

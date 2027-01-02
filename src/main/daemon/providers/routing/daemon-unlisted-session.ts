@@ -1,11 +1,11 @@
 import { readdir } from 'node:fs/promises'
 import { isHoldingForNewerProtocolDaemon } from './daemon-newer-protocol-hold'
 import { legacyDaemonMayStillRun } from '../../launch/daemon-legacy-process-liveness'
-import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS } from '../../protocol/daemon-protocol-version'
 import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type SessionListingDaemon = {
   readonly protocolVersion: number
@@ -17,7 +17,7 @@ export type SessionListingDaemon = {
  * adapter for (held for a newer protocol, or an older one whose socket failed) cannot answer, and
  * silence is never absence.
  */
-export async function mayAnyDaemonRunSession(
+async function mayAnyDaemonRunSession(
   id: string,
   runtimeDir: string | null,
   daemons: readonly SessionListingDaemon[]
@@ -31,7 +31,7 @@ export async function mayAnyDaemonRunSession(
 }
 
 /** How a scan reads what it cannot see. Exit proof keeps the defaults. */
-export type UnaskedDaemonScanPolicy = {
+type UnaskedDaemonScanPolicy = {
   /** A missing runtime dir holds no pid record, so no daemon: only other read failures count as may-run. */
   missingDirIsEmpty?: true
   /** Count current and newer protocols too; by default the caller's inventory already asks those. */
@@ -57,7 +57,7 @@ export async function mayUnaskedDaemonRunSessions(
     // Async: this runs on Electron main for every exit proof, so it must not block the thread.
     present = await readdir(runtimeDir)
   } catch (error) {
-    return !(policy.missingDirIsEmpty && hasErrorCode(error, 'ENOENT'))
+    return !(policy.missingDirIsEmpty && isFileMissing(error))
   }
   const older = new Set<number>(PREVIOUS_DAEMON_PROTOCOL_VERSIONS)
   const unasked = present

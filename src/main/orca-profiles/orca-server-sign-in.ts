@@ -4,7 +4,7 @@ import {
   type OrcaAccountSignInIntent,
   type OrcaAccountSignInPrompt,
   type OrcaAccountSignInStatus
-} from '../../shared/orca-account-server-sign-in'
+} from '#shared/orca-account-server-sign-in'
 import { CallerOwnedSignInFlows } from '../runtime/caller-owned-sign-in-flows'
 import { readOrcaAccountStorage, toServerStatus } from './orca-account-server-status'
 import { onOrcaCloudSessionInvalidated } from './cloud-session/profile-cloud-session-invalidation'
@@ -16,9 +16,7 @@ import {
   type SignInProvider,
   type SignInResult
 } from './orca-server-sign-in-run'
-import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
-
-export type { OrcaServerSignInDeps } from './orca-server-sign-in-run'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 
 const DAILY_REFRESH_MS = 24 * 60 * 60 * 1000
 const MAX_ERROR_CHARS = 600
@@ -170,9 +168,4 @@ function toWire(
   return { ...status, provider: intentOf(status.provider) }
 }
 
-export {
-  getOrcaServerSignIn,
-  installOrcaServerSignIn,
-  orcaAccountRuntimeCapabilities,
-  resolveOrcaServerSignIn
-} from './orca-server-sign-in-slot'
+export { installOrcaServerSignIn } from './orca-server-sign-in-slot'

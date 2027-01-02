@@ -1,5 +1,5 @@
-import type { GitWorktreeInfo, WorktreeHeadIdentity } from '../../../shared/worktree/types'
-import { parseWorktreePreparationPathOwnerPid } from '../../../shared/worktree/creation/create-preparation'
+import type { GitWorktreeInfo, WorktreeHeadIdentity } from '#shared/worktree/types'
+import { parseWorktreePreparationPathOwnerPid } from '#shared/worktree/creation/create-preparation'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
@@ -24,6 +24,8 @@ export type WorktreeCatalogWitness = {
 
 export type WorktreeCatalogObservation = {
   readonly outcome: WorktreeCatalogOutcome
+  /** Resolved canonical path for `repo.path` when rows lack a direct match (symlink or casing alias). */
+  readonly selectedCheckoutCanonicalPath?: string
   /** Scan start: verification never moves it, so the full-list ceiling cannot slide. */
   readonly startedAt: number
   /** Scan end: freshness windows run from here, so a scan slower than the window still yields usable rows. */
@@ -32,10 +34,17 @@ export type WorktreeCatalogObservation = {
   readonly revision: number
   /** Settled before the scan started; without one the rows cannot be verified. */
   readonly adminFingerprint: string | null
+  /** Native git-common watch coverage token captured at scan start; null if unwatched or joined. */
+  readonly watchCoverageToken?: number | null
   readonly startedBy: WorktreeCatalogReaderKind
   witness: WorktreeCatalogWitness | undefined
-  /** Scan end (scan start when fingerprinted before the scan), or the latest verifier answer that let a reader reuse these rows. */
+  /** Scan end (start if fingerprinted), or a matching verifier probe. */
   confirmedAt: number
+  /** A timeout can delay the next listing probe without renewing evidence for other consumers. */
+  timeoutReuseAt?: number
+  /** Git was seen past these rows: readers need a scan started since then. Unlike an invalidation,
+   * the rows stay the fallback when that scan fails. */
+  outdatedAt?: number
   /** Consecutive unavailable-root failures on this entry; drives desktop and runtime backoff reuse. */
   unavailableRootFailureCount?: number
   unavailableRootBackoffMs?: number
@@ -44,7 +53,8 @@ export type WorktreeCatalogObservation = {
 export type WorktreeCatalogFlightPlan = {
   scan: () => Promise<WorktreeCatalogOutcome>
   captureWitness?: () => WorktreeCatalogWitness | undefined
-  observed?: (observation: WorktreeCatalogObservation) => void
+  observerId?: symbol
+  observed?: (observation: WorktreeCatalogObservation, announceListingChange?: boolean) => void
 }
 
 /** A settled probe (null: admin state unreadable), or 'timeout' once its budget expired. */
@@ -66,6 +76,8 @@ export type WorktreeCatalogRequirement = {
   kind: WorktreeCatalogReaderKind
   /** Oldest confirmation this reader accepts; a fresher demand refreshes the shared observation. */
   maxAgeMs: number
+  /** Require a new probe or listing for this read, even when a scan is already in flight. */
+  verifyNow?: boolean
   /** Reuse failures only from this reader kind's own attempts; another kind's failure never blacks out a retry. */
   reusesFailure?: boolean
   /** How long after it ends a failure is reused before a retry; defaults to `maxAgeMs`. */
@@ -151,6 +163,12 @@ const headsPatchedListeners = new Set<(repoId: string) => void>()
 export function onWorktreeCatalogHeadsPatched(listener: (repoId: string) => void): () => void {
   headsPatchedListeners.add(listener)
   return () => headsPatchedListeners.delete(listener)
+}
+
+export function notifyWorktreeCatalogHeadsPatched(repoId: string): void {
+  for (const listener of headsPatchedListeners) {
+    listener(repoId)
+  }
 }
 
 export function patchMatchingCatalogEntries<

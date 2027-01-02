@@ -2,7 +2,7 @@ import { access, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { cgroupPathFromProcLine } from './daemon-user-manager-lifetime'
 import {
   DAEMON_SCOPE_UNIT_PREFIX,
@@ -16,7 +16,7 @@ import {
 const CANONICAL_USER_RUNTIME_DIR =
   typeof process.getuid === 'function' ? `/run/user/${process.getuid()}` : null
 
-export type AsyncScopeCommandRunner = (
+type AsyncScopeCommandRunner = (
   command: DurableDaemonScopeCommand,
   timeoutMs: number
 ) => Promise<Pick<ProcessResult, 'code' | 'timedOut'>>
@@ -63,7 +63,7 @@ function resolveDaemonScopePidsTargets(contents: string, cgroupRoot: string): Cg
 }
 
 /** Returns an adopted durable daemon scope whose cgroup still carries a finite pids.max cap. */
-export async function readCappedDurableDaemonScopeUnit(
+async function readCappedDurableDaemonScopeUnit(
   pid: number,
   procRoot = '/proc',
   cgroupRoot = '/sys/fs/cgroup'
@@ -110,7 +110,7 @@ async function resolveUserRuntimeDirAsync(
   return null
 }
 
-export function buildDaemonScopeTasksMaxRelaxCommand(
+function buildDaemonScopeTasksMaxRelaxCommand(
   unit: string,
   env: NodeJS.ProcessEnv,
   runtimeDir: string | null = null

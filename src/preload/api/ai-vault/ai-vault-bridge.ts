@@ -2,28 +2,25 @@ import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
-} from '../../../shared/ai-vault/search/ai-vault-search-types'
-import { redactForTransport } from '../../../shared/ai-vault/search/ai-vault-search-transport'
-import { unavailableSessionSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-unavailable-status'
-import type {
-  ExecutionHostId,
-  ExecutionHostScope
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/search/ai-vault-search-types'
+import { redactForTransport } from '#shared/ai-vault/search/ai-vault-search-transport'
+import { unavailableSessionSearchStatus } from '#shared/ai-vault/search/ai-vault-search-unavailable-status'
+import type { ExecutionHostId, ExecutionHostScope } from '#shared/execution-host/execution-host'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   AiVaultDeleteSessionArgs,
   AiVaultDeleteSessionResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+} from '#shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
   AI_VAULT_AGENTS,
   type AiVaultFirstUserPromptArgs,
   type AiVaultListArgs,
   type AiVaultSubagentListArgs
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultSessionTitlesArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type { AiVaultPrepareSessionResumeRequest } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSessionTitlesArgs } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import type { AiVaultPrepareSessionResumeRequest } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { AiVaultSessionHandoffArgs } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
 import type { PreloadApi } from '../../api-types'
 import {
   AI_VAULT_SCAN_PARTIAL_SESSIONS_CHANNEL,
@@ -31,17 +28,15 @@ import {
   type AiVaultScanPartialSessionsUpdate,
   type AiVaultScanProgress,
   type AiVaultScanProgressUpdate
-} from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+} from '#shared/ai-vault/scanning/ai-vault-scan-progress'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 function isUnknownSessionSearchMethod(error: unknown): boolean {
   if (!error || typeof error !== 'object' || !('code' in error)) {
     return false
   }
-  return error.code === -32601 || error.code === 'method_not_found'
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
+  return error.code === -32601 || isMethodMissing(error, HOSTS_BEFORE.v1_4_204)
 }
 
 function isNonNegativeInt(value: unknown): value is number {
@@ -49,7 +44,9 @@ function isNonNegativeInt(value: unknown): value is number {
 }
 
 function isValidSearchHit(value: unknown): boolean {
-  return isRecord(value) && isRecord(value.source) && typeof value.source.presence === 'string'
+  return (
+    isPlainRecord(value) && isPlainRecord(value.source) && typeof value.source.presence === 'string'
+  )
 }
 
 const UNAVAILABLE_REASONS = new Set([
@@ -60,11 +57,8 @@ const UNAVAILABLE_REASONS = new Set([
   'unsupported-agent'
 ])
 
-export function parseAiVaultSearchIpcResponse(
-  raw: unknown,
-  includeDebug: boolean
-): AiVaultSearchResponse {
-  if (!isRecord(raw) || typeof raw.kind !== 'string') {
+function parseAiVaultSearchIpcResponse(raw: unknown, includeDebug: boolean): AiVaultSearchResponse {
+  if (!isPlainRecord(raw) || typeof raw.kind !== 'string') {
     throw new Error('Invalid session search response.')
   }
   if (raw.kind === 'unavailable') {
@@ -136,7 +130,11 @@ async function searchStatusViaIpc(
 ): Promise<AiVaultSearchStatus> {
   try {
     const raw: unknown = await ipcRenderer.invoke('aiVault:searchStatus', executionHostScope)
-    if (!isRecord(raw) || typeof raw.enabled !== 'boolean' || !Array.isArray(raw.degradedRoots)) {
+    if (
+      !isPlainRecord(raw) ||
+      typeof raw.enabled !== 'boolean' ||
+      !Array.isArray(raw.degradedRoots)
+    ) {
       throw new Error('Invalid session search status.')
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main validated AiVaultSearchStatusSchema and preload verified required status fields.

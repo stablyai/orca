@@ -1,15 +1,14 @@
 import { createLocalPtyStartupPromises } from './provider/local-startup-promises'
 
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
-import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degraded-daemon-pty-provider'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
-import { localProvider } from './provider/registry'
+import type { TerminalStartupCwdMissingDirFallback } from '#shared/shell/launch/terminal-startup-cwd'
+import { inProcessProvider } from './provider/in-process'
 import { finishPtyShutdown } from './provider/liveness'
-import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from './host-env/types'
+import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from '../../pty/host-env/types'
 import { installPtyInspectIpcHandlers } from './ipc/inspect'
 import { clearPtyIpcChannels } from './ipc/clear-pty-ipc-channels'
 import { installPtyCodexSharedServerIpcHandler } from './ipc/codex-shared-server'
@@ -30,40 +29,37 @@ import { installPtySnapshotIpcHandlers } from './ipc/snapshot'
 import {
   assertWorkspaceAcceptsNewPty as assertWorkspaceAcceptsNewPtyImpl,
   resolvePtySpawnStartupCwd as resolvePtySpawnStartupCwdImpl
-} from './host-env/spawn-cwd'
+} from '../../pty/host-env/spawn-cwd'
 import {
   setInvalidatePendingPtyDrainPolicy,
   setInvalidatePendingPtyDrainPriority
-} from './delivery/visibility-state'
-import { setRebindProviderListeners, setDidFinishLoadHandler } from './provider/listener-lifecycle'
+} from '../../pty/delivery/visibility-state'
+import { setRebindProviderListeners } from '../../providers/pty/local-provider-listeners'
+import { setDidFinishLoadHandler } from './provider/listener-lifecycle'
 import { clearDidFinishLoadHandler } from './delivery/lifecycle-reset'
 import {
   disposeActivePtyWindowHolders,
   isPtyRendererWindowLive
 } from './delivery/pty-window-holder'
-import {
-  createPtyIpcSession,
-  type PtyIpcSession,
-  type PtyIpcSessionOptions,
-  type PtyRendererDelivery
-} from './session'
+import { createPtyIpcSession, type PtyIpcSession, type PtyIpcSessionOptions } from './session'
 import { sendAdoptedPtySpawnedToRenderer } from './delivery/exit'
 import { wirePtyIpcSession } from './delivery/wire-session'
 import { configureLocalPtyProvider } from './provider/local-configure'
 import { bindProviderListeners } from './provider/bind-listeners'
-import { installPtySerializeBufferIpc, settleSerializeRequest } from './ipc/serialize-buffer'
+import { settleSerializeRequest } from './delivery/serialize-requests'
+import { installPtySerializeBufferIpc } from './ipc/serialize-buffer'
 import { installPtyResizeVisibilityIpc } from './ipc/resize-visibility'
 import { adoptStablePane } from './pane/adopt-stable'
-import { getPtyIpc } from './pty-host-bindings'
+import { getPtyIpc, type PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import {
   noCodexResumeLaunch,
   prepareCodexResumeHome,
   reconcileSharedRuntimeResumeHome,
   resolveCodexResumeLaunch,
   stripSequencedStartupResumeArgv
-} from './host-env/codex-resume'
+} from '../../pty/host-env/codex-resume'
 import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/launchers/linux-terminal-orca-cli-shim'
-import { bindTerminalPaneStatusLifecycle } from './pane/terminal-pane-status-lifecycle'
+import { bindTerminalPaneStatusLifecycle } from '../../pty/pane/terminal-pane-status-lifecycle'
 
 export type InstallPtyIpcArgs = {
   runtime?: OrcaRuntimeService
@@ -132,7 +128,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
     cwd?: string,
     passiveWslRestore?: boolean,
     connectionId?: string | null
-  ): Promise<void> | void =>
+  ): ReturnType<typeof assertWorkspaceAcceptsNewPtyImpl> =>
     assertWorkspaceAcceptsNewPtyImpl(
       store,
       worktreeId,
@@ -234,7 +230,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
   installPtyResizeVisibilityIpc(session)
   installPtyInspectIpcHandlers({
     getLocalPtyProviderStartupPromise,
-    ptyRecordOf: (ptyId) => runtime?.ptyRecordOf(ptyId)
+    ptyRecordOf: (ptyId) => runtime?.parts.records.ptyRecordOf(ptyId)
   })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })
@@ -260,8 +256,6 @@ export function attachMainPtyWindow(
 
   // Only in-process PTYs are reload orphans; daemon sessions intentionally survive.
   clearDidFinishLoadHandler()
-  const inProcessProvider = () =>
-    localProvider instanceof DegradedDaemonPtyProvider ? localProvider.fallback : localProvider
   const lp = inProcessProvider()
   if (isPtyRendererWindowLive(mainWindow) && lp instanceof LocalPtyProvider) {
     const mainWebContents = mainWindow.webContents

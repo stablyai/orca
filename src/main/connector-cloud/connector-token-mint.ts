@@ -1,6 +1,6 @@
 // Connector tokens for the desktop's signed-in Orca account, fetched the way relay tokens are.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import { isBackgroundRefreshSuspended } from '../power/system-power-lifecycle'
 import type { OrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -17,6 +17,7 @@ import {
   requestConnector,
   SIGNED_OUT,
   UNREADABLE_ANSWER,
+  unreachedAnswer,
   type ConnectorResult
 } from './connector-cloud-request'
 import {
@@ -161,7 +162,12 @@ export function connectorAccount(userDataPath: string): string | null {
 
 /** That account's name as people see it, as a mirrored Slack post names its author. */
 export function connectorAccountName(userDataPath: string): string {
-  const cloud = ensureActiveOrcaProfile(userDataPath).profile.cloud
+  return accountDisplayName(ensureActiveOrcaProfile(userDataPath).profile.cloud)
+}
+
+export function accountDisplayName(
+  cloud: { displayName?: string | null; email: string } | undefined
+): string {
   return cloud?.displayName?.trim() || cloud?.email.split('@')[0] || ''
 }
 
@@ -216,8 +222,8 @@ export function desktopConnectorTokenMint(
       return refreshedNow && sessionMayLiftRefusal(answer) && !answer.ok
         ? { ...answer, sessionRefused: true }
         : answer
-    } catch {
-      return UNREADABLE_ANSWER
+    } catch (error) {
+      return unreachedAnswer(error)
     }
   }
 }

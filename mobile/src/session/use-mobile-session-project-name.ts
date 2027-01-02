@@ -3,8 +3,8 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { useHostQuery } from '../query/host-query'
 import {
   hostRepoCatalogQuery,

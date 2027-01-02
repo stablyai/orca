@@ -1,8 +1,11 @@
-import { IdleRegionalRehomeResponseSchema, isGlobalIdleRegionalRehomeDeferral } from '@orca-cloud/relay-contract/idle-regional-rehome'
+import {
+  IdleRegionalRehomeResponseSchema,
+  isGlobalIdleRegionalRehomeDeferral
+} from '@orca-cloud/relay-contract/idle-regional-rehome'
 import type { RelayAssignmentStore } from '../assignment-store.js'
 import type { RelayConfig } from '../../config.js'
 import { googleMetadataIdentityToken } from '../../authentication/google-metadata-identity-token.js'
-import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-observability.js'
+import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-runtime-observer.js'
 import { jitteredSweepIntervalMs } from '../../process-lifecycle/relay-sweep-schedule.js'
 
 type RegionalRehomeWorkerOptions = {
@@ -15,7 +18,11 @@ type RegionalRehomeWorkerOptions = {
   safetySnapshot?: () => RegionalRehomeSafetySnapshot
 }
 
-export type RegionalRehomeWorker = {
+type IdleRehomeCandidate = Awaited<
+  ReturnType<RelayAssignmentStore['selectIdleRegionalRehomeCandidates']>
+>[number]
+
+type RegionalRehomeWorker = {
   run: () => Promise<void>
   stop: () => void
 }
@@ -39,14 +46,38 @@ export function startRegionalRehomeWorker(
   const tokenProvider =
     options.identityToken ??
     ((audience: string) => googleMetadataIdentityToken(audience, fetchImpl))
+  // Asks the cell the host is on to move it, and returns the cell's answer.
+  const requestIdleRehome = async (
+    { sourceCellUrl, ...request }: IdleRehomeCandidate,
+    token: string
+  ) => {
+    const response = await fetchImpl(new URL('/v1/admin/host-idle-rehome', sourceCellUrl), {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        ...request,
+        cohortPercent: config.regionCorrectionCohortPercent ?? 0,
+        directorSafety: safetySnapshot()
+      }),
+      signal: AbortSignal.timeout(options.requestTimeoutMs ?? 10_000)
+    })
+    if (!response.ok) {
+      throw new Error(`regional_rehome_source_${response.status}`)
+    }
+    return IdleRegionalRehomeResponseSchema.parse(await response.json())
+  }
   let stopped = false
   let inFlight = false
   const run = async (): Promise<void> => {
-    if (stopped || inFlight) return
+    if (stopped || inFlight) {
+      return
+    }
     inFlight = true
     try {
       const candidates = await assignments.selectIdleRegionalRehomeCandidates(safetySnapshot())
-      if (candidates.length === 0) return
+      if (candidates.length === 0) {
+        return
+      }
       const token = await tokenProvider(audience)
       const outcomes: Record<string, number> = {}
       const tally = (key: string) => {
@@ -54,21 +85,11 @@ export function startRegionalRehomeWorker(
       }
       let stoppedBy: string | null = null
       for (const candidate of candidates) {
-        if (stopped) break
-        const { sourceCellUrl, ...request } = candidate
+        if (stopped) {
+          break
+        }
         try {
-          const response = await fetchImpl(new URL('/v1/admin/host-idle-rehome', sourceCellUrl), {
-            method: 'POST',
-            headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-            body: JSON.stringify({
-              ...request,
-              cohortPercent: config.regionCorrectionCohortPercent ?? 0,
-              directorSafety: safetySnapshot()
-            }),
-            signal: AbortSignal.timeout(options.requestTimeoutMs ?? 10_000)
-          })
-          if (!response.ok) throw new Error(`regional_rehome_source_${response.status}`)
-          const body = IdleRegionalRehomeResponseSchema.parse(await response.json())
+          const body = await requestIdleRehome(candidate, token)
           tally(body.reason ? `${body.outcome}:${body.reason}` : body.outcome)
           if (body.outcome === 'committed') {
             console.warn(

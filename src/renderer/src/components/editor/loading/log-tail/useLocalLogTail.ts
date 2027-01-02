@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
-import type { LocalLogTailChangedPayload } from '../../../../../../shared/file-content/local-log-tail-types'
+import type { LocalLogTailChangedPayload } from '#shared/file-content/local-log-tail-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FileContent } from '../editor-panel-content-types'
 import { LocalLogTailDecoder } from './local-log-tail-decoder'
@@ -30,6 +30,7 @@ function isLocalLiveLog(
   content: FileContent | undefined
 ): content is FileContent & {
   fileIdentity: string
+  contentByteLength: number
 } {
   return (
     file.mode === 'edit' &&
@@ -40,8 +41,11 @@ function isLocalLiveLog(
     content !== undefined &&
     content.isBinary === false &&
     !content.loadError &&
+    // Stale text is about to be read again, and may hold more lines than its byte length counts.
+    content.isStale !== true &&
     typeof content.fileIdentity === 'string' &&
-    content.fileIdentity.length > 0
+    content.fileIdentity.length > 0 &&
+    content.contentByteLength !== undefined
   )
 }
 
@@ -99,7 +103,8 @@ export function useLocalLogTail({
             const result = await window.api.fs.readLocalLogTail({
               filePath: session.filePath,
               fromByteOffset: session.decoder.nextByteOffset,
-              expectedIdentity: session.decoder.expectedIdentity
+              expectedIdentity: session.decoder.expectedIdentity,
+              expectedTail: session.decoder.expectedTail
             })
             if (session.closed) {
               return
@@ -135,7 +140,7 @@ export function useLocalLogTail({
         if (appendedContent && !discardAppends && !session.closed) {
           setFileContents((previous) => {
             const current = previous[session.fileId]
-            if (!current || current.isBinary || current.loadError) {
+            if (current?.contentByteLength === undefined || current.isBinary || current.loadError) {
               return previous
             }
             return {
@@ -168,7 +173,37 @@ export function useLocalLogTail({
         void drain(session)
       }
     )
-    return unsubscribe
+    const restoreWatches = (): void => {
+      for (const session of sessionsRef.current.values()) {
+        if (session.closed || session.limited) {
+          continue
+        }
+        const reacquire = window.api.fs.startLocalLogTail({
+          filePath: session.filePath,
+          subscriptionId: session.subscriptionId
+        })
+        session.startPromise = reacquire
+        void reacquire
+          .then(() => {
+            if (!session.closed && !session.limited && session.startPromise === reacquire) {
+              return drain(session)
+            }
+            return undefined
+          })
+          .catch((error) => {
+            if (!session.closed) {
+              console.warn('[ai-vault] local log tail watch failed after backend restart', error)
+            }
+          })
+      }
+    }
+    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(restoreWatches)
+    const unsubscribePort = window.api?.fs?.onPortReplaced?.(restoreWatches)
+    return () => {
+      unsubscribePort?.()
+      unsubscribe()
+      unsubscribeBackendReady?.()
+    }
   }, [drain, hasLocalLiveTailFile, restartFromSnapshot])
 
   useEffect(() => {
@@ -183,7 +218,7 @@ export function useLocalLogTail({
         continue
       }
 
-      const decoder = new LocalLogTailDecoder(content.content, content.fileIdentity)
+      const decoder = new LocalLogTailDecoder(content.contentByteLength, content.fileIdentity)
       const subscriptionId = `local-log-tail-${++nextSubscriptionId}`
       const session: TailSession = {
         fileId: file.id,
@@ -197,18 +232,6 @@ export function useLocalLogTail({
         startPromise: Promise.resolve()
       }
       sessionsRef.current.set(file.id, session)
-
-      if (decoder.initialVisibleContent !== content.content) {
-        setFileContents((previous) => {
-          const current = previous[file.id]
-          return current
-            ? {
-                ...previous,
-                [file.id]: { ...current, content: decoder.initialVisibleContent }
-              }
-            : previous
-        })
-      }
 
       session.startPromise = window.api.fs.startLocalLogTail({
         filePath: file.filePath,
@@ -235,7 +258,7 @@ export function useLocalLogTail({
         sessionsRef.current.delete(fileId)
       }
     }
-  }, [drain, fileContents, openFiles, setFileContents])
+  }, [drain, fileContents, openFiles])
 
   useEffect(
     () => () => {

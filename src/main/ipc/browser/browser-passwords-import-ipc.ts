@@ -1,22 +1,28 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { readFile, stat } from 'node:fs/promises'
-import type { BrowserPasswordImportResult } from '../../../shared/browser/passwords/browser-passwords-types'
+import type { BrowserPasswordImportResult } from '#shared/browser/passwords/browser-passwords-types'
 import { CHROMIUM_BROWSERS } from '../../browser/cookies/sources/browser-cookie-source-profiles'
 import { readChromiumBrowserPasswords } from '../../browser-passwords/browser-password-chromium-import'
-import { parseBrowserPasswordCsv } from '../../browser-passwords/browser-password-csv-import'
-import { toBrowserPasswordOrigin } from '../../browser-passwords/browser-password-origin'
+import { BROWSER_PASSWORD_CSV_MAX_BYTES } from '../../browser-passwords/browser-password-csv-import'
+import { importBrowserPasswordCsv } from '../../browser-passwords/import-browser-password-csv'
+import { isTeamBrowserPasswordImportBlocked } from '../../browser/browser-team-policy'
 import {
   handleBrowserPasswordsChannel,
   readBrowserPasswordsVaultRequest
 } from './browser-passwords-ipc-request'
 
-const CSV_MAX_BYTES = 1024 * 1024
-
 export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   handleBrowserPasswordsChannel(
     'browserPasswords:importCsv',
     async (event, raw): Promise<BrowserPasswordImportResult> => {
+      if (isTeamBrowserPasswordImportBlocked()) {
+        return {
+          ok: false,
+          reason: 'unavailable',
+          message: 'Password import is turned off by your team.'
+        }
+      }
       const request = readBrowserPasswordsVaultRequest(event, raw)
       if (!request) {
         return { ok: false, reason: 'unavailable' }
@@ -38,25 +44,10 @@ export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar =
         return { ok: false, reason: 'canceled' }
       }
       try {
-        if ((await stat(filePath)).size > CSV_MAX_BYTES) {
+        if ((await stat(filePath)).size > BROWSER_PASSWORD_CSV_MAX_BYTES) {
           return { ok: false, reason: 'failed', message: 'too-large' }
         }
-        const parsed = parseBrowserPasswordCsv(await readFile(filePath, 'utf8'))
-        if (parsed.error) {
-          return { ok: false, reason: 'failed', message: parsed.error }
-        }
-        const rows = parsed.rows.flatMap((row) => {
-          const origin = toBrowserPasswordOrigin(row.url)
-          return origin
-            ? [{ origin, username: row.username, password: row.password, note: row.note }]
-            : []
-        })
-        const imported = request.vault.importRows(rows)
-        if (!imported.ok) {
-          return { ok: false, reason: 'failed' }
-        }
-        const invalid = imported.value.invalid + parsed.invalid + (parsed.rows.length - rows.length)
-        return { ok: true, summary: { ...imported.value, invalid } }
+        return importBrowserPasswordCsv(request.vault, await readFile(filePath, 'utf8'))
       } catch {
         return { ok: false, reason: 'failed' }
       }
@@ -67,6 +58,13 @@ export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar =
   handleBrowserPasswordsChannel(
     'browserPasswords:importFromBrowser',
     async (event, raw): Promise<BrowserPasswordImportResult> => {
+      if (isTeamBrowserPasswordImportBlocked()) {
+        return {
+          ok: false,
+          reason: 'unavailable',
+          message: 'Password import is turned off by your team.'
+        }
+      }
       const request = readBrowserPasswordsVaultRequest(event, raw)
       const source = request
         ? CHROMIUM_BROWSERS.find((browser) => browser.family === request.args.browserFamily)

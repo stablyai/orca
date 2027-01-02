@@ -1,8 +1,8 @@
 // Main's projected workspaces by worktree id, built with the projection so a per-workspace read scans no other workspace.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 
 export type ProjectedWorkspace = Pick<LoadedWorkspaceLayoutRead, 'desktopView' | 'facts'> & {
   key: string

@@ -1,11 +1,12 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorktreeHeadIdentity } from '../../../shared/worktree/types'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeHeadIdentity } from '#shared/worktree/types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktree-scan-cache'
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
+import { resolveSelectedCheckoutCanonicalPath } from './project-realpath-identity'
 import {
-  onWorktreeCatalogHeadsPatched,
+  notifyWorktreeCatalogHeadsPatched,
   patchMatchingCatalogEntries,
   type WorktreeCatalogObservation,
   type WorktreeCatalogFlightPlan,
@@ -13,7 +14,7 @@ import {
   type WorktreeCatalogRead,
   type WorktreeAdminProbeResult
 } from './repo-worktree-catalog-observation'
-export { onWorktreeCatalogHeadsPatched }
+export { onWorktreeCatalogHeadsPatched } from './repo-worktree-catalog-observation'
 import {
   getLocalWorktreeScanGeneration,
   isLocalWorktreeScanGenerationCurrent,
@@ -22,6 +23,7 @@ import {
 } from './local-worktree-scan-generation'
 import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
 import {
+  type WorktreeCatalogPublication,
   acceptable,
   createDelayedFlight,
   isReusableFailure,
@@ -34,26 +36,25 @@ import {
   verify
 } from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
+import { getWorktreeAdminWatchCoverageToken } from '../../runtime/workspaces/catalog/worktree-scan-admin-budget'
 
 type Flight = {
   promise: Promise<WorktreeCatalogObservation | null>
   cancelDelay?: () => void
 }
 
-type Entry = {
+type Entry = WorktreeCatalogPublication & {
   repoId: string
   hostId: string
   repoPath: string
   runtimeKey: string
-  revision: number
   retired: boolean
   nextFlightAt: number
-  success: WorktreeCatalogObservation | null
-  failure: WorktreeCatalogObservation | null
   flight: Flight | null
 }
 
 const entries = new Map<string, Entry>()
+const liveEntryByRepoHost = new Map<string, Entry>()
 
 onWorktreeScanGenerationBump((repoPath) => invalidateWorktreeCatalogForRepoPath(repoPath))
 // Route-changing writes and WSL discovery answers retire obsolete owners even when no reader follows.
@@ -62,6 +63,10 @@ onWslDiscoveryChanged(() => retireObsoleteWorktreeCatalogs())
 onLocalWorktreeScanGenerationForgotten((repoId) => forgetWorktreeCatalogForRepo(repoId))
 const entryByObservation = new WeakMap<WorktreeCatalogObservation, Entry>()
 
+function repoHostKey(repoId: string, hostId: string): string {
+  return `${repoId}\0${hostId}`
+}
+
 /** Owner identity: repo, host and the project runtime that runs Git (distro, selected Git, repair state). */
 function entryKey(repoId: string, hostId: string, runtimeKey: string): string {
   return `${repoId}\0${hostId}\0${runtimeKey}`
@@ -69,6 +74,10 @@ function entryKey(repoId: string, hostId: string, runtimeKey: string): string {
 
 function retireEntry(key: string, entry: Entry): void {
   entries.delete(key)
+  const hostKey = repoHostKey(entry.repoId, entry.hostId)
+  if (liveEntryByRepoHost.get(hostKey) === entry) {
+    liveEntryByRepoHost.delete(hostKey)
+  }
   entry.retired = true
   entry.revision += 1
   entry.flight?.cancelDelay?.()
@@ -84,13 +93,7 @@ export function forgetWorktreeCatalogForRepo(repoId: string): void {
 }
 
 function isLive(entry: Entry): boolean {
-  return (
-    !entry.retired &&
-    isLiveWorktreeCatalogRoute(entry.repoId, entry.hostId, {
-      repoPath: entry.repoPath,
-      runtimeKey: entry.runtimeKey
-    })
-  )
+  return !entry.retired && isLiveWorktreeCatalogRoute(entry.repoId, entry.hostId, entry)
 }
 
 /** The owner for a live route; only a live route may create it or retire the repo's other routes. */
@@ -122,6 +125,7 @@ function resolveEntry(repo: Repo, runtimeKey: string): Entry {
       flight: null
     }
     entries.set(key, entry)
+    liveEntryByRepoHost.set(repoHostKey(repo.id, hostId), entry)
   }
   return entry
 }
@@ -156,15 +160,22 @@ function startFlight(
     }
     // Capture before Git can yield so a concurrent mutation is never stamped as observed.
     const startedAt = Date.now()
+    const watchCoverageToken = getWorktreeAdminWatchCoverageToken(entry.repoId)
     return runCatalogScanFlight({
+      repoPath: repo.path,
       requirement,
       plan,
       probe: probeOverride ?? requirement.verifier?.probe() ?? null,
       witness: plan.captureWitness?.(),
       startedAt,
+      watchCoverageToken,
       generation: getLocalWorktreeScanGeneration(entry.repoId),
       revision: entry.revision,
       normalizeRows: (worktrees) => preserveFolderUpgradeWorktreePath(repo, worktrees),
+      resolveSelectedCheckoutCanonicalPath: (worktrees) =>
+        isLive(entry)
+          ? resolveSelectedCheckoutCanonicalPath(repo, worktrees)
+          : Promise.resolve(undefined),
       onCompleted: (observation) => {
         const current = isCurrent(entry, observation)
         entry.nextFlightAt = current
@@ -225,6 +236,7 @@ export async function readWorktreeCatalog(
   }
   const entry = resolveEntry(repo, runtimeKey)
   let last: WorktreeCatalogObservation | null = null
+  let outdatedAt = 0
   for (let flights = 0; flights < (requirement.overtakenFlights ?? 1); flights += 1) {
     const now = Date.now()
     const failure = entry.failure
@@ -232,9 +244,10 @@ export async function readWorktreeCatalog(
       return { observation: failure, superseded: false }
     }
     const success = entry.success
+    outdatedAt = Math.max(outdatedAt, success?.outdatedAt ?? 0)
     let pendingProbe: Promise<WorktreeAdminProbeResult> | null = null
-    if (success && isCurrent(entry, success)) {
-      if (acceptable(success, requirement, now)) {
+    if (success && isCurrent(entry, success) && success.startedAt >= outdatedAt) {
+      if (!requirement.verifyNow && acceptable(success, requirement, now)) {
         return { observation: success, superseded: false }
       }
       const hygiene = requirement.needsHygieneClaim?.()
@@ -244,28 +257,27 @@ export async function readWorktreeCatalog(
         // Prune inputs re-arm hygiene in every repo at once; unchanged rows must not each cost a scan.
         const verification = hygiene
           ? await recertify(success, requirement.verifier, plan, now, stillCurrent)
-          : await verify(success, requirement.verifier, now)
-        if (verification.reuse && stillCurrent()) {
-          success.confirmedAt = Math.max(success.confirmedAt, Date.now())
+          : await verify(success, requirement.verifier, now, requirement.verifyNow)
+        if (verification.renew && stillCurrent()) {
+          success[verification.renew] = Math.max(success[verification.renew] ?? 0, Date.now())
           return { observation: success, superseded: false }
         }
-        pendingProbe = verification.reuse ? null : verification.probe
+        pendingProbe = verification.renew ? null : verification.probe
       }
     }
-    // The route can be replaced across any await; obsolete readers never start Git.
-    if (!isLive(entry)) {
+    // A cleanup check must not join a sidebar flight that can reuse a pre-lock listing.
+    if (!isLive(entry) || (requirement.verifyNow && entry.flight)) {
       break
     }
     // At most one flight per owner: a reader arriving after an invalidation waits for the
     // overtaken flight, then shares the single cooldown-spaced trailing flight.
-    const observed = await (
-      entry.flight ?? startFlight(entry, repo, requirement, plan, pendingProbe)
-    ).promise
+    const flight = entry.flight ?? startFlight(entry, repo, requirement, plan, pendingProbe)
+    const observed = await flight.promise
     if (!observed) {
       break
     }
     last = observed
-    if (isCurrent(entry, last)) {
+    if (isCurrent(entry, last) && last.startedAt >= outdatedAt) {
       return { observation: last, superseded: false }
     }
   }
@@ -276,13 +288,34 @@ export async function readWorktreeCatalog(
 export function peekWorktreeCatalog(
   repo: Repo,
   runtimeKey: string
-): { observation: WorktreeCatalogObservation; current: boolean } | null {
+): { observation: WorktreeCatalogObservation; current: boolean; latestScanFailed: boolean } | null {
   const entry = entries.get(entryKey(repo.id, getRepoExecutionHostId(repo), runtimeKey))
   const observation = entry?.success
   if (!entry || !observation || !areWorktreePathsEqual(entry.repoPath, repo.path)) {
     return null
   }
-  return { observation, current: isCurrent(entry, observation) }
+  return {
+    observation,
+    current: isCurrent(entry, observation),
+    latestScanFailed: entry.failure !== null
+  }
+}
+
+/** O(1) canonical path for a live route; stays warm across invalidations until retired. */
+export function peekSelectedCheckoutCanonicalPath(
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>
+): string | undefined {
+  const entry = liveEntryByRepoHost.get(repoHostKey(repo.id, getRepoExecutionHostId(repo)))
+  const observation = entry?.success
+  if (
+    !entry ||
+    !observation ||
+    !isLive(entry) ||
+    !areWorktreePathsEqual(entry.repoPath, repo.path)
+  ) {
+    return undefined
+  }
+  return observation.selectedCheckoutCanonicalPath
 }
 
 /** Destructive consumers recheck this after their own awaits, with the owner's own authority rules. */
@@ -294,11 +327,35 @@ export function isCurrentWorktreeCatalogObservation(
   return entry !== undefined && entry.success === observation && isCurrent(entry, observation)
 }
 
+export function isWorktreeCatalogEntryCurrent(observation: WorktreeCatalogObservation): boolean {
+  const entry = entryByObservation.get(observation)
+  return entry !== undefined && isCurrent(entry, observation)
+}
+
 /** Stops readers from reusing settled rows; joiners of an older flight follow the next one. */
-export function invalidateWorktreeCatalogForRepo(repoId: string): void {
+export function invalidateWorktreeCatalogForRepo(repoId: string): boolean {
+  let invalidated = false
   for (const entry of entries.values()) {
     if (entry.repoId === repoId) {
       entry.revision += 1
+      invalidated = true
+    }
+  }
+  return invalidated
+}
+
+/** Invalidates cached rows for head-only moves without bumping scan generation or pruning metadata. */
+export function invalidateWorktreeCatalogHeadsForRepo(repoId: string): void {
+  if (invalidateWorktreeCatalogForRepo(repoId)) {
+    notifyWorktreeCatalogHeadsPatched(repoId)
+  }
+}
+
+/** Only an actual client refresh can cover a pending rescan. Silent invalidations do not. */
+export function markWorktreeCatalogRefreshAnnounced(repoId: string): void {
+  for (const entry of entries.values()) {
+    if (entry.repoId === repoId && entry.success && entry.success.revision !== entry.revision) {
+      entry.announcedRevision = entry.revision
     }
   }
 }

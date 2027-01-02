@@ -13,12 +13,14 @@ import {
   hasRichMarkdownCommentForRange,
   type RichMarkdownAnnotationTarget
 } from './rich-markdown-review-annotations'
+import { useUnmountedRichMarkdownNote } from './rich-markdown-unmounted-notes'
+import { useNotedPassage } from './use-noted-passage'
 import { shouldExpandRichMarkdownReviewRail } from './rich-markdown-review-note-layout'
 import { flushPendingProseMirrorSelection } from './rich-markdown-selection-flush'
 import { useRichMarkdownReviewData } from './useRichMarkdownReviewData'
 import { useRichMarkdownReviewCopyFeedback } from './useRichMarkdownReviewCopyFeedback'
 import { useRichMarkdownReviewRailController } from './useRichMarkdownReviewRailController'
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
 
 type UseRichMarkdownReviewControllerOptions = {
@@ -34,6 +36,8 @@ type UseRichMarkdownReviewControllerOptions = {
   rootRef: MutableRefObject<HTMLDivElement | null>
   scrollContainerRef: MutableRefObject<HTMLDivElement | null>
   noteSource: WorkspaceResource
+  /** The view's key and the copy its notes belong to, so a kept note waits for that view of that copy. */
+  viewKey: string
   worktreeId: string
   worktreeRoot: string | null
 }
@@ -51,6 +55,7 @@ export function useRichMarkdownReviewController({
   rootRef,
   scrollContainerRef,
   noteSource,
+  viewKey,
   worktreeId,
   worktreeRoot
 }: UseRichMarkdownReviewControllerOptions) {
@@ -127,6 +132,28 @@ export function useRichMarkdownReviewController({
 
   const clearAnnotationTarget = useCallback((): void => setAnnotationTarget(null), [])
 
+  const showAnnotationPopover = useCallback(
+    (editor: Editor | null, target: RichMarkdownAnnotationTarget): void => {
+      highlightActiveAnnotation(editor, target)
+      // Claim the draft before setState so same-tick chords/repeats cannot remount it and discard typing.
+      annotationPopoverRef.current = target
+      // Why: opening a draft should reserve the notes rail immediately; saved notes stay visible.
+      setReviewRailOpen(true)
+      setAnnotationPopover(target)
+      setAnnotationTarget(null)
+    },
+    [setAnnotationPopover, setReviewRailOpen]
+  )
+  const notedPassageNow = useNotedPassage(editorRef, annotationPopover)
+  const { onBodyChange, reopen, setSaving } = useUnmountedRichMarkdownNote({
+    viewKey,
+    rootRef,
+    popoverRef: annotationPopoverRef,
+    ownerRef: annotationOwnerRef,
+    passageNow: notedPassageNow,
+    show: showAnnotationPopover
+  })
+
   const clearTransientReviewState = useCallback((): void => {
     clearAttentionTimers()
     clearReviewCopyTimers()
@@ -174,19 +201,19 @@ export function useRichMarkdownReviewController({
       if (!owner) {
         return
       }
+      const target = notedPassageNow(annotationPopover)
+      setSaving(true)
       const result = await addDiffComment(owner, {
         worktreeId,
         filePath: sourceRelativePath,
         source: 'markdown',
         startLine:
-          annotationPopover.startLine === undefined
-            ? undefined
-            : annotationPopover.startLine + markdownSourceLineOffset,
-        lineNumber: annotationPopover.lineNumber + markdownSourceLineOffset,
+          target.startLine === undefined ? undefined : target.startLine + markdownSourceLineOffset,
+        lineNumber: target.lineNumber + markdownSourceLineOffset,
         selectedText: annotationPopover.selectedText,
         body,
         side: 'modified'
-      })
+      }).finally(() => setSaving(false))
       if (!result) {
         // The draft stays open for retry.
         toast.error(
@@ -203,7 +230,7 @@ export function useRichMarkdownReviewController({
       }
       const currentComments = markdownCommentsRef.current
       updateRichMarkdownAnnotationHighlightsAfterSubmit({
-        annotationPopover,
+        annotationPopover: notedPassageNow(annotationPopover),
         comments: currentComments.some((comment) => comment.id === result.id)
           ? currentComments
           : [...currentComments, result],
@@ -221,8 +248,10 @@ export function useRichMarkdownReviewController({
       clearAnnotationHighlight,
       editorRef,
       markdownSourceLineOffset,
+      notedPassageNow,
       sourceRelativePath,
       setAnnotationPopover,
+      setSaving,
       worktreeId
     ]
   )
@@ -257,17 +286,8 @@ export function useRichMarkdownReviewController({
         setAnnotationTarget(null)
         return false
       }
-      editor?.view.dispatch(
-        editor.state.tr.setMeta(richMarkdownAnnotationHighlightPluginKey, {
-          activeRange: { from: target.from, to: target.to }
-        })
-      )
-      // Claim the draft before setState so same-tick chords/repeats cannot remount it and discard typing.
-      annotationPopoverRef.current = target
-      // Why: opening a draft should reserve the notes rail immediately; saved notes stay visible.
-      setReviewRailOpen(true)
-      setAnnotationPopover(target)
-      setAnnotationTarget(null)
+      onBodyChange('')
+      showAnnotationPopover(editor, target)
       return true
     },
     [
@@ -276,9 +296,9 @@ export function useRichMarkdownReviewController({
       editorRef,
       markdownComments,
       markdownSourceLineOffset,
+      onBodyChange,
       rootRef,
-      setAnnotationPopover,
-      setReviewRailOpen
+      showAnnotationPopover
     ]
   )
 
@@ -307,13 +327,26 @@ export function useRichMarkdownReviewController({
     markdownComments,
     markdownCommentsRef,
     markdownSourceLineOffsetRef,
+    onAnnotationBodyChange: onBodyChange,
     openAnnotationPopover,
+    reopenKeptAnnotation: reopen,
     reviewRailExpanded,
     setAnnotationPopover,
     submitAnnotation,
     syncAnnotationTarget,
     unsentMarkdownReviewScope
   }
+}
+
+function highlightActiveAnnotation(
+  editor: Editor | null,
+  target: RichMarkdownAnnotationTarget
+): void {
+  editor?.view.dispatch(
+    editor.state.tr.setMeta(richMarkdownAnnotationHighlightPluginKey, {
+      activeRange: { from: target.from, to: target.to }
+    })
+  )
 }
 
 function cancelFrame(ref: MutableRefObject<number | null>): void {

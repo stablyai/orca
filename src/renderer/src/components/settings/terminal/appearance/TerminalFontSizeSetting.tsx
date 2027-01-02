@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
@@ -8,6 +8,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { useTranslate } from '@/i18n/use-translate'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 
 const MIN_TERMINAL_FONT_SIZE = 10
 const MAX_TERMINAL_FONT_SIZE = 24
@@ -54,9 +55,9 @@ export function TerminalFontSizeSetting({
       )}
       keywords={searchKeywords(
         [
-          { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-          { key: 'auto.components.settings.terminal.search.103cdb862f', fallback: 'typography' },
-          { key: 'auto.components.settings.terminal.search.33031c1465', fallback: 'text size' }
+          ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+          ['auto.components.settings.terminal.search.103cdb862f', 'typography'],
+          ['auto.components.settings.terminal.search.33031c1465', 'text size']
         ],
         t
       )}
@@ -91,10 +92,17 @@ export function TerminalFontSizeSetting({
                   updateSettings({ terminalFontSize: value })
                 }
               }}
-              onBlur={commitDraft}
+              onBlur={(e) => runOnFieldLeave(e.currentTarget, commitDraft)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   commitDraft()
+                }
+                if (e.key === 'Escape') {
+                  if (draft !== null && draft !== String(fontSize)) {
+                    // Settings closes on an Escape nothing has handled.
+                    e.preventDefault()
+                  }
+                  setDraft(null)
                 }
               }}
               className="number-input-clean w-14 text-center tabular-nums"

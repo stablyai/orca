@@ -1,6 +1,6 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { HostedReviewCreationProvider } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewCreationProvider } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
 import { getEnterpriseGitHubRepoSlug } from '../github/repositories/github-enterprise-repository'
 import { acquire, release } from '../github/execution/github-operation-slots'
 import { extractExecError } from '../git/command-runner/process-capture/exec-error'
@@ -104,7 +104,8 @@ export function reviewCopy(provider: HostedReviewProvider): {
       shortLabel: 'PR',
       reviewLabel: 'pull request',
       providerName: 'Gitea',
-      authInstruction: 'Set ORCA_GITEA_TOKEN and Gitea server URL in Settings > Integrations'
+      authInstruction:
+        'Enter your Gitea server URL in Settings > Integrations and set ORCA_GITEA_TOKEN'
     }
   }
   if (provider === 'bitbucket') {

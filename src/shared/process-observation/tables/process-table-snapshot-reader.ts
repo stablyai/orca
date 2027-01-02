@@ -168,10 +168,6 @@ export async function getFreshProcessTableSnapshot(): Promise<ProcessTableRow[]>
   return (await processTableReader.getFreshSnapshot()).lenient()
 }
 
-export async function getStrictProcessTableSnapshot(): Promise<ProcessTableRow[]> {
-  return (await processTableReader.getSnapshot()).strict()
-}
-
 /** Evidence needs current observations, unlike identity probes that wait up to 15s. Idle command= costs ~1.15s/1,948 processes;
  * 2s freshness ceiling minus up to 500ms cached age and transit leaves 1.2s. Slower captures fail age gates anyway
  * (measured 4–18.6s at load 46, 2.5–9s on a 2,002-process laptop), so return unverifiable promptly. */

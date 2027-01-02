@@ -1,4 +1,5 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 
 const PROCESS_EXIT_TIMEOUT_MS = 2_000
@@ -146,6 +147,37 @@ function waitForIdentityExit(identity) {
     sleepSync(PROCESS_POLL_MS)
   }
   throw new Error(`Recorded benchmark helper ${identity.pid} did not exit`)
+}
+
+async function buildArtifact(cwd, args, env = process.env) {
+  const child = spawn('pnpm', args, { cwd, stdio: 'inherit', env })
+  const [code, signal] = await once(child, 'close')
+  if (code !== 0) {
+    throw new Error(`pnpm ${args.join(' ')} failed with ${signal ?? code}`)
+  }
+}
+
+export async function buildBenchmarkArtifacts(cwd) {
+  const results = await Promise.allSettled([
+    buildArtifact(
+      cwd,
+      [
+        'exec',
+        'electron-vite',
+        'build',
+        '--config',
+        'config/electron-vite-target.config.cts',
+        '--ignoreConfigWarning'
+      ],
+      { ...process.env, ORCA_ELECTRON_VITE_TARGET: 'main' }
+    ),
+    buildArtifact(cwd, ['build:computer-macos'])
+  ])
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      throw result.reason
+    }
+  }
 }
 
 export function spawnBenchmarkProcess(executable, args, options) {

@@ -4,18 +4,20 @@ import {
   registerBrowserSessionFramePreload,
   unregisterBrowserSessionFramePreload
 } from '../../sessions/browser-session-frame-preloads'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
-import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
+import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
-import { retireBrowserExtensionProfileStorage } from '../profile-storage/browser-extension-retired-profile-storage'
 import { forgetBrowserExtensionProfileData } from '../profile-storage/browser-extension-profile-data-forget'
 import {
   attachBrowserExtensionApiHostToSession,
   forgetBrowserExtensionContexts
 } from '../api-runtime/browser-extension-api-host'
 import type { BrowserExtensionLoadKind } from './browser-extension-runtime-lifecycle'
-import { removeUninstalledBrowserExtensionData } from '../profile-storage/browser-extension-data-removal'
+import {
+  clearBrowserExtensionProfileSessionData,
+  removeUninstalledBrowserExtensionData
+} from '../profile-storage/browser-extension-data-removal'
 import {
   clearBrowserExtensionLoadFailure,
   forgetBrowserExtensionLoadFailures
@@ -54,6 +56,8 @@ export type BrowserExtensionSessionHooks = {
     profileId: string,
     extension: Electron.Extension
   ) => Promise<void>
+  /** A startup load that failed or was cancelled. */
+  notLoaded: (sess: Electron.Session, profileId: string, extensionId: string) => void
   /** Extensions turned off: undo what `attached` added to the request path. */
   detached: (sess: Electron.Session) => void
   /** Extensions uninstalled since this session last ran; returns the ones it turned off. */
@@ -136,9 +140,10 @@ export function attachBrowserExtensionsToProfileSession(
         )
         await sessionHooks?.loaded(sess, profile.id, loaded)
       })
-      .catch((error: unknown) =>
+      .catch((error: unknown) => {
         console.warn(`[browser-extensions] Failed to load ${extensionId}:`, error)
-      )
+        sessionHooks?.notLoaded(sess, profile.id, extensionId)
+      })
       .finally(() => noteBrowserExtensionLoadEnded(sess, extensionId))
   )
   const loading = Promise.all([swept, ...startupLoads])
@@ -173,7 +178,6 @@ export function attachBrowserExtensionsToProfileSession(
 
 /** Unloads a profile session's extensions and Orca's wiring; its saved extension data stays. */
 async function unloadProfileSession(state: ProfileSessionState): Promise<void> {
-  forgetBrowserExtensionLoadFailures({ profileId: state.profile.id })
   await Promise.all([state.loading.catch(() => {}), state.loads.close()])
   for (const ext of state.session.extensions.getAllExtensions()) {
     removeBrowserExtensionFromSession(state.session, ext.id)
@@ -200,7 +204,7 @@ export async function detachBrowserExtensionsFromProfileSession(
     forgetBrowserExtensionContexts(sess)
     await Promise.all([state.loading.catch(() => {}), state.loads.close()])
   }
-  await retireBrowserExtensionProfileStorage(sess, profile.partition).catch((error: unknown) =>
+  await clearBrowserExtensionProfileSessionData(sess).catch((error: unknown) =>
     console.warn('[browser-extensions] Could not clear deleted profile storage:', error)
   )
   try {
@@ -219,6 +223,7 @@ export async function detachBrowserExtensionsFromAllProfileSessions(): Promise<v
   stateByProfileId.clear()
   profileIdByPartition.clear()
   await Promise.all([...states.map(unloadProfileSession), ...idleUnloads])
+  forgetBrowserExtensionLoadFailures({})
 }
 
 /**
@@ -269,6 +274,15 @@ export function whenBrowserExtensionProfileLoaded(profileId: string): Promise<vo
 export const getBrowserExtensionProfileLoadingPhase = (profileId: string): object | null => {
   const state = stateByProfileId.get(profileId)
   return unloadingByProfileId.get(profileId) ?? (state?.loadingExtensions ? state.loading : null)
+}
+
+/** Enabled at attach and still loading, unless turned off meanwhile. */
+export const isBrowserExtensionStartingInProfile = (
+  profileId: string,
+  extensionId: string
+): boolean => {
+  const state = stateByProfileId.get(profileId)
+  return Boolean(state?.loadingExtensions && state.loads.isLoading(extensionId))
 }
 
 /** The profile already attached in this partition, without scanning every saved profile. */

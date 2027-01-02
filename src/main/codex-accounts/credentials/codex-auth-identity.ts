@@ -1,7 +1,8 @@
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { codexPlanWorkspaceLabel } from '../../../shared/agent-accounts/codex/codex-plan-workspace-label'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { codexPlanWorkspaceLabel } from '#shared/agent-accounts/codex/codex-plan-workspace-label'
 
 export type CodexAuthIdentity = {
+  chatgptUserId?: string | null
   email: string | null
   providerAccountId: string | null
   workspaceLabel: string | null
@@ -174,6 +175,9 @@ export function readCodexAuthIdentity(contents: string): CodexAuthIdentity | nul
   )
 
   return {
+    chatgptUserId: normalizeField(
+      readStringClaim(authClaims, 'chatgpt_user_id') ?? readStringClaim(authClaims, 'user_id')
+    ),
     email: normalizeField(
       readStringClaim(payload, 'email') ?? readStringClaim(profileClaims, 'email')
     ),

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { getHeapSpaceStatistics, getHeapStatistics } from 'node:v8'
 import type { Worker } from 'node:worker_threads'
 import { crashReporter } from 'electron'
-import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import {
   recordCoalescedDurableCrashBreadcrumb,
   recordDurableCrashBreadcrumb
@@ -15,13 +15,13 @@ import {
   type WorkerSendLedgerEntry
 } from './worker-send-ledger'
 import type { WorkerThreadRole } from './worker-thread-roles'
-import { readJournalReaderRetention } from '../native-chat/agent-session-journal/journal-sql-reader-retention'
+import { readJournalReaderRetention } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-retention'
 import { readSubscriberRetention } from '../native-chat/agent-session-wire/publication/subscribers/agent-session-subscriber-retention'
 import {
   journalReaderRequestData,
   onJournalReaderRequest,
   readJournalReaderRequests
-} from '../native-chat/agent-session-journal/journal-sql-reader-requests'
+} from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-requests'
 import { ReaderRequestAnnotator } from './reader-request-annotator'
 import { liveTextCapReachedCount } from '../native-chat/retention/subscriber-live-text-cap'
 import { observeWorkerThreads } from './worker-thread-spawn'

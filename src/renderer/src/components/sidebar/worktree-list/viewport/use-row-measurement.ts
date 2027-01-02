@@ -11,6 +11,7 @@ import {
   getVirtualRowKey,
   pruneStaleVirtualRowElementCache
 } from './virtual-rows'
+import { getVirtualRowAnchorRect } from './sticky-header-anchor'
 import { getRenderRowKey } from '../listing/render-row'
 import type { RenderRow } from '../listing/render-row'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
@@ -112,11 +113,20 @@ export function useVirtualRowMeasurementSync(args: {
     virtualization.smoothScrollRevision
   ])
 
+  // At the top, following the old first row would hide newly promoted projects or threads.
+  useLayoutEffect(() => {
+    if (scrollAnchorRef.current?.scrollTop === 0 && scrollRef.current?.scrollTop === 0) {
+      scrollAnchorRef.current = null
+    }
+  }, [renderRows, scrollAnchorRef, scrollRef])
+
   useVirtualizedScrollAnchor({
     anchorRef: scrollAnchorRef,
     getItemElementKey: getVirtualRowKey,
+    getItemElementRect: getVirtualRowAnchorRect,
     getRowKey: getRenderRowKey,
     itemElementSelector: '[data-worktree-virtual-row]',
+    keepPlaceOnReorder: true,
     rows: renderRows,
     rowIndexByKey: virtualization.rowIndexByKey,
     restoreSignal: virtualization.restoreSignal,

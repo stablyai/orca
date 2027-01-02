@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react'
 import {
   getFeatureWallSetupSteps,
   getFirstIncompleteFeatureWallSetupStepId
-} from '../../../../../shared/feature-education/explore/feature-wall-setup-steps'
-import type { FeatureWallSetupStepId } from '../../../../../shared/feature-education/explore/feature-wall-setup-steps'
+} from '#shared/feature-education/explore/feature-wall-setup-steps'
+import type { FeatureWallSetupStepId } from '#shared/feature-education/explore/feature-wall-setup-steps'
 import { FeatureWallSetupChecklist } from '../../feature-wall/setup/FeatureWallSetupChecklist'
 import { useSetupGuideProgress } from '../../setup-guide/use-setup-guide-progress'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
 export function SettingsSetupGuidePane({
   hostScope

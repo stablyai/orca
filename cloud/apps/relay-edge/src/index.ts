@@ -8,11 +8,12 @@ import { HOST_ID, readBearer, verifyRelayJwt } from './jwt'
 import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import { metric, requestPlace } from './metrics'
 import { admitPreAuth, notOnEdge } from './preauth'
+import { refusesPhoneFallback } from './phone-fallback-switch'
 import { objectHealth } from './health'
 import { probeRegion, regionProbeHealth } from './region-probe'
 import { INGRESS_HEADER } from '../../../packages/relay-contract/src/ingress-header'
 import { fromTokenSource, readIngress, type Ingress } from './ingress'
-import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, USER_INDEX_ADMIN_OPS, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
+import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, InspectBodySchema, USER_INDEX_ADMIN_OPS, UserlessExportBodySchema, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
 import { handleUserIndexAdmin } from './admin-user-index'
 import { dialledHostname, directorConfig } from './director-config'
 import { handleDirector, type DirectorContext } from './director'
@@ -28,14 +29,18 @@ function reject(status: number, retryAfter?: number): Response {
 }
 
 // Edge-native director endpoints (dark): only when DIRECTOR_HOSTNAME is set, valid, the backend is
-// the object one, and the client dialled that hostname. Otherwise null and routing is unchanged.
+// the object one, and the client dialled that hostname or one of DIRECTOR_HOSTNAME_ALIASES.
+// Otherwise null and routing is unchanged.
 function directorFor(env: Env, request: Request, ingress: Ingress | null): DirectorContext | null {
   if (!env.DIRECTOR_HOSTNAME) { return null }
   const config = directorConfig(env)
-  if (!config || edgeConfig(env).backend !== 'object' || dialledHostname(request, ingress) !== config.hostname) { return null }
+  if (!config || edgeConfig(env).backend !== 'object') { return null }
+  const directorHost = dialledHostname(request, ingress)
+  if (directorHost !== config.hostname && !config.aliases.includes(directorHost)) { return null }
   const cf = (request as Request & { cf?: { country?: string } }).cf
   return {
     config,
+    directorHost,
     host: (relayHostId, locationHint) => {
       const id = env.HOST_RELAY.idFromName(relayHostId)
       return locationHint ? env.HOST_RELAY.get(id, { locationHint }) : env.HOST_RELAY.get(id)
@@ -106,9 +111,10 @@ async function handleAdminCall(env: Env, request: Request, op: AdminOp): Promise
     }
   }
   if (op === 'export') {
-    const body = ExportBodySchema.safeParse(verified.body)
+    const body = ExportBodySchema.or(UserlessExportBodySchema).safeParse(verified.body)
     if (!body.success) { return reject(400) }
-    const result = await host(body.data.relayHostId).adminExport(replay)
+    const userId = 'userId' in body.data ? body.data.userId : undefined
+    const result = await host(body.data.relayHostId).adminExport(replay, userId)
     return Response.json(result, { status: result.outcome === 'exported' ? 200 : 409 })
   }
   if (op === 'drain') {
@@ -123,6 +129,13 @@ async function handleAdminCall(env: Env, request: Request, op: AdminOp): Promise
     if (!body.success) { return reject(400) }
     // none and not_here are decisions (200); only a replayed or overflowing jti is 409.
     const result = await host(body.data.relayHostId).adminVerify(body.data, replay)
+    return Response.json(result, { status: result.outcome === 'replay' || result.outcome === 'jti_full' ? 409 : 200 })
+  }
+  if (op === 'inspect') {
+    const body = InspectBodySchema.safeParse(verified.body)
+    if (!body.success) { return reject(400) }
+    // none and assigned are answers (200); only a replayed or overflowing jti is 409.
+    const result = await host(body.data.relayHostId).adminInspect(body.data, replay)
     return Response.json(result, { status: result.outcome === 'replay' || result.outcome === 'jti_full' ? 409 : 200 })
   }
   const body = EraseBodySchema.safeParse(verified.body)
@@ -146,7 +159,7 @@ export default {
     if (url.pathname === '/__health/object') { return objectHealth(env, request) }
     // Director admin calls are signature-authenticated and never go through a front door: matched
     // before the ingress rules, so an egress overlap with a front door's ranges cannot 403 them.
-    const admin = url.pathname.match(/^\/__admin\/(assign|export|erase|drain|verify|list-hosts|index-host|erase-user-index)$/)
+    const admin = url.pathname.match(/^\/__admin\/(assign|export|erase|drain|verify|inspect|list-hosts|index-host|erase-user-index)$/)
     if (admin) { return handleAdmin(env, request, admin[1] as AdminOp) }
     // A trusted ingress hop (ingress.ts) stands in for the Worker's own URL and the caller's address;
     // anything else, including a header that fails to verify, is treated as absent.
@@ -194,7 +207,7 @@ export default {
         const cf = (request as Request & { cf?: { colo?: string; country?: string } }).cf
         return Response.json({ colo: cf?.colo ?? 'local', country: cf?.country ?? null, version: env.EDGE_VERSION ?? 'dev', now: Date.now() })
       }
-      // R6: per-operation database latency from this colo (fresh client per op, as the backend does).
+      // Per-operation database latency from this colo (fresh client per op, as the backend does).
       if (url.pathname === '/__spike/db' && env.HYPERDRIVE) {
         // Query strings are rejected above, so the count is fixed.
         const cf = (request as Request & { cf?: { colo?: string } }).cf
@@ -247,6 +260,7 @@ export default {
       if (!isUpgrade) { return reject(426) }
       // 429 for malformed ids matches the GCE cells.
       if (!HOST_ID.test(phone[1])) { return reject(429) }
+      if (await refusesPhoneFallback(env, request, ingress)) { return reject(403) }
       // The host object picks the least-busy slot of its splice pool, so concurrent phones land in
       // different objects (isolation) and reuse existing ones (no object creation per connect).
       const host = env.HOST_RELAY.get(env.HOST_RELAY.idFromName(phone[1]))

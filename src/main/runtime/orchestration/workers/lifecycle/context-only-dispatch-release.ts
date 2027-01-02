@@ -2,7 +2,7 @@ import type Database from '../../../../sqlite/sync-database'
 import type { DispatchContextRow, DispatchStatus } from '../../db/orchestration-records'
 import { transitionLifecycleWithDb } from '../../db/lifecycle-transition'
 
-export type ContextOnlyDispatchReleaseState = 'abandoned' | 'stopped' | DispatchStatus
+type ContextOnlyDispatchReleaseState = 'abandoned' | 'stopped' | DispatchStatus
 
 export type ContextOnlyDispatchReleaseResult = {
   state: ContextOnlyDispatchReleaseState

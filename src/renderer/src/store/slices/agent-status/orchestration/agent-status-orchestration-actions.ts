@@ -4,23 +4,53 @@ import {
   recordOrchestrationProducer,
   orchestrationProducer
 } from '@/runtime/agent-orchestration/visible-agent-orchestration'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
 import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtime'
 import {
   getAgentRowGeneratedTitleText,
   orchestrationLabelsMatchLiveDispatch
-} from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
+} from '#shared/agent-status/presentation/agent-row-primary-text'
 import {
   mergeCurrentOrchestrationContext,
   orchestrationContextsEqual
 } from './agent-status-orchestration-context'
 
 const EMPTY_CONTEXTS: Record<string, AgentStatusOrchestrationContext> = {}
+const reconciledProducer = new WeakMap<Record<string, AgentStatusOrchestrationContext>, string>()
+
+function reconcileHostContexts(
+  previous: Record<string, AgentStatusOrchestrationContext>,
+  entries: Record<string, AgentStatusOrchestrationContext>,
+  producerHost: string
+): { reconciled: Record<string, AgentStatusOrchestrationContext>; runtimeMapChanged: boolean } {
+  if (entries === previous && reconciledProducer.get(entries) === producerHost) {
+    return { reconciled: previous, runtimeMapChanged: false }
+  }
+  const reconciled: Record<string, AgentStatusOrchestrationContext> = Object.fromEntries([])
+  let runtimeMapChanged = Object.keys(previous).length !== Object.keys(entries).length
+  for (const [key, context] of Object.entries(entries)) {
+    const old = previous[key]
+    const value =
+      old !== undefined &&
+      orchestrationProducer(old) === producerHost &&
+      orchestrationContextsEqual(old, context)
+        ? old
+        : context
+    reconciled[key] = value
+    recordOrchestrationProducer(value, producerHost)
+    if (value !== old) {
+      runtimeMapChanged = true
+    }
+  }
+  const next = runtimeMapChanged ? reconciled : previous
+  reconciledProducer.set(next, producerHost)
+  return { reconciled: next, runtimeMapChanged }
+}
 
 /** A host with no contexts left drops out, as when it is removed or unpaired. */
 function withHost(
@@ -51,22 +81,11 @@ export function createAgentStatusOrchestrationActions(
         const previous = local
           ? s.runtimeAgentOrchestrationByPaneKey
           : (s.remoteAgentOrchestrationByHost[producerHost] ?? EMPTY_CONTEXTS)
-        const reconciled: Record<string, AgentStatusOrchestrationContext> = Object.fromEntries([])
-        let runtimeMapChanged = Object.keys(previous).length !== Object.keys(entries).length
-        for (const [key, context] of Object.entries(entries)) {
-          const old = previous[key]
-          const value =
-            old &&
-            orchestrationProducer(old) === producerHost &&
-            orchestrationContextsEqual(old, context)
-              ? old
-              : context
-          reconciled[key] = value
-          recordOrchestrationProducer(value, producerHost)
-          if (value !== old) {
-            runtimeMapChanged = true
-          }
-        }
+        const { reconciled, runtimeMapChanged } = reconcileHostContexts(
+          previous,
+          entries,
+          producerHost
+        )
         const remoteByHost =
           !local && runtimeMapChanged
             ? withHost(s, producerHost, reconciled)

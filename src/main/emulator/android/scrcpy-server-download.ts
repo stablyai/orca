@@ -1,11 +1,11 @@
 import { existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { EmulatorError } from '../emulator-errors'
-import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 import { emulatorProbe, emulatorProbeError } from '../emulator-probe'
 import { SCRCPY_SERVER_VERSION } from './scrcpy-server-deploy'
 
@@ -23,7 +23,7 @@ export function scrcpyServerJarPath(): string {
   )
 }
 
-export function isScrcpyServerJarReady(): boolean {
+function isScrcpyServerJarReady(): boolean {
   try {
     const path = scrcpyServerJarPath()
     return existsSync(path) && statSync(path).size >= MIN_VALID_BYTES

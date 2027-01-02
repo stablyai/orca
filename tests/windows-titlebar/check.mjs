@@ -44,6 +44,9 @@ const bundle = await build({
   ],
   build: { write: false, lib: { entry: fixture, formats: ['iife'], name: 'ChromeFixture' } }
 })
+if (process.argv.includes('--build-only')) {
+  process.exit()
+}
 assert.ok(Array.isArray(bundle))
 const { output } = bundle[0]
 const css = output.find((file) => file.type === 'asset' && file.fileName.endsWith('.css'))
@@ -106,7 +109,8 @@ function checkChrome({ drawn, zoom }) {
       el.contains(document.elementFromPoint(left + width / 2, top + height / 2)),
       `Covered: ${label}`
     )
-    if (!overlay?.contains(el)) {
+    // Tabs own no region; tab-bar-surface.tsx gives the unscrolled strip box no-drag.
+    if (el.role !== 'tab' && !overlay?.contains(el)) {
       check(region(el.closest('.window-controls') || el) === 'no-drag', `Draggable: ${label}`)
     }
   }

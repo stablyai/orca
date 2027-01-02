@@ -1,10 +1,7 @@
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
-import {
-  loginSetOfUsers,
-  loginSetsEqual
-} from '../mutations/task-page-github-work-item-mutation-patches'
+import { loginSetOfUsers } from '../mutations/task-page-github-work-item-mutation-patches'
 import {
   familiesFromPendingOp,
   freezeTaskPageGitHubUsers
@@ -13,17 +10,18 @@ import {
   getConfirmedListSnapshot,
   listPendingTaskPageGitHubOpsForItem,
   deleteConfirmedListSnapshot
-} from '../mutations/task-page-github-work-item-mutation-registry'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import {
   getLastConfirmedClientValue,
   deleteLastConfirmedClientValue
-} from '../mutations/task-page-github-confirmed-client-values'
-import { getOrCreateQuietRevalidateState } from './task-page-github-work-item-quiet-state'
+} from '@/store/github/task-records/task-page-github-confirmed-client-values'
+import { getOrCreateQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import {
   taskPageGitHubFamilyDirtyKey,
   taskPageGitHubItemKey
-} from '../mutations/task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { TaskPageGitHubPatchWorkItem } from '../mutations/task-page-github-work-item-mutation-types'
+import { setsEqual } from '#shared/collections/sets-equal'
 
 export const MAX_LAG_TRAILS = 5
 export const LAG_WALL_BUDGET_MS = 90_000
@@ -85,7 +83,7 @@ export function adoptQuietSearchFieldsForItem(args: {
       if (attempts < MAX_LAG_TRAILS && !wallExceeded) {
         needTrailing = true
       }
-      // K21: never force-accept lagging search.
+      // Never force-accept lagging search.
       return
     }
     adopt()
@@ -184,7 +182,7 @@ export function adoptQuietSearchFieldsForItem(args: {
         if (!snapshot) {
           return true
         }
-        return loginSetsEqual(loginSetOfUsers(snapshot), loginSetOfUsers(serverListValue))
+        return setsEqual(loginSetOfUsers(snapshot), loginSetOfUsers(serverListValue))
       },
       () =>
         getConfirmedListSnapshot(args.sourceScope, args.item.repoId, args.item.id, family) !==

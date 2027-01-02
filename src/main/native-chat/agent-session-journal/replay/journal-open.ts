@@ -2,8 +2,8 @@ import {
   restoreHistoricalPersonAcceptance,
   restoredJournalPersonAcceptance
 } from './journal-historical-inputs'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { restoreRetainedJournalInputs } from './journal-retained-inputs'
 import { readJournalLegacyCards } from '../queued-messages/journal-queue-import'
 import { journalInputOrder } from '../input-order/journal-input-order'
@@ -30,7 +30,7 @@ import type { JournalOutcomeReadOptions } from '../outcomes/journal-outcome-tabl
 /** The physical anchor is sequence 1; later epoch rows are context boundaries. */
 const FIRST_JOURNAL_SEQUENCE = 1
 
-export type JournalDamage = {
+type JournalDamage = {
   sequence: number
   cause: 'unparseable-row' | 'misnumbered-row' | 'sequence-gap' | 'no-epoch-row'
 }
@@ -41,14 +41,6 @@ export type JournalLoad = {
   newer: { sequence: number } | null
   /** Newer content outranks adjacent damage. */
   damage: JournalDamage | null
-}
-
-export function replayJournal(db: Database.Database, sessionId: string): JournalLoad | null {
-  const epoch = readJournalSessionEpoch(db, sessionId)
-  if (epoch === null) {
-    return null
-  }
-  return foldJournalFromState(db, createJournalReducerState(sessionId, epoch))
 }
 
 /** The read is synchronous, like main's replay: it blocks once for one chat's saved records (its
@@ -249,4 +241,4 @@ export function startJournalRowFold(
   return { add: input.untilDamage ? (entry) => add(entry) && damage === null : add, finish }
 }
 
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'

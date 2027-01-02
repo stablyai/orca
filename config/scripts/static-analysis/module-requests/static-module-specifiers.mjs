@@ -1,9 +1,15 @@
-import ts from 'typescript-api'
+import { createRequire } from 'node:module'
 
 const MODULE_BUILTINS = new Set(['module', 'node:module'])
 const PROCESS_BUILTINS = new Set(['process', 'node:process'])
 
+let compiler
+function getTypeScript() {
+  return (compiler ??= createRequire(import.meta.url)('typescript-api'))
+}
+
 export function unwrap(node) {
+  const ts = getTypeScript()
   while (
     node &&
     (ts.isParenthesizedExpression(node) ||
@@ -19,10 +25,12 @@ export function unwrap(node) {
 }
 
 function isNamed(node, name) {
+  const ts = getTypeScript()
   return ts.isIdentifier(node) && node.text === name
 }
 
 export function literalString(node) {
+  const ts = getTypeScript()
   node = unwrap(node)
   return node && (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
     ? node.text
@@ -30,6 +38,7 @@ export function literalString(node) {
 }
 
 export function propertyName(node) {
+  const ts = getTypeScript()
   if (ts.isPropertyAccessExpression(node)) {
     return node.name.text
   }
@@ -37,6 +46,7 @@ export function propertyName(node) {
 }
 
 function collectBindings(source) {
+  const ts = getTypeScript()
   const strings = new Map()
   const declarations = []
   const destructures = []
@@ -98,19 +108,53 @@ function collectBindings(source) {
   return { strings, declarations, destructures, imports, modules }
 }
 
-// Resolve file-wide static import/re-export/import()/require/module.require/createRequire aliases and getBuiltinModule; literals/const strings and literal property keys only.
-// No scope tracking, computed values/specifiers, imported parameters, object/argument loaders or eval/Function resolution.
-export function collectModuleSpecifiers(file, contents, { runtimeOnly = false } = {}) {
-  const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, false)
-  if (source.parseDiagnostics.length > 0) {
-    throw new Error(`Cannot parse ${file}; the process-host import check must not skip it.`)
-  }
-  const { strings, declarations, destructures, imports, modules } = collectBindings(source)
-  const loaders = new Set(['require'])
+/** Names that `import` statements bind to `module`, `process` and their loader functions. */
+function importedLoaderNames(imports) {
+  const ts = getTypeScript()
   const createRequires = new Set()
   const moduleNamespaces = new Set()
   const processes = new Set(['process'])
   const builtinLoaders = new Set()
+  for (const { module, clause, namespace } of imports) {
+    const named = clause?.namedBindings
+    const local = [
+      namespace,
+      clause?.name,
+      named && ts.isNamespaceImport(named) ? named.name : null
+    ]
+    for (const name of local.filter(Boolean)) {
+      if (MODULE_BUILTINS.has(module)) {
+        moduleNamespaces.add(name.text)
+      }
+      if (PROCESS_BUILTINS.has(module)) {
+        processes.add(name.text)
+      }
+    }
+    for (const element of named && ts.isNamedImports(named) ? named.elements : []) {
+      const imported = (element.propertyName ?? element.name).text
+      if (MODULE_BUILTINS.has(module) && (imported === 'default' || imported === 'Module')) {
+        moduleNamespaces.add(element.name.text)
+      }
+      if (PROCESS_BUILTINS.has(module) && imported === 'default') {
+        processes.add(element.name.text)
+      }
+      if (MODULE_BUILTINS.has(module) && imported === 'createRequire') {
+        createRequires.add(element.name.text)
+      }
+      if (PROCESS_BUILTINS.has(module) && imported === 'getBuiltinModule') {
+        builtinLoaders.add(element.name.text)
+      }
+    }
+  }
+  return { createRequires, moduleNamespaces, processes, builtinLoaders }
+}
+
+/** What a file's bindings say about an expression: does it load a module, and which values can it name? */
+function createLoaderMatcher({ strings, declarations, destructures, imports }) {
+  const ts = getTypeScript()
+  const loaders = new Set(['require'])
+  const { createRequires, moduleNamespaces, processes, builtinLoaders } =
+    importedLoaderNames(imports)
 
   function specifierValues(node) {
     node = unwrap(node)
@@ -166,37 +210,6 @@ export function collectModuleSpecifiers(file, contents, { runtimeOnly = false } 
     )
   }
 
-  for (const { module, clause, namespace } of imports) {
-    const named = clause?.namedBindings
-    const local = [
-      namespace,
-      clause?.name,
-      named && ts.isNamespaceImport(named) ? named.name : null
-    ]
-    for (const name of local.filter(Boolean)) {
-      if (MODULE_BUILTINS.has(module)) {
-        moduleNamespaces.add(name.text)
-      }
-      if (PROCESS_BUILTINS.has(module)) {
-        processes.add(name.text)
-      }
-    }
-    for (const element of named && ts.isNamedImports(named) ? named.elements : []) {
-      const imported = (element.propertyName ?? element.name).text
-      if (MODULE_BUILTINS.has(module) && (imported === 'default' || imported === 'Module')) {
-        moduleNamespaces.add(element.name.text)
-      }
-      if (PROCESS_BUILTINS.has(module) && imported === 'default') {
-        processes.add(element.name.text)
-      }
-      if (MODULE_BUILTINS.has(module) && imported === 'createRequire') {
-        createRequires.add(element.name.text)
-      }
-      if (PROCESS_BUILTINS.has(module) && imported === 'getBuiltinModule') {
-        builtinLoaders.add(element.name.text)
-      }
-    }
-  }
   // Aliases can chain (`const m = require('module'); const r = m.createRequire(x)`).
   for (let changed = true; changed;) {
     changed = false
@@ -218,42 +231,53 @@ export function collectModuleSpecifiers(file, contents, { runtimeOnly = false } 
       bind(builtinLoaders, name, key === 'getBuiltinModule' && isProcess(initializer))
     }
   }
+  return { specifierValues, isLoader, isBuiltinLoader }
+}
 
-  const specifiers = new Set()
-  function add(node) {
-    for (const specifier of specifierValues(node)) {
-      specifiers.add(specifier)
-    }
+/** The expression that names the module a statement, import type or loader call asks for. */
+function requestedModule(node, { isLoader, isBuiltinLoader }) {
+  const ts = getTypeScript()
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+    return node.moduleSpecifier
   }
-  for (const node of modules) {
-    if (
-      runtimeOnly &&
-      (ts.isImportTypeNode(node) ||
-        node.isTypeOnly ||
-        (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly))
-    ) {
-      continue
-    }
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      add(node.moduleSpecifier)
-    } else if (
-      ts.isImportEqualsDeclaration(node) &&
-      ts.isExternalModuleReference(node.moduleReference)
-    ) {
-      add(node.moduleReference.expression)
-    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-      add(node.argument.literal)
-    } else if (ts.isCallExpression(node)) {
-      const callee = unwrap(node.expression)
-      if (
-        callee.kind === ts.SyntaxKind.ImportKeyword ||
-        isLoader(callee) ||
-        isBuiltinLoader(callee) ||
-        (propertyName(callee) === 'resolve' && isLoader(callee.expression))
-      ) {
-        add(node.arguments[0])
-      }
-    }
+  if (ts.isImportEqualsDeclaration(node)) {
+    return ts.isExternalModuleReference(node.moduleReference)
+      ? node.moduleReference.expression
+      : undefined
   }
-  return [...specifiers]
+  if (ts.isImportTypeNode(node)) {
+    return ts.isLiteralTypeNode(node.argument) ? node.argument.literal : undefined
+  }
+  const callee = unwrap(node.expression)
+  const loads =
+    callee.kind === ts.SyntaxKind.ImportKeyword ||
+    isLoader(callee) ||
+    isBuiltinLoader(callee) ||
+    (propertyName(callee) === 'resolve' && isLoader(callee.expression))
+  return loads ? node.arguments[0] : undefined
+}
+
+function isTypeOnlyRequest(node) {
+  const ts = getTypeScript()
+  return (
+    ts.isImportTypeNode(node) ||
+    node.isTypeOnly ||
+    (ts.isImportDeclaration(node) && node.importClause?.isTypeOnly)
+  )
+}
+
+// Resolve file-wide static import/re-export/import()/require/module.require/createRequire aliases and getBuiltinModule; literals/const strings and literal property keys only.
+// No scope tracking, computed values/specifiers, imported parameters, object/argument loaders or eval/Function resolution.
+export function collectModuleSpecifiers(file, contents, { runtimeOnly = false } = {}) {
+  const ts = getTypeScript()
+  const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest, false)
+  if (source.parseDiagnostics.length > 0) {
+    throw new Error(`Cannot parse ${file}; the process-host import check must not skip it.`)
+  }
+  const bindings = collectBindings(source)
+  const matcher = createLoaderMatcher(bindings)
+  const specifiers = bindings.modules
+    .filter((node) => !runtimeOnly || !isTypeOnlyRequest(node))
+    .flatMap((node) => matcher.specifierValues(requestedModule(node, matcher)))
+  return [...new Set(specifiers)]
 }

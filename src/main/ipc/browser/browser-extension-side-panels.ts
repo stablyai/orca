@@ -1,8 +1,8 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { BrowserExtensionSidePanel } from '../../../shared/browser/extensions/browser-extension-side-panel-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { BrowserExtensionSidePanel } from '#shared/browser/extensions/browser-extension-side-panel-types'
 import {
   closeBrowserExtensionSidePanelById,
   listBrowserExtensionSidePanels,

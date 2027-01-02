@@ -1,5 +1,7 @@
 /** Minimal POSIX ustar + PAX extended-header encoder for streaming directory tar archives. */
 
+import { formatPaxRecord } from '../../archive/pax-record'
+
 export const TAR_BLOCK_BYTES = 512
 export const ZERO_EOF_BLOCKS = Buffer.alloc(TAR_BLOCK_BYTES * 2)
 const MAX_OCTAL_SIZE = 0o77777777777 // 8 GiB - 1
@@ -66,16 +68,6 @@ function splitUstarPath(relPath: string): { prefix: string; name: string } | nul
     return null
   }
   return { prefix: relPath.slice(0, slash), name: relPath.slice(slash + 1) }
-}
-
-function formatPaxRecord(key: string, value: string): string {
-  const body = ` ${key}=${value}\n`
-  const bodyBytes = Buffer.byteLength(body, 'utf8')
-  let total = bodyBytes + 1
-  while (String(total).length + bodyBytes !== total) {
-    total = String(total).length + bodyBytes
-  }
-  return `${total}${body}`
 }
 
 function buildUstarHeader(

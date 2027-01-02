@@ -1,11 +1,11 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
-import { pluginGitTreeArgs } from '../../../shared/plugins/installation/plugin-git-arguments'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import { pluginGitTreeArgs } from '#shared/plugins/installation/plugin-git-arguments'
 import {
   isPluginRepositoryPath,
   pluginRelativePathError
-} from '../../../shared/plugins/installation/plugin-path-safety'
+} from '#shared/plugins/installation/plugin-path-safety'
 import { MAX_PLUGIN_FILES, MAX_PLUGIN_TOTAL_BYTES } from '../artifacts/plugin-content-hash'
 
 const MAX_PATH_BYTES = 1024
@@ -59,7 +59,7 @@ function validatePath(path: string): void {
 }
 
 /** Parses `git ls-tree -r -t -l -z` output; anything but plain files and directories is refused. */
-export function parsePluginGitTree(bytes: Buffer): PluginGitTreeEntry[] {
+function parsePluginGitTree(bytes: Buffer): PluginGitTreeEntry[] {
   const entries: PluginGitTreeEntry[] = []
   let totalBytes = 0
   for (const { mode, type, object, sizeText, path } of readPluginGitTreeRecords(bytes)) {

@@ -1,16 +1,16 @@
 // The saved account or auth method an agent's next launch on this host uses, where one home holds
 // several (agy's): a wait for one account's usage limit lifts once another is selected.
 
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import {
   agyDirectLoginRevision,
   onAgyDirectLoginChanged
-} from '../../antigravity/agy-direct-login-revision'
-import { antigravityBillingAccountId } from '../../antigravity/agy-usage-limit-accounts'
+} from '../../antigravity/login/agy-direct-login-revision'
+import { antigravityBillingAccountId } from '../../antigravity/accounts/agy-usage-limit-accounts'
 import {
   onAntigravityChatAuthChanged,
   savedChatAuthOverridesAgyHost
-} from '../../antigravity/antigravity-chat-route'
+} from '../../antigravity/chat/antigravity-chat-route'
 
 /** Undefined for an agent whose accounts are told apart by their homes, none selected, or one a
  *  launch is known to fail to move to. */

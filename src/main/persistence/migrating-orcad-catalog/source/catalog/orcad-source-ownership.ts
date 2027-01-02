@@ -1,15 +1,12 @@
 // Export and subtraction must share repo/folder host attribution or migrated rows can remain behind.
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   resolveFolderWorkspaceHost,
   type FolderWorkspaceHostState
-} from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 function matchesOrcadTarget(
   candidate: string | null | undefined,
@@ -35,17 +32,6 @@ export function repoBelongsToOrcadSource(repo: Repo, targetId: string): boolean 
 
 export function repoBelongsToAnyOrcadSource(repo: Repo, targetIds: ReadonlySet<string>): boolean {
   return repoMatchesOrcadTargets(repo, targetIds)
-}
-
-export function projectGroupBelongsToOrcadSource(
-  group: Pick<ProjectGroup, 'connectionId' | 'executionHostId'>,
-  targetId: string
-): boolean {
-  if (group.connectionId === targetId) {
-    return true
-  }
-  const host = parseExecutionHostId(group.executionHostId)
-  return host?.kind === 'ssh' && host.targetId === targetId
 }
 
 export function projectGroupBelongsToAnyOrcadSource(

@@ -1,6 +1,6 @@
 import React from 'react'
 
-export type IconStackItem = {
+type IconStackItem = {
   key: string
   icon: React.ReactNode
 }

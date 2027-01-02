@@ -1,16 +1,17 @@
-import '../spawn/spawn-outcome'
-import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
+import { provenSpawnResponse } from '#shared/terminal/pty/lifecycle/terminal-spawn-response'
 import {
   isNativeWindowsLocalPtySpawn,
   recordPtyEffectiveShell
 } from '../../../runtime/terminal/output/terminal-model-query-authority'
-import { normalizeValidPaneKey } from '../pane/key-state'
+import { normalizeValidPaneKey } from '../../../pty/pane/key-state'
 import type { RuntimePtySpawnState } from './spawn-state'
-import { startupCwdFallbackOutcome } from '../host-env/spawn-startup-target'
+import { startupCwdFallbackOutcome } from '../../../pty/host-env/spawn-startup-target'
 import { commitPtySpawn } from '../spawn/spawn-commit-assembly'
 import type { PtySpawnPaneBinding } from '../spawn/spawn-commit-binding'
 import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 import { commitPtyWithOpenCodePromptIntent } from '../../../opencode/startup-prompts/opencode-startup-prompt-owner'
+import { admitRendererAgentLaunchAuthority } from '../pane/launch-authority'
+import { resumeSpawnRefusal } from '../../../pty/host-env/saved-resume-admission'
 
 export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
   return commitPtyWithOpenCodePromptIntent(ctx, () => {
@@ -19,8 +20,8 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
     // Fallback may follow an access error; only proven absence authorizes changing the saved folder.
     const correctStartupCwd = startupCwdFallback ? ctx.correctStartupCwd : undefined
     const ensure = ctx.result.agentSessionEnsure
+    const isFreshSpawn = ctx.result.isReattach !== true && ensure?.disposition !== 'adopted'
     if (!args.connectionId) {
-      const isFreshSpawn = ctx.result.isReattach !== true && ensure?.disposition !== 'adopted'
       recordPtyEffectiveShell(
         ctx.result.id,
         ctx.result.wslDistro ? 'wsl.exe' : isFreshSpawn ? ctx.daemonShellOverride : undefined
@@ -41,9 +42,19 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
         store: ctx.hostSessionBinding?.store ?? ctx.deps.store,
         worktreeId: args.worktreeId,
         shellOverride: ctx.daemonShellOverride,
-        rendererLaunchAuthority: null,
+        rendererLaunchAuthority: resumeSpawnRefusal(ctx.resumeAdmission)
+          ? null
+          : admitRendererAgentLaunchAuthority({
+              launchToken: args.launchToken,
+              spawnEnv: ctx.spawnOptions.env,
+              launchAgent: args.launchAgent,
+              launchConfig: args.launchConfig,
+              isReattach: !isFreshSpawn,
+              hasStablePaneOwner: ctx.stablePaneOwner !== null,
+              incarnationId: ctx.result.incarnationId
+            }),
         launchedAgent: null,
-        // The runtime's own create records its launch once the spawn commits.
+        // Keep freshSpawn false: runtime splits and shells still record their own launch facts after spawn.
         freshSpawn: false
       },
       preAllocatedHandle: args.preAllocatedHandle,
@@ -54,7 +65,7 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
       initiallyHidden: args.initiallyHidden === true,
       hiddenDelivery: 'runtime-owned',
       response: {
-        ...provenSpawnResponse(ctx.result, ctx.provedSnapshotSeq),
+        ...provenSpawnResponse(ctx.result, ctx.provedSnapshotSeq, ctx.earlyOutput),
         savedStartupCwd: correctStartupCwd ?? ctx.requestedCwd,
         ...(startupCwdFallback ? { startupCwdFallback } : {})
       }

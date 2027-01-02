@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
   AgentSessionAcquisitionExitProvenError,
   AgentSessionAcquisitionExitUnprovenError,
@@ -20,7 +21,8 @@ import {
   waitForAcpExit,
   type AcpStructuredConnection
 } from '../../process/acp-structured-connection'
-import { AcpConnectionClosedError } from '../../transport/acp-errors'
+import { AcpAgentInputClosedError, AcpConnectionClosedError } from '../../transport/acp-errors'
+import { ProviderStartTimeUnreadableError } from '../../../provider-process/provider-spawned-process-identity'
 import { withProviderSpawnAbsence } from '../../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../../provider-process/provider-process-exit-status'
 import { acpRefusedStart } from './acp-startup-outcome'
@@ -29,6 +31,23 @@ import type { AcpStructuredChildren } from '../children/acp-structured-child-lif
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
 import { launchAccountTarget, sharedLaunchAccountKey } from './acp-restart-account'
+
+/** What made Orca refuse the start. An exiting agent's input closes before its exit is seen, which is no
+ *  refusal by Orca. */
+function startRefusalReader(
+  connection: AcpStructuredConnection | null,
+  startTimeUnreadable: boolean
+): () => Error | undefined {
+  const lostToExit =
+    startTimeUnreadable &&
+    connection?.exited === true &&
+    connection.lostBeforeExit instanceof AcpAgentInputClosedError
+  return () => (lostToExit ? undefined : connection?.lostBeforeExit)
+}
+
+async function finalStderr(connection: AcpStructuredConnection): Promise<string> {
+  return connection.stderrTailAfterExit?.() ?? connection.stderrTail()
+}
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -54,11 +73,11 @@ export async function startAcpStructuredSession(
     let savedManagedAccount = false
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
-      deps: deps,
+      deps,
       generation,
       ...(sharedServers ? { sharedServers } : {}),
       abandoned: () => attempt.signal.aborted,
-      track: (connection, launch, releaseWindow) => {
+      track: (connection, launch, releaseWindow, keptAccountKey) => {
         releaseSpawnWindow = releaseWindow
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
@@ -75,7 +94,10 @@ export async function startAcpStructuredSession(
             !foreign &&
             typeof accountKey === 'string' &&
             accountKey.length > 0 &&
-            launchedAccountId === accountKey
+            launchedAccountId === accountKey &&
+            !isUnnamedAgyLogin(launch.spec.agent, accountKey)
+        } else if (account && keptAccountKey !== undefined) {
+          accountKey = keptAccountKey
         }
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
@@ -158,15 +180,16 @@ export async function startAcpStructuredSession(
   } catch (error) {
     children.endings.retire(sessionId, generation)
     const { connection } = attempt
-    if (connection && error instanceof AcpConnectionClosedError) {
+    const startTimeUnreadable = error instanceof ProviderStartTimeUnreadableError
+    if (connection && (error instanceof AcpConnectionClosedError || startTimeUnreadable)) {
       // Wait briefly for process exit so startup failures include final diagnostics.
       await waitForAcpExit(connection, graceMs(), attempt.signal)
     }
+    const refusal = startRefusalReader(connection, startTimeUnreadable)
     // Orca closing the connection first, such as on a sign-in line it cannot read, is the start's
     // cause; the exit its cleanup then causes is not the agent ending unanswered. Capture
     // spontaneous exit before close can classify it as requested.
-    const exitedOnItsOwn =
-      connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
+    const exitedOnItsOwn = connection?.exited === true && !attempt.signal.aborted && !refusal()
     const cleaned = connection && (await connection.close().catch(() => false))
     // Keep the account spawn window held if a solo root failed to prove exit; release only when
     // cleaned or when a drained shared root stays open solely for live sibling leases.
@@ -174,7 +197,7 @@ export async function startAcpStructuredSession(
       releaseSpawnWindow?.()
     }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.
-    const refused = connection?.lostBeforeExit
+    const refused = refusal()
     const cause = refused ? acpRefusedStart(refused) : error
     if (connection && !cleaned) {
       // Retain failed cleanup for retry before another child can spawn.
@@ -184,6 +207,9 @@ export async function startAcpStructuredSession(
     if (connection?.lastCloseResult?.killDelivered && !connection.exited) {
       throw new AgentSessionAcquisitionRootExitObservedError(cause, 'kill-delivered')
     }
+    const unanswered = connection && exitedOnItsOwn && !isAgentSessionPreSpawnError(error)
+    // Read before the check below: a close can arrive while the last output drains.
+    const stderr = unanswered ? await finalStderr(connection) : ''
     if (attempt.signal.aborted) {
       const closed = new Error(`${acpAgentName(deps.spec.agent)} was closed while starting`, {
         cause: error
@@ -195,11 +221,9 @@ export async function startAcpStructuredSession(
       withProviderSpawnAbsence(cause, connection.spawnAbsence)
       withLostProviderOutcome(cause, connection.exitStatus)
     }
-    if (connection && exitedOnItsOwn && !isAgentSessionPreSpawnError(error)) {
+    if (unanswered) {
       throw new AgentSessionAcquisitionExitProvenError(
-        withObservedProviderExit(
-          new Error(connection.stderrTail() || String(error), { cause: error })
-        )
+        withObservedProviderExit(new Error(stderr || String(error), { cause: error }))
       )
     }
     throw cause

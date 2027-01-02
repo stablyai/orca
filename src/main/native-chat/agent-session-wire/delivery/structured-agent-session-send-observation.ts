@@ -2,7 +2,7 @@
 import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { pendingStructuredAgentSessionPrompt } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { JournalOperationWindowAnchors } from '../../agent-session-journal/journal-domain-operation-window'
+import type { JournalOperationWindowAnchors } from '../../agent-session-journal/operation-window/journal-domain-operation-window'
 import {
   isUnsettledQueuedMessage,
   type QueuedMessageRow
@@ -77,7 +77,7 @@ export async function observeStructuredSend(
   const row = queued.kind === 'get' ? queued.card : null
   const card = row && isUnsettledQueuedMessage(row) ? row : null
   const { snapshot } = await reads.operationWindow(
-    { ...window, operationIds: [clientMessageId] },
+    { caller: 'send-wait', ...window, operationIds: [clientMessageId] },
     options
   )
   return {
@@ -97,7 +97,7 @@ export async function observeStructuredSend(
           (item) =>
             item.turnScope?.kind === 'turn' &&
             item.turnScope.turnItemId === turnItemId &&
-            pendingStructuredAgentSessionPrompt(work.scope)(item)
+            pendingStructuredAgentSessionPrompt()(item)
         )
       return !prompt ? null : prompt.body.kind === 'approval' ? 'permission' : 'question'
     }

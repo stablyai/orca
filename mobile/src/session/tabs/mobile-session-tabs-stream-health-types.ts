@@ -29,7 +29,9 @@ export type MobileSessionTabsStreamHealthOptions<Result, Tab> = {
   apply: (
     result: Result,
     source?: SessionTabsStreamSource,
-    listFence?: number
+    listFence?: number,
+    /** Applies a result that had to wait, with all that follows one applied at once. */
+    replay?: (streamed: boolean) => void
   ) => SessionTabsApplyOutcome<Tab>
   consumeAccepted: (
     result: Result,
@@ -37,6 +39,7 @@ export type MobileSessionTabsStreamHealthOptions<Result, Tab> = {
     source: SessionTabsStreamSource
   ) => void
   observeListResult?: (result: Result, listFence?: number) => void
+  canApplyConcurrentList?: (result: Result) => boolean
   captureListFence?: () => number
   hasRecoveryNeed: () => boolean
   allowRecoveryPoll?: () => boolean

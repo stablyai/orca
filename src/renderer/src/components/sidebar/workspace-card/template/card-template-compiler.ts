@@ -3,14 +3,15 @@ import {
   compileCardExpression,
   type CardExpressionScope,
   type CardExpressionValue
-} from '../../../../../../shared/workspace-cards/card-expression'
+} from '#shared/workspace-cards/card-expression'
 import {
   CARD_TEMPLATE_LIMITS,
   isCardExpression,
   type CardPropValue,
   type CardTemplate,
   type CardTemplateNode
-} from '../../../../../../shared/workspace-cards/card-template-schema'
+} from '#shared/workspace-cards/card-template-schema'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A layout primitive drawn as a host element. */
 export type CardHostElement = {
@@ -57,7 +58,7 @@ export type CompiledCardTemplate<Context> = {
   ) => { content: React.ReactNode; frame: CardFrame }
 }
 
-export class CardTemplateCompileError extends Error {
+class CardTemplateCompileError extends Error {
   constructor(message: string, path: string) {
     super(`${path}: ${message}`)
     this.name = 'CardTemplateCompileError'
@@ -91,10 +92,7 @@ class Compiler<Context> {
     try {
       return compileCardExpression(source).evaluate
     } catch (error) {
-      throw new CardTemplateCompileError(
-        error instanceof Error ? error.message : String(error),
-        path
-      )
+      throw new CardTemplateCompileError(errorMessage(error), path)
     }
   }
 

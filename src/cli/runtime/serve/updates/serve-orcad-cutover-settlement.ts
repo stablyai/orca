@@ -1,6 +1,5 @@
 /** Ends a cutover on one proven slot. */
-import { join } from 'node:path'
-import type { OrcadPendingActivationIntent } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import type { OrcadPendingActivationIntent } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationLockControl } from '../../../../main/managed-server/activation/orcad-activation-lock'
 import type {
   OrcadActivationRecord,
@@ -21,16 +20,18 @@ import {
   writeOrcadActivationRecord,
   writeOrcadActivationTransaction
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
-import { baseOutranksActiveSlot, readBaseTarballManifest } from './serve-orcad-slot-selection'
+import { baseOutranksActiveSlot } from './serve-orcad-slot-selection'
+import { readSupervisedOrcadBase } from './serve-orcad-supervised-base'
 import { supervisedOrcadRecoveryOptions } from './serve-orcad-recovery-options'
 import {
   clearOrcadUpdateFailureNotice,
   writeOrcadUpdateFailureNotice
 } from './serve-orcad-pending-intent'
 
-/** Identifies the build to return to on rollback, matching boot selection when a newer base tarball outranks the record. */
+/** Identifies the build to return to on rollback, matching boot selection when a newer base build outranks the record. */
 export async function resolveCutoverIncumbent(options: {
   appRoot: string
+  userDataPath: string
   fromVersion: string
   recordBefore: OrcadActivationRecord
   slotOpts: OrcadSlotOptions
@@ -40,7 +41,7 @@ export async function resolveCutoverIncumbent(options: {
   effectiveRecordBefore: OrcadActivationRecord
 }> {
   const { recordBefore, slotOpts } = options
-  const base = await readBaseTarballManifest(options.appRoot)
+  const base = await readSupervisedOrcadBase(options.appRoot, options.userDataPath)
   const incumbentIsBase = !recordBefore.active || baseOutranksActiveSlot(base, recordBefore)
   const recorded = incumbentIsBase ? base?.appVersion : recordBefore.activeAppVersion
   if (recorded !== options.fromVersion) {
@@ -55,13 +56,13 @@ export async function resolveCutoverIncumbent(options: {
     }
   }
   if (!base) {
-    throw new Error('the base tarball manifest is missing.')
+    throw new Error('the base build is missing.')
   }
-  const remoteDir = join(options.appRoot, 'orcad')
+  const { orcadVersion, dir: remoteDir } = await base.build()
   const buildHash = await readRemoteOrcadBuildHash(slotOpts, remoteDir)
   return {
-    incumbent: { version: base.orcadVersion, remoteDir, buildHash },
-    previousBase: { orcadVersion: base.orcadVersion, buildHash },
+    incumbent: { version: orcadVersion, remoteDir, buildHash },
+    previousBase: { orcadVersion, buildHash },
     effectiveRecordBefore: { ...recordBefore, active: null, activeAppVersion: undefined }
   }
 }
@@ -92,7 +93,9 @@ export async function commitActivatedOrcadSlot(options: {
   )
   await writeOrcadActivationRecord(options.slotOpts, recordAfter)
   // A notice from an earlier attempt at this version would contradict the commit.
-  await clearOrcadUpdateFailureNotice(options.userDataPath).catch(() => undefined)
+  if (!options.intent.goingBack) {
+    await clearOrcadUpdateFailureNotice(options.userDataPath).catch(() => undefined)
+  }
 }
 
 /**
@@ -130,6 +133,8 @@ export async function settleUnactivatedOrcadCandidate(options: {
       `${intent.candidateVersion} is stopped, but the previous build was not restored: ${failure} ` +
       `The activation fence, journal and snapshot ${transaction.snapshot.dirName} are retained.`
     : `Update to ${intent.candidateAppVersion} failed and was rolled back to ${intent.fromVersion}: ${options.why}`
-  await writeOrcadUpdateFailureNotice(options.userDataPath, intent.candidateAppVersion, reason)
+  if (!intent.goingBack) {
+    await writeOrcadUpdateFailureNotice(options.userDataPath, intent.candidateAppVersion, reason)
+  }
   return failure ? { restored: false, reason } : { restored: true }
 }

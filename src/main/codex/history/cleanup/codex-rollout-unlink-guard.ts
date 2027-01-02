@@ -1,4 +1,4 @@
-import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references-contract'
 
 export type RolloutWaitKey = `rollout:${string}` | `attached:${string}` | `spawn:${string}`
 type Referenced = { waitOn: RolloutWaitKey }
@@ -18,6 +18,7 @@ export async function referencedByChild(
 export function createBackfillUnlinkGuard(
   references: CodexRolloutHistoryReferences,
   homes: readonly string[],
+  imported: readonly string[],
   rolloutId: string,
   threadId: string | null,
   stillAllowed: () => Promise<boolean>
@@ -25,9 +26,11 @@ export function createBackfillUnlinkGuard(
   beforeUnlink: () => Promise<RolloutUnlinkBlock | null>
   verifyUnchanged: () => Promise<boolean>
 } {
+  // Only looked at: a change there leaves the rollout to the next sweep, which reads it.
+  const importedUnchanged = async () => (await references.refresh?.(imported, true)) === true
   return {
     beforeUnlink: async () => {
-      if ((await references.refresh?.(homes)) !== true) {
+      if ((await references.refresh?.(homes)) !== true || !(await importedUnchanged())) {
         return 'forkIndexIncomplete'
       }
       const waiting = await referencedByChild(references, rolloutId, threadId)
@@ -37,6 +40,7 @@ export function createBackfillUnlinkGuard(
       // Refresh can wait for a folder to settle, so check the workspace and setting again.
       return (await stillAllowed()) ? null : 'stillAllowedFalse'
     },
-    verifyUnchanged: async () => (await references.refresh?.(homes, true)) === true
+    verifyUnchanged: async () =>
+      (await references.refresh?.(homes, true)) === true && (await importedUnchanged())
   }
 }

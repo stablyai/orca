@@ -1,4 +1,5 @@
-import type { AgentSessionContextReport } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentSessionContextReport } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AvailableCommand } from '../generated/acp-protocol.generated'
 import type { AcpModelCommand } from './acp-model-command-dialect'
 
 export type AcpContextReport = Pick<
@@ -20,4 +21,9 @@ export type AcpHiddenCommands = {
   /** The agent's own model command resolves selections its model option cannot name. */
   modelCommand?: AcpModelCommand
   contextReport?: AcpContextReportCommand
+  /** A session can opt in or withdraw its report with each command list. */
+  advertisedContextReport?: {
+    command: AcpContextReportCommand
+    enabled(commands: readonly AvailableCommand[]): boolean
+  }
 }

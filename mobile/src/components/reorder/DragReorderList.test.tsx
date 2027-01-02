@@ -19,6 +19,7 @@ type MockPanGesture = {
   _onUpdate?: (event: { translationY: number; absoluteY: number }) => void
   _onFinalize?: (event: unknown, success: boolean) => void
   enabled: (value: boolean) => MockPanGesture
+  activeOffsetY: () => MockPanGesture
   activateAfterLongPress: () => MockPanGesture
   failOffsetY: () => MockPanGesture
   shouldCancelWhenOutside: () => MockPanGesture
@@ -63,6 +64,9 @@ vi.mock('react-native-gesture-handler', () => ({
         _enabled: true,
         enabled(value) {
           this._enabled = value
+          return this
+        },
+        activeOffsetY() {
           return this
         },
         activateAfterLongPress() {
@@ -155,6 +159,7 @@ vi.mock('react-native-reanimated', () => ({
 }))
 
 vi.mock('lucide-react-native', () => ({ GripVertical: 'GripVertical' }))
+vi.mock('../motion/ArrivalFade', () => ({ ArrivalFade: 'ArrivalFade' }))
 vi.mock('../../i18n/use-mobile-translation', () => ({ useMobileTranslation: () => translate }))
 vi.mock('../../platform/haptics/haptics', () => ({
   triggerEdgeBump: () => {},
@@ -164,7 +169,7 @@ vi.mock('../../platform/haptics/haptics', () => ({
 vi.mock('../../platform/accessibility/use-reduced-motion', () => ({ useReduceMotion: () => false }))
 vi.mock('./drag-reorder-scroll-lock', () => ({ attachDragReorderTouchScrollLock: () => undefined }))
 
-type TestItem = { id: string; fixed?: boolean }
+type TestItem = { id: string; fixed?: boolean; sending?: boolean }
 
 function applyHostMove(ids: string[], move: DragReorderMove): string[] {
   const remaining = ids.filter((id) => id !== move.movedId)
@@ -201,7 +206,8 @@ function TestListHarness(args: {
   return createElement(DragReorderList<TestItem>, {
     items: args.items,
     itemKey: (item) => item.id,
-    canMove: (item) => !item.fixed,
+    canMove: (item) => !item.sending,
+    canDrag: (item) => !item.fixed,
     ...(args.rowHeight === null ? {} : { rowHeight: args.rowHeight ?? ROW_HEIGHT }),
     scopeKey: args.scopeKey,
     rowPresentation: 'plain',
@@ -428,6 +434,27 @@ describe('DragReorderList mixed movable and non-movable items', () => {
     const pairUp = runStep([fixed('X'), movable('A')], 'A', 'moveUp')
     expect(pairUp).toEqual({ move: { movedId: 'A', beforeId: 'X' }, order: ['A', 'X'] })
     expect(applyHostMove(['X', 'A'], pairUp.move!)).toEqual(['A', 'X'])
+  })
+
+  it('moves past a held card but never past or beside one the host does not hold yet', () => {
+    const moves: DragReorderMove[] = []
+    const orders: string[][] = []
+    const tree = renderList({
+      items: [{ id: 'A' }, { id: 'X', fixed: true }, { id: 'S', sending: true }],
+      onMove: (move) => void moves.push(move),
+      onReorder: (order) => void orders.push(order)
+    })
+    expect(getRowHandle(tree, 'S')).toBeNull()
+    const gesture = getRowGesture(tree, 'A')!
+    act(() => {
+      gesture._onStart?.({ absoluteY: 25 })
+      gesture._onUpdate?.({ translationY: 100, absoluteY: 125 })
+      flushReactions()
+      gesture._onFinalize?.({}, true)
+      flushReactions()
+    })
+    expect(moves).toEqual([{ movedId: 'A', afterId: 'X' }])
+    expect(orders).toEqual([['X', 'A', 'S']])
   })
 
   it('rejects non-movable source admission, synchronous onMove refusal, and unchanged drops', () => {

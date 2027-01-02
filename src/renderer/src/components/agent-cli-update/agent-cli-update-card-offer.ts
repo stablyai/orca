@@ -2,7 +2,7 @@ import type { AgentCliUpdateRow } from '../status-bar/updates/AgentCliUpdateList
 
 const STORAGE_KEY = 'orca.agentCliUpdateCard.v1'
 // Claude Code and Codex ship several times a week; a card per release would be a daily nag.
-export const AGENT_CLI_UPDATE_CARD_INTERVAL_MS = 24 * 60 * 60_000
+const AGENT_CLI_UPDATE_CARD_INTERVAL_MS = 24 * 60 * 60_000
 
 /** What the user last closed the card on, and when. */
 export type AgentCliUpdateCardMemory = {
@@ -12,7 +12,6 @@ export type AgentCliUpdateCardMemory = {
 }
 
 const NO_MEMORY: AgentCliUpdateCardMemory = { closedAt: 0, seen: [] }
-let memoryWriteRev = 0
 const listeners = new Set<(memory: AgentCliUpdateCardMemory) => void>()
 
 const onStorage = (event: StorageEvent): void => {
@@ -22,15 +21,10 @@ const onStorage = (event: StorageEvent): void => {
   if (event.key !== null && event.key !== STORAGE_KEY) {
     return
   }
-  memoryWriteRev += 1
   const next = readAgentCliUpdateCardMemory()
   for (const listener of listeners) {
     listener(next)
   }
-}
-
-export function agentCliUpdateCardMemoryRev(): number {
-  return memoryWriteRev
 }
 
 /** One CLI release on one host. */
@@ -60,8 +54,7 @@ export function readAgentCliUpdateCardMemory(): AgentCliUpdateCardMemory {
   return NO_MEMORY
 }
 
-export function writeAgentCliUpdateCardMemory(memory: AgentCliUpdateCardMemory): void {
-  memoryWriteRev += 1
+function writeAgentCliUpdateCardMemory(memory: AgentCliUpdateCardMemory): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(memory))
   } catch {

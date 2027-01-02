@@ -120,13 +120,17 @@ export function consumeHangDetectionMarker(markerPath: string): StoredHangMarker
 }
 
 export type HangMarkerWriter = {
-  write: (marker: StoredHangMarker) => void
+  /** `transition` marks a new fact, tried at once even in backoff; repeats of known state wait. */
+  write: (marker: StoredHangMarker, options?: { transition?: boolean }) => void
   /** Resolves once all currently queued async writes finish (whether they succeed or fail). */
   settled: () => Promise<void>
-  /** Retries writing the latest state when a prior async write failed and no write is active. */
+  /** Retries writing the latest state when a prior write failed and no write is active. */
   retryIfUnsettled: (marker: StoredHangMarker) => void
-  /** Shutdown only: if the marker may lag the newest state, write it synchronously to the final file (main answered, so this is safe). */
-  flushPending: (marker: StoredHangMarker) => void
+  /** If the marker may lag the newest state (or `force`), write it synchronously to `.final` and send later saves there directly. */
+  flushPending: (
+    marker: StoredHangMarker,
+    options?: { force?: boolean; respectBackoff?: boolean }
+  ) => void
 }
 
 export const HANG_MARKER_PERSIST_WAIT_MS = 250
@@ -165,71 +169,124 @@ export function createHangMarkerWriter(
 ): HangMarkerWriter {
   let latest: StoredHangMarker | null = null
   let writing = false
-  // Non-zero when the latest async write failed, so retries back off and shutdown still flushes.
+  // Non-zero when the latest write failed, so retries back off and shutdown still flushes.
   let failedAttempts = 0
   let nextRetryAt = 0
+  // Survives later repeats that replace `latest`, since those carry the transition too.
+  let transitionQueued = false
+  // Once an async write stalls or fails on macOS, every save goes directly to `.final` so it stays newest.
+  let directSync = false
   const idleWaiters: (() => void)[] = []
-  const isBackedOff = (): boolean => failedAttempts > 0 && Date.now() < nextRetryAt
+  const isBackedOff = (): boolean =>
+    !transitionQueued && failedAttempts > 0 && Date.now() < nextRetryAt
+  const needsSync = (): boolean =>
+    failedAttempts > 0 || (!directSync && (writing || latest !== null))
+  const recordFailure = (startedAt: number): void => {
+    const delayMs =
+      RETRY_BACKOFF_MS[Math.min(failedAttempts, RETRY_BACKOFF_MS.length - 1)] ?? 300_000
+    failedAttempts += 1
+    nextRetryAt = startedAt + delayMs
+  }
+  const writeFinalSync = (marker: StoredHangMarker): void => {
+    // A separate file: an already-submitted async rename can land after this and must not undo it.
+    latest = null
+    transitionQueued = false
+    if (!directSync) {
+      failedAttempts = 0
+      directSync = true
+    }
+    try {
+      writeSync(finalHangMarkerPath(markerPath), marker)
+      failedAttempts = 0
+      nextRetryAt = 0
+    } catch {
+      recordFailure(Date.now())
+    }
+    for (const resolve of idleWaiters.splice(0)) {
+      resolve()
+    }
+  }
   const run = (): void => {
     const marker = latest
-    if (!marker || isBackedOff()) {
+    if (directSync || !marker || isBackedOff()) {
       for (const resolve of idleWaiters.splice(0)) {
         resolve()
       }
       return
     }
     latest = null
+    if (transitionQueued) {
+      transitionQueued = false
+      // Its own retries start from the shortest delay, not one earned by older failures.
+      failedAttempts = 0
+    }
     writing = true
     const attemptStartedAt = Date.now()
     void writeHangDetectionMarkerAsync(markerPath, marker, renameFile)
       .then(
         () => {
-          failedAttempts = 0
-          nextRetryAt = 0
+          if (!directSync) {
+            failedAttempts = 0
+            nextRetryAt = 0
+          }
         },
         () => {
-          const delayMs =
-            RETRY_BACKOFF_MS[Math.min(failedAttempts, RETRY_BACKOFF_MS.length - 1)] ?? 300_000
-          failedAttempts += 1
-          nextRetryAt = attemptStartedAt + delayMs
+          if (!directSync) {
+            recordFailure(attemptStartedAt)
+          }
         }
       )
       .finally(() => {
         writing = false
-        run()
+        if (!directSync) {
+          run()
+        }
       })
   }
   return {
-    write: (marker) => {
+    write: (marker, options) => {
+      if (directSync) {
+        if (options?.transition) {
+          failedAttempts = 0
+        } else if (isBackedOff()) {
+          return
+        }
+        writeFinalSync(marker)
+        return
+      }
       latest = marker
+      transitionQueued ||= options?.transition === true
       if (!writing && !isBackedOff()) {
         run()
       }
     },
     settled: () =>
-      !writing
+      directSync || !writing
         ? Promise.resolve()
         : new Promise<void>((resolve) => {
             idleWaiters.push(resolve)
           }),
     retryIfUnsettled: (marker) => {
+      if (directSync) {
+        if (failedAttempts > 0 && !isBackedOff()) {
+          writeFinalSync(marker)
+        }
+        return
+      }
       if (writing || isBackedOff() || (failedAttempts === 0 && latest === null)) {
         return
       }
       latest ??= marker
       run()
     },
-    flushPending: (marker) => {
-      if (!writing && latest === null && failedAttempts === 0) {
+    flushPending: (marker, options) => {
+      if (!needsSync() && !options?.force) {
         return
       }
-      // A separate file: an already-submitted async rename can land after this and must not undo it.
-      latest = null
-      try {
-        writeSync(finalHangMarkerPath(markerPath), marker)
-      } catch {
-        // Optional diagnostics must not fail shutdown.
+      if (directSync && options?.respectBackoff && isBackedOff()) {
+        return
       }
+      writeFinalSync(marker)
     }
   }
 }
@@ -239,7 +296,8 @@ export function createHangObservationStore(
   // Injected so only the worker entry holds sync marker reads/writes under main-blocking ratchets.
   readAvailable: (path: string) => StoredHangMarker | null | undefined,
   writeSync: (path: string, marker: StoredHangMarker) => void,
-  renameFile?: (from: string, to: string) => Promise<void>
+  renameFile?: (from: string, to: string) => Promise<void>,
+  syncFallback: boolean = false
 ): {
   find: (id: string) => HangObservation | undefined
   findLast: (predicate: (item: HangObservation) => boolean) => HangObservation | undefined
@@ -253,19 +311,34 @@ export function createHangObservationStore(
   let observations = asHangObservations(initial) ?? emptyHangObservations()
   let existingUnavailable = initial === undefined
   const writer = markerPath ? createHangMarkerWriter(markerPath, writeSync, renameFile) : null
+  const hasUnsavedUnavailable = (): boolean =>
+    existingUnavailable && observations.observations.length > 0
   // Neither the read nor the queued async write throws, so a failure cannot stop the observer.
-  const save = (activeId: string | null): boolean => {
-    const existing = existingUnavailable && markerPath ? readAvailable(markerPath) : null
-    if (!writer || existing === undefined) {
+  const save = (activeId: string | null, transition: boolean): boolean => {
+    if (!writer) {
       return false
     }
     if (existingUnavailable) {
+      const existing = markerPath ? readAvailable(markerPath) : null
+      if (existing === undefined) {
+        return false
+      }
       const stored = asHangObservations(existing) ?? emptyHangObservations()
       observations = mergeHangObservations(stored, observations, activeId)
       existingUnavailable = false
     }
-    writer.write(observations)
+    writer.write(observations, { transition })
     return true
+  }
+  const persistNow = (): void => {
+    if (!writer) {
+      return
+    }
+    const force = hasUnsavedUnavailable()
+    writer.flushPending(observations, { force, respectBackoff: true })
+    if (force) {
+      existingUnavailable = false
+    }
   }
   const find = (id: string): HangObservation | undefined =>
     observations.observations.find((item) => item.id === id)
@@ -274,7 +347,7 @@ export function createHangObservationStore(
     findLast: (predicate) => observations.observations.findLast(predicate),
     add: (record, live, activeId) => {
       observations = retainHangObservation(observations, record, { reserve: live })
-      return save(activeId)
+      return save(activeId, true)
     },
     update: (id, change, activeId) => {
       const record = find(id)
@@ -282,14 +355,20 @@ export function createHangObservationStore(
         return false
       }
       observations = retainHangObservation(observations, { ...record, ...change })
-      return save(activeId)
+      // Tick stamps recur on every check, so only they wait out a failing disk's backoff.
+      const transition = Object.keys(change).some((key) => key !== 'watchdogTickAt')
+      return save(activeId, transition)
     },
-    waitSettled: (timeoutMs) => waitForHangMarkerSettled(writer, timeoutMs),
+    waitSettled: (timeoutMs) =>
+      syncFallback
+        ? waitForHangMarkerSettled(writer, timeoutMs).then(persistNow)
+        : waitForHangMarkerSettled(writer, timeoutMs),
     retryIfUnsettled: () => {
       if (!existingUnavailable) {
         writer?.retryIfUnsettled(observations)
       }
     },
-    flushPending: () => writer?.flushPending(observations)
+    flushPending: () =>
+      writer?.flushPending(observations, { force: syncFallback && hasUnsavedUnavailable() })
   }
 }

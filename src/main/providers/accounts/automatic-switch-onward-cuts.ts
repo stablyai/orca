@@ -1,12 +1,17 @@
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import { getOptionalEmailAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   automaticAccountSwitchAfter,
   readHandledSwitchRoot,
   type AutomaticAccountSwitchSettings
-} from '../../../shared/settings/host-owned-settings'
-import { isEligibleSwitchChain, nextManagedSwitchState } from './automatic-switch-source-recording'
+} from '#shared/settings/host-owned-settings'
+import {
+  isEligibleSwitchChain,
+  nextManagedSwitchState,
+  recordNoSubscriptionCooldown
+} from './automatic-switch-source-recording'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
@@ -17,6 +22,7 @@ import {
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
+import type { SkippedAccountCandidate } from './next-account-skip-log'
 import {
   switchCutMatchesSelection,
   type AutomaticAccountSwitchCut,
@@ -25,6 +31,7 @@ import {
 } from './automatic-switch-adapter'
 import {
   countAutomaticSwitchOutMarkers,
+  failedContinueFence,
   formatHandledSwitchWalkEntry,
   isOnwardSwitchCutEligible,
   onTimedOutSelect
@@ -41,8 +48,8 @@ export function buildOnwardSwitchCut(
     return undefined
   }
   const quota = (cut.signedOut.cause ?? 'signed-out') !== 'signed-out'
-  const { launchedAccount } = record
-  const { accountId: failed, home } = usageLimitCutLaunch(launchedAccount, cut.signedOut.fence)
+  const fence = failedContinueFence(record, cut)
+  const { accountId: failed, home } = usageLimitCutLaunch(record, fence)
   if (quota && failed === undefined) {
     return undefined
   }
@@ -51,7 +58,7 @@ export function buildOnwardSwitchCut(
     (quota && failed && adapter.followHostMove?.(cutId, failed, cut.turnEndedAt, true, false)
       ? failed
       : undefined)
-  const original = usageLimitCutLaunch(launchedAccount, cut.fence, cut.launchAccount).accountId
+  const original = usageLimitCutLaunch(record, cut.fence, cut.launchAccount).accountId
   if (!onwardAccountId || onwardAccountId === original) {
     return undefined
   }
@@ -65,7 +72,8 @@ export function buildOnwardSwitchCut(
       accountId: onwardAccountId,
       signedOutAt: cut.signedOut.at,
       ...(cut.signedOut.cause ? { cause: cut.signedOut.cause } : {}),
-      ...(cut.signedOut.resetsAt !== undefined ? { resetsAt: cut.signedOut.resetsAt } : {})
+      ...(cut.signedOut.resetsAt !== undefined ? { resetsAt: cut.signedOut.resetsAt } : {}),
+      ...(cut.signedOut.noSubscription ? { noSubscription: cut.signedOut.noSubscription } : {})
     }
   }
 }
@@ -116,7 +124,8 @@ export function filterManagedSwitchCuts(
   handled: ReadonlySet<string>,
   cutIdOf: (cut: AutomaticAccountSwitchCut) => string,
   cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
-  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
+  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
+  hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean
 ): { onward: boolean; pending: AutomaticAccountSwitchCut[] } {
   const eligible = cuts.filter((c) => {
     if (
@@ -130,18 +139,32 @@ export function filterManagedSwitchCuts(
     const cutId = cutIdOf(c)
     return c.onward
       ? c.onward.accountId === id && isOnwardSwitchCutEligible(handled, cutId, id, accountCount)
-      : cutResetAt(c.cut, now) > now &&
-          switchCutMatchesSelection(c, id) &&
+      : (c.spentHost ||
+          (cutResetAt(c.cut, now) > now && switchCutMatchesSelection(c, id) && !hasRoom?.(c))) &&
           !readHandledSwitchRoot(handled, cutId).present
   })
   const onward = eligible.some((c) => c.onward !== undefined)
   return { onward, pending: eligible.filter((c) => Boolean(c.onward) === onward) }
 }
 
+/** Signing in again doesn't help this account: Claude refuses its plan, not its login. */
+export const stoppedWithoutPlan = (cuts: readonly AutomaticAccountSwitchCut[]): boolean =>
+  cuts.length > 0 && cuts.every((cut) => cut.onward?.noSubscription)
+
+/** The limited account the walk began on, still waiting for its usage to reset. */
+export const limitedAccountToWaitOn = (
+  cuts: readonly AutomaticAccountSwitchCut[],
+  skipped: readonly SkippedAccountCandidate[] | undefined
+): string | undefined =>
+  skipped?.find(
+    ({ id, reason }) =>
+      reason === 'coolingDown' &&
+      cuts.some((cut) => cut.onward?.noSubscription?.limitedAccountId === id)
+  )?.id
+
 export async function markManagedOnwardSignedOut(
   provider: 'claude' | 'codex',
   id: string,
-  active: { lastAuthenticatedAt: number },
   affected: readonly AutomaticAccountSwitchCut[],
   after: number,
   isCurrent: () => boolean,
@@ -154,14 +177,21 @@ export async function markManagedOnwardSignedOut(
       hostId: (s: AccountSwitchSettings) => string | null
     }
     markSignedOut?: (accountId: string, signedOutAt: number) => void | Promise<void>
+    saveState: (patch: AccountSwitchStatePatch) => void
+    now: () => number
     canPrepare: () => boolean
   }
 ): Promise<AccountSwitchSettings | null> {
   const signedOutAt = Math.max(...affected.map((e) => e.onward!.signedOutAt))
-  if (active.lastAuthenticatedAt > signedOutAt) {
+  const active = deps.lane.accounts(deps.settings())?.find((account) => account.id === id)
+  if (!active || active.lastAuthenticatedAt > signedOutAt) {
     return null
   }
-  await deps.markSignedOut?.(id, signedOutAt)
+  if (stoppedWithoutPlan(affected)) {
+    recordNoSubscriptionCooldown(provider, id, signedOutAt, deps.now(), deps)
+  } else {
+    await deps.markSignedOut?.(id, signedOutAt)
+  }
   // Let runKeyedSerializedOperation's queued cleanup microtask release the mutation queue before checking idle.
   await Promise.resolve()
   const settings = deps.settings()
@@ -261,27 +291,30 @@ export type ManagedRollbackDeps = {
 
 export function createManagedRollbackRecorder(
   provider: OrderedAccountProvider,
-  resolveCooldown: () => {
-    explicit: Record<string, number>
-    guessed: Record<string, number>
-    resetAt: number
-  },
-  handledIds: readonly string[],
-  onward: boolean,
   deps: ManagedRollbackDeps,
   current: () => boolean,
-  superseded: Error
+  superseded: Error,
+  renewed: readonly string[] | undefined,
+  resolveCooldown: () => codec.CooldownUpdates & { resetAt: number } = () => ({
+    ...codec.emptyCooldownUpdates(),
+    resetAt: Infinity
+  }),
+  handledIds: readonly string[] = [],
+  onward = false
 ) {
   let undo: (() => void) | undefined
   return {
-    beforeCommit: (stillIdle) => {
+    beforeCommit: (stillIdle: () => boolean) => {
       const at = deps.now()
       const cd = resolveCooldown()
       if (!stillIdle() || !current() || (!onward && cd.resetAt <= at)) {
         throw superseded
       }
+      if (!handledIds.length && !renewed?.length) {
+        return
+      }
       const before = deps.settings()
-      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at)
+      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at, renewed)
       deps.saveState(rec)
       undo = () => {
         const patch = restoreAutomaticSwitchStatePatch(deps.settings(), before, rec, provider)
@@ -291,7 +324,11 @@ export function createManagedRollbackRecorder(
       }
     },
     rollback: () => undo?.(),
-    watchTimeout: (selectP, expectedId, sameHost) =>
+    watchTimeout: (
+      selectP: Parameters<typeof onTimedOutSelect>[0],
+      expectedId: string,
+      sameHost: () => boolean
+    ) =>
       onTimedOutSelect(selectP, expectedId, (ok) => {
         if (!ok && sameHost()) {
           undo?.()

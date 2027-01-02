@@ -1,18 +1,18 @@
 import { dirname, posix, win32 } from 'node:path'
 import { writeFile } from 'node:fs/promises'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   resolveWorktreeHostPath,
   type GitMetadataPathOptions
-} from '../../../../shared/git/metadata/git-metadata-path'
+} from '#shared/git/metadata/git-metadata-path'
 import {
   parseWorktreePreparationIdOwnerPid,
   parseWorktreePreparationOwnerMachine,
   parseWorktreePreparationOwnerPid,
   WORKTREE_CREATE_PREPARATION_DIRECTORY,
   WORKTREE_CREATE_PREPARATION_MARKER_SUFFIX
-} from '../../../../shared/worktree/creation/create-preparation'
+} from '#shared/worktree/creation/create-preparation'
 import {
   lstatBigInt,
   readUtf8File,
@@ -23,6 +23,7 @@ import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import { WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS } from '../worktree-operation-options'
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
+import { isRecord } from '#shared/validation/record'
 
 const MAX_OWNERSHIP_MARKER_BYTES = 4096n
 
@@ -79,7 +80,7 @@ export function parsePreparationCheckoutIdentity(raw: string): PreparationChecko
 }
 
 /** Resolve the sibling `.orca-prep.json` marker path for a checkout directly under `.orca-preparing/`. */
-export function resolvePreparationOwnershipMarkerPath(
+function resolvePreparationOwnershipMarkerPath(
   worktreePath: string,
   options: GitMetadataPathOptions = {}
 ): { markerHostPath: string; preparationId: string } | null {
@@ -179,10 +180,6 @@ export async function unlinkPreparationOwnershipMarker(
   } catch {
     // Best-effort marker cleanup must never mask checkout removal or finalization.
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 export function parsePreparationOwnershipMarker(raw: string): PreparationOwnershipMarker | null {

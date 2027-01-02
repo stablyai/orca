@@ -24,13 +24,13 @@ import {
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { attachDragReorderTouchScrollLock } from './drag-reorder-scroll-lock'
 import {
-  clampDragReorderIndex,
   dragReorderTarget,
   dragReorderLayout,
   dragReorderMove,
   type DragReorderMove,
   dragReorderPositionsFromKeys,
   moveDragReorderKey,
+  orderedKeysFromDragReorderPositions,
   type DragReorderPositions
 } from './drag-reorder-positions'
 
@@ -43,8 +43,11 @@ const AUTO_SCROLL_MAX_SPEED = 560
 export type DragReorderListProps<ItemT> = {
   items: ItemT[]
   itemKey: (item: ItemT) => string
-  /** Source eligibility: false omits the row's grip, drag gesture, and move actions, while other rows may still move past it. */
   canMove?: (item: ItemT) => boolean
+  /** False leaves a row no grip, drag or move actions, while the others may still move past it. */
+  canDrag?: (item: ItemT) => boolean
+  /** Rows `canMove` refuses stay put while others are dragged past them, e.g. a divider. */
+  fixedRowsHoldSlots?: boolean
   isMoveDisabled?: (item: ItemT) => boolean
   rowHeight?: number
   scopeKey?: string
@@ -54,6 +57,8 @@ export type DragReorderListProps<ItemT> = {
   /** Where a settings row's hairline starts: at its text. */
   separatorInset?: number
   renderRow: (item: ItemT, handle: ReactNode) => ReactNode
+  /** Called with every item key each time a held row changes place, before any drop. */
+  onDragOrderChange?: (orderedKeys: string[]) => void
   /** Called with every item key in the new order after a drop changes it. */
   onReorder?: (orderedKeys: string[]) => void
   /** False refuses this proposal synchronously, before local positions are committed. */
@@ -69,6 +74,8 @@ export function DragReorderList<ItemT>({
   items,
   itemKey,
   canMove,
+  canDrag,
+  fixedRowsHoldSlots = false,
   isMoveDisabled,
   rowHeight,
   scopeKey = '',
@@ -76,6 +83,7 @@ export function DragReorderList<ItemT>({
   liftFromRow = false,
   separatorInset,
   renderRow,
+  onDragOrderChange,
   onReorder,
   onMove,
   onDragActiveChange,
@@ -85,6 +93,16 @@ export function DragReorderList<ItemT>({
 }: DragReorderListProps<ItemT>): React.JSX.Element {
   const keys = items.map(itemKey)
   const keySignature = keys.join(KEY_SEPARATOR)
+  const fixedSignature = fixedRowsHoldSlots
+    ? items
+        .filter((item) => canMove?.(item) === false)
+        .map(itemKey)
+        .join(KEY_SEPARATOR)
+    : ''
+  const fixedKeys = useMemo(
+    () => (fixedSignature ? fixedSignature.split(KEY_SEPARATOR) : []),
+    [fixedSignature]
+  )
   const [measured, setMeasured] = useState<{
     sizes: Record<string, number>
     revision: number
@@ -192,6 +210,16 @@ export function DragReorderList<ItemT>({
     measurement.value = { sizes: rowSizes, key: measurementKey }
   }, [rowSizes, measurementKey, measurement])
 
+  const dragOrderCallback = useRef(onDragOrderChange)
+  useLayoutEffect(() => {
+    dragOrderCallback.current = onDragOrderChange
+  }, [onDragOrderChange])
+  const previewEnabled = onDragOrderChange !== undefined
+  const reportDragOrder = useCallback(
+    (orderedKeys: string[]) => dragOrderCallback.current?.(orderedKeys),
+    []
+  )
+
   const updateDragPosition = (key: string): void => {
     'worklet'
     if (activeKey.value !== key) {
@@ -202,10 +230,13 @@ export function DragReorderList<ItemT>({
     const sizes = measurement.value.sizes
     const top = Math.min(Math.max(rawTop, 0), Math.max(0, height - (sizes[key] ?? 0)))
     activeTop.value = top
-    const target = dragReorderTarget(positions.value, sizes, layout.value, key, top)
+    const target = dragReorderTarget(positions.value, sizes, layout.value, key, top, fixedKeys)
     if (positions.value[key] !== target) {
-      positions.value = moveDragReorderKey(positions.value, key, target)
+      positions.value = moveDragReorderKey(positions.value, key, target, fixedKeys)
       runOnJS(triggerSelection)()
+      if (previewEnabled) {
+        runOnJS(reportDragOrder)(orderedKeysFromDragReorderPositions(positions.value))
+      }
     }
   }
 
@@ -264,7 +295,7 @@ export function DragReorderList<ItemT>({
         return
       }
       const source = items.find((item) => itemKey(item) === movedId)
-      if (!source || (canMove && !canMove(source))) {
+      if (!source || canMove?.(source) === false || canDrag?.(source) === false) {
         if (dragged) {
           runOnUI(() => {
             'worklet'
@@ -273,11 +304,12 @@ export function DragReorderList<ItemT>({
         }
         return
       }
-      const changed = orderedKeys.join(KEY_SEPARATOR) !== keySignature
-      if (!changed) {
-        return
-      }
-      const move = dragReorderMove(orderedKeys, movedId)
+      const movableKeys = new Set(items.filter((item) => !canMove || canMove(item)).map(itemKey))
+      const nextMovable = orderedKeys.filter((key) => movableKeys.has(key))
+      let at = 0
+      const next = keys.map((key) => (movableKeys.has(key) ? nextMovable[at++]! : key))
+      const changed = next.join(KEY_SEPARATOR) !== keySignature
+      const move = changed ? dragReorderMove(nextMovable, movedId) : null
       if (move && onMove?.(move) === false) {
         if (dragged) {
           runOnUI(() => {
@@ -287,13 +319,28 @@ export function DragReorderList<ItemT>({
         }
         return
       }
+      // Protected rows retain their slots even when the drop needs no host move.
       runOnUI((nextPositions: DragReorderPositions) => {
         'worklet'
         positions.value = nextPositions
-      })(dragReorderPositionsFromKeys(orderedKeys))
-      onReorder?.(orderedKeys)
+      })(dragReorderPositionsFromKeys(next))
+      if (changed) {
+        onReorder?.(next)
+      }
     },
-    [onReorder, onMove, keySignature, catalog, canMove, items, itemKey, positions, initialPositions]
+    [
+      onReorder,
+      onMove,
+      keySignature,
+      catalog,
+      canMove,
+      canDrag,
+      items,
+      itemKey,
+      keys,
+      positions,
+      initialPositions
+    ]
   )
 
   const commitReorderRef = useRef(commitReorder)
@@ -314,21 +361,21 @@ export function DragReorderList<ItemT>({
   // move up/down accessibility actions that commit the same reorder.
   const moveRowByAccessibilityAction = useCallback(
     (key: string, delta: number) => {
-      const source = items.find((item) => itemKey(item) === key)
-      if (!source || (canMove && !canMove(source))) {
-        return
-      }
-      const fromIndex = keys.indexOf(key)
+      const movableKeys = items.filter((item) => !canMove || canMove(item)).map(itemKey)
+      const fromIndex = movableKeys.indexOf(key)
       if (fromIndex === -1) {
         return
       }
-      const toIndex = clampDragReorderIndex(fromIndex + delta, keys.length)
+      const toIndex = Math.min(Math.max(fromIndex + delta, 0), movableKeys.length - 1)
       if (toIndex === fromIndex) {
         return
       }
-      const next = [...keys]
-      next.splice(fromIndex, 1)
-      next.splice(toIndex, 0, key)
+      const nextMovable = [...movableKeys]
+      nextMovable.splice(fromIndex, 1)
+      nextMovable.splice(toIndex, 0, key)
+      let at = 0
+      const movable = new Set(movableKeys)
+      const next = keys.map((entry) => (movable.has(entry) ? nextMovable[at++]! : entry))
       commitReorder(next, key)
     },
     [keys, commitReorder, canMove, items, itemKey]
@@ -373,11 +420,12 @@ export function DragReorderList<ItemT>({
           rowHeight={rowHeight}
           ready={ready}
           measurementKey={measurementKey}
-          movable={!canMove || canMove(item)}
+          movable={canMove?.(item) !== false && canDrag?.(item) !== false}
           disabled={isMoveDisabled?.(item) ?? false}
           presentation={rowPresentation}
           liftFromRow={liftFromRow}
           separatorInset={separatorInset}
+          fixedKeys={fixedKeys}
           onMeasure={onMeasure}
           shared={shared}
           scrollOffsetY={scrollOffsetY}

@@ -1,17 +1,19 @@
+import { isRegisteredSshTarget } from '../../browser/routing/local-host-partitions/local-ssh-browser-targets'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
-import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
-import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
-import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import { parseCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import { browserCookieImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookiesIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
-import type { BrowserCookieSourceSitesResult } from '../../../shared/browser/cookies/browser-cookie-source-sites'
+import type { BrowserCookieSourceSitesResult } from '#shared/browser/cookies/browser-cookie-source-sites'
 import type {
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
-} from '../../../shared/browser/cookies/browser-cookie-refresh'
+} from '#shared/browser/cookies/browser-cookie-refresh'
+import { isTeamBrowserCookieImportBlocked } from '../../browser/browser-team-policy'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 const optionalString = (v: unknown): string | undefined =>
@@ -44,11 +46,6 @@ function refreshTarget(args: unknown): BrowserCookieRefreshTarget | null {
   }
 }
 
-async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
-  const { getSshConnectionStore } = await import('../ssh/ssh')
-  return getSshConnectionStore()?.getTarget(targetId) !== undefined
-}
-
 /** A page routed through an SSH host names its host, so the import lands in that host's jar. */
 function sshRouteTargetId(args: { sshTargetId?: unknown }): string | null {
   return typeof args.sshTargetId === 'string' && args.sshTargetId.length > 0
@@ -79,6 +76,9 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
       }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
+      }
       if (
         typeof args?.browserFamily !== 'string' ||
         (args.browserProfile !== undefined && typeof args.browserProfile !== 'string')
@@ -108,6 +108,9 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
     ): Promise<BrowserCookieImportResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
+      }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
       }
       const sites = parseCookieImportSites(args.sites)
       if (!sites.ok) {
@@ -153,7 +156,11 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
     'browser:session:cookieRefreshSource',
     async (event, args: unknown): Promise<{ source: BrowserCookieRefreshSource | null } | null> => {
       const target = refreshTarget(args)
-      if (!isTrustedBrowserRenderer(event.sender) || !target) {
+      if (
+        !isTrustedBrowserRenderer(event.sender) ||
+        !target ||
+        isTeamBrowserCookieImportBlocked()
+      ) {
         return { source: null }
       }
       const { browserCookieRefreshSource } =
@@ -168,6 +175,9 @@ export function registerBrowserSourceCookieImportHandlers(ipc: IpcHandleRegistra
     async (event, args: unknown): Promise<BrowserCookieImportResult | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
+      }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
       }
       const target = refreshTarget(args)
       if (!target) {

@@ -2,7 +2,6 @@ import { useOriginalFolderProject } from '../folder-workspaces/use-original-fold
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import type { AppState } from '@/store/types'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -25,8 +24,11 @@ import {
   usePluginPanelsStore,
   type PluginPanelsFetchStatus
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { canRevealRightSidebar } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import {
+  selectActiveWorkspaceCovered,
+  selectPendingCreationShown,
   selectRightSidebarOwnerWorktreeId,
   selectWorktreeCreationSurfaceShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -35,20 +37,25 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { activityItemStatus } from './activity-bar-item-names'
-import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import type { Bot } from '../../../../../shared/bot-types'
-import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
-import { useBotGroupMembers } from '../../bots/use-bot-group-members'
+import { usePublishedBotsNeedsYou } from '../../bots/needs-you/bot-needs-you-published'
+import { useBotGroupMembers } from '../../bots/groups/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
   activeFolderWorkspaceKey: string | null
+  /** The folder whose remembered tab applies: unlike the active key, it stays under the start page. */
+  folderTabMemoryKey: string | null
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
   installedPluginTabKeys: Set<string>
-  isBotPage: boolean
+  /** Bot pages and group homes lead with Home and arrange from the bot-page order. */
+  showsHomeTab: boolean
+  isGroupHome: boolean
+  groupMembers: readonly Bot[]
 }
 
 /** Counts from the bot's reads (`useBotNow`), which only the loaded sidebar pays for. */
@@ -56,44 +63,56 @@ export type RightSidebarBotBadges = { needsYou: number; connectorsNeedingOwner: 
 
 const NO_BOT_BADGES: RightSidebarBotBadges = { needsYou: 0, connectorsNeedingOwner: 0 }
 
-const OWNER_FIELDS = [
+export const CREATION_SURFACE_FIELDS = [
   'activeView',
   'activePendingCreationId',
   'pendingWorktreeCreations',
-  'activeWorktreeId'
+  'startPages'
 ] as const
-const selectOwnerWorktreeId = (s: Pick<AppState, (typeof OWNER_FIELDS)[number]>): string | null =>
-  selectWorktreeCreationSurfaceShown(s) ? null : s.activeWorktreeId
+export const OWNER_FIELDS = [...CREATION_SURFACE_FIELDS, 'activeWorktreeId'] as const
 
 /** The bot whose page the right sidebar shows; null while the sidebar is closed. */
 export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | null {
-  const ownerId = useAppStoreFields(OWNER_FIELDS, selectOwnerWorktreeId)
-  const shownOwnerId = rightSidebarOpen ? ownerId : null
-  const physicalOwnerId = shownOwnerId ? physicalWorkspaceOf(shownOwnerId) : null
-  const isFolderWorkspace = parseWorkspaceKey(physicalOwnerId ?? '')?.type === 'folder'
-  return useBotForWorkspace(isFolderWorkspace ? physicalOwnerId : null)
+  const ownerId = useAppStoreFields(OWNER_FIELDS, selectRightSidebarOwnerWorktreeId)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  return useBotForWorkspace(rightSidebarOpen ? ownerId : null, hostId)
 }
 
 export function useRightSidebarActivityItems({
   rightSidebarOpen,
+  bot,
   botBadges = NO_BOT_BADGES
 }: {
   rightSidebarOpen: boolean
+  bot: Bot | null
   botBadges?: RightSidebarBotBadges
 }): RightSidebarActivityItems {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const explorerShortcut = useShortcutLabel('sidebar.explorer.toggle')
-  const sourceControlShortcut = useShortcutLabel('sidebar.sourceControl.toggle')
-  const checksShortcut = useShortcutLabel('sidebar.checks.toggle')
-  const portsShortcut = useShortcutLabel('sidebar.ports.toggle')
-  const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
+  const explorerShortcut = useOptionalShortcutLabel('sidebar.explorer.toggle') ?? ''
+  const sourceControlShortcut = useOptionalShortcutLabel('sidebar.sourceControl.toggle') ?? ''
+  const checksShortcut = useOptionalShortcutLabel('sidebar.checks.toggle') ?? ''
+  const portsShortcut = useOptionalShortcutLabel('sidebar.ports.toggle') ?? ''
+  // Same check as the keys, so a tab never names a shortcut that does nothing.
+  const tabShortcutsWork = useAppStoreFields(OWNER_FIELDS, (s) =>
+    canRevealRightSidebar({
+      activeView: s.activeView,
+      creationLayoutActive: selectActiveWorkspaceCovered(s)
+    })
+  )
+  const creationSurfaceShown = useAppStoreFields(
+    CREATION_SURFACE_FIELDS,
+    selectWorktreeCreationSurfaceShown
+  )
   const activeWorktreeId = useAppStore((s) =>
     rightSidebarOpen ? selectRightSidebarOwnerWorktreeId(s) : null
   )
   // Hide Git-only tabs for folder workspaces.
   const activeWorktree = useAppStore((s) =>
-    activeWorktreeId ? (s.getKnownWorktreeById(activeWorktreeId) ?? null) : null
+    activeWorktreeId
+      ? (s.getKnownWorktreeById(activeWorktreeId, s.activeWorkspaceExecutionHostId ?? undefined) ??
+        null)
+      : null
   )
   const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
   const physicalActiveWorktreeId = activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null
@@ -105,22 +124,21 @@ export function useRightSidebarActivityItems({
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
-  const bot = useRightSidebarActivityBot(rightSidebarOpen)
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
   const groupMembers = useBotGroupMembers(group)
   // A bot's first tab is Home: its badge counts Orca's asks and items in Needs you. A group's counts
-  // its members' as their own tabs do, published by its open panel.
+  // its members' as their own tabs do, even while a plugin replaces Home.
   const groupNeedsYou = usePublishedBotsNeedsYou(groupMembers)
   const needsYou = isGroupHome ? groupNeedsYou : botBadges.needsYou
   const showsHomeTab = isBot || isGroupHome
   const showsPeopleTab = useCanViewTeammates(bot)
   const connectorsNeedingOwner = botBadges.connectorsNeedingOwner
-  // Creation shows neither the prior chat's workers nor polls for them.
+  // The creation surface shows neither the prior chat's workers nor polls for them.
   const hasChatWorkers =
-    useFocusedChatWorkers(rightSidebarOpen && !isBot && !creatingWorktree).workers.length > 0 &&
-    !creatingWorktree
+    useFocusedChatWorkers(rightSidebarOpen && !isBot && !creationSurfaceShown).workers.length > 0 &&
+    !creationSurfaceShown
   // Why the owner: a managed server's workspace names its server, not an SSH connection.
   const hasRemoteHost = useAppStore((s) =>
     portsPanelReachesRemoteHost(
@@ -133,7 +151,7 @@ export function useRightSidebarActivityItems({
   )
   const pluginPanels = usePluginPanels()
   const visiblePluginPanels = useMemo(
-    () => (pluginSystemEnabled ? pluginPanels : []),
+    () => (pluginSystemEnabled ? pluginPanels.filter((panel) => panel.placement !== 'page') : []),
     [pluginPanels, pluginSystemEnabled]
   )
   const installedPlugins = usePluginPanelsStore((s) => s.plugins)
@@ -145,17 +163,17 @@ export function useRightSidebarActivityItems({
   )
   // Why here: the checks tab announces this status, so a plugin tab's name is judged against it.
   const checksStatus = useAppStore((s) =>
-    s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
+    s.rightSidebarOpen && !creationSurfaceShown ? getActiveChecksStatus(s) : null
   )
 
   // A bot's page labels every tab (labeledTab): Home, Connectors, Chats, Files.
   const activityItems = useMemo<ActivityBarItem[]>(() => {
     const builtInItems = getDefaultRightSidebarActivityItems({
       t,
-      explorerShortcut,
-      sourceControlShortcut,
-      checksShortcut,
-      portsShortcut,
+      explorerShortcut: tabShortcutsWork ? explorerShortcut : '',
+      sourceControlShortcut: tabShortcutsWork ? sourceControlShortcut : '',
+      checksShortcut: tabShortcutsWork ? checksShortcut : '',
+      portsShortcut: tabShortcutsWork ? portsShortcut : '',
       isBot,
       showsHomeTab,
       needsYou,
@@ -172,7 +190,7 @@ export function useRightSidebarActivityItems({
         builtInTabNames(builtInItems, t)
       ).map((item) => ({
         ...item,
-        labeledTab: isBot
+        labeledTab: showsHomeTab
       }))
     ]
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
@@ -183,6 +201,7 @@ export function useRightSidebarActivityItems({
     visiblePluginPanels,
     portsShortcut,
     sourceControlShortcut,
+    tabShortcutsWork,
     isBot,
     showsHomeTab,
     needsYou,
@@ -221,13 +240,23 @@ export function useRightSidebarActivityItems({
   )
 
   const activeFolderWorkspaceKey = isFolderWorkspace ? physicalActiveWorktreeId : null
+  const folderTabMemoryKey = useAppStoreFields(OWNER_FIELDS, (s) => {
+    if (!rightSidebarOpen || !s.activeWorktreeId || selectPendingCreationShown(s)) {
+      return null
+    }
+    const key = physicalWorkspaceOf(s.activeWorktreeId)
+    return parseWorkspaceKey(key)?.type === 'folder' ? key : null
+  })
 
   return {
     visibleItems,
     activeFolderWorkspaceKey,
+    folderTabMemoryKey,
     pluginSystemEnabled,
     pluginFetchStatus,
     installedPluginTabKeys,
-    isBotPage: isBot
+    showsHomeTab,
+    isGroupHome,
+    groupMembers
   }
 }

@@ -1,33 +1,21 @@
 import type { BrowserWindow } from 'electron'
-import { isAgentStatusState } from '../../shared/agent-status/contracts/agent-status-types'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../shared/window-ownership/window-claims'
+import { isAgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import { installBotWindowTitleNeedsYouSync } from './bot-window-title-needs-you'
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState } from '../startup/main-process-state'
+import { getRuntimeEnvironmentRegistryRoot } from '../runtime/environments/catalog/runtime-environment-registry-root'
 import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from './app-window-registry'
 import { ownerOfTab } from './app-window-routing'
-import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   WindowTitleStatusCoordinator,
   classifyAgentPayloadTitleStatus,
-  formatWindowTitleWithStatus,
-  shouldInvalidateWindowBaseTitles,
-  type WindowTitleStatusLevel,
-  type WindowTitleStatusPorts
+  shouldInvalidateWindowBaseTitles
 } from './window-title-status-coordinator'
 
-export {
-  WindowTitleStatusCoordinator,
-  classifyAgentPayloadTitleStatus,
-  formatWindowTitleWithStatus,
-  shouldInvalidateWindowBaseTitles,
-  type WindowTitleStatusLevel,
-  type WindowTitleStatusPorts
-}
+export { WindowTitleStatusCoordinator }
 
 let activeCoordinator: WindowTitleStatusCoordinator | null = null
 
@@ -65,7 +53,15 @@ const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): strin
     ? 'Orca'
     : translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
 
-export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dispose(): void } {
+export type WindowTitleSource = {
+  describeWindowTitle(windowKey: string): string
+  describeAllWindowTitles(): ReadonlyMap<string, string>
+}
+
+export function installWindowTitleCoordinator(source: WindowTitleSource): {
+  readonly coordinator: WindowTitleStatusCoordinator
+  dispose(): void
+} {
   const guardedTitleWindows = new WeakSet<BrowserWindow>()
   const preventHtmlTitleOverwrite = (window: BrowserWindow): void => {
     if (window.isDestroyed() || guardedTitleWindows.has(window)) {
@@ -79,10 +75,10 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
     ownerOf: (ws, paneKey) => ownerOfTab(ws, paneKey ? parsePaneKey(paneKey)?.tabId : undefined),
     listFullWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     getBaseTitle: (windowKey) =>
-      formatFullWindowBaseTitle(windowKey, runtime.windowOwnership.describeWindowTitle(windowKey)),
+      formatFullWindowBaseTitle(windowKey, source.describeWindowTitle(windowKey)),
     getAllBaseTitles: () => {
       const titles = new Map<string, string>([[MAIN_WINDOW_KEY, 'Orca']])
-      for (const [windowKey, ownedTitle] of runtime.windowOwnership.describeAllWindowTitles()) {
+      for (const [windowKey, ownedTitle] of source.describeAllWindowTitles()) {
         titles.set(windowKey, formatFullWindowBaseTitle(windowKey, ownedTitle))
       }
       return titles
@@ -107,24 +103,6 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
   }
   coordinator.invalidateBaseTitles()
 
-  const botNeedsYouSync = installBotWindowTitleNeedsYouSync(runtime, coordinator)
-  const unsubscribeOwnership = runtime.windowOwnership.onStateChanged(() => {
-    botNeedsYouSync.syncOnOwnershipChanged()
-    coordinator.invalidateBaseTitles()
-  })
-  const unsubscribeStore = mainProcessState.store?.onStateWritten((domains, options) => {
-    if (
-      !runtime.windowOwnership.hasSecondaryClaims() ||
-      !shouldInvalidateWindowBaseTitles(
-        domains,
-        options,
-        runtime.windowOwnership.groups.hasTabWindows()
-      )
-    ) {
-      return
-    }
-    coordinator.invalidateBaseTitles()
-  })
   const unsubscribeWindows = onAppWindowsChanged((event) => {
     if (event.entry.trust !== 'full') {
       return
@@ -141,15 +119,55 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
   mainI18n.on('languageChanged', onLanguageChanged)
 
   return {
+    coordinator,
     dispose: () => {
       if (activeCoordinator === coordinator) {
         activeCoordinator = null
       }
-      botNeedsYouSync.dispose()
-      unsubscribeOwnership()
-      unsubscribeStore?.()
       unsubscribeWindows()
       mainI18n.off('languageChanged', onLanguageChanged)
+    }
+  }
+}
+
+export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dispose(): void } {
+  const { windowOwnership } = runtime.parts.window
+  const core = installWindowTitleCoordinator(windowOwnership)
+  const { coordinator } = core
+
+  const botNeedsYouSync = installBotWindowTitleNeedsYouSync(runtime, coordinator)
+  const stopEnvironmentNames = runtime.parts.window.environmentTitleNames.watch(
+    getRuntimeEnvironmentRegistryRoot(),
+    () => coordinator.invalidateBaseTitles()
+  )
+  const unsubscribeOwnership = windowOwnership.onStateChanged(() => {
+    botNeedsYouSync.syncOnOwnershipChanged()
+    coordinator.invalidateBaseTitles()
+    runtime.parts.window.environmentTitleNames.refresh()
+  })
+  const unsubscribeStore = mainProcessState.store?.onStateWritten((domains, options) => {
+    if (
+      !windowOwnership.hasSecondaryClaims() ||
+      !shouldInvalidateWindowBaseTitles(domains, options, windowOwnership.groups.hasTabWindows())
+    ) {
+      return
+    }
+    coordinator.invalidateBaseTitles()
+  })
+  const unsubscribeSettings = mainProcessState.store?.onSettingsChanged((updates) => {
+    if ('hostSettingOverrides' in updates && windowOwnership.hasSecondaryClaims()) {
+      coordinator.invalidateBaseTitles()
+    }
+  })
+
+  return {
+    dispose: () => {
+      botNeedsYouSync.dispose()
+      stopEnvironmentNames()
+      unsubscribeOwnership()
+      unsubscribeStore?.()
+      unsubscribeSettings?.()
+      core.dispose()
     }
   }
 }

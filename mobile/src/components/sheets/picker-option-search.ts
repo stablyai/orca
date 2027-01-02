@@ -1,17 +1,16 @@
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 
 export function filterPickerOptions<T extends { label: string; subtitle?: string }>(
   options: readonly T[],
   query: string
 ): T[] {
-  const searchQuery = toComposedSearchQuery(query.trim().toLocaleLowerCase())
-  return options.filter((option) =>
-    includesComposedSearchText(
-      `${option.label} ${option.subtitle ?? ''}`.toLocaleLowerCase(),
-      searchQuery
-    )
-  )
+  const searchWords = toSearchWords(query)
+  return options.filter((option) => {
+    const text = foldSearchText(`${option.label}\n${option.subtitle ?? ''}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
+  })
 }

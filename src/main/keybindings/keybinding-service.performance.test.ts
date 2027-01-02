@@ -4,13 +4,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type * as FeatureGatesModule from '../../shared/keybindings/keybinding-feature-gates'
-import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
+import type * as FeatureGatesModule from '#shared/keybindings/keybinding-feature-gates'
+import { getUnavailableKeybindingActionIds } from '#shared/keybindings/keybinding-feature-gates'
 import { KeybindingService } from './keybinding-service'
 
 const counts = vi.hoisted(() => ({ masks: 0 }))
 
-vi.mock('../../shared/keybindings/keybinding-feature-gates', async (importOriginal) => {
+vi.mock('#shared/keybindings/keybinding-feature-gates', async (importOriginal) => {
   const actual = await importOriginal<typeof FeatureGatesModule>()
   return {
     ...actual,

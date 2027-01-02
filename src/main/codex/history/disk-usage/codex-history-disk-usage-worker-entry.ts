@@ -1,8 +1,8 @@
 import { lstatSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { parentPort } from 'node:worker_threads'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import type { CodexHistoryDiskUsage } from '../../../../shared/workspace-cleanup/codex-history-disk-usage'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { CodexHistoryDiskUsage } from '#shared/workspace-cleanup/codex-history-disk-usage'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'
 import {
   assertOwnedHostCodexManagedHomePath,
@@ -13,13 +13,16 @@ import type {
   CodexHistoryDiskUsageWorkerRequest,
   CodexHistoryDiskUsageWorkerResponse
 } from './codex-history-disk-usage-worker-protocol'
-import { openDirectorySync } from '../../../../shared/open-directory'
+import { openDirectorySync } from '#shared/open-directory'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Sync calls on purpose: this file runs only on its worker thread, and per-file async stats would
 // cost ~50x more and occupy the libuv pool Electron main shares.
 
 // `.orca-legacy-copy.<attempt>`: an old session copy's own bytes, kept once its name points at the source.
-const ROLLOUT_FILE = /^rollout-.*\.jsonl(?:\.zst|\.orca-legacy-copy\.\d+)?$/
+// `.orca-leftover-<id>`: a duplicate the copies cleanup kept beside a newer file with its name.
+const ROLLOUT_FILE =
+  /^rollout-.*\.jsonl(?:\.orca-legacy-copy\.\d+|(?:\.zst)?(?:\.orca-leftover-[0-9a-f]{8})?)$/
 // Live, archived, twins set aside when history was shared, and `<folder>[.<ms>].orca-profile-merge` conflicts.
 const HISTORY_FOLDERS = ['sessions', 'archived_sessions', '.orca-set-aside-rollouts']
 const MERGE_PENDING_FOLDER = /\.orca-profile-merge$/
@@ -244,7 +247,7 @@ if (port) {
       response = {
         id: request.id,
         ok: false,
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       }
     }
     port.postMessage(response)

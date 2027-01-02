@@ -1,7 +1,7 @@
 import type { ConnectorMachine } from './connector-machine'
 import type { ConnectorTokenMint } from './connector-transport'
 import type { ConnectorReplyJournal } from './connector-reply-outbox'
-import type { ConnectorWakeSocketFactory } from './connector-wake-socket'
+import type { ConnectorWakeSocketFactory } from './polling/connector-wake-socket'
 import type { InviteWakeSignIn } from './connector-invite-wake'
 
 /** What a host's link to the Orca Cloud connector is built from. */
@@ -19,9 +19,15 @@ export type ConnectorCloudOptions = {
   onStatusChanged?: () => void
   /** The signed-in account is another one, or none: setups in flight belong to the old one. */
   onAccountSwitched?: () => void
+  /** A sign-in, also as the same account, or another active team. */
+  onAccountChanged?: () => void
   fetchImpl?: typeof globalThis.fetch
-  /** The journal's reply outbox (design item 125); null while no journal is open. */
+  /** The journal's reply outbox; null while no journal is open. */
   replyJournal?: () => ConnectorReplyJournal | null
+  /** A Slack reply or turn-end settled (accepted after journal.sent, or dropped). */
+  onRepliesSettled?: (externalId?: string) => void
+  /** The cloud asked this host to re-send open Slack item-ask cards. */
+  onRefillItemAsks?: () => void
   /** The sign-in's own way to the share list and the invite wake; without it shares are read as a
    *  connector. */
   signIn?: InviteWakeSignIn

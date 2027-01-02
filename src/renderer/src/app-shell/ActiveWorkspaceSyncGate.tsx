@@ -1,11 +1,12 @@
+import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
+import { useSourceControlWatchConsumers } from '@/lib/editor/external-changes/watching/source-control-watch-consumers'
 import { useWebSessionTabsSync } from '../runtime/web-session-tabs-sync/use-web-session-tabs-sync'
 import { useVisibleReviewRefreshReporting } from '../store/slices/hosted-review/refresh/use-visible-review-refresh-reporting'
 import { useRemoteHostPRAutoRefreshCadence } from '../store/github/refresh/use-remote-host-pr-auto-refresh-cadence'
-import { useBotPanelMemory } from '../components/bots/use-bot-panel-memory'
+import { useBotPanelMemory } from '../components/bots/panel/use-bot-panel-memory'
 import { LazyBackgroundService } from './LazyBackgroundService'
 
 const GitStatusPolling = lazy(() =>
@@ -44,8 +45,7 @@ export function ActiveWorkspaceSyncGate(): React.JSX.Element {
   const hasPollableWorktree = useAppStoreFields(
     ['activeWorktreeId', 'worktreesByRepo'],
     (state) =>
-      state.activeWorktreeId !== null ||
-      Object.values(selectWorktreesByRepo(state)).some((worktrees) => worktrees.length > 0)
+      state.activeWorktreeId !== null || getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
   )
   const hasSourceControlSections = useSourceControlWatchConsumers().length > 0
   return (

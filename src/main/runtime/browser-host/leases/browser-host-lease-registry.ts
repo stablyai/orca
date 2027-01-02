@@ -4,7 +4,7 @@ import type { BrowserHostLeaseRegistryOptions } from './browser-host-lease-regis
 import type { BrowserHostPageInitializationInput } from '../client-pages/browser-host-page-initialization'
 import { switchBrowserHostClientProfile } from '../profiles/browser-host-client-profile-switch'
 import { randomUUID } from 'node:crypto'
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserHostCommandResultParams } from '../commands/browser-host-command-state'
 import { requireBrowserHostCommandResultLedger } from './browser-host-lease-records'
 import type {
@@ -27,10 +27,11 @@ import {
   type BrowserClientPageAuthority,
   type BrowserPageRetirement
 } from '../reconciliation/browser-host-page-placement'
-import type {
-  RuntimeBrowserClientPlacement,
-  RuntimeBrowserPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import {
+  sameRuntimeBrowserPlacement,
+  type RuntimeBrowserClientPlacement,
+  type RuntimeBrowserPlacement
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import { requireLiveBrowserClientPage } from '../reconciliation/browser-host-page-authority'
 import type { BrowserHostFenceReason } from './browser-host-lease-fence'
 import { dispatchBrowserHostLeaseFence } from './browser-host-lease-fence-dispatch'
@@ -50,7 +51,10 @@ import {
   type BrowserHostLeaseAttachInput
 } from './browser-host-lease-attachment'
 import { BrowserHostTunnelRegistry } from './browser-host-tunnel-registry'
-import { requireBrowserHostLeaseState } from './browser-host-lease-state-resolution'
+import {
+  findBrowserHostLeaseStateByGeneration,
+  requireBrowserHostLeaseState
+} from './browser-host-lease-state-resolution'
 import {
   requireBrowserClientPageConnection,
   type BrowserClientPageConnectionInput
@@ -65,7 +69,7 @@ export class BrowserHostLeaseRegistry {
   readonly authorityRuntimeId: string
   readonly authorityEpoch: string
   private readonly generations = new BrowserHostGenerationCounter()
-  private readonly leasesByClientId = new Map<string, BrowserHostLeaseState>()
+  private readonly leasesByKey = new Map<string, BrowserHostLeaseState>()
   private readonly tunnels = new BrowserHostTunnelRegistry()
   private readonly pageGrants = new Map<string, BrowserClientPageExecutionHostGrant>()
   private readonly pagePlacements: BrowserHostPagePlacementRegistry
@@ -83,7 +87,7 @@ export class BrowserHostLeaseRegistry {
       this.pagePlacements,
       this.pageGrants,
       {
-        leases: this.leasesByClientId,
+        leases: this.leasesByKey,
         tunnels: this.tunnels,
         reconnectGraceMs: options.reconnectGraceMs,
         initializationChanged: options.onClientPageInitializationChanged,
@@ -99,9 +103,10 @@ export class BrowserHostLeaseRegistry {
     return attachBrowserHostLease(input, {
       authorityRuntimeId: this.authorityRuntimeId,
       authorityEpoch: this.authorityEpoch,
-      leasesByClientId: this.leasesByClientId,
+      leasesByKey: this.leasesByKey,
       reconnects: this.controllers.reconnects,
       generations: this.generations,
+      retirePage: (id) => this.retirePlacedPage(id, this.getPlacement(id)),
       observeInventory: this.controllers.observeInventory(onReconciled),
       fenceLease: (state) => this.fenceLease(state, 'replaced')
     })
@@ -115,7 +120,7 @@ export class BrowserHostLeaseRegistry {
   }
 
   select(...selection: LeaseSelection): BrowserHostLease {
-    return selectActiveBrowserHostLease(this.leasesByClientId, ...selection)
+    return selectActiveBrowserHostLease(this.leasesByKey, ...selection)
   }
 
   requireLease(identity: BrowserHostLeaseIdentity): BrowserHostLease {
@@ -126,13 +131,13 @@ export class BrowserHostLeaseRegistry {
     return requireBrowserClientPageConnection(input, {
       authorityRuntimeId: this.authorityRuntimeId,
       authorityEpoch: this.authorityEpoch,
-      leasesByClientId: this.leasesByClientId,
+      leasesByKey: this.leasesByKey,
       pagePlacements: this.pagePlacements
     })
   }
 
   private requireLeaseState(identity: BrowserHostLeaseIdentity): BrowserHostLeaseState {
-    return requireBrowserHostLeaseState(this.authorityEpoch, this.leasesByClientId, identity)
+    return requireBrowserHostLeaseState(this.authorityEpoch, this.leasesByKey, identity)
   }
 
   grantExecutionHost(identity: BrowserHostLeaseIdentity, executionHostKey: string) {
@@ -175,7 +180,7 @@ export class BrowserHostLeaseRegistry {
 
   createClientPage(options: BrowserHostClientPageCreateOptions) {
     return createBrowserHostClientPage(options, {
-      selectLease: (clientId, capabilities) => this.select(clientId, capabilities),
+      selectLease: (id, caps, ofDevice) => this.select(id, caps, { ofDevice }),
       requireLeaseState: (lease) => this.requireLeaseState(lease),
       pagePlacements: this.pagePlacements,
       executionHostGrants: this.pageGrants,
@@ -217,7 +222,7 @@ export class BrowserHostLeaseRegistry {
     return switchBrowserHostClientProfile(authority, profile, {
       onLateCommit,
       registry: this,
-      state: (clientId) => this.requireLeaseState(this.select(clientId, [])),
+      leasesByKey: this.leasesByKey,
       placements: this.pagePlacements,
       grants: this.pageGrants,
       onCommitted: this.options.onClientPageReleased
@@ -225,7 +230,7 @@ export class BrowserHostLeaseRegistry {
   }
 
   requireClientPage(authority: BrowserClientPageAuthority): RuntimeBrowserClientPlacement {
-    return requireLiveBrowserClientPage(this.pagePlacements, this.leasesByClientId, authority)
+    return requireLiveBrowserClientPage(this.pagePlacements, this.leasesByKey, authority)
   }
 
   adoptClientPages(
@@ -263,7 +268,54 @@ export class BrowserHostLeaseRegistry {
     command: BrowserClientHostCommandEvent['command']
   ): ReturnType<typeof issueBrowserHostClientPageCommand> {
     this.requireClientPage(authority)
-    return issueBrowserHostClientPageCommand(authority, command, this.leasesByClientId)
+    return issueBrowserHostClientPageCommand(authority, command, this.leasesByKey)
+  }
+
+  /** Queues the close for a computer that is away; false leaves the page to the live close. */
+  queueAwayPageClose(browserPageId: string, expected: RuntimeBrowserClientPlacement): boolean {
+    const { state } = findBrowserHostLeaseStateByGeneration(
+      this.leasesByKey,
+      expected.browserHostClientId,
+      expected.browserHostGeneration
+    )
+    const placement = this.getPlacement(browserPageId)
+    const ledger =
+      state?.status === 'reconnecting' && state.lease.pageReconciliationProtocolVersion === 1
+        ? state.commandLedger
+        : undefined
+    if (!ledger || !placement || !sameRuntimeBrowserPlacement(placement, expected)) {
+      return false
+    }
+    const { kind: _kind, ...identity } = expected
+    const { authorityRuntimeId, authorityEpoch } = this
+    const targetAuthority = { authorityRuntimeId, authorityEpoch, ...identity }
+    const { pageHostGeneration } = expected
+    const { result } = ledger.issue({
+      browserPageId,
+      pageHostGeneration,
+      command: { type: 'closePage', targetAuthority },
+      allowDetached: true
+    })
+    // The fence releases the placement when the computer never answers.
+    void result.then(
+      (settled) => {
+        if (settled.status === 'failed') {
+          console.warn('[browser-host-lease] detached client page close failed:', {
+            browserPageId,
+            errorCode: settled.errorCode
+          })
+        }
+        this.retirePlacedPage(browserPageId, placement)
+      },
+      () => undefined
+    )
+    return true
+  }
+
+  private retirePlacedPage(id: string, placement: RuntimeBrowserPlacement | undefined): void {
+    if (placement && this.getPlacement(id) === placement) {
+      this.completePageRetirement(this.beginPageRetirement(id, placement))
+    }
   }
 
   settleClientPageCommand(
@@ -301,7 +353,7 @@ export class BrowserHostLeaseRegistry {
   completePageRetirement(retirement: BrowserPageRetirement): boolean {
     return completeBrowserHostPageRetirement(retirement, {
       pagePlacements: this.pagePlacements,
-      leasesByClientId: this.leasesByClientId,
+      leasesByKey: this.leasesByKey,
       executionHostGrants: this.pageGrants,
       onClientPageReleased: this.options.onClientPageReleased
     })
@@ -316,7 +368,7 @@ export class BrowserHostLeaseRegistry {
 
   private fenceLease(state: BrowserHostLeaseState, reason: BrowserHostFenceReason): void {
     dispatchBrowserHostLeaseFence(state, reason, {
-      leasesByClientId: this.leasesByClientId,
+      leasesByKey: this.leasesByKey,
       pagePlacements: this.pagePlacements,
       retireInitializations: (fenced) => this.controllers.initializations.retireAuthority(fenced),
       clearReconnect: (fenced) => this.controllers.reconnects.clear(fenced),

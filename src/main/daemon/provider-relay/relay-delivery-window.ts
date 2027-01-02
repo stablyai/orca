@@ -6,15 +6,9 @@ import {
   type ProviderRelayCreditResult
 } from '../protocol/daemon-provider-relay-protocol'
 
-export type RelayFlowAttachOptions = {
+type RelayFlowAttachOptions = {
   attachmentId: string
   initialCreditBytes: number
-}
-
-export type RelayCreditGrant = {
-  attachmentId: string
-  grantId: number
-  creditBytes: number
 }
 
 /** Credit cost of one atomic relay record: UTF-8 payload bytes plus fixed record overhead. */
@@ -52,39 +46,6 @@ export function readRelayFlowAttachOptions(
     attachmentId,
     initialCreditBytes: Math.min(initialCreditBytes, RELAY_FLOW_MAX_IN_FLIGHT_BYTES)
   }
-}
-
-export function readRelayCreditGrant(
-  attachmentId: unknown,
-  grantId: unknown,
-  creditBytes: unknown,
-  supported = true
-): RelayCreditGrant {
-  if (!supported) {
-    throw new Error('Relay flow control unsupported')
-  }
-  if (
-    !isRelayAttachmentId(attachmentId) ||
-    typeof grantId !== 'number' ||
-    !Number.isSafeInteger(grantId) ||
-    grantId < 1 ||
-    typeof creditBytes !== 'number' ||
-    !Number.isSafeInteger(creditBytes) ||
-    creditBytes < 0
-  ) {
-    throw new Error('Invalid relay credit')
-  }
-  return { attachmentId, grantId, creditBytes }
-}
-
-export function readRelayAckAttachmentId(value: unknown): string | undefined {
-  if (value === undefined) {
-    return undefined
-  }
-  if (!isRelayAttachmentId(value)) {
-    throw new Error('Invalid relay attachment id')
-  }
-  return value
 }
 
 /**

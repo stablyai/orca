@@ -23,19 +23,20 @@ import {
   resetSupervisedServeStop
 } from './serve-supervised-stop'
 import type { ServeBundlePark } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { createSupervisedParkWatch } from './serve-supervised-park-watch'
 import type { AppImageBuildState } from '../updates/serve-appimage-update'
 import type { SupervisedOrcadUpdate } from '../updates/serve-orcad-update-controller'
 
-export const SERVE_INSTALL_HOLD_POLL_MS = 2_000
+const SERVE_INSTALL_HOLD_POLL_MS = 2_000
 /** A hold this long is reported as stuck; it still never times out into a spawn. */
-export const SERVE_INSTALL_HOLD_STUCK_MS = 30 * 60_000
+const SERVE_INSTALL_HOLD_STUCK_MS = 30 * 60_000
 /** After this delay, exit so the service manager can find the updated launcher. */
-export const SERVE_EXECUTABLE_MISSING_EXIT_MS = 2 * 60_000
+const SERVE_EXECUTABLE_MISSING_EXIT_MS = 2 * 60_000
 
 type StopListener = () => void
 
-export type SupervisedServeOptions = {
+type SupervisedServeOptions = {
   userDataPath: string
   executable: string
   /** Part of the build identity: the app archive changes with every release. */
@@ -260,9 +261,11 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
       }
 
       // Read per launch: a failed restart drops the watch, and later children must not offer updates.
-      const run = options.orcadUpdate
-        ? options.orcadUpdate.runGeneration
-        : () => options.runOnce(appImageUpdate?.relaunchTarget ?? null)
+      const relaunchTarget = appImageUpdate?.relaunchTarget ?? null
+      const { orcadUpdate } = options
+      const run = orcadUpdate
+        ? () => orcadUpdate.runGeneration(relaunchTarget)
+        : () => options.runOnce(relaunchTarget)
       const attempt = parkWatch
         ? await parkWatch.during(run)
         : { parked: false, settled: await settle(run) }
@@ -278,7 +281,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         // Desktop update parks do not count against the crash brake.
         continue
       }
-      if (orcad === 'stop') {
+      if (orcad === 'stop' || orcad === 'failed') {
         return 0
       }
       if (orcad !== 'none') {
@@ -306,13 +309,23 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
             ? `exited with code ${code}: the terminal daemon did not start, and terminals outside it would not survive a restart (orcad's log above has the cause)`
             : `exited with code ${code}`
       } else {
-        const error: unknown = attempt.settled.reason
-        failure = (error instanceof Error ? error.message : String(error))
+        failure = errorMessage(attempt.settled.reason)
           .replace(/^Orca serve /, '')
           .replace(/\.$/, '')
       }
       standbyAttempt = 0
       const next = recordSupervisedFailure(record, { now: now(), reason: failure, random })
+      if (next.action.kind === 'give-up' && options.orcadUpdate) {
+        // A reboot during the switch must start again and finish or undo it, without counting these failures.
+        writeBrake(options.userDataPath, { ...next.record, failures: [], gaveUp: null })
+        if (await options.orcadUpdate.goBack(failure)) {
+          resetBrake()
+          continue
+        }
+        if (stopped) {
+          break
+        }
+      }
       record = next.record
       writeBrake(options.userDataPath, record)
       if (next.action.kind === 'give-up') {

@@ -1,6 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import { app } from 'electron'
-import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { appImageEphemeralRootOf } from '#shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import {
   envWithoutNodeChannelFd,
   FD_CLOSING_EXEC_ARGS

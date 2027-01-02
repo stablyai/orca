@@ -1,8 +1,15 @@
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  matchComposedSearchText,
+  toComposedSearchQuery,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { normalizeSettingsFormOptionQuery } from '../../form-controls/settings-form-option-filter'
 
-export const FONT_SUGGESTION_RENDER_LIMIT = 320
+const FONT_SUGGESTION_RENDER_LIMIT = 320
 
-export type RenderedFontSuggestion = {
+type RenderedFontSuggestion = {
   font: string
   sourceIndex: number
 }
@@ -20,13 +27,15 @@ export function filterFontSuggestions(
     return [...suggestions]
   }
 
+  const typed = toComposedSearchQuery(foldSearchText(normalizedQuery))
+  const words = toSearchWords(normalizedQuery)
   const startsWith: string[] = []
   const includes: string[] = []
   for (const font of suggestions) {
-    const normalizedFont = (font || defaultOptionLabel).toLowerCase()
-    if (normalizedFont.startsWith(normalizedQuery)) {
+    const text = foldSearchText(font || defaultOptionLabel)
+    if (matchComposedSearchText(text, typed, (name, start) => name.startsWith(start) || null)) {
       startsWith.push(font)
-    } else if (normalizedFont.includes(normalizedQuery)) {
+    } else if (words.every((word) => includesComposedSearchText(text, word))) {
       includes.push(font)
     }
   }

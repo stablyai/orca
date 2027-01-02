@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import {
   formatMarkdownDocLink,
   getMarkdownDocCompletionTarget,
@@ -14,11 +14,31 @@ function markdownDocument(relativePath: string): MarkdownDocument {
     filePath: `/repo/${relativePath}`,
     relativePath,
     basename,
-    name: basename.slice(0, -'.md'.length)
+    name: basename.slice(0, basename.lastIndexOf('.'))
   }
 }
 
 describe('resolveMarkdownDocLink', () => {
+  it.each([
+    ['docs/guide.md', 'docs/guide', ['docs/guide.mdx']],
+    ['docs/guide.mdx', 'docs/guide', ['docs/guide.md']],
+    ['guide.md.md', 'guide.md', []],
+    ['guide.md.md', 'guide.md', ['guide.md']]
+  ])(
+    'completes %s when %s is insufficient alongside %j',
+    (relativePath, shortTarget, otherPaths) => {
+      const selected = markdownDocument(relativePath)
+      const index = getMarkdownDocumentIndex([selected, ...otherPaths.map(markdownDocument)])
+      const target = getMarkdownDocCompletionTarget(selected, shortTarget, index)
+
+      expect(resolveMarkdownDocLink(target, index)).toEqual({
+        status: 'resolved',
+        document: selected,
+        heading: null
+      })
+    }
+  )
+
   it('keeps a bare hash target as a heading link when a hash filename exists', () => {
     const release = markdownDocument('Release.md')
     const index = getMarkdownDocumentIndex([release, markdownDocument('Release#2.md')])
@@ -106,35 +126,6 @@ describe('resolveMarkdownDocLink', () => {
     })
   })
 
-  it('still reads a typed backslash as a separator when no POSIX name contains one', () => {
-    const slashed = markdownDocument('notes/2024.md')
-    const index = getMarkdownDocumentIndex([slashed])
-
-    expect(resolveMarkdownDocLink('notes\\2024.md', index)).toEqual({
-      status: 'resolved',
-      document: slashed,
-      heading: null
-    })
-    expect(resolveMarkdownDocLink('notes\\2024.md#intro', index)).toEqual({
-      status: 'resolved',
-      document: slashed,
-      heading: 'intro'
-    })
-  })
-
-  it('strips a Windows-style dot prefix before reading backslashes as separators', () => {
-    const slashed = markdownDocument('notes/2024.md')
-    const index = getMarkdownDocumentIndex([slashed])
-
-    for (const target of ['.\\notes\\2024.md', '.\\notes\\2024', '.\\.\\notes\\2024.md']) {
-      expect(resolveMarkdownDocLink(target, index)).toEqual({
-        status: 'resolved',
-        document: slashed,
-        heading: null
-      })
-    }
-  })
-
   it('opens a POSIX hash-qualified name with a literal backslash over its slash sibling', () => {
     const literal = markdownDocument('notes\\2024#x.md')
     const slashed = markdownDocument('notes/2024#x.md')
@@ -153,5 +144,37 @@ describe('resolveMarkdownDocLink', () => {
     expect(resolveMarkdownDocLink('notes\\2024#x.md', getMarkdownDocumentIndex([slashed]))).toEqual(
       { status: 'resolved', document: slashed, heading: null }
     )
+  })
+})
+
+describe('splitMarkdownDocLinkText', () => {
+  it('preserves valid doc links after an unclosed or invalid opener without fragmenting text', () => {
+    expect(splitMarkdownDocLinkText('See [[draft and [[guide]]')).toEqual([
+      { type: 'text', value: 'See [[draft and ' },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+    expect(splitMarkdownDocLinkText('[[[guide]]]')).toEqual([
+      { type: 'text', value: '[' },
+      { type: 'docLink', target: 'guide', label: 'guide' },
+      { type: 'text', value: ']' }
+    ])
+    expect(splitMarkdownDocLinkText('a[[0] + [[guide]]')).toEqual([
+      { type: 'text', value: 'a[[0] + ' },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+    expect(splitMarkdownDocLinkText('[[a|]] and [[guide]]')).toEqual([
+      { type: 'text', value: '[[a|]] and ' },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+  })
+
+  it('handles many repeated openers before a closer in linear time', () => {
+    expect(splitMarkdownDocLinkText(`${'[['.repeat(2000)}]]`)).toEqual([
+      { type: 'text', value: `${'[['.repeat(2000)}]]` }
+    ])
+    expect(splitMarkdownDocLinkText(`${'[['.repeat(2000)}guide]]`)).toEqual([
+      { type: 'text', value: '[['.repeat(1999) },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
   })
 })

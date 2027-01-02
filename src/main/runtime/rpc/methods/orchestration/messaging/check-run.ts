@@ -1,6 +1,7 @@
 import type { MessageRow, MessageType } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MailboxDeliveryBatch } from '../../../../orchestration/db/messages/role-mailbox-delivery'
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -14,7 +15,7 @@ import {
 import { interruptedAcknowledgedCheck } from '../routing'
 import { routeAllMailboxPages } from './mailbox-page-routing'
 import { resolveRunScope } from '../runs/run-scope'
-import type { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import type { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import type { z } from 'zod'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import type {
@@ -27,13 +28,11 @@ import { withTakenRunCheckNext } from '../receipt-next'
 import { FEDERATION_RELAY_WAIT_REARM_MS } from '../../../../orchestration/federation/relay/federation-relay-scheduler'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { resolveRunMailboxAudienceReader } from './check-mail-audience'
-import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
-
-type CheckParamsInput = z.infer<typeof CheckParams>
+import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
 export async function checkRunMailbox(
   args: {
-    params: CheckParamsInput
+    params: z.infer<typeof CheckParams>
     runtime: OrcaRuntimeService
     db: OrchestrationDb
     handle: string
@@ -49,7 +48,7 @@ export async function checkRunMailbox(
     reconciliation: CheckMailReconciliation
     revalidateCaller: () => void
   } & RecoveredRunChecker
-): Promise<unknown> {
+): Promise<OrchestrationCheckResult> {
   const {
     params,
     runtime,
@@ -68,7 +67,10 @@ export async function checkRunMailbox(
     directHandle: string,
     routePage: (throughSequence: number) => { routedCount: number; hasMore: boolean }
   ): Promise<void> => {
-    const throughSequence = db.getLatestUnreadDirectMessageSequenceForRun(runId, directHandle)
+    const throughSequence = db.directMail.getLatestUnreadDirectMessageSequenceForRun(
+      runId,
+      directHandle
+    )
     if (throughSequence !== undefined) {
       await routeAllMailboxPages(() => routePage(throughSequence), signal)
     }
@@ -84,14 +86,18 @@ export async function checkRunMailbox(
   })
   const generation = run.consumer_generation
   const address = `run:${run.id}`
-  runtime.ensureOrchestrationFederationRelay(run.id)
+  runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
   await routeDirectSnapshot(run.id, handle, (throughSequence) =>
-    db.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
+    db.directMail.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
   )
   const coordinatorHandle = run.coordinator_handle
   if (coordinatorHandle && coordinatorHandle !== handle) {
     await routeDirectSnapshot(run.id, coordinatorHandle, (throughSequence) =>
-      db.routeUnreadDirectMessagesToRunMailbox(run.id, coordinatorHandle, throughSequence)
+      db.directMail.routeUnreadDirectMessagesToRunMailbox(
+        run.id,
+        coordinatorHandle,
+        throughSequence
+      )
     )
   }
   const revalidateConsumer = (): void => {
@@ -131,26 +137,9 @@ export async function checkRunMailbox(
     return pending.result
   }
   const acknowledged = pending.acknowledged
-  if (params.all || (params.unread === false && !params.peek)) {
-    const messages = db.getRunMailboxHistory(run.id, 100, typeFilter)
-    const result = {
-      messages: exposeMessages(messages),
-      count: messages.length,
-      acknowledged: acknowledged ?? null
-    }
-    if (params.format || params.inject) {
-      return {
-        ...result,
-        formatted: messages
-          .map((message) => formatMessageBanner(message, { peerMail: db }))
-          .join('\n\n'),
-        runId: run.id
-      }
-    }
-    return { ...result, runId: run.id }
-  }
-
-  const peekResult = (messages: MessageRow[]) => ({
+  const showAll = params.all === true || (params.unread === false && params.peek !== true)
+  const readOnly = showAll || params.peek
+  const readOnlyResult = (messages: MessageRow[]) => ({
     runId: run.id,
     messages: exposeMessages(messages),
     count: messages.length,
@@ -158,22 +147,28 @@ export async function checkRunMailbox(
     ...(params.format || params.inject
       ? {
           formatted: messages
-            .map((message) => formatMessageBanner(message, { peerMail: db }))
+            .map((message) => formatMessageBanner(message, { senderRecords: db }))
             .join('\n\n')
         }
       : {})
   })
-  const audienceReader = resolveRunMailboxAudienceReader({
-    runtime,
-    db,
-    runId: run.id,
-    consumerGeneration: generation,
-    sessionId: args.reader?.sessionId ?? currentRunCoordinatorOrcaSessionId(run) ?? undefined
-  })
-  const readPeek = () =>
-    audienceReader
+  const audienceReader = showAll
+    ? undefined
+    : resolveRunMailboxAudienceReader({
+        runtime,
+        db,
+        runId: run.id,
+        consumerGeneration: generation,
+        sessionId: args.reader?.sessionId ?? currentRunCoordinatorOrcaSessionId(run) ?? undefined
+      })
+  const readMessages = () => {
+    if (showAll) {
+      return db.runDeliveries.getRunMailboxHistory(run.id, 100, typeFilter)
+    }
+    return audienceReader
       ? audienceReader.readPeek(100, typeFilter)
-      : db.getUnreadRunMailbox(run.id, 100, typeFilter)
+      : db.runDeliveries.getUnreadRunMailbox(run.id, 100, typeFilter)
+  }
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,
@@ -218,10 +213,10 @@ export async function checkRunMailbox(
       record: args.recordMutationReceipt,
       wake
     })
-  if (params.peek) {
-    const peeked = readPeek()
-    if (peeked.length > 0 || !params.wait) {
-      return peekResult(peeked)
+  if (readOnly) {
+    const messages = readMessages()
+    if (messages.length > 0 || !params.wait) {
+      return readOnlyResult(messages)
     }
   } else {
     const current = await takeDelivery(params.wait ? typeFilter : undefined)
@@ -231,9 +226,10 @@ export async function checkRunMailbox(
   }
 
   const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
+  const runCheck = Promise.withResolvers<void>()
   const rearmRelays = setInterval(() => {
     try {
-      runtime.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
+      runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
     } catch (error) {
       console.warn('[orchestration] federation relay re-arm failed during check --wait', error)
     }
@@ -248,6 +244,7 @@ export async function checkRunMailbox(
           : await runtime.waitForMessage(address, {
               typeFilter: typeFilter as string[] | undefined,
               timeoutMs: remainingMs,
+              runCheck: runCheck.promise,
               signal
             })
       try {
@@ -258,7 +255,7 @@ export async function checkRunMailbox(
         }
         return interruptedAcknowledgedCheck(run.id, acknowledged, 'consumer_fenced')
       }
-      const latestRun = db.getRun(run.id)
+      const latestRun = db.runs.getRun(run.id)
       if (!latestRun || latestRun.consumer_generation !== generation) {
         if (acknowledged) {
           return interruptedAcknowledgedCheck(run.id, acknowledged, 'consumer_fenced')
@@ -274,12 +271,17 @@ export async function checkRunMailbox(
           cancelled: waitResult === 'cancelled',
           connectionLost: waitResult === 'cancelled' && signal?.aborted === true
         }
-        return params.peek ? { ...peekResult([]), ...ended } : { ...result(undefined), ...ended }
+        return readOnly ? { ...readOnlyResult([]), ...ended } : { ...result(undefined), ...ended }
       }
-      if (params.peek) {
-        const peeked = readPeek()
-        if (peeked.length > 0 || !audienceReader) {
-          return { ...peekResult(peeked), timedOut: false, cancelled: false, connectionLost: false }
+      if (readOnly) {
+        const messages = readMessages()
+        if (messages.length > 0 || !audienceReader) {
+          return {
+            ...readOnlyResult(messages),
+            timedOut: false,
+            cancelled: false,
+            connectionLost: false
+          }
         }
         continue
       }
@@ -289,6 +291,7 @@ export async function checkRunMailbox(
       }
     }
   } finally {
+    runCheck.resolve()
     clearInterval(rearmRelays)
   }
 }

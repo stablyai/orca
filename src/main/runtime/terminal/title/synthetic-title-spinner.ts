@@ -1,4 +1,4 @@
-import type { AgentStatusClearIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusClearIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 
 // Losing an SSH connection does not prove its PTY stopped; only pane-scoped clears stop spinners.
 export function getSyntheticTitleSpinnerPaneKeyToStop(
@@ -12,7 +12,7 @@ export type SyntheticTitleSpinnerEntry<TProfile> = {
   profile: TProfile
 }
 
-export type SyntheticTitleSpinnerTick<TProfile> = {
+type SyntheticTitleSpinnerTick<TProfile> = {
   paneKey: string
   ptyId: string
   frame: number

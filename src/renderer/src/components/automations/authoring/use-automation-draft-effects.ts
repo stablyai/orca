@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import type { AutomationTemplate } from './automation-templates'
 import { getDefaultWorktree } from './automation-draft-model'
-import { hasModernAutomationLaunchSetup } from '../../../../../shared/automations/launch/automation-launch-setup'
+import { hasModernAutomationLaunchSetup } from '#shared/automations/launch/automation-launch-setup'
 import type { AutomationsPageDestinationState } from './use-automations-page-destination-state'
 import type { AutomationsPageDestinationFormState } from './use-automations-page-destination-form'
 import type { AutomationsPageLocalState } from '../use-automations-page-local-state'
@@ -81,7 +81,7 @@ export function useAutomationDraftEffects({
     if (!createOpen || draft.workspaceMode !== 'new_per_run' || !draft.projectId) {
       return
     }
-    // Opening the create dialog is no act on the repo's WSL distro (E9); save re-checks in the foreground.
+    // Opening the create dialog is no act on the repo's WSL distro; save re-checks in the foreground.
     void loadAutomationYamlHooksForRepo(draft.projectId, createDestinationHostId, {
       background: true
     })
@@ -160,5 +160,3 @@ export function useAutomationDraftEffects({
   )
   return { applyTemplateToDraft }
 }
-
-export type AutomationDraftEffects = ReturnType<typeof useAutomationDraftEffects>

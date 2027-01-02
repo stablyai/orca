@@ -3,7 +3,7 @@ export type CookieFingerprint = { n: string; d: string; p: string; h: string; e?
 
 export type CookieImportSiteRecord = { importedAt: number; cookies: CookieFingerprint[] }
 
-export type CookieImportSourceRecord = {
+type CookieImportSourceRecord = {
   browserFamily: string
   /** The source profile's folder, stable across renames of its display name. */
   profileDirectory: string

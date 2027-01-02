@@ -1,19 +1,20 @@
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
-import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
+import { useShallow } from '@/store/shallow'
 import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import {
   nativeChatCardDismissKey,
   nativeChatPromptDismissalMatches,
   nativeChatPromptOccurrenceKey,
   nativeChatPromptWaitStartedAt
-} from '../../../../../shared/native-chat/input/approvals/native-chat-prompt-dismiss-key'
+} from '#shared/native-chat/input/approvals/native-chat-prompt-dismiss-key'
 import {
   nativeChatPromptDismissals as dismissals,
   type NativeChatPromptDismissal
-} from './native-chat-prompt-dismissals'
-import type { InteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+} from '@/store/native-chat/prompts/native-chat-prompt-dismissals'
+import type { InteractivePromptCard } from '#shared/native-chat/input/native-chat-interactive-prompt'
 
-export type NativeChatPromptCardPresentation = {
+type NativeChatPromptCardPresentation = {
   /** The card that owns the input region now; null leaves it to the composer. */
   card: InteractivePromptCard
   /** The occurrence the user collapsed to a strip above the composer. */
@@ -44,7 +45,14 @@ export function useNativeChatPromptCardPresentation({
   transcriptSettled?: boolean
   dismissAsync?: () => void
 }): NativeChatPromptCardPresentation {
-  const startedAt = nativeChatPromptWaitStartedAt(card, useAgentStatus(paneKey))
+  const wait = useAgentStatusSelector(
+    paneKey,
+    useShallow((entry) => ({
+      interactivePrompt: entry?.interactivePrompt,
+      stateStartedAt: entry?.stateStartedAt
+    }))
+  )
+  const startedAt = nativeChatPromptWaitStartedAt(card, wait)
   const content = nativeChatCardDismissKey(card)
   const promptKey = nativeChatPromptOccurrenceKey(card, content, startedAt)
   const scopeKey = JSON.stringify([paneKey, targetPtyId])

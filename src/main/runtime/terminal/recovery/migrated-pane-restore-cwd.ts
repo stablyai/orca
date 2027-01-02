@@ -2,14 +2,11 @@ import { constants } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-type RestoreHintSource = Pick<
-  RuntimeStore,
-  'peekOrcadMigrationTerminalRestoreHint' | 'consumeOrcadMigrationTerminalRestoreHint'
->
+type RestoreHintSource = Pick<RuntimeStore, 'parts'>
 
 type RestoreHintWorkspace = { id: string; connectionId?: string | null }
 
-export type MigratedPaneRestoreHint = {
+type MigratedPaneRestoreHint = {
   peekCwd: (requestedCwd: string | null | undefined) => Promise<string | null>
   consume: () => void
   consumeThen: (onCommitted?: () => void) => () => void
@@ -32,7 +29,7 @@ export function migratedPaneRestoreHint(
 }
 
 /** Peek until spawn commits; failed creates retain their last-cwd hint. */
-export async function peekMigratedPaneRestoreCwd(
+async function peekMigratedPaneRestoreCwd(
   store: RestoreHintSource | null | undefined,
   workspace: RestoreHintWorkspace,
   paneKey: string,
@@ -45,7 +42,11 @@ export async function peekMigratedPaneRestoreCwd(
   }
   let cwd: string | null
   try {
-    cwd = store?.peekOrcadMigrationTerminalRestoreHint?.(paneKey, workspace.id) ?? null
+    cwd =
+      store?.parts.orcadBlobInstalls?.peekOrcadMigrationTerminalRestoreHint?.(
+        paneKey,
+        workspace.id
+      ) ?? null
   } catch (error) {
     console.warn('[terminal-create] restore hint unavailable:', error)
     return null
@@ -56,12 +57,12 @@ export async function peekMigratedPaneRestoreCwd(
   return (await directoryUsable(cwd)) ? cwd : null
 }
 
-export function consumeMigratedPaneRestoreHint(
+function consumeMigratedPaneRestoreHint(
   store: RestoreHintSource | null | undefined,
   paneKey: string
 ): void {
   try {
-    store?.consumeOrcadMigrationTerminalRestoreHint?.(paneKey)
+    store?.parts.orcadBlobInstalls?.consumeOrcadMigrationTerminalRestoreHint?.(paneKey)
   } catch (error) {
     console.warn('[terminal-create] restore hint not consumed:', error)
   }

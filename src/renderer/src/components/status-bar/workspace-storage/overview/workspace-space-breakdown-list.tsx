@@ -1,11 +1,12 @@
 import { AlertTriangle, FolderSearch, Loader2 } from 'lucide-react'
+import { isSyntheticOtherWorkspaceSpaceItem } from '#shared/workspace-disk-space/workspace-space-compaction'
 import type {
   WorkspaceSpaceItem,
   WorkspaceSpaceWorktree
-} from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { formatCompactCount } from '../workspace-space-format'
-import { formatBytes } from '../../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import { getLargestWorkspaceSpaceItemSize } from '../manager/workspace-space-presentation'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -22,13 +23,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { Button } from '../../../ui/button'
 
-export function WorkspaceSpaceSizeBar({
-  value,
-  max
-}: {
-  value: number
-  max: number
-}): React.JSX.Element {
+function WorkspaceSpaceSizeBar({ value, max }: { value: number; max: number }): React.JSX.Element {
   const pct = max > 0 ? Math.max(2, Math.min(100, (value / max) * 100)) : 0
   return (
     <div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -64,11 +59,14 @@ export function WorkspaceSpaceBreakdownList({
     )
   }
 
+  const realItems = worktree.topLevelItems.filter(
+    (item) => !isSyntheticOtherWorkspaceSpaceItem(item, worktree.omittedTopLevelItemCount)
+  )
   const maxChildSize = Math.max(
-    getLargestWorkspaceSpaceItemSize(worktree.topLevelItems),
+    getLargestWorkspaceSpaceItemSize(realItems),
     worktree.omittedTopLevelSizeBytes
   )
-  const topLevelItemCount = worktree.topLevelItems.length + worktree.omittedTopLevelItemCount
+  const topLevelItemCount = realItems.length + worktree.omittedTopLevelItemCount
   const omittedItem: WorkspaceSpaceItem | null =
     worktree.omittedTopLevelItemCount > 0
       ? {
@@ -82,9 +80,7 @@ export function WorkspaceSpaceBreakdownList({
           sizeBytes: worktree.omittedTopLevelSizeBytes
         }
       : null
-  const breakdownItems = omittedItem
-    ? [...worktree.topLevelItems, omittedItem]
-    : worktree.topLevelItems
+  const breakdownItems = omittedItem ? [...realItems, omittedItem] : realItems
   return (
     <div className="h-full min-h-0 overflow-hidden rounded-lg border border-border/70 bg-background/35">
       <div className="border-b border-border/60 px-3 py-2">
@@ -96,19 +92,21 @@ export function WorkspaceSpaceBreakdownList({
             </div>
           </div>
           <div className="shrink-0 text-right">
+            {/* Why: a failed scan carries 0 placeholders, not an empty workspace, as the table row shows. */}
             <div className="text-sm font-semibold tabular-nums">
-              {formatBytes(worktree.sizeBytes)}
+              {worktree.status === 'ok' ? formatBytes(worktree.sizeBytes) : '—'}
             </div>
             <div className="text-[11px] text-muted-foreground">
-              {t(
-                'auto.components.status.bar.WorkspaceSpaceManagerPanel.topLevelItems',
-                '{{formattedCount}} top-level items',
-                {
-                  count: topLevelItemCount,
-                  formattedCount: formatCompactCount(topLevelItemCount),
-                  defaultValue_one: '{{formattedCount}} top-level item'
-                }
-              )}
+              {worktree.status === 'ok' &&
+                t(
+                  'auto.components.status.bar.WorkspaceSpaceManagerPanel.topLevelItems',
+                  '{{formattedCount}} top-level items',
+                  {
+                    count: topLevelItemCount,
+                    formattedCount: formatCompactCount(topLevelItemCount),
+                    defaultValue_one: '{{formattedCount}} top-level item'
+                  }
+                )}
             </div>
           </div>
         </div>
@@ -126,7 +124,7 @@ export function WorkspaceSpaceBreakdownList({
         <div className="px-3 py-4 text-center text-sm text-muted-foreground">
           {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.16988df079', 'No files found.')}
         </div>
-      ) : worktree.topLevelItems.length === 0 ? (
+      ) : realItems.length === 0 ? (
         <div className="px-3 py-4 text-center text-sm text-muted-foreground">
           {t(
             'workspaceSpace.savedScan.folderDetailsUnavailable',
@@ -136,7 +134,7 @@ export function WorkspaceSpaceBreakdownList({
       ) : (
         <div className="overflow-hidden px-2 py-1.5">
           <div className="space-y-0.5">
-            {worktree.topLevelItems.slice(0, omittedItem ? 3 : 4).map((item, index) => (
+            {realItems.slice(0, omittedItem ? 3 : 4).map((item, index) => (
               <BreakdownRow
                 key={`${item.path}:${item.name}`}
                 item={item}
@@ -150,7 +148,7 @@ export function WorkspaceSpaceBreakdownList({
                 item={omittedItem}
                 maxSize={maxChildSize}
                 executionHostId={worktree.executionHostId ?? 'unresolved'}
-                hideWhenShort={worktree.topLevelItems.length >= 2}
+                hideWhenShort={realItems.length >= 2}
               />
             ) : null}
             {breakdownItems.length > 2 ? (

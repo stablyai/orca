@@ -1,4 +1,4 @@
-import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
+import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
 
 const finishedListeners = new Set<(agent: AgentCliUpdateAgent) => void>()
 

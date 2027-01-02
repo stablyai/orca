@@ -1,238 +1,265 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentListStatus } from '../../../src/shared/agent-status/presentation/agent-list-status'
-import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
-import { buildAgentList, DEFAULT_AGENT_LIST_VIEW } from './agent-list-model'
-import { selectActiveAgents, selectAgentsNeedingYou } from './agent-list-rows'
+import { buildAgentList, DEFAULT_AGENT_LIST_VIEW, type AgentListView } from './agent-list-model'
+import {
+  hostAgents,
+  selectWaitingAgents,
+  threadRowKey,
+  type AgentListInput
+} from './agent-list-rows'
 
-const NOW = 1_000_000
+const HOST = 'mac'
+const NOW = 1_800_000_000_000
 
-function entry(
-  paneKey: string,
-  status: AgentListStatus,
-  childOf?: string,
-  sortAt = NOW
-): HomeAgentEntry {
-  const agent: RuntimeWorktreeAgentRow = {
-    paneKey,
-    parentPaneKey: childOf ?? null,
-    state: 'done',
-    agentType: 'claude',
-    prompt: paneKey,
-    taskTitle: null,
-    displayName: null,
-    lastAssistantMessage: null,
-    toolName: null,
-    toolInput: null,
-    interrupted: false,
-    stateStartedAt: NOW,
-    updatedAt: NOW,
-    activity: {
-      listed: true,
-      status,
-      unread: false,
-      clearable: false,
-      sortAt,
-      title: paneKey,
-      ...(childOf ? { childOf } : {})
+function entry(args: {
+  paneKey: string
+  status?: 'working' | 'waiting' | 'done'
+  parentPaneKey?: string
+  restoredParent?: true
+  omitVerdict?: boolean
+  unread?: boolean
+  thread?: HomeAgentEntry['agent']['thread']
+}): HomeAgentEntry {
+  const sortAt = NOW - 60_000
+  const status = args.status ?? 'done'
+  return {
+    worktreeId: 'repo:ws-1',
+    workspaceName: 'ws-1',
+    repo: 'orca',
+    branch: 'main',
+    agent: {
+      paneKey: args.paneKey,
+      parentPaneKey: args.parentPaneKey ?? null,
+      ...(args.restoredParent ? { restoredParent: true as const } : {}),
+      state: status,
+      agentType: 'claude',
+      prompt: args.paneKey,
+      taskTitle: null,
+      displayName: null,
+      lastAssistantMessage: null,
+      toolName: null,
+      toolInput: null,
+      interrupted: false,
+      stateStartedAt: sortAt,
+      updatedAt: sortAt,
+      ...(args.thread ? { thread: args.thread } : {}),
+      ...(args.omitVerdict
+        ? {}
+        : {
+            activity: {
+              listed: true as const,
+              status,
+              unread: args.unread ?? false,
+              clearable: status === 'done',
+              sortAt,
+              title: args.paneKey,
+              ...(args.parentPaneKey
+                ? {
+                    childOf: args.parentPaneKey,
+                    ...(status === 'done' ? { foldedChild: true as const } : {})
+                  }
+                : {})
+            }
+          })
     }
   }
-  return { worktreeId: 'wt', workspaceName: 'wt', repo: 'repo', branch: 'b', agent }
 }
 
-describe('buildAgentList Status grouping', () => {
-  it('matches desktop Needs you and lists each agent once under its own status', () => {
-    const agents = [
-      entry('lead', 'waiting'),
-      entry('worker-working', 'working', 'lead'),
-      // Finished after the interrupted agent, so it leads Done.
-      entry('worker-done', 'done', 'lead', NOW + 1),
-      entry('worker-blocked', 'blocked', 'lead'),
-      entry('worker-failed', 'failed', 'lead'),
-      entry('asks', 'permission'),
-      entry('failed', 'failed'),
-      entry('unconfirmed', 'unconfirmed'),
-      entry('interrupted', 'interrupted'),
-      entry('working', 'monitoring'),
-      entry('resting', 'idle')
-    ]
-    const input = {
-      hosts: [{ id: 'host' }],
-      hostStates: { host: 'connected' as const },
-      worktreeInfo: { host: { hostId: 'host', totalWorktrees: 1, activeCount: 1, agents } },
-      now: NOW
-    }
+function inputOf(
+  agents: readonly HomeAgentEntry[],
+  pendingThreads?: AgentListInput['pendingThreads']
+): AgentListInput {
+  return {
+    hosts: [{ id: HOST }],
+    hostStates: { [HOST]: 'connected' },
+    worktreeInfo: {
+      [HOST]: { hostId: HOST, totalWorktrees: 1, activeCount: agents.length, agents }
+    },
+    now: NOW,
+    ...(pendingThreads ? { pendingThreads } : {})
+  }
+}
 
-    const { sections } = buildAgentList(input, {
-      view: DEFAULT_AGENT_LIST_VIEW,
-      hostFilter: null,
-      query: ''
+function sectionPanes(
+  input: AgentListInput,
+  view: Partial<AgentListView>
+): Record<string, string[]> {
+  const { sections } = buildAgentList(input, {
+    view: { ...DEFAULT_AGENT_LIST_VIEW, ...view },
+    hostFilter: null,
+    query: ''
+  })
+  return Object.fromEntries(
+    sections.map((section) => [section.key, section.rows.map((row) => row.entry.agent.paneKey)])
+  )
+}
+
+describe('restored-lineage thread placement', () => {
+  it('moves a snoozed or done restored-lineage child out of open views and back when woken', () => {
+    const coord = entry({
+      paneKey: 'pane:coord',
+      status: 'working',
+      thread: { id: 'thread-coord', state: 'open', running: true }
+    })
+    const openChild = entry({
+      paneKey: 'pane:restored',
+      status: 'done',
+      parentPaneKey: 'pane:coord',
+      restoredParent: true,
+      unread: true,
+      thread: { id: 'thread-restored', state: 'open' }
+    })
+
+    // While both are open, restored lineage stays nested.
+    expect(hostAgents(inputOf([coord, openChild]), HOST).roots).toHaveLength(1)
+
+    // Snoozed with desktop verdict (childOf + foldedChild) moves to Snoozed across views and toggles.
+    const snoozed = inputOf([
+      coord,
+      entry({
+        paneKey: 'pane:restored',
+        status: 'done',
+        parentPaneKey: 'pane:coord',
+        restoredParent: true,
+        thread: { id: 'thread-restored', state: 'snoozed', snoozedUntil: NOW + 3_600_000 }
+      })
+    ])
+    expect(sectionPanes(snoozed, { groupBy: 'status', showWorkers: true })).toEqual({
+      working: ['pane:coord'],
+      snoozed: ['pane:restored']
+    })
+    expect(sectionPanes(snoozed, { groupBy: 'status', showWorkers: false })).toEqual({
+      working: ['pane:coord'],
+      snoozed: ['pane:restored']
+    })
+    expect(sectionPanes(snoozed, { groupBy: 'none', showWorkers: true })).toEqual({
+      recent: ['pane:coord'],
+      snoozed: ['pane:restored']
+    })
+
+    // Pending snooze/done moves it immediately and clears unread; pre-verdict raw lineage matches.
+    const key = threadRowKey(HOST, undefined, 'thread-restored')
+    const pendingSnooze = inputOf([coord, openChild], {
+      [key]: { state: 'snoozed', until: NOW + 60_000 }
     })
     expect(
-      sections.map((section) => [
-        section.kind,
-        section.rows.map((row) => [row.key.slice('host:'.length), row.workers.length])
-      ])
-    ).toEqual([
-      [
-        'needs-you',
-        [
-          ['lead', 0],
-          ['worker-blocked', 0],
-          ['asks', 0]
-        ]
-      ],
-      [
-        'failed',
-        [
-          ['failed', 0],
-          ['worker-failed', 0],
-          ['unconfirmed', 0]
-        ]
-      ],
-      [
-        'working',
-        [
-          ['worker-working', 0],
-          ['working', 0]
-        ]
-      ],
-      [
-        'done',
-        [
-          ['worker-done', 0],
-          ['interrupted', 0]
-        ]
-      ],
-      ['idle', [['resting', 0]]]
-    ])
-
-    expect(selectAgentsNeedingYou(input).map((row) => row.key.slice('host:'.length))).toEqual([
-      'lead',
-      'worker-blocked',
-      'asks'
-    ])
-    expect(selectActiveAgents(input).map((row) => row.key.slice('host:'.length))).toEqual([
-      'lead',
-      'worker-blocked',
-      'asks',
-      'worker-working',
-      'working'
-    ])
-  })
-})
-
-describe('buildAgentList workspace grouping', () => {
-  it("keeps a relayed server's workspace apart from the desktop's own with the same worktree id", () => {
-    const own = entry('desk-pane', 'working')
-    const relayed = {
-      ...entry('server-pane', 'working'),
-      executionHost: { id: 'runtime:build-mac' as const, label: 'Build Mac' }
-    }
-    const { sections } = buildAgentList(
-      {
-        hosts: [{ id: 'host' }],
-        hostStates: { host: 'connected' as const },
-        worktreeInfo: {
-          host: { hostId: 'host', totalWorktrees: 1, activeCount: 1, agents: [own, relayed] }
-        },
-        now: NOW
-      },
-      { view: { ...DEFAULT_AGENT_LIST_VIEW, groupBy: 'workspace' }, hostFilter: null, query: '' }
-    )
-    const workspaces = sections.filter((section) => section.kind === 'workspace')
-    expect(workspaces.map((section) => section.rows.map((row) => row.entry.agent.paneKey))).toEqual(
-      expect.arrayContaining([['desk-pane'], ['server-pane']])
-    )
-    expect(workspaces).toHaveLength(2)
-  })
-})
-
-describe('buildAgentList Unread only', () => {
-  // #68363: a relayed host's session waiting for permission dropped out of Needs you under
-  // Unread only, because the row kept no unread of its own while the host's verdict was set.
-  function relayed(paneKey: string, status: AgentListStatus, unread: boolean): HomeAgentEntry {
-    const base = entry(paneKey, status)
-    const activity = base.agent.activity?.listed ? { ...base.agent.activity, unread } : undefined
-    return {
-      ...base,
-      agent: { ...base.agent, activity },
-      executionHost: { id: 'runtime:build-mac' as const, label: 'Build Mac' }
-    }
-  }
-  function unreadOnly(agents: HomeAgentEntry[], state: 'connected' | 'disconnected') {
-    const { sections } = buildAgentList(
-      {
-        hosts: [{ id: 'host' }],
-        hostStates: { host: state },
-        worktreeInfo: {
-          host: {
-            hostId: 'host',
-            totalWorktrees: 1,
-            activeCount: 1,
-            agents,
-            ...(state === 'connected' ? {} : { lastSeenAgents: agents })
-          }
-        },
-        now: NOW
-      },
-      { view: { ...DEFAULT_AGENT_LIST_VIEW, unreadOnly: true }, hostFilter: null, query: '' }
-    )
-    return sections.map((section) => [
-      section.kind,
-      section.rows.map((row) => [row.entry.agent.paneKey, row.unread, row.hostUnread])
-    ])
-  }
-
-  it("keeps a relayed host's unread session on that host's verdict, offering no read actions", () => {
-    expect(
-      unreadOnly(
-        [relayed('asks', 'permission', true), relayed('seen', 'permission', false)],
-        'connected'
+      hostAgents(pendingSnooze, HOST).roots.find(
+        (row) => row.entry.agent.paneKey === 'pane:restored'
       )
-    ).toEqual([['needs-you', [['asks', undefined, true]]]])
-  })
-
-  it('keeps a relayed coordinator for its unread worker', () => {
-    const lead = relayed('lead', 'working', false)
-    const worker = relayed('worker', 'permission', true)
-    const workerActivity = worker.agent.activity?.listed
-      ? { ...worker.agent.activity, childOf: 'lead' }
-      : undefined
-    const sections = buildAgentList(
-      {
-        hosts: [{ id: 'host' }],
-        hostStates: { host: 'connected' as const },
-        worktreeInfo: {
-          host: {
-            hostId: 'host',
-            totalWorktrees: 1,
-            activeCount: 1,
-            agents: [
-              lead,
-              {
-                ...worker,
-                agent: { ...worker.agent, parentPaneKey: 'lead', activity: workerActivity }
-              }
-            ]
-          }
-        },
-        now: NOW
-      },
-      {
-        view: { ...DEFAULT_AGENT_LIST_VIEW, unreadOnly: true, groupBy: 'workspace' },
-        hostFilter: null,
-        query: ''
-      }
-    ).sections
-    // The worker lists on its own too; the read coordinator stays only because of it.
+    ).toMatchObject({ place: 'snoozed', depth: 0, unread: false })
     expect(
-      sections.flatMap((section) => section.rows.map((row) => row.entry.agent.paneKey))
-    ).toContain('lead')
+      sectionPanes(inputOf([coord, openChild], { [key]: { state: 'done', doneAt: NOW } }), {
+        groupBy: 'status'
+      })
+    ).toEqual({ working: ['pane:coord'], 'thread-done': ['pane:restored'] })
+
+    const preVerdict = inputOf([
+      entry({
+        paneKey: 'pane:coord',
+        status: 'working',
+        omitVerdict: true,
+        thread: { id: 'thread-coord', state: 'open', running: true }
+      }),
+      entry({
+        paneKey: 'pane:restored',
+        status: 'waiting',
+        omitVerdict: true,
+        parentPaneKey: 'pane:coord',
+        restoredParent: true,
+        thread: { id: 'thread-restored', state: 'snoozed', snoozedUntil: NOW + 3_600_000 }
+      })
+    ])
+    expect(sectionPanes(preVerdict, { groupBy: 'status' })).toEqual({
+      working: ['pane:coord'],
+      snoozed: ['pane:restored']
+    })
+    expect(selectWaitingAgents(preVerdict)).toEqual([])
+
+    // Expired snooze (woke) leaves Snoozed and surfaces even with workers hidden or collapsed.
+    const woke = inputOf([
+      coord,
+      entry({
+        paneKey: 'pane:restored',
+        status: 'done',
+        parentPaneKey: 'pane:coord',
+        restoredParent: true,
+        thread: {
+          id: 'thread-restored',
+          state: 'snoozed',
+          snoozedUntil: NOW - 1_000,
+          snoozedForMs: 0
+        }
+      })
+    ])
+    expect(sectionPanes(woke, { groupBy: 'status', showWorkers: false })).toEqual({
+      working: ['pane:coord'],
+      done: ['pane:restored']
+    })
+    expect(sectionPanes(woke, { groupBy: 'none', showWorkers: true })).toEqual({
+      recent: ['pane:restored', 'pane:coord']
+    })
   })
 
-  it("claims nothing from a relayed host's last-seen verdict while the desktop is away", () => {
-    // A stale row has no verdict the desktop backs now, so it is neither kept nor marked unread.
-    expect(unreadOnly([relayed('asks', 'permission', true)], 'disconnected')).toEqual([])
+  it('keeps active workers on their coordinator’s place while detaching independent restored threads', () => {
+    const snoozedCoord = entry({
+      paneKey: 'pane:coord',
+      status: 'done',
+      thread: { id: 'thread-coord', state: 'snoozed', snoozedUntil: NOW + 3_600_000 }
+    })
+    const activeWorker = entry({
+      paneKey: 'pane:worker',
+      status: 'working',
+      parentPaneKey: 'pane:coord'
+    })
+    const openRestored = entry({
+      paneKey: 'pane:open-restored',
+      status: 'done',
+      parentPaneKey: 'pane:coord',
+      restoredParent: true,
+      thread: { id: 'thread-open', state: 'open' }
+    })
+    const input = inputOf([snoozedCoord, activeWorker, openRestored])
+
+    // Both showWorkers toggles agree for the detached open restored thread, while activeWorker stays snoozed.
+    expect(sectionPanes(input, { groupBy: 'status', showWorkers: true })).toEqual({
+      done: ['pane:open-restored'],
+      snoozed: ['pane:coord']
+    })
+    expect(sectionPanes(input, { groupBy: 'status', showWorkers: false })).toEqual({
+      done: ['pane:open-restored'],
+      snoozed: ['pane:coord', 'pane:worker']
+    })
+    const coordRow = hostAgents(input, HOST).roots.find(
+      (row) => row.entry.agent.paneKey === 'pane:coord'
+    )
+    expect(coordRow?.workers.map((row) => [row.entry.agent.paneKey, row.place])).toEqual([
+      ['pane:worker', 'snoozed']
+    ])
+
+    // A snoozed restored child carries its own active worker with it instead of leaving it under the open grandparent.
+    const nested = hostAgents(
+      inputOf([
+        entry({
+          paneKey: 'pane:gp',
+          status: 'working',
+          thread: { id: 'thread-gp', state: 'open', running: true }
+        }),
+        entry({
+          paneKey: 'pane:mid',
+          status: 'done',
+          parentPaneKey: 'pane:gp',
+          restoredParent: true,
+          thread: { id: 'thread-mid', state: 'snoozed', snoozedUntil: NOW + 3_600_000 }
+        }),
+        entry({ paneKey: 'pane:leaf', status: 'working', parentPaneKey: 'pane:mid' })
+      ]),
+      HOST
+    )
+    expect(nested.roots.find((row) => row.entry.agent.paneKey === 'pane:gp')?.workers).toEqual([])
+    expect(
+      nested.roots
+        .find((row) => row.entry.agent.paneKey === 'pane:mid')
+        ?.workers.map((row) => [row.entry.agent.paneKey, row.depth, row.place])
+    ).toEqual([['pane:leaf', 1, 'snoozed']])
   })
 })

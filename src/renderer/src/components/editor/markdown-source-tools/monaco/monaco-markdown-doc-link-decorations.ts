@@ -3,7 +3,7 @@ import { getMarkdownDocLinkTarget } from '../../markdown/documents/markdown-doc-
 import {
   createMarkdownFenceRangeCursor,
   getMarkdownFenceRanges
-} from '../../../../../../shared/markdown/markdown-fence-scanner'
+} from '#shared/markdown/markdown-fence-scanner'
 import { forEachLine } from '../../model-lifetime/buffer-text/text-line-offsets'
 
 const BACKTICK = 96
@@ -35,7 +35,7 @@ function collectInlineCodeSpans(
   }
 }
 
-export function getMarkdownDocLinkDecorationRanges(content: string): IRange[] {
+function getMarkdownDocLinkDecorationRanges(content: string): IRange[] {
   // Advance delimiter cursors monotonically to avoid rescanning each line’s remaining document tail.
   let nextOpen = content.indexOf('[[')
   if (nextOpen === -1) {
@@ -104,7 +104,7 @@ export type MarkdownDocLinkDecorationController = {
   dispose: () => void
 }
 
-export const MARKDOWN_DOC_LINK_DECORATION_REFRESH_DELAY_MS = 120
+const MARKDOWN_DOC_LINK_DECORATION_REFRESH_DELAY_MS = 120
 
 export function createMarkdownDocLinkDecorationController(
   editorInstance: editor.IStandaloneCodeEditor,

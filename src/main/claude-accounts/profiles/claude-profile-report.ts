@@ -1,6 +1,7 @@
 import { DirectoryLinkError } from '../../filesystem/merged-directory-link'
+import { errorMessage } from '#shared/errors/error-message'
 /** A setup step or shared resource name, such as `hooks` or `settings.json`. */
-export type ClaudeProfileSurface = string
+type ClaudeProfileSurface = string
 
 export type ClaudeProfileSurfaceOutcome =
   | 'linked'
@@ -11,7 +12,7 @@ export type ClaudeProfileSurfaceOutcome =
   | 'absent'
   | 'failed'
 
-export type ClaudeProfileWarningCode =
+type ClaudeProfileWarningCode =
   | 'invalid-profile'
   | 'unreadable'
   | 'locked'
@@ -20,7 +21,7 @@ export type ClaudeProfileWarningCode =
   | 'link-failed'
   | 'failed'
 
-export type ClaudeProfileWarning = {
+type ClaudeProfileWarning = {
   surface: ClaudeProfileSurface
   code: ClaudeProfileWarningCode
   /** For logs only. */
@@ -56,7 +57,7 @@ export function warnClaudeProfile(
       error instanceof ClaudeProfileSurfaceError || error instanceof DirectoryLinkError
         ? error.code
         : 'failed',
-    detail: error instanceof Error ? error.message : String(error)
+    detail: errorMessage(error)
   })
 }
 

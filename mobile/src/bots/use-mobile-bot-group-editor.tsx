@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
-import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { hostBotsKey, readHostBots } from './host-bots-read'
-import type { PhoneBot } from './host-bots-operations'
+import { hostBotsKey, readHostBots } from './core/host-bots-read'
+import type { PhoneBot } from './core/host-bots-operations'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotsReorderSheet } from './MobileBotsReorderSheet'
@@ -15,13 +15,16 @@ import type { ListedHostBots } from './host-bot-listing'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   botCreateMenuActions,
   botGroupMenuActions,
   canCreateBotGroup
 } from './bot-group-menu-actions'
+import { useQueryClient } from '@tanstack/react-query'
 import { botGroupRouteHref } from './bot-group-room-host'
+import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
+import { openListedBotGroup } from './listed-bot-group'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
@@ -33,13 +36,14 @@ export type MobileBotGroupEditor = {
   /** A group row's long press: Manage members and Delete, as the desktop's row menu, on the row's host. */
   showActions: (group: BotGroup, on?: ExecutionHostId) => void
   /** Opens the room on its host; a relayed server's keeps the paired computer in the route and rides `executionHost`. */
-  open: (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) => void
+  open: (row: MobileBotGroupRowFacts) => void
   sheets: ReactNode
 }
 
 /** New group, a group's menu and its members sheet, for the paired host's and relayed servers' groups. */
 export function useMobileBotGroupEditor(controller: HostScreenController): MobileBotGroupEditor {
   const t = useMobileTranslation()
+  const queryClient = useQueryClient()
   const { client, hostId, router, hostCapabilities } = controller
   const supported = hostCapabilities?.includes(BOTS_GROUPS_RUNTIME_CAPABILITY) === true
   // Kept after the menu closes, so it fades out with its rows and runs the picked one once gone.
@@ -105,8 +109,10 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
       setDeleting(null)
     }
   }
-  const open = (group: Pick<BotGroup, 'id'>, on?: ExecutionHostId) =>
-    router.push(botGroupRouteHref(hostId ?? '', group.id, on))
+  const open = ({ group, members, host }: MobileBotGroupRowFacts) => {
+    const row = { pairedHostId: hostId ?? '', executionHost: host?.id, group, faces: members }
+    openListedBotGroup(queryClient, router, row)
+  }
   const edit = (group: BotGroup | 'new', on: ExecutionHostId) => {
     const scoped = scopedClient(on)
     if (!scoped || !hostId) {
@@ -189,6 +195,10 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
       ) : null}
       {currentEditing && editClient ? (
         <MobileBotGroupMembers
+          place={{
+            pairedHostId: currentEditing.pairedHostId,
+            executionHost: currentEditing.hostId
+          }}
           key={
             currentEditing.group === 'new'
               ? 'new'
@@ -210,7 +220,7 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
               return
             }
             setEditing(null)
-            open(group, on)
+            router.push(botGroupRouteHref(currentEditing.pairedHostId, group.id, on))
           }}
         />
       ) : null}

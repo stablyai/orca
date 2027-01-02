@@ -1,17 +1,17 @@
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { Project } from '../../../../shared/project/project-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getWslFilesystemBoundaryDistro,
   wslHostMovableDistroOfPath
-} from '../../../../shared/file-access/wsl-paths'
-import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-share-path'
-import { resolveProjectExecutionRuntime } from '../../../../shared/execution-host/project-execution-runtime'
+} from '#shared/file-access/wsl-paths'
+import { wslMappedDrivePathToShare } from '#shared/wsl-move/wsl-mapped-drive-share-path'
+import { resolveProjectExecutionRuntime } from '#shared/execution-host/project-execution-runtime'
 import { translate } from '@/i18n/i18n'
 
 type BoundaryAdvisorySettings = Pick<GlobalSettings, 'localWindowsRuntimeDefault'>
@@ -49,7 +49,7 @@ export type MappedDriveAdvisoryDeps = {
 
 // Lazy: the move entry reads the store, which loads this module.
 async function defaultMappedDriveDeps(): Promise<MappedDriveAdvisoryDeps> {
-  const move = await import('../../components/wsl-move/wsl-mapped-drive-advisory-move')
+  const move = await import('../../components/wsl-move/start-move/wsl-mapped-drive-advisory-move')
   return { driveShare: move.classifiedDriveShare, moveToHost: move.moveToWslHostAction }
 }
 

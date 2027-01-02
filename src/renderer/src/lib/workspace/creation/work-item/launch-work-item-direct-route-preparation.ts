@@ -8,8 +8,7 @@ import {
 import type { KnownExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
-import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { resolveNewTabWindowsShell } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type {
   AgentSessionLaunchPlan,
@@ -20,10 +19,11 @@ import {
   buildDirectWorkItemStartup,
   resolveDirectWorkItemAgent
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-agent-routing'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '@/store/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RepoHostFields } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import type {
   DirectWorkItemLaunchInputs,
   LaunchWorkItemDirectArgs
@@ -80,18 +80,17 @@ function resolveDirectWorkItemLaunchHost(args: DirectLaunchHostArgs): KnownExecu
   )
 }
 
-/** The shell the local tab actually spawns, which a project runtime can override (e.g. WSL setting, Windows runtime). */
 function resolveDirectWorkItemTabShell(args: DirectLaunchHostArgs): string | undefined {
-  return resolveLocalWindowsTerminalShellOverrideForTab({
-    explicitShellOverride: undefined,
-    defaultWindowsShell: args.latestStore.settings?.terminalWindowsShell ?? undefined,
-    isWslWorktree: isWslUncPath(args.worktreePath),
-    projectRuntime: directLaunchProjectRuntime(args)
-  })
+  return resolveNewTabWindowsShell(
+    args.latestStore.settings?.terminalWindowsShell,
+    args.worktreePath,
+    directLaunchProjectRuntime(args)
+  )
 }
 
 export async function prepareDirectWorkItemAgentLaunch(args: {
   worktreeId: string
+  executionHostId: ExecutionHostId
   worktreePath: string
   repoId: string
   agentLaunchPreferences?: LaunchWorkItemDirectArgs['agentLaunchPreferences']
@@ -148,7 +147,11 @@ export async function prepareDirectWorkItemAgentLaunch(args: {
   if (effectiveAgent) {
     // Persist the choice so ownership and removal safety see the selected agent.
     void latestStore
-      .updateWorktreeMeta(args.worktreeId, { createdWithAgent: effectiveAgent })
+      .updateWorktreeMeta(
+        args.worktreeId,
+        { createdWithAgent: effectiveAgent },
+        { executionHostId: args.executionHostId }
+      )
       .catch(() => {
         // Non-critical: activation still has the explicit startup below.
       })

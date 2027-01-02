@@ -4,7 +4,7 @@ import { getPlatformManifestStatus, type PlatformManifestStatus } from './update
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 
-import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import {
   applyReleaseDelay,
   fetchOlderReleaseTagsWithStatus,
@@ -15,6 +15,11 @@ import {
 } from './updater-release-delay'
 
 const MAX_MANIFEST_PROBE_CANDIDATES = 6
+// Well above a release cut's build and publish time. Atom <updated> follows release activity,
+// so a tag that is still unpublished after this long was abandoned.
+const ABANDONED_RELEASE_AGE_MS = 24 * 60 * 60 * 1000
+// Remote-server checks answer a phone's relayed call, which times out at 30 s.
+export const REMOTE_SERVER_FEED_WAIT_MS = 15_000
 
 export function normalizeTagToVersion(tag: string): string {
   return tag.replace(/^v/i, '')
@@ -54,6 +59,8 @@ export type FetchNewerReleaseTagOptions = {
   skipDaemonProtocolHold?: boolean
   /** Surface REST history failures as unavailable instead of falling back to Atom-only results. */
   failOnHistoryError?: boolean
+  /** Stop waiting for the feed after this long; the shared download keeps running. */
+  feedWaitMs?: number
   signal?: AbortSignal
 }
 
@@ -77,21 +84,6 @@ export type FetchNewerReleaseTagsResult = FetchNewerReleaseTagsBaseResult & {
   releaseDelay?: ReleaseDelayResult
 }
 
-export async function fetchNewerReleaseTag(
-  currentVersion: string,
-  options: FetchNewerReleaseTagOptions = {}
-): Promise<string | null> {
-  return (await fetchNewerReleaseTags(currentVersion, 1, options))[0] ?? null
-}
-
-export async function fetchNewerReleaseTags(
-  currentVersion: string,
-  maxTags: number,
-  options: FetchNewerReleaseTagOptions = {}
-): Promise<string[]> {
-  return (await fetchNewerReleaseTagsWithReadiness(currentVersion, maxTags, options)).tags
-}
-
 export async function fetchNewerReleaseTagsWithReadiness(
   currentVersion: string,
   maxTags: number,
@@ -102,12 +94,17 @@ export async function fetchNewerReleaseTagsWithReadiness(
   const probeManifestStatus = options.probeManifestStatus ?? getPlatformManifestStatus
   const skipDaemonProtocolHold = options.skipDaemonProtocolHold === true
   const signal = options.signal
+  const now = options.now ?? Date.now()
   if (maxTags <= 0) {
     return { tags: [], state: 'no-newer' }
   }
-  const tags = await fetchReleaseFeedTags(signal)
+  const feedSignals = [
+    ...(signal ? [signal] : []),
+    ...(options.feedWaitMs ? [AbortSignal.timeout(options.feedWaitMs)] : [])
+  ]
+  const tags = await fetchReleaseFeedTags(AbortSignal.any(feedSignals))
   if (!tags || signal?.aborted) {
-    return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
+    return feedUnavailable()
   }
 
   const minimum = options.minimumVersion
@@ -121,6 +118,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
     runningProtocol,
     probeManifestStatus,
     skipDaemonProtocolHold,
+    now,
     signal
   }
   const channelCandidates = candidates(tags)
@@ -130,16 +128,11 @@ export async function fetchNewerReleaseTagsWithReadiness(
     }
     const older = await fetchOlderReleaseTagsWithStatus(
       (list) => candidates(list).length > 0,
-      options.now ?? Date.now(),
+      now,
       options
     )
     if (signal?.aborted || (older.tags === null && options.failOnHistoryError)) {
-      return {
-        tags: [],
-        state: 'unavailable',
-        unavailableReason: 'feed',
-        ...(older.codedFailure ? { codedFailure: older.codedFailure } : {})
-      }
+      return feedUnavailable(older.codedFailure)
     }
     return resolveNewerReleaseTags(
       candidates(mergeDatedReleaseTags(tags, older.tags ?? [])),
@@ -148,7 +141,6 @@ export async function fetchNewerReleaseTagsWithReadiness(
       resolveOptions
     )
   }
-  const now = options.now ?? Date.now()
   const cutoff = now - options.minReleaseAgeMs
   // Newest-first lists settle the delay at an aged-out newer release or our own release; an older
   // line's recent maintenance release does not prove that history is complete.
@@ -171,7 +163,7 @@ export async function fetchNewerReleaseTagsWithReadiness(
       )
     : null
   if (signal?.aborted) {
-    return { tags: [], state: 'unavailable', unavailableReason: 'feed' }
+    return feedUnavailable()
   }
   const olderTags = olderResult?.tags ?? null
   const allTags = olderTags ? mergeDatedReleaseTags(tags, olderTags) : tags
@@ -191,20 +183,29 @@ export async function fetchNewerReleaseTagsWithReadiness(
     resolveOptions
   )
   const historyFailed = needsOlderTags && (olderResult === null || olderResult.tags === null)
-  const hasUsableTarget =
+  const hasUsableTarget = offersNewerTag(result, currentVersion)
+  if (historyFailed && options.failOnHistoryError && !hasUsableTarget) {
+    return feedUnavailable(olderResult?.codedFailure)
+  }
+  return { ...result, releaseDelay }
+}
+
+function feedUnavailable(codedFailure?: UpdaterCodedMessage): FetchNewerReleaseTagsResult {
+  return {
+    tags: [],
+    state: 'unavailable',
+    unavailableReason: 'feed',
+    ...(codedFailure ? { codedFailure } : {})
+  }
+}
+
+function offersNewerTag(result: FetchNewerReleaseTagsBaseResult, currentVersion: string): boolean {
+  return (
     result.tags.length > 0 ||
     (result.state === 'not-ready' &&
       result.lastGoodTag !== undefined &&
       compareVersions(normalizeTagToVersion(result.lastGoodTag), currentVersion) > 0)
-  if (historyFailed && options.failOnHistoryError && !hasUsableTarget) {
-    return {
-      tags: [],
-      state: 'unavailable',
-      unavailableReason: 'feed',
-      ...(olderResult?.codedFailure ? { codedFailure: olderResult.codedFailure } : {})
-    }
-  }
-  return { ...result, releaseDelay }
+  )
 }
 
 // Perf builds require explicit opt-in, even when semver considers them newer.
@@ -229,10 +230,11 @@ async function resolveNewerReleaseTags(
     runningProtocol: number
     probeManifestStatus: (tag: string, signal?: AbortSignal) => Promise<PlatformManifestStatus>
     skipDaemonProtocolHold: boolean
+    now: number
     signal?: AbortSignal
   }
 ): Promise<FetchNewerReleaseTagsBaseResult> {
-  const { runningProtocol, probeManifestStatus, skipDaemonProtocolHold, signal } = options
+  const { runningProtocol, probeManifestStatus, skipDaemonProtocolHold, now, signal } = options
   if (signal?.aborted) {
     return { tags: [], state: 'unavailable', unavailableReason: 'manifest' }
   }
@@ -249,22 +251,45 @@ async function resolveNewerReleaseTags(
     newestNewerIndex + MAX_MANIFEST_PROBE_CANDIDATES
   )
   const probed = await Promise.all(
-    probeCandidates.map(async ({ tag, version }) => {
+    probeCandidates.map(async ({ tag, version, releasedAt }) => {
       const manifest = await probeManifestStatus(tag, signal)
       const held =
         !skipDaemonProtocolHold &&
         isHeldForDaemonProtocol(currentVersion, runningProtocol, version, manifest)
-      return { tag, version, readiness: manifest.readiness, held }
+      const abandoned =
+        manifest.readiness === 'not-ready' &&
+        releasedAt !== null &&
+        now - releasedAt >= ABANDONED_RELEASE_AGE_MS
+      return { tag, version, readiness: manifest.readiness, held, abandoned }
     })
   )
-  // Held releases are skipped outright so they never become the offer, fallback, or last-good feed.
-  const manifestResults = probed.filter(({ held }) => !held)
+  return offerFromProbedReleases(probed, currentVersion, maxTags)
+}
+
+type ProbedRelease = {
+  tag: string
+  version: string
+  readiness: PlatformManifestStatus['readiness']
+  held: boolean
+  abandoned: boolean
+}
+
+/** Newest first: which probed releases to offer, or why an update has to wait. */
+function offerFromProbedReleases(
+  probed: ProbedRelease[],
+  currentVersion: string,
+  maxTags: number
+): FetchNewerReleaseTagsBaseResult {
+  // Held and abandoned releases are skipped outright so they never become the offer, fallback, or
+  // last-good feed, and never make a client wait.
+  const manifestResults = probed.filter(({ held, abandoned }) => !held && !abandoned)
   const daemonProtocolHeldTag = probed.find(({ held }) => held)?.tag
-  if (
-    daemonProtocolHeldTag &&
-    !manifestResults.some(({ version }) => compareVersions(version, currentVersion) > 0)
-  ) {
-    return { tags: [], state: 'no-newer', daemonProtocolHeldTag }
+  if (!manifestResults.some(({ version }) => compareVersions(version, currentVersion) > 0)) {
+    return {
+      tags: [],
+      state: 'no-newer',
+      ...(daemonProtocolHeldTag ? { daemonProtocolHeldTag } : { hadChannelCandidates: true })
+    }
   }
 
   const primaryIndex = manifestResults.findIndex(

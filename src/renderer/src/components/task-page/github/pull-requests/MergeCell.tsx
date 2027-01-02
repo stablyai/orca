@@ -2,8 +2,8 @@ import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/
 import type { GitHubPRMergeMethod } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
-import React, { useMemo, useRef, useState } from 'react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import React, { useState } from 'react'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
 import { useShallow } from '@/store/shallow'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
@@ -13,7 +13,6 @@ import {
   getPullRequestMergeMethodLabel
 } from '@/components/github/pull-request-confirmation-copy'
 import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
-import { useGitHubPRMergeabilityRecheck } from '@/components/github/use-github-pr-mergeability-recheck'
 import { resolveGitHubPRMergeMethods } from '../../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -46,28 +45,14 @@ export function PRMergeCell({
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, repo?.id ?? null, sourceContext))
   )
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const isPR = item.type === 'pr'
-  const mergeabilityTarget = useMemo(
-    () =>
-      isPR
-        ? { url: item.url, repoPath: repo?.path ?? null, repoId: item.repoId, sourceContext }
-        : null,
-    [isPR, item.url, item.repoId, repo?.path, sourceContext]
-  )
-  const rechecked = useGitHubPRMergeabilityRecheck(
-    isPR ? item : null,
-    mergeabilityTarget,
-    triggerRef
-  )
-  if (!isPR) {
+  if (item.type !== 'pr') {
     return (
       <span className="text-[11px] text-muted-foreground">
         {t('auto.components.TaskPage.b1eaa18ace', 'Issue')}
       </span>
     )
   }
-  const mergePresentation = presentGitHubPRMergeState({ ...item, ...rechecked }, t)
+  const mergePresentation = presentGitHubPRMergeState(item, t)
   const mergeMethods = resolveGitHubPRMergeMethods(item.mergeMethodSettings)
   const prRepo = resolveTaskPullRequestRepo(item)
   const mergeMutationPending = workItemMutation.isIntentPending({
@@ -120,10 +105,7 @@ export function PRMergeCell({
           const runtimeRepoId =
             sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
           return target.kind === 'environment'
-            ? callRuntimeRpc<{
-                ok: boolean
-                error?: string
-              }>(
+            ? callRuntimeRpc(
                 target,
                 'github.mergePR',
                 {
@@ -177,10 +159,7 @@ export function PRMergeCell({
           const runtimeRepoId =
             sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
           return target.kind === 'environment'
-            ? callRuntimeRpc<{
-                ok: boolean
-                error?: string
-              }>(
+            ? callRuntimeRpc(
                 target,
                 'github.setPRAutoMerge',
                 {
@@ -215,7 +194,6 @@ export function PRMergeCell({
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <button
-              ref={triggerRef}
               type="button"
               onClick={(event) => event.stopPropagation()}
               className={cn(
