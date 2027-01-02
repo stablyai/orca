@@ -67,7 +67,9 @@ const github = createConnectorHostState<BotGitHubView>({
     if (!account) {
       return botsExpect(hostId, (bot) => bot.github != null) ? 'unfinished' : 'none'
     }
-    return installations.length > 0 && !ipAllowListBlocked && gh === 'signed-in'
+    // gh changes its account outside of Orca, which shows at the next look.
+    const mayChangeOutside = gh !== 'signed-in' || view.github.worksAs?.length
+    return installations.length > 0 && !ipAllowListBlocked && !mayChangeOutside
       ? 'done'
       : 'unfinished'
   },

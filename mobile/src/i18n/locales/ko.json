@@ -539,7 +539,6 @@
         "notConnected": "연결되지 않았음",
         "declined": "거절됨",
         "waitingOn": "{{computer}}에서 승인 대기 중",
-        "couldNotReach": "{{name}}에 연결하지 못했습니다",
         "waiting": "답변 대기 중"
       },
       "offer": {
@@ -1961,6 +1960,12 @@
       "download": "한 번만 {{size}}MB를 다운로드합니다. 이 채팅을 실행하는 컴퓨터의 {{agent}} 채팅이 함께 사용합니다.",
       "downloadNoSize": "한 번만 다운로드합니다. 이 채팅을 실행하는 컴퓨터의 {{agent}} 채팅이 함께 사용합니다.",
       "downloadShort": "{{size}}MB 다운로드"
+    },
+    "stateCard": {
+      "paused": "재개할 때까지 {{bot}}은(는) 메시지를 받지 않습니다.",
+      "unpaired": "{{host}}이(가) 이 휴대폰을 더 이상 받지 않습니다.",
+      "savedAt": "{{time}} 기준 채팅입니다",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -2532,6 +2537,7 @@
       },
       "botRequest": {
         "asked": "질문 대상",
+        "answered": "답변함",
         "handedTo": "인계 대상"
       },
       "clientAsk": {
@@ -4694,10 +4700,11 @@
       "startNoAnswerStep": "과부하 상태인지 확인한 다음 메시지를 다시 보내세요.",
       "startNoAnswerHint": "Linux라면 사용자 서비스(systemd)가 응답하지 않는 것일 수 있습니다.",
       "startServiceRestarted": "이 채팅을 시작하는 동안 Orca의 백그라운드 서비스가 다시 시작되었습니다.",
+      "startModelProviderMissing": "{{agent}}에서 이 채팅의 모델 공급자를 찾을 수 없습니다. config.toml에 다시 추가하거나 새 채팅을 시작하세요.",
       "startServerLog": "자세한 내용은 그 컴퓨터의 Orca 데이터 폴더에 있는 서버 로그 logs/orcad.trace.ndjson에서 확인할 수 있습니다.",
       "mcpServerFailed": "{{server}} MCP 서버에 연결하지 못했습니다. 다시 연결하거나 제거하세요.",
       "codexSystemHomeMissing": "이 채팅을 시작하려 할 때 Codex CLI 로그인의 폴더가 없었습니다. 이 채팅을 실행하는 컴퓨터에서 이 채팅과 같은 HOME을 사용하는 터미널을 열고 지원되는 동일한 Codex 설치로 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`를 실행하세요. Codex가 ~/.codex를 생성하면 해당 명령을 중지하고 채팅을 다시 시도하세요.",
-      "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
+      "conversationOpenElsewhere": "이 채팅은 다른 앱, 터미널 또는 채팅에서 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
       "conversationHeldByOrcaServer": "Orca의 자체 Codex 서버가 아직 이 대화를 점유하고 있습니다. 다른 Codex 채팅을 닫고 약 2분 정도 기다린 후 다시 시도하세요.",
       "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
       "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다."
@@ -4734,7 +4741,9 @@
       "itemsNeedYou": "항목, {{count}}개 확인 필요",
       "quickCommands": "빠른 명령",
       "items": "항목",
-      "tabsAndFiles": "탭 및 파일"
+      "tabsAndFiles": "탭 및 파일",
+      "notPaired": "페어링 안 됨",
+      "limitReached": "한도 도달"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
@@ -6650,7 +6659,8 @@
       "connectLinear": "Linear 연결",
       "source": "만들 위치",
       "linearTeamsEmpty": "Linear 팀을 찾을 수 없습니다. 컴퓨터에서 Linear 연결을 확인하세요.",
-      "linearTeamsFailed": "Linear 팀을 불러오지 못했습니다."
+      "linearTeamsFailed": "Linear 팀을 불러오지 못했습니다.",
+      "draftLoadFailed": "초안을 불러올 수 없습니다"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "빈 터미널"
@@ -7459,7 +7469,7 @@
             "42fdd4da1d": "Claude 로그인을 새로고침 중입니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
             "c06c1d215d": "네트워크 요청 실패로 Claude 사용량을 새로고침할 수 없습니다.",
             "cabdc2a9e0": "Claude 로그인 자격 증명을 읽을 수 없습니다.",
-            "a7517cccb6": "현재 Claude 사용량을 사용할 수 없습니다.",
+            "a7517cccb6": "현재 Claude 사용량을 확인할 수 없습니다.",
             "8418ec448d": "{{value0}} 사용량을 새로고침할 수 없습니다. 에이전트 세션은 여전히 로그인되어 있을 수 있습니다.",
             "deepseek": {
               "expired": {
@@ -7607,7 +7617,7 @@
           "antigravityAgyReportedExit": "Antigravity 사용량을 확인할 수 없습니다. agy 보고(종료 코드 {{code}}): {{detail}}",
           "antigravityNoQuotaReported": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다.",
           "antigravityNoQuotaReportedExit": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다(종료 코드 {{code}}).",
-          "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 보고하려면 `agy`로 로그인하세요.",
+          "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 확인하려면 `agy`로 로그인하세요.",
           "antigravityAccountUnconfirmed": "Antigravity 사용량을 확인할 수 없습니다. Orca가 어느 계정의 사용량인지 확인하지 못했습니다. 사용량을 새로고침하여 다시 시도하세요.",
           "antigravityRefreshCancelled": "Antigravity 사용량 새로고침이 취소되었습니다.",
           "antigravityCliTooOld": "Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 상태 표시줄에 할당량을 표시하려면 agy CLI를 업데이트하세요.",
@@ -8235,7 +8245,7 @@
       "worksAs": {
         "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
         "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 gh auth login을 실행하세요.",
-        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다.",
+        "appNoGh": "orca-bots 계정으로 작업합니다. PR을 열려면 {{host}}에 gh가 필요합니다.",
         "connected": "@{{name}} 계정으로 작업합니다.",
         "stopped": "@{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) GitHub에서 작업하지 않습니다.",
         "appTeam": "orca-bots 계정으로 작업합니다.",
@@ -8248,6 +8258,7 @@
         "expired": "코드가 만료되었습니다.",
         "denied": "GitHub에서 로그인이 취소되었습니다.",
         "failed": "GitHub에 연결할 수 없습니다.",
+        "notSaved": "Orca가 계정을 저장하지 못했습니다.",
         "newCode": "새 코드 받기",
         "useTitle": "@{{login}} 계정으로 로그인했습니다",
         "useNote": "이 계정을 {{bot}}에 사용할까요?",
@@ -9622,7 +9633,7 @@
       "hostOffline": "{{bot}}의 컴퓨터가 오프라인입니다",
       "errors": {
         "notFound": "이 웹훅은 삭제되었습니다.",
-        "goneOrNotShared": "이 웹훅은 삭제되었거나 귀하와 공유되지 않았습니다.",
+        "goneOrNotShared": "이 웹훅은 삭제되었거나 나와 공유되지 않았습니다.",
         "unavailable": "지금은 웹훅을 사용할 수 없습니다."
       },
       "calls": {
@@ -10597,6 +10608,18 @@
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
+    },
+    "people": {
+      "title": "사람",
+      "admin": "관리자",
+      "member": "멤버",
+      "declined": "거절됨",
+      "emailNotSent": "이메일이 전송되지 않음",
+      "invited": "초대됨"
+    },
+    "member": {
+      "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
+      "adminOnly": "관리자만 할 수 있습니다."
     }
   },
   "sidebar": {

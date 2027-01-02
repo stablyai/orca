@@ -9,7 +9,13 @@ import {
   type BrowserPasswordGuestCapture,
   type BrowserPasswordGuestPageForms
 } from '#shared/browser/passwords/browser-passwords-types'
-import { readBrowserPasswordSubmitted } from '#shared/browser/passwords/browser-password-guest-payloads'
+import {
+  recordEdit,
+  recordEditedDiscard,
+  recordSubmission,
+  reportOnDeparture,
+  type LoginEdits
+} from './browser-password-departure-edits'
 import { createBrowserPasswordElementTokens } from './browser-password-element-tokens'
 import {
   applyBrowserPasswordFill,
@@ -76,6 +82,14 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     newPassword: trackedValueOf(form.parsed.newPassword)
   })
 
+  const edits: LoginEdits = { forms: new WeakMap() }
+  const readEdit = (input: HTMLInputElement | null) => {
+    const form = input?.isConnected ? scanner.scanFormOf(input) : null
+    return {
+      capture: input && form && fieldRoleOf(form, input) ? captureOf(form) : null,
+      hasForm: !!form
+    }
+  }
   let typedTimer: ReturnType<typeof setTimeout> | null = null
   let typedInput: HTMLInputElement | null = null
   const flushTyped = (): void => {
@@ -83,11 +97,19 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
       clearTimeout(typedTimer)
       typedTimer = null
     }
-    const input = typedInput
+    const { capture } = readEdit(typedInput)
+    if (typedInput) {
+      recordEdit(
+        edits,
+        typedInput,
+        capture,
+        submits.watchStateFor(typedInput),
+        scanner.isPasswordField
+      )
+    }
     typedInput = null
-    const form = input?.isConnected ? scanner.scanFormOf(input) : null
-    if (input && form && fieldRoleOf(form, input)) {
-      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.typed, captureOf(form))
+    if (capture) {
+      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.typed, capture)
     }
   }
   const onInput = (event: Event): void => {
@@ -105,11 +127,23 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
         matches: false
       })
     }
+    const changedValue = trackedValues.get(input) !== input.value
     trackedValues.set(input, input.value)
+    const editState = changedValue ? submits.editedSubmission(input, input.value) : null
+    if (input.form && typedInput !== input) {
+      edits.forms.set(input.form, new WeakRef(input))
+    }
     if (typedInput && typedInput !== input && formRootOf(typedInput) !== formRootOf(input)) {
       flushTyped()
     }
     typedInput = input
+    if (editState === 'restored') {
+      if (input.form) {
+        edits.forms.delete(input.form)
+      }
+      flushTyped()
+      return
+    }
     if (typedTimer !== null) {
       clearTimeout(typedTimer)
     }
@@ -121,8 +155,20 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     port,
     scanner,
     captureOf,
+    reportNavigationInput: (event, pending, watchedEdited) =>
+      reportOnDeparture({
+        port,
+        event,
+        pending,
+        watchedEdited: Boolean(watchedEdited),
+        typedInput,
+        edits,
+        isPasswordField: scanner.isPasswordField,
+        readEdit
+      }),
     onSubmitted(form, payload) {
-      if (picker && payload.username && readBrowserPasswordSubmitted(payload)) {
+      const accepted = recordSubmission(edits, form, payload)
+      if (picker && accepted && payload.username) {
         const input = form.parsed.username?.element
         if (input && picker.fields.has(input)) {
           picker.fields = new WeakSet([input])
@@ -130,6 +176,9 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
           picker = null
         }
       }
+    },
+    onEditedDiscarded(reason) {
+      recordEditedDiscard(edits, reason)
     },
     flushTyped,
     onNavigate: () => {

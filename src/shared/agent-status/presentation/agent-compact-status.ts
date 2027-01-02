@@ -1,4 +1,8 @@
 import { agentShownMessage } from './agent-shown-message'
+import {
+  AGENT_SESSION_TURN_RETRY_KINDS,
+  type AgentSessionTurnRetryKind
+} from '../../agent-session/agent-session-turn-activity-wire'
 import type { AgentStatusEntry } from '../contracts/agent-status-types'
 import { agentStopDisplayStatus } from '../lifecycle/agent-stop-display-status'
 import {
@@ -22,7 +26,13 @@ export function compactAgentStatusLine(args: {
   presentation: ProgramStatusPresentation
   now: number
   /** Without `noUpdate` the silence line reads in English, as mobile shows it. */
-  labels: { stopping: string; monitoring: string; noUpdate?: typeof agentNoUpdateLabel }
+  labels: {
+    stopping: string
+    monitoring: string
+    /** Only bot rows say a provider retry; the others keep their last line. */
+    retrying?: (kind: AgentSessionTurnRetryKind) => string
+    noUpdate?: typeof agentNoUpdateLabel
+  }
   lastAssistantMessage?: string
 }): string | null {
   const { entry, state, presentation } = args
@@ -44,6 +54,11 @@ export function compactAgentStatusLine(args: {
   })
   if (stopping === 'stopping') {
     return args.labels.stopping
+  }
+  // A newer host can name a kind this build has no words for.
+  const retrying = AGENT_SESSION_TURN_RETRY_KINDS.find((kind) => kind === entry.mainAgent?.retrying)
+  if (state === 'working' && retrying && args.labels.retrying) {
+    return args.labels.retrying(retrying)
   }
   // Why: the lead turn is over in monitoring, so its last tool line is stale; name the state instead.
   if (state === 'working' && entry.workingMode === 'monitoring') {

@@ -56,12 +56,19 @@ export function assertWorkerFollowUpUnclaimed(
 ): void {
   const claimed = getFollowUpDispatch(db, dispatchId)
   if (claimed) {
-    throw new OrchestrationError(
-      'follow_up_claimed',
-      `Dispatch ${dispatchId} already continues as Dispatch ${claimed.id}.`,
-      { followUpDispatchId: claimed.id }
-    )
+    throw workerFollowUpClaimed(dispatchId, claimed.id)
   }
+}
+
+export function workerFollowUpClaimed(
+  dispatchId: string,
+  followUpDispatchId: string
+): OrchestrationError {
+  return new OrchestrationError(
+    'follow_up_claimed',
+    `Dispatch ${dispatchId} already continues as Dispatch ${followUpDispatchId}.`,
+    { followUpDispatchId }
+  )
 }
 
 /** Whether a report's task id names a Task from earlier in its Dispatch's follow-up chain, which a

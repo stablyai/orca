@@ -3,7 +3,9 @@ import { CustomCliAgentLaunch } from '#shared/rpc-contract/agent-launch/custom-c
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { notShared } from '../../core'
 import { isAgentCommand } from '../../callers/agent-command'
+import { agentLaunchCallerNavigationId } from './agent-launch-caller-selection'
 import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
+import { forwardCustomAgentLaunchIfRemote } from './remote-custom-agent-launch'
 import { launchCustomCliAgentOnHost } from '../../../terminal/launch/launch-custom-cli-agent'
 
 export const CUSTOM_CLI_AGENT_METHODS = [
@@ -12,11 +14,21 @@ export const CUSTOM_CLI_AGENT_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: CustomCliAgentLaunch,
-    handler: async (params, context): Promise<RpcResultByMethod['customCliAgent.launch']> =>
-      launchCustomCliAgentOnHost(context.runtime, params, {
+    handler: async (params, context): Promise<RpcResultByMethod['customCliAgent.launch']> => {
+      const forwarded = await forwardCustomAgentLaunchIfRemote(
+        context,
+        'customCliAgent.launch',
+        params
+      )
+      if (forwarded) {
+        return forwarded
+      }
+      return launchCustomCliAgentOnHost(context.runtime, params, {
         byAgent: await isAgentCommand(context),
         movesHostWindow: agentLaunchMovesHostWindow(context),
+        callerNavigationId: agentLaunchCallerNavigationId(context),
         ...(context.signal ? { signal: context.signal } : {})
       })
+    }
   })
 ]
