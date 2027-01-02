@@ -12,6 +12,7 @@ import {
   getRuntimeEnvironmentIdForFolderWorkspace
 } from '../ownership/folder-workspace-runtime-owner'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import { ensureFolderWorkspaceInitialTerminal } from '@/lib/workspace/activation/initial-surface/folder-workspace-initial-terminal'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
 import {
@@ -98,8 +99,11 @@ function activateAndRevealFolderWorkspaceInternal(
       : null
   const providesInitialSurface =
     activationProvidesInitialSurface(opts) || structuredChatTab !== null
+  // Revisiting an emptied "No project" folder must not auto-start a default chat of another agent (#95675).
   const seedUserDefaultSurface =
-    activationSeedsUserDefaultSurface(opts) && structuredChatTab === null
+    activationSeedsUserDefaultSurface(opts) &&
+    structuredChatTab === null &&
+    !isThreadHomeRequestOrGroup(folderWorkspace.projectGroupId)
   const previousActive = readPreviousActive(state)
   const isPlainAlreadyActiveFolder =
     !hasActivationWork &&
