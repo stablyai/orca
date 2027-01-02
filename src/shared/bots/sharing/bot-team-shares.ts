@@ -64,8 +64,8 @@ const BotShareRowSchema = lazyZodSchema(() =>
       personLevels: lazyZodSchema(() =>
         z.enum(['seen', 'joinedSince']).optional().catch(undefined)
       ),
-      /** They had full access through the team alone before levels, as its owner or an admin of it. */
-      teamGaveFull: z.literal(true).optional().catch(undefined),
+      /** On one through the team: whether they had full access by it before levels; absent until it is settled. */
+      teamGaveFull: z.boolean().optional().catch(undefined),
       /** It became an account's before its invite email went out, so Resend may still send it; an
        *  older host's entry never says. */
       unemailed: z.literal(true).optional().catch(undefined),
@@ -250,8 +250,8 @@ export function withBotShareLevel(
   )
 }
 
-/** Somebody who had full access, or was asked, before there were levels: everybody added since is saved
- *  with one, and who has it through the team is marked. */
+/** Somebody who had full access, or was asked, before there were levels: everybody since is saved with
+ *  one, or through the team with `teamGaveFull` off. */
 export const isFromBeforeLevels = (share: BotShare): boolean =>
   share.level === undefined &&
   (!isTeamShareId(share.shareId) || (share.kind === 'account' && share.teamGaveFull === true))

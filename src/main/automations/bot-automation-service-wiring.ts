@@ -17,6 +17,7 @@ import {
 } from '../bots/automations/bot-could-not-finish'
 import { runtimeBotWaits } from '../bots/automations/bot-waits'
 import { runtimeChatHost } from '../external-conversations/external-conversation-chat'
+import { isFromBeforeLevels } from '#shared/bots/sharing/bot-team-shares'
 import { OWNER_RPC_CALLER_SCOPE } from '../runtime/rpc/callers/rpc-caller-scope'
 
 /** The scheduler's bot side: runs that open in a bot's chat, and the alert when one cannot. */
@@ -90,9 +91,10 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
   const botPrecheckRefusal: BotPrecheckRefusal = (bot, target) => {
     const person = target.home && { botId: bot.id, accountId: target.home }
     const { shareRoles } = runtime.parts.bots.records
-    // Theirs from before there were levels, when they could add one, runs on. Any other is refused: the
-    // command runs as its chat, where Orca can't tell it is the Member's and not the owner's.
-    return person && !shareRoles.hadFullAccess(person) && shareRoles.roleNow(person) === 'member'
+    const member = person && shareRoles.roleNow(person) === 'member' && shareRoles.shareOf(person)
+    // Theirs from before there were levels, when they could add one: it runs on.
+    // The command runs as its chat, where Orca can't tell it is the Member's and not the owner's.
+    return member && !isFromBeforeLevels(member)
       ? 'A Member’s automation may not run a check command.'
       : automationPersonRefusal(runtime, bot, target)
   }

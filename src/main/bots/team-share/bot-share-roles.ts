@@ -17,7 +17,6 @@ import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import {
   botShareJoined,
   botShareUsable,
-  isFromBeforeLevels,
   type BotAccountShare,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
@@ -92,6 +91,9 @@ export class BotShareRoles {
       now?: () => number
       /** Who is signed in here; null for nobody, when nothing is shared at all. */
       account?: () => string | null
+      /** The teams were read from the disk, before anybody is let in by them: none is saved again until
+       *  this is done. */
+      teamsRead?: (teams: ReadonlyMap<string, BotTeam>) => Promise<void>
       /** After people or roles changed: the shared bots read differently. */
       changed: () => void
       /** Who got or lost a team's bot, for that team's audit log; absent where none is kept. */
@@ -157,18 +159,6 @@ export class BotShareRoles {
     const access = this.accessOf(person)
     const hadMembers = atStart.size > 0 || this.hasMembers(person.botId)
     return atStart.has(person.accountId) || (access !== 'full' && (access !== 'none' || hadMembers))
-  }
-
-  /** Whether they had full access before there were levels, and have no level of their own since. A team
-   *  saved without `levels` is as it was then. */
-  hadFullAccess(person: Person): boolean {
-    const share = this.shareOf(person)
-    if (!share || isFromBeforeLevels(share)) {
-      return share !== undefined
-    }
-    const team = this.teamOf(person.botId)
-    const role = team && !team.levels && this.teamRoleOf(share, team)
-    return !botShareOwnLevel(share) && botShareJoined(share) && !!role && role !== 'member'
   }
 
   /** `roleOf` where it is certain: absent for who has the bot through a team that can't be read. */
@@ -286,6 +276,8 @@ export class BotShareRoles {
   ): Promise<void> {
     // Now, as another account may be signed in once it is on the disk.
     const by = moving === undefined && this.deps.reports?.isOn() ? this.caller() : {}
+    // A first read puts its own save before this one.
+    this.teams()
     // Decided in its turn: what it changes is known only once the saves before it have ended.
     const write = this.writing.then(async () => {
       const teams = this.teams()
@@ -545,19 +537,16 @@ export class BotShareRoles {
     if (this.unreadable) {
       return { access: 'paused', role: 'member' }
     }
-    const inTeam = team && this.teamRoleOf(share, team)
-    const role = inTeam && (released ? 'member' : inTeam)
+    // A share of an earlier time the team had this bot gives nothing.
+    const onIt =
+      team && share.shareId.startsWith(teamShareIdPrefix(team.key))
+        ? team.people.find(({ accountId }) => accountId === person.accountId)
+        : undefined
+    const role = onIt && (released ? 'member' : onIt.role)
     if (!role || this.isPaused(person.botId)) {
       return role ? { access: 'paused', role } : { access: 'none' }
     }
     return { access: role === 'member' ? 'member' : 'full', role }
-  }
-
-  /** Absent for a share of an earlier time the team had this bot: it gives nothing. */
-  private teamRoleOf(share: BotAccountShare, team: BotTeam): TeamRole | undefined {
-    return share.shareId.startsWith(teamShareIdPrefix(team.key))
-      ? team.people.find(({ accountId }) => accountId === share.accountId)?.role
-      : undefined
   }
 
   /** What they have the bot by now. */
@@ -573,15 +562,24 @@ export class BotShareRoles {
   }
 
   private teams(): ReadonlyMap<string, BotTeam> {
-    this.loaded ??= this.read()
+    this.loaded ??= this.load()
     if (this.unreadable && this.now() >= this.readAgainAt) {
       this.readAgainAt = this.now() + READ_AGAIN_MS
       const botIds = this.deps.bots().map((bot) => bot.id)
       this.reread(botIds, () => {
-        this.loaded = this.read()
+        this.loaded = this.load()
       })
     }
     return this.loaded
+  }
+
+  private load(): ReadonlyMap<string, BotTeam> {
+    const teams = this.read()
+    this.loaded = teams
+    if (teams.size > 0) {
+      this.writing = Promise.all([this.writing, this.deps.teamsRead?.(teams)]).then(() => {})
+    }
+    return teams
   }
 
   private read(): Map<string, BotTeam> {

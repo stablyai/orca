@@ -62,12 +62,34 @@ export function offeredTeamShares(
             accountId,
             email,
             ...(name ? { name } : {}),
+            teamGaveFull: false,
             addedAt: team.readAt
           }
         ]
   )
   const offered = waiting.slice(0, Math.max(0, BOT_MAX_SHARES - shares.length))
   return { offered, leftOut: waiting.length - offered.length }
+}
+
+/** The list with who had full access through the team, as its saved list has them, settled for good; null
+ *  where it already is. */
+export function withTeamAccessSettled(
+  shares: readonly BotShare[],
+  team: BotTeam
+): BotShare[] | null {
+  const isOpen = (share: BotShare) =>
+    share.kind === 'account' && !botShareOwnLevel(share) && share.teamGaveFull === undefined
+  const gaveFull = (share: BotAccountShare) =>
+    botShareJoined(share) &&
+    share.shareId.startsWith(teamShareIdPrefix(team.key)) &&
+    team.people.some(({ accountId, role }) => accountId === share.accountId && role !== 'member')
+  return shares.some(isOpen)
+    ? shares.map((share) =>
+        share.kind === 'account' && isOpen(share)
+          ? { ...share, teamGaveFull: gaveFull(share) }
+          : share
+      )
+    : null
 }
 
 /** The team Orca Cloud is told everyone of has the bot: none while nobody new gets it through one, such
