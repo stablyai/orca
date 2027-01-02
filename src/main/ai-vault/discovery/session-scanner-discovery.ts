@@ -379,8 +379,9 @@ async function readCachedNativeDirectoryListing(
       return []
     }
     if (identity && identity !== 'not-directory') {
+      const layoutOnly = !ctx.canReuseAnyFileStat
       if (canProbe) {
-        const cached = statCache.reuseDirectoryLayout(path, identity)
+        const cached = statCache.reuseDirectoryLayout(path, identity, layoutOnly)
         if (cached) {
           openRoot()
           return cached
@@ -389,7 +390,7 @@ async function readCachedNativeDirectoryListing(
       try {
         const entries = await listDir()
         openRoot()
-        statCache.observeDirectoryLayout(path, identity, entries, observedAt)
+        statCache.observeDirectoryLayout(path, identity, entries, observedAt, layoutOnly)
         return entries
       } catch (error) {
         statCache.evictDirectoryLayout(path)

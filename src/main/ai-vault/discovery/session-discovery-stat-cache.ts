@@ -71,8 +71,16 @@ export class SessionDiscoveryStatCache {
   private quietBeforeMs = Number.NEGATIVE_INFINITY
   /** A complete restat reuses nothing and probes nothing; it keeps the baselines of directories it lists. */
   private reuse = false
+  private readonly maxDirectories: number
+  private readonly maxTotalEntries: number
 
-  constructor(private readonly committed: (path: string) => SessionCommittedStat | undefined) {}
+  constructor(
+    private readonly committed: (path: string) => SessionCommittedStat | undefined,
+    limits?: { maxDirectories?: number; maxTotalEntries?: number }
+  ) {
+    this.maxDirectories = limits?.maxDirectories ?? MAX_CACHED_DIRECTORIES
+    this.maxTotalEntries = limits?.maxTotalEntries ?? MAX_TOTAL_CACHED_ENTRIES
+  }
 
   get isReusing(): boolean {
     return this.reuse
@@ -123,6 +131,9 @@ export class SessionDiscoveryStatCache {
         this.layouts.delete(path)
       }
       if (layout) {
+        if (existing && !existing.layoutOnly) {
+          layout.layoutOnly = false
+        }
         this.layouts.set(path, layout)
         this.totalCachedEntries += layout.names.length
       }
@@ -132,6 +143,7 @@ export class SessionDiscoveryStatCache {
       if (current !== entry.layout) {
         continue
       }
+      current.layoutOnly = false
       const nameIndex =
         entry.updates.length > LAYOUT_INDEX_MAP_THRESHOLD
           ? buildLayoutNameIndex(current.names)
@@ -146,18 +158,7 @@ export class SessionDiscoveryStatCache {
         }
       }
     }
-    while (
-      this.layouts.size > MAX_CACHED_DIRECTORIES ||
-      this.totalCachedEntries > MAX_TOTAL_CACHED_ENTRIES
-    ) {
-      const oldest = this.layouts.entries().next().value
-      if (!oldest) {
-        break
-      }
-      this.layouts.delete(oldest[0])
-      this.directories.delete(oldest[0])
-      this.totalCachedEntries -= oldest[1].names.length
-    }
+    this.evictOverBudgetLayouts()
     this.pending.clear()
     this.pendingLayouts.clear()
     this.pendingNameIndices.clear()
@@ -187,7 +188,8 @@ export class SessionDiscoveryStatCache {
 
   reuseDirectoryLayout(
     path: string,
-    identity: DirectoryIdentity
+    identity: DirectoryIdentity,
+    layoutOnly = false
   ): CachedDirectoryLayout | undefined {
     if (!this.reuse || identity.dev === 0 || identity.ino === 0) {
       return undefined
@@ -196,14 +198,13 @@ export class SessionDiscoveryStatCache {
     const layout = this.layouts.get(key)
     if (
       !layout ||
-      layout.dev !== identity.dev ||
-      layout.ino !== identity.ino ||
-      layout.mtimeMs !== identity.mtimeMs ||
-      layout.ctimeMs !== identity.ctimeMs ||
-      layout.mode !== identity.mode ||
+      !sameDirectoryIdentity(layout, identity) ||
       layout.observedAt - layout.mtimeMs < DIRECTORY_MTIME_GRANULARITY_MS
     ) {
       return undefined
+    }
+    if (!layoutOnly) {
+      layout.layoutOnly = false
     }
     this.layouts.delete(key)
     this.layouts.set(key, layout)
@@ -216,7 +217,8 @@ export class SessionDiscoveryStatCache {
     path: string,
     identity: DirectoryIdentity,
     entries: readonly Dirent[],
-    observedAt: number
+    observedAt: number,
+    layoutOnly = false
   ): void {
     const key = directoryKey(path)
     const uncacheable =
@@ -225,6 +227,11 @@ export class SessionDiscoveryStatCache {
       this.uncacheableLayouts.add(key)
       this.evictDirectoryLayout(path)
       this.observeDirectory(path, identity.mtimeMs, observedAt, false)
+      return
+    }
+    const pending = this.pendingLayouts.get(key)
+    if (layoutOnly && pending && !pending.layoutOnly && sameDirectoryIdentity(pending, identity)) {
+      this.verifiedLayouts.add(key)
       return
     }
     const names: string[] = []
@@ -238,7 +245,15 @@ export class SessionDiscoveryStatCache {
           ? DIR_ENTRY_FILE
           : DIR_ENTRY_OTHER
     }
-    this.pendingLayouts.set(key, { key, ...identity, observedAt, names, kinds })
+    const existing = this.reuse ? this.layouts.get(key) : undefined
+    this.pendingLayouts.set(key, {
+      key,
+      ...identity,
+      observedAt,
+      names,
+      kinds,
+      layoutOnly: layoutOnly && (pending?.layoutOnly ?? existing?.layoutOnly ?? true)
+    })
     this.pendingNameIndices.delete(key)
     // Never mark a freshly re-listed directory unchanged: replacement dirs can preserve mtimeMs.
     this.observeDirectory(path, identity.mtimeMs, observedAt, false)
@@ -364,6 +379,7 @@ export class SessionDiscoveryStatCache {
     if (pendingLayout) {
       const index = this.pendingEntryIndex(dirKey, pendingLayout, basename(path))
       if (index !== -1) {
+        pendingLayout.layoutOnly = false
         writeLayoutStat(pendingLayout, index, observation, this.quietBeforeMs)
         if (!observation) {
           this.markUnsettled(path)
@@ -434,6 +450,35 @@ export class SessionDiscoveryStatCache {
     }
   }
 
+  private isOverBudget(): boolean {
+    return this.layouts.size > this.maxDirectories || this.totalCachedEntries > this.maxTotalEntries
+  }
+
+  private evictOverBudgetLayouts(): void {
+    if (!this.isOverBudget()) {
+      return
+    }
+    // Evict layout-only sidecar dirs before reusable dirs so file-stat reuse is protected.
+    const tiers: readonly ((layout: CachedDirectoryLayout) => boolean)[] = [
+      (layout) => layout.layoutOnly,
+      (layout) => layout.statFlags === undefined,
+      () => true
+    ]
+    for (const shouldEvict of tiers) {
+      for (const [key, layout] of this.layouts) {
+        if (!shouldEvict(layout)) {
+          continue
+        }
+        this.layouts.delete(key)
+        this.directories.delete(key)
+        this.totalCachedEntries -= layout.names.length
+        if (!this.isOverBudget()) {
+          return
+        }
+      }
+    }
+  }
+
   private quietRow(path: string, allowDev0: boolean): QuietStat | undefined {
     if (this.unsettled.has(path)) {
       return undefined
@@ -443,6 +488,16 @@ export class SessionDiscoveryStatCache {
     const validId = row?.identity?.dev !== 0 || (allowDev0 && row.identity.ino !== 0)
     return row && isQuiet(row, this.quietBeforeMs) && validId ? row : undefined
   }
+}
+
+function sameDirectoryIdentity(a: DirectoryIdentity, b: DirectoryIdentity): boolean {
+  return (
+    a.dev === b.dev &&
+    a.ino === b.ino &&
+    a.mtimeMs === b.mtimeMs &&
+    a.ctimeMs === b.ctimeMs &&
+    a.mode === b.mode
+  )
 }
 
 // Directory keys match dirname() of the paths the walk joins under them.
