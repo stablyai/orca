@@ -35,7 +35,6 @@ it.each([
       getRepos: () => [{ id: 'repo', path, displayName: 'repo', badgeColor: 'blue', addedAt: 1 }],
       getAllWorktreeMeta: () => rows,
       getWorktreeMeta: (key) => rows[key],
-      getActiveWslProjectMove: () => null,
       getWorktreeLineage: () => undefined,
       setWorktreeMeta: (target, updates) => (rows[target.id] = { ...rows[target.id], ...updates })
     })
