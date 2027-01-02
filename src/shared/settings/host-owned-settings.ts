@@ -1,4 +1,5 @@
 import {
+  AUTOMATIC_ACCOUNT_SWITCH_STRATEGIES,
   isAutomaticSwitchingOn,
   type AutomaticSwitchPreferences
 } from './automatic-account-switching'
@@ -176,6 +177,10 @@ const HOST_OWNED_SETTINGS = {
   ...DECLARED,
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
+  automaticAccountSwitchStrategy: hostSetting(
+    () => z.enum(AUTOMATIC_ACCOUNT_SWITCH_STRATEGIES),
+    'rotation'
+  ),
   automaticAccountSwitchingByProvider: hostSetting(() => {
     const b = z.boolean().optional()
     return z.object({

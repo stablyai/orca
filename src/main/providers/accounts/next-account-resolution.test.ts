@@ -375,3 +375,77 @@ it('renews the shared System default mark for a covered login', async () => {
     }
   )
 })
+
+it('with resets-first, picks the eligible account whose week resets soonest, whatever the list order', async () => {
+  await withClaudeAccounts(
+    ['active', 'late', 'soon', 'small', 'low'],
+    ['active', 'late', 'soon', 'small', 'low'],
+    async ({ homeOf, settings }) => {
+      settings.automaticAccountSwitchStrategy = 'resets-first'
+      const window = (usedPercent: number, resetHours: number, windowMinutes: number) => ({
+        usedPercent,
+        windowMinutes,
+        resetsAt: NOW + resetHours * HOUR,
+        resetDescription: null
+      })
+      type Week = { used: number; resets: number; fable?: [number, number]; plan?: string }
+      const pick = (weeks: Record<string, Week>, updatedAt = NOW, model?: string) =>
+        selectNextHostAccount({
+          provider: 'claude',
+          settings,
+          observations: indexAccountUsageObservations(
+            null,
+            Object.entries(weeks).map(([accountId, week]) => ({
+              accountId,
+              rateLimits: {
+                ...sessionReading(accountId, 0, 4, updatedAt),
+                weekly: window(week.used, week.resets, 10_080),
+                fableWeekly: week.fable ? window(week.fable[0], week.fable[1], 10_080) : null,
+                planType: week.plan ?? 'max_20x'
+              }
+            }))
+          ),
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'active', home: homeOf('active') },
+          affectedChats: [
+            { accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('active') }, model }
+          ],
+          skipHistoryCheck: true,
+          now: NOW
+        })
+
+      const late = { used: 0, resets: 150 }
+      const soon = { used: 40, resets: 60 }
+      await expect(pick({ late, soon })).resolves.toMatchObject({ id: 'soon' })
+      // Idle accounts are rarely re-read, so an old reading must still rank them.
+      await expect(pick({ late, soon }, NOW - 10 * HOUR)).resolves.toMatchObject({ id: 'soon' })
+      // Under 20% left it would stop the chat again, so it waits however soon it resets.
+      const low = { used: 85, resets: 10 }
+      await expect(pick({ late, low })).resolves.toMatchObject({ id: 'late' })
+      // About to be full again: nothing left to rush.
+      await expect(pick({ late, soon: { used: 40, resets: 0.5 } })).resolves.toMatchObject({
+        id: 'late'
+      })
+      // Within a day the bigger plan goes first; beyond it the earlier week does.
+      const small = (resets: number) => ({ used: 0, resets, plan: 'max_5x' })
+      await expect(pick({ soon, small: small(40) })).resolves.toMatchObject({ id: 'soon' })
+      await expect(pick({ soon, small: small(30) })).resolves.toMatchObject({ id: 'small' })
+      // Fable's own week counts only for a chat that spends it.
+      const fable: Week = { used: 0, resets: 150, fable: [70, 20] }
+      await expect(pick({ soon, late: fable }, NOW, 'claude-sonnet-5')).resolves.toMatchObject({
+        id: 'soon'
+      })
+      await expect(pick({ soon, late: fable }, NOW, 'claude-fable-5')).resolves.toMatchObject({
+        id: 'late'
+      })
+      // A chat that reported no model may be spending it.
+      await expect(pick({ soon, late: fable })).resolves.toMatchObject({ id: 'late' })
+      // A signed-out account can't take over, so its earlier reset must not split the other two.
+      await rm(join(homeOf('low'), '.credentials.json'))
+      await expect(
+        pick({ low: { used: 0, resets: 30 }, small: small(50), soon: { used: 0, resets: 60 } })
+      ).resolves.toMatchObject({ id: 'soon' })
+    }
+  )
+})

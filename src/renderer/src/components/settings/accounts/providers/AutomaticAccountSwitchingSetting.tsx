@@ -21,6 +21,7 @@ import type {
   AccountsPaneSwitchingProviders
 } from '../accounts-pane-types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { AutomaticAccountSwitchStrategy } from '#shared/settings/automatic-account-switching'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 
@@ -33,6 +34,7 @@ type HostAutomaticSwitchState = {
   enabled: boolean
   pausedAccounts?: PausedAccounts
   byProvider?: ProviderChoices
+  strategy?: AutomaticAccountSwitchStrategy
 }
 
 const readSetting = (settings: HostSettingsReply): HostAutomaticSwitchState | undefined => {
@@ -47,6 +49,9 @@ const readSetting = (settings: HostSettingsReply): HostAutomaticSwitchState | un
       : undefined,
     byProvider: hostAcceptsSettingWrite(settings, 'automaticAccountSwitchingByProvider')
       ? readHostOwnedSetting(settings, 'automaticAccountSwitchingByProvider')
+      : undefined,
+    strategy: hostAcceptsSettingWrite(settings, 'automaticAccountSwitchStrategy')
+      ? readHostOwnedSetting(settings, 'automaticAccountSwitchStrategy')
       : undefined
   }
 }
@@ -64,6 +69,11 @@ export function useAutomaticAccountSwitching({
   pausedAccounts?: AccountsPanePaused
   /** Present while switching is on for a machine that keeps a choice per provider. */
   providers?: AccountsPaneSwitchingProviders
+  /** Present while switching is on for a machine that can choose which account goes first. */
+  strategy?: {
+    value: AutomaticAccountSwitchStrategy
+    save: (value: AutomaticAccountSwitchStrategy) => void
+  }
   save: (on: boolean) => Promise<void>
 } | null {
   const t = useTranslate()
@@ -108,6 +118,12 @@ export function useAutomaticAccountSwitching({
       ? setting.value.byProvider
       : undefined
     : (settings.automaticAccountSwitchingByProvider ?? NO_PROVIDER_CHOICES)
+  // Undefined for a machine whose Orca is too old to choose.
+  const strategy = owner
+    ? setting.state === 'ready'
+      ? setting.value.strategy
+      : undefined
+    : (settings.automaticAccountSwitchStrategy ?? 'rotation')
 
   const pausedAccounts: AccountsPanePaused | undefined =
     enabled && pausedValue !== undefined
@@ -121,7 +137,7 @@ export function useAutomaticAccountSwitching({
             const nextMap: PausedAccounts = { ...pausedValue, [provider]: nextIds }
             const patch = { pausedAccounts: { [provider]: nextIds } }
             if (owner) {
-              void update(patch, { enabled, pausedAccounts: nextMap, byProvider })
+              void update(patch, { enabled, pausedAccounts: nextMap, byProvider, strategy })
               return
             }
             const generation = ++localGenerationRef.current
@@ -150,7 +166,29 @@ export function useAutomaticAccountSwitching({
               const patch = { automaticAccountSwitchingByProvider: { [provider]: on } }
               if (owner) {
                 const next = { ...byProvider, [provider]: on }
-                void update(patch, { enabled, pausedAccounts: pausedValue, byProvider: next })
+                void update(patch, {
+                  enabled,
+                  pausedAccounts: pausedValue,
+                  byProvider: next,
+                  strategy
+                })
+                return
+              }
+              void Promise.resolve(updateSettingsOrThrow(patch)).catch((error) => {
+                toast.error(updateFailedMessage, { description: errorMessage(error) })
+              })
+            }
+          }
+        : undefined,
+    strategy:
+      enabled && strategy
+        ? {
+            value: strategy,
+            save: (value) => {
+              const patch = { automaticAccountSwitchStrategy: value }
+              if (owner) {
+                const next = { enabled, pausedAccounts: pausedValue, byProvider, strategy: value }
+                void update(patch, next)
                 return
               }
               void Promise.resolve(updateSettingsOrThrow(patch)).catch((error) => {

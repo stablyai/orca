@@ -29510,6 +29510,15 @@
       "signIn": "Sign in",
       "hereOnly": "This machine's login",
       "onHostOnly": "Login on {{host}}"
+    },
+    "switchingOrder": {
+      "title": "Switching order",
+      "howItWorks": "Orca compares the latest usage reading of each Claude or Codex account. Weeks that reset within a day of each other count as equal, and the larger Claude plan goes first. Accounts with under 20% left go last. Other providers follow your list.",
+      "howItWorksLabel": "How the order is chosen",
+      "resetsFirstDescription": "Uses the account whose week resets first, so its unused limit is not lost.",
+      "rotationDescription": "Tries the next account in your list.",
+      "rotation": "Follow my list",
+      "resetsFirst": "Soonest weekly reset"
     }
   },
   "fileSearch": {

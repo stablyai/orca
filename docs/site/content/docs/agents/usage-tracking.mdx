@@ -51,7 +51,16 @@ When polling is enabled, Orca uses the token from your existing Claude Code logi
 
 The status bar always reflects the _active_ account. Other configured accounts are visible in the account switcher with their own usage.
 
-When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex chat, terminal or worker to the next saved account on that host. A Codex chat limit card offers **Auto-switch** when an eligible alternative is saved; turning it on resumes the chat and enables automatic switching. To turn automatic switching off for one provider while keeping it on for the rest, open that provider's settings button in **Settings → AI Provider Accounts** (shown when two or more host accounts are saved; WSL accounts do not switch automatically) and toggle **Switch accounts automatically**. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. A terminal moves only when that terminal reaches its own limit; other terminals can continue on their accounts. Manual account changes still follow the provider's normal restart rules.
+When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex chat, terminal or worker to another saved account on that host. A Codex chat limit card offers **Auto-switch** when an eligible alternative is saved; turning it on resumes the chat and enables automatic switching. To turn automatic switching off for one provider while keeping it on for the rest, open that provider's settings button in **Settings → AI Provider Accounts** (shown when two or more host accounts are saved; WSL accounts do not switch automatically) and toggle **Switch accounts automatically**. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. A terminal moves only when that terminal reaches its own limit; other terminals can continue on their accounts. Manual account changes still follow the provider's normal restart rules.
+
+**Switching order**, below that setting, decides which account a switch tries first:
+
+- **Follow my list** (default) — the next account after the current one, in the order you saved.
+- **Soonest weekly reset** — for Claude and Codex, the account whose week resets first, because usage left at a reset is lost. Weeks that reset within a day of each other count as equal, and the larger Claude plan goes first. An account with under 20% left goes after the others, and an account whose week resets within the hour is not rushed. Fable's weekly limit counts only when an affected chat uses Fable or has not reported its model. Accounts that still tie follow your list. Other providers always follow your list.
+
+  Accounts whose current reading shows usage left are tried first, even one with under 20% left. Accounts without a current reading come after them, ordered by their last one. When no account has a current reading that shows usage left, Orca checks their usage before it switches.
+
+Each account in **Settings → AI Provider Accounts** shows how much of its 5-hour and weekly limits is used, and how long until each resets when that is known. An account Orca has not read yet shows no usage.
 
 ## Usage roster
 

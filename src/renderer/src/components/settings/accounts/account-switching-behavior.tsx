@@ -1,11 +1,13 @@
 import type { AutomaticAccountSwitchProvider } from '#shared/agent-accounts/automatic-switch-providers'
 import { useTranslate } from '@/i18n/use-translate'
+import { getSwitchingOrderSearchEntry } from './accounts-search'
 import { matchesSettingsSearch } from '../search/settings-search'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import {
   AutomaticAccountSwitchingSetting,
   type useAutomaticAccountSwitching
 } from './providers/AutomaticAccountSwitchingSetting'
+import { AccountSwitchingOrderSetting } from './AccountSwitchingOrderSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 export function AccountSwitchingBehavior({
@@ -19,7 +21,8 @@ export function AccountSwitchingBehavior({
 }) {
   const t = useTranslate()
   const title = t('accounts.automaticSwitch.title', 'Switch accounts automatically')
-  if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, { title })) {
+  const entries = [{ title }, getSwitchingOrderSearchEntry()]
+  if (!automaticSwitching || !matchesSettingsSearch(model.searchQuery, entries)) {
     return null
   }
   return (
@@ -29,6 +32,12 @@ export function AccountSwitchingBehavior({
         switching={automaticSwitching}
         rotates={rotates}
       />
+      {automaticSwitching.strategy ? (
+        <AccountSwitchingOrderSetting
+          value={automaticSwitching.strategy.value}
+          onChange={automaticSwitching.strategy.save}
+        />
+      ) : null}
     </SettingsGroup>
   )
 }

@@ -27,6 +27,7 @@ export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
     AutomaticAccountSwitchSettings,
     | 'automaticAccountSwitching'
     | 'automaticAccountSwitchingByProvider'
+    | 'automaticAccountSwitchStrategy'
     | 'accountCooldowns'
     | 'accountFallbackCooldowns'
     | 'automaticAccountSwitchHandledCuts'
@@ -68,6 +69,7 @@ export function sameAutomaticSwitchSettings(
     lane.hostId(latest) === lane.hostId(before) &&
     lane.accounts(latest) === lane.accounts(before) &&
     latest.providerAccountOrder?.[lane.provider] === before.providerAccountOrder?.[lane.provider] &&
+    latest.automaticAccountSwitchStrategy === before.automaticAccountSwitchStrategy &&
     (lane.provider !== 'codex' ||
       latest.codexShareHistoryAcrossAccounts === before.codexShareHistoryAcrossAccounts)
   )

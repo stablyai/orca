@@ -275,12 +275,15 @@ export async function switchAccountAfterLimit(
         settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
       }
       const room = Promise.withResolvers<void>()
-      const off = deps.rateLimits?.onUsageRevision?.(() => {
+      const stopAtFirstRoom = () => {
         syncCooldowns()
         const stopWaiting = (found: typeof next) =>
           'candidate' in found && !found.unread && room.resolve()
         void search().then(stopWaiting, () => room.resolve())
-      })
+      }
+      // Ranking by reset needs every reading, or whichever came back first would win.
+      const ranksAll = settings.automaticAccountSwitchStrategy === 'resets-first'
+      const off = ranksAll ? undefined : deps.rateLimits?.onUsageRevision?.(stopAtFirstRoom)
       const settled = Promise.race([pending.catch(() => {}), room.promise])
       const read = await withTimeoutResult(settled, wait).finally(off)
       syncCooldowns()

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import * as order from '#shared/agent-accounts/next-account-in-order'
 import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import { accountsByWeeklyReset } from '#shared/agent-accounts/weekly-reset-account-order'
 import {
   defaultProviderAccountOrder,
   normalizeProviderAccountOrder,
@@ -53,6 +54,7 @@ export type AccountCandidateSettings = Partial<
     | 'claudeManagedAccounts'
     | 'codexManagedAccounts'
     | 'providerAccountOrder'
+    | 'automaticAccountSwitchStrategy'
     | 'pausedAccounts'
     | 'managedAccountDisplayNames'
     | 'accountFallbackCooldowns'
@@ -90,14 +92,16 @@ type AccountAuthentication = { lastAuthenticatedAt: number }
 
 export const isFableModel = order.isFableModel
 
-const recoveryDemand = (p: OrderedAccountProvider, chats: readonly RecoveryHistorySubject[]) => {
-  const m = (e: RecoveryHistorySubject) =>
-    e.record?.options?.model ?? ('model' in e ? e.model : undefined)
-  return order.combineAccountQuotaDemands(
+const chatModel = (e: RecoveryHistorySubject) =>
+  (e.record?.options?.model ?? ('model' in e ? e.model : undefined))?.trim()
+const recoveryDemand = (p: OrderedAccountProvider, chats: readonly RecoveryHistorySubject[]) =>
+  order.combineAccountQuotaDemands(
     p,
-    chats.map((e) => order.deriveAccountQuotaDemand({ provider: p, model: m(e) }))
+    chats.map((e) => order.deriveAccountQuotaDemand({ provider: p, model: chatModel(e) }))
   )
-}
+/** The demand treats a chat that reported no model as not using Fable; ranking can't assume that. */
+const maySpendFable = (chats: readonly RecoveryHistorySubject[]) =>
+  chats.some((e) => !chatModel(e) || isFableModel(chatModel(e)))
 type AR = AccountReading
 type AA = AccountAuthentication
 type MW = 'fableWeekly' | undefined
@@ -141,7 +145,8 @@ export type NextHostAccountResolution =
       cooldownRoom?: CooldownRoom
     }
 
-/** First later saved signed-in account in order that can open history and is not cooling down.
+/** First later saved signed-in account in order that can open history and is not cooling down;
+ *  with 'resets-first', the eligible account whose week resets soonest instead of the next in order.
  *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
  *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
  *  the account signs in again. */
@@ -210,13 +215,17 @@ export async function resolveNextHostAccount(input: {
   }
 
   type Login = { home: string; covered: boolean; checkLogin: LoginCheck }
-  // Unknown usage waits until every account known to have room has been tried.
-  const unknown: {
+  type Waiting = {
     key: string
     account: (typeof candidates)[number]
     login: Login
     latest: AccountReading
-  }[] = []
+  }
+  const resetsFirst = settings.automaticAccountSwitchStrategy === 'resets-first'
+  // Ranking needs every account known to have room; saved order takes the first one.
+  const withRoom: Waiting[] = []
+  // Unknown usage waits until every account known to have room has been tried.
+  const unknown: Waiting[] = []
   const admit = async (
     account: (typeof candidates)[number],
     login: Login,
@@ -260,6 +269,38 @@ export async function resolveNextHostAccount(input: {
         label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email
       }
     }
+  }
+
+  // With nothing current known, the caller reads these accounts before trusting the pick.
+  const readFirst = (
+    picked: Extract<NextHostAccountResolution, { candidate: unknown }>,
+    latest: AccountReading,
+    waiting: readonly Waiting[]
+  ): NextHostAccountResolution => {
+    if (latest?.status === 'ok' && now - latest.updatedAt <= STALE_THRESHOLD_MS) {
+      return picked
+    }
+    waiting.forEach(({ key }) => unread.add(key))
+    return { ...picked, unread }
+  }
+  // Ranks only accounts that can take over, so one that can't never shifts the order.
+  const pickByWeeklyReset = async (
+    waiting: readonly Waiting[]
+  ): Promise<NextHostAccountResolution | undefined> => {
+    const usable: (Waiting & { picked: Parameters<typeof readFirst>[0] })[] = []
+    for (const entry of waiting) {
+      input.assertCurrent?.()
+      const picked = await admit(entry.account, entry.login, entry.latest)
+      if (picked && !('candidate' in picked)) {
+        return picked
+      }
+      if (picked) {
+        usable.push({ ...entry, picked })
+      }
+    }
+    const countFable = maySpendFable(input.affectedChats)
+    const first = accountsByWeeklyReset(usable, ({ latest }) => latest, countFable, now).at(0)
+    return first && readFirst(first.picked, first.latest, usable)
   }
 
   for (const account of candidates) {
@@ -337,20 +378,26 @@ export async function resolveNextHostAccount(input: {
       unknown.push({ key: candidateKey, account, login, latest })
       continue
     }
+    if (resetsFirst) {
+      withRoom.push({ key: candidateKey, account, login, latest })
+      continue
+    }
     const picked = await admit(account, login, latest)
     if (picked) {
       return picked
     }
   }
-  for (const [index, { account, login, latest }] of unknown.entries()) {
+  if (resetsFirst) {
+    const picked = (await pickByWeeklyReset(withRoom)) ?? (await pickByWeeklyReset(unknown))
+    if (picked) {
+      return picked
+    }
+  }
+  for (const [index, { account, login, latest }] of (resetsFirst ? [] : unknown).entries()) {
     input.assertCurrent?.()
     const picked = await admit(account, login, latest)
     if (picked && 'candidate' in picked) {
-      if (latest?.status === 'ok' && now - latest.updatedAt <= STALE_THRESHOLD_MS) {
-        return picked
-      }
-      unknown.slice(index).forEach(({ key }) => unread.add(key))
-      return { ...picked, unread }
+      return readFirst(picked, latest, unknown.slice(index))
     }
     if (picked) {
       return picked

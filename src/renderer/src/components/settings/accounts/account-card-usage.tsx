@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
@@ -33,6 +33,10 @@ import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percent
 import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
 import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
 import { UsageUnitLabel } from '../../status-bar/usage/usage-unit-label'
+import {
+  formatLocalizedResetDuration,
+  formatResetsInCaption
+} from '../../status-bar/usage/usage-reset-caption'
 import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
 import {
   useResetCountdownClock,
@@ -306,7 +310,9 @@ function AccountLimit({
   blocker: UsageSection['window'] | undefined
 }) {
   const t = useTranslate()
-  const now = useResetCountdownClock([blocker?.resetsAt], blocker !== undefined)
+  const intlLocale = useIntlLocale()
+  const resetsAt = blocker ? blocker.resetsAt : section.window.resetsAt
+  const now = useResetCountdownClock([resetsAt])
   const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
   const { usedPercent } = section.window
   const stale = limits.status === 'error' || !Number.isFinite(usedPercent)
@@ -318,14 +324,14 @@ function AccountLimit({
   return (
     <span
       className={cn(
-        'col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left',
+        'col-span-4 grid min-w-0 grid-cols-subgrid items-center text-left',
         dimmed && 'opacity-50'
       )}
-      title={blockedReason ?? undefined}
+      title={blockedReason ?? formatResetsInCaption(resetsAt, now, intlLocale, t) ?? undefined}
     >
       <span className="min-w-11 text-muted-foreground wrap-break-word">{period}</span>
       {stale ? (
-        <span className="col-span-2 text-right text-status-warning-foreground">
+        <span className="col-span-3 text-right text-status-warning-foreground">
           {t('resourceManager.stale', 'Stale')}
         </span>
       ) : (
@@ -337,6 +343,9 @@ function AccountLimit({
             className="h-1 w-full motion-reduce:[&>span]:transition-none"
             trackClassName={STRONG_USAGE_TRACK_CLASS}
           />
+          <span className="text-right whitespace-nowrap text-muted-foreground">
+            {formatLocalizedResetDuration(resetsAt, now, intlLocale)}
+          </span>
           <span className="text-right font-medium text-foreground [overflow-wrap:anywhere]">
             {formatUsagePercentageLabel(usedPercent, display, t)}
           </span>
