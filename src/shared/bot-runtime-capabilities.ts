@@ -172,6 +172,10 @@ export const BOTS_SHARE_SETTINGS_CAPABILITY = 'bots.share-settings.v1' as const
 // shows neither.
 export const BOTS_SHARE_PROJECTS_CAPABILITY = 'bots.share-projects.v1' as const
 
+// Host has `bots.teamShares.setLevel`, and adds new people as Members; on an older host its owner's Orca
+// offers no levels. Exported for the share window, which comes next.
+export const BOTS_SHARE_LEVELS_CAPABILITY = 'bots.share-levels.v1' as const
+
 // Host has `bots.chats.share`: a person shares one of their chats with others who have the bot; on an
 // older host no chat offers it. Exported for the app's window, which comes next.
 export const BOTS_CHAT_SHARE_CAPABILITY = 'bots.chat-share.v1' as const
@@ -277,7 +281,11 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,
   ...(isBotLevelsReleased()
-    ? ([BOTS_SHARE_SETTINGS_CAPABILITY, BOTS_SHARE_PROJECTS_CAPABILITY] as const)
+    ? ([
+        BOTS_SHARE_SETTINGS_CAPABILITY,
+        BOTS_SHARE_PROJECTS_CAPABILITY,
+        BOTS_SHARE_LEVELS_CAPABILITY
+      ] as const)
     : []),
   BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY,
   BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY,
