@@ -184,7 +184,11 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
   'file open-changed': async (ctx) => {
     const mode = getOpenChangedMode(ctx.flags)
     const selector = await getFileWorktreeSelector(ctx)
-    const { worktree, status, readError } = await readFileChanges(ctx.client, selector)
+    const { worktree, status, readError } = await readFileChanges(
+      ctx.client,
+      selector,
+      'cli-open-changed'
+    )
     if (readError) {
       throw new RuntimeClientError('runtime_error', readError)
     }

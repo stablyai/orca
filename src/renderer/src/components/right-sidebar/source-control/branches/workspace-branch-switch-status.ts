@@ -42,6 +42,7 @@ export function refreshWorktreeCopyStatus(
     deps: state,
     request: {
       admissionTier: 'interactive',
+      origin: 'branch-switch',
       reuseLineStats: true,
       // The user can select a twin while this read is in flight.
       shouldApply: () => copyOwnsStatusSlot(useAppStore.getState(), worktreeId, hostId)

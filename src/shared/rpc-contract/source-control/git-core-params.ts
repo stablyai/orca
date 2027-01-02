@@ -1,5 +1,6 @@
 import { GIT_CHECK_IGNORE_RPC_PATH_LIMIT } from '../../git/paths/git-check-ignore-stdio'
 import { isGitHistoryRefName } from '../../git/history/git-history-revisions'
+import { parseGitStatusOrigin } from '../../git/status/git-status-origin'
 import { z } from 'zod'
 import { ClientWriteId } from '../rpc-param-primitives'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -19,6 +20,7 @@ export const WorktreeSelector = lazyZodSchema(() =>
 export const GitStatusParams = lazyZodSchema(() =>
   WorktreeSelector.extend({
     admissionTier: OptionalGitAdmissionTier,
+    origin: z.unknown().optional().transform(parseGitStatusOrigin),
     includeIgnored: z.boolean().optional(),
     includeLineStats: z.boolean().optional(),
     includeUpstreamStatus: z.boolean().optional(),

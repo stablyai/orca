@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
+import type { GitStatusOrigin } from '#shared/git/status/git-status-origin'
 import { hasActiveTraceSink } from './tracer'
 
 export type GitOperationCause = {
@@ -27,6 +28,7 @@ export type GitOperationCause = {
     | 'checkpoint-restore'
     | 'checkpoint-cleanup'
   cache: 'miss' | 'expired' | 'refresh' | 'bypass-signal' | 'uncached'
+  statusOrigin?: GitStatusOrigin
 }
 
 type CauseScope = GitOperationCause & { commonDirHash?: string; active: boolean }

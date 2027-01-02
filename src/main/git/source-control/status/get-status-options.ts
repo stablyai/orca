@@ -1,7 +1,9 @@
 import type { GitPushTarget } from '#shared/worktree/types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import type { GitStatusOrigin } from '#shared/git/status/git-status-origin'
 
 export type GetStatusOptions = GitRuntimeOptions & {
+  origin?: GitStatusOrigin
   includeIgnored?: boolean
   includeLineStats?: boolean
   /** False runs no extra Git for it; upstreamStatus is then set only when porcelain settles it. */

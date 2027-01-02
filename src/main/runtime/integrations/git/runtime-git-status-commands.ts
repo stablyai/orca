@@ -197,6 +197,7 @@ export class RuntimeGitStatusCommands {
         getStatus: () =>
           provider.getStatus(worktreePath, {
             admissionTier: 'interactive',
+            origin: 'branch-switch',
             includeLineStats: false
           }),
         checkout: (_branch, _creation, leaveSubmodules) =>
@@ -228,7 +229,11 @@ export class RuntimeGitStatusCommands {
         localGitOptionsForTarget(target),
         {
           getStatus: () =>
-            provider.getStatus(path, { admissionTier: 'interactive', includeLineStats: false }),
+            provider.getStatus(path, {
+              admissionTier: 'interactive',
+              origin: 'branch-switch',
+              includeLineStats: false
+            }),
           checkout: (branch, creation, leaveSubmodules) =>
             provider.checkoutBranch(path, branch, creation, false, leaveSubmodules),
           getAgentBlocker: async () => this.host.getAgentSwitchBlocker?.(path) ?? null,
