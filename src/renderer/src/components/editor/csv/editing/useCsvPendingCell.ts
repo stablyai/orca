@@ -19,10 +19,7 @@ import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-f
 import type { CsvCellEditSession } from '../grid/csv-grid-interaction'
 import type { CsvRowChange } from './csv-inspection'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
-import {
-  editorModelDraftHolder,
-  setEditorDiskBaseline
-} from '../../save/queue/editor-save-disk-precondition'
+import { setEditorDiskBaseline } from '../../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../../save/queue/editor-save-rebaseline'
 
 export function isCsvSessionAlignedToDocument(
@@ -346,11 +343,13 @@ function preservePendingCell(
     return
   }
   if (!snapshot.document || !isCsvSessionAlignedToDocument(draft, snapshot.document.source)) {
+    // A stored draft holds another view's unsaved edits, which this text must not replace.
     if (
       fileId &&
       editedDocument?.source === draft.source &&
-      keepCellOfChangedFile(fileId, draft, editedDocument, snapshot.onPreserveContentChange)
+      useAppStore.getState().editorDrafts[fileId] === undefined
     ) {
+      preserveCellOfChangedFile(fileId, draft, editedDocument, snapshot.onPreserveContentChange)
       snapshot.onSessionChange(null)
     }
     return
@@ -371,34 +370,26 @@ function preservePendingCell(
   editingRef.current = null
 }
 
-function hasStoredDraft(fileId: string): boolean {
-  const state = useAppStore.getState()
-  const file = firstOpenFileById(state.openFiles, fileId)
-  return file !== undefined && editorModelDraftHolder(state, file) !== undefined
-}
-
-/** Keeps the version that was typed in, as a conflict with the file on disk. False when that would
- *  replace unsaved edits of another view. */
-function keepCellOfChangedFile(
+/** Keeps the version that was typed in, as a conflict with the newer file on disk. */
+export function preserveCellOfChangedFile(
   fileId: string,
   draft: CsvCellEditSession,
-  editedDocument: CsvTextDocument,
+  typedIn: CsvTextDocument,
   onContentChange: ((content: string, originSource?: string) => void) | undefined
-): boolean {
-  if (hasStoredDraft(fileId)) {
-    return false
-  }
-  const edit = pendingCsvCellEdit(editedDocument, draft)
+): void {
+  const edit = pendingCsvCellEdit(typedIn, draft)
   if (!edit) {
     useAppStore.getState().markFileDirty(fileId, false)
-    return true
+    return
   }
-  onContentChange?.(editCsvTextCells(editedDocument, [edit], true), editedDocument.source)
-  // No draft means that the file now holds this very text.
-  if (hasStoredDraft(fileId)) {
-    const state = useAppStore.getState()
-    setEditorDiskBaseline(state, fileId, getDiskBaselineSignature(editedDocument.source))
+  onContentChange?.(editCsvTextCells(typedIn, [edit], true), draft.originSource)
+  const state = useAppStore.getState()
+  // Without a draft the file already holds this very text.
+  if (state.editorDrafts[fileId] === undefined) {
+    return
+  }
+  setEditorDiskBaseline(state, fileId, getDiskBaselineSignature(typedIn.source))
+  if (!firstOpenFileById(state.openFiles, fileId)?.externalMutation) {
     setModelExternalMutation(state, fileId, 'changed')
   }
-  return true
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { csvGridKeyDown } from './csv-grid-keyboard'
 import type { CsvCellEditSession, CsvGridInteraction } from '../grid/csv-grid-interaction'
 import {
@@ -76,8 +76,14 @@ function movedCsvCellEdit(
   }
   const { row, column } = moved.focus
   const sourceRow = csvSourceRow(row, after.inspectionRows)
+  const unchangedToRowEnd = after.document.source.startsWith(
+    before.source.slice(0, before.ends[draft.sourceRow])
+  )
   // A selection may stay on one of several equal rows; typed text must not land in the wrong one.
-  if (!isOnlyCsvRecord(before, draft.sourceRow) || !isOnlyCsvRecord(after.document, sourceRow)) {
+  if (
+    !unchangedToRowEnd &&
+    !(isOnlyCsvRecord(before, draft.sourceRow) && isOnlyCsvRecord(after.document, sourceRow))
+  ) {
     return null
   }
   return {
@@ -153,19 +159,6 @@ export function useCsvTableEditor({
     }
     setEditing(next)
   }
-  const openInput = useRef<HTMLTextAreaElement | null>(null)
-  const attachInput = useCallback((node: HTMLTextAreaElement | null): void => {
-    if (!node) {
-      return
-    }
-    const moved = openInput.current
-    openInput.current = node
-    node.focus({ preventScroll: true })
-    // A moved row draws a new input; typing must go on at the same place.
-    if (moved) {
-      node.setSelectionRange(moved.selectionStart, moved.selectionEnd, moved.selectionDirection)
-    }
-  }, [])
   const [error, setError] = useState<unknown>(null)
   const mounted = useRef(true)
   const current = useRef(document)
@@ -354,7 +347,6 @@ export function useCsvTableEditor({
       return
     }
     editedDocument.current = document
-    openInput.current = null
     setSelected(moveCsvSelection(null, row, column, false))
     setFocusVersion((previous) => previous + 1)
     setCellEditing(createCsvCellEditSession(document, row, column, sourceRow, isDirty))
@@ -382,7 +374,6 @@ export function useCsvTableEditor({
         editing,
         focusVersion,
         ownerId,
-        attachInput,
         select,
         edit,
         change: (value) => {

@@ -9,6 +9,10 @@ import { CsvCellValue } from './CsvCellValue'
 import { csvCellIsSelected, type CsvCellSelection } from './csv-cell-selection'
 import type { CsvGridInteraction } from './csv-grid-interaction'
 
+function focusCellInput(node: HTMLTextAreaElement | null): void {
+  node?.focus({ preventScroll: true })
+}
+
 type CellInteraction = {
   setColumnWidth?: (index: number, width?: number) => void
   onEdit?: CsvGridInteraction['edit']
@@ -80,7 +84,6 @@ const CsvGridCell = memo(function CsvGridCell({
 }): React.JSX.Element {
   const t = useTranslate()
   const header = headerWidth !== undefined
-  const attachInput = editor?.attachInput
   return (
     <div
       id={id}
@@ -106,7 +109,7 @@ const CsvGridCell = memo(function CsvGridCell({
     >
       {editor?.editing ? (
         <Textarea
-          ref={attachInput}
+          ref={focusCellInput}
           variant="cell"
           rows={1}
           aria-label={t('csv.editCell', 'Edit row {{row}}, column {{column}}', {
