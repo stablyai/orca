@@ -2,6 +2,8 @@ import { normalizeAgentSessionConversationName } from '../conversation-naming/ag
 import { defaultAgentChatLabel } from '../conversation-naming/agent-session-chat-label'
 
 export const CONTINUE_OPENING = 'Continue work from the prior Orca session using the context below.'
+export const INSTRUCTED_CONTINUE_OPENING =
+  'Continue work from the prior Orca session only as directed by the current instruction.'
 export const NEXT_MESSAGE_OPENING =
   'The saved chat history below provides context for the new user message that follows it.'
 export const READ_ONLY_LINE =
@@ -12,16 +14,23 @@ export const TITLE_LABEL = 'Session: '
 /** The name a chat handed off before it was named records: the opening line clipped to a seed. */
 // Every saved-session worker bundles this file: keep Zod and the prompt builder out of it.
 const OPENING_NAME_SEED = 'Continue work from the prior Orca session using…'
+const INSTRUCTED_OPENING_NAME_SEED = 'Continue work from the prior Orca session only…'
 
 /** The source title recorded in a buildAgentSessionContinuationPrompt prompt; null otherwise. */
 export function readAgentSessionContinuationSourceTitle(prompt: string): string | null {
   // Session scans ask this of every prompt, so a long pasted one must not be split first.
-  if (!prompt.startsWith(CONTINUE_OPENING) && !prompt.startsWith(NEXT_MESSAGE_OPENING)) {
+  if (
+    !prompt.startsWith(CONTINUE_OPENING) &&
+    !prompt.startsWith(INSTRUCTED_CONTINUE_OPENING) &&
+    !prompt.startsWith(NEXT_MESSAGE_OPENING)
+  ) {
     return null
   }
   const lines = prompt.split(/\r?\n/, 5)
   if (
-    (lines[0] !== CONTINUE_OPENING && lines[0] !== NEXT_MESSAGE_OPENING) ||
+    (lines[0] !== CONTINUE_OPENING &&
+      lines[0] !== INSTRUCTED_CONTINUE_OPENING &&
+      lines[0] !== NEXT_MESSAGE_OPENING) ||
     lines[1] !== READ_ONLY_LINE ||
     lines[2] !== ''
   ) {
@@ -34,7 +43,10 @@ export function readAgentSessionContinuationSourceTitle(prompt: string): string 
     : null
   // A source chat handed off before it was named carries the opening line's seed as its title; that
   // is no name, so a later hand-off must seed from its own prompt rather than repeat the boilerplate.
-  return title && title !== defaultAgentChatLabel(agent) && title !== OPENING_NAME_SEED
+  return title &&
+    title !== defaultAgentChatLabel(agent) &&
+    title !== OPENING_NAME_SEED &&
+    title !== INSTRUCTED_OPENING_NAME_SEED
     ? title
     : null
 }

@@ -188,7 +188,7 @@ export async function readReplacementCatchUp(
           sourceKind: 'chat'
         },
         'focused',
-        true
+        { withNextMessage: true }
       )
     }
     if (input.linkId.startsWith('rewind-move-')) {

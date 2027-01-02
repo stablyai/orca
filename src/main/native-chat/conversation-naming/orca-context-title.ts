@@ -1,5 +1,6 @@
 import {
   CONTINUE_OPENING,
+  INSTRUCTED_CONTINUE_OPENING,
   NEXT_MESSAGE_OPENING
 } from '#shared/agent-session/conversation-context/agent-session-continuation-source-title'
 
@@ -16,6 +17,7 @@ const ORCA_CONTEXT_OPENINGS = [
   '<orca_context>',
   '<orca-first-run>',
   CONTINUE_OPENING,
+  INSTRUCTED_CONTINUE_OPENING,
   NEXT_MESSAGE_OPENING
 ]
 
