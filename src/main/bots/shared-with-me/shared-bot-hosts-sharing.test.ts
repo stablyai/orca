@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SharedBotHosts } from './shared-bot-hosts'
+import { SharedBotReadPace, type SharedBotReadPaceDeps } from './shared-bot-read-pace'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -118,6 +119,7 @@ describe('a share list read that fails while the invite wake is up', () => {
         hold: async () => ({ ok: true, value: { status: 'held' } })
       }),
       invites: { up: true, listen: () => () => {} },
+      random: () => 0,
       publish: () => {}
     })
     try {
@@ -138,5 +140,150 @@ describe('a share list read that fails while the invite wake is up', () => {
       await hosts.flushed()
       vi.useRealTimers()
     }
+  })
+})
+
+describe('the retry after a failed read', () => {
+  const MINUTE = 60_000
+  const failed = { ok: false as const, retryAfterMs: null }
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** A pace over an open wake, with the minutes its reads began at. */
+  function paced(deps: Partial<SharedBotReadPaceDeps> = {}) {
+    vi.useFakeTimers({ now: 0 })
+    const reads: number[] = []
+    let wake: Parameters<NonNullable<SharedBotReadPaceDeps['invites']>['listen']>[0] = () => {}
+    const invites = {
+      up: true,
+      listen: (listener: typeof wake) => {
+        wake = listener
+        return () => true
+      }
+    }
+    const pace = new SharedBotReadPace({
+      invites,
+      nextReadMs: (idleMs) => idleMs,
+      now: () => Date.now(),
+      random: () => 0,
+      read: () => {
+        pace.began()
+        reads.push(Date.now() / MINUTE)
+      },
+      ...deps
+    })
+    return {
+      pace,
+      reads,
+      line: (event: 'opened' | 'closed') => {
+        invites.up = event === 'opened'
+        wake(event)
+      },
+      settle: (answer: Parameters<typeof pace.settled>[0]) => {
+        pace.began()
+        pace.settled(answer)
+      },
+      pass: (minutes: number) => vi.advanceTimersByTime(minutes * MINUTE)
+    }
+  }
+
+  it.each([
+    [0, null, 10],
+    [0.5, null, 10.5],
+    [1, null, 11],
+    [0.5, 5 * MINUTE, 10.5],
+    [0.5, 20 * MINUTE, 20.5]
+  ])('spreads over a minute past its floor (%s, %s)', (random, retryAfterMs, at) => {
+    const { reads, settle, pass } = paced({ random: () => random })
+    settle({ ok: false, retryAfterMs })
+    pass(60)
+    expect(reads).toEqual([at])
+  })
+
+  it.each([0, 30_000])('leaves a sooner read as it is (%s ms)', (soonMs) => {
+    const { reads, settle, pass } = paced({ nextReadMs: () => soonMs, random: () => 1 })
+    settle({ ok: false, retryAfterMs: 20 * MINUTE })
+    pass(60)
+    expect(reads).toEqual([soonMs / MINUTE])
+  })
+
+  it('stays when it was due while the line closes, and comes sooner once it opens', () => {
+    const closing = paced()
+    closing.settle(failed)
+    closing.pass(9)
+    closing.line('closed')
+    closing.pass(1)
+    expect(closing.reads).toEqual([10])
+    closing.pace.stop()
+
+    const opening = paced({ random: () => 0.5 })
+    opening.settle({ ok: true })
+    opening.pass(1)
+    opening.settle(failed)
+    opening.pass(1)
+    opening.line('closed')
+    opening.line('opened')
+    opening.pass(1)
+    expect(opening.reads).toEqual([2.5])
+    opening.pace.stop()
+
+    const answered = paced()
+    answered.settle({ ok: true })
+    answered.pass(1)
+    answered.line('closed')
+    answered.line('opened')
+    answered.pass(60)
+    expect(answered.reads).toEqual([])
+  })
+
+  it('is forgotten on stop, as the last good read is', () => {
+    const failing = paced()
+    failing.settle(failed)
+    failing.pace.stop()
+    failing.pace.start()
+    failing.line('closed')
+    failing.pass(10)
+    expect(failing.reads).toEqual([10])
+
+    const good = paced()
+    good.settle({ ok: true })
+    good.pace.stop()
+    good.pace.start()
+    good.line('opened')
+    good.pass(1)
+    expect(good.reads).toEqual([0])
+  })
+
+  it('is not made signed out', async () => {
+    vi.useFakeTimers()
+    const dir = mkdtempSync(join(tmpdir(), 'shared-bot-sharing-'))
+    dirs.push(dir)
+    let reads = 0
+    const unused = async () => ({
+      ok: false as const,
+      status: 500,
+      error: null,
+      retryAfterMs: null
+    })
+    const hosts = new SharedBotHosts({
+      userDataPath: dir,
+      account: () => null,
+      cloud: () => ({
+        mine: async () => {
+          reads += 1
+          return { ok: false, status: 401, error: 'signed_out', retryAfterMs: null }
+        },
+        accept: unused,
+        decline: unused,
+        hold: unused
+      }),
+      publish: () => {}
+    })
+    await hosts.refresh()
+    await vi.advanceTimersByTimeAsync(60 * MINUTE)
+    hosts.stop()
+    await hosts.flushed()
+    expect(reads).toBe(1)
   })
 })
