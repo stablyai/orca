@@ -36,7 +36,7 @@ type LaunchTarget = {
 
 /** `unconfirmed`: a cloud session may already be running, because the host gave this error or none of
  *  its own. */
-export type ClaudeCloudLaunchOutcome = 'launched' | 'failed' | { unconfirmed: string }
+type ClaudeCloudLaunchOutcome = 'launched' | 'failed' | { unconfirmed: string }
 
 function planClaudeCloudCommand(
   request: ClaudeCloudRequest,

@@ -1,4 +1,5 @@
 import { errorMessage } from '#shared/errors/error-message'
+import { isMethodUnknown } from '#shared/older-versions/hosts-before'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionCreateTerminalResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -16,7 +17,6 @@ import { buildPlainCreateTerminalParams } from './web-runtime-plain-terminal-cre
 const REFUSED_BEFORE_CREATE_CODES: ReadonlySet<string> = new Set([
   'forbidden',
   'invalid_argument',
-  'method_not_found',
   'repo_not_found',
   'selector_ambiguous',
   'selector_not_found'
@@ -44,7 +44,8 @@ export async function createPlainHostTerminal(
     ).tab
   } catch (error) {
     const refused =
-      error instanceof RuntimeRpcCallError && REFUSED_BEFORE_CREATE_CODES.has(error.code)
+      error instanceof RuntimeRpcCallError &&
+      (isMethodUnknown(error) || REFUSED_BEFORE_CREATE_CODES.has(error.code))
     throw refused
       ? error
       : new TerminalCreateUnconfirmedError(errorMessage(error), { cause: error })
