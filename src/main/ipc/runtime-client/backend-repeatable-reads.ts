@@ -31,7 +31,15 @@ const repeatableReads = new Set<BackendCoreIpcInvokeChannel>([
   'gh:prFileContents',
   'gh:projectWorkItemDetailsBySlug',
   'gh:workItemDetails',
+  'gitlab:jobTrace',
+  'gitlab:listAssignableUsers',
+  'gitlab:listIssues',
+  'gitlab:listLabels',
+  'gitlab:listMRs',
   'gitlab:listWorkItems',
+  'gitlab:rateLimit',
+  'gitlab:todos',
+  'gitlab:workItemDetails',
   'repos:list',
   'repos:listWslMoved',
   'repos:listHostCatalogSnapshots',
@@ -142,9 +150,12 @@ const changesOutsideTheHold = new Set<string>([
   'git:continueRebase',
   'git:abortMerge',
   'git:abortRebase',
+  'worktrees:create',
   'worktrees:forgetLocal',
   'worktrees:forceDeletePreservedBranch',
   'folderWorkspaces:create',
+  'projects:setSecretBinding',
+  'projects:deleteSecretBinding',
   'claudeAccounts:add',
   'claudeAccounts:reauthenticate',
   'codexAccounts:add',
@@ -176,7 +187,10 @@ const answersAsValue = new Set<string>([
   'gh:markPRReadyForReview',
   'gitlab:closeMR',
   'gitlab:reopenMR',
-  'gitlab:updateMR'
+  'gitlab:updateMR',
+  'projects:setSecretBinding',
+  'projects:deleteSecretBinding',
+  'worktrees:create'
 ])
 
 export const answersLossAsValue = (name: string): boolean => answersAsValue.has(name)

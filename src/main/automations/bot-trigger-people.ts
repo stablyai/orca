@@ -6,7 +6,13 @@ import {
   type AutomationEventTrigger
 } from '#shared/automation-event-triggers'
 import { rulePeople, withTriggerNames } from '#shared/automation-trigger-filters'
-import { needsCiFinished, needsGitHub2, needsWorkflows } from '#shared/automation-github-triggers'
+import {
+  needsCiFinished,
+  needsGitHub2,
+  needsReleases,
+  needsWorkflows
+} from '#shared/automation-github-triggers'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { TEAMS_ID_PATTERN } from '#shared/connector-bot-teams-contract'
 import { botLinearWorkspaces, botMembersFrom, botSlackApps, type Bot } from '#shared/bot-types'
 import type { BotsCloudClient } from '../connector-cloud/bots-cloud-client'
@@ -32,10 +38,11 @@ const SLACK_APP_NAME_SUFFIX = /\s+\(app\)$/i
 function matchesPersonName(
   source: AutomationCloudEventTrigger['source'],
   listed: Person,
-  query: string
+  query: string,
+  fold: (text: string) => string
 ): boolean {
-  const wanted = query.toLowerCase()
-  const name = listed.name.toLowerCase()
+  const wanted = fold(query)
+  const name = fold(listed.name)
   if (name === wanted) {
     return true
   }
@@ -93,6 +100,9 @@ const WORKFLOW_TRIGGERS_UNSUPPORTED =
 const CI_FINISHED_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't send github.ci_finished yet: wait on github.ci_passed and github.ci_failed instead, or try again after it updates."
 
+const RELEASE_TRIGGERS_UNSUPPORTED =
+  "This computer's Orca Cloud doesn't send github.release_published yet, so it would never start. Nothing was saved."
+
 const PROJECT_TRIGGERS_UNSUPPORTED =
   "This computer's Orca Cloud doesn't take project= yet: narrow by team with in=, or try again after it updates."
 
@@ -110,13 +120,14 @@ const needsExcept = (rule: AutomationEventTrigger) =>
 
 /** What this host's Orca Cloud takes: rules on your own pull requests (`triggers.own`), GitHub's
  *  newer events and label= (`triggers.github2`), finished workflow runs (`triggers.workflows`),
- *  finished CI (`triggers.ci_finished`), except= (`triggers.except`) and Linear's project=
- *  (`triggers.project`). */
+ *  finished CI (`triggers.ci_finished`), releases (`triggers.releases`), except=
+ *  (`triggers.except`) and Linear's project= (`triggers.project`). */
 type CloudTriggers = {
   own: boolean
   github2: boolean
   workflows: boolean
   ciFinished: boolean
+  releases: boolean
   except: boolean
   project: boolean
   /** Rules about a channel in Teams (`triggers.teams`). */
@@ -129,6 +140,7 @@ export const NO_CLOUD_TRIGGERS: CloudTriggers = {
   github2: false,
   workflows: false,
   ciFinished: false,
+  releases: false,
   except: false,
   project: false
 }
@@ -143,6 +155,7 @@ export function assertCloudTakesTriggers(
   refuseNewRules(takes.github2, needsGitHub2, GITHUB2_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.workflows, needsWorkflows, WORKFLOW_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.ciFinished, needsCiFinished, CI_FINISHED_TRIGGERS_UNSUPPORTED, on, saved)
+  refuseNewRules(takes.releases, needsReleases, RELEASE_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.except, needsExcept, EXCEPT_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(takes.project, needsProject, PROJECT_TRIGGERS_UNSUPPORTED, on, saved)
   refuseNewRules(
@@ -248,7 +261,11 @@ async function person(
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
   }
   // One id is one person, however many of the bot's workspaces list them (a Slack Enterprise Grid user).
-  const exact = found.filter((listed) => matchesPersonName(source, listed, query))
+  const matching = (fold: (text: string) => string) =>
+    found.filter((listed) => matchesPersonName(source, listed, query, fold))
+  const sameLetters = matching((text) => text.toLowerCase())
+  // Names that only fold alike can be two people, so folding counts only when nobody has the typed name.
+  const exact = sameLetters.length > 0 ? sameLetters : matching(foldSearchText)
   const [only] = exact
   if (only && exact.every((person) => person.id === only.id)) {
     return only

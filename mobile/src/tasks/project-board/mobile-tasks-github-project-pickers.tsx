@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
-import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { View, Text, Pressable } from 'react-native'
 import { TextField } from '../../components/composer-input/TextField'
 import { AlertTriangle } from 'lucide-react-native'
@@ -29,13 +28,14 @@ export function renderMobileTasksGitHubProjectPicker(model: ProjectBoardSheetMod
       onDismissChange={model.cancelGitHubProjectAdd}
       onClose={() => setShowGitHubProjectPicker(false)}
     >
-      <SheetHeader
-        title={t('tasks.githubProjectPickers.title', 'GitHub Projects')}
-        onClose={() => setShowGitHubProjectPicker(false)}
-      />
-      <Text style={styles.sheetNote}>
-        {t('tasks.githubProjectPickers.subtitle', 'Choose a project view for the Tasks page.')}
-      </Text>
+      <View style={styles.sheetHeader}>
+        <Text style={styles.sheetTitle}>
+          {t('tasks.githubProjectPickers.title', 'GitHub Projects')}
+        </Text>
+        <Text style={styles.sheetSubtitle}>
+          {t('tasks.githubProjectPickers.subtitle', 'Choose a project view for the Tasks page.')}
+        </Text>
+      </View>
       {renderMobileTasksGitHubProjectPickerBody(model, () => setShowGitHubProjectPicker(false))}
     </BottomDrawer>
   )
@@ -73,8 +73,8 @@ export function renderMobileTasksGitHubProjectPickerBody(
   const count = githubProjectPartialFailures.length
   const nothingListed =
     githubProjects.length === 0 &&
-    pinnedGitHubProjects.length === 0 &&
-    recentGitHubProjects.length === 0
+    githubProjectSettings.pinned.length === 0 &&
+    githubProjectSettings.recent.length === 0
   const listError = typeof githubProjectsLoad === 'object' ? githubProjectsLoad.error : ''
   const isSearching = githubProjectPickerSearch.trim().length > 0
   const showEmpty = count === 0 || (isSearching && githubProjects.length > 0)
@@ -234,7 +234,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
                   return projectRow(
                     `pinned:${key}`,
                     project,
-                    project.summary?.title ?? `#${project.number}`,
+                    project.title,
                     inlineAction(t('common.remove', 'Remove'), () =>
                       persistGitHubProjectSettings({
                         ...githubProjectSettings,
@@ -258,7 +258,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
                   return projectRow(
                     `recent:${key}`,
                     project,
-                    project.summary?.title ?? `#${project.number}`,
+                    project.title,
                     githubProjectSettings.lastViewByProject[key]?.viewId
                       ? inlineAction(t('tasks.githubProjectPickers.pin', 'Pin'), () =>
                           persistGitHubProjectSettings({

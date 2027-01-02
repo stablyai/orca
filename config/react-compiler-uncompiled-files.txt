@@ -7,6 +7,10 @@ src/renderer/src/components/native-chat/session/options/structured/use-structure
 # applyTerminalColdActivation mutates controller refs during render on the terminal hot path.
 src/renderer/src/components/terminal/workbench/use-terminal-controller.ts
 
+# Compiled, memo caches keep the other mode's token after a mode change clears it.
+src/renderer/src/components/integrations/source-control/bitbucket-credentials-dialog.tsx
+src/renderer/src/components/integrations/source-control/use-bitbucket-credentials-form.ts
+
 # Caches keyed on a TanStack virtualizer, which mutates in place (hazard virtualizer-in-memo-block).
 src/renderer/src/components/editor/combined-diff/scroll-viewport/combined-diff-section-list.tsx
 src/renderer/src/components/editor/markdown-preview/search/use-markdown-preview-search-reveal.ts

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useContext, useMemo, useState } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { Folder, Info, Plus, Server } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -16,7 +16,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { namesLine } from '@/components/bots/settings-view/bot-settings-row-states'
+import { SettingsControlsOffContext } from '@/components/bots/settings-view/BotSettingsRows'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { BOT_MAX_SKILL_PROJECTS, type Bot } from '#shared/bot-types'
 import {
@@ -25,14 +28,14 @@ import {
   type BotSkillProjectView
 } from '#shared/bots/skills/bot-skill-projects'
 import type { BotAgentSkillsFolder } from '#shared/bots/sharing/bot-package'
-import type { Repo } from '#shared/repository/repo-types'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import {
   botSkillSourceNames,
   useBotHostRepos,
   useBotOwnSkills,
-  useBotSkillProjects
+  useBotSkillProjects,
+  type BotSkillRepo
 } from './use-bot-skill-projects'
 import {
   FolderLine,
@@ -47,7 +50,7 @@ import {
 } from './BotSkillRowParts'
 
 /** The SSH host a project is on, by the name the owner gave it; null for any other host. */
-function useSshHostLabel(repo: Repo | undefined): string | null {
+function useSshHostLabel(repo: BotSkillRepo | undefined): string | null {
   const labels = useAppStoreKey('sshTargetLabels')
   const parsed = repo ? parseExecutionHostId(getRepoExecutionHostId(repo)) : null
   return parsed?.kind === 'ssh' ? (labels.get(parsed.targetId) ?? parsed.targetId) : null
@@ -69,7 +72,7 @@ function remoteDescription(bot: Bot, host: string | null): string {
 
 function ProjectRow(props: {
   bot: Bot
-  repo: Repo | undefined
+  repo: BotSkillRepo | undefined
   name: string
   /** Linked by mistake: only another host has this project. */
   onOtherHost: boolean
@@ -233,11 +236,12 @@ function pickerDetail(view: BotSkillProjectView | undefined): string {
 
 function LinkProjectRow(props: {
   bot: Bot
-  repos: readonly Repo[]
+  repos: readonly BotSkillRepo[]
   linked: readonly string[]
   onChange: (next: string[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const views = useBotSkillProjects(
@@ -247,6 +251,9 @@ function LinkProjectRow(props: {
   )
   const shown = useMemo(() => searchRepos(props.repos, query), [props.repos, query])
   const toggle = (repoId: string): void => {
+    if (controlsOff) {
+      return
+    }
     props.onChange(
       props.linked.includes(repoId)
         ? props.linked.filter((id) => id !== repoId)
@@ -329,12 +336,15 @@ export function BotSkillsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
   const allRepos = useUserManagedRepos()
   const repos = useBotHostRepos(bot)
   const linked = bot.skillProjects ?? []
   const views = useBotSkillProjects(bot, linked)
   const own = useBotOwnSkills(bot)
-  const agent = botAgentLabel(bot.agent)
+  const agent = recomputeOn([revision, statuses], () =>
+    botAgentLabel(bot.agent, bot.hostId, statuses)
+  )
   const listsSkills =
     BOT_AGENTS_LISTING_LINKED_SKILLS.includes(bot.agent) &&
     linked.some((id) => (views?.get(id)?.skills.length ?? 0) > 0)

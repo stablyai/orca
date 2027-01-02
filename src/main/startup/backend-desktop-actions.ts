@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { recordCrashBreadcrumb } from '../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { registerLazyShellHandlers } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
+import { isHostWindowDocument } from '../ipc/runtime-environments/host-window-document'
 import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
 import type { BackendRuntimeControlClient } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { registerAppReloadHandler } from '../window/app-reload-ipc'
@@ -18,6 +19,7 @@ export function registerBackendDesktopActions(
   const disposeClipboard = registerLazyClipboardHandlers(
     (path) => coreCalls.authorizeLocalPath(path),
     {
+      isHostWindowDocument,
       localChatAttachmentStore: async () => ({
         storeFile: (name, bytes) => coreCalls.storeLocalChatAttachment(name, bytes)
       })

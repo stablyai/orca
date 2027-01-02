@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Globe } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import { DEFAULT_SEARCH_ENGINE } from '#shared/browser/navigation/browser-url'
 import type { SearchEngine } from '#shared/browser/navigation/browser-url'
+import { withoutLineBreaks } from '#shared/browser/navigation/pasted-url-wrapping'
 import type { BrowserPageDocLocation } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserAddressBarSuggestionValue,
@@ -108,6 +110,8 @@ export default function BrowserAddressBar({
   const addressAtFocusRef = useRef<string | null | undefined>(undefined)
   // Keep the last idle page for deferred focusin, or the query while suggestions close.
   const blurredAddressRef = useRef<string | null>(committedAddress)
+  /** The user switched to another app and comes back to this field. */
+  const awayRef = useRef(false)
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
   const openedAtRef = useRef(0)
@@ -260,7 +264,11 @@ export default function BrowserAddressBar({
       return
     }
     clearTimerRef(blurCloseTimerRef)
-    inputRef.current?.select()
+    // Back from another app the caret stays: a selection would let the next key replace what was typed.
+    if (!awayRef.current) {
+      inputRef.current?.select()
+    }
+    awayRef.current = false
     openedAtRef.current = Date.now()
     // Why: an empty bar is a blank tab, whose New Tab page already lists what the dropdown would.
     if (value !== '') {
@@ -305,6 +313,17 @@ export default function BrowserAddressBar({
     },
     [clearSuggestionPreview, inputRef, noteTyped, onNavigate, onOpenWorkspaceDoc]
   )
+
+  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>): void => {
+    const pasted = event.clipboardData.getData('text/plain')
+    // The field itself would turn each line break into a space.
+    if (/[\r\n]/.test(pasted)) {
+      event.preventDefault()
+      // Inserted as typing, so Undo takes it back, but like any paste it isn't completed.
+      document.execCommand('insertText', false, withoutLineBreaks(pasted))
+      restoreTypedQuery()
+    }
+  }
 
   const submitTypedValue = useCallback((): void => {
     // Why: like Chrome, Enter on an empty bar does nothing rather than blanking the page.
@@ -410,9 +429,17 @@ export default function BrowserAddressBar({
                   onFocus={handleFocus}
                   onMouseDown={addressBarClickSelect.onMouseDown}
                   onClick={addressBarClickSelect.onClick}
-                  onBlur={handleBlur}
+                  onBlur={(event) => {
+                    runOnFieldLeave(
+                      event.currentTarget,
+                      () => (awayRef.current = false),
+                      () => void (awayRef.current = true)
+                    )
+                    handleBlur()
+                  }}
                   onKeyDown={handleKeyDown}
                   onSelect={acceptOnCaretMove}
+                  onPaste={handlePaste}
                   data-orca-browser-address-bar="true"
                   surface="embedded"
                   spellCheck={false}

@@ -140,8 +140,8 @@ worker, do not pass `--on`: ask your coordinator to place it.
    `--spec-file`:
 
    ```text
-   --spec "<task>
-   Placement: <machine name> (<kind> <id>), <reason>."
+   --spec '<task>
+   Placement: <machine name> (<kind> <id>), <reason>.'
    ```
 
    This machine is `this machine (local)`.

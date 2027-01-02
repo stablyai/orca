@@ -92,6 +92,9 @@ beforeEach(() => {
     getProjectGroups: () => [],
     // The worker was started from the bot's home: its record parents it there.
     getAllWorkspaceLineage: () => lineage,
+    getAllCrossStoreWorkspaceLineage: () => ({}),
+    peekWorktreeMetaForHost: () => undefined,
+    getGitHubCache: () => ({ pr: {}, issue: {} }),
     getSettings: () => ({})
   }
   scanned = [WORKER, OWNERS, OWNERS_IN_AGENT_REPO]
@@ -312,14 +315,15 @@ describe('a workspace teammate on a shared agent', () => {
     vi.spyOn(runtime.parts.crew, 'readAgentOrchestrationSince').mockReturnValue(
       fake({ contexts, restoredContexts, revision: 7 })
     )
-    for (const scope of [TEAMMATE, MEMBER]) {
-      expect(await call(scope, 'agentActivity.orchestration', {})).toEqual({
-        result: {
-          contexts: { [worker]: { ...ids, parentPaneKey: home } },
-          restoredContexts: { [worker]: { ...ids, restoredParentPaneKey: home } }
-        }
-      })
-    }
+    expect(await call(TEAMMATE, 'agentActivity.orchestration', {})).toEqual({
+      result: {
+        contexts: { [worker]: { ...ids, parentPaneKey: home } },
+        restoredContexts: { [worker]: { ...ids, restoredParentPaneKey: home } }
+      }
+    })
+    expect(await call(MEMBER, 'agentActivity.orchestration', {})).toEqual({
+      result: { contexts: {}, restoredContexts: {} }
+    })
     expect(await call(CHATS_ONLY, 'agentActivity.orchestration', {})).toMatchObject({
       code: 'forbidden'
     })
@@ -328,10 +332,7 @@ describe('a workspace teammate on a shared agent', () => {
     })
   })
 
-  it.each([
-    ['full access', TEAMMATE],
-    ['a Member', MEMBER]
-  ])(
+  it.each([['full access', TEAMMATE]])(
     'never nests a workspace taken off the agent while its repos are still scanned, for %s',
     async (_, scope) => {
       const paneOf = (tabId: string) => `${tabId}:${chat(9)}`
@@ -412,6 +413,50 @@ describe('a workspace teammate on a shared agent', () => {
       `agentHeldForUnsentText:${WORKER}`
     ])
     expect(await clientEvents(OWNER, events)).toHaveLength(13)
+  })
+
+  it('lists to a Member the Home alone, and tells them of their own chats’ workers alone', async () => {
+    const person = { accountId: 'acct-alice', name: 'Alice', email: 'alice@example.invalid' }
+    const share = { kind: 'account' as const, shareId: 's', addedAt: 1, acceptedAt: 1, ...person }
+    vi.mocked(runtime.parts.bots.records.list).mockReturnValue([{ ...SHARED, shares: [share] }])
+    expect(await listed(MEMBER, 'worktree.ps', 'worktrees', 'worktreeId')).toEqual([HOME])
+    const seesAgent = vi.mocked(runtime.parts.overview.getWorktreePs).mock.calls[0]?.[4]?.seesAgent
+    expect([ALICES_CHAT, OWNERS_CHAT].map((id) => seesAgent?.(chatPaneKey(id)))).toEqual([
+      true,
+      false
+    ])
+    const moved = [ALICES_CHAT, OWNERS_CHAT].map((sessionId): RuntimeClientEvent => ({
+      type: 'orchestrationSessionWorkersChanged',
+      sessionId
+    }))
+    expect(await clientEvents(MEMBER, moved)).toEqual([moved[0]])
+    expect(await clientEvents(TEAMMATE, moved)).toEqual(moved)
+  })
+
+  it('counts a window’s terminal whose state is unknown, which keeps its worktree from being cleaned up', async () => {
+    vi.mocked(runtime.parts.overview.getWorktreePs).mockRestore()
+    runtime.parts.graph.attachWindow(1)
+    const pane = { tabId: 'tab-1', leafId: 'leaf-1', worktreeId: WORKER }
+    await runtime.parts.graph.syncWindowGraph(1, {
+      tabs: [{ ...pane, title: null, activeLeafId: pane.leafId, layout: null }],
+      leaves: [{ ...pane, paneRuntimeId: 1, ptyId: 'pty-lost' }]
+    })
+    // Its host is out of reach, and only the pane still names it.
+    vi.spyOn(runtime.parts.records, 'ptysVisibleTo').mockReturnValue(new Map())
+    vi.spyOn(runtime.parts.registry, 'refreshPtyWorktreeRecordsFromController').mockResolvedValue(
+      new Set()
+    )
+    vi.spyOn(runtime.parts.ptyHost, 'getPtyLivenessVerdict').mockReturnValue({
+      status: 'unverifiable',
+      reason: 'host lost'
+    })
+    const { worktrees } = await runtime.parts.overview.getWorktreePs()
+    expect(
+      worktrees.map(({ worktreeId, unverifiableTerminalCount }) => [
+        worktreeId,
+        unverifiableTerminalCount
+      ])
+    ).toContainEqual([WORKER, 1])
   })
 
   it('says nothing of a terminal held in a worktree that has left the agent', async () => {

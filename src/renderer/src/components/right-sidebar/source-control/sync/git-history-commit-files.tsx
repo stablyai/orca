@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, useState } from 'react'
 import type React from 'react'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
@@ -8,6 +8,7 @@ import {
   type SourceControlRowOpenEvent
 } from '../listing/split-open'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
+import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { getGitPathDisplay } from '@/lib/path'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatGitHistoryTimestamp } from './git-history-format'
@@ -21,10 +22,12 @@ export type GitHistoryCommitFilesState =
 
 function CommitFileRow({
   entry,
-  onOpen
+  onOpen,
+  onFocus
 }: {
   entry: GitBranchChangeEntry
   onOpen: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
+  onFocus: (path: string) => void
 }): React.JSX.Element {
   const status = entry.status as GitFileStatus
   const { fileName, dirPath } = getGitPathDisplay(entry.path)
@@ -37,6 +40,7 @@ function CommitFileRow({
       data-testid="git-history-commit-file"
       onClick={(event) => onOpen(entry, toSourceControlRowOpenEvent(event))}
       onDoubleClick={(event) => onOpen(entry, toPermanentSourceControlRowOpenEvent(event))}
+      onFocus={() => onFocus(entry.path)}
     >
       {createElement(FileTypeIcon, {
         filePath: entry.path,
@@ -72,14 +76,19 @@ function CommitFileRow({
   )
 }
 
+const commitFileKey = (entry: GitBranchChangeEntry): string => entry.path
+
 function CommitFilesBody({
   state,
+  scrollElement,
   onOpenFile
 }: {
   state: GitHistoryCommitFilesState
+  scrollElement: HTMLElement | null
   onOpenFile: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [focusedPath, setFocusedPath] = useState<string>()
   if (state.status === 'loading') {
     return <div className="h-6" />
   }
@@ -102,11 +111,21 @@ function CommitFilesBody({
   }
 
   return (
-    <>
-      {state.entries.map((entry) => (
-        <CommitFileRow key={entry.path} entry={entry} onOpen={onOpenFile} />
-      ))}
-    </>
+    <VirtualizedList
+      rows={state.entries}
+      getRowKey={commitFileKey}
+      renderRow={(entry) => (
+        <CommitFileRow
+          key={entry.path}
+          entry={entry}
+          onOpen={onOpenFile}
+          onFocus={setFocusedPath}
+        />
+      )}
+      scrollElement={scrollElement}
+      activeRowKey={focusedPath}
+      revealActiveRow={false}
+    />
   )
 }
 
@@ -114,11 +133,13 @@ export function GitHistoryCommitFiles({
   state,
   author,
   timestamp,
+  scrollElement,
   onOpenFile
 }: {
   state: GitHistoryCommitFilesState
   author?: string
   timestamp?: number
+  scrollElement: HTMLElement | null
   onOpenFile: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -128,7 +149,7 @@ export function GitHistoryCommitFiles({
   return (
     <div className="border-l border-border/60 bg-muted/20">
       {meta && <div className="py-1 pl-9 pr-3 text-[11px] text-muted-foreground">{meta}</div>}
-      <CommitFilesBody state={state} onOpenFile={onOpenFile} />
+      <CommitFilesBody state={state} scrollElement={scrollElement} onOpenFile={onOpenFile} />
     </div>
   )
 }

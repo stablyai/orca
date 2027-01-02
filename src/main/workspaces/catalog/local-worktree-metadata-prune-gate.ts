@@ -75,7 +75,8 @@ export function invalidateLocalWorktreeMetadataPruneInputsForOwners(
 /** Changed Git listings catch worktree mutations that emitted no event. */
 export function recordLocalWorktreeListingForPruneGate(
   repoId: string,
-  worktreePaths: readonly string[]
+  worktreePaths: readonly string[],
+  options: { rearmPrune?: boolean } = {}
 ): boolean {
   const sorted = [...worktreePaths].sort()
   const hash = createHash('sha256')
@@ -94,11 +95,13 @@ export function recordLocalWorktreeListingForPruneGate(
   if (previous === undefined) {
     return false
   }
-  requireLocalWorktreeMetadataPrune(repoId)
+  if (options.rearmPrune !== false) {
+    requireLocalWorktreeMetadataPrune(repoId)
+  }
   return true
 }
 
-export function forgetLocalWorktreeMetadataPruneGate(repoId: string): void {
+function forgetLocalWorktreeMetadataPruneGate(repoId: string): void {
   observedGenerationByRepo.delete(repoId)
   listingFingerprintByRepo.delete(repoId)
 }

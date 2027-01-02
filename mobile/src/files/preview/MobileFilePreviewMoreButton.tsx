@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router'
 import type { HostInstance } from 'react-native'
 import { Copy, Download, FileText, Link, MoreHorizontal, Share } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
-import { NavBarButton, asNavBarButton } from '../../components/nav-bar/NavBarButton'
+import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
@@ -43,12 +43,7 @@ type Options = Omit<Props, 'source' | 'preview' | 'draft'> & {
 }
 
 /** A file preview's ⋯: copy it, copy its path, save a video, share it, or open it as a tab in the session. */
-export const MobileFilePreviewMoreButton = asNavBarButton(function MobileFilePreviewMoreButton({
-  source,
-  preview,
-  draft,
-  ...props
-}: Props) {
+export function MobileFilePreviewMoreButton({ source, preview, draft, ...props }: Props) {
   const t = useMobileTranslation()
   const moreRef = useRef<HostInstance>(null)
   const [open, setOpen] = useState(false)
@@ -76,7 +71,7 @@ export const MobileFilePreviewMoreButton = asNavBarButton(function MobileFilePre
       />
     </>
   )
-})
+}
 
 function useMobileFilePreviewActions(options: Options): ActionSheetAction[] {
   const t = useMobileTranslation()

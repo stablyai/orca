@@ -50,6 +50,7 @@ const release = bot('release', 'Release manager')
 const waiting = bot('waiting', 'Release manager')
 const builder = bot('builder', 'Builder bot 1')
 const paused = bot('paused', 'Disk Space', { paused: true })
+const others = bot('others', 'Diary', { belongsTo: 'Maya Lind' })
 const docs = bot('docs', 'Docs bot')
 const linear = bot('linear', 'Triage bot')
 const replying = bot('replying', 'Orca bot')
@@ -300,6 +301,7 @@ const CASES: [string, number, React.ReactNode][] = [
     </>
   ],
   ['Paused', 280, row(paused)],
+  ['Another owner’s', 280, row(others)],
   [
     'GitHub thread',
     280,
@@ -345,7 +347,7 @@ export const botRowCases = defineFixture({
   },
   setup: () => {
     publishBots(
-      [disk, triage, release, waiting, builder, paused, docs, linear, replying, cos, quiet],
+      [disk, triage, release, waiting, builder, paused, others, docs, linear, replying, cos, quiet],
       {
         threadReplies: false,
         webhooks: undefined,

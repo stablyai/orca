@@ -1,6 +1,5 @@
 import type { OnboardingAgentSurfaceCohort } from '#shared/telemetry/telemetry-settings-types'
 import { homedir } from 'node:os'
-import { normalizeProxyUrl } from '#shared/network/network-proxy'
 import { normalizeKagiSessionLink } from '#shared/browser/navigation/browser-url'
 import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { ChatUiLaunchTipAudience } from '#shared/feature-education/chat-ui-launch-tip-audience'
@@ -12,6 +11,7 @@ import { clearMissingProjectGroupMemberships } from '#shared/project/groups/proj
 import { migrateWorkspaceSessionTerminalScrollbackSnapshots } from '../../../pty/scrollback/terminal-scrollback-snapshots'
 import { logStartupMilestone } from '../../../diagnostics/startup-diagnostics'
 import {
+  decryptPersistedHttpProxyUrl,
   PROTECTED_SECRET_SLOT,
   sshPtyOwnerLeaseSecretSlot
 } from '../../../credentials/protected-secret-persistence'
@@ -139,24 +139,15 @@ export class LoadedStateParsingOperations {
         }
         retainLegacyOpenCodeGoApiKey(parsed.settings, this.runtime.protectedSecrets)
         if (parsed.settings?.httpProxyUrl) {
-          const decryptedProxy = this.runtime.protectedSecrets.decryptWithStatus(
-            PROTECTED_SECRET_SLOT.httpProxyUrl,
-            parsed.settings.httpProxyUrl,
-            (value) => normalizeProxyUrl(value).ok
+          const resolvedProxy = decryptPersistedHttpProxyUrl(
+            this.runtime.protectedSecrets,
+            parsed.settings.httpProxyUrl
           )
-          // Preserve failed proxy ciphertext as inert data; only valid URLs may configure networking.
-          if (
-            decryptedProxy.status === 'unavailable' ||
-            (decryptedProxy.status === 'failed' && !decryptedProxy.plaintext)
-          ) {
-            parsed.settings.httpProxyUrl = ''
-          } else if (normalizeProxyUrl(decryptedProxy.plaintext).ok) {
-            parsed.settings.httpProxyUrl = decryptedProxy.plaintext
-          } else {
+          parsed.settings.httpProxyUrl = resolvedProxy.httpProxyUrl
+          if (resolvedProxy.invalidStoredValue) {
             console.warn(
               '[persistence] httpProxyUrl could not be decrypted — clearing the stored proxy URL. Re-enter it in Settings > Advanced > Network.'
             )
-            parsed.settings.httpProxyUrl = ''
             this.runtime.protectedSecrets.removeRetainedBlob(PROTECTED_SECRET_SLOT.httpProxyUrl)
             this.runtime.load.requestSave()
           }

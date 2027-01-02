@@ -8,6 +8,7 @@ import {
 import { runRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { GenerationStore, StagedGeneration } from '../generations/generation-store'
+import { fetchAndStageGeneration } from '../generations/generation-download'
 import type { createShellPageDeadline } from './shell-page-deadline'
 import {
   DOCUMENT_LOAD_DEADLINE_MS,
@@ -105,28 +106,30 @@ async function fetchAndStage(
   // After verified fetch, failures belong to local staging/commit.
   let fetchedWhole = false
   try {
-    // Unavailable reuse is a cache miss, not a download failure.
-    const reusable = await store
-      .openReusableAssets(hostKey, args.opened?.manifest)
-      .catch(() => undefined)
-    const fetched = await fetchMobileWebBundle({
-      client,
+    // Staging refuses an aborted signal, so an abandoned screen cannot stage a generation.
+    const staged = await fetchAndStageGeneration({
+      store,
+      hostKey,
+      manifest: args.opened?.manifest,
       signal: controller.signal,
-      ...(foreground
-        ? { onProgress: (progress) => send({ type: 'fetch-progress', flow, ...progress }) }
-        : {}),
-      reusable,
-      opened: args.opened
+      fetch: async (reusable) => {
+        fetchedWhole = false
+        const fetched = await fetchMobileWebBundle({
+          client,
+          signal: controller.signal,
+          ...(foreground
+            ? { onProgress: (progress) => send({ type: 'fetch-progress', flow, ...progress }) }
+            : {}),
+          reusable,
+          opened: args.opened
+        })
+        fetchedWhole = true
+        if (foreground && !controller.signal.aborted) {
+          send({ type: 'download-staged', flow })
+        }
+        return fetched
+      }
     })
-    // Recheck abort after fetch’s last read so an abandoned screen cannot stage a generation.
-    if (controller.signal.aborted) {
-      return
-    }
-    fetchedWhole = true
-    if (foreground) {
-      send({ type: 'download-staged', flow })
-    }
-    const staged = await store.stageGeneration(hostKey, fetched, controller.signal, reusable)
     // Recheck after staging: abort may remove tmp, but cannot undo a commit’s activation/index changes.
     if (controller.signal.aborted) {
       await store.abortStagedGeneration(staged).catch(() => undefined)

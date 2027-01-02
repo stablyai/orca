@@ -8,11 +8,9 @@ import {
 } from '#shared/worktree/creation/create-preparation'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
+import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import { bumpPreparationWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
-import {
-  isRepoSparseCheckoutDisabled,
-  resolveGitCommonDir
-} from '../sparse-checkout/worktree-sparse-state'
+import { isFullCheckoutGitDir, resolveGitCommonDir } from '../sparse-checkout/worktree-sparse-state'
 import {
   gitExecOptions,
   resolveWorktreeAddTimeoutMs,
@@ -38,7 +36,10 @@ import {
   scheduleCowTemplateIdleEviction,
   type CowTemplateEntry
 } from './worktree-cow-template-registry'
-import { addLockedWorktreePreparation } from './worktree-preparation-add'
+import {
+  addLockedWorktreePreparation,
+  WORKTREE_PREPARATION_NO_HOOKS_ARGS
+} from './worktree-preparation-add'
 import { verifyWorktreePreparationLockAtPath } from './worktree-preparation-lock'
 import { WorktreePreparationOperation } from './worktree-preparation-operation'
 
@@ -80,12 +81,12 @@ async function isCowWorktreeEligible(
   if ((await resolveWorktreeCowHelperPath()) === null) {
     return false
   }
-  // Require non-sparse repo config so the template contains the full working tree.
-  const [cowKind, nonSparse] = await Promise.all([
+  // Require a non-sparse source worktree so the template contains the full working tree.
+  const [cowKind, isFullCheckout] = await Promise.all([
     probeCowSupport(workspaceRoot, workspaceRoot),
-    isRepoSparseCheckoutDisabled(repoPath, options)
+    resolveGitDir(repoPath, options).then(isFullCheckoutGitDir)
   ])
-  return cowKind !== null && nonSparse
+  return cowKind !== null && isFullCheckout
 }
 
 /** Ensure a clean, locked CoW template exists for (repoPath, workspaceRoot) at `baseRef`. */
@@ -172,6 +173,9 @@ export function ensureCowTemplateForRepo(
             )
             entry.lockPath = lockPath
             entry.gitDir = dirname(lockPath)
+            if (!(await isFullCheckoutGitDir(entry.gitDir))) {
+              throw new Error('A sparse checkout cannot be a CoW template')
+            }
             entry.commonDir = await resolveGitCommonDir(entry.gitDir)
             entry.configFingerprint = await readEffectiveCheckoutConfigFingerprint(
               repoPath,
@@ -185,6 +189,7 @@ export function ensureCowTemplateForRepo(
             // Match `git worktree add`, which always invokes `reset --hard --no-recurse-submodules`.
             await gitExecFileAsync(
               [
+                ...WORKTREE_PREPARATION_NO_HOOKS_ARGS,
                 ...TEMPLATE_CLEAN_INDEX_GIT_ARGS,
                 ...workers,
                 'reset',

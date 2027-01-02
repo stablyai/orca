@@ -119,13 +119,10 @@ function computeSearchLimitSkippingFencedOpeners(
   }
   return openers[limitIdx]?.openLine ?? lines.length
 }
-/** Unwraps echoed Antigravity `<SYSTEM_MESSAGE>` background-task notices in raw assistant text. */
-export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | undefined {
-  if (REQUIRED_TOKENS.some((t) => !text.includes(t))) {
-    return undefined
-  }
-  const lines = text.replace(/\r\n?/g, '\n').split('\n')
-  const openers: { openLine: number; headerLine: number; header: P.TaskNoticeHeader }[] = []
+type TaskNoticeOpener = { openLine: number; headerLine: number; header: P.TaskNoticeHeader }
+type TaskNoticeSpan = { start: number; end: number; summary: string }
+function findTaskNoticeOpeners(lines: string[]): TaskNoticeOpener[] {
+  const openers: TaskNoticeOpener[] = []
   for (let i = 0; i < lines.length; i++) {
     const headerLine = P.matchesMarkerLine(lines[i]!, P.SYSTEM_MESSAGE_OPEN, true)
       ? P.findNonBlank(lines, i + 1, lines.length, 1)
@@ -135,32 +132,59 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
       openers.push({ openLine: i, headerLine, header })
     }
   }
-  if (openers.length === 0) {
-    return undefined
+  return openers
+}
+/** Tells whether only quiet bot text precedes a line outside the notices; each line is read once. */
+function createQuietTextChecker(lines: string[]) {
+  let hasPriorProse = false
+  let scanPos = 0
+  let firstNonQuietLine = -1
+  return {
+    isQuietBefore(target: number): boolean {
+      while (!hasPriorProse && firstNonQuietLine === -1 && scanPos < target) {
+        const t = lines[scanPos]!.trim()
+        if (t && (P.INDENTED_CODE.test(lines[scanPos]!) || !isQuietBotResult(t))) {
+          firstNonQuietLine = scanPos
+        } else {
+          scanPos++
+        }
+      }
+      return !hasPriorProse && (firstNonQuietLine === -1 || firstNonQuietLine >= target)
+    },
+    skipNotice(start: number, end: number): void {
+      hasPriorProse = !this.isQuietBefore(start)
+      scanPos = end + 1
+      firstNonQuietLine = -1
+    }
   }
+}
+/** The notice's last line, which takes in a `model` role line that follows it. */
+function findNoticeEnd(
+  lines: string[],
+  close: NonNullable<ReturnType<typeof P.scanTaskNoticeClose>>,
+  searchLimit: number
+): { end: number; endsWithModel: boolean } {
+  if (close.endedWithModel || close.truncated) {
+    return { end: close.line, endsWithModel: close.endedWithModel }
+  }
+  const after = P.findNonBlank(lines, close.line + 1, searchLimit, 1)
+  const endsWithModel = after !== -1 && P.MODEL_ROLE_LINE.test(lines[after]!)
+  return { end: endsWithModel ? after : close.line, endsWithModel }
+}
+function findTaskNoticeSpans(
+  lines: string[],
+  openers: readonly TaskNoticeOpener[]
+): TaskNoticeSpan[] {
   const inInlineCode = createParagraphInlineCodeChecker(lines)
+  const quietText = createQuietTextChecker(lines)
   let maxClosingFence: ReturnType<typeof buildMaxClosingFence> | null = null
   const getMaxClosingFence = () => (maxClosingFence ??= buildMaxClosingFence(lines))
-  const spans: { start: number; end: number; summary: string }[] = []
+  const spans: TaskNoticeSpan[] = []
   let outerFence: string | undefined
   let fenceFloor = 0
   let prevSpanEnd = 0
   let cursor = 0
-  let hasPriorProse = false
   let afterModelTurn = false
-  let quietScanPos = 0
-  let firstNonQuietLine = -1
-  const isQuietBefore = (target: number): boolean => {
-    while (!hasPriorProse && firstNonQuietLine === -1 && quietScanPos < target) {
-      const t = lines[quietScanPos]!.trim()
-      if (t && (P.INDENTED_CODE.test(lines[quietScanPos]!) || !isQuietBotResult(t))) {
-        firstNonQuietLine = quietScanPos
-      } else {
-        quietScanPos++
-      }
-    }
-    return !hasPriorProse && (firstNonQuietLine === -1 || firstNonQuietLine >= target)
-  }
   for (let i = 0; i < lines.length; i++) {
     while (cursor < openers.length && openers[cursor]!.openLine < i) {
       cursor++
@@ -182,7 +206,7 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
     const prev = P.findNonBlank(lines, i - 1, prevSpanEnd, -1)
     const isUserAt = (idx: number) =>
       idx !== -1 && P.USER_ROLE_LINE.test(lines[idx]!) && !inInlineCode(idx, inlineFloor)
-    const quietBeforePrev = !afterModelTurn && isQuietBefore(prev === -1 ? i : prev)
+    const quietBeforePrev = !afterModelTurn && quietText.isQuietBefore(prev === -1 ? i : prev)
     let spanStart = i
     let hasEchoWrapper = spans.length > 0 && prev === -1 && !afterModelTurn
     if (
@@ -197,11 +221,11 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
       spanStart = prev
       hasEchoWrapper = true
     }
-    const quietBeforeSpan = isQuietBefore(spanStart)
     // Require `user`/preamble after real prose or a consumed `model` turn boundary.
+    const startsReply = !afterModelTurn && quietText.isQuietBefore(spanStart)
     if (
-      ((afterModelTurn || !quietBeforeSpan) && !hasEchoWrapper) ||
-      !P.matchesMarkerLine(line, P.SYSTEM_MESSAGE_OPEN, !afterModelTurn && quietBeforeSpan)
+      (!startsReply && !hasEchoWrapper) ||
+      !P.matchesMarkerLine(line, P.SYSTEM_MESSAGE_OPEN, startsReply)
     ) {
       continue
     }
@@ -217,27 +241,21 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
     if (!close) {
       continue
     }
-    const after =
-      !close.truncated && !close.endedWithModel
-        ? P.findNonBlank(lines, close.line + 1, searchLimit, 1)
-        : -1
-    const consumedModel =
-      close.endedWithModel || (after !== -1 && P.MODEL_ROLE_LINE.test(lines[after]!))
-    const spanEnd = !close.endedWithModel && consumedModel ? after : close.line
-    hasPriorProse ||= !quietBeforeSpan
-    afterModelTurn = consumedModel
+    const { end, endsWithModel } = findNoticeEnd(lines, close, searchLimit)
     spans.push({
       start: spanStart,
-      end: spanEnd,
+      end,
       summary: P.summarizeTaskNotice(candidate.header, lines, bodyStart, close.bodyEnd)
     })
-    prevSpanEnd = quietScanPos = spanEnd + 1
-    firstNonQuietLine = -1
-    i = spanEnd
+    quietText.skipNotice(spanStart, end)
+    afterModelTurn = endsWithModel
+    prevSpanEnd = end + 1
+    i = end
   }
-  if (spans.length === 0) {
-    return undefined
-  }
+  return spans
+}
+/** The prose around the notices; null when there is none. */
+function joinProseAround(lines: string[], spans: readonly TaskNoticeSpan[]): string | null {
   const kept: string[] = []
   let hasRealProse = false
   let pos = 0
@@ -245,10 +263,20 @@ export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | u
     hasRealProse = pushProseChunk(lines, pos, span.start, kept) || hasRealProse
     pos = span.end + 1
   }
-  return pushProseChunk(lines, pos, lines.length, kept) || hasRealProse
-    ? kept.join('\n\n')
-    : spans
-        .map((s) => s.summary)
-        .filter(Boolean)
-        .join('\n') || null
+  hasRealProse = pushProseChunk(lines, pos, lines.length, kept) || hasRealProse
+  return hasRealProse ? kept.join('\n\n') : null
+}
+/** Unwraps echoed Antigravity `<SYSTEM_MESSAGE>` background-task notices in raw assistant text. Undefined when it holds none; null when nothing is left to show. */
+export function unwrapAntigravityTaskNoticeEcho(text: string): string | null | undefined {
+  if (REQUIRED_TOKENS.some((t) => !text.includes(t))) {
+    return undefined
+  }
+  const lines = text.replace(/\r\n?/g, '\n').split('\n')
+  const openers = findTaskNoticeOpeners(lines)
+  const spans = openers.length > 0 ? findTaskNoticeSpans(lines, openers) : []
+  if (spans.length === 0) {
+    return undefined
+  }
+  const summaries = spans.map((span) => span.summary).filter(Boolean)
+  return joinProseAround(lines, spans) ?? (summaries.join('\n') || null)
 }

@@ -181,8 +181,12 @@ export type AutomaticAccountSwitchCut = {
   }
 }
 
-export const recoverySubject = ({ record, home, subject }: AutomaticAccountSwitchCut) =>
-  record ? { record } : { accountHome: home, model: subject?.model }
+export function recoverySubject({ record, home, subject, cut }: AutomaticAccountSwitchCut) {
+  if (!record) {
+    return { accountHome: home, model: subject?.model }
+  }
+  return record.provider === 'codex' ? { record, model: cut.model } : { record }
+}
 
 export type AutomaticSwitchStop =
   | AutomaticAccountSwitchReason
@@ -341,6 +345,7 @@ export type AutomaticSwitchAdapter = {
     transcriptPath: string
     activeHome: string
     sourceHome: string
+    model?: string
   }): Promise<boolean>
   switch(
     request: HostAutomaticAccountSwitchRequest

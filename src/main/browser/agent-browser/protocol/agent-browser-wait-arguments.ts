@@ -63,6 +63,12 @@ export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
   }
   const { selector, text, url, fn, state } = options
   const load = options.load?.toLowerCase()
+  if ([selector, text, url, fn, load].filter(Boolean).length > 1) {
+    throw new BrowserError(
+      'invalid_argument',
+      'The browser checks one condition per wait. Run one wait for each of --selector, --text, --url, --load and --fn.'
+    )
+  }
   assertAgentBrowserOperands('Wait conditions', [selector, text, url, load, fn, state])
   // agent-browser waits for `load` when it does not know the state.
   if (load && !LOAD_STATES.includes(load)) {

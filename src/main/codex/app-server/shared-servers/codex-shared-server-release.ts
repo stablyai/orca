@@ -18,6 +18,7 @@ export async function stopLeaseWork(
   current?: () => boolean,
   moving = false
 ): Promise<CodexLeaseRelease> {
+  const cancelled = () => current?.() === false
   const physical = server.physicalConnection
   if (!physical) {
     return { writerStopped: true, workloadGone: true }
@@ -36,9 +37,10 @@ export async function stopLeaseWork(
     server,
     lease,
     RELEASE_REQUEST_TIMEOUT_MS,
-    quietOnly
+    quietOnly,
+    current
   )
-  if (!writerStopped && !server.exited && !quietOnly && !moving) {
+  if (!writerStopped && !server.exited && !quietOnly && !moving && !cancelled()) {
     await stopIfAlone()
   }
   if (server.exited) {
@@ -46,7 +48,7 @@ export async function stopLeaseWork(
     // can prove this chat's commands are gone.
     return reapedVerdict()
   }
-  if (!writerStopped || current?.() === false) {
+  if (!writerStopped || cancelled()) {
     return { writerStopped: false, workloadGone: false }
   }
   const listWork = (threads: string[]) =>
@@ -55,6 +57,7 @@ export async function stopLeaseWork(
       threads: [...threads, ...lease.abandonedThreads],
       leaseId: lease.id,
       ...(quietOnly ? { quietOnly } : {}),
+      ...(current ? { current } : {}),
       ...(server.sweep ? { sweep: server.sweep } : {}),
       serverPid: server.pid,
       ...(physical.watcherPid !== undefined ? { watcherPid: physical.watcherPid } : {}),
@@ -70,7 +73,7 @@ export async function stopLeaseWork(
     ) {
       quietOnly()
     }
-    if (!checked || current?.() === false || server.closed) {
+    if (!checked || cancelled() || server.closed) {
       return { writerStopped: false, workloadGone: false }
     }
   }
@@ -80,13 +83,17 @@ export async function stopLeaseWork(
   const owned = released.filter((threadId) => lease.liveThreads.has(threadId))
   const abandonedGone = (await Promise.all(lease.abandoning)).every(Boolean)
   const commandsGone = quietOnly ? true : await listWork(owned)
+  if (!moving && cancelled()) {
+    // A partial cleanup on record would refuse the reopened chat's reattach.
+    return { writerStopped: true, workloadGone: false }
+  }
   // A chat that resumed one of these threads here owns its subscription now; abandoned threads
   // were already let go by abandon().
   const targets = (moving ? released : owned).filter(
     (threadId) => !server.router.isClaimed(threadId)
   )
   let unsubscribed = false
-  if ((!quietOnly || commandsGone) && current?.() !== false) {
+  if ((!quietOnly || commandsGone) && !cancelled()) {
     server.threadClosings.linkGroup(
       [...released, ...lease.abandonedThreads],
       targets,
@@ -110,7 +117,7 @@ export async function stopLeaseWork(
         !quietOnly
       )
     }
-    if (!quietOnly && !moving) {
+    if (!quietOnly && !moving && !cancelled()) {
       await stopIfAlone()
     }
   }

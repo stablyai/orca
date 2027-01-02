@@ -9,6 +9,7 @@ export type GitHubPrMutationStatus =
       readonly structured: true
       readonly ok: unknown
       readonly error: unknown
+      readonly errorCode?: string
       readonly commentId?: number
       readonly bodyNotSent: boolean
       readonly queued?: boolean
@@ -32,14 +33,21 @@ const mutationStatusEnvelopeSchema = z
     // A merge the host only put in a merge queue; older hosts leave it out.
     queued: salvagedOptional('queued', z.boolean())
   })
-  .transform((reply): GitHubPrMutationStatus => ({
-    structured: true,
-    ok: reply.ok,
-    error: mergeRefusalMessage(reply) ?? reply.error,
-    commentId: reply.comment?.id,
-    bodyNotSent: reply.bodyNotSent === true,
-    queued: reply.queued
-  }))
+  .transform((reply): GitHubPrMutationStatus => {
+    const errorCode =
+      typeof reply.errorCode === 'string' && reply.errorCode.trim().length > 0
+        ? reply.errorCode.trim()
+        : undefined
+    return {
+      structured: true,
+      ok: reply.ok,
+      error: mergeRefusalMessage(reply) ?? reply.error,
+      errorCode,
+      commentId: reply.comment?.id,
+      bodyNotSent: reply.bodyNotSent === true,
+      queued: reply.queued
+    }
+  })
 
 // Keep the envelope arm first; other payloads, including void, retain legacy unstructured-success semantics.
 const mutationVoidSchema = z

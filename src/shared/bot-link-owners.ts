@@ -66,6 +66,23 @@ export function stampBotLinkOwners(
   }
 }
 
+/** The bot with all its links held by `ownerUserId`, as when it gets a new owner. */
+export function withBotLinkOwner(bot: Bot, ownerUserId: string): Bot {
+  const held = <T extends object>(link: T) => ({ ...link, ownerUserId })
+  return {
+    ...bot,
+    ...(bot.slack ? { slack: held(bot.slack) } : {}),
+    ...(bot.slackApps ? { slackApps: bot.slackApps.map(held) } : {}),
+    ...(bot.linear ? { linear: held(bot.linear) } : {}),
+    ...(bot.linearWorkspaces ? { linearWorkspaces: bot.linearWorkspaces.map(held) } : {}),
+    ...(bot.discordServers ? { discordServers: bot.discordServers.map(held) } : {}),
+    ...(bot.teamsCompanies ? { teamsCompanies: bot.teamsCompanies.map(held) } : {}),
+    ...(bot.telegramBots ? { telegramBots: bot.telegramBots.map(held) } : {}),
+    ...(bot.larkApps ? { larkApps: bot.larkApps.map(held) } : {}),
+    ...(bot.github ? { github: held(bot.github) } : {})
+  }
+}
+
 /** The accounts this bot's Orca Cloud links were made under; null stands for one with no recorded owner.
  * Telegram and Feishu/Lark links are left out: they run on this host and need no account. */
 export function botLinkOwners(bot: Bot): (string | null)[] {

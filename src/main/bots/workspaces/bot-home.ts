@@ -7,7 +7,10 @@ import { BOT_MEMORY_SEED_INTRO } from '../../../shared/bot-memory-lines'
 import type { Bot } from '../../../shared/bot-types'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../../shared/bot-roster'
 import { starterSoul } from '../../../shared/bot-soul'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
@@ -20,6 +23,13 @@ import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import { profileStateRoot, type ProfileStatePaths } from '../core/profile-state-root'
 
 type BotFileStamp = { size: number; mtimeMs: number; ctimeMs?: number; ino?: number }
+
+/** A bot being deleted takes nothing new in its folder: no project, no workspace. */
+export function assertNotInLeavingBotHome(bots: readonly Bot[] | undefined, path: string): void {
+  if (bots?.some((bot) => bot.deleting && isPathInsideOrEqual(botHomeFolder(bot), path))) {
+    throw new Error('bot_not_found')
+  }
+}
 
 /** The disk a bot home lives on; only this computer's today, an SSH/WSL adapter later. */
 export type BotHomeFilesystem = {
@@ -230,7 +240,7 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
         '',
         `You are ${bot.name}, a bot that runs in Orca. This folder is your home.`,
         '',
-        '- SOUL.md says who you are and how you work. When your owner changes how you work, update it to match.',
+        '- SOUL.md says who you are and how you work.',
         '- MEMORY.md is your memory: one line per fact, details in memory/<topic>.md.',
         `- Keep it current: date new lines, never store secrets. Remove or replace a line with \`orca bot memory forget --fact '<its words>'\` (single quotes, so the shell runs nothing in them; ${BOT_SHELL_QUOTING}); a line taken out any other way is put back.`,
         '',

@@ -77,6 +77,7 @@ export async function persistLocalCreate(
       taskFolder,
       baseRef: base.remoteTrackingBase?.ref ?? base.baseBranch,
       branchName: name.branchName,
+      createdBranch: checkout.branch,
       checkoutExistingBranch: name.checkoutExistingBranch,
       pushTarget: created.pushTarget,
       sparseDirectories: created.sparse.directories,

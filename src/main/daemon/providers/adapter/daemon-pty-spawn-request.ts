@@ -1,3 +1,4 @@
+import type { resolveDaemonPtyStartupBarrier } from './daemon-pty-startup-barrier-request'
 import type { DaemonPtyEventRouting } from './daemon-pty-event-routing'
 import {
   isDaemonRestartInFlight,
@@ -66,7 +67,7 @@ export type DaemonPtySpawnContext = {
   effectiveCwd: string | undefined
   effectiveCols: number
   effectiveRows: number
-  shellReadySupported: boolean
+  prepareShell(cwd: string | undefined): ReturnType<typeof resolveDaemonPtyStartupBarrier>
   shellReadyTimeoutMs: number | undefined
   historySeedSegments: readonly string[] | null
   detectColdRestore(options?: { ignoreCleanEnd?: boolean }): Promise<ColdRestoreInfo | null>
@@ -99,7 +100,8 @@ export class DaemonPtySpawnRequest {
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
     ): Promise<CreateOrAttachReply> => {
-      const { opts, sessionId } = context
+      const { opts, shellReadySupported } = context.prepareShell(context.effectiveCwd)
+      const { sessionId } = context
       if (isHostStoppingOrShuttingDown()) {
         throw new Error('Terminal startup canceled during shutdown')
       }
@@ -121,6 +123,9 @@ export class DaemonPtySpawnRequest {
         command: context.attachOnly ? undefined : opts.command,
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
+        ...(!context.attachOnly && opts.userWroteCommand
+          ? { userWroteCommand: true as const }
+          : {}),
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: shellRequest?.shellOverride,
@@ -130,7 +135,7 @@ export class DaemonPtySpawnRequest {
           : (context.wslDistro ?? opts.terminalWindowsWslDistro),
         terminalWindowsPowerShellImplementation:
           shellRequest?.terminalWindowsPowerShellImplementation,
-        shellReadySupported: context.attachOnly ? false : context.shellReadySupported,
+        shellReadySupported: context.attachOnly ? false : shellReadySupported,
         ...(!context.attachOnly && context.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: context.shellReadyTimeoutMs }
           : {}),

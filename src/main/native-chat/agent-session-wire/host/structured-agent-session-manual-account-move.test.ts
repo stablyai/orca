@@ -96,9 +96,11 @@ it.each(['approval', 'question'] as const)(
     expect(rig.store.getRecord(id)?.launchedAccount?.accountId).toBe('b')
     expect((await rig.journal().stopMarks.latest())?.event.reason).toBe('host-stop')
     for (const messageId of ids) {
+      // Saved as handed over comes first; settle only once the provider has the message.
       await eventually(async () =>
-        expect((await rig.handoff(messageId))?.handedOverAt).toBeDefined()
+        expect(rig.dispatch.mock.lastCall?.[0].clientMessageId).toBe(await rig.handoffId(messageId))
       )
+      expect((await rig.handoff(messageId))?.handedOverAt).toBeDefined()
       await rig.settleAccepted(await rig.handoffId(messageId), messageId)
     }
     expect(rig.dispatch.mock.calls.slice(2).map(([call]) => call.clientMessageId)).toEqual(

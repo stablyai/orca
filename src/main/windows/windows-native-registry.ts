@@ -19,6 +19,7 @@ export type WindowsNativeRegistryModule = {
     root: number,
     path: string
   ) => Record<string, WindowsNativeRegistryValue | undefined> | null | undefined
+  readLogonSid?: () => string | null
 }
 
 declare const __ORCA_BUN_AOT__: boolean | undefined
@@ -40,6 +41,7 @@ const HK = { CU: 0x80000001, LM: 0x80000002 }
 
 type RawWindowsRegistryBinding = {
   contractVersion?: unknown
+  logonSid?: () => string | null
   getKey?: (root: number, path: string) => (WindowsNativeRegistryValue & { name: string })[] | null
 }
 
@@ -56,6 +58,7 @@ export function wrapStagedWindowsRegistry(
   }
   return {
     HK,
+    readLogonSid: () => raw.logonSid?.() ?? null,
     getRegistryKey: (root, path) => {
       const values = getKey(root, path)
       if (!values) {

@@ -42,7 +42,7 @@ export function startBackendTeamCapabilities(
   return managedPolicy
 }
 
-export function applyBackendTeamRules({ profile, session }: BackendTeamRules): void {
+export function applyBackendTeamRules({ profile, session, unreadable }: BackendTeamRules): void {
   if (current?.profileId !== profile.id) {
     return
   }
@@ -54,7 +54,7 @@ export function applyBackendTeamRules({ profile, session }: BackendTeamRules): v
     session = { ...session, capabilities: { ...session.capabilities, teamPolicy: policy.data } }
   }
   observeActiveTeamProfile(current.root, profile)
-  observeActiveTeamSession(current.root, profile.id, session ?? undefined)
+  observeActiveTeamSession(current.root, profile.id, session ?? undefined, unreadable === true)
 }
 
 export function whenBackendTeamCapabilitiesReady(): Promise<TeamCapabilitiesLoadStatus> {

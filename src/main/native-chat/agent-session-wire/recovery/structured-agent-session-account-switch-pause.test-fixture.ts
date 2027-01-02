@@ -10,7 +10,8 @@ import { updateSettings } from '../../../persistence/applying-settings/settings-
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import {
   usageLimitAccountSources,
-  withSavedAccounts
+  withSavedAccounts,
+  type usageLimitAutoContinueSwitchDeps
 } from '../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { createAutomaticSwitchStateKey } from '../../../runtime/agent-session/usage-limits/automatic-switch'
 import { noteChatUsageLimitReached } from '../../../telemetry/automatic-account-switch-limit-telemetry'
@@ -62,6 +63,9 @@ export type PauseSweepRigOptions = {
   skipDefaultAgyNote?: boolean
   idle?: () => boolean
   noteLimitReached?: boolean
+  earliestSwitchResetAt?: ReturnType<
+    typeof usageLimitAutoContinueSwitchDeps
+  >['earliestSwitchResetAt']
 }
 
 export async function runSweeps(
@@ -232,6 +236,9 @@ export function createPauseSweepRig(
       isAccountSwitchingEnabled: () => true,
       isAutomaticAccountSwitchingOn: () => true,
       isWorkspaceAsleep: () => false,
+      ...(options.earliestSwitchResetAt
+        ? { earliestSwitchResetAt: options.earliestSwitchResetAt }
+        : {}),
       automaticSwitchAdapters: new Map([[provider, adapter]])
     }
   }

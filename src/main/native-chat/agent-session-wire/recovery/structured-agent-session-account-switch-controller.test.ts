@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { activeCooldownKeys } from '#shared/settings/account-fallback-cooldowns'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import {
@@ -15,6 +17,7 @@ import {
   createHostAutomaticSwitchAdapters,
   type HostAutomaticSwitchAdapterDeps
 } from '../../../runtime/agent-session/installation/automatic-switch-host-adapters'
+import { usageLimitAutoContinueSwitchDeps } from '../../../runtime/agent-session/installation/usage-limit-account-usage'
 import type * as telemetryClient from '../../../telemetry/client'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { createAccountSwitchController } from './structured-agent-session-account-switch-controller'
@@ -623,4 +626,75 @@ it('pauses slow selections while the mutation queue is busy, ends the pause when
   ordinaryBusy.advance(10_000)
   await ordinaryBusy.sweep()
   expect(ordinaryBusy.tries()).toBe(2)
+})
+
+it('holds the 60s failure pause while still retrying at an earlier candidate reset, not after it passes', async () => {
+  const t0 = 1_800_000_000_000
+  const resetAt = t0 + 20_000
+  let fail = true
+  const backupReading: ProviderRateLimits = {
+    provider: 'codex',
+    status: 'ok',
+    error: null,
+    updatedAt: t0,
+    session: null,
+    weekly: {
+      usedPercent: 100,
+      resetsAt: resetAt,
+      resetDescription: null,
+      windowMinutes: 10_080
+    },
+    usageMetadata: { readingAccount: { accountId: 'b', runtime: 'host', wslDistro: null } }
+  }
+  const observations = indexAccountUsageObservations(null, [
+    { accountId: 'b', rateLimits: backupReading }
+  ])
+  const rateLimits = {
+    cachedUsageRevision: () => 1,
+    cachedAntigravityAccounts: () => [],
+    cachedAccountUsage: () => observations
+  }
+  const rig = createPauseSweepRig(
+    'codex',
+    async (request) => {
+      rig.applySettings({
+        accountCooldowns: { codex: { 'v1:m:a:all': rig.now() + 3_600_000 } }
+      })
+      if (fail) {
+        throw new Error('select failed')
+      }
+      selectCodex(rig, 'b')
+      return { ...request.cuts[0], handled: request.cuts, movedTo: 'b' }
+    },
+    {
+      now: t0,
+      earliestSwitchResetAt: (record, now, at) => switchDeps.earliestSwitchResetAt(record, now, at)
+    }
+  )
+  const switchDeps = usageLimitAutoContinueSwitchDeps(rig.settings, () => rateLimits)
+
+  await rig.sweep()
+  expect(rig.tries()).toBe(1)
+
+  rig.advance(10_000)
+  await rig.sweep()
+  expect(rig.tries()).toBe(1)
+
+  // Retry lands at the 20s reset; if it still fails once that reset has passed, the full 60s pause holds.
+  rig.advance(10_000)
+  await rig.sweep()
+  expect(rig.tries()).toBe(2)
+
+  for (let i = 0; i < 5; i += 1) {
+    rig.advance(10_000)
+    await rig.sweep()
+  }
+  expect(rig.tries()).toBe(2)
+
+  fail = false
+  rig.advance(10_000)
+  await rig.sweep()
+  expect(rig.tries()).toBe(3)
+  expect(rig.settings().activeCodexManagedAccountId).toBe('b')
+  expect(rig.continued).toEqual(['s1'])
 })

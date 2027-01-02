@@ -4,8 +4,15 @@ import {
   type BrowserCookieImportFailure
 } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
-import { preparedLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partitions'
+import {
+  localSshBrowserTargetRemovalCount,
+  preparedLocalSshBrowserPartition
+} from '../../routing/local-host-partitions/local-ssh-browser-partitions'
 import { bindLocalSshBrowserPartition } from '../../routing/local-host-partitions/local-ssh-browser-partition-bindings'
+import { currentBrowserRoutePartitionBindingStore } from '../../routing/partitions/browser-route-partition-binding-runtime'
+import { waitForBrowserRoutePartitionRetirement } from '../../routing/partitions/browser-route-partition-retirement-gate'
+import { isBrowserRoutePartitionRetainedByAnyOwner } from '../../routing/partitions/browser-route-partition-retention'
+import { releaseEvictedBrowserRoutePartitionStorage } from '../../routing/partitions/browser-route-partition-storage-dependencies'
 import {
   recordClientRouteCookieImportSource,
   sshCookieImportRoute
@@ -52,11 +59,24 @@ async function importIntoSshRoutePartition(
   if (!browserSessionRegistry.getProfile(target.browserProfileId)) {
     return browserCookieImportFailure('profileNotFound')
   }
-  const resolvePartition = (): string | null =>
-    preparedLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId) ??
-    (target.targetRegistered
-      ? bindLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId)
-      : null)
+  const initialRemovalCount = localSshBrowserTargetRemovalCount(target.sshTargetId)
+  const targetRemoved = (): boolean =>
+    localSshBrowserTargetRemovalCount(target.sshTargetId) !== initialRemovalCount
+  let boundPartition: string | null = null
+  const resolvePartition = (): string | null => {
+    if (targetRemoved()) {
+      return null
+    }
+    const partition =
+      preparedLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId) ??
+      (target.targetRegistered
+        ? bindLocalSshBrowserPartition(target.sshTargetId, target.browserProfileId)
+        : null)
+    if (partition !== null) {
+      boundPartition = partition
+    }
+    return partition
+  }
   // Refuse before the file picker opens: an unknown host has no jar to fill. Binding waits for a
   // chosen source, since a new binding can evict another jar.
   if (
@@ -65,14 +85,37 @@ async function importIntoSshRoutePartition(
   ) {
     return browserCookieImportFailure('sshHostDisconnected')
   }
-  const imported = await importIntoRoutePartition(
-    {
-      bindPartition: resolvePartition,
-      currentPartition: resolvePartition,
-      routeChanged: () => browserCookieImportFailure('sshHostDisconnected')
-    },
-    resolveSource
-  )
+  const clearRemovedPartition = async (partition: string): Promise<BrowserCookieImportFailure> => {
+    await waitForBrowserRoutePartitionRetirement(partition)
+    // Removal drops the binding, so one that exists now belongs to a newer import or page.
+    // `get` throws here: the removed jar's folder stays on disk until the next start.
+    if (!currentBrowserRoutePartitionBindingStore().listBindings().has(partition)) {
+      await releaseEvictedBrowserRoutePartitionStorage(
+        [partition],
+        isBrowserRoutePartitionRetainedByAnyOwner
+      )
+    }
+    return browserCookieImportFailure('sshHostDisconnected')
+  }
+  let imported: Awaited<ReturnType<typeof importIntoRoutePartition>>
+  try {
+    imported = await importIntoRoutePartition(
+      {
+        bindPartition: resolvePartition,
+        currentPartition: resolvePartition,
+        routeChanged: () => browserCookieImportFailure('sshHostDisconnected')
+      },
+      resolveSource
+    )
+  } catch (error) {
+    if (boundPartition !== null && targetRemoved()) {
+      return clearRemovedPartition(boundPartition)
+    }
+    throw error
+  }
+  if (boundPartition !== null && targetRemoved()) {
+    return clearRemovedPartition(boundPartition)
+  }
   if (!imported.ok) {
     return imported
   }
@@ -82,5 +125,8 @@ async function importIntoSshRoutePartition(
     profileId: target.browserProfileId,
     source: { ...imported.source.badge, importedAt: Date.now() }
   })
+  if (boundPartition !== null && targetRemoved()) {
+    return clearRemovedPartition(boundPartition)
+  }
   return { ...imported.result, profileId: target.browserProfileId }
 }

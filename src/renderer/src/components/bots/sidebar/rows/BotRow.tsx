@@ -18,6 +18,7 @@ import {
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -30,13 +31,14 @@ import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BotFolderNeedsYou } from '../../needs-you/BotFolderNeedsYou'
 import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
-import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
+import { BotRowMenuFooter, BotRowMenuItems, SharedBotRowMenuFooter } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from '../../core/BotUsageLimitMark'
 import { BotUpNextCount } from '../../automations/BotUpNextCount'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { setBotPurpose } from '../../create/bot-purpose-cache'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from '../../sharing/BotShareMark'
@@ -122,10 +124,11 @@ export function BotRow({
   const shareLine = useBotShareLine(bot)
   const pendingOpen = useSharedBotPendingOpen()
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
-  // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
-  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const access = useBotAccess(bot)
+  const sharedHost = useSharedBotHostOf(bot.hostId)
+  const others = othersBotText(t, bot)
   const showsUpNext = upNextNew > 0 && !offline
-  const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
+  const hostPill = hostLabel && access === 'owner' ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -168,7 +171,7 @@ export function BotRow({
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
         dimmed={bot.paused || offline}
-        actionsDisabled={offline || shared}
+        actionsDisabled={offline || access === 'use'}
         dragHandle={dragHandle}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
@@ -196,11 +199,15 @@ export function BotRow({
           ) : null
         }
         line={
-          (
-            isMarker
-              ? bot.paused && !offline
-              : line || description || fold || upNextNew > 0 || hostPill || offline
-          ) ? (
+          sharedHost?.ended || others ? (
+            <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
+              {others ?? t('bots.row.noLongerShared', 'No longer shared')}
+            </span>
+          ) : (
+              isMarker
+                ? bot.paused && !offline
+                : line || description || fold || upNextNew > 0 || hostPill || offline
+            ) ? (
             <BotRowLineView
               line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
               fallback={description}
@@ -242,16 +249,24 @@ export function BotRow({
           />
         }
         menuItems={
-          shared ? null : (
+          access === 'use' ? null : (
             <BotRowMenuItems
               bot={bot}
               home={home}
               offline={offline}
-              onShare={sharingOffered ? () => setSharing('people') : undefined}
+              onShare={
+                access === 'owner' && sharingOffered ? () => setSharing('people') : undefined
+              }
             />
           )
         }
-        menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
+        menuFooter={
+          access === 'owner' ? (
+            <BotRowMenuFooter bot={bot} offline={offline} />
+          ) : (
+            <SharedBotRowMenuFooter bot={bot} />
+          )
+        }
         selection={selection}
       />
       {sharing === 'people' ? (
@@ -278,6 +293,9 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
 
 /** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
+  if (isOthersBot(bot)) {
+    return false
+  }
   endSharedBotPendingOpen()
   rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)

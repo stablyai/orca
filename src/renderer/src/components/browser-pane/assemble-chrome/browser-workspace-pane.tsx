@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import type { BrowserWorkspace as BrowserWorkspaceState } from '#shared/browser/workspaces/browser-workspace-types'
 import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
 import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
@@ -112,7 +113,8 @@ export default function BrowserPane({
 
   const localBrowserPageVisible =
     isActive && activeBrowserPage !== null && !runtimeEnvironmentActive
-  useContextualTour('browser', localBrowserPageVisible, 'browser_visible')
+  const isPinnedWebsite = browserTab.worktreeId === PINNED_WEBSITES_OWNER_ID
+  useContextualTour('browser', localBrowserPageVisible && !isPinnedWebsite, 'browser_visible')
 
   const reclaimActiveBrowserForDesktop = useCallback(async (): Promise<void> => {
     if (!activeBrowserPageId) {

@@ -11,6 +11,9 @@ import {
 // this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
+// An API-key gateway's quota sentence; upgrade advice may follow it.
+const QUOTA_LIMIT =
+  /^You have exceeded the 5-hour usage quota\.(?: It will reset at ([\d-]+) ([\d:]+) ([+-]\d{4}|Z)\b)?/i
 // Inside a CLI 429 wrapper, the remainder must read as a named limit sentence, not prose or throttles.
 const WRAPPED_HIT_LINE =
   /^You(?:'|\u2019)ve hit your (?:(?:session|5-hour|weekly|fable|opus|sonnet|usage|(?:monthly )?spend) )?limit(?: ?\u00b7 ?resets (?:[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?(?:,| at) )?\d{1,2}(?::\d{2})? ?(?:am|pm)\b(?: \([^)]+\))?)?(?: ?\u00b7 ?\/(?:usage-credits|upgrade)(?: [^\n\u00b7]+)?)?\.?$/i
@@ -32,14 +35,17 @@ const NON_429_HTTP_STATUS = /\bHTTP(?:\/\d(?:\.\d)?)?\s+(?!429\b)\d{3}\b/i
 const GATEWAY_TRAILER = / \(HTTP (\d{3})(?:, [^()]+)?\)\.?$/
 const GATEWAY_TELEMETRY = /\r?\n[\w.-]+: \(reset after [^()\r\n]+\)\.?$/i
 const ALLOWANCE_NOTE = / \(out of its allowance: [^()\r\n]+\)\.?$/i
-type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
-export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
-  ['five_hour', '5h'],
-  ['seven_day', '7d'],
-  ['seven_day_opus', 'ordinaryWeekly'],
-  ['seven_day_sonnet', 'ordinaryWeekly'],
-  ['seven_day_overage_included', 'fableWeekly'],
-  ['overage', 'credits']
+type ClaudeMeterLimit = Pick<
+  Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>,
+  'scope' | 'model'
+>
+export const CLAUDE_METER_LIMITS = new Map<string, ClaudeMeterLimit>([
+  ['five_hour', { scope: '5h' }],
+  ['seven_day', { scope: '7d' }],
+  ['seven_day_opus', { scope: 'ordinaryWeekly', model: 'opus' }],
+  ['seven_day_sonnet', { scope: 'ordinaryWeekly', model: 'sonnet' }],
+  ['seven_day_overage_included', { scope: 'fableWeekly' }],
+  ['overage', { scope: 'credits' }]
 ])
 const RESET =
   /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
@@ -60,10 +66,10 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
   if (meter === null) {
     return null
   }
-  const scope = meter && CLAUDE_LIMIT_SCOPES.get(meter)
+  const limit = meter ? CLAUDE_METER_LIMITS.get(meter) : undefined
   const resetsAt = usageLimitResetsAt(claudeResetAt(line, now), now)
   return (
-    usageLimitFromBlockers([{ provider: 'claude', scope, resetsAt }]) ??
+    usageLimitFromBlockers([{ provider: 'claude', ...limit, resetsAt }]) ??
     (resetsAt ? { resetsAt } : {})
   )
 }
@@ -96,17 +102,29 @@ function unwrapCli429LimitLine(trimmed: string): string | null {
     .trim()
     .replace(ALLOWANCE_NOTE, '')
     .trim()
-  return LEGACY_LIMIT.test(candidate) || WRAPPED_HIT_LINE.test(candidate) ? candidate : null
+  return LEGACY_LIMIT.test(candidate) ||
+    WRAPPED_HIT_LINE.test(candidate) ||
+    QUOTA_LIMIT.test(candidate)
+    ? candidate
+    : null
 }
 
-/** The meter a "You've hit your … limit" line names; null when the text is no such line. */
+/** The meter a limit line names; null when the text is no such line. */
 function hitLimitMeter(trimmed: string): string | undefined | null {
+  if (QUOTA_LIMIT.test(trimmed)) {
+    return 'five_hour'
+  }
   const hit = HIT_LIMIT.exec(trimmed)?.[1]
   return hit === undefined ? null : LIMIT_METERS.get(hit.toLowerCase().trim())
 }
 
 /** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */
 function claudeResetAt(text: string, now: number): number | undefined {
+  const quota = QUOTA_LIMIT.exec(text)
+  if (quota) {
+    // No reset in the line parses as NaN.
+    return Date.parse(`${quota[1]}T${quota[2]}${quota[3]}`) || undefined
+  }
   const match = RESET.exec(text)
   if (!match) {
     return undefined

@@ -40,6 +40,7 @@ export type OrcaJournalDiscoverRequest = {
   dbPath: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
   taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
+  reuseQuietBeforeMs?: number
 }
 
 export type OrcaJournalParseRequest = {
