@@ -27,6 +27,14 @@ export function refuseCloudWorker(
   })
 }
 
+/** The cloud works with the GitHub account connected there, which Orca can't keep out of a task. */
+export function refuseCloudWorkerOnPersonsGitHub(): never {
+  return refuseCloudWorker(
+    'cloud_worker_unsupported',
+    "The cloud works with the person's GitHub account, which this bot's work must not use. Run the task here without --cloud."
+  )
+}
+
 function callerChatAgent(caller: OrchestrationEntryCaller | undefined): string | null {
   const sessionId = sessionCallerOf(caller)?.sessionId
   const chat = sessionId ? getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) : null

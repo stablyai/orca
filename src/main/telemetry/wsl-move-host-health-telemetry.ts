@@ -24,7 +24,7 @@ const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 
 /** Time since a move started, bucketed; a clock moved back reads as just now. */
-export function wslMoveAgeBucket(ageMs: number): (typeof WSL_MOVE_AGE_BUCKETS)[number] {
+function wslMoveAgeBucket(ageMs: number): (typeof WSL_MOVE_AGE_BUCKETS)[number] {
   if (!(ageMs >= HOUR_MS)) {
     return 'lt_1h'
   }
@@ -37,7 +37,7 @@ export function wslMoveAgeBucket(ageMs: number): (typeof WSL_MOVE_AGE_BUCKETS)[n
   return ageMs < 30 * DAY_MS ? '7d_30d' : 'gte_30d'
 }
 
-export type WslMovedHostHealthDeps = {
+type WslMovedHostHealthDeps = {
   statuses: () => readonly Pick<WslHostStatus, 'distro' | 'state'>[]
   /** The distro's newest committed move; undefined when it has none. */
   latestMove: (
@@ -51,7 +51,7 @@ export type WslMovedHostHealthDeps = {
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
 /** Returns the status-change listener: at most one row of each outcome per move per run. */
-export function createWslMovedHostHealthObserver(deps: WslMovedHostHealthDeps): () => void {
+function createWslMovedHostHealthObserver(deps: WslMovedHostHealthDeps): () => void {
   const lastState = new Map<string, WslHostStatus['state']>()
   const reported = new Set<string>()
   return () => {

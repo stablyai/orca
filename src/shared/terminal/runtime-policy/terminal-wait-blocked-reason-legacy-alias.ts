@@ -12,7 +12,7 @@ const LEGACY_CODEX_REASON_ALIASES = new Map<string, RuntimeTerminalWaitBlockedRe
 ])
 
 /** Neutral spelling for a reason an older host published, or null when it is already neutral or agent-specific. */
-export function agentNeutralTerminalWaitBlockedReason(
+function agentNeutralTerminalWaitBlockedReason(
   reason: RuntimeTerminalWaitBlockedReason
 ): RuntimeTerminalWaitBlockedReason | null {
   return LEGACY_CODEX_REASON_ALIASES.get(reason) ?? null

@@ -1,7 +1,4 @@
-import { useSideRailStrip, useSideRailDirectionPadAvailable } from './side-rail'
-export function useShellSideRail(): boolean {
-  return useSideRailStrip() !== null
-}
+import { useSideRailDirectionPadAvailable } from './side-rail'
 
 export function useDirectionPadAvailable(): boolean {
   return useSideRailDirectionPadAvailable()

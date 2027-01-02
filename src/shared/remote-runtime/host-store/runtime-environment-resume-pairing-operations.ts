@@ -20,7 +20,7 @@ import {
   resolveEnvironmentFromStore
 } from './runtime-environment-store-operations'
 
-export type ResumePairingRefreshOutcome = {
+type ResumePairingRefreshOutcome = {
   environment: KnownRuntimeEnvironment
   /** The saved device token was kept because the resumed server kept its host key. */
   reusedPairing: boolean

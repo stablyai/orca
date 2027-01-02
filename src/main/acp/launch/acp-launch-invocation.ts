@@ -6,7 +6,6 @@ import type {
   StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { agentWithLocalSettings } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentLaunchBasis } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
@@ -33,6 +32,7 @@ import {
 } from '../../../shared/shell/launch/environment-overlay'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpVisualsLaunchFields &
@@ -68,6 +68,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     launchModel?: string
     /** The chat's saved model and effort picks, carried for replacement restoration. */
     intendedOptions?: { model?: string; effort?: string }
+    /** The agent whose conversation is being handed to this one, not a model picker change. */
+    handoffFrom?: string
     /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
     kept?: contract.AcpKeptLaunch
     /** Set by the account's preparation (`prepareAcpLaunch`). */
@@ -142,11 +144,7 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   antigravityChatAuth?: AntigravityChatAuthConfig
 }
 
-export function acpLaunchSettingsKey(
-  specAgent: AcpLaunchSpec['agent'],
-  settings?: AcpLaunchSettings
-): string {
-  const agent = agentWithLocalSettings(specAgent)
+export function acpLaunchSettingsKey(agent: TuiAgent, settings?: AcpLaunchSettings): string {
   const cmd = settings?.agentCmdOverrides?.[agent]?.trim() ?? ''
   const env = Object.entries(settings?.agentDefaultEnv?.[agent] ?? {}).sort(([a], [b]) =>
     a.localeCompare(b)

@@ -1,5 +1,7 @@
 // Preserve pre-hydration edits and replay appends on top of loaded drafts plus the unload journal.
 
+import { restoreSavedNativeChatReplies } from '@/store/native-chat/replies/native-chat-reply-target'
+import { draftScopeOfReplyTarget } from './native-chat-draft-scope'
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import { recoverLoadedLaunchDrafts } from './native-chat-launch-draft-recovery'
 import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
@@ -27,6 +29,7 @@ import {
   load,
   nextSavedAt,
   nativeChatDraftPositions,
+  notifyNativeChatComposerDraftInventory,
   notifyScope,
   records,
   resolveNativeChatComposerDraftOwner,
@@ -36,7 +39,8 @@ import {
 } from './native-chat-composer-draft-memory'
 import {
   flushNativeChatComposerDrafts,
-  installNativeChatComposerDraftBroadcast
+  installNativeChatComposerDraftBroadcast,
+  noteLoadedChatDraftMoveReceipts
 } from './native-chat-composer-draft-persistence'
 import {
   replayNativeChatComposerDraftJournal,
@@ -80,6 +84,7 @@ export type LoadBookkeeping = {
 const RETRY_DELAYS_MS = [1_000, 5_000, 30_000]
 
 let hydration: Promise<void> | null = null
+let landed = Promise.withResolvers<void>()
 let failedLoads = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -136,7 +141,7 @@ function applyLoaded(
   loaded: ReadonlyMap<string, unknown>,
   readAtSequence: number,
   journal: NativeChatComposerDraftJournalSnapshot,
-  receipts: ReadonlyMap<string, number>
+  receipts: Map<string, number>
 ): void {
   const drafts = new Map<string, StoredNativeChatComposerDraft | null>()
   for (const [scopeKey, value] of loaded) {
@@ -170,11 +175,14 @@ function applyLoaded(
       continue
     }
     const destination = moves.get(scopeKey)
+    const repliedFrom = draftScopeOfReplyTarget(scopeKey)
     if (
       !stored ||
+      (repliedFrom !== null && load.editedBeforeLoad.has(repliedFrom)) ||
       load.deletionsBeforeLoad.some((matches) => matches(destination ?? scopeKey, stored))
     ) {
-      // An unreadable record, a journaled removal, or one deleted here while loading.
+      // An unreadable record, a journaled removal, one deleted here while loading, or the reply of
+      // words that were replaced while loading.
       dirtyScopes.add(scopeKey)
       continue
     }
@@ -213,7 +221,9 @@ function applyLoaded(
     }
     installMovedPaneDraft(from, to, draft)
   }
+  noteLoadedChatDraftMoveReceipts(receipts)
   finishLoading()
+  restoreSavedNativeChatReplies()
   flushNativeChatComposerDrafts()
 }
 
@@ -262,6 +272,15 @@ function finishLoading(): void {
   load.appendsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
   paneDraftsLoaded()
+  notifyNativeChatComposerDraftInventory()
+  landed.resolve()
+}
+
+/** False when saved drafts could never be read: then only what was typed since is known. */
+export async function nativeChatComposerDraftsLoaded(): Promise<boolean> {
+  void hydrateNativeChatComposerDrafts()
+  await landed.promise
+  return !load.gaveUp
 }
 
 function retryLater(error: unknown): void {
@@ -327,6 +346,7 @@ export function resetNativeChatComposerDraftLoadForTests(): void {
     retryTimer = null
   }
   hydration = null
+  landed = Promise.withResolvers<void>()
   resetPaneDraftMovesForTests()
   failedLoads = 0
 }

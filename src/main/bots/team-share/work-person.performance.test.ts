@@ -52,11 +52,19 @@ it('classes any number of chats, Dispatches and workspaces in three statements',
     )
   }
   const sources = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    listAutomationRuns: () => [],
-    showAutomation: () => {
-      throw new Error('gone')
+    parts: {
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      },
+      commands: {
+        automations: {
+          listRuns: () => [],
+          show: () => {
+            throw new Error('gone')
+          }
+        }
+      }
     }
   }
   // #87808: dropping a mixed stamp would put a teammate's chat in the owner's list.

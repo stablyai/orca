@@ -46,6 +46,7 @@ import type {
   selectFreshExplicitAgentStatus
 } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { AgentResume } from '../lifecycle/agent-resume-contract'
+import type { AskedPrompts } from './asked-prompts'
 import type { PaneAgentStatuses } from './pane-agent-statuses'
 
 /** Which agent runs in each pane and what it is doing. */
@@ -66,6 +67,7 @@ export type PaneAgents = {
   readonly launchedAgentForegrounds: LaunchedAgentForegrounds
   readonly getAgentStatusTerminalHandleForPaneKey: (paneKey: string) => string | undefined
   readonly agentTransitions: AgentTransitionDetector
+  readonly askedPrompts: AskedPrompts
 
   /** Rank launch authority first, then foreground evidence for agents Orca did not launch. */
   getPaneTerminalAgent(ptyId: string | null | undefined): TerminalAgent | null
@@ -85,6 +87,8 @@ export type PaneAgents = {
     pty: RuntimePtyWorktreeRecord
   ): AgentStatusIpcPayload | undefined
   claimIdleShellPromptForPty(ptyId: string): Promise<boolean>
+  /** A bare shell is reading a line here, with bracketed paste on. */
+  shellTakesPaste(ptyId: string): Promise<boolean>
   getTerminalAgentStatus(
     handle: string,
     options?: RuntimeTerminalAgentStatusOptions
@@ -182,30 +186,3 @@ export type PaneAgentsDeps = {
   workers: Late<AgentWorkers, 'recheckHookAgentPresenceForPty'>
   ingestion: Late<PtyOutputIngestion, 'applyTrackedPtyTitle'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const PANE_AGENTS_API = [
-  'agentTransitions',
-  'applyAgentPaneActivity',
-  'checkTerminalAgentPresence',
-  'claimStartupDialogChoice',
-  'confirmTerminalShellAlone',
-  'forgetTerminalAgentExit',
-  'getAgentProviderSessionRows',
-  'getAgentRowsForProviderSession',
-  'getAgentStatusForHandle',
-  'getAgentStatusOrchestrationContextForPaneKey',
-  'getAgentStatusRowsForPane',
-  'getAgentStatusTerminalHandleForPaneKey',
-  'getPaneTerminalAgent',
-  'getTerminalAgentStatus',
-  'identifyLiveTerminalAgent',
-  'isTerminalRunningAgent',
-  'launchedAgentHostProvesAgent',
-  'launchedAgentHostProvesShellAlone',
-  'launchedAgentTerminalIdentity',
-  'readAgentStatusOfPanes',
-  'readCommandMarkForeground',
-  'readLaunchedAgentForeground',
-  'restoreReattachedAgentStatus'
-] as const

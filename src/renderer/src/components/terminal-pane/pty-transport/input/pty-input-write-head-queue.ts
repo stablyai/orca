@@ -5,22 +5,22 @@ import {
 } from './pty-input-write-queue-contract'
 
 /** Amortized-O(1) FIFO: shift by head index, compact once the dead prefix dominates. */
-export type HeadQueue = { items: (PendingPtyInputWrite | undefined)[]; head: number }
+type HeadQueue = { items: (PendingPtyInputWrite | undefined)[]; head: number }
 
-export function createHeadQueue(): HeadQueue {
+function createHeadQueue(): HeadQueue {
   return { items: [], head: 0 }
 }
 
-export function resetHeadQueue(queue: HeadQueue): void {
+function resetHeadQueue(queue: HeadQueue): void {
   queue.items = []
   queue.head = 0
 }
 
-export function peekHeadQueue(queue: HeadQueue): PendingPtyInputWrite | undefined {
+function peekHeadQueue(queue: HeadQueue): PendingPtyInputWrite | undefined {
   return queue.items[queue.head]
 }
 
-export function shiftHeadQueue(queue: HeadQueue): PendingPtyInputWrite | undefined {
+function shiftHeadQueue(queue: HeadQueue): PendingPtyInputWrite | undefined {
   const removed = queue.items[queue.head]
   queue.items[queue.head] = undefined
   queue.head += 1

@@ -30,14 +30,13 @@ import type {
 } from './journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
+import type { AgentSessionMovedTo } from './lifecycle/agent-session-moved-to'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionHostExecutionFields } from './lifecycle/agent-session-host-execution-fields'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
 import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
-import type { AgentSessionAwaitedQuestion } from './view/structured-agent-session-async-questions'
-export type { AgentSessionAwaitedQuestion }
 
 import type { AgentSessionTurnActivity } from './agent-session-turn-activity-wire'
 export type {
@@ -60,6 +59,16 @@ export type AgentSessionLatestTurn = {
   turn: AgentJournalTurnLifecycle
   /** Client-only: the turn this one replaced, whose record was above the loaded rows. */
   unloadedPrevious?: AgentSessionLatestTurn
+}
+
+/** An open async question: its row, which Skip names, and its text bounded like a status preview. */
+export type AgentSessionAwaitedQuestion = {
+  itemId: string
+  text: string
+  /** Set when the row asks one single-pick question with options (connectors show buttons). */
+  singlePick?: true
+  header?: string
+  options?: { label: string; description?: string }[]
 }
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
@@ -128,6 +137,8 @@ export type AgentSessionHistoryPage = {
   /** Names the subagents with rows on the page whose roster row is older than it; bounded.
    *  Absent from older hosts, and when every such roster row is on the page. */
   subagentRoster?: AgentSessionSubagentRosterEntry[]
+  /** The latest people who asked through a chat app, by id as tagged; bounded. Absent from older hosts. */
+  askers?: { id: string; name?: string }[]
   /** As of the page's read; a client applies it only from a page that replaces its state. */
   latestTurn?: AgentSessionLatestTurn | null
 } & AgentSessionCurrentWorkFields
@@ -212,7 +223,12 @@ export type AgentSessionSubscribeEvent =
 // ─── Status feed ────────────────────────────────────────────────────────────
 
 /** An open approval: the tool it asks to run and its command's first line, bounded like a status preview. */
-export type AgentSessionAwaitedApproval = { tool: string; input?: string }
+export type AgentSessionAwaitedApproval = {
+  tool: string
+  input?: string
+  /** `input` is the heading of the plan to approve. Older hosts omit it. */
+  inputIsPlanTitle?: true
+}
 
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
 export type AgentSessionStatusSummary = AgentSessionPersonChoices & {
@@ -221,6 +237,8 @@ export type AgentSessionStatusSummary = AgentSessionPersonChoices & {
   sessionId: string
   workspaceId: string
   agent: AgentSessionRecord['provider']
+  /** Switch fence of `agent` (`0` for a known never-switched record). Absent from older hosts. */
+  providerSwitchedAtFence?: number
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
   /** Working only for a conversation command (e.g. /compact), never a request turn. */
@@ -244,6 +262,7 @@ export type AgentSessionStatusSummary = AgentSessionPersonChoices & {
   /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
    *  client re-reads options. Absent from older hosts. */
   effort?: string
+  ultracode?: string
   fastMode?: string
   serviceTier?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
@@ -260,10 +279,14 @@ export type AgentSessionStatusSummary = AgentSessionPersonChoices & {
   botLatestRequest?: StructuredAgentSessionBotRequest | null
   /** Latest request verdict only while idle; never carry it on running/blocked states. Absent or unknown arms mean unknown, never success. Published as mainAgent.outcome in agent status. */
   turnOutcome?: AgentTurnOutcome
+  /** Identifies the same interruption before and after durable settlement. */
+  interruptedTurnKey?: string
   /** Host-derived, unpersisted Stop progress while working until its turn ends; clear a settled no-op Stop. Older hosts omit it and older clients ignore it. */
   stopping?: true
   /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
   compacting?: true
+  /** Why the agent is retrying its model provider, while it does. Older hosts omit it. */
+  retrying?: NonNullable<AgentSessionTurnActivity['retry']>['kind']
   /** The item events (`e41`) whose mail the running reply has. Older hosts omit it. */
   replyItemEvents?: readonly string[]
   /** The agent asked a question its turn does not wait on (Codex's async question), and the person
@@ -278,6 +301,8 @@ export type AgentSessionStatusSummary = AgentSessionPersonChoices & {
   /** The first prompt waiting on the person, when it is a question its turn stops for (Claude's
    *  AskUserQuestion): its text on one line. Set only while `status` is 'attention'. Older hosts omit it. */
   awaitsBlockingQuestion?: { text: string }
+  /** Blocking questions and approvals can arrive together without changing the status clock. */
+  pendingPromptIds?: readonly string[]
   /** Every prompt waiting on the person is a question, none an approval; set only while `status`
    *  is 'attention'. Older hosts omit it, and their questions read as blocked. */
   attentionAsksOnlyQuestions?: true
@@ -293,6 +318,18 @@ export type AgentSessionStatusSummary = AgentSessionPersonChoices & {
   /** The chat's source, null when not a fork; current hosts always send it, making the naming
    *  fields authoritative even while unnamed. Older hosts omit it. */
   forkedFrom?: AgentSessionForkNaming | null
+  /** Where this chat went on another computer. */
+  movedTo?: AgentSessionMovedTo
+  /** Instead of `movedTo`, for a reader that isn't told where. */
+  moveState?: AgentSessionMovedTo['state']
+  /** The chat on another computer this one continues. */
+  movedFrom?: string
+  /** The host's record shows no name, turn, clear or rewind. Older hosts omit it, so its absence
+   *  does not prove use. */
+  unused?: true
+  /** The host's record shows no turn, provider handle, clear or rewind yet, even if user-named.
+   *  Older hosts omit it. */
+  noPrompt?: true
   /** Why the host could not name this chat, kept in memory only while the chat still has the
    *  name the failed run would have replaced. Absent from older hosts; older clients ignore it. */
   namingError?: AgentSessionNamingError
@@ -313,6 +350,10 @@ export type AgentSessionStatusSummary = AgentSessionPersonChoices & {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
+  /** The shown reply's turn end, which unread is judged by, when only quiet turns followed it. Absent otherwise, and from older hosts. */
+  attentionTurnAt?: number
+  /** When a person last sent a message, queued ones included. Zero means none. Older hosts omit it. */
+  personSentAt?: number
 } & AgentSessionHostExecutionFields &
   AgentSessionStatusPermissionFields
 
@@ -322,7 +363,31 @@ export type AgentSessionConversationName = {
   namingError?: AgentSessionNamingError
   /** The chat's agent, so an older fork can title itself from an unnamed source no longer open. */
   agent?: AgentSessionStatusSummary['agent']
-} & Pick<AgentSessionStatusSummary, 'conversationNameSource' | 'forkedFrom'>
+} & Pick<
+  AgentSessionStatusSummary,
+  | 'conversationNameSource'
+  | 'forkedFrom'
+  | 'movedTo'
+  | 'moveState'
+  | 'movedFrom'
+  | 'unused'
+  | 'noPrompt'
+>
+
+/** Where a chat lives (null: not on this computer, or never started) and when its last turn started or
+ *  ended, or its creation before any. A status's `updatedAt` is another clock. */
+export type AgentSessionChatPlace = { workspaceId: string | null; lastUsedAt: number }
+
+/** Where each chat in `conversationNames` lives and when it was last used, for desktop readers. */
+export type AgentSessionChatPlaces = {
+  workspaces: string[]
+  /** Two numbers per note, in order: index into `workspaces` (-1: no place), then `lastUsedAt`.
+   *  Flat because the preload bridge copies every nested array on its own. */
+  positions: number[]
+  /** Which part of a subscription's opening list this is; once the last is in, the list stands for all
+   *  the places there are. Absent on a change sent at any other time, also between two parts. */
+  part?: 'only' | 'first' | 'middle' | 'last'
+}
 
 /** Retain projections after child eviction; idle remains idle. Tabs decide list membership, never this feed. */
 export type AgentSessionStatusEvent =
@@ -331,11 +396,15 @@ export type AgentSessionStatusEvent =
       sessions: AgentSessionStatusSummary[]
       namingActiveSessionIds?: string[]
       conversationNames?: AgentSessionConversationName[]
+      chatPlaces?: AgentSessionChatPlaces
     }
   | { type: 'status'; session: AgentSessionStatusSummary }
   /** Deleted chats' sessions: readers drop their rows. Older hosts never send it; older readers
    *  ignore the unknown type and keep the rows until they reload. */
-  | { type: 'removed'; sessionIds: string[] }
+  | { type: 'removed'; sessionIds: string[]; deletedSessionIds?: string[] }
+  /** One chat's place after it started or its last turn moved, for desktop readers. It says nothing of
+   *  names or naming. Older hosts never send it; older readers ignore the unknown type. */
+  | ({ type: 'place'; sessionId: string } & AgentSessionChatPlace)
   | { type: 'end' }
 
 // ─── Mutation envelope ──────────────────────────────────────────────────────

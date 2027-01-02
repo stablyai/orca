@@ -14,6 +14,8 @@ import { botItemListScope, botItemsOfPeople } from '../../../../../bots/items/bo
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
 import type { BotItemListQuery } from '../../../../../bots/items/bot-items-reads'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
+import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import { withNamesFor } from '../../../../../bots/team-share/name-for-bot'
 import type { RpcContext } from '../../../core'
 import { itemsAccess } from './items-caller'
 import { itemsSeenOf, itemsViewerOf, ownerActor } from './owner-person'
@@ -21,7 +23,7 @@ import { botItemCountsForClient, botItemsForClient } from './waiting-compat'
 import { parseCursor } from './write-support'
 
 /** Each row as the panel shows it: a teammates' item names them. */
-export async function ownerViews(
+async function ownerViews(
   context: RpcContext,
   botId: string,
   records: readonly BotItemRecord[],
@@ -30,7 +32,7 @@ export async function ownerViews(
 ): Promise<BotItem[]> {
   const includeDescriptionSnippet =
     summary === true && includeLinks && context.clientKind !== 'mobile'
-  const views = await context.runtime.botItems.views(
+  const views = await context.runtime.parts.bots.botItems.views(
     records,
     summary,
     false,
@@ -38,17 +40,18 @@ export async function ownerViews(
     includeLinks,
     includeDescriptionSnippet
   )
-  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+  const named = bot && withNamesFor(bot, botShareScopeOf(context))
   return views.map((view, index) => {
     const accounts = records[index]?.actsForAccounts
-    return accounts?.length && bot
-      ? { ...view, people: accounts.map((account) => botChatPerson(bot, account)) }
+    return accounts?.length && named
+      ? { ...view, people: accounts.map((account) => botChatPerson(named, account)) }
       : view
   })
 }
 
 /** Every open item of the bot (or its chats, or one person's), however many, read a page at a time. */
-export async function allOpenItems(
+async function allOpenItems(
   store: BotItemsRemote,
   botId: string,
   chat: Pick<BotItemListQuery, 'chatIds' | 'viaHandoff' | 'actsForAccounts'>,
@@ -79,7 +82,7 @@ export async function listOwnerItems(
   context: RpcContext
 ): Promise<BotItemsListRead> {
   ownerActor(context)
-  const { botItems } = context.runtime
+  const { botItems } = context.runtime.parts.bots
   const store = botItems.store()
   // An older client names one chat; a group's panel names its rooms' member sessions.
   const chatIds = params.chatIds ?? (params.chatId !== undefined ? [params.chatId] : undefined)
@@ -95,7 +98,7 @@ export async function listOwnerItems(
     botItemEventId(
       itemsSeenOf(
         context,
-        context.runtime.bots.list().find((bot) => bot.id === params.botId)
+        context.runtime.parts.bots.records.list().find((bot) => bot.id === params.botId)
       )
     )
   if (params.uids) {

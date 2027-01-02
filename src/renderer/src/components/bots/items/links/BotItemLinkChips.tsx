@@ -10,6 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItemLinkView } from '../../../../../../shared/bots/items/bot-items'
 import {
@@ -26,6 +27,7 @@ import {
   botChatTreeWorkerRunning,
   WorkerStateIcon
 } from '../../chat-tree/BotChatTreeWorkerRow'
+import { resolveBotChatTreeWorkerExecutionHostId } from '../../work/orchestration-worker-workspace-label'
 import { useWorkerStop, WorkerActivityDetails } from '../../work/WorkerActivityRow'
 import type { BotItemFileContext } from '../opening/bot-item-file-open'
 import { useBotItemFileContext } from './bot-item-link-context'
@@ -97,7 +99,8 @@ function LinkChips({
             key={row.key}
             inert={index >= shown}
             aria-hidden={index >= shown || undefined}
-            className="flex min-w-0 max-w-full"
+            // A GitHub chip sits in its hover card's span, which has to shrink with the list too.
+            className="flex min-w-0 max-w-full *:flex *:min-w-0"
           >
             <Chip
               bot={bot}
@@ -178,7 +181,8 @@ function WorkerChip({
           onLinkOpened()
         }
       : openWorker
-  const canStop = botChatTreeWorkerRunning(worker) && Boolean(worker.dispatchId)
+  const canStop =
+    botChatTreeWorkerRunning(worker) && Boolean(worker.dispatchId) && !botMemberReason(bot)
   const { stopping, stop } = useWorkerStop(worker.dispatchId ?? '', botTarget(bot), worker.title)
   return (
     <HoverCard openDelay={400} closeDelay={100}>
@@ -226,6 +230,7 @@ function WorkerChip({
           summary={worker.summary}
           chat={chat}
           workspaceId={worker.worktreeId ?? null}
+          workspaceExecutionHostId={resolveBotChatTreeWorkerExecutionHostId(worker, bot.hostId)}
         />
       </HoverCardContent>
     </HoverCard>

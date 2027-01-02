@@ -14,9 +14,15 @@ export async function buildHandoffText(
   journal: Pick<AgentSessionJournal, 'reads'>,
   clientMessageId: string,
   fence: number,
-  handoff: Pick<AgentSessionProviderHandoff, 'fromProvider' | 'toProvider'> | undefined
+  handoff: Pick<AgentSessionProviderHandoff, 'fromProvider' | 'toProvider'> | undefined,
+  carriedMessageIds?: readonly string[]
 ): Promise<string | null> {
-  const text = await buildStructuredAgentSessionProviderHandoffText(journal, clientMessageId, fence)
+  const text = await buildStructuredAgentSessionProviderHandoffText(
+    journal,
+    clientMessageId,
+    fence,
+    carriedMessageIds
+  )
   if (
     !text ||
     !handoff ||

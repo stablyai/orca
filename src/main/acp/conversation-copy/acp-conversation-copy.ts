@@ -1,4 +1,4 @@
-import { agentWithLocalSettings } from '#shared/agent-launch/cloud/cloud-chat-agent'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { agentConversationCopyRefusal } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionConversationCopyInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'
 import { readOpenCodeForkCoverageViaWorker } from '../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
@@ -11,6 +11,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { createPausableDeadline } from '../../provider-process/provider-child'
 import type { AiVaultConversationCopy } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { resolveOmpSessionsDir } from '../../ai-vault/scanners/omp/omp-session-root'
@@ -22,6 +23,7 @@ import { acpConnectionProtocolOptions } from '../launch/acp-client-info'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import { acpProcessCwd } from '../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
@@ -50,8 +52,13 @@ export async function copyAcpConversation(
   }
 ): Promise<AiVaultConversationCopy & { coverage?: NativeCopyCoverage }> {
   const name = acpAgentName(deps.spec.agent)
-  const timeout = AbortSignal.timeout(options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS)
-  const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
+  const deadline = createPausableDeadline(
+    options.timeoutMs ?? ACP_CONVERSATION_COPY_TIMEOUT_MS,
+    () => new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  )
+  const signal = options.signal
+    ? AbortSignal.any([deadline.signal, options.signal])
+    : deadline.signal
   let connection: AcpStructuredConnection | null = null
   let copySlot:
     | Awaited<ReturnType<NonNullable<AcpStructuredSessionAdapterDeps['spec']['prepareCopyStore']>>>
@@ -138,6 +145,7 @@ export async function copyAcpConversation(
         }
       })
       options.track(connection)
+      deadline.hold(connection)
       const sessionId = await waitForPromiseWithSignal(
         forkAdvertised(connection, input.providerSessionId, launch.cwd, deps.spec.agent),
         signal
@@ -232,6 +240,7 @@ export async function copyAcpConversation(
     completed = true
     return result
   } finally {
+    deadline.dispose()
     let closed = false
     if (!connection) {
       await release?.().catch(() => undefined)
@@ -298,7 +307,8 @@ async function assertCopyCliVersion(
   const { command, prefixArgs, cwd, env } = launch
   const checking = checkAcpLaunchVersion(spec, { command, prefixArgs, cwd, env }, false)
   const version = await waitForPromiseWithSignal(checking, signal)
-  if (version.status === 'tooOld') {
-    throw AgentCliInstallationError.tooOld(agentWithLocalSettings(spec.agent), version)
+  const localAgent = launchSettingsAgent(spec.agent)
+  if (version.status === 'tooOld' && isTuiAgent(localAgent)) {
+    throw AgentCliInstallationError.tooOld(localAgent, version)
   }
 }

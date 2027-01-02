@@ -22,7 +22,7 @@ export type RegionCorrectionPreview = {
   abortedLast24Hours: Record<string, number>
 }
 
-export async function previewRegionalRehomeEligibility(input: {
+type PreviewInput = {
   database: RelayDatabase
   now: number
   heartbeatTtlMs: number
@@ -31,7 +31,96 @@ export async function previewRegionalRehomeEligibility(input: {
   directorRegion?: string
   connectionHeadroom: ReadonlyMap<string, boolean>
   cellIsClean: (safety: SqlRow | undefined, runtime: SqlRow, now: number) => boolean
-}): Promise<RegionCorrectionPreview> {
+}
+
+type MoveRules = PreviewInput & {
+  maxAge: number
+  cooldown: number
+  openMigrations: number
+  available: (cell: SqlRow) => boolean
+  isClean: (cell: SqlRow) => boolean
+}
+
+// Why the host may not leave its cell; null when it may.
+function stayReason(host: SqlRow, source: SqlRow | undefined, rules: MoveRules): string | null {
+  const { now } = rules
+  if (host.generation == null) {
+    return 'no-verified-decision'
+  }
+  if (Number(host.expires_at) <= now || Number(host.observed_at) < now - rules.maxAge) {
+    return 'expired'
+  }
+  if (
+    Number(host.decision_epoch) !== Number(host.assignment_epoch) ||
+    host.incumbent_region !== source?.region
+  ) {
+    return 'basis-changed'
+  }
+  if (
+    host.outcome !== 'conclusive' ||
+    Number(host.policy_version) !== 1 ||
+    host.preferred_region == null
+  ) {
+    return 'inconclusive-or-insufficient-improvement'
+  }
+  if (Number(host.cohort_bucket) >= rules.cohortPercent) {
+    return 'outside-cohort'
+  }
+  if (Number(host.open_migrations) > 0) {
+    return 'migration-open'
+  }
+  if (host.last_attempt_at != null && Number(host.last_attempt_at) > now - rules.cooldown) {
+    return 'host-cooldown'
+  }
+  if (!source || !rules.available(source)) {
+    return 'source-ineligible'
+  }
+  if (Number(host.capable_controls) === 0) {
+    return 'source-control-unsupported-or-inactive'
+  }
+  if (!rules.isClean(source)) {
+    return 'source-unclean'
+  }
+  return rehomeSourceRegionAllowed(String(source.region), rules.directorRegion)
+    ? null
+    : 'source-outside-director-region'
+}
+
+// What keeps a host that may leave from getting a cell in its region, or `eligible:…`.
+function moveOutcome(host: SqlRow, cells: SqlRow[], rules: MoveRules): string {
+  const targets = cells.filter(
+    (cell) =>
+      cell.cell_id !== host.cell_id &&
+      cell.region === host.preferred_region &&
+      rules.available(cell)
+  )
+  const clean = targets.filter(rules.isClean)
+  const capacity = clean.filter(
+    (cell) =>
+      rules.connectionHeadroom.get(String(cell.cell_id)) !== false &&
+      Number(cell.reserved_requests) + Number(host.source_units) + 1 <=
+        Number(cell.capacity_requests)
+  )
+  if (targets.length === 0) {
+    return 'no-eligible-target'
+  }
+  if (clean.length === 0) {
+    return 'target-unclean'
+  }
+  if (capacity.length === 0) {
+    return 'no-target-headroom'
+  }
+  if (rules.globalSafetyFailure) {
+    return 'global-safety-blocked'
+  }
+  return rules.openMigrations >= REGIONAL_REHOME_CONCURRENT_LIMIT
+    ? 'concurrent-migration-cap'
+    : `eligible:${host.incumbent_region}-to-${host.preferred_region}`
+}
+
+export async function previewRegionalRehomeEligibility(
+  input: PreviewInput
+): Promise<RegionCorrectionPreview> {
   const { database, now } = input
   const [hosts, cells, runtimeRows, capabilityRows, safetyRows, controls, migrations, aborts] =
     await Promise.all([
@@ -89,9 +178,6 @@ export async function previewRegionalRehomeEligibility(input: {
   const maxAge = Number(control?.preference_max_age_ms ?? REGION_DECISION_TTL_MS)
   const openMigrations = Number(migrations[0]?.count ?? 0)
   const counts: Record<string, number> = {}
-  const count = (reason: string) => {
-    counts[reason] = (counts[reason] ?? 0) + 1
-  }
   const available = (cell: SqlRow): boolean => {
     const id = String(cell.cell_id)
     const runtime = runtimes.get(id)
@@ -108,71 +194,15 @@ export async function previewRegionalRehomeEligibility(input: {
       Number(capability.regional_rehome_protocol) >= 3
     )
   }
+  const isClean = (cell: SqlRow): boolean => {
+    const id = String(cell.cell_id)
+    return input.cellIsClean(safety.get(id), runtimes.get(id)!, now)
+  }
+  const rules: MoveRules = { ...input, maxAge, cooldown, openMigrations, available, isClean }
   for (const host of hosts) {
-    let reason: string | null = null
     const source = inventory.get(String(host.cell_id))
-    if (host.generation == null) {
-      reason = 'no-verified-decision'
-    } else if (Number(host.expires_at) <= now || Number(host.observed_at) < now - maxAge) {
-      reason = 'expired'
-    } else if (
-      Number(host.decision_epoch) !== Number(host.assignment_epoch) ||
-      host.incumbent_region !== source?.region
-    ) {
-      reason = 'basis-changed'
-    } else if (
-      host.outcome !== 'conclusive' ||
-      Number(host.policy_version) !== 1 ||
-      host.preferred_region == null
-    ) {
-      reason = 'inconclusive-or-insufficient-improvement'
-    } else if (Number(host.cohort_bucket) >= input.cohortPercent) {
-      reason = 'outside-cohort'
-    } else if (Number(host.open_migrations) > 0) {
-      reason = 'migration-open'
-    } else if (host.last_attempt_at != null && Number(host.last_attempt_at) > now - cooldown) {
-      reason = 'host-cooldown'
-    } else if (!source || !available(source)) {
-      reason = 'source-ineligible'
-    } else if (Number(host.capable_controls) === 0) {
-      reason = 'source-control-unsupported-or-inactive'
-    } else if (
-      !input.cellIsClean(safety.get(String(host.cell_id)), runtimes.get(String(host.cell_id))!, now)
-    ) {
-      reason = 'source-unclean'
-    } else if (!rehomeSourceRegionAllowed(String(source.region), input.directorRegion)) {
-      reason = 'source-outside-director-region'
-    }
-    if (reason) {
-      count(reason)
-      continue
-    }
-    const targets = cells.filter(
-      (cell) =>
-        cell.cell_id !== host.cell_id && cell.region === host.preferred_region && available(cell)
-    )
-    const clean = targets.filter((cell) =>
-      input.cellIsClean(safety.get(String(cell.cell_id)), runtimes.get(String(cell.cell_id))!, now)
-    )
-    const capacity = clean.filter(
-      (cell) =>
-        input.connectionHeadroom.get(String(cell.cell_id)) !== false &&
-        Number(cell.reserved_requests) + Number(host.source_units) + 1 <=
-          Number(cell.capacity_requests)
-    )
-    if (targets.length === 0) {
-      count('no-eligible-target')
-    } else if (clean.length === 0) {
-      count('target-unclean')
-    } else if (capacity.length === 0) {
-      count('no-target-headroom')
-    } else if (input.globalSafetyFailure) {
-      count('global-safety-blocked')
-    } else if (openMigrations >= REGIONAL_REHOME_CONCURRENT_LIMIT) {
-      count('concurrent-migration-cap')
-    } else {
-      count(`eligible:${host.incumbent_region}-to-${host.preferred_region}`)
-    }
+    const reason = stayReason(host, source, rules) ?? moveOutcome(host, cells, rules)
+    counts[reason] = (counts[reason] ?? 0) + 1
   }
   return {
     observedAt: now,

@@ -38,13 +38,7 @@ export function notifyWatchedWorktreeCatalogSettled(
   mainWindow: BroadcastableWindow | null,
   repoId: string
 ): void {
-  if (mainWindow) {
-    if (!mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('worktrees:changed', { repoId })
-    }
-  } else {
-    broadcastToFullWindowsOrFallback(null, 'worktrees:changed', { repoId })
-  }
+  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', { repoId })
   notifyWatchedWorktreeHeadsPatched(repoId)
 }
 

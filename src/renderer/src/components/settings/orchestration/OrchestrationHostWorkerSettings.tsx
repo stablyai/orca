@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
@@ -6,8 +6,9 @@ import {
   getHostSettingUpdateFailedMessage,
   useHostSetting
 } from '../host-scope/use-host-setting'
+import { useLocalHostRename } from '@/runtime/hosts/display/saved-host-name'
 import { usePickedSettingsHostName } from '../host-scope/setting-scope-label'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
 import {
   getNestedWorkerDepthDescription,
   getNestedWorkerDepthTitle
@@ -36,7 +37,9 @@ export function OrchestrationHostWorkerSettings({
   updateSettings
 }: OrchestrationHostWorkerSettingsProps): React.JSX.Element {
   const t = useTranslate()
-  const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()
+  const pickedHostName = usePickedSettingsHostName()
+  const localRename = useLocalHostRename()
+  const hostLabel = pickedHostName ?? localRename ?? getLocalExecutionHostLabel()
   const host = {
     owner: hostScope.target,
     available: hostScope.available,

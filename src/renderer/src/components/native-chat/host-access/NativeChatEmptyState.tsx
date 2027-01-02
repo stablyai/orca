@@ -53,14 +53,14 @@ export function NativeChatEmptyState({
       }
     : emptyStateCopy(kind, { message, headline }, agent, retrying, t)
   return (
-    <div className="native-chat-empty-state h-full min-h-0 w-full overflow-hidden has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-ring">
+    <div className="native-chat-empty-state h-full min-h-0 w-full overflow-hidden">
       <div
         ref={scrollRef}
         role={scrollable ? 'region' : undefined}
         aria-label={scrollable ? copy.title : undefined}
-        tabIndex={scrollable ? 0 : -1}
+        tabIndex={scrollable ? 0 : undefined}
         className={cn(
-          'scrollbar-sleek flex h-full min-h-0 w-full flex-col justify-center-safe overflow-y-auto focus-visible:outline-none',
+          'scrollbar-sleek flex h-full min-h-0 w-full flex-col justify-center-safe overflow-y-auto outline-none',
           fadeClassName
         )}
       >

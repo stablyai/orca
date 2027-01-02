@@ -10,6 +10,7 @@ import {
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import type { RuntimeTerminalState } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { keptAgentMayStillRun } from '../../../../native-chat/agent-session-wire/termination/structured-agent-session-kept-agent-stop'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerTerminalStore } from '../../db/worker-terminal/worker-terminal-resource-store'
@@ -32,8 +33,6 @@ import {
   type StructuredWorkerReadContext
 } from './structured-worker-read-context'
 import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import {
   structuredWorkerIdentities,
@@ -239,15 +238,13 @@ export function resolveStructuredWorkerAuthority(
 }
 
 /** Rehydrated rows omit provider; read the durable session record so restart archives cannot silently relabel Codex as Claude. */
-export function structuredWorkerAgent(identity: StructuredWorkerIdentity): TuiAgent {
+export function structuredWorkerAgent(identity: StructuredWorkerIdentity): string {
   if (identity.agent) {
     return identity.agent
   }
   const running = structuredWorkerSession(identity)
-  const provider =
-    running.kind === 'unverifiable' ? undefined : launchSettingsAgent(running.record.provider)
-  // An unreadable record or a provider this build doesn't know falls back to Claude.
-  return isTuiAgent(provider) ? provider : 'claude'
+  const provider = running.kind === 'unverifiable' ? undefined : running.record.provider
+  return provider ? launchSettingsAgent(provider) : 'claude'
 }
 
 export type StructuredWorkerObservation = {
@@ -261,7 +258,10 @@ export function structuredSessionCloseSettled(sessionId: string): boolean {
   return (
     status === 'exited' ||
     (status === 'unverifiable' &&
-      readStructuredAgentSessionRecord(sessionId)?.ownerObservation.claimStatus === 'released')
+      readStructuredAgentSessionRecord(sessionId)?.ownerObservation.claimStatus === 'released' &&
+      !keptAgentMayStillRun(
+        getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
+      ))
   )
 }
 

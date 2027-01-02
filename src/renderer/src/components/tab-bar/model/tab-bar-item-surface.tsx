@@ -1,7 +1,7 @@
 import React from 'react'
 import type { ChatTabBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
-import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
-import type { PlainShellDisambiguatedLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import { canToggleNativeChat } from '#shared/native-chat/native-chat-availability'
+import type { PlainShellDisambiguatedLabel } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveNativeChatTabAgentEvidence } from '../session-actions/native-chat-tab-agent-evidence'
 import type { DropIndicator } from '../strip/drop-indicator'
 import { resolveEditorTabGitStatus, type TabBarItem } from './tab-bar-item-model'
@@ -158,7 +158,7 @@ export function renderTabBarItems({
         hasTabsToLeft={index > 0}
         hasTabsToRight={index < items.length - 1}
         isActive={isActiveItem(item)}
-        isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
+        isExpanded={expandedPaneByTabId[item.id] === true}
         displayTitleOverride={terminalDisambiguation?.label}
         displayTitleBase={terminalDisambiguation?.baseTitle}
         dropIndicator={dropIndicatorByVisibleId.get(item.id) ?? null}

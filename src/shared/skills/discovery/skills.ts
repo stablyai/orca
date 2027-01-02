@@ -11,6 +11,8 @@ export type SkillSourceKind = 'home' | 'repo' | 'bundled' | 'plugin'
 export type DiscoveredSkill = {
   id: string
   name: string
+  /** The file declares no name, so agents invoke the skill by its folder. */
+  unnamed?: true
   /** Hash-verified bundled identity for an installation under a former name. */
   bundledName?: string
   description: string | null
@@ -157,5 +159,6 @@ export const SkillDiscoveryTargetSchema: z.ZodType<SkillDiscoveryTarget> = lazyZ
 
 export type SkillFrontmatterSummary = {
   name: string | null
+  nameFromHeading?: true
   description: string | null
 }

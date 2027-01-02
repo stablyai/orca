@@ -8,8 +8,8 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import { isAntigravityReferenceSession } from '../../../src/shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { isAntigravityReferenceSession } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { useTimeAgo } from '../hooks/use-time-ago'
 import { buildMobileAgentHistoryCard } from './agent-history-session-card'
 import { stylesSheet } from './agent-history-styles'
@@ -67,7 +67,7 @@ function SessionRow({
       ? t('agentHistory.handoff.title', 'Hand off to agent')
       : isAntigravityReferenceSession(session)
         ? t('agentHistory.sessionHistoryList.continueInCli', 'Continue in CLI')
-        : t('agentHistory.sessionHistoryList.resumeSession', 'Resume agent session')
+        : t('agentHistory.sessionHistoryList.resumeSession', 'Resume agent thread')
 
   return (
     <Pressable

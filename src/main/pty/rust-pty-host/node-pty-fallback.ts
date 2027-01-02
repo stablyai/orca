@@ -10,7 +10,7 @@ import {
   type DetachedRustPtyHostOptions,
   type RustPtyHostEndpoint
 } from './rust-pty-host-endpoint'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 let ensureSpawnHelperPromise: Promise<void> | null = null
 
@@ -38,11 +38,16 @@ export async function ensureNodePtySpawnHelperExecutableAsync(): Promise<void> {
   await ensureSpawnHelperPromise
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export async function spawnNodePtyFallback(
   file: string,
   args: string[],
   options: RustPtySpawnOptions & { name?: string }
 ): Promise<pty.IPty> {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('node-pty fallback is unavailable in Bun AOT builds')
+  }
   await ensureNodePtySpawnHelperExecutableAsync()
   const nodePty = await import('node-pty')
   return spawnWithSystemConptyFallback(
@@ -78,14 +83,16 @@ export async function connectCandidateRustPtyHost(params: {
     return client
   }
   const endpoint = resolveDetachedRustPtyHostEndpoint(params.detachedRuntimeDir)
+  let launchedHostPid: number | null = null
   const connectDetached = async (): Promise<RustPtyHostClient> => {
-    await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
+    launchedHostPid = await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
       wrapLaunch: params.wrapLaunch
     })
     return RustPtyHostClient.connectDetached({
       endpoint,
       binaryPath: params.binaryPath,
       claimController: false,
+      retainReplayBuffers: false,
       // Match HOST_READY_TIMEOUT_MS on cold start so Gatekeeper/Defender scans don't downgrade to a private host.
       timeoutMs: 8_000,
       onClosed: handleClosed
@@ -96,6 +103,7 @@ export async function connectCandidateRustPtyHost(params: {
     client = connected
     if (
       connected.hostPid !== null &&
+      connected.hostPid !== launchedHostPid &&
       (await params.retireOrphanedHost?.(connected.hostPid, () => connected.shutdown()))
     ) {
       client = await connectDetached()
@@ -149,6 +157,7 @@ export async function adoptDetachedRustPtyHost(params: {
       claimController: params.claimController,
       handoverId: params.handoverId,
       startBuffered: params.startBuffered,
+      retainReplayBuffers: false,
       onClosed: () => {
         if (client) {
           params.onClosed(client)

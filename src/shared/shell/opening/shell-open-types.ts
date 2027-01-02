@@ -3,6 +3,7 @@ import type { BuiltInEditorId } from '../../editor/launch/open-in-applications'
 
 export type ShellOpenExternalEditorRequest = {
   path: string
+  isDirectory?: boolean
   /** Id of a persisted Open In application; main launches its saved command. */
   openInApplicationId?: string
   builtInEditorId?: BuiltInEditorId
@@ -43,5 +44,14 @@ export type ShellOpenExternalEditorResult =
 /**
  * Outcome of opening a linked local file. `open-in-editor`: main did not hand the file to the OS
  * because it is a script or launcher that is readable text; the caller shows it in Orca instead.
+ * `unconfirmed`: the Linux opener did not answer in time; the file may still open.
  */
-export type ShellOpenFileResult = 'opened' | 'revealed' | 'open-in-editor' | 'failed'
+export type ShellOpenFileResult =
+  | 'opened'
+  | 'revealed'
+  | 'open-in-editor'
+  | 'unconfirmed'
+  | 'failed'
+
+/** False: the open failed. Null: `unconfirmed`, so do not report a failure. */
+export type ShellOpenFilePathResult = boolean | null

@@ -1,9 +1,9 @@
 import { launchSettingsAgent } from '../cloud/cloud-chat-agent'
-import { isTuiAgent } from './tui-agent-config'
-import { TUI_AGENT_DISPLAY_NAMES } from './tui-agent-display-names'
+import { formatAgentTypeLabel } from '../../agent-status/presentation/agent-type-label'
+import { resolveCustomAgentLabel } from '../../agent-status/presentation/custom-agent-label-registry'
 
 /** The English name hosts write into agent words, so readers can match host text exactly. */
 export function agentHostName(chatAgent: string): string {
   const agent = launchSettingsAgent(chatAgent)
-  return isTuiAgent(agent) ? TUI_AGENT_DISPLAY_NAMES[agent] : agent
+  return resolveCustomAgentLabel(agent) ?? formatAgentTypeLabel(agent)
 }

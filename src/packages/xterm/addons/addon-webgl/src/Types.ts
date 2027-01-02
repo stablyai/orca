@@ -122,6 +122,10 @@ export interface IRasterizedGlyph {
    * The width and height of the glyph in the texture in clip space coordinates.
    */
   sizeClipSpace: IVector;
+  /**
+   * Orca: how far an Indic glyph moves the pen, in pixels. Unset for other text.
+   */
+  advance?: number;
 }
 
 export interface IVector {

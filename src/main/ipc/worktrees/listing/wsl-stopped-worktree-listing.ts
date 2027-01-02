@@ -1,4 +1,4 @@
-import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import {
   deferUntilWslDistroRunning,
   onWslDistroGateNote
@@ -16,7 +16,7 @@ import {
 import { onWslBridgeBackOnline } from '../../../wsl/host-lifecycle/wsl-bridge-back-online'
 import { wslBridgeOffline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
-export type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
+type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
 
 let generation = 0
 export function captureWslRescanLifetime() {

@@ -1,9 +1,9 @@
-import type { LinearSaveIssueRequest } from '../../shared/linear/agent-access'
+import type { LinearSaveIssueRequest } from '#shared/linear/agent-access'
 import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
-  getPresentStringFlag,
-  getRepeatedStringFlag
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentStringFlag
 } from '../arguments/flags'
 import {
   buildLinearCurrentContext,
@@ -38,19 +38,27 @@ export async function buildSaveIssueRequest(
     current,
     workspaceId,
     context: buildLinearCurrentContext(cwd, remote),
-    team: getOptionalStringFlag(flags, 'team'),
-    title: getOptionalStringFlag(flags, 'title'),
+    team: getPresentStringFlag(flags, 'team'),
+    title: getPresentStringFlag(flags, 'title'),
     description: description ?? body,
-    state: getOptionalStringFlag(flags, 'state'),
+    state: getPresentStringFlag(flags, 'state'),
     assignee: getNullableStringFlag(flags, 'assignee'),
     priority: flags.has('priority') ? getPriorityFlag(flags, 'priority') : undefined,
     estimate: flags.has('estimate') ? getNullableEstimateFlag(flags, 'estimate') : undefined,
     dueDate: flags.has('due-date') ? getNullableDueDateFlag(flags, 'due-date') : undefined,
-    labels: flags.has('label') ? getRepeatedStringFlag(flags, 'label') : undefined,
+    labels: getSaveIssueLabels(flags),
     project: getNullableStringFlag(flags, 'project'),
     parentId: getNullableStringFlag(flags, 'parent-id'),
     writeId: getOptionalWriteId(flags)
   }
+}
+
+function getSaveIssueLabels(flags: Map<string, string | boolean>): string[] | undefined {
+  if (!flags.has('label')) {
+    return undefined
+  }
+  // A single empty value explicitly clears the whole label set.
+  return flags.get('label') === '' ? [] : getPresentNonBlankRepeatedStringFlag(flags, 'label')
 }
 
 function getNullableStringFlag(

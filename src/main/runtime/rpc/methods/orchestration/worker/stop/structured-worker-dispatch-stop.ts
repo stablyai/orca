@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type { WorkerStopReceipt } from '../../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+import type { WorkerStopReceipt } from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { stopStructuredWorker } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import {
@@ -44,7 +44,7 @@ export async function stopStructuredDispatch(
   if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'stopped') {
     db.workerStops.settleWorkerStop(dispatchId)
   }
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   const reason = [stop.reason, stillRunning && cloudWorkerStopNote(stillRunning)]
     .filter(Boolean)
     .join(' ')
@@ -76,9 +76,9 @@ function settleStopOfCancelledStart(
           'Its agent was still starting when stopped; the start ended, but its exit was not proven.'
         )
       }
-      bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
+      bounceStoppedWorkerUnreadMail(runtime.parts.mail, db, dispatchId)
     }
-    runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+    runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   } catch (error) {
     console.warn('[orchestration] settling the stop of a starting worker failed', dispatchId, error)
   }

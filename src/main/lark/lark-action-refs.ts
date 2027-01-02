@@ -145,13 +145,30 @@ export function resolveLarkCardMentions(
 
 /** Strips any trailing "Nothing sent/changed/deleted." before appending a partial-delivery note. */
 export function stripNothingSent(message: string): string {
-  return message.replace(/\s*Nothing (?:sent|changed|deleted)\.?/gi, '').trim()
+  return message
+    .trim()
+    .replace(
+      /(?:^|\s)Nothing (?:sent|changed|deleted)\.?(?=$| Try again in \d+(?:\.\d+)?s\.$)/i,
+      ''
+    )
+    .trim()
 }
 
 const NOT_IN_CHAT_CODES = new Set([230002, 230027])
 const NOT_FOUND_CODES = new Set([230011, 230004])
 const UNKNOWN_REACTION_CODE = 231001
 const EDIT_LIMIT_CODES = new Set([230072, 230073])
+/** The group's settings refuse the message, such as a tag for everyone where only admins may use it. */
+export const isLarkGroupSettingsRefusal = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code === 230018
+const PIN_REFUSALS: ReadonlyMap<number | null, string> = new Map([
+  [230046, 'Only the owner and admins of that Feishu / Lark group can pin messages.'],
+  [
+    230027,
+    "Feishu / Lark doesn't let this bot pin there. It can refuse pins in groups with people from outside the company."
+  ],
+  [230054, 'Feishu / Lark pins no message of that kind.']
+])
 
 export const NO_SUCH_LARK_REACTION =
   'Feishu / Lark has no such reaction. Try 👍 👎 ❤️ 🎉 🔥 💯 or a Feishu reaction name.'
@@ -168,13 +185,17 @@ const VERB_COPY: Readonly<
     nothingDone: ' Nothing deleted.',
     fallback: () => 'Feishu / Lark refused to delete that message. Nothing deleted.'
   },
+  pin: {
+    nothingDone: ' Nothing changed.',
+    fallback: () => 'Feishu / Lark refused to change that pin. Nothing changed.'
+  },
   react: { nothingDone: ' Nothing sent.', fallback: () => 'Feishu / Lark refused that reaction.' }
 }
 
 /** Maps Feishu Open API failures to plain-language refusals without leaking raw vendor codes. */
 export function mapLarkActionError(
   error: unknown,
-  context: { verb: string; label?: string; isWrite?: boolean }
+  context: { verb: string; label?: string; isWrite?: boolean; everyone?: boolean }
 ): Extract<ConnectorActionResponse, { ok: false }> {
   const place = context.label ? ` ${context.label}` : ' that Feishu / Lark chat'
   const copy = VERB_COPY[context.verb] ?? {
@@ -183,6 +204,10 @@ export function mapLarkActionError(
   }
   const { nothingDone } = copy
   if (error instanceof LarkApiError) {
+    const pinRefusal = context.verb === 'pin' ? PIN_REFUSALS.get(error.code) : undefined
+    if (pinRefusal) {
+      return { ok: false, refusal: 'refused', message: `${pinRefusal}${nothingDone}` }
+    }
     // Check 230002/230027 before isLarkPermissionPendingError: 230027 means not in group / no chat access.
     if (error.code !== null && NOT_IN_CHAT_CODES.has(error.code)) {
       return {
@@ -197,6 +222,13 @@ export function mapLarkActionError(
           ? 'Reading group history in Feishu / Lark needs admin approval for the im:message.group_msg permission. Ask your owner to approve it in Feishu / Lark settings.'
           : `Feishu / Lark refused this action because the app is missing an approved permission. Ask your owner to approve it in Feishu / Lark settings.${nothingDone}`
       return { ok: false, refusal: 'needs_approval', message: readHint }
+    }
+    if (context.everyone && isLarkGroupSettingsRefusal(error)) {
+      return {
+        ok: false,
+        refusal: 'refused',
+        message: `That group's settings don't allow this post: it may let only its owner and admins notify everyone. Post without --everyone, or ask them to allow it.${nothingDone}`
+      }
     }
     if (error.code === UNKNOWN_REACTION_CODE) {
       return { ok: false, refusal: 'invalid_args', message: NO_SUCH_LARK_REACTION }

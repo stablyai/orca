@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   workflowAgentEntries,
   workflowAgentMessages,
   workflowAgentTask,
   workflowAgentViewId
-} from '../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
+} from '#shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import { useStructuredSessionChildRowContext } from '../tools/tasks/use-structured-session-child-row-context'
 import type { NativeChatSubagentView } from '@/lib/agent-session/navigation/native-chat-open-subagent'
@@ -33,7 +33,7 @@ export function NativeChatWorkflowAgentTranscript({
   ...list
 }: Pick<
   React.ComponentProps<typeof NativeChatMessageList>,
-  'session' | 'expandSignal' | 'structuredAttachments' | 'runtimeContext'
+  'session' | 'expandSignal' | 'structuredAttachments' | 'runtimeContext' | 'executionHostId'
 > & {
   agentId: string
   paneKey: string

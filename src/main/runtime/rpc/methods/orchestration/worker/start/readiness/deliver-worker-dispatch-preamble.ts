@@ -1,10 +1,10 @@
-import type { RuntimeTerminalSend } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   orcaSessionIdOrHandle,
@@ -30,10 +30,11 @@ import type { AgentPromptExpectedBinding } from '../../../../../../terminal/inpu
 import { mayWorkerTakeBrief } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
+import { nameStartedCodexChatWorker } from '../../codex-worker-thread'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { sendChatTask, type ChatTaskDelivery } from '../../../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/dispatch/dispatch-task-source'
-import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
@@ -84,7 +85,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   const localPreamble = buildDispatchPreamble({
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
-    canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
+    canDispatchSubWorkers:
+      args.dispatchDepth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: args.taskId,
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
@@ -129,6 +131,9 @@ export async function deliverWorkerDispatchPreamble(args: {
       from: workerTaskSource(args),
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })
+    if (structuredSession.identity.agent === 'codex') {
+      void nameStartedCodexChatWorker(args.db, args.dispatchId)
+    }
     return {
       structuredTurnStart:
         delivery === 'accepted'
@@ -169,7 +174,7 @@ export async function deliverWorkerDispatchPreamble(args: {
           args.dispatchId,
           cliTarget,
           args.devMode,
-          runtime
+          runtime.parts.host
         ),
         operationId: args.requestId
       }
@@ -242,6 +247,6 @@ function workerTaskSource(args: {
     dispatch: { id: args.dispatchId, run_id: args.runId, task_id: args.taskId },
     from: args.coordinatorHandle,
     senderSnapshot: (party, reported) =>
-      args.runtime.orchestrationSenderNames.snapshotOf(party, reported)
+      args.runtime.parts.mail.orchestrationSenderNames.snapshotOf(party, reported)
   })
 }

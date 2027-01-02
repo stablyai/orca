@@ -24,6 +24,10 @@ import type { SettingsInteractionController } from '../page/use-settings-interac
 import { hasReadyVoiceModel } from './settings-navigation-foundations'
 import { buildSettingsSearchResults } from './settings-search-results'
 import { getRepoForkParent } from '../../../../../shared/project/host-setup/repo-fork-parent'
+import {
+  getRepoHostIdentityForParts,
+  type HostScopedRepoKey
+} from '#shared/repository/repo-host-identity'
 import { getGeneralWorkspaceSearchDescriptors } from '../general/general-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
 import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
@@ -70,7 +74,8 @@ export function useSettingsNavigationModel(
     model.settingsHostScope.target,
     true,
     model.optInOnlyExperimentRows,
-    sidebarAppearanceInSettings
+    sidebarAppearanceInSettings,
+    model.activeSectionId
   )
   const { installed: orchestrationSkillInstalled, loading: orchestrationSkillLoading } =
     model.orchestrationSkill
@@ -213,21 +218,21 @@ export function useSettingsNavigationModel(
     () => new Set(visibleNavSections.map((section) => section.id)),
     [visibleNavSections]
   )
-  const projectByRepoId = useMemo(() => {
+  const projectByRepoKey = useMemo(() => {
     const projection = getProjectHostSetupProjectionFromState({
       repos: model.repos,
       projects: model.projects,
       projectHostSetups: model.projectHostSetups
     })
     const projectById = new Map(projection.projects.map((project) => [project.id, project]))
-    const nextProjectByRepoId = new Map<string, (typeof projection.projects)[number]>()
+    const nextProjectByRepoKey = new Map<HostScopedRepoKey, (typeof projection.projects)[number]>()
     for (const setup of projection.setups) {
       const project = projectById.get(setup.projectId)
       if (project && setup.repoId.trim()) {
-        nextProjectByRepoId.set(setup.repoId, project)
+        nextProjectByRepoKey.set(getRepoHostIdentityForParts(setup.repoId, setup.hostId), project)
       }
     }
-    return nextProjectByRepoId
+    return nextProjectByRepoKey
   }, [model.projectHostSetups, model.projects, model.repos])
   // Pages come from every section, not the search-filtered list, so membership never shifts while typing.
   const pageRows = useMemo(
@@ -303,7 +308,7 @@ export function useSettingsNavigationModel(
     searchCandidates,
     visibleNavSections,
     visibleSectionIds,
-    projectByRepoId,
+    projectByRepoKey,
     neededSectionIds
   }
 }

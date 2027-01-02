@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform, type LayoutChangeEvent } from 'react-native'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { MobileNativeChatRowToggle } from './mobile-native-chat-leave-tail-context'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
 import { useMobileNativeChatPinnedTurn } from './use-mobile-native-chat-pinned-turn'
+import { useMobileNativeChatRowToggle } from './use-mobile-native-chat-row-toggle'
 import { useMobileNativeChatSendWithPin } from './use-mobile-native-chat-send-with-pin'
 import {
   createMobileNativeChatTailViewport,
@@ -52,7 +56,14 @@ export type MobileNativeChatListHandle = {
   /** That send failed, so no row is coming. */
   forgetSentRow?: () => void
   /** The pinned send was answered: its row may leave the chat, as when it goes to the queue. */
-  sentRowAnswered?: () => void
+  sentRowAnswered?: (messageId?: string) => void
+  /** Lists anchored at their end keep the reader's place only once it is noted. */
+  notePlace?: () => void
+  /** Lists that slide rows to their new places note where they are before a change, and return
+   *  the element the rows scroll in. */
+  markRows?: () => unknown
+  /** Lists anchored at their end measure the reader's distance from it; others use the viewport's. */
+  fromEnd?: () => number | null
 }
 
 export type MobileNativeChatTailFollow = {
@@ -60,19 +71,29 @@ export type MobileNativeChatTailFollow = {
   pageListProps: {
     ref: (list: MobileNativeChatListHandle | null) => void
     isFollowing: () => boolean
+    detachedByOpenRow: () => boolean
     onEndDistance: (fromEnd: number, byReader: boolean) => void
     onPlaceRestored: (scope: string) => void
     pinnedTurn: () => boolean
     onSendPinned: () => void
     onSentRowGone: (fromEnd: number) => void
+    onLeaveTail: () => void
+    onReturnToTail: () => void
+    onLaidOut: () => void
   }
   showJumpToTail: boolean
+  /** The reader scrolled up or opened a row; a message pinned by a send is not that. */
+  readerAway: boolean
   pinToTail: (event?: LayoutChangeEvent) => void
   pinToTailAfterContentResize: (_width: number, height: number) => void
   jumpToTail: () => void
-  /** Runs a send; once it lands, follows the tail unless the list pinned the sent row. */
+  /** Runs a send; once it lands, follows the tail unless the list pinned the sent row or the reader left. */
   sendWithPin: (send: () => Promise<boolean>) => Promise<boolean>
+  onStructuredSendSettled: (clientMessageId: string) => void
   releaseFollow: () => void
+  markRows: () => unknown
+  /** Before the reader opens or closes text in a row; see MobileNativeChatLeaveTailContext. */
+  onRowToggle: MobileNativeChatRowToggle
   beginUserScroll: () => void
   endUserDrag: (event: MobileScrollTailEvent) => void
   beginMomentum: () => void
@@ -91,17 +112,24 @@ export function useMobileNativeChatTailFollow(args: {
   scopeKey: string
   /** The agent's turn runs; a pinned send holds the view until it settles. */
   turnLive?: boolean
+  turnJournal?: NativeChatTurnJournal | null
 }): MobileNativeChatTailFollow {
-  const { hasItems, scopeKey, turnLive = false } = args
+  const { hasItems, scopeKey, turnLive = false, turnJournal } = args
   const listRef = useRef<MobileNativeChatListHandle | null>(null)
   const [showJumpToTail, setShowJumpToTail] = useState(false)
+  const [readerAway, setReaderAway] = useState(false)
   // Event handlers read intent at event time, before a re-render lands.
   const followingRef = useRef(true)
   const atTailRef = useRef(true)
+  const readerLeftTailRef = useRef(false)
   const userScrollActiveRef = useRef(false)
   const userScrollSettleFrameRef = useRef<number | null>(null)
   const scopeKeyRef = useRef(scopeKey)
   const restoredScopeRef = useRef<string | null>(null)
+  // The reader opened or closed a row, so the next layout decides whether they are at the end.
+  const toggledRowRef = useRef(false)
+  // Only an open row keeps the reader from the end: they never scrolled away from it.
+  const detachedByOpenRowRef = useRef(false)
 
   const syncJumpToTail = useCallback(() => {
     setShowJumpToTail(!followingRef.current && !atTailRef.current)
@@ -110,6 +138,9 @@ export function useMobileNativeChatTailFollow(args: {
   // Single writer, so the event-time ref and the render flag cannot disagree.
   const setFollowing = useCallback(
     (next: boolean) => {
+      toggledRowRef.current = false
+      detachedByOpenRowRef.current = false
+      setReaderAway(!next)
       if (followingRef.current === next) {
         return
       }
@@ -118,8 +149,10 @@ export function useMobileNativeChatTailFollow(args: {
     },
     [syncJumpToTail]
   )
+  const newestTurn = turnJournal?.latestTurn
   const pinned = useMobileNativeChatPinnedTurn(
     turnLive,
+    newestTurn && (newestTurn.turn.state === 'running' ? null : newestTurn.itemId),
     useCallback(() => setFollowing(true), [setFollowing])
   )
 
@@ -138,7 +171,35 @@ export function useMobileNativeChatTailFollow(args: {
     listRef.current = list
   }, [])
 
+  const markRows = useCallback(() => listRef.current?.markRows?.(), [])
+
   const [viewport] = useState(createMobileNativeChatTailViewport)
+
+  const clearUserScrollSettle = useCallback(() => {
+    if (userScrollSettleFrameRef.current !== null) {
+      cancelAnimationFrame(userScrollSettleFrameRef.current)
+      userScrollSettleFrameRef.current = null
+    }
+  }, [])
+
+  // Before Orca scrolls to a row the reader asked for, so new rows cannot pull it away.
+  const releaseFollow = useCallback(() => {
+    clearUserScrollSettle()
+    userScrollActiveRef.current = false
+    setFollowing(false)
+  }, [clearUserScrollSettle, setFollowing])
+
+  const { onRowToggle, onLaidOut, detachedByOpenRow } = useMobileNativeChatRowToggle({
+    listRef,
+    viewport,
+    pinned,
+    followingRef,
+    toggledRowRef,
+    detachedByOpenRowRef,
+    setFollowing,
+    releaseFollow
+  })
+
   const pinToTail = useCallback(
     (event?: LayoutChangeEvent) => {
       if (event) {
@@ -154,19 +215,21 @@ export function useMobileNativeChatTailFollow(args: {
   const pinToTailAfterContentResize = useCallback(
     (_width: number, height: number) => {
       viewport.contentResized(height)
-      if (followingRef.current && hasItems) {
-        listRef.current?.scrollToOffset({ animated: false, offset: height })
+      if (followingRef.current) {
+        if (hasItems) {
+          listRef.current?.scrollToOffset({ animated: false, offset: height })
+        }
+        return
       }
+      // Growth below a reader who left the end sends no scroll event.
+      const fromEnd = viewport.fromEnd()
+      if (fromEnd !== null) {
+        setAtTail(fromEnd <= AT_TAIL_SLOP)
+      }
+      onLaidOut()
     },
-    [hasItems, viewport]
+    [hasItems, onLaidOut, setAtTail, viewport]
   )
-
-  const clearUserScrollSettle = useCallback(() => {
-    if (userScrollSettleFrameRef.current !== null) {
-      cancelAnimationFrame(userScrollSettleFrameRef.current)
-      userScrollSettleFrameRef.current = null
-    }
-  }, [])
 
   const recordScrollMetrics = useCallback(
     (event: MobileScrollTailMetrics) => {
@@ -181,10 +244,12 @@ export function useMobileNativeChatTailFollow(args: {
   // Detach even on one-point reader moves; programmatic corrections must not alter intent.
   const onEndDistance = useCallback(
     (fromEnd: number, byReader: boolean) => {
-      pinned.sawEnd(fromEnd)
+      pinned.sawEnd(fromEnd, byReader)
       setAtTail(fromEnd <= AT_TAIL_SLOP)
       if (byReader) {
+        readerLeftTailRef.current = fromEnd > AT_TAIL_SLOP
         setFollowing(fromEnd <= 1 && !pinned.active())
+        setReaderAway(fromEnd > 1)
       }
     },
     [pinned, setAtTail, setFollowing]
@@ -213,11 +278,25 @@ export function useMobileNativeChatTailFollow(args: {
     followTail(true)
   }, [followTail])
 
+  // A send from further up still brings its message into view.
+  const watchReaderLeaving = useCallback(() => {
+    if (!atTailRef.current) {
+      return () => false
+    }
+    readerLeftTailRef.current = false
+    return () => readerLeftTailRef.current && !atTailRef.current
+  }, [])
   const { sendWithPin, notePinned, chatChanged } = useMobileNativeChatSendWithPin({
     listRef,
     pinned,
-    jumpToTail
+    jumpToTail,
+    watchReaderLeaving
   })
+
+  // The receipt belongs to the actual send, which may have waited offline.
+  const onStructuredSendSettled = useCallback((clientMessageId: string) => {
+    listRef.current?.sentRowAnswered?.(agentJournalSubmissionKey(clientMessageId))
+  }, [])
 
   const onSendPinned = useCallback(() => {
     forgetMobileNativeChatPlace(scopeKeyRef.current)
@@ -226,6 +305,7 @@ export function useMobileNativeChatTailFollow(args: {
     pinned.pin()
     notePinned()
     setFollowing(false)
+    setReaderAway(false)
   }, [clearUserScrollSettle, notePinned, pinned, setFollowing])
 
   // Nothing is pinned any more, so a reader left at the end follows it again.
@@ -236,13 +316,6 @@ export function useMobileNativeChatTailFollow(args: {
     },
     [onEndDistance, pinned]
   )
-
-  // Before Orca scrolls to a row the reader asked for, so new rows cannot pull it away.
-  const releaseFollow = useCallback(() => {
-    clearUserScrollSettle()
-    userScrollActiveRef.current = false
-    setFollowing(false)
-  }, [clearUserScrollSettle, setFollowing])
 
   const beginUserScroll = useCallback(() => {
     clearUserScrollSettle()
@@ -334,18 +407,26 @@ export function useMobileNativeChatTailFollow(args: {
     pageListProps: {
       ref: attachList,
       isFollowing,
+      detachedByOpenRow,
       onEndDistance,
       onPlaceRestored,
       pinnedTurn: pinned.active,
       onSendPinned,
-      onSentRowGone
+      onSentRowGone,
+      onLeaveTail: releaseFollow,
+      onReturnToTail: jumpToTail,
+      onLaidOut
     },
     showJumpToTail,
+    readerAway,
     pinToTail,
     pinToTailAfterContentResize,
     jumpToTail,
     sendWithPin,
+    onStructuredSendSettled,
     releaseFollow,
+    markRows,
+    onRowToggle,
     beginUserScroll,
     endUserDrag,
     beginMomentum,

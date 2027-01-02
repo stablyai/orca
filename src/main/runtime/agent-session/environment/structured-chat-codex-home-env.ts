@@ -2,7 +2,7 @@ import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
-} from '../../../../shared/shell/launch/environment-overlay'
+} from '#shared/shell/launch/environment-overlay'
 
 function deleteEnvName(
   env: Record<string, string>,

@@ -11,7 +11,7 @@ import { translate } from '@/i18n/i18n'
 import { useEffect, useEffectEvent } from 'react'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import { useTaskSearchDebouncedApply } from '../../use-task-search-debounced-apply'
-import { clampLinearIssueListLimit } from '../../../../../../shared/linear/issue-read-limits'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 
 export function useTaskPageLinearCollectionEffects(
   groups: Pick<
@@ -74,9 +74,12 @@ export function useTaskPageLinearCollectionEffects(
   const getProjectIssues = useEffectEvent(() => currentProjectIssues)
   useEffect(() => {
     if (!taskResumeApplied || taskSource !== 'linear' || linearMode !== 'projects') {
+      setLinearProjectsLoading(false)
       return
     }
     if (!linearConnected || selectedLinearProject) {
+      setLinearProjectsLoading(false)
+      setLinearProjectsError(null)
       return
     }
     let cancelled = false
@@ -128,6 +131,8 @@ export function useTaskPageLinearCollectionEffects(
   useEffect(() => {
     if (!selectedLinearProject?.workspaceId) {
       setSelectedLinearProjectDetail(null)
+      setLinearProjectDetailLoading(false)
+      setLinearProjectDetailError(null)
       return
     }
     let cancelled = false

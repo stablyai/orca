@@ -16,7 +16,7 @@ import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/n
 import { isHistoryTransaction } from '@tiptap/pm/history'
 import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { TextSelection } from '@tiptap/pm/state'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, use, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from '@/store/shallow'
 import { EditorContent } from '@tiptap/react'
 import {
@@ -26,20 +26,27 @@ import {
   useNativeChatComposerEditor
 } from './native-chat-composer-editor-owner'
 import Placeholder from '@tiptap/extension-placeholder'
+import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { NativeChatLaunchHostContext, NativeChatRoomContext } from '../../native-chat-room-context'
+import { groupMentionSeparators } from '#shared/native-chat/input/composer/dom/group-mention-separators'
 import {
   pastePromptContent,
+  promptMentionContent,
   promptLeafText,
   promptText,
-  promptTextPosition
+  promptTextPosition,
+  promptTextPositions
 } from './native-chat-prompt-document'
-import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type {
   NativeChatComposerInput,
   NativeChatPromptEditorProps
 } from './native-chat-composer-input'
 import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
-import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-chat-node'
+import { syncSideChatPill } from './native-chat-side-chat-node'
+import { syncSourcePill } from './native-chat-source-node'
+import { withTokenPillsAsText } from './native-chat-token-pills'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { bindPromptPillDrag } from './native-chat-prompt-pill-drag'
 import { discardRemovedImageReferences, ImageOrderStep } from './native-chat-image-history'
@@ -96,6 +103,8 @@ function NativePromptEditor({
   disabled,
   placeholder,
   sideChat = false,
+  linkedSource = null,
+  onUnlinkSource,
   onChange,
   onSelect,
   className,
@@ -121,9 +130,17 @@ function NativePromptEditor({
     }
   }
   const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
+  const launchHost = use(NativeChatLaunchHostContext)
+  const readMentionHost = useLatestHandler(() => launchHost)
+  const group = scopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
+  const room = group ? use(NativeChatRoomContext) : null
+  const members = useLatestHandler(() => room?.mentions)
   const { editor, historyPaths, selection } = useNativeChatComposerEditor(scopeKey ?? '', {
     extensions: [
       ...nativeChatPromptExtensions(),
+      ...(group
+        ? [groupMentionSeparators({ promptText, promptTextPositions }, 'preventUpdate', members)]
+        : []),
       // A disabled box still says why it is disabled, as the plain text box's placeholder does.
       Placeholder.configure({
         placeholder: ({ editor }) => {
@@ -168,7 +185,10 @@ function NativePromptEditor({
           return false
         }
         const content = editor.schema.nodeFromJSON(
-          promptTextContent(stripNativeChatAddedText(scopeKey, toLfPastedText(text)))
+          promptMentionContent(
+            stripNativeChatAddedText(scopeKey, toLfPastedText(text)),
+            readMentionHost()
+          )
         )
         if (!content) {
           return false
@@ -219,7 +239,7 @@ function NativePromptEditor({
       const edit: DraftEdit = [
         scopeKey,
         text,
-        withSideChatPillsAsText(current.getJSON()),
+        withTokenPillsAsText(current.getJSON()),
         pastedTextFiles,
         historyChange
       ]
@@ -304,13 +324,27 @@ function NativePromptEditor({
       !isNativeChatComposerEditorDisposed(editor) ? syncSideChatPill(editor, sideChat) : undefined,
     [editor, sideChat]
   )
+  useLayoutEffect(
+    () =>
+      !isNativeChatComposerEditorDisposed(editor)
+        ? syncSourcePill(editor, linkedSource, onUnlinkSource ?? null)
+        : undefined,
+    [editor, linkedSource, onUnlinkSource]
+  )
 
   const input = useMemo<NativeChatComposerInput | null>(
     () =>
       editor
-        ? createNativeChatPromptInput({ editor, scopeKey, adopted, applyPosition, textPositions })
+        ? createNativeChatPromptInput({
+            editor,
+            scopeKey,
+            adopted,
+            applyPosition,
+            textPositions,
+            readMentionHost
+          })
         : null,
-    [editor, scopeKey, applyPosition, textPositions]
+    [editor, scopeKey, applyPosition, textPositions, readMentionHost]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)
@@ -325,6 +359,9 @@ function NativePromptEditor({
         <EditorContent
           editor={editor}
           {...events}
+          // The textbox inside carries these; on this wrapper they would be announced twice.
+          aria-label={undefined}
+          aria-description={undefined}
           onCompositionStartCapture={claimSelection}
           data-disabled={disabled || undefined}
           className="relative has-[[data-drop-cursor]]:caret-transparent data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"

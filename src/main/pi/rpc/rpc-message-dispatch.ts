@@ -1,10 +1,10 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { ClaudeDispatchContentError } from '../../claude/structured/dispatch/claude-structured-dispatch-content'
 import { JsonlRpcResponseError } from '../../jsonl-rpc/peer-reply'
 import type {
@@ -39,7 +39,7 @@ export async function dispatchPiRpcMessage(
       ...agentSessionFailureWords(
         error instanceof PiRpcPromptError || error instanceof ClaudeDispatchContentError
           ? error.failure
-          : agentSessionFailureFact('attachmentUnreadable'),
+          : agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true }),
         { agentName: 'Pi', surface: 'rejection' }
       )
     }
@@ -102,11 +102,14 @@ async function submitPiRpcPrompt(
   prompt: PiRpcPrompt
 ): Promise<AgentSessionDispatchOutcome> {
   let ranOptions: Record<string, string> = {}
-  const before = async () => {
-    await input.beforeDispatch?.()
-    input.onExecutionSnapshot?.()
-    ranOptions = Object.fromEntries(session.optionProof.current)
-  }
+  const before = Object.assign(
+    async () => {
+      await input.beforeDispatch?.()
+      input.onExecutionSnapshot?.()
+      ranOptions = Object.fromEntries(session.optionProof.current)
+    },
+    { admit: input.admitFreshInput }
+  )
   const { liveTurnId } = input
   const outcome = await session.submit(
     input.clientMessageId,

@@ -1,15 +1,21 @@
-import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
-import type { Bot } from '../../shared/bot-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botAutomationSetup, botOnSetup } from '../../shared/bots/settings/bot-agent-setup'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import { isBotAgent, type Bot } from '#shared/bot-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { botLaunchFromChoices, BotLaunchSchema } from '#shared/bots/chats/bot-launch'
+import type { AgentSessionRecordStore } from '../runtime/agent-session/records/agent-session-record-store'
+import {
+  botAutomationSetup,
+  botHomeSwitchKey,
+  botOnSetup
+} from '#shared/bots/settings/bot-agent-setup'
 import { botsBlockedByTeam } from '../bots/access/bot-team-policy'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure,
   type AutomationRunFailure
-} from '../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 
 export type AutomationBotRunTarget = {
   ok: true
@@ -60,4 +66,27 @@ export function resolveBotAutomationRunTarget(
     workspaceId: folderWorkspaceKey(folder.id),
     runsIn: target.runsIn
   }
+}
+
+// Home consumes a staged choice before the bot saves its new default. Follow it across both writes.
+export function botForFreshRun(
+  { bot, workspaceId }: Pick<AutomationBotRunTarget, 'bot' | 'workspaceId'>,
+  store: AgentSessionRecordStore | undefined
+): Bot {
+  const id = bot.chatSessionId
+  const home = id && store && !store.deletedChats.hasSession(id) ? store.getRecord(id) : null
+  if (home?.location.workspaceId !== workspaceId || !home.confirmedHomeKey) {
+    return bot
+  }
+  const pick = home.stagedTargetSelection
+  const agent = pick?.agent ?? home.provider
+  if (
+    home.confirmedHomeKey !== botHomeSwitchKey(bot, agent) ||
+    (!pick && agent === bot.chatAgent) ||
+    !isBotAgent(agent)
+  ) {
+    return bot
+  }
+  const launch = botLaunchFromChoices({ options: pick ? pick.options : home.options })
+  return botOnSetup(bot, { agent, launch: launch && BotLaunchSchema.safeParse(launch).data })
 }

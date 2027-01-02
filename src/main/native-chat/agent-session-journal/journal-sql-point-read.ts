@@ -1,3 +1,4 @@
+import { claudeUpdateTarget } from './continuation/journal-sql-claude-update'
 import { readCodexReplies } from './provider-history/journal-domain-codex-replies'
 import { readJournalDomainCodexHistory } from './provider-history/journal-domain-codex-history'
 import { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
@@ -38,7 +39,7 @@ import { readJournalSqlStatusState } from './status/journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './status/journal-sql-status-indicators'
 import { readJournalSqlQueue } from './queued-messages/journal-sql-queue-read'
 import { readJournalDomainItems } from './history/journal-sql-item-reads'
-import { readJournalFindRows } from './find/journal-domain-find'
+import { readJournalFindContext, readJournalFindRows } from './find/journal-domain-find'
 import type { JournalFindTextsRead, JournalFindTextsResult } from './find/journal-find-reads'
 import {
   readJournalDomainAcpHistory,
@@ -75,6 +76,10 @@ function read(
   switch (operation.kind) {
     case 'find-rows':
       return readJournalFindRows(scope, operation)
+    case 'find-context':
+      return readJournalFindContext(scope, operation)
+    case 'continuation-transcript':
+      throw new Error('continuation-transcript must be dispatched via stageContinuationTranscript')
     case 'find-texts':
       throw new Error('find-texts must be dispatched via readJournalSqlFindTexts')
     case 'mail-observation':
@@ -114,6 +119,7 @@ function read(
       }
     case 'naming-prompt':
     case 'automation-run':
+    case 'turn-continuation':
     case 'bot-memory-sources':
     case 'automation-result-notes':
     case 'operation-window':
@@ -195,7 +201,10 @@ function read(
     case 'observer':
       return {
         kind: 'observer',
-        observation: readJournalSqlObserver(new JournalSqlStatusContext(scope), operation.input)
+        observation: readJournalSqlObserver(
+          new JournalSqlStatusContext(scope, 'status'),
+          operation.input
+        )
       }
     case 'status-indicators': {
       const state = new JournalSqlStatusContext(scope)
@@ -205,7 +214,7 @@ function read(
       }
     }
     case 'status-state': {
-      const state = new JournalSqlStatusContext(scope)
+      const state = new JournalSqlStatusContext(scope, 'status')
       return {
         kind: 'status-state',
         status: readJournalSqlStatusState(state, operation.currentFence)
@@ -260,6 +269,8 @@ function read(
         { sessionId: scope.sessionId, epoch: scope.epoch },
         operation
       )
+    case 'claude-update':
+      return { kind: operation.kind, target: claudeUpdateTarget(scope) }
     case 'latest-prompt':
     case 'restart-progress':
     case 'outgrown-child':
@@ -275,6 +286,7 @@ function read(
     case 'item':
     case 'item-detail':
     case 'item-launch-account':
+    case 'handoff-carrier':
     case 'submission':
     case 'submission-body':
     case 'acceptance':

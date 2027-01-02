@@ -1,10 +1,10 @@
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ModelInfo } from '../generated/acp-protocol.generated'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
@@ -218,12 +218,22 @@ export function acpConfiguredSelection(
   listed: readonly AgentSessionModelOption[],
   effort?: string
 ): Readonly<{ model?: string; effort?: string }> | undefined {
-  // Agents that list models only through config options (DSH) name a listed id directly.
-  const modelId =
+  let modelId =
     configured && available?.length
       ? available.find((model) => model.modelId === configured || model.name === configured)
           ?.modelId
       : configured
+  if (
+    modelId === configured &&
+    configured &&
+    !available?.length &&
+    !listed.some((model) => model.id === configured)
+  ) {
+    const labelled = listed.filter((model) => model.label === configured)
+    if (labelled.length === 1) {
+      modelId = labelled[0]!.id
+    }
+  }
   if (!modelId) {
     return undefined
   }

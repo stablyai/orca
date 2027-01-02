@@ -1,7 +1,7 @@
 import type { prepareWebSessionTabsSnapshotBrowser } from './apply-preparation-browser'
 import { resolveHostActiveTabs } from './apply-preparation-host-active'
 import { buildTerminalUnifiedTab } from '../tab-projection/tab-builders'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import {
   resolveWebSessionSiblingVisibleTabId,
   resolveWebSessionVisibleTabId

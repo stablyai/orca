@@ -17,13 +17,13 @@ export type PromptStandingRead = {
   items: Record<string, StructuredAgentSessionPromptStanding>
 }
 
-export type PromptStandingJournal = {
+type PromptStandingJournal = {
   item(id: string): AgentJournalRenderItem | null
   itemFence(id: string): number | undefined
   hasRecordedItem?(id: string): boolean
 }
 
-export type PromptStandingEvidence = {
+type PromptStandingEvidence = {
   readonly liveFence: number | null
   readonly ownerUnverifiable: boolean
   readonly ended?: StructuredAgentSessionSeenEnd | undefined

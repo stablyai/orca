@@ -81,6 +81,8 @@ function withStoppedStart(stopped: string, message: string): string {
 /** Speaks ACP to Orca for a vendor whose cloud is only reachable through its CLI. */
 export class CloudChatAcpServer {
   private sessionId: string | null = null
+  /** Ahead of the saved one while the disk can't be written. */
+  private thread: CloudChatThread = { ...NEW_THREAD }
   private turn: CloudChatTurn | null = null
 
   constructor(
@@ -147,7 +149,8 @@ export class CloudChatAcpServer {
         }
       case 'session/new':
         this.sessionId = randomUUID()
-        this.deps.threads.write(this.sessionId, NEW_THREAD)
+        this.thread = { ...NEW_THREAD }
+        this.deps.threads.write(this.sessionId, this.thread)
         return { sessionId: this.sessionId }
       case 'session/resume':
         return this.resume(params.sessionId)
@@ -159,10 +162,12 @@ export class CloudChatAcpServer {
   }
 
   private resume(sessionId: unknown): JsonObject {
-    if (typeof sessionId !== 'string' || !this.deps.threads.read(sessionId)) {
+    const thread = typeof sessionId === 'string' ? this.deps.threads.read(sessionId) : null
+    if (typeof sessionId !== 'string' || !thread) {
       throw new RequestError(INVALID_PARAMS, 'Session not found')
     }
     this.sessionId = sessionId
+    this.thread = thread
     return {}
   }
 
@@ -185,18 +190,28 @@ export class CloudChatAcpServer {
         method: 'session/update',
         params: { sessionId, update: value }
       })
-    const thread = this.deps.threads.read(sessionId) ?? { ...NEW_THREAD }
-    const save = (change: Partial<CloudChatThread>): void => {
-      Object.assign(thread, change)
-      this.deps.threads.write(sessionId, thread)
-    }
-    const { threadId, readTo, unsettled, stoppedStart } = thread
-    // Saved before Stop can be pressed, so that stopping never waits for the disk.
-    save({
+    const { threadId, readTo, unsettled, stoppedStart } = this.thread
+    const sending: CloudChatThread = {
+      ...this.thread,
       unsettled: true,
       end: null,
       stoppedStart: threadId ? null : [stoppedStart, message].filter(Boolean).join('\n\n')
-    })
+    }
+    // Saved before Stop can be pressed, so that stopping never waits for the disk. If it can't be
+    // saved, nothing is sent.
+    this.deps.threads.write(sessionId, sending)
+    this.thread = sending
+    let saveError: unknown = null
+    // The cloud already works on the message, so a disk that fails now must not end the turn.
+    const save = (change: Partial<CloudChatThread>): void => {
+      this.thread = { ...this.thread, ...change }
+      try {
+        this.deps.threads.write(sessionId, this.thread)
+        saveError = null
+      } catch (error) {
+        saveError = error
+      }
+    }
     const turn = this.deps.startTurn({
       threadId,
       readTo,
@@ -227,7 +242,7 @@ export class CloudChatAcpServer {
       save({ end, ...(end === 'completed' || end === 'question' ? { unsettled: false } : {}) })
       return { stopReason: end === 'stopped' ? 'cancelled' : 'end_turn' }
     } catch (error) {
-      if (!thread.threadId) {
+      if (!this.thread.threadId) {
         // Orca offers to send a failed message again.
         save({ stoppedStart })
       }
@@ -241,6 +256,19 @@ export class CloudChatAcpServer {
       )
     } finally {
       this.turn = null
+      if (saveError !== null) {
+        save({})
+      }
+      if (saveError !== null && this.thread.threadId) {
+        update({
+          sessionUpdate: 'agent_message_chunk',
+          messageId: `${turnId}:unsaved`,
+          content: {
+            type: 'text',
+            text: `Orca couldn't save which cloud session this chat uses (${errorMessage(saveError)}). Once that is fixed, send another message before you restart Orca, or this chat loses the session. Its ID is ${this.thread.threadId}.`
+          }
+        })
+      }
     }
   }
 }

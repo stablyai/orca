@@ -1,5 +1,5 @@
-import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isRecord } from '#shared/validation/record'
 export const LAST_VISITED_WORKTREE_STORAGE_KEY = 'orca:last-visited-worktree'
 
 export type LastVisitedWorktreeRecord = {
@@ -32,11 +32,9 @@ export function readLastVisitedWorktreeRecord(
   }
 }
 
-export function readLastVisitedWorktreeRepoId(raw: string | null, hostId: string): string | null {
-  const record = readLastVisitedWorktreeRecord(raw)
-  if (!record || record.hostId !== hostId) {
-    return null
-  }
-  const repoId = getRepoIdFromWorktreeId(record.worktreeId).trim()
+export function readLastVisitedWorktreeRepoId(
+  visited: Pick<LastVisitedWorktreeRecord, 'worktreeId'> | null
+): string | null {
+  const repoId = visited ? getRepoIdFromWorktreeId(visited.worktreeId).trim() : ''
   return repoId || null
 }

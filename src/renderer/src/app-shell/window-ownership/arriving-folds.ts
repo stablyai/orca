@@ -48,7 +48,10 @@ function heldByHeading(): Map<string, string[]> {
   }
   const above: { key: string; depth: number }[] = []
   for (const row of computeUnmountedSidebarRows(new Set(), true)) {
-    if (row.type === 'header') {
+    if (row.type === 'host-header') {
+      // A host's threads without a project come before its first heading.
+      above.length = 0
+    } else if (row.type === 'header') {
       const depth = row.projectGroupDepth ?? 0
       while ((above.at(-1)?.depth ?? -1) >= depth) {
         above.pop()

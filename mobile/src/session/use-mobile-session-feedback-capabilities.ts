@@ -1,14 +1,16 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useState, useRef, useCallback, useEffect } from 'react'
-import { AccessibilityInfo } from 'react-native'
 import { MOTION_ROLES } from '../components/motion/motion-roles'
 import { toastContent, type ToastContent } from '../components/feedback/toast-content'
 import { translate } from '../i18n/mobile-i18n'
 import { reconcileMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
 import { NO_MOBILE_BROWSER_HOST_SUPPORT } from '../browser/mobile-browser-host-support'
 import type { StructuredAgentSessionHostSupport } from './native-chat/agent-session/mobile-structured-agent-session-host-support'
+import { failToast } from '../components/feedback/fail-toast'
+import { terminalAsks, terminalQuestionSeen } from '../terminal/input-delivery/terminal-question'
 
-// As long as an action toast stays elsewhere on the phone.
+// As long as toasts stay elsewhere on the phone.
+const TOAST_MS = 3_000
 const TOAST_WITH_ACTION_MS = 5_000
 
 export function useMobileSessionFeedbackCapabilities(
@@ -33,7 +35,7 @@ export function useMobileSessionFeedbackCapabilities(
   const { createWarningState, setCreateWarningState } = scope.creation
   const { setToast, toastHideTimerRef } = scope.toastState
   const { clientRef, connStateRef } = scope.connectionRefs
-  const { activeSessionTabTypeRef, activeSessionTab } = scope.selection
+  const { activeHandleRef, activeSessionTabTypeRef, activeSessionTab } = scope.selection
   const { delayedActionTimersRef } = scope.deferredActions
   const { onLiveInputSendFailureRef } = scope.liveInput
   const [browserScreencastSupported, setBrowserScreencastSupported] = useState<boolean | null>(null)
@@ -102,31 +104,70 @@ export function useMobileSessionFeedbackCapabilities(
     toastHideTimerRef.current = null
   }, [])
 
-  // Words alone, or the shared toast shape with its action (e.g. the update line's Update), held longer to reach it.
+  // Words alone, or the shared toast shape with its action (e.g. the update line's Update), held longer to reach it. False once the session has gone.
   const showToast = useCallback(
-    (toast: string | ToastContent, durationMs = 1200) => {
+    (toast: string | ToastContent, durationMs = TOAST_MS): boolean => {
       const content = toastContent(toast)
-      const shownMs = content.action ? Math.max(durationMs, TOAST_WITH_ACTION_MS) : durationMs
+      const shownMs = Math.max(durationMs, content.action ? TOAST_WITH_ACTION_MS : TOAST_MS)
       if (!mountedRef.current) {
-        return
+        return false
       }
       clearToastHideTimer()
       setToast(content)
-      if (content.action) {
-        // Its action is something to do, so a screen reader hears it, as useTransientToast does.
-        AccessibilityInfo.announceForAccessibility(`${content.message}. ${content.action.label}`)
-      }
       // TransientToast plays the rise and the fade; the toast holds for shownMs once in.
       toastHideTimerRef.current = setTimeout(() => {
         toastHideTimerRef.current = null
         setToast(null)
       }, MOTION_ROLES.toastIn.ms + shownMs)
+      return true
     },
     [clearToastHideTimer]
   )
+  // Input is never kept for later: a key landing after a reconnect could answer a different question.
+  const showNotSent = useCallback(
+    () =>
+      showToast(translate('session.terminalInput.notSentReconnecting', 'Not sent, reconnecting')),
+    [showToast]
+  )
+  const showNotSentAsking = useCallback(
+    () =>
+      showToast(
+        translate('session.terminalInput.notSentAsking', 'Not sent, the agent has a question')
+      ),
+    [showToast]
+  )
+  /** For what was pressed before the agent's question could be read, which it might answer. */
+  const refusesUnreadAnswer = useCallback(() => {
+    const { current: terminal } = activeHandleRef
+    if (terminal === null || terminalQuestionSeen(terminal)) {
+      return false
+    }
+    showNotSentAsking()
+    return true
+  }, [activeHandleRef, showNotSentAsking])
+  const refusesInputWhileReconnecting = useCallback(() => {
+    if (connStateRef.current === 'connected') {
+      return false
+    }
+    showNotSent()
+    return true
+  }, [connStateRef, showNotSent])
+  const refusesTerminalInput = useCallback(
+    () => refusesInputWhileReconnecting() || refusesUnreadAnswer(),
+    [refusesInputWhileReconnecting, refusesUnreadAnswer]
+  )
   useEffect(() => {
     onLiveInputSendFailureRef.current = (failure) => {
-      showToast(
+      if (failure === 'not-connected') {
+        showNotSent()
+        return
+      }
+      if (failure === 'refused' && terminalAsks(activeHandleRef.current ?? '')) {
+        showNotSentAsking()
+        return
+      }
+      failToast(
+        showToast,
         failure === 'input-too-large'
           ? translate(
               'session.useSessionTerminalSendActions.inputTooLarge',
@@ -142,7 +183,7 @@ export function useMobileSessionFeedbackCapabilities(
     return () => {
       onLiveInputSendFailureRef.current = () => {}
     }
-  }, [onLiveInputSendFailureRef, showToast])
+  }, [activeHandleRef, onLiveInputSendFailureRef, showNotSent, showNotSentAsking, showToast])
   return {
     hostFeatures: {
       browserScreencastSupported,
@@ -165,7 +206,9 @@ export function useMobileSessionFeedbackCapabilities(
       clearDelayedActionTimers,
       scheduleDelayedAction,
       clearToastHideTimer,
-      showToast
+      showToast,
+      refusesInputWhileReconnecting,
+      refusesTerminalInput
     }
   }
 }

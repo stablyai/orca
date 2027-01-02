@@ -4,7 +4,11 @@ import {
 } from './claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
 import { forgetRetiredWaiter, forgetWaiter } from '../dispatch/claude-structured-dispatch-waiters'
-import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
+import {
+  releaseClaudeDispatchWaitersInDoubt,
+  settleCancelledClaudeDispatchWaiters
+} from '../dispatch/claude-structured-dispatch'
+import { DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import {
   claudeHasReplayContent,
   readClaudeMessageEnvelope
@@ -16,9 +20,10 @@ import type {
 } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { claudeDispatchContentKey } from '../dispatch/claude-structured-dispatch-content'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalAnsweredTurnIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalAnsweredTurnIdentity } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** Settle provider-proven delivery independently of replay-row acceptance reconciliation. */
 export type ClaudeLateDispatchSettlement = (input: ClaudeLateDispatchOutcome) => void
@@ -88,7 +93,16 @@ export function resolveClaudeReplayTurn(
         message.terminal_reason === 'aborted_streaming' &&
         !exact.acceptsResult
       ) {
-        settleCancelledClaudeDispatchWaiters(session, [exact.sentUuid], onSettledLate)
+        if (exact.sentBeforeReopen) {
+          releaseClaudeDispatchWaitersInDoubt(
+            session,
+            [exact],
+            DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
+            onSettledLate
+          )
+        } else {
+          settleCancelledClaudeDispatchWaiters(session, [exact.sentUuid], onSettledLate)
+        }
         return null
       }
       return settleLiveDispatch(session, exact, uuid, isUserReplay, onSettledLate)
@@ -121,12 +135,12 @@ export function resolveClaudeReplayTurn(
 
   if (isUserReplay) {
     // Older CLIs may mint replay UUIDs; join by content only when exactly one send, live or retired, has it.
+    const replayContentKey = claudeDispatchContentKey(envelope.content)
+    const sentSameContent = (candidate: ClaudeDispatchWaiter) =>
+      candidate.replayContentKey === replayContentKey
+    const live = session.dispatchWaiters.filter(sentSameContent)
+    const late = session.retiredDispatchWaiters.filter(sentSameContent)
     if (!session.replayContentFallbackBlocked) {
-      const replayContentKey = claudeDispatchContentKey(envelope.content)
-      const sentSameContent = (candidate: ClaudeDispatchWaiter) =>
-        candidate.replayContentKey === replayContentKey
-      const live = session.dispatchWaiters.filter(sentSameContent)
-      const late = session.retiredDispatchWaiters.filter(sentSameContent)
       if (live.length === 1 && late.length === 0) {
         return settleLiveDispatch(session, live[0]!, uuid, true, onSettledLate)
       }
@@ -134,6 +148,14 @@ export function resolveClaudeReplayTurn(
         forgetRetiredWaiter(session, late[0]!)
         recoverLateIdentity(session, late[0]!, uuid, true, onSettledLate)
       }
+    }
+    // This may be a pre-reopen send under a new UUID: idle then releases those with no reported state.
+    if (
+      live.length + late.length === 0 &&
+      message.isReplay === true &&
+      keptClaudeAgentRelay(session.connection)?.reportsMessageStates === false
+    ) {
+      session.latestReadDispatchSequence = Math.max(session.latestReadDispatchSequence, 1)
     }
     return null
   }
@@ -175,11 +197,23 @@ function settleLiveDispatch(
   isUserReplay: boolean,
   onSettledLate?: ClaudeLateDispatchSettlement
 ): ClaudeReplayTurnOrigin | null {
+  const ownsLiveProviderCycle = session.translator?.turnCycle.ownsLiveProviderCycle === true
   const joinsTurn =
-    session.translator?.turnCycle.ownsLiveProviderCycle === true ||
-    (waiter.steers === true && session.translator?.currentTurnId != null)
+    ownsLiveProviderCycle || (waiter.steers === true && session.translator?.currentTurnId != null)
   if (isUserReplay && joinsTurn) {
     session.translator?.turnCycle.confirmProviderCycle()
+    // CLIs without `command_lifecycle` name a turn's opener only here, after its first output.
+    if (
+      waiter.clientMessageId &&
+      !waiter.commandLifecycle &&
+      ownsLiveProviderCycle &&
+      waiter.openTurnIdAtSend !== session.translator?.currentTurnId
+    ) {
+      session.translator?.turnCycle.anchorToOpeningSend({
+        clientMessageId: waiter.clientMessageId,
+        ...(waiter.requestedAt === null ? {} : { requestedAt: waiter.requestedAt })
+      })
+    }
   }
   settleWaiter(
     session,
@@ -279,6 +313,7 @@ function recoverLateIdentity(
   if (!isUserReplay && !waiter.acceptsResult) {
     return
   }
+  waiter.settledUuid = uuid
   // Retired replays settle delivery without reopening turns.
   if (waiter.clientMessageId) {
     onSettledLate?.({

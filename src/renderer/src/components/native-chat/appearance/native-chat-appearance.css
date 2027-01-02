@@ -151,8 +151,7 @@
 
 /* Text starts at the composer's edge: the lane gutter minus the scroller's own gutter (outer - 100%). */
 .native-chat-transcript-inset {
-  --native-chat-end-room: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
-  padding-bottom: var(--native-chat-end-room);
+  padding-bottom: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
   --chat-lane-half: calc((100% - var(--chat-content-max-width)) / 2);
   --chat-lane-start: max(
     0px,
@@ -161,6 +160,29 @@
   );
   padding-left: var(--chat-lane-start);
   padding-right: var(--chat-lane-start);
+}
+
+[data-native-chat-following-growth]
+  .native-chat-transcript-inset
+  > [data-native-chat-transcript-column]
+  > [data-native-chat-activity-line][data-state='closed']:last-child {
+  --line-inset: calc(var(--spacing) * 8 + var(--native-chat-worker-chip-room, 0px));
+}
+
+/* Only a shown pill needs room. An inherited property on the inset would restyle every message. */
+[data-transcript-controls]:has(
+  > [data-native-chat-jump-latest] > [data-native-chat-needs-you-island][data-shown='true']
+) {
+  .native-chat-transcript-inset {
+    padding-bottom: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
+  }
+
+  [data-native-chat-following-growth]
+    .native-chat-transcript-inset
+    > [data-native-chat-transcript-column]
+    > [data-native-chat-activity-line][data-state='closed']:last-child {
+    --line-inset: calc(var(--spacing) * 13 + var(--native-chat-worker-chip-room, 0px));
+  }
 }
 
 /* The message rail overlays the physical right edge, so only that side keeps its clearance. */
@@ -221,6 +243,13 @@
 [data-native-chat-scroll]:has(> .native-chat-transcript-inset) {
   --native-chat-dock-gap: calc(var(--spacing) * 2);
   height: calc(100% + var(--native-chat-dock-gap));
+}
+
+/* The loading line stands where the fade would dim it, so the fade keeps to the gap below. */
+[data-native-chat-scroll]:has(
+  > .native-chat-transcript-inset > [data-native-chat-latest-loading]:not(:empty)
+) {
+  --native-chat-dock-fade: var(--native-chat-dock-gap);
 }
 
 /* As does a bot item's comment box below its page. */
@@ -392,77 +421,45 @@
   animation-timeline: scroll(self);
 }
 
-/* Cards that wait on the reader. Read where they are drawn, so a chat's own palette and the security
-   surface's tokens apply: the theme's color in light, the question hue in dark. */
-.native-chat-needs-you-tone {
-  --needs-you: var(--primary);
-  /* Capped so a bright theme color still reads as text on a light card. */
-  --needs-you-text: oklch(from var(--primary) min(l, 0.5) c h);
-}
+/* High contrast drops the glow. */
+@media not (forced-colors: active) {
+  .native-chat-needs-you-glow {
+    isolation: isolate;
+  }
 
-.dark .native-chat-needs-you-tone:not([data-native-chat-scheme='light'] *),
-[data-native-chat-scheme='dark'] .native-chat-needs-you-tone {
-  --needs-you: var(--color-orange-500);
-  --needs-you-text: var(--color-orange-300);
-}
-
-/* A security surface follows the app's light or dark chrome, never the chat's own scheme or theme. */
-.native-chat-needs-you-tone:is(.plugin-security-chrome, .plugin-security-chrome *) {
-  --needs-you: var(--primary);
-  --needs-you-text: var(--primary);
-  --chat-foreground: color-mix(in srgb, var(--foreground) 88%, var(--card));
-  --chat-foreground-strong: var(--foreground);
-  --chat-foreground-faint: var(--muted-foreground);
-  --chat-code-foreground: color-mix(in srgb, var(--foreground) 85%, var(--card));
-  --chat-code-surface: color-mix(in srgb, var(--foreground) 3.5%, transparent);
-  --chat-code-border: color-mix(in srgb, var(--foreground) 7%, transparent);
-  color: var(--foreground);
-}
-
-.dark .native-chat-needs-you-tone:is(.plugin-security-chrome, .plugin-security-chrome *) {
-  --needs-you: var(--color-orange-500);
-  --needs-you-text: var(--color-orange-300);
-}
-
-.native-chat-needs-you-wash {
-  position: relative;
-  isolation: isolate;
-}
-
-.native-chat-needs-you-wash::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: -1;
-  height: calc(var(--spacing) * 20);
-  max-height: 100%;
-  border-radius: inherit;
-  pointer-events: none;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--needs-you) 9%, transparent),
-    color-mix(in srgb, var(--needs-you) 3%, transparent) 55%,
-    transparent
-  );
-}
-
-@media (forced-colors: active) {
-  .native-chat-needs-you-wash::before {
-    display: none;
+  .native-chat-needs-you-glow::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: calc(var(--spacing) * 16);
+    max-height: 100%;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(
+      calc(var(--spacing) * 44) 100% at 100% 0,
+      color-mix(in srgb, var(--text-link, var(--callout-note)) 7%, transparent),
+      transparent
+    );
   }
 }
 
-/* An approval's label takes its own row only in a pane tall enough to keep the answers in view. */
-@container (height >= 520px) {
-  .native-chat-approval-header:has(> [data-native-chat-approval-label]) {
-    > [data-native-chat-approval-label] {
-      display: block;
-    }
+/* A short pane gives the roomier spacing back to the answers. */
+@container (height < 520px) {
+  .native-chat-question-card-label {
+    padding-top: calc(var(--spacing) * 2.5);
+  }
 
-    > [data-native-chat-approval-request] {
-      grid-area: 2 / 1 / auto / -1;
-      margin-top: var(--spacing);
-    }
+  .native-chat-question-card-question {
+    padding-top: calc(var(--spacing) * 1.5);
+  }
+
+  .native-chat-question-card-options [data-native-chat-question-option] {
+    padding-block: calc(var(--spacing) * 1.75);
+  }
+
+  .native-chat-question-card-footer {
+    padding-bottom: calc(var(--spacing) * 2);
   }
 }
 

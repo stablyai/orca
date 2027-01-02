@@ -1,12 +1,11 @@
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
 
-export type CachedPRFilesDiffViewState = {
+type CachedPRFilesDiffViewState = {
   entrySignature: string
   sections: DiffSection[]
   sectionHeights: Record<number, number>
   loadedIndices: number[]
   scrollTop: number
-  sideBySide: boolean
   fileTreeCollapsed: boolean
   activeTreeSectionKey: string | null
 }

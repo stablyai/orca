@@ -9,7 +9,7 @@ import { IAttributeData, IBuffer } from './buffer/Types';
 import { C0, C1 } from './data/EscapeSequences';
 import { CHARSETS, DEFAULT_CHARSET } from './data/Charsets';
 import { isFastPathOn } from './fast/FastPath';
-import { borrowParseBuffer, releaseParseBuffer } from './fast/ParseBuffer';
+import { borrowParseBuffer, releaseParseBuffer } from './input/ParseBuffer';
 import { EscapeSequenceParser } from './parser/EscapeSequenceParser';
 import { Disposable } from './Lifecycle';
 import { StringToUtf32, stringFromCodePoint, Utf8ToUtf32 } from './input/TextDecoder';
@@ -424,7 +424,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     // An unpaired high surrogate from the previous chunk needs its own output slot.
     const size = data.length + (typeof data === 'string' && this._stringDecoder.hasPendingHighSurrogate ? 1 : 0);
     if (this._parseBuffer.length < size) {
-      this._parseBuffer = __HEADLESS_FAST_PATH__ ? borrowParseBuffer(size) : new Uint32Array(size);
+      this._parseBuffer = borrowParseBuffer(size);
     }
     return typeof data === 'string'
       ? this._stringDecoder.decode(data, this._parseBuffer)
@@ -518,9 +518,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     }
 
     // Orca: a paused handler still owns the decoded chunk until its final continuation.
-    if (__HEADLESS_FAST_PATH__) {
-      this._parseBuffer = releaseParseBuffer(this._parseBuffer);
-    }
+    this._parseBuffer = releaseParseBuffer(this._parseBuffer);
 
     // Attempt both notifications, keeping the original error if a listener also throws.
     if (this._activeBuffer.x !== cursorStartX || this._activeBuffer.y !== cursorStartY) {
@@ -3243,7 +3241,9 @@ export class InputHandler extends Disposable implements IInputHandler {
       id = parsedParams[idParamIndex].slice(3) || undefined;
     }
     this._curAttrData.extended = this._curAttrData.extended.clone();
+    // Orca: in-place scrolling and reflow can drop the row marker before the cells.
     this._curAttrData.extended.urlId = this._oscLinkService.registerLink({ id, uri });
+    this._curAttrData.extended.urlData = this._oscLinkService.getLinkData(this._curAttrData.extended.urlId);
     this._curAttrData.updateExtended();
     return true;
   }

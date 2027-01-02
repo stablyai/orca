@@ -1,6 +1,6 @@
 import { cloudChatProvider } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { epoch } from '../../dock/worker-dock-row-values'
+import { epoch } from '../../db/utc-timestamp'
 import { readCloudWorker } from './cloud-worker'
 
 export const CLOUD_WORKERS_PER_CHAT = 2

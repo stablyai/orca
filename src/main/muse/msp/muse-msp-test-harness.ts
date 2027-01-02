@@ -6,11 +6,14 @@ import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
   type AgentSessionRecord
 } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionTransition } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
 import type { StructuredAgentSessionLifecycleEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { MspConnection } from './msp-connection'
 import { FAKE_MUSE_SERVER_SCRIPT } from './fake-muse-msp-server'
 import type { MuseMspResolvedLaunch } from './msp-launch'
+import type { MuseMspSessionDeps } from './msp-session'
 import { MuseMspSessionAdapter } from './msp-session-adapter'
 
 export { FAKE_MUSE_SERVER_SCRIPT }
@@ -24,13 +27,15 @@ export function createFakeMuseHarness(
     | 'controls'
     | 'refuses-mode-changes'
     | `resumed-${string}`,
-  overrides: Partial<MuseMspResolvedLaunch> = {}
+  overrides: Partial<MuseMspResolvedLaunch> = {},
+  openConnection?: MuseMspSessionDeps['openConnection']
 ) {
   const transitions: StructuredAgentSessionTransition[] = []
   const activities: unknown[] = []
   const lifecycle: StructuredAgentSessionLifecycleEvent[] = []
   const childWork: AgentChildWorkEvidence[] = []
   const resumePoints: unknown[] = []
+  const workCleared: string[] = []
 
   const events: StructuredAgentSessionEventSink = {
     appendItem: () => ({ accepted: true }),
@@ -82,13 +87,25 @@ export function createFakeMuseHarness(
     readProcessStartTime: async () => 123456,
     onLifecycle: (event) => lifecycle.push(event),
     onChildWorkEvidence: (_sessionId, evidence) => childWork.push(evidence),
+    onWorkCleared: (sessionId) => workCleared.push(sessionId),
     persistResumePoint: async (point) => {
       resumePoints.push(point)
     },
-    logger: { warn: () => {}, error: () => {} }
+    logger: { warn: () => {}, error: () => {} },
+    ...(openConnection ? { openConnection } : {})
   })
 
-  return { adapter, events, transitions, activities, lifecycle, childWork, resumePoints, launch }
+  return {
+    adapter,
+    events,
+    transitions,
+    activities,
+    lifecycle,
+    childWork,
+    resumePoints,
+    workCleared,
+    launch
+  }
 }
 
 export const IDENTITY = {
@@ -164,6 +181,50 @@ export function createFakeMuseSessionRecord(sessionId: string): AgentSessionReco
     },
     createdAt: 1,
     updatedAt: 1
+  }
+}
+
+export function compactFakeMuseSession(adapter: MuseMspSessionAdapter, id: string) {
+  const turnId = `compact:cm-${id}`
+  return adapter.compact({
+    sessionId: IDENTITY.sessionId,
+    fence: 1,
+    command: {
+      clientMessageId: `cm-${id}`,
+      turnId,
+      identity: { provider: 'orca', clientMessageId: `command-turn:cm-${id}` },
+      resultIdentity: { provider: 'orca', clientMessageId: `command-result:cm-${id}` },
+      running: agentJournalTurnBody({
+        turnId,
+        userItemId: `u-${id}`,
+        startedAt: 1_700_000_000_000,
+        state: 'running'
+      })
+    }
+  })
+}
+
+export function stubMspConnection(overrides: Partial<MspConnection> = {}): MspConnection {
+  return {
+    closed: false,
+    pid: undefined,
+    spawned: Promise.resolve(),
+    process: null,
+    initializeResult: null,
+    grantedCapabilities: new Set(),
+    experimentalApi: false,
+    initialize: async () => ({ grantedCapabilities: [], experimentalApi: false }),
+    request: async () => {
+      throw new Error('unused')
+    },
+    command: async () => {
+      throw new Error('unused')
+    },
+    notify: async () => {},
+    pauseReading: () => {},
+    resumeReading: () => {},
+    close: async () => null,
+    ...overrides
   }
 }
 

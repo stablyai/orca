@@ -4,13 +4,10 @@ import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
-import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
-import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
-import type {
-  GitHubProjectRow,
-  GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
+import type { GitHubProjectRow, GitHubProjectTable } from '#shared/github/projects/project-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitHubItemDialogProjectOrigin } from '../../github-item-dialog/load-item-details/github-item-dialog-types'
 import {
   resolveMissingRepoProjectDialogState,
@@ -29,6 +26,7 @@ type DialogRepoItem = {
   workItem: GitHubWorkItem
   repoPath: string
   repoId: string
+  viewId: string | null
   origin: GitHubItemDialogProjectOrigin
   /** The row click that opened it; its read may start a stopped WSL distro. */
   openAct: GitHubItemOpenAct
@@ -36,10 +34,12 @@ type DialogRepoItem = {
 
 export function useProjectRowActions({
   table,
+  viewId,
   currentCacheKey,
   selectedRepoIds
 }: {
   table: GitHubProjectTable | null
+  viewId: string | null
   currentCacheKey: string | null
   selectedRepoIds: ReadonlySet<string>
 }) {
@@ -56,8 +56,10 @@ export function useProjectRowActions({
     host?: string
     url: string | null
   } | null>(null)
+  const activeDialogRepoItem =
+    dialogRepoItem && dialogRepoItem.viewId !== viewId ? null : dialogRepoItem
   const { dialog: resolvedDialogRepoItem, repo: dialogRepo } = resolveRepoBackedProjectDialogState(
-    dialogRepoItem,
+    activeDialogRepoItem,
     repos,
     selectedRepoIds
   )
@@ -185,13 +187,14 @@ export function useProjectRowActions({
             workItem,
             repoPath: resolution.repo.path,
             repoId: resolution.repo.id,
+            viewId,
             origin,
             openAct: nextGitHubItemOpenAct(workItem)
           })
         }
       }
     },
-    [buildOrigin, messageForResolution, resolveRow, table]
+    [buildOrigin, messageForResolution, resolveRow, table, viewId]
   )
 
   const startWork = useCallback(

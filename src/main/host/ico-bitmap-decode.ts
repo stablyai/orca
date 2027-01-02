@@ -1,7 +1,7 @@
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47]
 const DIB_HEADER_BYTES = 40
 
-export type IcoEntry =
+type IcoEntry =
   | { kind: 'png'; bytes: Uint8Array }
   | { kind: 'bitmap'; width: number; height: number; bgra: Buffer }
 
