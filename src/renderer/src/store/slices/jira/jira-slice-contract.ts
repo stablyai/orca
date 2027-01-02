@@ -38,8 +38,6 @@ export type JiraCollectionCacheEntry = CacheEntry<JiraIssue[]> & {
   siteErrors?: JiraSiteError[]
   /** The connection they were read on; any later one may reach those sites. */
   connection?: string
-  /** Kept so edits to its rows still show, but never reused as an answer. */
-  readAgain?: true
 }
 
 export type JiraSlice = {

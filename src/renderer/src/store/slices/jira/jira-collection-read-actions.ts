@@ -52,24 +52,20 @@ function handleJiraCollectionReadError(
   siteId: JiraSiteSelection | null | undefined,
   mutationGeneration: number,
   get: AppStoreGet,
-  set: AppStoreSet,
-  options: { abortable?: boolean; currentRequest: boolean; reportedKey: string | null }
+  options: { abortable?: boolean; currentRequest: boolean; reportSites: boolean }
 ): JiraCollectionResult<JiraIssue> {
-  const canWrite =
-    options.currentRequest && canWriteCollectionResult(scope, mutationGeneration, get)
-  const earlier = options.reportedKey ? get().jiraSearchCache[options.reportedKey] : undefined
-  if (options.reportedKey && canWrite && isFreshJiraCacheEntry(earlier)) {
-    const marked = { [options.reportedKey]: { ...earlier, readAgain: true as const } }
-    set((state) => ({ jiraSearchCache: { ...state.jiraSearchCache, ...marked } }))
-  }
   if (!isIntegrationCredentialDecryptionError(error) && !looksLikeJiraAuthError(error)) {
     throw error
   }
   // Only the host knows whether the login is unreadable, refused or gone.
-  if (canWrite && !shouldRefreshJiraStatusAfterRead(siteId, get().jiraStatus, options)) {
+  if (
+    options.currentRequest &&
+    canWriteCollectionResult(scope, mutationGeneration, get) &&
+    !shouldRefreshJiraStatusAfterRead(siteId, get().jiraStatus, options)
+  ) {
     void get().checkJiraConnection()
   }
-  if (options.reportedKey) {
+  if (options.reportSites) {
     throw error
   }
   return { items: [] }
@@ -192,11 +188,10 @@ export function createJiraCollectionReadActions(
             siteId,
             requestMutationGeneration,
             get,
-            set,
             {
               abortable,
               currentRequest: abortable || inflightSearchRequests.get(cacheKey) === entry,
-              reportedKey: reportSites ? cacheKey : null
+              reportSites: reportSites === true
             }
           )
         })
@@ -285,10 +280,9 @@ export function createJiraCollectionReadActions(
             siteId,
             requestMutationGeneration,
             get,
-            set,
             {
               currentRequest: inflightListRequests.get(cacheKey) === entry,
-              reportedKey: reportSites ? cacheKey : null
+              reportSites: reportSites === true
             }
           )
         })

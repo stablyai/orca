@@ -60,10 +60,8 @@ export const EMPTY_JIRA_READ_CACHES = {
   jiraSearchCache: {}
 } satisfies Partial<JiraSlice>
 
-export function isFreshJiraCacheEntry<T>(
-  entry: (CacheEntry<T> & { readAgain?: true }) | undefined
-): entry is CacheEntry<T> {
-  return entry !== undefined && !entry.readAgain && Date.now() - entry.fetchedAt < CACHE_TTL
+export function isFreshJiraCacheEntry<T>(entry: CacheEntry<T> | undefined): entry is CacheEntry<T> {
+  return entry !== undefined && Date.now() - entry.fetchedAt < CACHE_TTL
 }
 
 export function looksLikeJiraAuthError(error: unknown): boolean {
