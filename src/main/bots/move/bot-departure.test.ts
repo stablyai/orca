@@ -199,7 +199,8 @@ describe('a bot that moves away', () => {
       externalId: 'telegram:1:5:dm',
       sessionId: 'chat',
       agent: 'claude',
-      paneKey: 'pane'
+      paneKey: 'pane',
+      createdAt: 1
     } as const
     store.updateFolderWorkspace(home().id, { externalConversations: [link] })
     cloud.state = 'taken'
