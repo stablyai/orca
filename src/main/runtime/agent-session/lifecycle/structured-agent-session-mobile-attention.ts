@@ -193,6 +193,29 @@ function chatThreadNotification(
   }
 }
 
+function suppressedByAskedOwnerNotice(
+  deps: Pick<StructuredAttentionMobileDeliveryDeps, 'recordAskedOwnerCoverage'>,
+  edge: AgentSessionAttentionEdge,
+  news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>,
+  sessionId: string,
+  questionId: string | undefined
+): boolean {
+  if (questionId || edge.type !== 'completion') {
+    return false
+  }
+  const completionKey = agentSessionAttentionKey(edge)
+  if (
+    edge.completion.askedOwner === true &&
+    news.agentState === 'done' &&
+    news.outcome === 'success'
+  ) {
+    deps.recordAskedOwnerCoverage?.(completionKey, sessionId, edge.completion.turnId)
+    return true
+  }
+  deps.recordAskedOwnerCoverage?.(completionKey, sessionId, null)
+  return false
+}
+
 export function createStructuredAttentionMobileDelivery(
   deps: StructuredAttentionMobileDeliveryDeps
 ): StructuredAttentionMobileDelivery {
@@ -210,17 +233,8 @@ export function createStructuredAttentionMobileDelivery(
       if (deps.isOwnerSession && !deps.isOwnerSession(sessionId)) {
         return
       }
-      if (!questionId && edge.type === 'completion') {
-        const completionKey = agentSessionAttentionKey(edge)
-        if (
-          edge.completion.askedOwner === true &&
-          news.agentState === 'done' &&
-          news.outcome === 'success'
-        ) {
-          deps.recordAskedOwnerCoverage?.(completionKey, sessionId, edge.completion.turnId)
-          return
-        }
-        deps.recordAskedOwnerCoverage?.(completionKey, sessionId, null)
+      if (suppressedByAskedOwnerNotice(deps, edge, news, sessionId, questionId)) {
+        return
       }
       // The host has no window tab id; the phone matches this session-derived key to the chat.
       const paneKey = chatPaneKey(sessionId)
