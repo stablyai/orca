@@ -42,3 +42,19 @@ it('rejects only the Ghostty fields that exceed the pixel limits after conversio
     unsupportedKeys: ['font-size', 'window-padding-x']
   })
 })
+
+it('reads the valid settings around keys that every JavaScript object has', () => {
+  const config = parseGhosttyConfig(`
+    toString = x
+    constructor = x
+    __proto__ = a
+    __proto__ = b
+    hasOwnProperty = x
+    cursor-style = bar
+  `)
+
+  expect(mapGhosttyToOrca(config, 'linux')).toEqual({
+    diff: { terminalCursorStyle: 'bar' },
+    unsupportedKeys: ['toString', 'constructor', '__proto__', 'hasOwnProperty']
+  })
+})

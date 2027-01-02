@@ -99,6 +99,7 @@ export function printSavedAutomation(
   saved: RuntimeRpcSuccess<{ automation: Automation }>,
   json: boolean,
   on: readonly AutomationEventTrigger[] | undefined,
+  botPaused: boolean,
   before?: Automation
 ): void {
   const rule = automationWebhookTrigger(saved.result.automation)
@@ -108,8 +109,10 @@ export function printSavedAutomation(
     rule !== undefined &&
     rule.id !== (before && automationWebhookTrigger(before)?.id)
   const note = made ? webhookNote(saved.result.automation) : null
+  // A save's reply does not say that the bot is paused.
+  const pausedBotAutomationIds = botPaused ? [saved.result.automation.id] : undefined
   printAutomationResult(saved, json, (value) =>
-    [formatAutomationShow(value), ...(note ? [note] : [])].join('\n')
+    [formatAutomationShow({ ...value, pausedBotAutomationIds }), ...(note ? [note] : [])].join('\n')
   )
 }
 

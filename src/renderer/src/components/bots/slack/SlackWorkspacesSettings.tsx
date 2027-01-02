@@ -17,6 +17,7 @@ import {
   SettingsGroupInsetList
 } from '@/components/settings/section-layout/SettingsGroup'
 import { useBots, useHostBots } from '@/lib/bot-catalog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { slackGrantCalls } from '@/lib/slack-grant-calls'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
@@ -24,7 +25,7 @@ import {
   useBotSlack,
   useBotSlackSnapshot,
   type BotSlackView
-} from '@/lib/bot-slack-state'
+} from '@/lib/bots/connectors/bot-slack-state'
 import { botSlackApps, type Bot } from '#shared/bot-types'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
@@ -137,11 +138,13 @@ function SlackTeamDetail({ bots, teamId }: { bots: Bot[]; teamId: string }): Rea
 function ReconnectForm({
   hostIds,
   teamId,
-  onReconnected
+  onReconnected,
+  onUnsavedChange
 }: {
   hostIds: readonly ExecutionHostId[]
   teamId: string | null
   onReconnected: () => void
+  onUnsavedChange: (unsaved: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hostNames = useBotHostLabels(hostIds)
@@ -180,6 +183,7 @@ function ReconnectForm({
       busy={busy}
       error={error}
       onSubmit={(token) => void submit(token)}
+      onUnsavedChange={onUnsavedChange}
     />
   )
 }
@@ -194,9 +198,13 @@ function ReconnectDialog({
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const [unsaved, setUnsaved] = useState(false)
   return (
     <Dialog open={teamId !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent
+        className="sm:max-w-lg"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('bots.slack.workspaces.reconnectTitle', 'Reconnect Slack workspace')}
@@ -210,6 +218,7 @@ function ReconnectDialog({
           hostIds={hostIds}
           teamId={teamId}
           onReconnected={() => onOpenChange(false)}
+          onUnsavedChange={setUnsaved}
         />
       </DialogContent>
     </Dialog>

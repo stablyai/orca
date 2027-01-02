@@ -1,4 +1,5 @@
 // A bot's name, edited where it shows: a click turns it into a field in place; Enter or leaving saves, Escape cancels.
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { useRef, useState } from 'react'
 import { Pencil } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -110,7 +111,7 @@ export function BotNameInlineEdit({
         style={{ font: 'inherit' }}
         aria-label={t('bots.settingsView.name', 'Bot name')}
         onChange={(event) => setValue(event.target.value)}
-        onBlur={() => void save()}
+        onBlur={(event) => runOnFieldLeave(event.currentTarget, () => void save())}
         onKeyDown={(event) => {
           if (isImeCompositionKeyDown(event)) {
             return

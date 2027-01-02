@@ -1,11 +1,16 @@
-import { Fragment, type ReactElement } from 'react'
+import { createContext, Fragment, useContext, type ReactElement } from 'react'
 import { Columns2, Rows2 } from 'lucide-react'
 import type { KeybindingActionId } from '#shared/keybindings/types'
+import type { PaneHeaderAction } from './PaneHeaderButtons'
+import type { Translate } from '@/i18n/use-translate'
+import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate } from '@/i18n/use-translate'
-import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
+import {
+  useOptionalShortcutLabel,
+  useShortcutKeyComboDetails
+} from '@/lib/keyboard/useShortcutLabel'
 
 function PaneShortcuts({ binding }: { binding: KeybindingActionId }) {
   const shortcuts = useShortcutKeyComboDetails(binding)
@@ -45,21 +50,16 @@ export function PaneActionButton({
   binding,
   run,
   destructive = false,
-  tourTarget
-}: {
-  label: string
-  icon: ReactElement
-  binding?: KeybindingActionId
-  run: () => void
-  destructive?: boolean
-  tourTarget?: string
-}) {
+  tourTarget,
+  disabled
+}: PaneControl & { destructive?: boolean }) {
   return (
     <PaneActionTooltip label={label} binding={binding}>
       <Button
         type="button"
         variant={destructive ? 'pane-title-close' : 'pane-title'}
         size="icon-xs"
+        disabled={disabled}
         data-contextual-tour-target={tourTarget}
         aria-label={label}
         onClick={(event) => {
@@ -79,30 +79,77 @@ export function PaneSplitIcon({ side }: { side: PaneSplitSide }) {
   return side === 'right' ? <Columns2 /> : <Rows2 />
 }
 
-export function PaneSplitButton({
-  side,
-  tourTarget,
-  onSplitRight,
-  onSplitDown
-}: {
-  side: PaneSplitSide
-  tourTarget?: 'chat-pane-split-target' | 'terminal-pane-split-target'
-  onSplitRight: () => void
-  onSplitDown: () => void
-}) {
-  const t = useTranslate()
-  const right = side === 'right'
+export type PaneMenuFocus = 'preserve' | (() => void)
+
+export type PaneControl = {
+  label: string
+  icon: ReactElement
+  binding?: KeybindingActionId
+  run: () => void
+  tourTarget?: string
+  disabled?: boolean
+  focusAfterMenu?: PaneMenuFocus
+}
+
+function PaneMenuShortcut({ binding }: { binding: KeybindingActionId }) {
+  const shortcut = useOptionalShortcutLabel(binding)
+  return shortcut ? <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut> : null
+}
+
+export const PaneMenuFocusContext = createContext<((focus: PaneMenuFocus) => void) | null>(null)
+
+export function PaneControlItem({
+  label,
+  icon,
+  binding,
+  run,
+  disabled,
+  focusAfterMenu
+}: PaneControl) {
+  const restoreOnClose = useContext(PaneMenuFocusContext)
   return (
-    <PaneActionButton
-      tourTarget={tourTarget}
-      binding={right ? 'terminal.splitRight' : 'terminal.splitDown'}
-      label={
-        right
-          ? t('auto.components.terminal.pane.TerminalContextMenu.20e565d865', 'Split Pane Right')
-          : t('auto.components.terminal.pane.TerminalContextMenu.98bccf4fa2', 'Split Pane Down')
-      }
-      icon={<PaneSplitIcon side={side} />}
-      run={right ? onSplitRight : onSplitDown}
-    />
+    <DropdownMenuItem
+      disabled={disabled}
+      onSelect={() => {
+        if (focusAfterMenu) {
+          restoreOnClose?.(focusAfterMenu)
+        }
+        run()
+      }}
+    >
+      {icon}
+      {label}
+      {binding && <PaneMenuShortcut binding={binding} />}
+    </DropdownMenuItem>
   )
+}
+
+export function paneControl(id: PaneHeaderAction['id'], control: PaneControl): PaneHeaderAction {
+  return {
+    id,
+    label: control.label,
+    icon: control.icon,
+    render: (menu) => (menu ? <PaneControlItem {...control} /> : <PaneActionButton {...control} />)
+  }
+}
+
+export function paneSplitAction(
+  t: Translate,
+  side: PaneSplitSide,
+  onSplitRight: () => void,
+  onSplitDown: () => void,
+  tourTarget?: string,
+  focusAfterMenu: PaneMenuFocus = 'preserve'
+): PaneHeaderAction {
+  const right = side === 'right'
+  return paneControl('split', {
+    focusAfterMenu,
+    tourTarget,
+    binding: right ? 'terminal.splitRight' : 'terminal.splitDown',
+    label: right
+      ? t('auto.components.terminal.pane.TerminalContextMenu.20e565d865', 'Split Pane Right')
+      : t('auto.components.terminal.pane.TerminalContextMenu.98bccf4fa2', 'Split Pane Down'),
+    icon: <PaneSplitIcon side={side} />,
+    run: right ? onSplitRight : onSplitDown
+  })
 }

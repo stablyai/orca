@@ -13,6 +13,7 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
+import type { CompanionRepo } from '../../../workspaces/creation/worktree-create-candidates'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   exactNameLateCollision,
@@ -62,7 +63,10 @@ async function fixture(
   const repo: Repo = { id: 'repo', path: repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 }
   const workspaceRoot = join(root, 'workspaces')
   const settings = { workspaceDir: workspaceRoot, nestWorkspaces: false, ...prefix }
-  const candidate = async (request: Partial<CreateWorktreeArgs> = {}) => {
+  const candidate = async (
+    request: Partial<CreateWorktreeArgs> = {},
+    companions: CompanionRepo[] = []
+  ) => {
     const pathClaim = openWorktreeCreatePathClaim()
     try {
       return await resolveRuntimeLocalWorktreeCreateCandidate({
@@ -82,6 +86,7 @@ async function fixture(
         baseBranch: base,
         remoteTrackingBase,
         localWorktreeGitOptions: {},
+        companions,
         pathClaim
       })
     } finally {
@@ -423,7 +428,13 @@ describe('refused worktree add with real Git', () => {
   it.each([
     ['only fails', 'exit 1', false, 0],
     ['commits before it fails', 'git commit --quiet --allow-empty -m hook && exit 1', false, 1],
-    ['sounds like a refused add of an existing branch', 'git branch main || exit 1', true, 1]
+    // A locked checkout is never rolled back.
+    [
+      'locks its checkout and sounds like a refused add of an existing branch',
+      'git worktree lock "$PWD" && git branch main || exit 1',
+      true,
+      1
+    ]
   ])('reports what is left by a hook that %s', async (_case, body, reuse, branchesLeft) => {
     const f = await fixture()
     if (reuse) {
@@ -530,5 +541,22 @@ describe('derived branch namespace conflicts with real Git', () => {
     expect((await own.candidate({ ...fromOwnBase, name: 'nested' })).branchName).toBe(
       'feature/nested'
     )
+  })
+})
+
+describe('multi-repo branch name with real Git', () => {
+  // Regression: `api` could not push, and the pull Git suggests merged a colleague's commits.
+  it('skips a name that another repo has, unless that repo continues the branch', async () => {
+    const web = await fixture()
+    const api = await fixture()
+    await git(api.repoPath, 'update-ref', 'refs/remotes/origin/login', 'HEAD')
+    await git(api.repoPath, 'branch', 'login-2')
+    const pickBranch = async (baseBranch?: string) => {
+      const request = { name: 'login', branchNameOverride: undefined, branchIntent: undefined }
+      return (await web.candidate(request, [{ path: api.repoPath, baseBranch }])).branchName
+    }
+
+    expect(await pickBranch()).toBe('login-3')
+    expect(await pickBranch('origin/login')).toBe('login')
   })
 })

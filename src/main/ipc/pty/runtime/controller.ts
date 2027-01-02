@@ -47,6 +47,7 @@ import {
 } from './operations'
 import {
   canProvideAuthoritativeBufferSnapshotFromRuntimeController,
+  readProviderImagesFromRuntimeController,
   serializeProviderBufferFromRuntimeController,
   supportsVisibleProjectionSnapshotFromRuntimeController
 } from './provider-buffer-snapshot'
@@ -197,6 +198,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       return requestSerializedBuffer(ptyId, opts)
     },
     serializeProviderBuffer: serializeProviderBufferFromRuntimeController,
+    readProviderImages: readProviderImagesFromRuntimeController,
     supportsVisibleProjectionSnapshot: supportsVisibleProjectionSnapshotFromRuntimeController,
     canProvideAuthoritativeBufferSnapshot:
       canProvideAuthoritativeBufferSnapshotFromRuntimeController,

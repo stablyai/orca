@@ -13,6 +13,7 @@ import {
   type NativeChatSessionSkill,
   type SlashCommandSuggestion
 } from './native-chat-slash-commands'
+import type { NativeChatInvocations } from './native-chat-invocation-tokens'
 import { isStructuredAgentSessionComposerCommand } from '../../../agent-session/view/structured-agent-session-composer'
 
 export function isNativeChatSkillForAgent(
@@ -93,6 +94,16 @@ export function nativeChatSessionSkills(
   return reported !== undefined && !keepsScannedSkills
     ? sessionReportedSkills(reported, agent)
     : undefined
+}
+
+/** What a sent message's tokens are checked against, from the skills the chat reported. */
+export function nativeChatInvocations(
+  agent: AgentType | null | undefined,
+  reported: readonly AgentSessionSlashCommand[] | undefined
+): NativeChatInvocations {
+  const skillPrefix = getNativeChatAgentProfile(agent)?.skillPrefix ?? '/'
+  const skills = sessionReportedSkills(reported ?? [], agent ?? undefined)
+  return { skillPrefix, skillTokens: new Set(skills.map(({ name }) => `${skillPrefix}${name}`)) }
 }
 
 export function nativeChatPickerCommands(

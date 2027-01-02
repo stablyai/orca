@@ -3,6 +3,7 @@ import type { AgentSessionExecutionOptions } from '#shared/agent-session/options
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import type { CodexAppliedSettings } from './codex-structured-applied-settings'
+import { codexThreadModel } from '../launch/codex-thread-model-selection'
 import { codexTurnRequestOptions } from './codex-structured-service-tier'
 
 /** Work that starts without turn/start must install the picked model, effort and mode itself. */
@@ -42,6 +43,9 @@ export async function installCodexRequestedSettings(
       {
         ...(effort !== undefined ? { effort: undefined } : {}),
         ...requested,
+        ...(model !== undefined
+          ? { model: codexThreadModel(model, session.selectedModelProvider) }
+          : {}),
         // Not recorded as applied here: a running turn keeps its mode, and the next one records its own.
         ...(input.interactionMode && session.appliedSettings.interactionModeKnown
           ? { interactionMode: input.interactionMode }

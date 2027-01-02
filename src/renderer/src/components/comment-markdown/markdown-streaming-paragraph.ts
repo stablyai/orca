@@ -3,6 +3,9 @@ import { ownRetainedString } from '#shared/text/own-retained-string'
 import { rereadMarkdownNode, shiftMarkdownPositions } from './markdown-block-tree'
 import type { MarkdownBlock, MarkdownBlockSplit } from './markdown-top-level-blocks'
 
+// Each reads the same after the letter that stands in for the saved part. An opener beside a word could not.
+const INLINE_BOUNDARY = /[ ,.;)]/
+
 function simpleText(value: string): boolean {
   return !/[`*_[\]~\\&$<>@:]|www\./i.test(value)
 }
@@ -71,7 +74,7 @@ export function appendToParagraph(
       break
     }
     start = end
-    if (child.type !== 'text' && (raw[end] === ' ' || end === raw.length)) {
+    if (child.type !== 'text' && (end === raw.length || INLINE_BOUNDARY.test(raw[end]))) {
       cut = end
       kept = i + 1
     }
@@ -90,7 +93,7 @@ export function appendToParagraph(
     }
     children.push(saved)
   }
-  // A letter keeps the suffix in a paragraph. The space at the cut keeps its inline context.
+  // A letter keeps the suffix in a paragraph. The character at the cut keeps its inline context.
   const tree = parse(`x${text.slice(cut)}`)
   const tail = tree.children[0]
   if (tree.children.length !== 1 || tail?.type !== 'paragraph' || !tail.position) {

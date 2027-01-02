@@ -1,3 +1,4 @@
+import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import type { TaskProvider } from '#shared/work-items/task-providers'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
@@ -9,6 +10,7 @@ export function connectableTaskSources(model: ConnectionPresentationModel): Task
     connectedSources,
     githubNeedsSetup,
     gitlabMissing,
+    jiraConnection,
     linearNeedsReconnect,
     visibleProviders
   } = model
@@ -16,7 +18,9 @@ export function connectableTaskSources(model: ConnectionPresentationModel): Task
     ...(githubNeedsSetup ? (['github'] as const) : []),
     ...visibleProviders.filter(
       (source) =>
-        !connectedSources.includes(source) || (source === 'linear' && linearNeedsReconnect)
+        !connectedSources.includes(source) ||
+        (source === 'linear' && linearNeedsReconnect) ||
+        (source === 'jira' && isJiraAccessRefused(jiraConnection.sites, jiraConnection.selection))
     ),
     ...(gitlabMissing ? (['gitlab'] as const) : [])
   ]
