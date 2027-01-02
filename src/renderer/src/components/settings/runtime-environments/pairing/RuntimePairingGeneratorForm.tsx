@@ -141,6 +141,7 @@ export function RuntimePairingGeneratorForm({
 
       {showLink && webClientUrl ? (
         <GeneratedUrlRow
+          qrAllowed={intent !== 'local'}
           label={t(
             'auto.components.settings.RuntimePairingUrlGenerator.browserLinkLabel',
             'Browser link'
@@ -168,6 +169,7 @@ export function RuntimePairingGeneratorForm({
 
       {showLink && runtimePairingUrl ? (
         <GeneratedUrlRow
+          qrAllowed={intent !== 'local'}
           label={t(
             'auto.components.settings.RuntimePairingUrlGenerator.accessLinkLabel',
             'Access link'

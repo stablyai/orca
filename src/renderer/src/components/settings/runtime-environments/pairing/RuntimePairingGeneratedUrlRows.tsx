@@ -1,22 +1,26 @@
 import { Check, Copy } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
+import { useRuntimePairingLinkQr } from './use-runtime-pairing-link-qr'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function GeneratedUrlRow({
   label,
   description,
   value,
+  qrAllowed = false,
   copied,
   onCopy
 }: {
   label: string
   description?: string
   value: string
+  qrAllowed?: boolean
   copied: boolean
   onCopy: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const qr = useRuntimePairingLinkQr({ url: value, label, allowed: qrAllowed })
   return (
     <div className="space-y-1">
       <Label>{label}</Label>
@@ -25,6 +29,7 @@ export function GeneratedUrlRow({
         <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap text-[11px] text-muted-foreground">
           {value}
         </code>
+        {qr.toggle}
         <Button
           type="button"
           variant="ghost"
@@ -42,6 +47,7 @@ export function GeneratedUrlRow({
           {copied && t('auto.components.editor.CheckRunCopyButton.copied', 'Copied')}
         </span>
       </div>
+      {qr.panel}
     </div>
   )
 }
