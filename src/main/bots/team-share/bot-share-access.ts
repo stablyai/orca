@@ -22,6 +22,7 @@ import {
   botHomeStartedAt,
   type BotHomeOf
 } from '../../../shared/bots/chats/bot-home-of'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -80,13 +81,31 @@ export function botSharedWithAccount(
   bots: readonly Pick<Bot, 'id' | 'shares'>[],
   grant: { botId: string; accountId: string }
 ): boolean {
-  const bot = bots.find((entry) => entry.id === grant.botId)
+  return usableShareOf(bots, grant) !== undefined
+}
+
+/** Whether a share device counts: for the share its accept was for alone, whatever its person has by
+ *  now. A row from before rows kept that stands on a share by hand. */
+export function shareDeviceGranted(
+  bots: readonly Pick<Bot, 'id' | 'shares'>[],
+  device: { botId: string; accountId: string; acceptedShareId?: string }
+): boolean {
+  const shareId = usableShareOf(bots, device)?.shareId
   return (
-    bot?.shares?.some(
-      (share) =>
-        share.kind === 'account' && share.accountId === grant.accountId && botShareUsable(share)
-    ) ?? false
+    shareId !== undefined &&
+    (device.acceptedShareId ? device.acceptedShareId === shareId : !isTeamShareId(shareId))
   )
+}
+
+function usableShareOf(
+  bots: readonly Pick<Bot, 'id' | 'shares'>[],
+  { botId, accountId }: { botId: string; accountId: string }
+): BotShare | undefined {
+  return bots
+    .find((entry) => entry.id === botId)
+    ?.shares?.find(
+      (share) => share.kind === 'account' && share.accountId === accountId && botShareUsable(share)
+    )
 }
 
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar
@@ -98,7 +117,7 @@ export function botShareListedBots(
   bots: readonly Bot[],
   scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
   ownerName: string | null = null,
-  viewerRole: Pick<NonNullable<Bot['shareViewer']>, 'role' | 'admins'> = {}
+  viewerRole: Pick<NonNullable<Bot['shareViewer']>, 'role' | 'ownerConnects' | 'admins'> = {}
 ): Bot[] {
   // Their own Home; on their view of the owner's workspace, his.
   const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
@@ -241,12 +260,13 @@ function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
 function automationsOfTeammate(
   automations: readonly Pick<Automation, 'id' | 'enabled' | 'bot'>[],
   botId: string,
-  accountId: string
+  accountId: string,
+  onTeam: boolean
 ): string[] {
   return automations.flatMap((automation) =>
     automation.enabled &&
     automation.bot?.botId === botId &&
-    (automation.bot.home === accountId || isOfAccount(automation.bot, accountId))
+    (automation.bot.home === accountId || isOfAccount(automation.bot, accountId, onTeam))
       ? [automation.id]
       : []
   )
@@ -265,6 +285,8 @@ export async function removeBotShare(
       list: () => readonly Pick<Automation, 'id' | 'enabled' | 'bot'>[]
       pause: (ids: readonly string[]) => Promise<void>
     }
+    /** As in `teammateOf`: the team has or had the bot. */
+    onTeam: boolean
   },
   botId: string,
   shareId: string
@@ -275,7 +297,12 @@ export async function removeBotShare(
     return { shares: (saved.shares ?? []).filter((share) => share !== removed) }
   })
   if (removed?.kind === 'account') {
-    const theirs = automationsOfTeammate(deps.automations.list(), botId, removed.accountId)
+    const theirs = automationsOfTeammate(
+      deps.automations.list(),
+      botId,
+      removed.accountId,
+      deps.onTeam
+    )
     if (theirs.length > 0) {
       await deps.automations.pause(theirs)
     }

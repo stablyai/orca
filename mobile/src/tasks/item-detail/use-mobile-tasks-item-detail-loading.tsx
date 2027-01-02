@@ -58,6 +58,7 @@ type ItemDetailLoadingInput = Pick<
   | 'savingItems'
   | 'setItems'
   | 'tasksSupported'
+  | 'unaskedItem'
 >
 
 function hydrateHostedTask(
@@ -90,7 +91,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     setItemDetail,
     savingItems,
     setItems,
-    tasksSupported
+    tasksSupported,
+    unaskedItem
   } = model
   const lastLoadedItem = useRef<typeof actionItem>(null)
   useEffect(() => {
@@ -109,7 +111,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     detailRefreshRequested.current = false
     // Opening an item or the user's refresh may start its stopped WSL distro; a reconnect reload may not.
     const previous = lastLoadedItem.current
-    const wakeWslDistro = canonical || previous !== actionItem
+    const wakeWslDistro =
+      canonical || (previous !== actionItem && unaskedItem.current !== actionItem)
     const afterEdit = !canonical && previous?.key === actionItem.key && previous !== actionItem
     lastLoadedItem.current = actionItem
     const startedAt = Date.now()
@@ -143,7 +146,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
               commentsLoaded: details.commentsLoaded,
               labels: details.item?.labels ?? actionItem.source.labels,
               assignees: details.assignees ?? [],
-              headSha: details.headSha,
+              // A host that lost its second read names the commit only on the item.
+              headSha: details.headSha ?? details.item.headSha,
               mergeMethodSettings: details.item.mergeMethodSettings,
               checks: details.checks ?? []
             },

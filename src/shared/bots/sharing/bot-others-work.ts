@@ -20,6 +20,10 @@ export type BotOthersWorkspace = { key: WorkspaceKey; environmentId?: string }
 export type BotOthersWork = {
   /** Open chats (Homes included), by the chat ids its chats tree uses. */
   chatIds: string[]
+  /** Somebody else's too, open to the reader because a chat was shared with them: not theirs to rename,
+   *  delete or rewind. Closed chats, workers' chats and live sessions of continued ones included, as rows
+   *  and tabs name them. Absent when none. */
+  sharedChatIds?: string[]
   /** Those chats' panes and other people's worker chats' panes, as status rows key them. */
   paneKeys: string[]
   /** Live Dispatches, as Activity's worker rows name them. */
@@ -32,6 +36,8 @@ export type BotOthersWork = {
 /** What a reader asks of the work it counts. */
 export type BotOthersWorkScope = {
   hasChat: (chatId: string) => boolean
+  /** Whether it is somebody else's chat, shared with the reader or not. */
+  isOthersChat: (chatId: string) => boolean
   hasPane: (paneKey: string) => boolean
   hasDispatch: (dispatchId: string) => boolean
   hasAutomation: (automationId: string) => boolean
@@ -45,6 +51,7 @@ export type BotOthersWorkScope = {
 
 const NOTHING: BotOthersWorkScope = {
   hasChat: () => false,
+  isOthersChat: () => false,
   hasPane: () => false,
   hasDispatch: () => false,
   hasAutomation: () => false,
@@ -56,12 +63,14 @@ export function botOthersWorkScope(others: BotOthersWork | undefined): BotOthers
     return NOTHING
   }
   const chats = new Set(others.chatIds)
+  const shared = new Set(others.sharedChatIds)
   const panes = new Set(others.paneKeys)
   const dispatches = new Set(others.dispatchIds)
   const automations = new Set(others.automationIds)
   const workspaces = new Set(others.workspaces.map(workspaceId))
   return {
     hasChat: (chatId) => chats.has(chatId),
+    isOthersChat: (chatId) => chats.has(chatId) || shared.has(chatId),
     hasPane: (paneKey) => panes.has(paneKey),
     hasDispatch: (dispatchId) => dispatches.has(dispatchId),
     hasAutomation: (automationId) => automations.has(automationId),

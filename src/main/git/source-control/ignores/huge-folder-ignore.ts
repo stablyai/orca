@@ -1,5 +1,6 @@
 import { appendFile, lstat, readFile } from 'node:fs/promises'
 import * as path from 'node:path'
+import { resolveContainedGitignoreWritePath } from '../../../workspace-hooks/issue-command-containment'
 import { checkIgnoredPaths } from './check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 
@@ -66,7 +67,10 @@ export async function appendFolderToGitignore(
   if (!KNOWN_HUGE_FOLDER_NAMES.includes(safeFolderName) || /[\\/\r\n]/.test(safeFolderName)) {
     throw new Error(`Refusing to add unrecognized folder to .gitignore: ${folderName}`)
   }
-  const gitignorePath = path.join(worktreePath, '.gitignore')
+  const gitignorePath = await resolveContainedGitignoreWritePath(worktreePath)
+  if (!gitignorePath) {
+    throw new Error('Refusing to update .gitignore outside the repository.')
+  }
   const line = `${safeFolderName}/`
   let existingContent = ''
   try {

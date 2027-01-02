@@ -135,7 +135,12 @@ const silentShell = { sessionId: FLOATING, isAlive: true, cwd: null }
 
 it.each([
   ['started and was last saved outside', OUTSIDE, OUTSIDE, { verdict: 'exited' }],
-  ['started inside', INSIDE, OUTSIDE, { verdict: 'live', terminalNames: ['Notes (Side window)'] }],
+  [
+    'started inside',
+    INSIDE,
+    OUTSIDE,
+    { verdict: 'live', terminalNames: ['Notes (Side window)'], liveTerminal: 'floating' }
+  ],
   [
     'was last saved inside',
     OUTSIDE,
@@ -160,7 +165,7 @@ it("lets another project's silent shell stay in a moved project, but not one tha
   save(sessionId, INSIDE)
   await expect(prove()).resolves.toEqual({ verdict: 'exited' })
   app.daemon = [{ sessionId, isAlive: true, cwd: INSIDE }]
-  await expect(prove()).resolves.toMatchObject({ verdict: 'live' })
+  await expect(prove()).resolves.toMatchObject({ verdict: 'live', liveTerminal: 'other_project' })
 })
 
 it('proves nothing when new terminals were allowed again during the listing', async () => {

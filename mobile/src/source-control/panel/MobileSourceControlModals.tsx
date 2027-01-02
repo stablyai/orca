@@ -3,6 +3,7 @@ import { PickerModal } from '../../components/sheets/PickerModal'
 import { openExternalLink as openMobilePrUrl } from '../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { switchableBranches } from '../branches/switchable-branches'
+import { forcePushConfirmCopy } from '../workflows/use-force-push-confirm'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 
 type Props = {
@@ -23,7 +24,9 @@ export function MobileSourceControlModals({ state }: Props) {
     createdPr,
     setCreatedPr,
     checkoutBranch,
-    runGitAction
+    runGitAction,
+    forcePushQuestion,
+    answerForcePush
   } = state
   const branchOptions = localBranches
     ? switchableBranches(localBranches, status?.branch).map((b) => ({ value: b, label: b }))
@@ -54,6 +57,18 @@ export function MobileSourceControlModals({ state }: Props) {
           setDiscardTarget(null)
         }}
         onCancel={() => setDiscardTarget(null)}
+      />
+
+      <ConfirmModal
+        visible={forcePushQuestion !== null}
+        {...forcePushConfirmCopy(
+          forcePushQuestion?.branch ?? '',
+          forcePushQuestion?.commitsFirst === true,
+          t
+        )}
+        destructive
+        onConfirm={() => answerForcePush(true)}
+        onCancel={() => answerForcePush(false)}
       />
 
       <PickerModal

@@ -201,6 +201,15 @@ export class TelegramBotApiClient {
     )
   }
 
+  editMessageReplyMarkup(
+    chatId: number,
+    messageId: number,
+    replyMarkup: TelegramInlineKeyboardMarkup
+  ): Promise<unknown> {
+    const body = { chat_id: chatId, message_id: messageId, reply_markup: replyMarkup }
+    return this.transport.callJson('editMessageReplyMarkup', body)
+  }
+
   deleteMessage(params: {
     chatId: number | string
     messageId: number

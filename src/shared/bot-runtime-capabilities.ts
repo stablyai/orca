@@ -1,3 +1,5 @@
+import { isBotChatSharingReleased } from './bots/sharing/bot-chat-sharing-release'
+
 // Host serves bots to phones: the bot and automation routes, bots.activity and a phone's bots.update. Older hosts lack it, so the page keeps plain folder rows.
 export const BOTS_MOBILE_RUNTIME_CAPABILITY = 'bots.mobile.v1' as const
 
@@ -93,8 +95,12 @@ export const BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY =
 export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
 
 // Read only alongside v1: a `layout.apply` pin or unpin on a bot's page keeps its Home first, so clients may
-// pin side chats there. `session.tabs.setTabProps` still refuses them; an older host can put a pin ahead of Home.
+// pin side chats there. `session.tabs.setTabProps` still refuses them on v2 hosts; an older host can put a pin ahead of Home.
 export const BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY = 'bots.home-pin.v2' as const
+
+// Read only alongside v1: `session.tabs.setTabProps` pins and unpins a bot's main-owned side chats while
+// keeping Home first, so web and other session.tabs clients can pin side chats too.
+export const BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY = 'bots.home-pin.v3' as const
 
 // Host has the Waiting item status (bots.items.owner.status `waiting` with `note`), and clients send it
 // too: a host shows Waiting only to a client that reads it, and as In progress to one that doesn't.
@@ -157,6 +163,10 @@ export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as co
 // older host refuses those calls, so a teammate's Orca shows its connectors read-only there.
 export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
 
+// Host has `bots.chats.share`: a person shares one of their chats with others who have the bot; on an
+// older host no chat offers it. Exported for the app's window, which comes next.
+export const BOTS_CHAT_SHARE_CAPABILITY = 'bots.chat-share.v1' as const
+
 // Host has `bots.connection.set`: a teammate takes the shared agent off one Linear workspace, GitHub org or
 // Discord server, or puts it back in an org; on an older host a teammate sees no Remove or Add back.
 export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v1' as const
@@ -164,6 +174,10 @@ export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v
 // Host makes a scan code that a Lark account outside mainland China can use; one from an older host is
 // expired at once, so only manual setup is offered there.
 export const BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY = 'bots.lark-account-scan.v1' as const
+
+// Host takes `serverAddress` on bots.lark.connectManual; an older host drops it and would send the app
+// secret to the public server, so the field is not offered there.
+export const BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY = 'bots.lark-server-address.v1' as const
 
 // Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
 // owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
@@ -239,6 +253,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_TEAMS_PEOPLE_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_RUNTIME_CAPABILITY,
   BOTS_HOME_PIN_SIDE_CHATS_RUNTIME_CAPABILITY,
+  BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
   BOTS_ITEM_REASSIGN_CAPABILITY,
   BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY,
@@ -248,10 +263,12 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_WORKSPACES_CAPABILITY,
   BOTS_SHARE_TEAMMATE_VIEWS_CAPABILITY,
   BOTS_SHARE_OWNER_VIEW_CAPABILITY,
+  ...(isBotChatSharingReleased() ? ([BOTS_CHAT_SHARE_CAPABILITY] as const) : []),
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,
   BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY,
+  BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,

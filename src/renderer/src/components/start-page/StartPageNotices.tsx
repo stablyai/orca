@@ -83,7 +83,7 @@ export function StartPageNotices({
             )}
         </Hint>
       ) : null}
-      {props.ephemeralVmRecipeError && !projectless ? (
+      {props.ephemeralVmRecipeError && !projectless && !startsThread ? (
         <Hint tone="error">{props.ephemeralVmRecipeError}</Hint>
       ) : null}
       {props.selectedRepoRequiresConnection && props.selectedRepoConnectionId && !projectless ? (

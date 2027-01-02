@@ -59,7 +59,7 @@ import {
   stripSequencedStartupResumeArgv
 } from '../../pty/host-env/codex-resume'
 import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/launchers/linux-terminal-orca-cli-shim'
-import { bindTerminalPaneStatusLifecycle } from './pane/terminal-pane-status-lifecycle'
+import { bindTerminalPaneStatusLifecycle } from '../../pty/pane/terminal-pane-status-lifecycle'
 
 export type InstallPtyIpcArgs = {
   runtime?: OrcaRuntimeService

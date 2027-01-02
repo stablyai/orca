@@ -69,6 +69,14 @@ export function settleStructuredLaunchFirstMessageFromJournal(
   notifyStructuredLaunchListeners(sessionId)
 }
 
+/** The launch is known only from before a restart or reload; a refused one made no chat. */
+export function structuredAgentSessionLaunchRestored(sessionId: string): boolean {
+  const state = getStructuredLaunchStateBySessionId(sessionId)
+  return state
+    ? state.restored === true
+    : (readStructuredAgentLaunchRecord(sessionId)?.lifecycle ?? 'failed') !== 'failed'
+}
+
 /** The launch adopts an existing conversation, which may keep a model of its own. */
 export function getStructuredAgentSessionLaunchResumes(sessionId: string): boolean {
   // A fork opens onto history it adopts, as a resume does.

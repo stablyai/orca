@@ -13,7 +13,7 @@ type SubscriptionEntry = {
   preparingSoftRelease?: boolean
 }
 
-export type SubscriptionRegistration = {
+type SubscriptionRegistration = {
   releaseIfCurrent(): void
 }
 

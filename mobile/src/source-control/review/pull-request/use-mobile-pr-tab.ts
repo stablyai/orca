@@ -132,7 +132,6 @@ export function useMobilePrTab(input: Input) {
     connState,
     worktreeId,
     prNumber,
-    headSha: input.headSha,
     prRepo,
     gitlabProject,
     checks: readyChecks,
@@ -177,7 +176,9 @@ export function useMobilePrTab(input: Input) {
     workspaceLabel: launchWorkspaceLabel,
     hostCapabilities,
     hostStatusPending: statusPending,
-    hostStatusReadable: statusReadable
+    hostStatusReadable: statusReadable,
+    branch: gitBranch,
+    prResource: prScope.resource
   })
   const actions = input.shared?.actions ?? ownActions
   const triage = input.shared?.triage ?? ownTriage

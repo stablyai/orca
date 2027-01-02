@@ -19,7 +19,7 @@ import {
   sendPtyDataToRenderer,
   sendPtyHiddenOutputActivity
 } from './payload'
-import { shouldSendInteractiveOutputNow } from './interactive'
+import { shouldSendInteractiveOutputNow } from '../../../pty/delivery/interactive'
 import { requestDeliveryResyncForGatedPty } from './accounting'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import { clearFlushTimerIfIdle } from './flush'

@@ -18,7 +18,7 @@ import { revalidateGitHubRestJson } from '../api/github-rest-revalidation'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 
 // Keep successful-empty and failed listings distinguishable; fallback toasts belong to the Tasks envelope.
-export type IssueListResult = {
+type IssueListResult = {
   items: IssueInfo[]
   error?: ClassifiedError
 }

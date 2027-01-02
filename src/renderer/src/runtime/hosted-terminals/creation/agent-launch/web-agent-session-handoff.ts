@@ -18,7 +18,7 @@ type WebAgentSessionHandoffState = {
 }
 
 const handoffByProvisionalTab = new Map<string, WebAgentSessionHandoffState>()
-export const MAX_WEB_AGENT_SESSION_HANDOFFS = 512
+const MAX_WEB_AGENT_SESSION_HANDOFFS = 512
 
 function handoffKey(args: WebAgentSessionHandoffKey): string {
   return `${args.environmentId}\0${args.worktreeId}\0${args.provisionalTabId}`

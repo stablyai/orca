@@ -167,10 +167,15 @@ function unreadNotice(
   const row = runtime.parts.orchestration
     .getOrchestrationDb()
     .db.prepare(
-      `SELECT id, body FROM messages WHERE thread_id = ? AND to_handle = ? AND id <> ? AND read = 0
+      `SELECT id, body FROM messages WHERE thread_id = ? AND to_handle = ? AND reply_to = ? AND id <> ? AND read = 0
        ORDER BY sequence DESC LIMIT 1`
     )
-    .get(question.message_id, `dispatch:${question.dispatch_id}`, question.message_id)
+    .get(
+      question.message_id,
+      `dispatch:${question.dispatch_id}`,
+      question.message_id,
+      question.message_id
+    )
   return typeof row?.id === 'string' && typeof row.body === 'string'
     ? { id: row.id, body: row.body }
     : undefined

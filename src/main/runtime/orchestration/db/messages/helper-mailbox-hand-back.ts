@@ -2,6 +2,7 @@ import { dropReaderlessRunQuestions } from '../questions/readerless-run-question
 import type { OrchestrationDb } from '../orchestration-db'
 import { currentRunCoordinatorAddressesSql } from '../runs/run-coordinator-orca-session'
 import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
+import { noteQuestionEdge } from './question-edges'
 
 /** Mail a settling helper creator never handled, now owned by its Run's mailbox. */
 export type MailHandBack = { mailbox: string; messageIds: string[]; types: string[] }
@@ -17,7 +18,10 @@ const FROM_COORDINATOR_SQL = `(EXISTS (
 /** Mailbox ownership is authoritative; payload and sender fields can be absent. Unary + keeps the
  *  planner on the mailbox index, and each candidate's question is looked up by its id, so neither the
  *  Run's mail nor its questions are walked. */
-export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
+export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type,
+    (SELECT q.taken_by FROM question_threads q
+      WHERE q.message_id = messages.id AND q.awaiting = 1) AS question_taker
+  FROM messages
   WHERE +run_id = ? AND to_handle = ? AND (
     (read = 0 AND delivery_contract = 'current_delivery'
       AND type IN ('worker_done', 'escalation', 'status')
@@ -83,6 +87,12 @@ export function handHelperMailToRun(
     .run(handBack.mailbox, JSON.stringify(handBack.messageIds))
   db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(mailbox)
   noteRoutedMessagesToRunMailbox(db, handBack.mailbox, handBack.messageIds)
+  for (const { id, question_taker: taker } of rows) {
+    if (typeof id === 'string' && typeof taker === 'string') {
+      // The parent worker's hold on this question ends with its Dispatch.
+      noteQuestionEdge({ kind: 'coordinator', taker, messageId: id })
+    }
+  }
   dropReaderlessRunQuestions(db, runId)
   db.pendingMailHandBacks.push(handBack)
   if (db.pendingMailHandBacks.length === 1) {

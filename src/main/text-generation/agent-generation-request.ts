@@ -20,6 +20,7 @@ import { openCodeVariantRetryPlan } from '#shared/source-control/ai/generation/o
 import { cursorUnsupportedTrustRetryPlan } from './failures/cursor-unsupported-trust-retry'
 import { copilotUnavailableModelRetryPlan } from './failures/copilot-unavailable-model-retry'
 import { codexUnavailableModelRetryPlan } from './failures/codex-unavailable-model-retry'
+import { planCodexDefaultModel } from './execution/codex-custom-provider-default-model'
 import { withClaudeAccountOverrideReason } from './failures/claude-account-override-failure'
 import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
 import { runLocalPlanForAgent } from './execution/source-control-local-generation'
@@ -74,6 +75,7 @@ export async function runGenerationRequest(input: {
   if (!planned.ok) {
     return { success: false, error: planned.error, ...textGenerationFailureCodeFields(planned) }
   }
+  const codexDefaultModel = planCodexDefaultModel({ params, prompt, planned, target: input.target })
   // Chats already run Orca's copy of an agent the user hasn't installed; its text tasks must too.
   // The lookup awaits before the agent registers its cancel token, so the lane token covers it.
   const local = input.target.kind === 'local' ? input.target : null
@@ -87,14 +89,18 @@ export async function runGenerationRequest(input: {
         input.operation,
         lookupTarget.cwd,
         (_isCanceled, signal) =>
-          resolveGenerationBinary({
-            agentId: params.agentId,
-            agentCommandOverride: params.agentCommandOverride,
-            plan: planned.plan,
-            target: lookupTarget,
-            useCwdForNative: true,
-            signal
-          }),
+          // Waiting for the provider here keeps a cancel that arrives during the config read.
+          Promise.all([
+            resolveGenerationBinary({
+              agentId: params.agentId,
+              agentCommandOverride: params.agentCommandOverride,
+              plan: planned.plan,
+              target: lookupTarget,
+              useCwdForNative: true,
+              signal
+            }),
+            codexDefaultModel.firstPlan
+          ]).then(([binary]) => binary),
         lookupTarget.laneId,
         budgetMs
       )
@@ -132,7 +138,8 @@ export async function runGenerationRequest(input: {
     ...plan,
     args: plan.args.map(generationArgumentText)
   })
-  const plan = localPlan(planned)
+  const firstPlan = await codexDefaultModel.firstPlan
+  const plan = localPlan(firstPlan)
   const launch = (
     plan: CommitMessagePlan<GenerationArgument>,
     attemptTimeoutMs: number
@@ -247,6 +254,9 @@ export async function runGenerationRequest(input: {
               // What Codex's own default then hit, for the details view.
               errorDetail: rerun.error
             }
+    } else {
+      const rerun = codexDefaultModel.planAfterUnroutedModel(firstPlan, result.failureOutput)
+      result = rerun ? await execute(localPlan(rerun)) : result
     }
   }
   if (!result.success && input.params.agentId === 'claude' && local && !local.wslDistro) {

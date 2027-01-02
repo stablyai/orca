@@ -162,7 +162,7 @@ export function useMobileSessionDiffComments(
   }, [loadDiffComments])
 
   const addDiffCommentForFile = useCallback(
-    async (note: Parameters<DiffCommentActions['onAdd']>[0]): Promise<boolean> => {
+    async (...[note, readLine]: Parameters<DiffCommentActions['onAdd']>): Promise<boolean> => {
       if (diffCommentBusy) {
         return false
       }
@@ -171,9 +171,16 @@ export function useMobileSessionDiffComments(
       setDiffCommentBusy(true)
       triggerSelection()
       try {
+        if (connState !== 'connected') {
+          throw new Error(offlineRefusal())
+        }
+        const lineNumber = await readLine()
+        if (lineNumber === null) {
+          return false
+        }
         const saved = await saveNewMobileDiffComment(
           diffCommentsRef.current,
-          { ...note, worktreeId, createdAt: Date.now() },
+          { ...note, lineNumber, worktreeId, createdAt: Date.now() },
           (next) => saveDiffComments(next)
         )
         if (!saved) {
@@ -198,6 +205,7 @@ export function useMobileSessionDiffComments(
     [
       activeSessionTabIdRef,
       announceNoteAdded,
+      connState,
       diffCommentBusy,
       notesSync,
       saveDiffComments,

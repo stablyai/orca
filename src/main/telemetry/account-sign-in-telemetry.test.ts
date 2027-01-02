@@ -1,14 +1,13 @@
-import { EventEmitter } from 'node:events'
+import {
+  CodexAppServerRequestError,
+  CodexAppServerTimeoutError
+} from '../codex/app-server/codex-app-server-request-error'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { platform, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
 import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
-import type { Store } from '../persistence/loading-store/store'
 import { prepareClaudeSignInBrowser } from '../claude-accounts/sign-in/claude-sign-in-browser'
 import { signInReason } from './sign-in-failure'
 import { classifySignInError, signInError } from './account-sign-in-telemetry'
@@ -18,6 +17,7 @@ import { AgyForeignCredentialAuthority } from '../antigravity/credentials/agy-la
 import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/claude-pasted-code-login'
 
 type Captured = { event: string; properties: Record<string, unknown> }
+let saveCodexLogin: ((home: string) => void) | undefined
 let loginEnv: NodeJS.ProcessEnv | undefined
 type AppServerNotif = (method: string, params: unknown) => void
 const { captured, agyState, copyCompletion, appRoot } = vi.hoisted(() => {
@@ -27,7 +27,7 @@ const { captured, agyState, copyCompletion, appRoot } = vi.hoisted(() => {
   })
   const list: Captured[] = []
   const agy: { child: unknown } = { child: null }
-  const copy: { error: string | null; success: boolean; startError?: Error } = {
+  const copy: { error: string | null; success: boolean; startError?: Error; silent?: boolean } = {
     error: null,
     success: true
   }
@@ -57,24 +57,28 @@ vi.mock('#shared/app-lifecycle/app-environment', () => ({
 }))
 vi.mock('@orca/process-host', () => ({ spawnProcess: () => agyState.child }))
 vi.mock('../codex-cli/command', () => ({
-  resolveCodexCommandAsync: () => Promise.resolve('codex')
+  resolveCodexCommandAsync: () => Promise.resolve(join(tmpdir(), 'codex'))
 }))
 vi.mock('../codex/app-server/codex-app-server-session', () => ({
   runCodexAppServerSession: async (
     opts: {
       env?: Record<string, string>
+      signal?: AbortSignal
       envToDelete?: readonly string[]
       onNotification?: AppServerNotif
     },
     run: (rpc: { request: () => Promise<unknown>; signal?: AbortSignal }) => Promise<void>
   ) =>
     run({
+      signal: opts.signal,
       request: async () => {
+        loginEnv = resolveProviderChildEnv(opts, process.env)
         if (copyCompletion.startError) {
           throw copyCompletion.startError
         }
         setTimeout(
           () =>
+            !copyCompletion.silent &&
             opts.onNotification?.('account/login/completed', {
               loginId: 'login-1',
               success: copyCompletion.success,
@@ -82,20 +86,28 @@ vi.mock('../codex/app-server/codex-app-server-session', () => ({
             }),
           0
         )
-        loginEnv = resolveProviderChildEnv(opts, process.env)
+        if (opts.env?.CODEX_HOME) {
+          saveCodexLogin?.(opts.env.CODEX_HOME)
+        }
         return { loginId: 'login-1', authUrl: 'https://auth.openai.com/oauth/authorize?x=1' }
       }
     })
 }))
 
-import { ClaudeAccountService } from '../claude-accounts/service'
 import { HostAccountSignInFlows } from '../runtime/agent-session/environment/host-account-sign-in-flows'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import {
   buildCodexLoginProxyEnv,
   runCodexLoginSession
 } from '../codex-accounts/login/codex-login-session'
-import { CodexAccountService } from '../codex-accounts/service'
+import { createCodexAuthJson } from '../codex-accounts/runtime-home/runtime-home-service-test-harness'
+import {
+  fakeAgyChild,
+  makeClaudeService,
+  makeCodexService,
+  makeStore,
+  saveClaudeLogin
+} from './account-sign-in-telemetry.test-fixture'
 import {
   antigravitySignInReleased,
   cancelAntigravityChatSignIn,
@@ -110,63 +122,6 @@ const makeRoot = () => {
   return dir
 }
 const signInEvents = () => captured.filter((c) => c.event === 'account_sign_in_result')
-
-function makeStore(optedIn: boolean | null, installId = 'install-sign-in-test'): Store {
-  let settings: GlobalSettings = {
-    ...getDefaultSettings('/tmp'),
-    telemetry: { installId, optedIn, existedBeforeTelemetryRelease: false }
-  }
-  const stub = {
-    getSettings: () => settings,
-    updateSettings: (patch: Partial<GlobalSettings>) => {
-      settings = { ...settings, ...patch }
-    },
-    getActivityBarPosition: () => 'left',
-    parts: {}
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements only the Store methods called by account services and telemetry.
-  return stub as unknown as Store
-}
-
-function makeClaudeService(
-  store: Store,
-  root: string,
-  runLogin: ConstructorParameters<typeof ClaudeAccountService>[3]
-) {
-  const folder = (id: string) => {
-    const dir = join(root, id)
-    mkdirSync(dir, { recursive: true })
-    return { configDir: dir, readPath: dir }
-  }
-  const rateLimits = {
-    evictInactiveClaudeCache: () => {},
-    refreshForClaudeAccountChange: () => Promise.resolve()
-  }
-  const runtimeAuth = {
-    getRuntimeConfigDir: () => root,
-    prepareAccountFolder: async (id: string) => folder(id),
-    removeAccountFolder: async () => {},
-    syncForCurrentSelection: async () => ({ outcome: 'moved' as const }),
-    router: {
-      userHome: root,
-      userConfigDir: () => root,
-      accountHome: (id: string) => join(root, id),
-      systemDefaultHome: () => root,
-      systemDefaultLoginAsync: async () => null,
-      coveredBySystemDefault: () => false
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for ClaudeAccountService tests.
-  return new ClaudeAccountService(store, rateLimits as never, runtimeAuth as never, runLogin)
-}
-
-const fakeAgyChild = () =>
-  Object.assign(new EventEmitter(), {
-    stdout: new PassThrough(),
-    stderr: new PassThrough(),
-    stdin: new PassThrough(),
-    kill: vi.fn()
-  })
 
 describe('account_sign_in_result telemetry', () => {
   beforeEach(async () => {
@@ -197,6 +152,8 @@ describe('account_sign_in_result telemetry', () => {
   })
 
   afterEach(async () => {
+    delete copyCompletion.startError
+    delete copyCompletion.silent
     vi.useRealTimers()
     await antigravitySignInReleased()
     await shutdownTelemetry()
@@ -308,6 +265,64 @@ describe('account_sign_in_result telemetry', () => {
     }
   })
 
+  it.each(['queued', 'preparing'])(
+    'cancels early Claude Add while %s and allows retry',
+    async (phase) => {
+      const started = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const homes: string[] = []
+      const claude = makeClaudeService(
+        makeStore(true),
+        makeRoot(),
+        async (_, folder) => {
+          homes.push(folder.windowsPath)
+          saveClaudeLogin(folder.windowsPath)
+          return ''
+        },
+        () => {
+          started.resolve()
+          return release.promise
+        }
+      )
+      const first = claude.addAccount()
+      if (phase === 'preparing') {
+        await started.promise
+      }
+      const accepted = claude.cancelPendingLogin()
+      release.resolve()
+      const retry = claude.addAccount()
+      const results = await Promise.allSettled([first, retry])
+      expect(accepted).toBe(true)
+      expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled'])
+      expect(homes).toHaveLength(1)
+      expect(signInEvents().map((e) => e.properties.result)).toEqual(['cancelled', 'ok'])
+    }
+  )
+
+  it('cancels early Codex Add while queued and allows retry', async () => {
+    appRoot.dir = makeRoot()
+    vi.stubEnv('HOME', appRoot.dir)
+    vi.stubEnv('USERPROFILE', appRoot.dir)
+    const homes: string[] = []
+    saveCodexLogin = (home) => {
+      homes.push(home)
+      writeFileSync(join(home, 'auth.json'), createCodexAuthJson('a@x.test', 'A', 'r'))
+    }
+    onTestFinished(() => {
+      saveCodexLogin = undefined
+    })
+    copyCompletion.success = true
+    const codex = makeCodexService(makeStore(true))
+    const first = codex.addAccount({ copyLink: true })
+    const accepted = codex.cancelPendingLogin()
+    const retry = codex.addAccount({ copyLink: true })
+    const results = await Promise.allSettled([first, retry])
+    expect(accepted).toBe(true)
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled'])
+    expect(homes).toHaveLength(1)
+    expect(signInEvents().map((e) => e.properties.result)).toEqual(['cancelled', 'ok'])
+  })
+
   it('drives ClaudeAccountService and HostAccountSignInFlows through all outcomes once each', async () => {
     const root = makeRoot()
     const store = makeStore(true)
@@ -316,14 +331,7 @@ describe('account_sign_in_result telemetry', () => {
       signal?: AbortSignal,
       onStdout?: (chunk: string) => void
     ) => Promise<string> = async (dir) => {
-      writeFileSync(
-        join(dir, '.claude.json'),
-        JSON.stringify({ oauthAccount: { emailAddress: 'a@x.test' } })
-      )
-      writeFileSync(
-        join(dir, '.credentials.json'),
-        JSON.stringify({ claudeAiOauth: { accessToken: 't', refreshToken: 'r' } })
-      )
+      saveClaudeLogin(dir)
       return ''
     }
     const claude = makeClaudeService(store, root, (_args, cfg, _t, opts) =>
@@ -492,6 +500,81 @@ describe('account_sign_in_result telemetry', () => {
     expect(loginEnv).not.toHaveProperty('OPENAI_API_KEY')
   })
 
+  const saved = [
+    'closed tab',
+    'workspace routing discovery failed',
+    'failed to load workspace requirements: cloud config: request failed',
+    'unknown completion error'
+  ]
+  const refused = [
+    'Sign in to a government workspace to use the configured government backend.',
+    'required ChatGPT backend conflicts with workspace routing',
+    'OAuth callback returned access_denied'
+  ]
+  const loginDisabled = 'ChatGPT login is disabled. Use API key login instead.'
+  const startErrors: Record<string, Error> = {
+    'old CLI': new Error('codex app-server exited before completing the session'),
+    missing: Object.assign(new Error('ENOENT'), { providerExecutableMissing: true }),
+    timeout: new CodexAppServerTimeoutError('deadline'),
+    refusal: new CodexAppServerRequestError('account/login/start', -1, loginDisabled)
+  }
+  it.each([...saved, ...refused, 'cancel', 'timeout', 'missing', 'old CLI', 'refusal'])(
+    'Windows Codex browser login handles %s',
+    async (scenario) => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+      vi.useFakeTimers()
+      const home = makeRoot()
+      const opened: string[] = []
+      const started = Promise.withResolvers<void>()
+      let cancel = () => false
+      copyCompletion.success = false
+      copyCompletion.error = scenario
+      copyCompletion.silent = scenario === 'closed tab'
+      copyCompletion.startError = startErrors[scenario]
+      const result = runCodexLoginSession(home, {
+        wslCommand: 'wsl.exe',
+        proxyEnv: {},
+        spawn: () => {
+          throw new Error('console')
+        },
+        killProcessTree() {},
+        setCancel: (fn) => void (cancel = fn),
+        onAuthUrl() {},
+        openAuthUrl(url) {
+          opened.push(url)
+          started.resolve()
+          if (scenario === 'cancel') {
+            cancel()
+          } else {
+            writeFileSync(join(home, 'auth.json'), '{"tokens":{}}')
+          }
+        }
+      }).catch((error: unknown) => error)
+      await Promise.race([started.promise, result])
+      await vi.advanceTimersByTimeAsync(6000)
+      const failure = await result
+      if (saved.includes(scenario)) {
+        expect(failure).toBeUndefined()
+        expect(opened).toEqual(['https://auth.openai.com/oauth/authorize?x=1'])
+      } else if (refused.includes(scenario)) {
+        expect(failure).toMatchObject({ message: expect.stringContaining(scenario) })
+      } else if (scenario === 'cancel') {
+        expect(failure).toMatchObject({ message: 'Codex sign-in was cancelled.' })
+      } else if (scenario === 'timeout') {
+        expect(failure).toMatchObject({ signInOutcome: 'timeout' })
+        expect(failure).toMatchObject({ data: { hostCopy: { code: 'codexSignInTimedOut' } } })
+      } else if (scenario === 'missing') {
+        expect(failure).toMatchObject({ message: 'Codex CLI not found.' })
+        expect(signInReason(failure)).toBe('cli_missing')
+      } else if (scenario === 'refusal') {
+        expect(signInReason(failure)).toBe('policy_blocked')
+      } else {
+        expect(failure).toMatchObject({ message: 'console' })
+        expect(loginEnv?.CODEX_HOME).toBe(home)
+      }
+    }
+  )
+
   it('cancels a Codex shell wait without starting either login path', async () => {
     loginEnv = undefined
     const waiting = Promise.withResolvers<void>()
@@ -525,7 +608,6 @@ describe('account_sign_in_result telemetry', () => {
     vi.stubEnv('HOME', appRoot.dir)
     vi.stubEnv('USERPROFILE', appRoot.dir)
     copyCompletion.success = false
-    const rateLimits = { refreshForCodexAccountChange: async () => {} }
     for (const scheme of ['socks', 'socks4', 'socks5']) {
       expect(buildCodexLoginProxyEnv({ httpProxyUrl: `${scheme}://proxy.test:1080` })).toEqual({})
     }
@@ -544,23 +626,19 @@ describe('account_sign_in_result telemetry', () => {
       httpProxyUrl: 'http://user:proxy-secret@proxy.test:3128',
       httpProxyBypassRules: 'internal.test;example.test'
     })
-    const runtimeHome = {
-      clearLastWrittenAuthJson: () => {},
-      syncForCurrentSelection: () => {},
-      whenRunningAccountHistoryPassEnds: async () => {}
-    }
     const resolveBase = async () => ({
       Https_Proxy: 'http://shell.test',
       NO_PROXY: '*',
       Codex_Ca_Certificate: '/codex-ca'
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for CodexAccountService copy-link test.
-    const fixtures = [store, rateLimits as never, runtimeHome as never] as const
-    const codex = new CodexAccountService(...fixtures, undefined, resolveBase)
+    const codex = makeCodexService(store, resolveBase)
     const startFailures = [
       [{ syscall: 'write', code: 'EPIPE' }, 'process_exit'],
       [{ syscall: 'read', code: 'ECONNRESET' }, 'process_exit'],
-      [{ providerLaunchFailed: true, code: 'EACCES', path: 'codex' }, 'cli_unrunnable'],
+      [
+        { providerLaunchFailed: true, code: 'EACCES', path: join(tmpdir(), 'codex') },
+        'cli_unrunnable'
+      ],
       [{ providerLaunchFailed: true, code: 'ENOENT', path: 'launcher' }, 'unknown']
     ] as const
     for (const [failure, reason] of startFailures) {
@@ -585,7 +663,7 @@ describe('account_sign_in_result telemetry', () => {
         'error',
         'network'
       ],
-      ['ChatGPT login is disabled. Use API key login instead.', 'error', 'config_blocked']
+      ['ChatGPT login is disabled. Use API key login instead.', 'error', 'policy_blocked']
     ] as const
     for (const [detail, result, reason] of cases) {
       copyCompletion.error = detail
@@ -602,18 +680,30 @@ describe('account_sign_in_result telemetry', () => {
       expect(JSON.stringify(properties)).not.toContain(detail)
     }
     mkdirSync(join(appRoot.dir, '.codex'), { recursive: true })
-    writeFileSync(join(appRoot.dir, '.codex', 'config.toml'), 'model_provider = "private-provider"')
-    await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
-    expect(signInEvents().at(-1)!.properties).toMatchObject({
-      result: 'error',
-      reason: 'config_blocked'
-    })
-    expect(JSON.stringify(signInEvents().at(-1))).not.toContain('private-provider')
+    copyCompletion.error = 'ChatGPT login is disabled. Use API key login instead.'
+    const pin = 'model_provider = "private-provider"'
+    const custom = `${pin}\n[model_providers.private-provider]\nrequires_openai_auth = true`
+    const configs = [
+      [custom, 'policy_blocked'],
+      [pin, 'config_blocked'],
+      [custom.replaceAll('private-provider', 'ollama'), 'config_blocked'],
+      [`${custom}\nbroken =`, 'config_blocked'],
+      [`${custom}\nenv_key = "KEY"`, 'config_blocked'],
+      [`${custom}\nexperimental_bearer_token = "test"`, 'config_blocked'],
+      [`${custom}\nauth = {}`, 'config_blocked'],
+      [`${custom}\naws = {}`, 'config_blocked']
+    ]
+    for (const [config, reason] of configs) {
+      writeFileSync(join(appRoot.dir, '.codex', 'config.toml'), config)
+      await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
+      expect(signInEvents().at(-1)!.properties).toMatchObject({ result: 'error', reason })
+      expect(JSON.stringify(signInEvents().at(-1))).not.toContain('private-provider')
+    }
     appRoot.dir = makeRoot()
     writeFileSync(join(appRoot.dir, 'codex-accounts'), '')
     await expect(codex.addAccount({ copyLink: true })).rejects.toThrow()
     expect(signInEvents().at(-1)!.properties.reason).toBe('storage')
-    expect(signInEvents()).toHaveLength(cases.length + startFailures.length + 2)
+    expect(signInEvents()).toHaveLength(cases.length + startFailures.length + configs.length + 1)
   })
 
   it('drives startAntigravityChatSignIn through save outcomes, signInAgain, settings change, refusal, and cancel', async () => {

@@ -5,12 +5,16 @@ import {
 } from '#shared/terminal/stream/terminal-stream-protocol'
 import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/protocol-version'
-import { TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import {
+  TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
+  TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY
+} from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, assert, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   createRemoteRuntimeTransportMocks,
+  installFakeServerPaneHost,
   readyHostSessionInventoryResponse
 } from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
@@ -194,6 +198,33 @@ it('still lets a newer open wake the host after the create it replaced fails', a
   answers['terminal.resolvePane']!.resolve(fail('terminal_not_found'))
   await vi.waitFor(() => expect(calls.length).toBeGreaterThan(2))
   expect(calls.slice(2).filter(([, wakes]) => !wakes)).toEqual([])
+})
+
+it('leaves a sleeping host pane asleep when its mirror is destroyed between polls', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  const { transport } = await createPane(host.id, true, 'web-terminal-host-tab-1')
+  const { host: serverPane } = installFakeServerPaneHost(bridge, () => callbacks)
+  serverPane.slept = true
+  const answer = bridge.runtimeCall.getMockImplementation()
+  assert.isDefined(answer)
+  let listed = false
+  bridge.runtimeCall.mockImplementation(async (request) => {
+    if (!listed && request.method === 'session.tabs.activate') {
+      return { ok: false, error: { code: 'tab_not_found', message: 'tab_not_found' } }
+    }
+    listed ||= request.method === 'session.tabs.list'
+    return answer(request)
+  })
+
+  const connecting = transport.connect({ url: '', callbacks: {} })
+  await vi.advanceTimersByTimeAsync(200)
+  expect(listed).toBe(true)
+  transport.destroy?.()
+  await vi.advanceTimersByTimeAsync(300)
+  await connecting
+
+  expect(serverPane.slept).toBe(true)
 })
 
 it('keeps a live split open when separate stale host listings show only its sibling', async () => {
@@ -454,6 +485,53 @@ it('resumes a saved agent through the host after a refusal, so no second agent j
       spawnIntent: 'automatic-restore'
     }
   ])
+})
+
+it('resumes a custom Claude agent with its own command, and repeats that request after a lost answer', async () => {
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  const { transport } = await createPane(host.id)
+  onTestFinished(() => transport.destroy?.())
+  const launches: { method: string; params: Record<string, unknown> }[] = []
+  bridge.runtimeCall.mockImplementation(async ({ method, params }) => {
+    if (method === 'status.get') {
+      const capabilities = [
+        AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY,
+        TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY
+      ]
+      return { ok: true, result: { capabilities } }
+    }
+    if (method === 'terminal.create' || method === 'terminal.ensureAgentSession') {
+      launches.push({ method, params })
+      if (launches.length === 1) {
+        return { ok: false, error: { code: 'runtime_unavailable', message: 'lost' } }
+      }
+    }
+    return { ok: true, result: { terminal: { handle: 'terminal-1' } } }
+  })
+  const env = { ORCA_CUSTOM_CLI_AGENT_ID: 'claude-work', CLAUDE_CONFIG_DIR: '/srv/.claude-work' }
+  const launchConfig = { agentCommand: 'claude-work', agentArgs: '', agentEnv: env }
+  const connected = transport.connect({
+    url: '',
+    command: 'claude-work --resume abc',
+    env,
+    launchConfig,
+    launchAgent: 'claude',
+    resumeProviderSession: { key: 'session_id', id: 'abc' },
+    resumeOrigin: 'saved',
+    callbacks: {}
+  })
+  await vi.advanceTimersByTimeAsync(1_000)
+  await connected
+
+  expect(launches.map(({ method }) => method)).toEqual(['terminal.create', 'terminal.create'])
+  expect(launches[0]?.params).toMatchObject({
+    command: 'claude-work --resume abc',
+    env,
+    launchConfig,
+    resumeProviderSession: { key: 'session_id', id: 'abc' }
+  })
+  expect(launches[1]?.params).toEqual({ ...launches[0]?.params, reconcileExisting: true })
 })
 
 it('never adopts a host retired between hydration and the first connect', async () => {

@@ -1,7 +1,8 @@
 import type { Translate } from '../../../i18n/mobile-i18n'
+import type { MobileManagedInstall } from './use-mobile-managed-install'
 
-export type MobileAgentInstallAction = {
-  kind: 'install' | 'website'
+type MobileAgentInstallAction = {
+  kind: 'install' | 'website' | 'cancel'
   label: string
   /** The strip's shorter label. */
   short: string
@@ -16,8 +17,11 @@ export type MobileAgentInstallCard = {
   hint: string | null
   failed: boolean
   working: boolean
+  progress: { percent: number | null; detail: string } | null
   action: MobileAgentInstallAction | null
 }
+
+const megabytes = (bytes: number): string => (bytes / 1_000_000).toFixed(1)
 
 function offer(agent: string, t: Translate): MobileAgentInstallCard {
   return {
@@ -28,6 +32,7 @@ function offer(agent: string, t: Translate): MobileAgentInstallCard {
     hint: null,
     failed: false,
     working: false,
+    progress: null,
     action: installAction('install', agent, t)
   }
 }
@@ -94,4 +99,77 @@ export function mobileTerminalInstallCard(
     ),
     stripDetail: t('chat.install.terminalShort', 'Installs in a terminal')
   }
+}
+
+/** For an agent Orca downloads itself; null once the host can run it. */
+export function mobileManagedInstallCard(
+  agent: string,
+  state: MobileManagedInstall | null,
+  t: Translate
+): MobileAgentInstallCard | null {
+  if (!state || state.source !== null) {
+    return null
+  }
+  const { operation } = state
+  const running = operation && runningTitle(operation.phase, agent, t)
+  if (operation && running) {
+    const { downloadedBytes: done, totalBytes: total } = operation
+    const cancel = t('common.cancel', 'Cancel')
+    return {
+      ...titled(agent, running, t),
+      progress: {
+        percent:
+          operation.phase === 'downloading' && total ? Math.min(100, (done / total) * 100) : null,
+        detail:
+          operation.phase === 'downloading' && total !== null
+            ? t('chat.install.progressOf', '{{done}} of {{total}} MB', {
+                done: megabytes(done),
+                total: megabytes(total)
+              })
+            : ''
+      },
+      action: { kind: 'cancel', label: cancel, short: cancel }
+    }
+  }
+  if (operation?.kind === 'install' && operation.phase === 'failed') {
+    const reason = operation.error ?? t('chat.install.failed', 'Installation failed. Try again.')
+    return { ...failedCard(agent, t), detail: reason, stripDetail: reason }
+  }
+  if (!state.available) {
+    return titled(
+      agent,
+      t('chat.install.unavailable', '{{agent}} is not available on this host.', { agent }),
+      t
+    )
+  }
+  const size = state.downloadBytes ? String(Math.ceil(state.downloadBytes / 1_000_000)) : null
+  return {
+    ...offer(agent, t),
+    detail: size
+      ? t(
+          'chat.install.download',
+          "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
+          { size, agent }
+        )
+      : t(
+          'chat.install.downloadNoSize',
+          "One-time download. It's shared by {{agent}} chats on the computer running this chat.",
+          { agent }
+        ),
+    stripDetail: size ? t('chat.install.downloadShort', '{{size}} MB download', { size }) : null
+  }
+}
+
+function runningTitle(
+  phase: NonNullable<MobileManagedInstall['operation']>['phase'],
+  agent: string,
+  t: Translate
+): string | null {
+  if (phase === 'downloading') {
+    return t('chat.install.downloading', 'Downloading {{agent}}', { agent })
+  }
+  if (phase === 'extracting') {
+    return t('chat.install.unpacking', 'Unpacking {{agent}}', { agent })
+  }
+  return phase === 'verifying' ? t('chat.install.checking', 'Checking the download') : null
 }

@@ -237,7 +237,7 @@ export type GitHubStreamPagination = {
 }
 
 /** A repo a read got no rows from, or none of one type. */
-export type UnreadRepo = { repoId: string; type?: 'issue' | 'pr' }
+export type UnreadRepo = { repoId: string; type?: 'issue' | 'pr' | 'mr' }
 
 // The list a filter showed last, so going back to that filter paints it at once.
 export type TaskListSnapshot = (

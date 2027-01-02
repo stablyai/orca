@@ -1,10 +1,10 @@
 import type { MessageRow } from './orchestration-records'
 
-export function normalizeLegacyQuestionText(value: string): string {
+function normalizeLegacyQuestionText(value: string): string {
   return value.replace(/\r\n/g, '\n').trim()
 }
 
-export function normalizeLegacyQuestionOptions(options: unknown): string {
+function normalizeLegacyQuestionOptions(options: unknown): string {
   if (!Array.isArray(options) || !options.every((option) => typeof option === 'string')) {
     return '[]'
   }

@@ -93,3 +93,53 @@ it.each([
     })
   }
 })
+
+it('drops typing and Enter queued behind a missed tap even when no earlier send failed', async () => {
+  const tapGate = Promise.withResolvers<boolean>()
+  const fields = { a: 'hello', b: '' }
+  let target: keyof typeof fields = 'a'
+  const submitted: string[] = []
+  let typingLost = 0
+  let pageInput!: MobileBrowserPageInput
+  let root!: ReactTestRenderer
+
+  function Queue() {
+    pageInput = useMobileBrowserPageInputQueue({
+      mountedRef: { current: true },
+      refusesInput: () => false,
+      sendText: async (text) => {
+        fields[target] += text
+        return true
+      },
+      sendKeypress: async () => {
+        submitted.push(target)
+        return true
+      }
+    })
+    return null
+  }
+
+  await act(async () => {
+    root = create(createElement(Queue))
+  })
+  pageInput.onTypingLost(() => {
+    typingLost += 1
+  })
+  try {
+    const results = [
+      pageInput.queue([{ run: () => tapGate.promise }]),
+      pageInput.queue([{ text: 'secret' }, { key: 'Enter' }])
+    ]
+
+    tapGate.resolve(false)
+
+    expect(await Promise.all(results)).toEqual([false, false])
+    expect(fields).toEqual({ a: 'hello', b: '' })
+    expect(submitted).toEqual([])
+    expect(typingLost).toBe(1)
+  } finally {
+    await act(async () => {
+      root.unmount()
+    })
+  }
+})

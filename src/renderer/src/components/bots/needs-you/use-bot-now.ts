@@ -16,6 +16,7 @@ import {
 } from '#shared/bots/needs-you/bot-now'
 import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import { usePublishBotNeedsYou } from './bot-needs-you-published'
+import { readBotWishes, useBotWishes } from '../wishes/use-bot-wishes'
 import { readBotActivity, useBotActivity } from '../work/use-bot-activity'
 import { readBotChats, useBotChatTree } from '../chat-tree/use-bot-chat-tree'
 import {
@@ -82,14 +83,25 @@ export function useBotNow(bot: Bot | null): BotNowView {
     [requests, botId, hostId]
   )
   const pairedAsks = usePairedServerAsks(bot)
+  const wishes = useBotWishes(member ? null : bot)
   return useMemo(
     () =>
       botNowForReader(
-        { activity, chatState, connectors, accessRequests, waitingChats, pairedAsks },
+        { activity, chatState, connectors, accessRequests, waitingChats, pairedAsks, wishes },
         others,
         agentHostId
       ),
-    [activity, chatState, connectors, accessRequests, waitingChats, pairedAsks, others, agentHostId]
+    [
+      activity,
+      chatState,
+      connectors,
+      accessRequests,
+      waitingChats,
+      pairedAsks,
+      wishes,
+      others,
+      agentHostId
+    ]
   )
 }
 
@@ -127,7 +139,8 @@ export function readBotNow(bot: Bot, view: AppStateView): BotNowView {
         (request) => request.botId === bot.id && request.hostId === bot.hostId
       ),
       waitingChats: botWaitingChats(readBotChats(bot)),
-      pairedAsks: readPairedServerAsks(botRefKey(bot))
+      pairedAsks: readPairedServerAsks(botRefKey(bot)),
+      wishes: botMemberReason(bot) ? [] : readBotWishes(bot)
     },
     readBotOthersWorkScope(bot),
     bot.hostId
