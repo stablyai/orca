@@ -62,15 +62,19 @@ const botKey = ({ account, orgId, bot }: TeamBotLine): string =>
   JSON.stringify([account, orgId, bot.id])
 const batchKey = (line: TeamBotLine): string => JSON.stringify([botKey(line), line.bot.name])
 
-/** The lines still worth sending, and for each bot one that says how many were given up: MAX_LINES in all. */
-function withinLimits(lines: readonly TeamBotLine[], now: number): readonly TeamBotLine[] {
+/** The lines still worth sending, and for each bot one that says how many were given up: `max` in all. */
+function withinLimits(
+  lines: readonly TeamBotLine[],
+  now: number,
+  max: number
+): readonly TeamBotLine[] {
   const isOld = ({ event }: TeamBotLine) => now - event.at > MAX_AGE_MS
-  if (lines.length <= MAX_LINES && !lines.some(isOld)) {
+  if (lines.length <= max && !lines.some(isOld)) {
     return lines
   }
-  const forLost = Math.min(new Set(lines.map(botKey)).size, MAX_LINES / 2)
+  const forLost = Math.min(new Set(lines.map(botKey)).size, max / 2)
   const fresh = lines.filter((line) => !isOld(line) && !saysLost(line))
-  const kept = new Set(fresh.slice(forLost - MAX_LINES))
+  const kept = new Set(fresh.slice(forLost - max))
   const lost = new Map<string, TeamBotLine>()
   // An old line that says so ends with nothing in its place.
   for (const line of lines.filter((one) => !kept.has(one) && !(saysLost(one) && isOld(one)))) {
@@ -106,6 +110,9 @@ export class TeamBotReports {
   private failures = 0
   private retry: ReturnType<typeof setTimeout> | undefined
   private stopped = false
+  private readonly unsaved = new Set<Promise<void>>()
+  /** The ids of a request on its way: the server may have them, so none of them is given up now. */
+  private onTheWay: ReadonlySet<string> = new Set()
   /** Lines the server refused together: each is sent alone, so only the one it can't read is given up. */
   private alone: ReadonlySet<string> = new Set()
 
@@ -141,6 +148,17 @@ export class TeamBotReports {
     }
   }
 
+  /** Adds them once what they tell of is saved; never if that fails. */
+  addOnce(saved: Promise<void>, lines: readonly TeamBotLine[]): void {
+    const adding = saved
+      .then(() => this.add(lines))
+      .catch((error: unknown) => {
+        console.warn('[bots] a change the team’s audit log is not told of was not saved', error)
+      })
+      .finally(() => this.unsaved.delete(adding))
+    this.unsaved.add(adding)
+  }
+
   /** Sends what waits for the account signed in now, until a try fails; also called as one signs in and
    *  Orca starts. */
   send(): Promise<void> {
@@ -161,6 +179,7 @@ export class TeamBotReports {
 
   /** For quit: what waits is on the disk. */
   async settled(): Promise<void> {
+    await Promise.all(this.unsaved)
     // What came before the file was read is saved once it is.
     await this.loading?.catch(() => undefined)
     await this.writer.settled()
@@ -204,13 +223,16 @@ export class TeamBotReports {
         ? [first]
         : this.lines.filter((line) => batchKey(line) === batchKey(first)).slice(0, BATCH)
       const body = { orgId: first.orgId, bot: first.bot, events: batch.map(({ event }) => event) }
-      const sent = await cloud.call(PATH, body, z.undefined())
+      const done = new Set(batch.map(({ event }) => event.id))
+      this.onTheWay = done
+      const sent = await cloud.call(PATH, body, z.undefined()).finally(() => {
+        this.onTheWay = new Set()
+      })
       if (!sent.ok && !refusedForGood(sent)) {
         this.sendLater(sent)
         return
       }
       this.failures = 0
-      const done = new Set(batch.map(({ event }) => event.id))
       const unread = !sent.ok && sent.status === 400
       if (unread && batch.length > 1) {
         this.alone = done
@@ -223,7 +245,11 @@ export class TeamBotReports {
 
   private keep(asked: readonly TeamBotLine[]): void {
     const before = this.lines
-    const lines = withinLimits(asked, Date.now())
+    const isOnTheWay = ({ event }: TeamBotLine) => this.onTheWay.has(event.id)
+    const held = asked.filter(isOnTheWay)
+    const others = held.length > 0 ? asked.filter((line) => !isOnTheWay(line)) : asked
+    const limited = withinLimits(others, Date.now(), MAX_LINES - held.length)
+    const lines = [...held, ...limited]
     this.lines = lines
     // Before the file is read, a save would drop what it holds.
     if (
@@ -243,9 +269,15 @@ export class TeamBotReports {
       this.loading = null
       throw error
     }
+    if (!this.deps.on()) {
+      // Turned off meanwhile, when nothing is written: read again once it is on.
+      this.loading = null
+      return
+    }
     this.loaded = true
     const added = this.lines
-    this.lines = saved
+    // So that it is written back as it was read: a line made for an unreadable one keeps its id.
+    this.lines = []
     this.keep([...saved, ...added])
   }
 
