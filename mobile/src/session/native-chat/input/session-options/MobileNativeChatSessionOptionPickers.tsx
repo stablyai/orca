@@ -1,11 +1,10 @@
 import { useContext, useEffect, useRef, useState } from 'react'
-import { AccessibilityInfo, Keyboard, Platform, View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import { Clock } from 'lucide-react-native'
 import type { StructuredAgentSessionOptionWriteOptions } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, LIST_LEADING_INSET } from '../../../../components/list/ListGroup'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
-import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import { useMobileModelCliUpdate } from './use-mobile-model-cli-update'
@@ -24,6 +23,7 @@ import {
   nativeChatSessionOptionDisabledReason,
   nativeChatSessionOptionLabel
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { hasNativeChatTurnOptionPick } from '#shared/native-chat/input/session-options/native-chat-turn-option-picks'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import {
   mobileDeferredPermissionSummary,
@@ -35,7 +35,6 @@ import {
   descriptorRowElements,
   ModelPill,
   SessionOptionCaption,
-  SessionOptionLockCaption,
   SessionOptionSummaryRow
 } from './MobileNativeChatSessionOptionRows'
 import {
@@ -79,8 +78,6 @@ const SESSION_OPTIONS_CONTEXT = '\u0000context'
 export type MobileNativeChatSessionOptionPickersProps = {
   controller: MobileNativeChatSessionOptionsController
   scopeKey?: string | null
-  // Mid-turn terminal model commands would interleave with agent output.
-  isWorking: boolean
   // Block applies during composer send: the host’s body/Enter delay could submit the setting as prompt text.
   sendInFlight?: boolean
   harnessSwitch?: MobileStructuredHarnessSwitch | null
@@ -121,13 +118,7 @@ function PickersBody(
   props: MobileNativeChatSessionOptionPickersProps &
     PresentationProps & { pickerData: MobileHarnessSwitchPickerData | null }
 ): React.JSX.Element | null {
-  const {
-    controller,
-    isWorking,
-    sendInFlight = false,
-    harnessSwitch = null,
-    pickerData = null
-  } = props
+  const { controller, sendInFlight = false, harnessSwitch = null, pickerData = null } = props
   const { title, context, presentation, onNavigate, onDrawerOpen } = props
   const { onDrawerLeave, onDrawerAfterClose } = props
   const styles = useThemedStyles(stylesSheet)
@@ -194,28 +185,15 @@ function PickersBody(
   }
   const searchSheet = searchLayout.search
   const modelSearchView = searchSheet && activeDescriptor === model
-  const locksMidTurn = (d: SessionOptionDescriptor | undefined) =>
-    d !== undefined && d !== permission && d.transport !== 'agent-session'
-  const showWorkingNotice =
-    isWorking && (homeView ? homeRows.some(locksMidTurn) : locksMidTurn(activeDescriptor))
-
-  useEffect(() => {
-    if (Platform.OS === 'ios' && showWorkingNotice) {
-      AccessibilityInfo.announceForAccessibilityWithOptions(
-        translate(
-          'chat.sessionOptionPickers.workingAnnouncement',
-          'Agent is working. Model settings unlock when this turn finishes.'
-        ),
-        { queue: false }
-      )
-    }
-  }, [showWorkingNotice])
+  const turnPick = hasNativeChatTurnOptionPick(controller.snapshot)
 
   if (!v.liveModel && !permission && v.liveOptions.length === 0 && !v.hasAgentSwitch) {
     return null
   }
   const busy = pendingId !== null || sendInFlight
-  const locked = (d: SessionOptionDescriptor) => busy || (isWorking && locksMidTurn(d))
+  // Mid-turn picks wait for the turn to end, so only a write in flight locks the rows.
+  const locked = (): boolean => busy
+  const pageTurnPick = homeView ? turnPick : activeDescriptor?.appliesAfterTurn === true
   const reason = nativeChatSessionOptionDisabledReason(activeDescriptor?.disabledReason, say)
   const permissionValue = mobileEffectivePermissionValue(permission)
   const permissionColor = permissionChoiceColor(colors, permissionValue)
@@ -281,7 +259,7 @@ function PickersBody(
         primary={primary}
         warning={permissionColor !== undefined}
         icon={permissionIcon}
-        leading={controller.heldPick ? Clock : undefined}
+        leading={controller.heldPick || turnPick ? Clock : undefined}
         leadingElement={
           v.switchingTarget && v.pendingSwitch ? (
             <AgentOptionIcon option={v.agentOption(v.pendingSwitch.agent)} size={15} />
@@ -370,7 +348,7 @@ function PickersBody(
                 {modelSearchView ? (
                   <MobileNativeChatModelSearchList
                     model={activeDescriptor}
-                    disabled={locked(activeDescriptor)}
+                    disabled={busy}
                     moreChoices={moreModels}
                     updateRow={modelUpdate.row}
                     onSetOption={(v) => applyOption(activeDescriptor, v)}
@@ -380,7 +358,7 @@ function PickersBody(
                     {descriptorRowElements(
                       {
                         descriptor: activeDescriptor,
-                        disabled: locked(activeDescriptor),
+                        disabled: busy,
                         onSetOption: (v) => applyOption(activeDescriptor, v),
                         onInvokeAction: () => invokeAction(activeDescriptor),
                         ...(activeDescriptor === model ? { moreChoices: moreModels } : {}),
@@ -393,7 +371,14 @@ function PickersBody(
                   </ListGroup>
                 )}
                 {modelView && !modelSearchView ? modelUpdate.row('') : null}
-                {showWorkingNotice ? <SessionOptionLockCaption /> : null}
+                {pageTurnPick ? (
+                  <SessionOptionCaption>
+                    {t(
+                      'chat.sessionOptionPickers.appliesAfterTurn',
+                      'Applies when this turn finishes'
+                    )}
+                  </SessionOptionCaption>
+                ) : null}
                 {sessionOptionDispatchUnconfirmed(activeDescriptor) ? (
                   <SessionOptionCaption>
                     {t(
@@ -431,7 +416,7 @@ function PickersBody(
                         subtitle={deferredPermission?.timing}
                         accessibleValue={permissionDeferred ?? permissionReported}
                         valueColor={permissionColor}
-                        disabled={locked(permission)}
+                        disabled={busy}
                         onPress={() => onNavigate(permission.id)}
                       />
                     ) : null}
@@ -441,7 +426,14 @@ function PickersBody(
                   harnessSwitch={harnessSwitch}
                   agentOption={v.agentOption}
                 />
-                {showWorkingNotice ? <SessionOptionLockCaption /> : null}
+                {turnPick ? (
+                  <SessionOptionCaption>
+                    {t(
+                      'chat.sessionOptionPickers.appliesAfterTurn',
+                      'Applies when this turn finishes'
+                    )}
+                  </SessionOptionCaption>
+                ) : null}
               </>
             )}
           </View>

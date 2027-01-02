@@ -336,7 +336,6 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           stepEffortRef={stepEffortRef}
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
-          isWorking={isWorking}
           pickerRequest={sessionOptionsPickerRequest}
           harnessSwitch={harnessSwitch}
           {...(agent ? { agent } : {})}

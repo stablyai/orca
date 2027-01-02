@@ -20,6 +20,12 @@ import {
   createNativeChatPtySessionOptions,
   type NativeChatPtySessionOptionsSurface
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
+import {
+  dropNativeChatTurnHeldOptionPicks,
+  holdNativeChatOptionPicksDuringTurns,
+  type NativeChatTurnHeldOptionSurface
+} from '#shared/native-chat/input/session-options/native-chat-turn-held-option-surface'
+import { toastSessionOptionUpdateFailure } from '../controls/native-chat-session-option-surface-call'
 import type { NativeChatSessionOptionDispatchCommand } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-dispatch'
 import {
   ensureNativeChatModelEnrichment,
@@ -37,6 +43,8 @@ import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 const EMPTY_SNAPSHOT: SessionOptionDescriptor[] = []
 const getEmptySnapshot = (): SessionOptionDescriptor[] => EMPTY_SNAPSHOT
 
+const heldPickScope = (agent: AgentType, ptyId: string): string => `${ptyId}\0${agent}`
+
 // Kept across chat remounts, as on the phone: the same agent session repeating its model is not
 // fresh evidence, and reapplying it would revert a newer pick.
 const appliedReportByPty: NativeChatStatusReportMemory = new Map()
@@ -49,11 +57,13 @@ export function useNativeChatSessionOptions(args: {
   onAgentPicker?: () => void
   /** The pane whose agent status reports the session's model and effort, as it does on the phone. */
   paneKey?: string
+  isWorking: boolean
 }): {
-  surface: NativeChatPtySessionOptionsSurface | null
+  surface: NativeChatTurnHeldOptionSurface | null
   snapshot: SessionOptionDescriptor[]
 } {
-  const { agent, terminalTabId, targetPtyId, dispatchCommand, onAgentPicker, paneKey } = args
+  const { agent, terminalTabId, targetPtyId, dispatchCommand, onAgentPicker, paneKey, isWorking } =
+    args
   const { reportedModel, reportingSessionId, reportedEffort, canSwitchOmpModel } =
     useAgentStatusSelector(
       targetPtyId ? paneKey : null,
@@ -103,9 +113,10 @@ export function useNativeChatSessionOptions(args: {
       return null
     }
     const scopeKey = targetPtyId ?? terminalTabId
+    let held: NativeChatTurnHeldOptionSurface | null = null
     const discoveredModels =
       modelListKey === null ? null : readNativeChatEnrichedModels(agent, modelListKey)
-    return createNativeChatPtySessionOptions({
+    const surface = createNativeChatPtySessionOptions({
       agent,
       scopeKey,
       ...(targetPtyId ? { fallbackScopeKey: terminalTabId } : {}),
@@ -113,11 +124,21 @@ export function useNativeChatSessionOptions(args: {
       ...(discoveryContext ? { initialModels: discoveredModels ?? undefined } : {}),
       mode: targetPtyId ? 'live' : 'draft',
       modelLabel: sayNativeChatSessionOptionTranslated('model'),
-      dispatchCommand,
+      // A pick replayed at turn end waits for messages queued during the turn rather than cancelling them.
+      dispatchCommand: (command, options) =>
+        dispatchCommand(command, { ...options, afterQueuedSends: held?.sendingHeldPick() != null }),
       canSwitchOmpModel,
       onAgentPicker,
       demandModelCatalog: () => requestEnrichment(true)
     })
+    held = surface
+      ? holdNativeChatOptionPicksDuringTurns({
+          surface,
+          scopeKey: heldPickScope(agent, scopeKey),
+          onHeldPickFailed: toastSessionOptionUpdateFailure
+        })
+      : null
+    return held
   }, [
     agent,
     canSwitchOmpModel,
@@ -129,6 +150,19 @@ export function useNativeChatSessionOptions(args: {
     targetPtyId,
     terminalTabId
   ])
+
+  useEffect(() => {
+    surface?.setWorking(isWorking)
+  }, [isWorking, surface])
+  const heldScope = targetPtyId ? heldPickScope(agent, targetPtyId) : null
+  useEffect(
+    () => () => {
+      if (heldScope) {
+        dropNativeChatTurnHeldOptionPicks(heldScope)
+      }
+    },
+    [heldScope]
+  )
 
   useEffect(() => {
     if (!surface || (!reportedModel && !reportedEffort) || !targetPtyId) {

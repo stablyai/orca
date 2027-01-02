@@ -402,6 +402,7 @@ export function NativeChatResolvedView({
               agent={agent}
               canSend={canSend}
               isWorking={isWorking}
+              turnActive={turnActive}
               onStop={stopAgent}
               turnId={`${turnEpoch}:${workingEpoch}`}
               onOptimisticSend={onOptimisticSend}

@@ -24906,6 +24906,7 @@
         "answeringModel": "Отвечающая модель: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Отправлено агенту — получение не подтверждено",
+        "appliesAfterTurn": "Применится после завершения текущего ответа",
         "setWhenSessionStarts": "Задаётся при запуске сессии.",
         "availableAfterSessionStarts": "Доступно после запуска сессии.",
         "optionUpdateFailed": "Не удалось изменить параметр",

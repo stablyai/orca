@@ -56,6 +56,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       canSend = true,
       unavailableHint,
       isWorking = false,
+      turnActive,
       isStopping = false,
       afterStop,
       onStop,
@@ -246,13 +247,12 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onSubmitted,
       readTerminalDraft: launchSeed?.readTerminalDraft
     }
+    const workspace = { terminalTabId, structuredTransport, isWorking, turnActive, paneKey }
     const sessionOptions = useNativeChatComposerSessionOptions({
       ...ptyCommandTarget,
-      terminalTabId,
+      ...workspace,
       targetPtyId,
-      onSwitchToTerminal,
-      paneKey,
-      structuredTransport
+      onSwitchToTerminal
     })
 
     // What every send does to the box once it takes the draft.
@@ -409,9 +409,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       flushPendingAttachments: attachments.flushPendingAttachments
     })
 
-    const workspace = useWorkspaceProps(terminalTabId, structuredTransport, isWorking)
+    const workspaceProps = useWorkspaceProps(terminalTabId, structuredTransport, isWorking)
     const workspaceFooter =
-      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
+      editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspaceProps} />
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
     const contextUsage = useNativeChatContextUsageSummary(structuredTransport)
     const executionHostId = structuredTransport

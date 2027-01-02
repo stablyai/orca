@@ -24092,6 +24092,7 @@
         "answeringModel": "Yanıt veren model: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Ajana gönderildi, doğrulanmadı",
+        "appliesAfterTurn": "Bu tur tamamlandığında uygulanır",
         "setWhenSessionStarts": "Oturum başladığında ayarlanır.",
         "availableAfterSessionStarts": "Oturum başladıktan sonra kullanılabilir.",
         "optionUpdateFailed": "Seçenek güncellenemedi",

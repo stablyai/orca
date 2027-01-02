@@ -5,11 +5,25 @@ import type { NativeChatSendHandle } from '../../session/terminal/send/native-ch
 import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
 import { nativeChatCommandOpensTerminal } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { useCallback } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type {
   SessionOptionDescriptor,
+  SessionOptionSetResult,
   SessionOptionsSurface
 } from '../../../../../../shared/native-chat/input/native-chat-session-options'
+import { createNativeChatTurnNotedOptionPicksHook } from '#shared/native-chat/input/session-options/use-native-chat-turn-noted-option-picks'
+
+const useNativeChatTurnNotedOptionPicks = createNativeChatTurnNotedOptionPicksHook({
+  useCallback,
+  useMemo,
+  useState
+})
+
+const isRefusedSetResult = (result: SessionOptionSetResult): boolean => result.refused === true
+
+const NO_STRUCTURED_SNAPSHOT: SessionOptionDescriptor[] = []
+const refuseStructuredOption = (): Promise<never> =>
+  Promise.reject(new Error('No structured chat is attached.'))
 
 type ComposerSessionOptionsArgs = Pick<
   NativeChatComposerProps,
@@ -21,6 +35,8 @@ type ComposerSessionOptionsArgs = Pick<
   | 'onSubmitted'
   | 'onSwitchToTerminal'
   | 'structuredTransport'
+  | 'isWorking'
+  | 'turnActive'
 > &
   Pick<
     Parameters<typeof useNativeChatSessionOptionCommand>[0],
@@ -38,7 +54,9 @@ export function useNativeChatComposerSessionOptions({
   targetPtyId,
   onSwitchToTerminal,
   paneKey,
-  structuredTransport
+  structuredTransport,
+  isWorking = false,
+  turnActive = isWorking
 }: ComposerSessionOptionsArgs): {
   /** What a PTY command send needs from the session options. */
   ptyCommandRouting: {
@@ -64,8 +82,26 @@ export function useNativeChatComposerSessionOptions({
     targetPtyId,
     dispatchCommand: dispatch,
     onAgentPicker: onSwitchToTerminal,
-    paneKey
+    paneKey,
+    isWorking: turnActive
   })
+  const structuredSurface = structuredTransport?.optionsSurface ?? null
+  const structured = useNativeChatTurnNotedOptionPicks({
+    scope: structuredTransport?.sessionId ?? null,
+    isWorking,
+    snapshot: structuredTransport?.optionSnapshot ?? NO_STRUCTURED_SNAPSHOT,
+    setOption: structuredSurface?.setOption ?? refuseStructuredOption,
+    refused: isRefusedSetResult
+  })
+  const notingSurface = useMemo(
+    () =>
+      structuredSurface && {
+        ...structuredSurface,
+        getSnapshot: () => structured.snapshot,
+        setOption: structured.setOption
+      },
+    [structuredSurface, structured.snapshot, structured.setOption]
+  )
   // Why: the outcome lands after the Enter delay, when the surface may have been rebuilt or the composer
   // retargeted; record on the surface current then, and only for the terminal the command went to.
   const recordSubmitted = useLatestHandler((sentTo: string | null, command: string) => {
@@ -95,7 +131,7 @@ export function useNativeChatComposerSessionOptions({
       sessionOptionsSurface: pty.surface,
       onCommandSent
     },
-    surface: structuredTransport?.optionsSurface ?? pty.surface,
-    snapshot: structuredTransport?.optionSnapshot ?? pty.snapshot
+    surface: notingSurface ?? pty.surface,
+    snapshot: structuredTransport ? structured.snapshot : pty.snapshot
   }
 }

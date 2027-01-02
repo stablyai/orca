@@ -1,6 +1,5 @@
 import {
   type NativeChatPtySubmissionOutcome,
-  cancelNativeChatPtySends,
   enqueueNativeChatPtySend,
   waitForNativeChatPtyIdle
 } from './native-chat-pty-send-queue'
@@ -146,13 +145,13 @@ export function sendNativeChatMessage(
   )
 }
 
+/** Callers decide whether queued chat sends are cancelled or waited for first. */
 export async function typeNativeChatCommand(
   ptyId: string,
   command: string,
   signal?: AbortSignal,
   owner?: RemotePtyOwner
 ): Promise<boolean> {
-  cancelNativeChatPtySends(ptyId)
   await waitForNativeChatPtyIdle(ptyId)
   const requireWriteSettlement = !owner && usesBackendChatDelivery(ptyId) ? true : undefined
   const outcome = await typeAgentTuiCommand({
