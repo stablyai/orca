@@ -1,3 +1,5 @@
+import { chatHoldsAgentMail } from '../../../bots/chats/bot-chat-mail-hold'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { watchBotHandoffLimits } from './bot-handoff-limits'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { mailTakerKey, sessionMailTaker } from '../../orchestration/db/messages/mail-taker'
@@ -78,6 +80,9 @@ export class AgentQuestionChecks {
       liveSession: liveLineageSession,
       chatReceiving: (mailbox) => chatMail.receiving(mailbox),
       chatHandingOver: (mailbox) => chatMail.handingOver(mailbox),
+      holdsMail: async (sessionId) =>
+        botOfSession(host.service.parts.bots.records, sessionId) !== null &&
+        chatHoldsAgentMail(host.service, sessionId),
       terminal: (handle) => {
         const terminal = mail().mailboxTerminals.forHandle(handle)
         if (!terminal) {

@@ -62,7 +62,7 @@ function resourceThemeDirs(home: string, plat: NodeJS.Platform): string[] {
 }
 
 // User themes shadow bundled themes, matching Ghostty lookup order; a picked config's sibling themes dir only fills gaps.
-export function getGhosttyThemeSearchDirs(pickedConfigDir?: string): string[] {
+function getGhosttyThemeSearchDirs(pickedConfigDir?: string): string[] {
   const home = homedir()
   const plat = platform()
   return [

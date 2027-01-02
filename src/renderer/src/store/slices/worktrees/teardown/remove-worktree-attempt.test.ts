@@ -18,7 +18,7 @@ it('keeps a stale force-delete option out of the next queued attempt', async () 
   const remove = createRemoveWorktree(store.setState, store.getState, async () => {
     throw new Error('Worktree has uncommitted or untracked changes.')
   })
-  const prior = remove({ id, executionHostId: 'local' })
+  const prior = remove({ id, executionHostId: 'local', checkoutId: null })
   store.getState().clearWorktreeDeleteState(id, 'local')
   store.getState().markWorktreesQueuedForDeletion([{ id, hostId: 'local' }])
   expect(await prior).toMatchObject({ ok: false, superseded: true })

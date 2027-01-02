@@ -11,9 +11,11 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-l
 import { SkillSharedLinkRow } from './SkillSharedLinkRow'
 import type { OwnedSkillShares } from './use-owned-skill-shares'
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 export function SkillSharedLinksView({
   query,
-  shares: { shares, loading, error, busyShareIds, revoke, refresh },
+  shares: { shares, loading, error, busyShareIds, revoke, refresh, packageDeleted },
   bounded = false
 }: {
   query: string
@@ -23,12 +25,15 @@ export function SkillSharedLinksView({
 }): React.JSX.Element {
   const t = useTranslate()
   const visible = useMemo(() => {
-    const searchQuery = toComposedSearchQuery(foldSearchText(query.trim()))
-    if (searchQuery.lower.length === 0) {
+    const words = foldSearchText(query.trim())
+      .split(SEARCH_WORD_SEPARATOR)
+      .filter(Boolean)
+      .map(toComposedSearchQuery)
+    if (words.length === 0) {
       return shares
     }
     return shares.filter((share) =>
-      includesComposedSearchText(foldSearchText(share.name), searchQuery)
+      words.every((word) => includesComposedSearchText(foldSearchText(share.name), word))
     )
   }, [query, shares])
 
@@ -95,7 +100,7 @@ export function SkillSharedLinksView({
             share={share}
             busy={busyShareIds.has(share.id)}
             onRevoke={() => void revoke(share)}
-            onDeleted={refresh}
+            onDeleted={() => packageDeleted(share.packageId)}
           />
         ))}
       </ul>

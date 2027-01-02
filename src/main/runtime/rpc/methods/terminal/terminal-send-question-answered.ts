@@ -3,6 +3,10 @@ import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-serve
 import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import type { TerminalSend } from '#shared/rpc-contract/terminal/terminal-unary-params'
 import {
+  statusHarnessOf,
+  type AgentStatusHarness
+} from '#shared/agent-status/contracts/agent-status-types'
+import {
   isAskUserQuestionTool,
   isPotentialQuestionAnsweredSubmitInput,
   isQuestionAnsweredSubmitInput,
@@ -15,9 +19,9 @@ const MAX_TOUCHED_WAITS = 256
 
 function touchClaudeWait(
   paneKey: string,
-  row: { agentType?: string; state: string; stateStartedAt: number }
+  row: { agentType?: string; harness?: AgentStatusHarness; state: string; stateStartedAt: number }
 ): void {
-  if (row.agentType !== 'claude' || row.state !== 'waiting') {
+  if (statusHarnessOf(row) !== 'claude' || row.state !== 'waiting') {
     return
   }
   touchedClaudeWaitByPaneKey.delete(paneKey)
@@ -43,7 +47,7 @@ function captureQuestionAnsweredBaseline(
   if (!row) {
     return null
   }
-  if (row.agentType === 'claude' && !isAskUserQuestionTool(row.toolName)) {
+  if (statusHarnessOf(row) === 'claude' && !isAskUserQuestionTool(row.toolName)) {
     const firstKey = touchedClaudeWaitByPaneKey.get(paneKey) !== row.stateStartedAt
     touchClaudeWait(paneKey, row)
     // A remote Enter may follow navigation sent separately, so only an explicit, first `1` is a Yes.

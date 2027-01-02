@@ -22,7 +22,7 @@ import {
   registerWorktreeRootsForRepo
 } from '../authorized-roots/registered-worktree-roots-cache'
 
-export type WorktreeCatalogHygieneClaim = Readonly<{
+type WorktreeCatalogHygieneClaim = Readonly<{
   generation: number
   authorizedRootsRevision: number
   hygieneDue: boolean

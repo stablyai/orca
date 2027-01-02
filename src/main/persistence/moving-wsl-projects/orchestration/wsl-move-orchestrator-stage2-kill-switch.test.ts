@@ -100,7 +100,7 @@ describe('the Stage 2 kill switch', () => {
     // As the wiring's port does: it asks stillWanted just before the driver claims the run.
     vi.mocked(h.ports.start).mockImplementation(
       async (_distro, stillWanted, _fromPreview, initiator): Promise<WslMoveResult> => {
-        if (!stillWanted()) {
+        if (!(await stillWanted())) {
           return { outcome: 'refused', code: 'wsl_move_cancelled' }
         }
         ran.push(initiator)
