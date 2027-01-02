@@ -24008,6 +24008,11 @@
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "modelRequiresCliVersion": "{{model}} requires {{cli}} {{minVersion}} or later.",
         "modelRequiresNewerCli": "{{model}} requires a newer {{cli}}.",
+        "moveContinueRefused": "This chat couldn't continue after the move. Send a message to continue it.",
+        "moveContinueUnconfirmed": "This agent was asked to continue after the move, but there's no confirmation that it did. Check its latest reply before sending another message.",
+        "moveContinued": "The agent was asked to continue.",
+        "moveNotConnected": "This chat couldn't reconnect after the move, so the agent wasn't asked to continue.",
+        "movedFrom": "Moved from",
         "cliUpdatedSendAgain": "{{cli}} updated. Send again.",
         "cliUpdatedNewChat": "{{cli}} updated. Start a new chat to use the new version.",
         "harnessSwitched": "Switched from {{from}} to {{to}}",
@@ -24025,7 +24030,8 @@
         "stopDetailStopped": "The app stopped on {{machine}}.",
         "stopDetailClosed": "The app was closed on {{machine}}.",
         "stopDetail": "This response was interrupted on {{machine}}.",
-        "stopDetailContinued": "The agent was asked to continue."
+        "stopDetailContinued": "The agent was asked to continue.",
+        "stopDetailMoved": "The chat moved during this response."
       },
       "composer": {
         "send": "Send",
@@ -26194,6 +26200,7 @@
         "continueInCopy": "Continue in a copy",
         "keepHere": "Keep it here",
         "notThere": "The chat isn’t on {{computer}}.",
+        "pictureElsewhere": "Picture is on {{computer}}",
         "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
         "movingTo": "Moving to {{computer}}…",
         "unpaired": "This chat is on {{computer}}, which is no longer paired.",

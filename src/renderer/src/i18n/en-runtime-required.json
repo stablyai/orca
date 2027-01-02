@@ -2958,6 +2958,7 @@
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
         "idleCompaction": "Context compacted while idle",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
+        "movedFrom": "Moved from",
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopUnnamedServer": "the remote server",
         "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",

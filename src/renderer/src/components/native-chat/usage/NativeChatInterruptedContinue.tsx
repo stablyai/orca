@@ -100,6 +100,7 @@ export function useNativeChatInterruptedContinuation(input: {
     () => latestNativeChatOrcaStopCut(structureRows, submissions, undefined, latestTurn),
     [structureRows, submissions, latestTurn]
   )
+  const cutBeforeMove = cut?.cause === 'move' && cut.cameAlong === true
   // Any host: Continue past a usage limit is the person's own message, which every host takes.
   const usageLimitCut = useMemo(
     () => latestNativeChatUsageLimitCut(structureRows, submissions, undefined, latestTurn),
@@ -233,6 +234,7 @@ export function useNativeChatInterruptedContinuation(input: {
       wslDistro,
       continueAvailable,
       offeredTurnItemId: offered,
+      offeredAfterMove: cutBeforeMove,
       continueNow,
       // While another account may take the turn over, the turn line says so in place of the limit.
       usageLimitCut: input.isWorking || switchHold ? null : unresolvedUsageLimitCut,
@@ -253,6 +255,7 @@ export function useNativeChatInterruptedContinuation(input: {
       wslDistro,
       continueAvailable,
       offered,
+      cutBeforeMove,
       continueNow,
       input.isWorking,
       unresolvedUsageLimitCut,

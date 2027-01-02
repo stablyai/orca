@@ -1,3 +1,4 @@
+import { isMoveCatchUpRow } from '#shared/agent-session/lifecycle/agent-session-moved-to'
 import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
@@ -13,6 +14,7 @@ import { isContinuedStop } from '../../conversation/slots/native-chat-joined-res
 import { NativeChatPastLimitNotice, NativeChatProblemNotice } from './NativeChatProblemNotice'
 import { NativeChatBotOfflineSkillsRow } from './NativeChatBotOfflineSkillsRow'
 import { Globe, Notebook, Play } from 'lucide-react'
+import { NativeChatMovedFromRow } from './NativeChatMovedFromRow'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHookRow } from './NativeChatHookRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
@@ -35,10 +37,13 @@ import {
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
-import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
+import {
+  useNativeChatOrcaStopView,
+  type NativeChatOrcaStopView
+} from './native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
-import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { isContinuationAskedNote } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import {
   nativeChatOrcaStopWords,
   nativeChatUnnamedServerText
@@ -96,6 +101,16 @@ function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
   )
 }
 
+/** A move says elsewhere why the reply stopped; only a Continue without a "Moved from" line needs
+ *  the row. */
+function saidByMove(
+  { orcaStop }: NativeChatTextBlock,
+  continueOffered: boolean,
+  { offeredAfterMove }: NativeChatOrcaStopView
+): boolean {
+  return orcaStop?.cause === 'move' && (!continueOffered || offeredAfterMove === true)
+}
+
 export function NativeChatNoticeRow({
   block,
   messageId,
@@ -139,9 +154,15 @@ export function NativeChatNoticeRow({
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
     )
   }
+  if (isMoveCatchUpRow(messageId)) {
+    return null
+  }
   const look = nativeChatNoticeLook(block, messageId)
   if (look.kind === 'forked-from') {
     return <NativeChatForkedFromRow look={look} />
+  }
+  if (look.kind === 'moved-from') {
+    return <NativeChatMovedFromRow computer={look.computer} />
   }
   if (look.kind === 'harness-switched') {
     return <NativeChatHarnessSwitchedRow look={look} executionHostId={executionHostId} />
@@ -312,8 +333,7 @@ export function NativeChatNoticeRow({
   const machine = hostLabel ?? (remoteHost ? nativeChatUnnamedServerText() : null)
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
-  // A move says elsewhere why the reply stopped; only its Continue needs the row.
-  if (orcaStop?.cause === 'move' && !continueOffered) {
+  if (saidByMove(block, continueOffered, orcaStopView)) {
     return null
   }
   const failure = readWholeAgentSessionFailureFact(block.failure)
@@ -358,7 +378,7 @@ export function NativeChatNoticeRow({
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
   const shownDetail = detail && nativeChatHostDetailText(detail, t)
   const tone = stopWords ? 'notice' : look.kind === 'line' ? look.tone : null
-  if (tone === 'notice' && block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
+  if (tone === 'notice' && isContinuationAskedNote(block.text)) {
     return (
       // The clear border keeps its icon and words in the boxed notice's columns.
       <div className="flex items-start gap-2.5 border border-transparent px-3.5 py-1 text-sm text-chat-foreground-faint">

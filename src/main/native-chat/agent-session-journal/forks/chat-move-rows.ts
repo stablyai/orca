@@ -25,6 +25,11 @@ import {
   agentJournalProducerLinkageFields,
   AgentJournalTurnScopeSchema
 } from '#shared/agent-session/journal/agent-session-journal-schemas'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_SESSION_MOVED_FROM_LEAD,
+  AGENT_SESSION_MOVED_FROM_PRESENTATION
+} from '#shared/agent-session/lifecycle/agent-session-moved-to'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
@@ -55,6 +60,7 @@ export type JournalForkStageRows = {
 export type ChatMovePlace = {
   offset: number
   rows: number
+  read?: true
   ended: boolean
   queue?: MovedQueue
 }
@@ -165,6 +171,9 @@ export class ChatMoveReader implements JournalForkStageRows {
     if (this.place.ended) {
       return undefined
     }
+    if (this.place.read) {
+      return this.arrivalRow()
+    }
     try {
       const value = this.line(limit)
       if (value === undefined) {
@@ -197,8 +206,12 @@ export class ChatMoveReader implements JournalForkStageRows {
       ) {
         throw new Error('the bytes differ from the sent file')
       }
-      this.place.ended = true
-      return undefined
+      if (this.source.localCopy) {
+        this.place.ended = true
+        return undefined
+      }
+      this.place.read = true
+      return this.arrivalRow()
     } catch (cause) {
       throw new Error('chat_move_invalid_file', { cause })
     }
@@ -209,12 +222,28 @@ export class ChatMoveReader implements JournalForkStageRows {
   }
 
   acceptRow(): void {
+    if (this.place.read) {
+      this.place.ended = true
+      return
+    }
     this.accept()
     this.place.rows++
   }
 
   close(): void {
     closeSync(this.fd)
+  }
+
+  /** Last of all, in no turn: where the rows before it came from. */
+  private arrivalRow(): MovedChatRow {
+    const text = `${AGENT_SESSION_MOVED_FROM_LEAD} ${this.source.movedFrom.label}`
+    return {
+      identity: { provider: 'orca', clientMessageId: AGENT_SESSION_MOVED_FROM_PRESENTATION },
+      body: { kind: 'status', presentation: AGENT_SESSION_MOVED_FROM_PRESENTATION, text },
+      observedAt: Date.now(),
+      ownerFence: 0,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
   }
 
   private moveBody(body: MovedChatRow['body']): void {

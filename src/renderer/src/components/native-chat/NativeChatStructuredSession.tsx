@@ -1,5 +1,6 @@
 import { useWithEndedChatShares } from '@/components/bots/chat-tree/use-ended-chat-share-notices'
-import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
+import { MovedChatPicturesContext, useMovedChatPictures } from './move/moved-chat-pictures'
+import { useNativeChatMoveNote, useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
 import { useBotMoveNotice } from '../bots/move/use-bot-move-notice'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
@@ -131,7 +132,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   )
   const agentsVersion = useHostStructuredAgentsVersion()
   const executionHostId = getRuntimeTargetHostId(props.target)
-  const movedPlace = useNativeChatMovedPlace(props, ownerWorktreeId)
+  const moveNote = useNativeChatMoveNote(props.sessionId, props.target)
+  const movedPlace = useNativeChatMovedPlace(props, ownerWorktreeId, moveNote)
+  const movedPictures = useMovedChatPictures(!!moveNote?.movedFrom, controller.journalItems)
   const agentLabel = recomputeOn([agentsVersion], () =>
     structuredAgentLabel(activeAgent, executionHostId)
   )
@@ -280,7 +283,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     agent: activeAgent,
     sessionId: props.sessionId,
-    isWorking: controller.sendsWait || hostHeld,
+    // A chat on its way to another computer is not continued here.
+    isWorking: controller.sendsWait || hostHeld || movedPlace !== null,
     reportComposerError,
     focusComposer,
     transport
@@ -346,80 +350,82 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 handOff
               )}
               <NativeChatWorkerAutoCloseBanner pane={activeProps} />
-              <NativeChatDockTranscript>
-                <NativeChatWorkerChipHost chip={subagents.chip}>
-                  <NativeChatContextClearFade
-                    clearing={controller.contextClear.clearing && viewState.kind !== 'error'}
-                    overlay={
-                      <NativeChatHostFindContext value={hostFind}>
-                        <NativeChatSurfaceFindBar surface={surface} isVisible={props.isVisible} />
-                      </NativeChatHostFindContext>
-                    }
-                  >
-                    {viewState.kind !== 'ready' ? (
-                      <NativeChatHistoryPlaceholder
-                        kind={viewState.kind}
-                        readFailure={readFailure}
-                        cue={historyPhase !== 'unread'}
-                        pane={{ slot: install.slot, agent: install.agent, home }}
-                      />
-                    ) : (
-                      <NativeChatRowActionsProvider
-                        pane={activeProps}
-                        chat={submits.rows}
-                        forks={forks}
-                      >
-                        <NativeChatOrcaStopContext.Provider value={continuation.view}>
-                          <NativeChatHostSetupContext.Provider value={setup}>
-                            <BotChatSwitchScopeContext.Provider value={switchScope}>
-                              <NativeChatWorkerApprovalTimeline
-                                party={nativeChatWorkerApprovalParty(activeProps)}
-                                target={props.target}
-                              >
-                                {(timedRows) => (
-                                  <NativeChatStreamedTranscripts
-                                    reply={controller.streamedReply}
-                                    find={surface.find}
-                                    // A rewind or a /clear replaces the conversation; switching chats reuses the list.
-                                    key={transcriptResetCount}
-                                    paneKey={paneKey}
-                                    ref={submits.messageListRef}
-                                    session={session}
-                                    journalItems={controller.journalItems}
-                                    journalSubmissions={controller.submissions}
-                                    journalLatestTurn={controller.latestTurn}
-                                    journalHostWork={controller.hostWork}
-                                    hostClockOffsetMs={controller.hostClockOffsetMs}
-                                    subagentRoster={controller.subagentRoster}
-                                    askers={controller.askers}
-                                    railOutline={controller.railOutline}
-                                    isVisible={props.isVisible}
-                                    isWorking={controller.isWorking}
-                                    queueSendsNext={controller.queueSendsNext}
-                                    expandSignal={false}
-                                    workingStartedAt={controller.workingStartedAt}
-                                    settledTurns={controller.settledTurns}
-                                    awaitingInput={prompt === null ? null : 'shown'}
-                                    turnActivity={controller.turnActivity ?? startingActivity}
-                                    stopping={bot.stopControls.stopping}
-                                    structuredAttachments
-                                    runtimeContext={imageRuntimeContext}
-                                    executionHostId={executionHostId}
-                                    deliveryNotices={deliveryNotices}
-                                    {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
-                                    workflowAgents={subagents.workflowAgents}
-                                    workerChip={<NativeChatWorkerChipSlot />}
-                                  />
-                                )}
-                              </NativeChatWorkerApprovalTimeline>
-                            </BotChatSwitchScopeContext.Provider>
-                          </NativeChatHostSetupContext.Provider>
-                        </NativeChatOrcaStopContext.Provider>
-                      </NativeChatRowActionsProvider>
-                    )}
-                  </NativeChatContextClearFade>
-                </NativeChatWorkerChipHost>
-              </NativeChatDockTranscript>
+              <MovedChatPicturesContext value={movedPictures}>
+                <NativeChatDockTranscript>
+                  <NativeChatWorkerChipHost chip={subagents.chip}>
+                    <NativeChatContextClearFade
+                      clearing={controller.contextClear.clearing && viewState.kind !== 'error'}
+                      overlay={
+                        <NativeChatHostFindContext value={hostFind}>
+                          <NativeChatSurfaceFindBar surface={surface} isVisible={props.isVisible} />
+                        </NativeChatHostFindContext>
+                      }
+                    >
+                      {viewState.kind !== 'ready' ? (
+                        <NativeChatHistoryPlaceholder
+                          kind={viewState.kind}
+                          readFailure={readFailure}
+                          cue={historyPhase !== 'unread'}
+                          pane={{ slot: install.slot, agent: install.agent, home }}
+                        />
+                      ) : (
+                        <NativeChatRowActionsProvider
+                          pane={activeProps}
+                          chat={submits.rows}
+                          forks={forks}
+                        >
+                          <NativeChatOrcaStopContext.Provider value={continuation.view}>
+                            <NativeChatHostSetupContext.Provider value={setup}>
+                              <BotChatSwitchScopeContext.Provider value={switchScope}>
+                                <NativeChatWorkerApprovalTimeline
+                                  party={nativeChatWorkerApprovalParty(activeProps)}
+                                  target={props.target}
+                                >
+                                  {(timedRows) => (
+                                    <NativeChatStreamedTranscripts
+                                      reply={controller.streamedReply}
+                                      find={surface.find}
+                                      // A rewind or a /clear replaces the conversation; switching chats reuses the list.
+                                      key={transcriptResetCount}
+                                      paneKey={paneKey}
+                                      ref={submits.messageListRef}
+                                      session={session}
+                                      journalItems={controller.journalItems}
+                                      journalSubmissions={controller.submissions}
+                                      journalLatestTurn={controller.latestTurn}
+                                      journalHostWork={controller.hostWork}
+                                      hostClockOffsetMs={controller.hostClockOffsetMs}
+                                      subagentRoster={controller.subagentRoster}
+                                      askers={controller.askers}
+                                      railOutline={controller.railOutline}
+                                      isVisible={props.isVisible}
+                                      isWorking={controller.isWorking}
+                                      queueSendsNext={controller.queueSendsNext}
+                                      expandSignal={false}
+                                      workingStartedAt={controller.workingStartedAt}
+                                      settledTurns={controller.settledTurns}
+                                      awaitingInput={prompt === null ? null : 'shown'}
+                                      turnActivity={controller.turnActivity ?? startingActivity}
+                                      stopping={bot.stopControls.stopping}
+                                      structuredAttachments
+                                      runtimeContext={imageRuntimeContext}
+                                      executionHostId={executionHostId}
+                                      deliveryNotices={deliveryNotices}
+                                      {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
+                                      workflowAgents={subagents.workflowAgents}
+                                      workerChip={<NativeChatWorkerChipSlot />}
+                                    />
+                                  )}
+                                </NativeChatWorkerApprovalTimeline>
+                              </BotChatSwitchScopeContext.Provider>
+                            </NativeChatHostSetupContext.Provider>
+                          </NativeChatOrcaStopContext.Provider>
+                        </NativeChatRowActionsProvider>
+                      )}
+                    </NativeChatContextClearFade>
+                  </NativeChatWorkerChipHost>
+                </NativeChatDockTranscript>
+              </MovedChatPicturesContext>
               <NativeChatUsageLimitActionsProvider {...usageProviderProps}>
                 {subagents.dock}
                 <NativeChatPairedServerAskStack {...pairedAsks} />

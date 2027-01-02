@@ -10,6 +10,8 @@ export type NativeChatOrcaStopView = {
   wslDistro?: string | null
   continueAvailable: boolean
   offeredTurnItemId: string | null
+  /** The offer stands under "Moved from", not in the reply that was cut on the other computer. */
+  offeredAfterMove?: boolean
   continueNow: () => void
   /** The latest unresolved usage-limit cut in the journal, even while sending or temporarily blocked. */
   usageLimitCut?: NativeChatUsageLimitCut | null

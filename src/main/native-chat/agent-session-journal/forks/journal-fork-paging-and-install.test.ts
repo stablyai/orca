@@ -1,6 +1,19 @@
+import {
+  BASE_TIME,
+  WORKSPACE_ID,
+  createLiveRecord,
+  textMessage,
+  journal,
+  operation,
+  moveReceipt
+} from './journal-fork-test-harness'
+import { isMoveCatchUpRow } from '#shared/agent-session/lifecycle/agent-session-moved-to'
 import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { packChat, readChatChunk, stageChatChunk } from './chat-move-file'
-import { owedHistoryCatchUp } from '../../agent-session-wire/structured-agent-session-replacement-catch-up'
+import {
+  owedHistoryCatchUp,
+  readReplacementCatchUp
+} from '../../agent-session-wire/structured-agent-session-replacement-catch-up'
 import { mkdtemp, rm, truncate, mkdir, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,7 +27,6 @@ import {
   openTestAgentSessionDatabase,
   openTestAgentSessionRecordStore
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import { structuredAgentSessionForkBoundary } from '../../agent-session-wire/acquisition/structured-agent-session-fork-boundary'
 import { openJournalDomainDatabase } from '../database/journal-domain-database'
 import { journalDomainDatabasePath } from '../database/journal-host-database'
@@ -23,8 +35,6 @@ import { JournalForkPreparation } from './journal-fork-preparation'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { SqlAgentSessionJournal } from '../store/journal-sql-store'
 
-const BASE_TIME = 1_800_000_000_000
-const WORKSPACE_ID = 'workspace-1'
 const roots: string[] = []
 const openJournals: SqlAgentSessionJournal[] = []
 
@@ -34,62 +44,6 @@ afterEach(async () => {
   for (const root of roots.splice(0)) {
     await rm(root, { recursive: true, force: true })
   }
-})
-
-async function createLiveRecord(store: AgentSessionRecordStore, sessionId: string, suffix: string) {
-  const reserved = await store.reserveOwner({
-    sessionId,
-    location: {
-      executionHostId: 'local',
-      wslDistro: null,
-      workspaceId: WORKSPACE_ID,
-      workspaceKind: 'git-worktree'
-    },
-    provider: 'claude',
-    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/.claude' },
-    expectedFence: null,
-    spawnToken: `spawn-${suffix}`,
-    claimKeyId: 'key-1',
-    handoffOperationId: null,
-    probe: { outcome: 'reservation-unused' },
-    operation: {
-      callerKey: 'client-1',
-      operationId: `${BASE_TIME}-${suffix.repeat(32)}`,
-      fingerprint: `fp-${suffix}`
-    },
-    now: BASE_TIME
-  })
-  const fence = reserved.record.lease.runtimeFence
-  await store.commitProcessIdentity({
-    sessionId,
-    fence,
-    process: {
-      hostId: 'local',
-      pid: 4001,
-      processStartTimeMs: BASE_TIME,
-      spawnToken: `spawn-${suffix}`
-    },
-    now: BASE_TIME
-  })
-  return store.proveOwner({
-    sessionId,
-    fence,
-    link: {
-      linkId: `link-${suffix}`,
-      handle: claudeProviderHandle(`provider-${suffix}`, null),
-      origin: 'created',
-      mintedAtFence: fence,
-      observedAt: BASE_TIME
-    },
-    launchAccount: { kind: 'untracked' },
-    now: BASE_TIME
-  })
-}
-
-const textMessage = (text: string) => ({
-  kind: 'message' as const,
-  role: 'user' as const,
-  blocks: [{ type: 'text' as const, text }]
 })
 
 it('paginates fork headers past page 1 with clear floor, a failed send and equal-sequence ties', async () => {
@@ -412,43 +366,6 @@ it('SqlAgentSessionJournal persists the right physical epoch across fork install
   }
 })
 
-const journal = async (root: string, id: string) =>
-  SqlAgentSessionJournal.open({
-    database: await openTestAgentSessionDatabase(root),
-    identity: {
-      sessionId: id,
-      workspaceId: WORKSPACE_ID,
-      hostId: 'local',
-      agent: 'claude',
-      providerHandle: null
-    }
-  })
-
-const operation = {
-  callerKey: 'person',
-  operationId: `${BASE_TIME}-${'6'.repeat(32)}`,
-  fingerprint: 'move'
-}
-function moveReceipt(
-  store: AgentSessionRecordStore,
-  id: string,
-  record: Awaited<ReturnType<typeof createLiveRecord>>
-) {
-  return store.founding.receipt({
-    sessionId: id,
-    location: record.location,
-    accountHome: record.accountHome,
-    provider: 'claude',
-    operation,
-    expectedFence: null,
-    probe: { outcome: 'pid-absent' },
-    claimKeyId: 'key',
-    handoffOperationId: null,
-    spawnToken: '',
-    now: BASE_TIME
-  })
-}
-
 it('moves the whole visible history without losing failed sends or publishing a damaged chat', async () => {
   const root = await mkdtemp(join(tmpdir(), 'move-source-'))
   const dest = await mkdtemp(join(tmpdir(), 'move-target-'))
@@ -642,14 +559,15 @@ it('moves the whole visible history without losing failed sends or publishing a 
   expect(await pauses()).toEqual([['restarted', ['first']]])
   const saved = store.getRecord('chat-move-target')
   expect(saved?.movedFrom).toMatchObject(movedFrom)
-  expect(saved?.movedFrom?.through?.sequence).toBe(visible.length + 1)
+  expect(saved?.movedFrom?.through?.sequence).toBe(visible.length + 2)
   expect(owedHistoryCatchUp(saved)?.linkId).toBe('rewind-move-chat-move-target')
   expect((await target.reads.submission('failed'))?.dispatchState).toBe('rejected')
   expect((await target.reads.submission('uncertain'))?.dispatchState).toBe('unknown')
   goal.status = 'paused'
   stopped.userItemId = 'orca:asked'
-  const history = await target.reads.continuationContext()
-  expect(history.items.map(({ itemId, body }) => [itemId, body])).toEqual(visible)
+  const { items } = await target.reads.continuationContext()
+  const arrival = { kind: 'status', presentation: 'moved-from', text: 'Moved from Laptop' }
+  expect(items.map((i) => [i.itemId, i.body])).toEqual([...visible, ['orca:moved-from', arrival]])
   const again = await packChat(database, 'chat-move-target', 'machine')
   expect(again.file.byteLength).toBeGreaterThan(3500000)
   await expect(install('chat-move-damaged', { ...file, sha256: '0'.repeat(64) })).rejects.toThrow(
@@ -767,7 +685,7 @@ it('recovers lost move answers, including when the destination moved on and was 
   expect(await middle.moveChat({ action: 'cancel', identity })).toBe('arrived')
   expect((await store(a)).getRecord(sessionId)).toBeNull()
   const through = middle.requireWritableRecord(targetSessionId).movedFrom?.through
-  expect(through?.sequence).toBe(3)
+  expect(through?.sequence).toBe(4)
   const next = await packChat(await database(b), targetSessionId, targetInstallationId)
   expect(await middle.moveChat({ ...lock, identity: onward, label: 'C', proof: next.proof })).toBe(
     'locked'
@@ -815,3 +733,73 @@ it('recovers lost move answers, including when the destination moved on and was 
   const last = (await store(c)).requireWritableRecord(onward.targetSessionId)
   expect(last.movedFrom?.sessionId).toBe(targetSessionId)
 })
+
+it.each([false, true])(
+  'keeps a local copy on this computer after a lost reply (cut %s)',
+  async (cut) => {
+    const root = await mkdtemp(join(tmpdir(), 'move-copy-'))
+    roots.push(root)
+    const store = await openTestAgentSessionRecordStore(root)
+    const sessionId = 'chat-laptop-source'
+    const record = await createLiveRecord(store, sessionId, '7')
+    const source = await journal(root, sessionId)
+    const at = { fence: 1, ownerFence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    await source.appendItem(
+      { provider: 'orca', clientMessageId: 'ask' },
+      textMessage('keep this'),
+      at
+    )
+    if (cut) {
+      await source.appendItem(
+        { provider: 'orca', clientMessageId: 'tip' },
+        {
+          kind: 'turn',
+          turnId: 'tip',
+          state: 'interrupted',
+          userItemId: 'orca:ask'
+        },
+        at
+      )
+      await source.appendItem(
+        { provider: 'orca', clientMessageId: 'stop' },
+        { kind: 'status', text: 'Stopped', orcaStop: { cause: 'move' } },
+        { ...at, turnScope: { kind: 'turn', turnItemId: 'orca:tip' } }
+      )
+    }
+    await source.close()
+    const movedFrom = { sessionId, installationId: 'machine', label: 'Studio' }
+    const { file } = await packChat(await openTestAgentSessionDatabase(root), sessionId, 'machine')
+    await stageChatChunk(root, file, 0, (await readChatChunk(root, file, 0)).data)
+    const id = 'copy-laptop'
+    const copy = await journal(root, id)
+    openJournals.push(copy)
+    const forkInstall = await copy.stageMove(
+      { file, movedFrom, localCopy: true },
+      { ...operation, fence: 1 }
+    )
+    await copy.write({ kind: 'fork-install' }, () => ({
+      forkInstall,
+      receipt: moveReceipt(store, id, record)
+    }))
+    const saved = store.getRecord(id)
+    const owed = owedHistoryCatchUp(saved)!
+    const history = await readReplacementCatchUp(copy, {
+      ...owed,
+      sessionId: id,
+      wslDistro: null,
+      beforeFence: 2,
+      submissionId: 'next'
+    })
+    expect(
+      isMoveCatchUpRow(
+        agentJournalItemKey({ provider: 'orca', clientMessageId: history!.clientMessageId })
+      )
+    ).toBe(false)
+    expect.soft(history?.text).toContain('keep this')
+    expect.soft(history?.text).not.toContain('moved to this computer')
+    expect.soft(await copy.reads.itemBody('orca:moved-from')).toBeFalsy()
+    expect(await copy.reads.orcaStopCut()).toEqual(
+      cut ? { turnItemId: 'orca:tip', cause: 'move' } : null
+    )
+  }
+)

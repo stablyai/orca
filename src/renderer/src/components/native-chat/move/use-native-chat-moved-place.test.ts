@@ -12,7 +12,10 @@ import { RUNTIME_CAPABILITIES } from '#shared/remote-runtime/protocol/protocol-v
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '@/store'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
-import { useNativeChatMovedPlace } from './use-native-chat-moved-place'
+import { useNativeChatMoveNote, useNativeChatMovedPlace } from './use-native-chat-moved-place'
+
+const useMovedPlace = (props: ReturnType<typeof movedPlaceProps>) =>
+  useNativeChatMovedPlace(props, null, useNativeChatMoveNote(props.sessionId, props.target))
 
 type MovedNote = {
   movedTo?: {
@@ -241,7 +244,7 @@ describe('useNativeChatMovedPlace', () => {
     const target: RuntimeClientTarget = { kind: 'local' }
     const { result, rerender } = renderHook(
       ({ sessionId }: { sessionId: string }) =>
-        useNativeChatMovedPlace(movedPlaceProps(sessionId, 'tab-1', target), null),
+        useMovedPlace(movedPlaceProps(sessionId, 'tab-1', target)),
       { initialProps: { sessionId: 'chat-a' } }
     )
 
@@ -291,12 +294,12 @@ describe('useNativeChatMovedPlace', () => {
     const remoteTarget: RuntimeClientTarget = { kind: 'environment', environmentId: SOURCE_ENV }
 
     const movedHook = renderHook(() =>
-      useNativeChatMovedPlace(movedPlaceProps('chat-moved', 'tab-1', remoteTarget), null)
+      useMovedPlace(movedPlaceProps('chat-moved', 'tab-1', remoteTarget))
     )
     expect(movedHook.result.current?.notices[0]?.action).toBeUndefined()
 
     const lockedHook = renderHook(() =>
-      useNativeChatMovedPlace(movedPlaceProps('chat-locked', 'tab-2', remoteTarget), null)
+      useMovedPlace(movedPlaceProps('chat-locked', 'tab-2', remoteTarget))
     )
     expect(statusButtonProps(lockedHook.result.current)).toBeUndefined()
 
@@ -322,7 +325,7 @@ describe('useNativeChatMovedPlace', () => {
 
     const target: RuntimeClientTarget = { kind: 'local' }
     const { result, rerender } = renderHook(() =>
-      useNativeChatMovedPlace(movedPlaceProps('chat-moved', 'tab-1', target), null)
+      useMovedPlace(movedPlaceProps('chat-moved', 'tab-1', target))
     )
 
     expect(result.current?.notices).toHaveLength(1)
@@ -364,7 +367,7 @@ describe('useNativeChatMovedPlace', () => {
 
     const target: RuntimeClientTarget = { kind: 'local' }
     const { result, rerender } = renderHook(() =>
-      useNativeChatMovedPlace(movedPlaceProps('chat-locked', 'tab-1', target), null)
+      useMovedPlace(movedPlaceProps('chat-locked', 'tab-1', target))
     )
 
     const initialCopy = statusButtonProps(result.current)
@@ -420,7 +423,7 @@ describe('useNativeChatMovedPlace', () => {
 
     const remoteTarget: RuntimeClientTarget = { kind: 'environment', environmentId: SOURCE_ENV }
     const { result, rerender } = renderHook(() =>
-      useNativeChatMovedPlace(movedPlaceProps('chat-moved', 'tab-1', remoteTarget), null)
+      useMovedPlace(movedPlaceProps('chat-moved', 'tab-1', remoteTarget))
     )
 
     await act(async () => {

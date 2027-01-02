@@ -1,3 +1,4 @@
+import { AGENT_SESSION_MOVED_FROM_PRESENTATION } from '#shared/agent-session/lifecycle/agent-session-moved-to'
 import type Database from '../../../sqlite/sync-database'
 import {
   agentJournalItemKey,
@@ -93,7 +94,10 @@ export class JournalForkCapture {
       let payload = original
       if (move) {
         const body = item.body
-        if (body.kind === 'status' && body.forkedFrom) {
+        if (
+          body.kind === 'status' &&
+          (body.forkedFrom || body.presentation === AGENT_SESSION_MOVED_FROM_PRESENTATION)
+        ) {
           this.after = Number(row.rank)
           account(journalForkRowBytes(original))
           if (!budget()) {

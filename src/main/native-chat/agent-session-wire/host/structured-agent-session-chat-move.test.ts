@@ -1,8 +1,10 @@
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { readTestJournalSnapshot } from '../../agent-session-journal/chat-reads/journal-observation.test-support'
 import {
   busy,
   setup,
+  startCodexTurn,
   rig,
   ask,
   enqueue
@@ -276,3 +278,37 @@ it.each([true, false])(
     })
   }
 )
+
+it.each([
+  ['came along', false, 'This chat moved to another computer.'],
+  ['was cut here after the chat arrived', true, 'This chat could not be moved.']
+])('Continue tells the agent where it works when the reply %s', async (_, arrivedFirst, words) => {
+  await setup()
+  const arrive = () =>
+    rig.journal().appendItem(
+      { provider: 'orca', clientMessageId: 'moved-from' },
+      { kind: 'status', presentation: 'moved-from', text: 'Moved from Laptop' },
+      {
+        fence: rig.store.requireWritableRecord(id).lease.runtimeFence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE
+      }
+    )
+  if (arrivedFirst) {
+    await arrive()
+  }
+  await startCodexTurn(await rig.workingSend())
+  await rig.host.stopForMove(id, hostTestOperationId())
+  if (!arrivedFirst) {
+    await arrive()
+  }
+  const read = rig.store.getRecord.bind(rig.store)
+  vi.spyOn(rig.store, 'getRecord').mockImplementation((sessionId) => ({
+    ...read(sessionId)!,
+    movedFrom: { installationId: 'machine', sessionId: 'original', label: 'Laptop' }
+  }))
+  const cut = await rig.journal().reads.orcaStopCut()
+  await rig.host.restartResume.continueInterrupted(id, cut!.turnItemId)
+  const { items } = await readTestJournalSnapshot(rig.journal())
+  const asked = items.findLast(({ body }) => body.kind === 'message' && body.role === 'user')
+  expect(asked?.body).toMatchObject({ blocks: [{ text: expect.stringContaining(words) }] })
+})
