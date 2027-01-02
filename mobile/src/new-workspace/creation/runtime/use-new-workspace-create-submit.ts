@@ -8,7 +8,7 @@ import type { RetiredNameRegistry } from '../../../../../src/shared/worktree/nam
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import * as createCopy from './new-workspace-create-copy'
 import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
-import type { WorktreeCreateParent } from '../worktree-create-retry'
+import type { WorktreeCreateParent, WorktreeCreateResult } from '../worktree-create-retry'
 import { createBlankWorkspace } from '../blank-workspace-create'
 import { isMobileTuiAgentEnabled } from '../../../agents/mobile-tui-agents'
 import { createSetupNeedsTrustCheck, resolveCreateSetupApproval } from '../setup-hook-trust'
@@ -91,6 +91,38 @@ async function isWorkspaceDeleted(client: RpcClient, worktreeId: string): Promis
     .request(client, { worktree: `id:${worktreeId}` })
     .catch(() => null)
   return response !== null && classifyWorktreeShowResponse(response) === 'missing'
+}
+
+/** A lost answer throws and keeps the id, so the same task started again gets the workspace it made. */
+async function makeUnderStartId(
+  client: RpcClient,
+  draftKey: string,
+  startId: LauncherStartId | null,
+  make: (startId: LauncherStartId | null) => Promise<WorktreeCreateResult>
+): Promise<{ result: WorktreeCreateResult; uncertain: boolean }> {
+  let result: WorktreeCreateResult
+  try {
+    result = await make(startId)
+    if (
+      startId?.again &&
+      'worktreeId' in result &&
+      (await isWorkspaceDeleted(client, result.worktreeId))
+    ) {
+      result = await make(null)
+    }
+  } finally {
+    if (startId) {
+      stopAwaitingLauncherStart(startId.id)
+    }
+  }
+  // Refused on a resend after a lost reply: the first send may have created it.
+  const uncertain =
+    'error' in result && (result.replayed === true || result.outcomeUnknown === true)
+  // Still uncertain the second time, the computer can't tell: the next start is a new one.
+  if (startId && (startId.again || !uncertain)) {
+    await releaseLauncherStartId(draftKey, startId.id)
+  }
+  return { result, uncertain }
 }
 
 /** Tells the card, and returns what it warns of. */
@@ -203,7 +235,6 @@ export function useNewWorkspaceCreateSubmit(args: {
     const presenting = (): boolean => folder?.presenting() ?? true
     let outcome: Parameters<NewWorktreeFolderSubmission['settle']>[0] = 'cancelled'
     let createRequested = false
-    let startId: LauncherStartId | null = null
     let project = selectedRepo.displayName
     const createdWithAgentId =
       args.selectedAgent.id !== '__blank__' ? args.selectedAgent.id : undefined
@@ -333,28 +364,28 @@ export function useNewWorkspaceCreateSubmit(args: {
         repoChoices: createRepoId === selectedRepo.id ? args.repoChoices : undefined,
         parent: folder?.parent
       }
-      if (prompt) {
-        // All the computer compares, so only the same task goes out under the same id.
-        const target = JSON.stringify([
-          args.hostId,
-          getRepoExecutionHostId(setupRepo),
-          createRepoId,
-          createdWithAgentId,
-          args.sessionOptions,
-          trimmedName,
-          args.note.trim(),
-          setupDecision,
-          selection,
-          common.repoChoices,
-          common.parent
-        ])
-        startId = await reserveLauncherStartId(args.draftKey, target, prompt, baseName)
-      }
       if (abandoned.current) {
         return
       }
       createRequested = true
       setRequested(true)
+      // Everything else the computer compares, so only the same task goes out under the same id.
+      const target = [
+        args.hostId,
+        getRepoExecutionHostId(setupRepo),
+        createRepoId,
+        createdWithAgentId,
+        args.sessionOptions,
+        trimmedName,
+        args.note.trim(),
+        setupDecision,
+        selection,
+        common.repoChoices,
+        common.parent
+      ]
+      const startId = prompt
+        ? await reserveLauncherStartId(args.draftKey, JSON.stringify(target), prompt, baseName)
+        : null
       await handOver.current()?.ask()
       const make = (start: LauncherStartId | null) =>
         selection
@@ -382,22 +413,7 @@ export function useNewWorkspaceCreateSubmit(args: {
               createdWithAgentId,
               comment: args.note.trim() || undefined
             })
-      let result = await make(startId)
-      if (
-        startId?.again &&
-        'worktreeId' in result &&
-        (await isWorkspaceDeleted(client, result.worktreeId))
-      ) {
-        result = await make(null)
-      }
-      // Refused on a resend after a lost reply: the first send may have created it.
-      const uncertain =
-        'error' in result && (result.replayed === true || result.outcomeUnknown === true)
-      // Still uncertain the second time, the computer can't tell: the next start is a new one.
-      if (startId && (startId.again || !uncertain)) {
-        stopAwaitingLauncherStart(startId.id)
-        await releaseLauncherStartId(args.draftKey, startId.id)
-      }
+      const { result, uncertain } = await makeUnderStartId(client, args.draftKey, startId, make)
       if ('error' in result) {
         await showCreateError(uncertain, result.error)
         return
@@ -447,9 +463,6 @@ export function useNewWorkspaceCreateSubmit(args: {
         createCopy.createWorkspaceErrorMessage(error)
       )
     } finally {
-      if (startId) {
-        stopAwaitingLauncherStart(startId.id)
-      }
       admission?.settle(outcome)
       createInFlightRef.current = false
       setCreating(false)
