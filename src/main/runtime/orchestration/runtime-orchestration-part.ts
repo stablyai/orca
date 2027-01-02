@@ -48,6 +48,9 @@ import {
   type OrchestrationCliTarget
 } from './workers/launch/orchestration-cli-command'
 import { disposeStrandedWorkerMailMonitor } from './workers/reports/unread-worker-mail-bounce'
+import type { AgentUsageClients } from '../../usage/agent-window/agent-window-usage'
+import { watchSettledWorkerUsage } from './workers/usage/worker-usage-watch'
+import { federatedWorkerUsageReader } from './workers/usage/federated-worker-usage'
 
 export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   readonly crewChanges = new CrewChanges()
@@ -69,6 +72,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
       waitedMailboxes: () => this.deps.input().messageWaiters.map.keys()
     },
     getItemDispatchHolds: () => this.deps.bots().botItemDispatchHolds,
+    recordWorkerUsage: async () => this.passWorkerUsage?.(),
     startServices: (db) => this.startDatabaseServices(db),
     stopDelivery: () => this.stopDatabaseDelivery(),
     releaseForConversion: () => this.releaseDatabaseTimers()
@@ -127,6 +131,25 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
 
   withOrchestrationDb(write: (db: OrchestrationDb) => void): void {
     whenOrchestrationDbClassLoads(() => write(this.getOrchestrationDb()))
+  }
+
+  private hostUsageClients: AgentUsageClients | null = null
+  private passWorkerUsage: (() => Promise<unknown>) | undefined
+
+  /** The host's usage stores, available while the automation service is still deferred. */
+  setAgentUsageClients(clients: AgentUsageClients): void {
+    this.hostUsageClients = clients
+  }
+
+  /** Null only until the desktop hands over its usage stores. */
+  agentUsageClients(): AgentUsageClients | null {
+    if (this.hostUsageClients) {
+      return this.hostUsageClients
+    }
+    const opts = this.deps.host.service.parts.commands.automationController.service?.opts
+    return opts
+      ? { claudeUsage: opts.claudeUsage ?? null, codexUsage: opts.codexUsage ?? null }
+      : null
   }
 
   orchestrationDbPath(): string {
@@ -292,6 +315,11 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
 
   private startDatabaseServices(db: OrchestrationDb): void {
     this.deps.crew().bindOrchestrationReaders(db)
+    this.passWorkerUsage = watchSettledWorkerUsage(
+      db,
+      () => this.agentUsageClients(),
+      federatedWorkerUsageReader(this)
+    )
     // Recover deadlines armed before a restart.
     getWorkerTerminalAutoReleaseScheduler(this.deps.host.service).rearm()
     this.deps.crew().continueRestoredWorkerMail(db)

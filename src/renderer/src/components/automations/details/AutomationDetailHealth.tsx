@@ -8,7 +8,8 @@ import { formatAutomationDateTime, formatAutomationRelativeTime } from '../autom
 import { getLocalAutomationLastRunSnapshot } from '../listing/automation-list-last-run'
 import { automationNextRunDisplay } from './automation-when-label'
 import type { AutomationLastRunTone } from '../../../../../shared/automation-last-run'
-import { formatAutomationCost, formatAutomationTokens } from '../runs/automation-usage-model'
+import { formatAutomationCost } from '../runs/automation-usage-model'
+import { formatAutomationTokens } from '@/components/stats/usage-formatters'
 import { unpricedCostLabel } from '@/components/stats/unpriced-cost-label'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
