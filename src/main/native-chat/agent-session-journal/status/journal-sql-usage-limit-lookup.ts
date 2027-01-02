@@ -3,8 +3,8 @@ import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type Database from '../../../sqlite/sync-database'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
-import { nativeChatUsageLimitOfRow } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalStatusItem } from './journal-status-items'
@@ -83,6 +83,18 @@ function earliestUsageLimitItem(
   return row.item_id
 }
 
+function usageLimitOfRow(item: AgentJournalRenderItem | null | undefined) {
+  const fact =
+    item && isRootAgentJournalItem(item) && item.body.kind === 'status'
+      ? readAgentSessionFailureFact(item.body.failure)
+      : undefined
+  if (fact?.kind !== 'usageLimitReached') {
+    return null
+  }
+  const modelLimit = fact.detail?.text.toLowerCase().includes('usage limit for ')
+  return { ...fact.usageLimit, ...(modelLimit && { codexModelLimit: true as const }) }
+}
+
 /** The usage limit a turn's own status rows report, whatever else is pending in the chat. */
 export function readJournalSqlTurnUsageLimit(
   state: JournalSqlStatusContext,
@@ -95,18 +107,7 @@ export function readJournalSqlTurnUsageLimit(
     floor ? 'AND sequence>?' : '',
     floor ? [floor] : []
   )
-  const displayed = id === null ? null : state.displayed(id)
-  const fact =
-    displayed && isRootAgentJournalItem(displayed) && displayed.body.kind === 'status'
-      ? readAgentSessionFailureFact(displayed.body.failure)
-      : undefined
-  if (fact?.kind !== 'usageLimitReached') {
-    return null
-  }
-  const limit = fact.usageLimit ?? {}
-  return fact.detail?.text.toLowerCase().includes('usage limit for ')
-    ? { ...limit, codexModelLimit: true }
-    : limit
+  return usageLimitOfRow(id === null ? null : state.displayed(id))
 }
 
 /** The latest refusal for this turn, provided no later work in the same turn superseded it. */
@@ -228,7 +229,7 @@ export function readJournalSqlTurnUsageLimitBetween(
   turnItemId: string,
   after: JournalStatusItem['position'],
   before: JournalStatusItem['position']
-): ReturnType<typeof nativeChatUsageLimitOfRow> | null {
+): (AgentSessionUsageLimit & { codexModelLimit?: true }) | null {
   const id = earliestUsageLimitItem(
     state.scope,
     turnItemId,
@@ -242,8 +243,7 @@ export function readJournalSqlTurnUsageLimitBetween(
       before.ordinal
     ]
   )
-  const item = id === null ? null : state.item(id)
-  return item ? nativeChatUsageLimitOfRow(item) : null
+  return usageLimitOfRow(id === null ? null : state.item(id))
 }
 
 /** Unmigrated chats and chats with possible usage-limit or prediction-denied rows at their current epoch. */

@@ -19,7 +19,7 @@ import {
 } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
-import { makeReading, retryCases } from './automatic-switch.test-fixture'
+import { makeReading, refusalRuleCases, retryCases } from './automatic-switch.test-fixture'
 import { resolveNextHostAccount } from './next-account-resolution'
 import * as fbCd from '#shared/settings/account-fallback-cooldowns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -553,7 +553,7 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
     t.readLive(used, end)
   } else {
     const stale = scenario === 'both refuse' || scenario === 'b signs out'
-    const reset = scenario === 'new period' ? RENEWED_UNTIL : stale ? UNTIL : end
+    const reset = scenario === 'new period' && used < 100 ? RENEWED_UNTIL : stale ? UNTIL : end
     t.readInactive('a', used, reset, scenario === 'both refuse' ? NOW : t.now())
   }
   await t.sweep()
@@ -563,7 +563,7 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
     await eventually(() => expect(t.sends()).toBe(2))
     return
   }
-  const stillHigh = scenario === 'new period' && used > 50
+  const stillHigh = scenario === 'new period' && used >= 100
   if (scenario === 'both refuse' || stillHigh || unnamed?.blocked) {
     expect(t.moves).toEqual(['b'])
     expect(t.sends()).toBe(1)
@@ -584,6 +584,7 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
   if (scenario === 'host moved') {
     await t.acceptLast(SESSION)
     t.setClock(NOW + 10_000)
+    t.readLive(100, end)
     await t.stop(SESSION, end, NOW + 9000, true, 'third', true)
     await t.sweep()
     expect(limitHits().map((e) => e.props.repeat_account)).toEqual([undefined, true])
@@ -622,82 +623,72 @@ it.each([
   expect(t.active()).toBe('b')
 })
 
-it.each(['codex', 'claude'] as const)(
-  'excludes a refused early %s retry on its own account from repeat switches',
-  async (provider) => {
-    const t = await start(provider, ['a', 'b'], 'a', { 'v1:m:b:all': UNTIL })
-    t.enable()
-    await t.stop(SESSION, UNTIL, NOW, true)
-    t.setClock(NOW + 60_000)
-    t.readLive(8, UNTIL)
-    await t.sweep()
-    t.setClock(NOW + 80_000)
-    await t.sweep()
-    await eventually(() => expect(t.sends()).toBe(1))
-    await t.acceptLast(SESSION)
-    expect(limitHits()).toHaveLength(0)
-    t.setClock(NOW + 85_000)
-    await t.stop(SESSION, UNTIL, NOW + 84_000, true, 'second', true)
-    await t.sweep()
+it.each([
+  ['codex', false],
+  ['claude', false],
+  ['codex', true],
+  ['claude', true]
+] as const)('handles a refused early %s retry (handPicked=%s)', async (provider, handPicked) => {
+  const t = await start(provider, ['a', 'b'], 'a', handPicked ? {} : { 'v1:m:b:all': UNTIL })
+  await t.stop(SESSION, UNTIL, NOW, true)
+  t.updateSettings({
+    automaticAccountSwitching: true,
+    ...(handPicked && { automaticAccountSwitchFloors: { [provider]: NOW + 1_000 } })
+  })
+  t.setClock(NOW + 60_000)
+  t.readLive(handPicked ? 60 : 8, UNTIL)
+  await t.sweep()
+  t.setClock(NOW + 80_000)
+  await t.sweep()
+  await eventually(() => expect(t.sends()).toBe(1))
+  await t.acceptLast(SESSION)
+  t.setClock(NOW + 85_000)
+  await t.stop(SESSION, UNTIL, NOW + 84_000, true, 'second', true)
+  await t.sweep()
+  if (handPicked) {
+    expect([t.active(), t.moves]).toEqual(['a', []])
+  } else {
     expect(limitHits()).toHaveLength(1)
     expect(limitHits()[0].props).not.toHaveProperty('repeat_account')
   }
-)
+})
 
-it.each([
-  ['claude', '5 hours', ['5h'], 'session', 300, true],
-  ['claude', 'week', ['7d'], 'weekly', 10080, true],
-  ['claude', 'Fable week', ['fableWeekly'], 'fableWeekly', 10080, true],
-  ['claude', 'Opus or Sonnet week', ['ordinaryWeekly'], 'weekly', 10080, false],
-  ['claude', 'credits', ['credits'], 'weekly', 10080, false],
-  ['claude', 'spend cap only', [], 'monthly', 43200, false],
-  ['claude', 'unnamed', [], 'weekly', 10080, true],
-  ['claude', '5 hours and Fable', ['5h', 'fableWeekly'], 'fableWeekly', 10080, true],
-  ['codex', '5 hours', [300], 'session', 300, true],
-  ['codex', 'week', [10080], 'weekly', 10080, true],
-  ['codex', 'month', [43200], 'monthly', 43200, true],
-  ['codex', 'other duration', [120], 'session', 120, true],
-  ['codex', 'rounded session length', [299], 'session', 300, true],
-  ['codex', 'rounded week length', [10079], 'weekly', 10080, true],
-  ['codex', 'rounded 5 hours and week', [299, 10079], 'weekly', 10080, true],
-  ['codex', 'unusual session length', [120], 'session', 300, true],
-  ['codex', 'credits', ['credits'], 'weekly', 10080, false],
-  ['codex', 'spend cap only', [], 'monthly', 43200, false],
-  ['codex', 'unnamed', [], 'weekly', 10080, false],
-  ['codex', '5 hours and week', [300, 10080], 'weekly', 10080, true],
-  ['codex', 'week and credits', [10080, 'credits'], 'weekly', 10080, false]
-] as const)(
-  'checks %s refusals against the matching meter for %s',
-  (provider, name, scopes, meter, windowMinutes, releases) => {
+it.each(refusalRuleCases)(
+  'checks %s refusals with the shared clear-reading rule for %s',
+  (p, name, scopes, meter, mins, releases, needsMeter, modelLimit) => {
     for (const resetsAt of [undefined, UNTIL]) {
-      const blockers = scopes.map((scope) =>
-        typeof scope === 'number'
-          ? { provider, scope: 'window', minutes: scope, resetsAt }
-          : { provider, scope, resetsAt }
+      const bs = scopes.map((s) =>
+        typeof s === 'number'
+          ? { provider: p, scope: 'window' as const, minutes: s, resetsAt }
+          : { provider: p, scope: s, resetsAt }
       )
-      const limit = blockers.length ? usageLimitFromBlockers(blockers)! : { resetsAt }
-      const cut = { ...limit, id: 'b', turnEndedAt: NOW - 1 }
-      for (const usedPercent of [10, 50, 99, undefined]) {
-        const reading = makeReading(provider, 'b', {
+      const cut = {
+        ...(bs.length ? usageLimitFromBlockers(bs)! : { resetsAt }),
+        id: 'b',
+        turnEndedAt: NOW - 1,
+        ...(modelLimit && { codexModelLimit: true as const })
+      }
+      for (const used of [10, 60, 100, undefined]) {
+        const r = makeReading(p, 'b', {
           updatedAt: NOW,
           ...(meter !== 'monthly' && { session: [10, UNTIL], weekly: [10, UNTIL] })
         })
-        reading[meter] =
-          usedPercent === undefined
+        r[meter] =
+          used === undefined
             ? null
-            : { usedPercent, windowMinutes, resetsAt: UNTIL, resetDescription: null }
-        const obs = indexAccountUsageObservations(reading, [])
-        const excluded = (history: (typeof cut)[]) =>
-          standingRefusals(history, NOW, provider, { automaticAccountSwitching: true }, obs).has(
-            'b'
-          )
-        expect(excluded([cut]), JSON.stringify({ name, resetsAt, usedPercent })).toBe(
-          !releases || usedPercent === undefined || usedPercent === 99
-        )
-        expect(excluded([cut, { ...cut, turnEndedAt: NOW - 2 }])).toBe(true)
-        // An earlier refusal that had already ended does not use up the early return.
-        const ended = { id: 'b', turnEndedAt: NOW - DAY, resetsAt: NOW - HOUR }
-        expect(excluded([cut, ended])).toBe(excluded([cut]))
+            : { usedPercent: used, windowMinutes: mins, resetsAt: UNTIL, resetDescription: null }
+        const obs = indexAccountUsageObservations(r, [])
+        const excl = (h: (typeof cut)[]) =>
+          standingRefusals(h, NOW, p, { automaticAccountSwitching: true }, obs).has('b')
+        const exp = !releases || used === 100 || (needsMeter && used === undefined)
+        expect(
+          [
+            excl([cut]),
+            excl([cut, { ...cut, turnEndedAt: NOW - 2 }]),
+            excl([cut, { id: 'b', turnEndedAt: NOW - DAY, resetsAt: NOW - HOUR }])
+          ],
+          `${name}/${resetsAt}/${used}`
+        ).toEqual([exp, true, exp])
       }
     }
   }

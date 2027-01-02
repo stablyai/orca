@@ -79,7 +79,7 @@ function savedAccountScope(
     scope: hit,
     nextDemand,
     savedReading: () => read(id),
-    earlyReading: (cut, now) => (cut.chain === 0 && now < cut.resetsAt ? read(id) : undefined)
+    earlyReading: (cut, now) => (now < cut.resetsAt ? read(id) : undefined)
   }
 }
 
@@ -97,7 +97,7 @@ export class UsageLimitAccountHolds {
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
   private readings = new Map<string, Promise<UsageLimitAccountScope | undefined>>()
-  private auto?: AttributionHost['usageLimitAutoContinue']
+  private auto: AttributionHost['usageLimitAutoContinue']
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
@@ -315,15 +315,18 @@ export class UsageLimitAccountHolds {
   ) => accountSwitchReset(id, cut, this.movedSince, this.relaunched)
   askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
     accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
-  verdict(id: string, limited: UsageLimitHoldCut, now: number): UsageLimitAccountVerdict {
+  verdict(
+    id: string,
+    limited: UsageLimitHoldCut,
+    now: number,
+    options?: { noEarly?: boolean }
+  ): UsageLimitAccountVerdict {
     const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(
       this.movedSince.get(id),
       limited,
       now
     )
     let [scope, hold] = [this.scopes.get(id), this.holds.get(id)]
-    const provider = this.providers.get(id)
-    const after = provider && this.auto?.automaticSwitchAdapters?.get(provider)?.after()
     const relaunchedCut = this.relaunched.at(id, switchFreeIdentity(limited)) !== undefined
     const awaitingRoom = limited.resetFromSwitch === true && relaunchedCut
     if (!hold && !scope) {
@@ -344,8 +347,7 @@ export class UsageLimitAccountHolds {
       overdueFrom: Math.max(limited.resetsAt, cut.resetsAt),
       awaitingRoom,
       relaunched: relaunchedCut,
-      // Infinity while automatic switching is off, when a refusal can move nothing.
-      unnamedAfter: after && Number.isFinite(after) ? after : 0,
+      noEarly: options?.noEarly,
       scope,
       hold,
       demand: this.demands.get(id),
@@ -389,7 +391,9 @@ export class UsageLimitAccountHolds {
     cut: NativeChatUsageLimitCut & SwitchReset,
     now: number
   ): cut is NativeChatUsageLimitCut & { resetsAt: number; turnEndedAt: number } =>
-    isMoveSchedulable(cut, now, this.movedSince.get(id), (l) => this.verdict(id, l, now))
+    isMoveSchedulable(cut, now, this.movedSince.get(id), (l) =>
+      this.verdict(id, l, now, { noEarly: true })
+    )
 
   movedAndDue(id: string, read: HostUsageLimitCut, now: number): boolean {
     const cut = this.withSwitchReset(id, read)

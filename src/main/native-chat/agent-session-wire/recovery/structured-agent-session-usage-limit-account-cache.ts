@@ -14,6 +14,7 @@ import {
 import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { failedContinueFence } from '../../../providers/accounts/automatic-switch-onward'
+import { usageLimitBlockStartedAt } from './structured-agent-session-usage-limit-account-verdict'
 import {
   isAccountHoldSchedulable,
   withMovedCutReset
@@ -231,7 +232,7 @@ export function timedQuota(
     (auto.launchAccountId?.(record) !== failed && followMove(deps, id, cut)) ||
     (deps.accountSwitch?.active() &&
       adapter &&
-      (cut.turnEndedAt ?? 0) > adapter.after() &&
+      (usageLimitBlockStartedAt(cut) ?? cut.turnEndedAt ?? 0) > adapter.after() &&
       adapter.onwardAccount?.(`${id}:${switchFreeIdentity(cut)}`, record, failed))
   ) {
     return cut

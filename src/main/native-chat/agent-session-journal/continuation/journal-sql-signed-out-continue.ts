@@ -30,6 +30,7 @@ import {
 import { isJournalSqlSkippedRequestRow } from '../request-failures/journal-request-boundary-row'
 import {
   latestRequestBoundary,
+  readUsageLimitBlock,
   readUsageLimitChain,
   usageLimitCutForBoundary
 } from '../journal-sql-status-cuts'
@@ -192,10 +193,13 @@ function resolveSwitchedContinueRoot(
   }
   const origLimit = readJournalSqlTurnUsageLimit(state, ptr.turnItemId, floor)
   if (origLimit) {
+    const chain = readUsageLimitChain(state, ptr.turnItemId, rootPos)!.chain
+    const block = readUsageLimitBlock(state, rootItem, rootPos, floor, undefined, chain)
     return origLimit.resetsAt === undefined || origLimit.resetsAt === ptr.resetsAt
       ? {
           ...base,
-          chain: readUsageLimitChain(state, ptr.turnItemId, rootPos)!.chain,
+          chain,
+          ...(block && { block }),
           turnEndedAt: rootTurn.completedAt ?? rootItem.recoveredAt,
           ...(origLimit.resetsAt !== undefined && { resetsAt: origLimit.resetsAt })
         }
@@ -294,9 +298,12 @@ export function readJournalSqlSignedOutContinue(
         return null
       }
       const fence = state.itemFence(prev.item.itemId)
+      const chain = readUsageLimitChain(state, prev.item.itemId, prev.position)!.chain
+      const block = readUsageLimitBlock(state, prev.item, prev.position, floor, undefined, chain)
       return {
         turnItemId: prev.item.itemId,
-        chain: readUsageLimitChain(state, prev.item.itemId, prev.position)!.chain,
+        chain,
+        ...(block && { block }),
         ...(fence === undefined ? {} : { fence }),
         resetsAt: limit.resetsAt,
         turnEndedAt: prevTurn.completedAt ?? prev.item.recoveredAt,

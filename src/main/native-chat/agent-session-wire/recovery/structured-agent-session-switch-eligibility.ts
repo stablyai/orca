@@ -14,6 +14,7 @@ import {
   cancelsCut,
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
+import { usageLimitBlockStartedAt } from './structured-agent-session-usage-limit-account-verdict'
 import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { buildOnwardSwitchCut } from '../../../providers/accounts/automatic-switch-onward-cuts'
@@ -102,7 +103,8 @@ export function eligibleAccountSwitchCut(
   }
   const adapter = auto.automaticSwitchAdapters.get(record.provider)
   const floor = afterByProvider ? afterByProvider.get(record.provider) : adapter?.after()
-  if (floor === undefined || !Number.isFinite(floor) || turnEndedAt <= floor) {
+  const blockStartedAt = usageLimitBlockStartedAt(cut) ?? turnEndedAt
+  if (floor === undefined || !Number.isFinite(floor) || blockStartedAt <= floor) {
     if (floor !== undefined) {
       skip('person_or_newer_work')
     }

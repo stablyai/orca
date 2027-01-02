@@ -1,6 +1,9 @@
 import { afterEach, expect, it } from 'vitest'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { usageLimitStopOf } from '#shared/bots/core/bot-usage-limit-stop'
 import {
   usageLimitContinueAtForCut,
   usageLimitContinueResetForCut
@@ -14,7 +17,10 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  appendFailedTurn,
+  appendUsageLimitedTurn
+} from './structured-agent-session-usage-limited-turn.test-fixture'
 import { manualPickChat } from './structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
 import { reading } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 
@@ -262,3 +268,144 @@ it('publishes the move of a limit that names no reset only while the new account
   const resetsAt = usageLimitContinueResetForCut(published(), { turnItemId })
   expect(usageLimitContinueAtForCut(published(), { turnItemId, resetsAt })).toBe(NOW + 40_000)
 })
+
+it('publishes early room only when continue will not run, and keeps the date while scheduled or after two refusals', async () => {
+  const resetsAt = NOW + 6 * 24 * HOUR
+  const roomAt = (at: number) =>
+    cx(at, { session: w(6, NOW + 3 * HOUR), weekly: w(6, resetsAt, 10_080) })
+  const run = async (opts: { window?: 'weekly'; mode: 'off' | 'cancelled' | 'scheduled' }) => {
+    let [clock, enabled] = [NOW, opts.mode !== 'off']
+    let curReading: ProviderRateLimits | null = null
+    const cur = await createQueuedMessageTestRig({
+      now: () => clock,
+      restartable: true,
+      usageLimitAutoContinue: {
+        isEnabled: () => enabled,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        accountUsage: async () => ({
+          scope: 'account-a',
+          account: { key: 'account-a', read: () => curReading, refresh: () => false }
+        })
+      }
+    })
+    rig = cur
+    await eventually(() =>
+      expect(cur.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await cur.store.setSessionTabVisibility(SESSION, true)
+    const { journal } = await cur.host.conversation(SESSION)
+    const fence = () => cur.store.getRecord(SESSION)!.lease.runtimeFence
+    const usageLimit = opts.window ? { window: opts.window, resetsAt } : { resetsAt }
+    await appendFailedTurn(
+      journal,
+      { fence: fence(), name: 'usage-limited', at: NOW },
+      agentSessionFailureFact('usageLimitReached', { usageLimit })
+    )
+    const cut0 = (await journal.reads.usageLimitCut())!
+    if (opts.mode === 'cancelled') {
+      await cur.host.usageLimitContinue.cancel({
+        sessionId: SESSION,
+        turnItemId: cut0.turnItemId,
+        resetsAt
+      })
+    }
+    const tick = async (at: number, next: ProviderRateLimits) => {
+      clock = at
+      curReading = next
+      await cur.host.usageLimitContinue.tick()
+      return (await journal.reads.pendingSubmissions()).filter(({ origin }) => origin === 'host')
+    }
+    return {
+      cur,
+      journal,
+      fence,
+      cut0,
+      usageLimit,
+      tick,
+      setEnabled: (v: boolean) => (enabled = v)
+    }
+  }
+
+  for (const mode of ['off', 'cancelled'] as const) {
+    for (const window of ['weekly', undefined] as const) {
+      const { cur, cut0, tick } = await run({ window, mode })
+      expect(await tick(NOW + 30_000, roomAt(NOW + 10_000))).toEqual([])
+      const pub = await cur.host.readUsageLimitContinue(SESSION)
+      expect(pub).toMatchObject({ state: mode, resetsAt, continueAt: NOW + 10_000 })
+      expect(usageLimitContinueAtForCut(pub, { turnItemId: cut0.turnItemId, resetsAt })).toBe(
+        NOW + 10_000
+      )
+      expect(usageLimitStopOf({ usageLimitContinue: pub }, NOW + 30_000)).toBeNull()
+      await cur.dispose()
+      rig = undefined
+    }
+  }
+
+  for (const window of ['weekly', undefined] as const) {
+    const { cur, journal, fence, cut0, usageLimit, tick, setEnabled } = await run({
+      window,
+      mode: 'scheduled'
+    })
+    // Scheduled (continuing on): keeps the stored date before grace fires.
+    expect(await tick(NOW + 15_000, roomAt(NOW + 10_000))).toEqual([])
+    const sched = await cur.host.readUsageLimitContinue(SESSION)
+    expect(sched).toMatchObject({ state: 'scheduled', resetsAt })
+    expect(sched?.continueAt).toBeUndefined()
+    expect(usageLimitStopOf({ usageLimitContinue: sched }, NOW + 15_000)).toEqual({
+      at: resetsAt,
+      auto: true
+    })
+    if (window === undefined) {
+      await cur.dispose()
+      rig = undefined
+      continue
+    }
+    // Two refused early tries: stays at the stored date in scheduled, cancelled, and off states.
+    let t = NOW
+    for (let i = 1; i <= 2; i++) {
+      const sent = await tick(t + 30_000, roomAt(t + 10_000))
+      expect(sent).toHaveLength(1)
+      const id = sent[0]!.clientMessageId
+      await eventually(async () => expect((await cur.submission(id))?.handedOverAt).toBeDefined())
+      await cur.settleAccepted(id, `refused-${i}`)
+      t += 45_000
+      await appendFailedTurn(
+        journal,
+        { fence: fence(), name: `refused-${i}`, at: t, userItemId: agentJournalSubmissionKey(id) },
+        agentSessionFailureFact('usageLimitReached', { usageLimit })
+      )
+    }
+    const cut2 = (await journal.reads.usageLimitCut())!
+    expect(await tick(t + 30_000, roomAt(t + 10_000))).toEqual([])
+    const checkDateKept = async (state: 'scheduled' | 'cancelled' | 'off') => {
+      const pub = await cur.host.readUsageLimitContinue(SESSION)
+      expect(pub).toMatchObject({ state, resetsAt })
+      expect(pub?.continueAt).toBeUndefined()
+      expect(usageLimitContinueAtForCut(pub, { turnItemId: cut2.turnItemId, resetsAt })).toBe(
+        resetsAt
+      )
+      expect(usageLimitStopOf({ usageLimitContinue: pub }, t + 30_000)).toEqual({
+        at: resetsAt,
+        auto: state === 'scheduled'
+      })
+    }
+    await checkDateKept('scheduled')
+    await cur.host.usageLimitContinue.cancel({
+      sessionId: SESSION,
+      turnItemId: cut2.turnItemId,
+      resetsAt
+    })
+    await checkDateKept('cancelled')
+    await cur.host.usageLimitContinue.resume({
+      sessionId: SESSION,
+      turnItemId: cut2.turnItemId,
+      resetsAt
+    })
+    setEnabled(false)
+    await checkDateKept('off')
+    expect(cut0.turnItemId).not.toBe(cut2.turnItemId)
+    await cur.dispose()
+    rig = undefined
+  }
+}, 90_000)

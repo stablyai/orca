@@ -2,6 +2,7 @@ import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { AgentSessionStartFailure } from '../../startup/structured-agent-session-start-failure'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
@@ -166,16 +167,15 @@ it('counts early continue sent and refused when the usage reading changes during
   }
 })
 
-it('counts a date-only stop continued early after an Orca reset once as unnamed', async () => {
+it('counts a date-only stop continued early once, including after an unsent pre-handover retry', async () => {
   const resetsAt = NOW + 24 * 60 * 60_000
   let clock = NOW
-  let redeemedAt: number | undefined
   let currentReading: ProviderRateLimits = {
     provider: 'codex',
     status: 'ok',
     updatedAt: NOW + 10_000,
     session: window(0, NOW + 2 * 60 * 60_000, 300),
-    weekly: window(70, resetsAt, 10_080),
+    weekly: window(100, resetsAt, 10_080),
     error: null
   }
   const accountHome = (): AgentSessionAccountHome => ({
@@ -195,7 +195,6 @@ it('counts a date-only stop continued early after an Orca reset once as unnamed'
         scope: 'account-a',
         account: {
           key: 'account-a',
-          redeemedAt,
           read: () => currentReading,
           refresh: () => false
         }
@@ -210,34 +209,56 @@ it('counts a date-only stop continued early after an Orca reset once as unnamed'
     agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
   )
 
+  // At 100% weekly, nothing sends.
   clock = NOW + 30_000
   await cur.host.usageLimitContinue.tick()
   expect(await journal.reads.pendingSubmissions()).toEqual([])
   expect(earlyEvents()).toEqual([])
 
-  redeemedAt = NOW + 35_000
-  currentReading = { ...currentReading, updatedAt: NOW + 40_000 }
+  // Below 100% sends once; if start fails before reaching the agent, the retry counts as the same try.
+  await cur.host.serialize(SESSION, () =>
+    cur.host.collaboratorsForTests().lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+  )
+  cur.failNextStart(
+    new AgentSessionStartFailure(
+      new Error('transient start error'),
+      'never',
+      agentSessionFailureFact('providerStartFailed')
+    )
+  )
+  currentReading = {
+    ...currentReading,
+    updatedAt: NOW + 40_000,
+    weekly: window(60, resetsAt, 10_080)
+  }
   clock = NOW + 60_000
   await cur.host.usageLimitContinue.tick()
-  const sent = (await journal.reads.pendingSubmissions()).find(({ origin }) => origin === 'host')
-  expect(sent).toBeDefined()
+  await eventually(async () =>
+    expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ retryUnsent: true })
+  )
+  expect(earlyEvents()).toEqual([{ provider: 'codex', named: false, result: 'sent' }])
+  clock = NOW + 70_000
   await cur.host.usageLimitContinue.tick()
+  const retriedSent = (await journal.reads.pendingSubmissions()).find(
+    ({ origin }) => origin === 'host'
+  )
+  expect(retriedSent).toBeDefined()
   expect(earlyEvents()).toEqual([{ provider: 'codex', named: false, result: 'sent' }])
 
-  const id = sent!.clientMessageId
+  const id = retriedSent!.clientMessageId
   await eventually(async () => expect((await cur.submission(id))?.handedOverAt).toBeDefined())
-  await cur.settleAccepted(id, 'redeemed-early')
+  await cur.settleAccepted(id, 'retried-early')
   await appendFailedTurn(
     journal,
     {
       fence: fence(),
-      name: 'redeemed-refused',
-      at: NOW + 75_000,
+      name: 'retried-refused',
+      at: NOW + 85_000,
       userItemId: agentJournalSubmissionKey(id)
     },
     agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
   )
-  clock = NOW + 80_000
+  clock = NOW + 90_000
   await cur.host.usageLimitContinue.tick()
   await cur.host.usageLimitContinue.tick()
   expect(earlyEvents()).toEqual([
@@ -272,7 +293,6 @@ it('does not count account switches or continues at the reset date', async () =>
         scope: 'account-a',
         account: {
           key: 'account-a',
-          redeemedAt: NOW + 5_000,
           read: () => atDateReading,
           refresh: () => false
         }

@@ -13,6 +13,7 @@ import {
   waitingForManualContinue,
   wholeAccountStillSpent
 } from './structured-agent-session-usage-limit-disposition'
+import { usageLimitBlockStartedAt } from './structured-agent-session-usage-limit-account-verdict'
 import {
   attemptIdentity,
   type HostUsageLimitCut
@@ -82,15 +83,18 @@ export function createUsageLimitMailHold(
             auto?.isAutomaticAccountSwitchingOn?.(record?.provider) === true,
             () => false
           ) ||
-            (auto?.earliestSwitchResetAt?.(record, now, turnEndedAt) === undefined &&
+            (auto?.earliestSwitchResetAt?.(
+              record,
+              now,
+              usageLimitBlockStartedAt(cut) ?? turnEndedAt
+            ) === undefined &&
               auto?.automaticSwitchAdapters?.get(record.provider)?.idle() !== false))
         )
       }
       if (cut.resetsAt === undefined) {
         return false
       }
-      // Queued mail never spends the one early try: its turn would start a new chain.
-      const wait = { ...cut, resetsAt: cut.resetsAt, chain: Math.max(cut.chain, 1) }
+      const wait = { ...cut, resetsAt: cut.resetsAt }
       if (groupWaitOver(id, wait, holds, now)) {
         return true
       }

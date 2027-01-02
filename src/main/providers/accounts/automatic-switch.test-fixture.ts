@@ -53,32 +53,51 @@ export const makeLimitFailure = (
 }
 
 const mixedReadings = [
-  [10, 99, true],
-  [99, 10, true],
-  [10, 40, false],
-  [10, undefined, true],
-  [undefined, 10, true]
+  [10, 100, true],
+  [100, 10, true],
+  [10, 60, false],
+  [10, undefined, false],
+  [undefined, 10, false],
+  [undefined, undefined, true]
 ] as const
 
 export const retryCases = [
   ['claude', 'both refuse', 99, 2, undefined],
   ['codex', 'b signs out', 99, 2, undefined],
-  ['codex', 'new period', 99, 2, undefined],
-  ['claude', 'new period', 8, 2, undefined],
+  ['codex', 'new period', 100, 2, undefined],
+  ['claude', 'new period', 60, 2, undefined],
   ['codex', 'person picked', 99, 2, undefined],
   ['codex', 'host moved', 99, 3, undefined],
   ['codex', 'fresh chat joins', 99, 2, undefined],
-  ['codex', 'upgrade', 50, 2, undefined],
+  ['codex', 'upgrade', 60, 2, undefined],
   ...[undefined, 3, 60].flatMap((hours) =>
     mixedReadings.map(
       ([session, weekly, blocked]) =>
         [
           'claude',
           `unnamed limit (${hours ? `${hours}h` : 'no end'}, ${session ?? '-'}/${weekly ?? '-'})`,
-          99,
+          100,
           2,
           { session, weekly, blocked, hours }
         ] as const
     )
   )
+] as const
+
+export const refusalRuleCases = [
+  ['claude', '5 hours', ['5h'], 'session', 300, true, false, false],
+  ['claude', 'week', ['7d'], 'weekly', 10080, true, false, false],
+  ['claude', 'Fable week', ['fableWeekly'], 'fableWeekly', 10080, true, true, false],
+  ['claude', 'Opus or Sonnet week', ['ordinaryWeekly'], 'weekly', 10080, false, false, false],
+  ['claude', 'credits', ['credits'], 'weekly', 10080, false, false, false],
+  ['claude', 'spend cap only', [], 'monthly', 43200, true, true, false],
+  ['claude', 'unnamed', [], 'weekly', 10080, true, false, false],
+  ['codex', '5 hours', [300], 'session', 300, true, false, false],
+  ['codex', 'week', [10080], 'weekly', 10080, true, false, false],
+  ['codex', 'week with model text', [10080], 'weekly', 10080, true, false, true],
+  ['codex', 'month', [43200], 'monthly', 43200, true, true, false],
+  ['codex', 'credits', ['credits'], 'weekly', 10080, false, false, false],
+  ['codex', 'spend cap only', [], 'monthly', 43200, true, true, false],
+  ['codex', 'model-only text', [], 'weekly', 10080, false, false, true],
+  ['codex', 'unnamed', [], 'weekly', 10080, true, false, false]
 ] as const

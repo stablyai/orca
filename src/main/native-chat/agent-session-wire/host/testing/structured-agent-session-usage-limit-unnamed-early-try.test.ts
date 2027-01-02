@@ -96,7 +96,6 @@ async function sameAccountLimitedChat(opts: {
   provider?: 'claude' | 'codex'
   usageLimit: AgentSessionUsageLimit
   detail?: string
-  redeemedAt?: number
   settings?: AutomaticAccountSwitchSettings
   enabled?: () => boolean
   accountId?: string
@@ -105,7 +104,7 @@ async function sameAccountLimitedChat(opts: {
   const provider = opts.provider ?? 'codex'
   let clock = NOW
   const homePath = join(tmpdir(), 'orca-usage-fixture', `same-${provider}`)
-  const readingSource = { home: homePath, provenance: 'fixture', redeemedAt: opts.redeemedAt }
+  const readingSource = { home: homePath, provenance: 'fixture' }
   const settings: AutomaticAccountSwitchSettings = { ...opts.settings }
   const accountSettings = {}
   let limits: ProviderRateLimits | null = null
@@ -200,7 +199,7 @@ it.each([
       sameAccountReading(
         NOW + 10_000,
         {
-          session: rateWindow(51, NOW + 2 * HOUR_MS, 300),
+          session: rateWindow(100, NOW + 2 * HOUR_MS, 300),
           weekly: rateWindow(0, NOW + 24 * HOUR_MS, 10_080)
         },
         'claude'
@@ -233,21 +232,21 @@ it.each([
     ])!,
     blocked: [
       sameAccountReading(NOW + 10_000, {
-        session: rateWindow(99, NOW + 2 * HOUR_MS, 300),
+        session: rateWindow(100, NOW + 2 * HOUR_MS, 300),
         weekly: rateWindow(0, NOW + 24 * HOUR_MS, 10_080)
       }),
       sameAccountReading(NOW + 10_000, {
         session: rateWindow(0, NOW + 2 * HOUR_MS, 300),
-        weekly: rateWindow(60, NOW + 24 * HOUR_MS, 10_080)
+        weekly: rateWindow(100, NOW + 24 * HOUR_MS, 10_080)
       })
     ],
     recovered: sameAccountReading(NOW + 27_000, {
       session: rateWindow(0, NOW + 2 * HOUR_MS, 300),
-      weekly: rateWindow(50, NOW + 24 * HOUR_MS, 10_080)
+      weekly: rateWindow(60, NOW + 24 * HOUR_MS, 10_080)
     })
   }
 ])(
-  'tries a $label once early, holds queued sends and mail, stays held after refusal across restart, then continues at the date',
+  'tries a $label twice early, holds queued sends and mail, stays held after two refusals across restart, then continues at the date',
   async ({ provider, resetsAt, usageLimit, blocked, recovered }) => {
     const { current, fence, pass, actions } = await sameAccountLimitedChat({
       provider,
@@ -282,13 +281,13 @@ it.each([
     await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
     expect(await current.handoff(queuedFirst)).toBeUndefined()
     expect(await current.handoff(mailCard)).toBeUndefined()
-    await current.settleAccepted(id, 'early-try')
+    await current.settleAccepted(id, 'early-try-1')
     const journal = (await current.host.conversation(SESSION)).journal
     await appendFailedTurn(
       journal,
       {
         fence: fence(),
-        name: 'refused-early-try',
+        name: 'refused-early-try-1',
         at: NOW + 50_000,
         userItemId: agentJournalSubmissionKey(id)
       },
@@ -296,17 +295,44 @@ it.each([
     )
     expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 1 })
 
+    const secondReading = sameAccountReading(
+      NOW + 60_000,
+      {
+        session: rateWindow(0, NOW + 2 * HOUR_MS, 300),
+        weekly: rateWindow(60, NOW + 24 * HOUR_MS, 10_080)
+      },
+      provider
+    )
+    const secondTry = await pass(NOW + 80_000, secondReading)
+    expect(secondTry).toHaveLength(1)
+    const id2 = secondTry[0]!.clientMessageId
+    await eventually(async () =>
+      expect((await current.submission(id2))?.handedOverAt).toBeDefined()
+    )
+    await current.settleAccepted(id2, 'early-try-2')
+    await appendFailedTurn(
+      journal,
+      {
+        fence: fence(),
+        name: 'refused-early-try-2',
+        at: NOW + 90_000,
+        userItemId: agentJournalSubmissionKey(id2)
+      },
+      agentSessionFailureFact('usageLimitReached', { usageLimit })
+    )
+    expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 2 })
+
     await current.crashRestartHostFromDisk()
     await current.store.setSessionTabVisibility(SESSION, true)
     const afterRefusal = sameAccountReading(
-      NOW + 60_000,
+      NOW + 100_000,
       {
         session: rateWindow(0, NOW + 2 * HOUR_MS, 300),
         weekly: rateWindow(0, NOW + 24 * HOUR_MS, 10_080)
       },
       provider
     )
-    expect(await pass(NOW + 80_000, afterRefusal)).toEqual([])
+    expect(await pass(NOW + 120_000, afterRefusal)).toEqual([])
     expect(await actions.send(queuedFirst)).toBe(LIMITED)
     expect(await actions.sendAll()).toBe(LIMITED)
     expect(await actions.resume()).toBe(LIMITED)
@@ -323,8 +349,8 @@ it.each([
       },
       provider
     )
-    const second = await pass(resetsAt + 20_000, atDate)
-    expect(second).toHaveLength(1)
+    const third = await pass(resetsAt + 20_000, atDate)
+    expect(third).toHaveLength(1)
   }
 )
 
@@ -346,7 +372,7 @@ it.each([
   ],
   ['Claude short date-only stop', 'claude', NOW + 2 * HOUR_MS, { resetsAt: NOW + 2 * HOUR_MS }]
 ] as const)(
-  'tries a %s once early on a weekly-only reading, ignores stale/51 percent readings, and stays held after refusal across restart',
+  'tries a %s twice early on a weekly-only reading, ignores stale/100 percent readings, and stays held after two refusals across restart',
   async (_label, provider, resetsAt, usageLimit) => {
     const weeklyOnly = (at: number, used: number, reset = NOW + 7 * 24 * HOUR_MS) =>
       sameAccountReading(at, { weekly: rateWindow(used, reset, 10_080) }, provider)
@@ -354,12 +380,12 @@ it.each([
     const queuedFirst = await actions.queue('first')
     await actions.queue('second')
 
-    // A reading from before the stop and a 51% reading do nothing.
+    // A reading from before the stop and a 100% reading do nothing.
     expect(await pass(NOW + 26_000, weeklyOnly(NOW - 1_000, 1))).toEqual([])
-    expect(await pass(NOW + 26_000, weeklyOnly(NOW + 10_000, 51))).toEqual([])
+    expect(await pass(NOW + 26_000, weeklyOnly(NOW + 10_000, 100))).toEqual([])
     expect(await actions.send(queuedFirst)).toBe(LIMITED)
 
-    const recovered = weeklyOnly(NOW + 27_000, 1)
+    const recovered = weeklyOnly(NOW + 27_000, 60)
     expect(await pass(NOW + 37_000, recovered)).toEqual([])
     const first = await pass(NOW + 43_000, recovered)
     expect(first).toHaveLength(1)
@@ -367,13 +393,13 @@ it.each([
     await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
     expect(await current.handoff(queuedFirst)).toBeUndefined()
 
-    await current.settleAccepted(id, 'early-try')
+    await current.settleAccepted(id, 'early-try-1')
     const journal = (await current.host.conversation(SESSION)).journal
     await appendFailedTurn(
       journal,
       {
         fence: fence(),
-        name: 'refused-early-try',
+        name: 'refused-early-try-1',
         at: NOW + 50_000,
         userItemId: agentJournalSubmissionKey(id)
       },
@@ -381,9 +407,28 @@ it.each([
     )
     expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 1 })
 
+    const second = await pass(NOW + 80_000, weeklyOnly(NOW + 60_000, 60))
+    expect(second).toHaveLength(1)
+    const id2 = second[0]!.clientMessageId
+    await eventually(async () =>
+      expect((await current.submission(id2))?.handedOverAt).toBeDefined()
+    )
+    await current.settleAccepted(id2, 'early-try-2')
+    await appendFailedTurn(
+      journal,
+      {
+        fence: fence(),
+        name: 'refused-early-try-2',
+        at: NOW + 90_000,
+        userItemId: agentJournalSubmissionKey(id2)
+      },
+      agentSessionFailureFact('usageLimitReached', { usageLimit })
+    )
+    expect(await journal.reads.usageLimitCut()).toMatchObject({ chain: 2 })
+
     await current.crashRestartHostFromDisk()
     await current.store.setSessionTabVisibility(SESSION, true)
-    for (const offset of [60_000, 90_000, 120_000]) {
+    for (const offset of [100_000, 130_000, 160_000]) {
       expect(await pass(NOW + offset + 20_000, weeklyOnly(NOW + offset, 1))).toEqual([])
       expect(await actions.send(queuedFirst)).toBe(LIMITED)
     }
@@ -420,7 +465,7 @@ it('holds waiting messages until a Codex weekly-only early try succeeds, then ha
   expect(await current.handoff(secondCard)).toBeUndefined()
 })
 
-it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex model-limit stops', async () => {
+it('skips early try for unmetered model, credit, and Codex per-model stops', async () => {
   const resetsAt = NOW + 2 * HOUR_MS
   const freshRoom = (provider: 'claude' | 'codex') =>
     sameAccountReading(
@@ -436,18 +481,8 @@ it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex 
     provider: 'claude' | 'codex'
     usageLimit: AgentSessionUsageLimit
     detail?: string
-    settings?: AutomaticAccountSwitchSettings
     sample?: ProviderRateLimits
   }[] = [
-    {
-      label: 'pre-cutoff',
-      provider: 'claude',
-      usageLimit: { resetsAt },
-      settings: {
-        automaticAccountSwitching: true,
-        automaticAccountSwitchFloors: { claude: NOW + 1 }
-      }
-    },
     { label: 'credits', provider: 'claude', usageLimit: { window: 'credits', resetsAt } },
     { label: 'weeklyModel', provider: 'claude', usageLimit: { window: 'weeklyModel', resetsAt } },
     {
@@ -457,16 +492,6 @@ it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex 
         { provider: 'claude', scope: '5h', resetsAt },
         { provider: 'claude', scope: 'ordinaryWeekly', resetsAt: NOW + 24 * HOUR_MS }
       ])!
-    },
-    {
-      label: 'monthly-only',
-      provider: 'claude',
-      usageLimit: { resetsAt: NOW + 24 * HOUR_MS },
-      sample: sameAccountReading(
-        NOW + 10_000,
-        { monthly: rateWindow(0, NOW + 24 * HOUR_MS, 43_200) },
-        'claude'
-      )
     },
     {
       label: 'codex model-limit',
@@ -496,38 +521,24 @@ it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex 
     rig = undefined
   }
   expect(unexpected).toEqual([])
-  const postPick = await sameAccountLimitedChat({
-    provider: 'claude',
-    usageLimit: { resetsAt },
-    settings: { automaticAccountSwitching: true, automaticAccountSwitchFloors: { claude: NOW - 1 } }
-  })
-  expect(await postPick.pass(NOW + 30_000, freshRoom('claude'))).toHaveLength(1)
-})
-
-it.each([
-  [
-    'weekly',
-    usageLimitFromBlockers([
+  // A Codex stop with a real metered window follows that meter even with model-limit text.
+  const metered = await sameAccountLimitedChat({
+    usageLimit: usageLimitFromBlockers([
       { provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: NOW + 24 * HOUR_MS }
     ])!,
-    undefined
-  ],
-  ['date-only after an Orca reset', { resetsAt: NOW + 24 * HOUR_MS }, NOW + 5_000]
-] as const)(
-  'keeps existing early recovery for a Codex %s stop with model-limit text',
-  async (_label, usageLimit, redeemedAt) => {
-    const { pass } = await sameAccountLimitedChat({
-      usageLimit,
-      redeemedAt,
-      detail: CODEX_MODEL_LIMIT
-    })
-    const freshRoom = sameAccountReading(NOW + 10_000, {
-      session: rateWindow(1, NOW + 2 * HOUR_MS, 300),
-      weekly: rateWindow(1, NOW + 24 * HOUR_MS, 10_080)
-    })
-    expect(await pass(NOW + 30_000, freshRoom)).toHaveLength(1)
-  }
-)
+    detail: CODEX_MODEL_LIMIT
+  })
+  expect(await metered.pass(NOW + 30_000, freshRoom('codex'))).toHaveLength(1)
+  await metered.current.dispose()
+  rig = undefined
+  // A stop predating a manual pick still tries early on the picked account.
+  const prePick = await sameAccountLimitedChat({
+    provider: 'claude',
+    usageLimit: { resetsAt },
+    settings: { automaticAccountSwitching: true, automaticAccountSwitchFloors: { claude: NOW + 1 } }
+  })
+  expect(await prePick.pass(NOW + 30_000, freshRoom('claude'))).toHaveLength(1)
+})
 
 async function codexRefusalChat(refreshedReset?: number) {
   const firstReset = NOW + 2 * HOUR_MS
@@ -612,17 +623,21 @@ it('rechecks the account behind queued worker mail when a retry races quota prop
   await eventually(async () => expect((await current.handoff(pending))?.handedOverAt).toBeDefined())
 })
 
-it('takes the window only from an earlier refusal of the same account with the same reset', () => {
+it('counts earlier refusals in the same block only for the same account before reset', () => {
   const resetsAt = NOW + 2 * HOUR_MS
-  const verdict = (named: AgentSessionUsageLimit, weekly = 0, accountId = 'a') =>
+  const verdict = (
+    refused: NonNullable<Parameters<typeof accountHoldVerdict>[0]['cut']['refused']>,
+    weekly = 0,
+    accountId = 'a'
+  ) =>
     accountHoldVerdict({
       cut: {
-        turnItemId: 't2',
-        chain: 1,
+        turnItemId: 't3',
+        chain: refused.length,
         turnEndedAt: NOW,
         resetsAt,
         launchAccount: { fence: 1, accountHome: { variable: 'CODEX_HOME', path: '/a' }, accountId },
-        refused: [{ ...named, id: 'a', turnEndedAt: NOW - 60_000 }]
+        refused
       },
       movedCut: false,
       awaitingRoom: false,
@@ -639,19 +654,41 @@ it('takes the window only from an earlier refusal of the same account with the s
           refresh: () => false
         }
       },
-      hold: { cut: 't2' },
+      hold: { cut: 't3' },
       demand: { provider: 'codex', scope: 'all' },
       now: NOW + 40_000,
       roomAt: () => undefined
     }).resetsAt
-  expect(verdict({ window: 'session', resetsAt: resetsAt - 60_000 })).toBe(NOW + 20_000)
-  expect(verdict({ window: 'session', resetsAt: resetsAt - 60_001 })).toBe(resetsAt)
-  expect(verdict({ window: 'weekly', resetsAt }, 99)).toBe(resetsAt)
-  expect(verdict({ resetsAt })).toBe(resetsAt)
-  expect(verdict({ window: 'session', resetsAt }, 0, 'b')).toBe(resetsAt)
+  // One earlier refusal in this block allows a second early try.
+  expect(verdict([{ id: 'a', turnEndedAt: NOW - 60_000, resetsAt }])).toBe(NOW + 20_000)
+  // Two earlier refusals in this block wait for the date.
+  expect(
+    verdict([
+      { id: 'a', turnEndedAt: NOW - 60_000, resetsAt },
+      { id: 'a', turnEndedAt: NOW - 120_000, resetsAt }
+    ])
+  ).toBe(resetsAt)
+  // Refusals on another account or from an already-reset block do not count against this block.
+  expect(
+    verdict(
+      [
+        { id: 'a', turnEndedAt: NOW - 60_000, resetsAt },
+        { id: 'a', turnEndedAt: NOW - 120_000, resetsAt }
+      ],
+      0,
+      'b'
+    )
+  ).toBe(NOW + 20_000)
+  expect(
+    verdict([
+      { id: 'a', turnEndedAt: NOW - 60_000, resetsAt: NOW - 1_000 },
+      { id: 'a', turnEndedAt: NOW - 120_000, resetsAt: NOW - 1_000 }
+    ])
+  ).toBe(NOW + 20_000)
+  expect(verdict([{ id: 'a', turnEndedAt: NOW - 60_000, resetsAt }], 100)).toBe(resetsAt)
 })
 
-it('treats an empty blockers list as a date-only stop rather than recovered', () => {
+it('treats an empty blockers list as a date-only stop and requires below 100 percent', () => {
   const resetsAt = NOW + 2 * HOUR_MS
   const verdict = (
     provider: 'claude' | 'codex',
@@ -685,70 +722,74 @@ it('treats an empty blockers list as a date-only stop rather than recovered', ()
       now: NOW + 40_000,
       roomAt: () => undefined
     })
-  expect(verdict('claude', 99).resetsAt).toBe(resetsAt)
-  expect(verdict('claude', 0).resetsAt).toBe(NOW + 20_000)
-  expect(verdict('codex', 99).resetsAt).toBe(resetsAt)
-  expect(verdict('codex', 0)).toMatchObject({ resetsAt: NOW + 20_000, early: 'unnamed' })
-  // A 300-minute stop that recovers via weekly-only room also counts as unnamed.
+  expect(verdict('claude', 100).resetsAt).toBe(resetsAt)
+  expect(verdict('claude', 60)).toMatchObject({ resetsAt: NOW + 20_000, early: 'unnamed' })
+  expect(verdict('codex', 100).resetsAt).toBe(resetsAt)
+  expect(verdict('codex', 60)).toMatchObject({ resetsAt: NOW + 20_000, early: 'unnamed' })
   const limit300 = usageLimitFromBlockers([
     { provider: 'codex', scope: 'window', minutes: 300, resetsAt }
   ])!
-  expect(verdict('codex', 1, limit300, true)).toMatchObject({
+  expect(verdict('codex', 60, limit300, true)).toMatchObject({
     resetsAt: NOW + 20_000,
-    early: 'unnamed'
+    early: 'named'
   })
 })
 
-it('never hands over queued briefs early for an unnamed stop when automatic continue is off', async () => {
-  const resetsAt = NOW + 2 * HOUR_MS
-  const usageLimit = { resetsAt }
-  const { current, fence, pass } = await sameAccountLimitedChat({
-    provider: 'claude',
-    usageLimit,
-    enabled: () => false
-  })
-  const journal = (await current.host.conversation(SESSION)).journal
-  let handedOver = 0
-  let at = NOW
-  for (let i = 0; i < 4; i++) {
-    const card = await queuedBrief(current, `d${i}`)
-    at += 60_000
-    const fresh = sameAccountReading(
-      at - 1_000,
-      {
-        session: rateWindow(10, resetsAt, 300),
-        weekly: rateWindow(10, NOW + 24 * HOUR_MS, 10_080)
-      },
-      'claude'
-    )
-    await pass(at, fresh)
-    await pass(at + 20_000, fresh)
-    if (journal.queuedMessages.releasedMailTurn !== undefined) {
-      await eventually(async () =>
-        expect((await current.handoff(card))?.handedOverAt).toBeDefined()
-      )
-    }
-    const given = await current.handoff(card)
-    if (given?.handedOverAt !== undefined) {
-      handedOver++
-      const id = await current.handoffId(card)
-      await current.settleAccepted(id, `refused-${i}`)
-      await appendFailedTurn(
-        journal,
+it.each(['claude', 'codex'] as const)(
+  'releases at most two queued %s briefs early for an unnamed stop when automatic continue is off, then waits for the date',
+  async (provider) => {
+    const resetsAt = NOW + 2 * HOUR_MS
+    const usageLimit = { resetsAt }
+    const { current, fence, pass } = await sameAccountLimitedChat({
+      provider,
+      usageLimit,
+      enabled: () => false
+    })
+    const journal = (await current.host.conversation(SESSION)).journal
+    let [handedOver, at] = [0, NOW]
+    for (let i = 0; i < 4; i++) {
+      const card = await queuedBrief(current, `d${i}`)
+      at += 60_000
+      const fresh = sameAccountReading(
+        at - 1_000,
         {
+          session: rateWindow(60, resetsAt, 300),
+          weekly: rateWindow(60, NOW + 24 * HOUR_MS, 10_080)
+        },
+        provider
+      )
+      await pass(at, fresh)
+      await pass(at + 20_000, fresh)
+      if (journal.queuedMessages.releasedMailTurn !== undefined) {
+        await eventually(async () =>
+          expect((await current.handoff(card))?.handedOverAt).toBeDefined()
+        )
+      }
+      if ((await current.handoff(card))?.handedOverAt !== undefined) {
+        handedOver++
+        const id = await current.handoffId(card)
+        await current.settleAccepted(id, `refused-${i}`)
+        const turn = {
           fence: fence(),
           name: `refused-${i}`,
           at: at + 25_000,
           userItemId: agentJournalSubmissionKey(id)
-        },
-        agentSessionFailureFact('usageLimitReached', { usageLimit })
-      )
+        }
+        await appendFailedTurn(
+          journal,
+          turn,
+          agentSessionFailureFact('usageLimitReached', { usageLimit })
+        )
+      }
     }
+    expect(handedOver).toBe(2)
+    expect(await journal.reads.usageLimitCut()).toMatchObject({
+      block: { startedAt: NOW, earlyTries: 2 }
+    })
   }
-  expect(handedOver).toBe(0)
-})
+)
 
-it('keeps the stored reset date and holds queued sends for an unnamed stop when continue is off, cancelled, or scheduled', async () => {
+it('publishes room when continue is off or cancelled and keeps the stored date and queue hold while scheduled', async () => {
   const resetsAt = NOW + 24 * HOUR_MS
   let enabled = false
   const { current, pass, actions } = await sameAccountLimitedChat({
@@ -760,46 +801,29 @@ it('keeps the stored reset date and holds queued sends for an unnamed stop when 
   await actions.queue('second')
   const fresh = sameAccountReading(
     NOW + 10_000,
-    {
-      session: rateWindow(10, NOW + 2 * HOUR_MS, 300),
-      weekly: rateWindow(10, resetsAt, 10_080)
-    },
+    { session: rateWindow(10, NOW + 2 * HOUR_MS, 300), weekly: rateWindow(10, resetsAt, 10_080) },
     'claude'
   )
 
+  const read = () => current.host.readUsageLimitContinue(SESSION)
   expect(await pass(NOW + 30_000, fresh)).toEqual([])
-  const off = await current.host.readUsageLimitContinue(SESSION)
-  expect(off).toMatchObject({ state: 'off', resetsAt })
-  expect(off?.continueAt).toBeUndefined()
-  expect(await actions.send(first)).toBe(LIMITED)
-  expect(await actions.sendAll()).toBe(LIMITED)
-  expect(await actions.resume()).toBe(LIMITED)
+  expect(await read()).toMatchObject({ state: 'off', resetsAt, continueAt: NOW + 10_000 })
 
   enabled = true
   const cut = (await (await current.host.conversation(SESSION)).journal.reads.usageLimitCut())!
-  await current.host.usageLimitContinue.cancel({
-    sessionId: SESSION,
-    turnItemId: cut.turnItemId,
-    resetsAt
-  })
+  const key = { sessionId: SESSION, turnItemId: cut.turnItemId, resetsAt }
+  await current.host.usageLimitContinue.cancel(key)
   expect(await pass(NOW + 30_000, fresh)).toEqual([])
-  const cancelled = await current.host.readUsageLimitContinue(SESSION)
-  expect(cancelled).toMatchObject({ state: 'cancelled', resetsAt })
-  expect(cancelled?.continueAt).toBeUndefined()
-  expect(await actions.send(first)).toBe(LIMITED)
-  expect(await actions.sendAll()).toBe(LIMITED)
-  expect(await actions.resume()).toBe(LIMITED)
+  expect(await read()).toMatchObject({ state: 'cancelled', resetsAt, continueAt: NOW + 10_000 })
 
-  await current.host.usageLimitContinue.resume({
-    sessionId: SESSION,
-    turnItemId: cut.turnItemId,
-    resetsAt
-  })
-  const scheduled = await current.host.readUsageLimitContinue(SESSION)
+  await current.host.usageLimitContinue.resume(key)
+  const scheduled = await read()
   expect(scheduled).toMatchObject({ state: 'scheduled', resetsAt })
   expect(scheduled?.continueAt).toBeUndefined()
-  expect(await actions.send(first)).toBe(LIMITED)
-  expect(await actions.sendAll()).toBe(LIMITED)
-  expect(await actions.resume()).toBe(LIMITED)
+  expect([await actions.send(first), await actions.sendAll(), await actions.resume()]).toEqual([
+    LIMITED,
+    LIMITED,
+    LIMITED
+  ])
   expect(await pass(NOW + 30_000, fresh)).toHaveLength(1)
 })
