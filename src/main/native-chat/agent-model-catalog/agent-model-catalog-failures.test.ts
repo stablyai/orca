@@ -346,9 +346,9 @@ describe('model_catalog_relist regressions', () => {
       expect(firstSignal?.aborted).toBe(false)
 
       await vi.advanceTimersByTimeAsync(1)
-      expect(await second).toEqual({ origin: 'unknown' })
+      expect(await second).toEqual({ origin: 'unknown', probeFailed: true })
       expect(firstSignal?.aborted).toBe(true)
-      expect(await service.read(read)).toEqual({ origin: 'unknown' })
+      expect(await service.read(read)).toEqual({ origin: 'unknown', probeFailed: true })
       expect(runs).toBe(1)
 
       expect(await service.read({ ...read, relist: true })).toMatchObject({ origin: 'probe' })
