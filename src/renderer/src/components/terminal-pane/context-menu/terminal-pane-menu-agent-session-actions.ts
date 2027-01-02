@@ -8,6 +8,9 @@ import {
 } from '../session-fork/terminal-agent-session-fork'
 import { prepareAgentSessionContinuationFromPane } from '../session-continuation/terminal-agent-session-continuation'
 import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { useAppStore } from '@/store/index'
 
 type TerminalPaneMenuAgentSessionContext = {
   paneCwdRef: React.RefObject<PaneCwdMap>
@@ -30,8 +33,21 @@ const forkAgentSessionFromMenuPane = async (
   }
   const requestId = ++latestForkRequestId
   const { tabId, worktreeId, groupId } = context
+  const paneKey = makePaneKey(tabId, pane.leafId)
+  const sourceStatus = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
   const fork = await prepareAgentSessionForkFromPane({ pane, tabId, worktreeId, groupId })
-  const isCurrent = requestId === latestForkRequestId && context.paneCwdRef.current.has(pane.id)
+  const currentStatus = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
+  const sourceIdentityUnchanged =
+    sourceStatus?.agentType === currentStatus?.agentType &&
+    agentProviderSessionsEqual(
+      sourceStatus?.agentType,
+      sourceStatus?.providerSession,
+      currentStatus?.providerSession
+    )
+  const isCurrent =
+    requestId === latestForkRequestId &&
+    context.paneCwdRef.current.has(pane.id) &&
+    sourceIdentityUnchanged
   if (fork && isCurrent) {
     context.onAgentSessionForkReady(fork)
   }
