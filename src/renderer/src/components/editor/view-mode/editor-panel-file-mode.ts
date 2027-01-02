@@ -9,8 +9,12 @@ export function isAbsolutePathLike(value: string): boolean {
 }
 
 export function canUseChangesModeForFile(file: OpenFile): boolean {
+  return file.mode === 'edit' && isWorkspaceRelativeFile(file)
+}
+
+/** Saved files addressed inside their workspace, the only ones git can diff or blame. */
+export function isWorkspaceRelativeFile(file: OpenFile): boolean {
   return (
-    file.mode === 'edit' &&
     !file.isUntitled &&
     file.relativePath !== file.filePath &&
     !isAbsolutePathLike(file.relativePath)
