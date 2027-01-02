@@ -2,7 +2,6 @@ import { readNativeNotificationData } from '../payload-identity/native-notificat
 import * as Notifications from 'expo-notifications'
 import { isAgentSessionQuestionAttentionKey } from '#shared/agent-session/view/agent-session-attention'
 import { botAccessRequestIdOfNotice } from '#shared/bots/access/bot-access-request'
-import { producerNotificationId } from '#shared/notifications/notification-delivery-id'
 import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import { readOrcaPushPayload, type OrcaPushPayload } from '../payload-identity/push-payload'
 import {
@@ -28,77 +27,19 @@ async function dismissMatchingPresentedPushes(
   )
 }
 
-function isAccessRequestNotice(payload: OrcaPushPayload): boolean {
-  return (
-    botAccessRequestIdOfNotice(
-      producerNotificationId(payload.notificationId, payload.executionHost)
-    ) !== null
-  )
-}
-
-function isProtectedCandidateNotice(payload: OrcaPushPayload): boolean {
-  const producerId = producerNotificationId(payload.notificationId, payload.executionHost)
-  return (
-    isAgentSessionQuestionAttentionKey(producerId) ||
-    botAccessRequestIdOfNotice(producerId) !== null
-  )
-}
-
-function fcmSentTime(request: { trigger?: unknown }): number | null {
-  const trigger = request.trigger
-  if (
-    trigger &&
-    typeof trigger === 'object' &&
-    'type' in trigger &&
-    trigger.type === 'push' &&
-    'remoteMessage' in trigger &&
-    trigger.remoteMessage &&
-    typeof trigger.remoteMessage === 'object' &&
-    'sentTime' in trigger.remoteMessage &&
-    typeof trigger.remoteMessage.sentTime === 'number' &&
-    Number.isFinite(trigger.remoteMessage.sentTime) &&
-    trigger.remoteMessage.sentTime > 0
-  ) {
-    return trigger.remoteMessage.sentTime
-  }
-  return null
-}
-
-function isAtOrBeforeTappedNotification(
-  candidate: OrcaPushPayload,
-  candidateNotification: Pick<Notifications.Notification, 'request' | 'date'>,
-  tapped: OrcaPushPayload,
-  tappedNotification: Pick<Notifications.Notification, 'request' | 'date'>
-): boolean {
-  if (
-    tapped.notificationEpoch !== undefined &&
-    candidate.notificationEpoch === tapped.notificationEpoch &&
-    tapped.notificationSeq !== undefined &&
-    candidate.notificationSeq !== undefined
-  ) {
-    return candidate.notificationSeq <= tapped.notificationSeq
-  }
-  // On Android FCM, tapped notification.date is sentTime while presented date is postTime; keep clocks matched.
-  const candidateSent = fcmSentTime(candidateNotification.request)
-  const tappedSent = fcmSentTime(tappedNotification.request)
-  if (candidateSent !== null || tappedSent !== null) {
-    return candidateSent !== null && tappedSent !== null && candidateSent <= tappedSent
-  }
-  return (
-    Number.isFinite(candidateNotification.date) &&
-    candidateNotification.date > 0 &&
-    Number.isFinite(tappedNotification.date) &&
-    tappedNotification.date > 0 &&
-    candidateNotification.date <= tappedNotification.date
-  )
-}
-
 /** Clear older presented notifications for the same thread on tap without recording a cross-device read. */
 export async function dismissPresentedThreadPushNotifications(
   tapped: Pick<Notifications.Notification, 'request' | 'date'>
 ): Promise<void> {
   const target = readOrcaPushPayload(readNativeNotificationData(tapped.request))
-  if (!target || target.kind === 'dismiss' || !target.paneKey || isAccessRequestNotice(target)) {
+  if (
+    !target ||
+    target.kind === 'dismiss' ||
+    !target.paneKey ||
+    botAccessRequestIdOfNotice(target.notificationId) !== null ||
+    !Number.isFinite(tapped.date) ||
+    tapped.date <= 0
+  ) {
     return
   }
   const targetPaneKey = toHostSessionPaneKey(target.paneKey)
@@ -109,8 +50,11 @@ export async function dismissPresentedThreadPushNotifications(
       candidate.executionHost === target.executionHost &&
       candidate.paneKey !== undefined &&
       toHostSessionPaneKey(candidate.paneKey) === targetPaneKey &&
-      !isProtectedCandidateNotice(candidate) &&
-      isAtOrBeforeTappedNotification(candidate, notification, target, tapped)
+      botAccessRequestIdOfNotice(candidate.notificationId) === null &&
+      !isAgentSessionQuestionAttentionKey(candidate.notificationId) &&
+      Number.isFinite(notification.date) &&
+      notification.date > 0 &&
+      notification.date <= tapped.date
   )
 }
 

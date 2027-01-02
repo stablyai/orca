@@ -1,7 +1,7 @@
 import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
-} from '#shared/notifications/notification-attention-acknowledgement'
+} from '../../../../shared/notifications/notification-attention-acknowledgement'
 import {
   getEffectiveNotificationSoundId,
   type NotificationAttentionAcknowledgement,
@@ -298,8 +298,7 @@ export class RuntimeMobileNotificationController {
         notificationWasAcknowledged(
           { ...delivery, origin: delivery.structuredOrigin },
           acknowledgement,
-          executionHost,
-          { matchReadPane: true }
+          executionHost
         )
       ) {
         this.retireDelivery(delivery)

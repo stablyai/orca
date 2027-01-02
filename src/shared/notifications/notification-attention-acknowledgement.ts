@@ -1,11 +1,8 @@
 import {
   attentionOriginWasRead,
-  isAgentSessionQuestionAttentionKey,
   type StructuredAttentionOrigin
 } from '../agent-session/view/agent-session-attention'
 import { agentSessionScopeKey } from '../agent-session/lifecycle/agent-session-record'
-import { botAccessRequestIdOfNotice } from '../bots/access/bot-access-request'
-import { producerNotificationId } from './notification-delivery-id'
 import type {
   NotificationAttentionAcknowledgement,
   NotificationDispatchRequest
@@ -14,25 +11,14 @@ import { toHostSessionPaneKey } from '../workspace-layout/terminal-surface-id'
 
 type Announcement = Pick<
   NotificationDispatchRequest,
-  'worktreeId' | 'executionHost' | 'workspaceExecutionHostId' | 'paneKey' | 'notificationId'
+  'worktreeId' | 'executionHost' | 'workspaceExecutionHostId' | 'paneKey'
 > & { origin?: StructuredAttentionOrigin }
-
-function isProtectedUnpositionedNotice(
-  entry: Pick<Announcement, 'notificationId' | 'executionHost'>
-): boolean {
-  const producerId = producerNotificationId(entry.notificationId, entry.executionHost)
-  return (
-    isAgentSessionQuestionAttentionKey(producerId) ||
-    botAccessRequestIdOfNotice(producerId) !== null
-  )
-}
 
 /** Transport ownership is separate from the producer's local/SSH/WSL location. */
 export function notificationWasAcknowledged(
   entry: Announcement,
   acknowledgement: NotificationAttentionAcknowledgement,
-  executionHost?: NotificationDispatchRequest['executionHost'],
-  options?: { matchReadPane?: boolean }
+  executionHost?: NotificationDispatchRequest['executionHost']
 ): boolean {
   if (entry.executionHost !== executionHost) {
     return false
@@ -46,24 +32,6 @@ export function notificationWasAcknowledged(
             toHostSessionPaneKey(read.paneKey) === toHostSessionPaneKey(entry.paneKey))) &&
         attentionOriginWasRead(entry.origin, read)
     )
-  }
-  if (
-    options?.matchReadPane &&
-    !isProtectedUnpositionedNotice(entry) &&
-    typeof entry.paneKey === 'string' &&
-    entry.paneKey.length > 0
-  ) {
-    const entryPaneKey = toHostSessionPaneKey(entry.paneKey)
-    if (
-      acknowledgement.reads.some(
-        (read) =>
-          typeof read.paneKey === 'string' &&
-          read.paneKey.length > 0 &&
-          toHostSessionPaneKey(read.paneKey) === entryPaneKey
-      )
-    ) {
-      return true
-    }
   }
   if (entry.workspaceExecutionHostId === null) {
     return false

@@ -17,7 +17,6 @@ import { botShareScopedView } from '../../../../../bots/team-share/bot-share-sco
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { isOwnerWorkSession } from '../../../../../bots/team-share/work-person'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_FILTERED, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
@@ -46,7 +45,6 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
           reads: [
             {
               sessionId: params.sessionId,
-              paneKey: chatPaneKey(params.sessionId),
               observedCursor: params.observedCursor,
               ...(scope ? { scope } : {})
             }

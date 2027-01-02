@@ -114,8 +114,7 @@ function createPendingDispatches(requests: Requests) {
           notificationWasAcknowledged(
             { ...request, origin: request.structuredOrigin },
             acknowledgement,
-            host,
-            { matchReadPane: true }
+            host
           )
       )
     },

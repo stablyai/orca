@@ -182,12 +182,7 @@ export function createAnnouncedNotificationRegistry(limits?: {
           (entry) =>
             // Read echoes may be this desktop's own view; only a workspace mark-read is explicit.
             (!entry.viewedPrompt || acknowledgement.worktree !== undefined) &&
-            notificationWasAcknowledged(
-              { ...entry, notificationId: entry.id },
-              acknowledgement,
-              executionHost,
-              { matchReadPane: true }
-            )
+            notificationWasAcknowledged(entry, acknowledgement, executionHost)
         )
       )
     },
