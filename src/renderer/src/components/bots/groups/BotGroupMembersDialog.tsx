@@ -1,4 +1,5 @@
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import { BotGroupExternalPostsSwitch } from './BotGroupExternalPostsSwitch'
 import { missingText } from './bot-group-pick-copy'
 import { botErrorText } from '../core/bot-presentation'
 import { translate } from '@/i18n/i18n'
@@ -115,6 +116,9 @@ export function BotGroupMembersDialog({
     setName((current) => (current === base.name ? group.name : current))
     setSelected((current) => mergeBotGroupPicks(before, savedKeys, current))
   }
+  const savedExternalPosts = group?.externalPosts === true
+  const [externalPostsEdit, setExternalPostsEdit] = useState<boolean | null>(null)
+  const externalPosts = externalPostsEdit ?? savedExternalPosts
   const filterRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
@@ -147,7 +151,9 @@ export function BotGroupMembersDialog({
     : missingText(botGroupMissing(order.length, name, group !== undefined))
   // Editing saves only a real change: a new name, or other members or order.
   const unchanged =
-    group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
+    group !== undefined &&
+    externalPosts === savedExternalPosts &&
+    botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
   const hasUnsavedDraft = group ? !unchanged : name.trim() !== '' || order.length > 0
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
@@ -230,7 +236,8 @@ export function BotGroupMembersDialog({
             await callBotGroupRpc(host, 'bots.groups.update', {
               groupId: group.id,
               revision: group.revision,
-              ...roster
+              ...roster,
+              ...(externalPosts === savedExternalPosts ? {} : { externalPosts })
             })
           ).group
         : await createBotGroup(host, roster)
@@ -381,6 +388,13 @@ export function BotGroupMembersDialog({
           </p>
         ) : null}
       </div>
+      {group?.hostId === LOCAL_EXECUTION_HOST_ID ? (
+        <BotGroupExternalPostsSwitch
+          checked={externalPosts}
+          disabled={saving}
+          onChange={setExternalPostsEdit}
+        />
+      ) : null}
       {removedDefault ? (
         <p className="text-xs text-muted-foreground">
           {t(

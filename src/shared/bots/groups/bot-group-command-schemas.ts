@@ -54,7 +54,16 @@ export const BotGroupUpdate = lazyZodSchema(() =>
     botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     /** The whole remote roster when present; absent keeps it. */
     remoteBots: RemoteBots.optional(),
-    replyMode: BotGroupReplyMode.optional()
+    replyMode: BotGroupReplyMode.optional(),
+    externalPosts: z.boolean().optional()
+  })
+)
+
+export const BotGroupPostExternal = lazyZodSchema(() =>
+  Room.extend({
+    messageId: z.string().uuid(),
+    name: BotNameSchema,
+    text: z.string().trim().min(1).max(16_000)
   })
 )
 

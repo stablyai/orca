@@ -7299,6 +7299,7 @@
       "newThreadHint": "starts fresh",
       "newThread": "New thread in {{name}}",
       "peerReadItems": "{{bot}} read an update to its items",
+      "externalAuthor": "{{name}} · from outside Orca",
       "remoteReplied": "Replied on {{computer}}",
       "remoteNotice": "Didn't answer on {{computer}}",
       "remoteNotSent": "Not sent to {{computer}}",

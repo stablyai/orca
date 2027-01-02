@@ -410,6 +410,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.groups.delete': CALLERS_1,
   'bots.groups.list': CALLERS_1,
   'bots.groups.newThread': CALLERS_1,
+  'bots.groups.postExternal': CALLERS_0,
   'bots.groups.read': CALLERS_1,
   'bots.groups.renameThread': CALLERS_1,
   'bots.groups.reorder': CALLERS_1,

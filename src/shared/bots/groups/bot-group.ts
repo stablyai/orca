@@ -31,6 +31,7 @@ export {
   BotGroupRead,
   BotGroupTurnRows,
   BotGroupUpdate,
+  BotGroupPostExternal,
   BotGroupReorder,
   BotGroupSend,
   BotGroupStop,
@@ -218,7 +219,9 @@ export function botGroupContext(
       ? []
       : [
           {
-            author: message.author,
+            author: message.external
+              ? { kind: 'outside program' as const, name: message.external.name }
+              : message.author,
             text: message.text,
             ...(message.images?.length
               ? { images: message.images.map(({ name, path }) => ({ name, path })) }
