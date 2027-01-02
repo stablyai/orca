@@ -173,9 +173,7 @@ export class OpenAiTranscriptionSession {
     // Shared by the streamed finish and the upload behind it, since paired clients wait only this long.
     const timeout = AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
     if (this.live) {
-      const { live } = this
-      timeout.addEventListener('abort', () => live.close(), { once: true })
-      const streamed = await live.finish()
+      const streamed = await this.live.finish()
       this.abortController.signal.throwIfAborted()
       if (streamed !== null) {
         this.chunks = []

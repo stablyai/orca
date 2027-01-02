@@ -68,6 +68,7 @@ it('a phone gets streamed words in its chunk replies, and only the final text at
       } else if (type === 'input_audio_buffer.append') {
         send({ type: `${transcription}.delta`, item_id: 'a', text: 'these words get dropped' })
       } else {
+        send({ type: 'input_audio_buffer.committed', item_id: 'a' })
         send({ type: `${transcription}.completed`, item_id: 'a', transcript: '' })
       }
     })

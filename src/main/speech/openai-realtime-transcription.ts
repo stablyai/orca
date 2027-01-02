@@ -14,8 +14,8 @@ import { isCloudVoiceBlockedByTeam } from './voice-team-policy'
 const REALTIME_SAMPLE_RATE = 24_000
 // Runs beside the recording, so a server that never answers delays nothing.
 const SETUP_TIMEOUT_MS = 5_000
-// Silence after the commit this long hands the recording to the upload instead.
-const FINAL_TEXT_IDLE_TIMEOUT_MS = 10_000
+// In all, however much still arrives: well under the caller's deadline, so the upload behind it has time.
+const FINAL_TEXT_TIMEOUT_MS = 10_000
 const MAX_EVENT_BYTES = 1024 * 1024
 const TRANSCRIPTION_EVENT = 'conversation.item.input_audio_transcription.'
 
@@ -44,6 +44,10 @@ export class OpenAiRealtimeTranscription {
   private pending: Float32Array[] = []
   private readonly textByItem = new Map<string, string>()
   private endedTurnItself = false
+  private setup: object = {}
+  private commitAnswered = false
+  private readonly committedItems: string[] = []
+  private readonly finalTextByItem = new Map<string, string>()
   private timer: NodeJS.Timeout
   private readonly result = Promise.withResolvers<string | null>()
 
@@ -82,13 +86,14 @@ export class OpenAiRealtimeTranscription {
 
   /** The final text, or null when the recording has to be uploaded instead. */
   finish(): Promise<string | null> {
-    // A server cutting turns on its own can end one as we commit, which would hide the last words.
     if (this.phase !== 'streaming' || this.endedTurnItself) {
       this.close()
     } else {
       this.phase = 'committed'
       this.send({ type: 'input_audio_buffer.commit' })
-      this.timer = setTimeout(() => this.close(), FINAL_TEXT_IDLE_TIMEOUT_MS)
+      // Servers answer in order, so this repeat's answer marks that every turn they cut was announced.
+      this.send(this.setup)
+      this.timer = setTimeout(() => this.close(), FINAL_TEXT_TIMEOUT_MS)
     }
     return this.result.promise
   }
@@ -127,7 +132,7 @@ export class OpenAiRealtimeTranscription {
     switch (event.type) {
       // The greeting tells which form of the protocol the server speaks.
       case 'transcription_session.created':
-        this.send({
+        this.configure({
           type: 'transcription_session.update',
           session: {
             input_audio_format: 'pcm16',
@@ -138,7 +143,7 @@ export class OpenAiRealtimeTranscription {
         })
         break
       case 'session.created':
-        this.send({
+        this.configure({
           type: 'session.update',
           session: {
             type: 'transcription',
@@ -154,9 +159,15 @@ export class OpenAiRealtimeTranscription {
         break
       case 'transcription_session.updated':
       case 'session.updated':
-        this.startStreaming()
+        if (this.phase === 'committed') {
+          this.commitAnswered = true
+          this.settleWhenFinal()
+        } else {
+          this.startStreaming()
+        }
         break
       case 'input_audio_buffer.committed':
+        this.committedItems.push(String(event.item_id))
         this.endedTurnItself ||= this.phase !== 'committed'
         break
       case `${TRANSCRIPTION_EVENT}delta`:
@@ -170,6 +181,11 @@ export class OpenAiRealtimeTranscription {
         this.close()
         break
     }
+  }
+
+  private configure(setup: object): void {
+    this.setup = setup
+    this.send(setup)
   }
 
   private startStreaming(): void {
@@ -187,9 +203,6 @@ export class OpenAiRealtimeTranscription {
 
   private acceptDelta(event: RealtimeEvent): void {
     const { text, committed, partial, delta } = event
-    if (this.phase === 'committed') {
-      this.timer.refresh()
-    }
     // Servers that revise earlier words send the whole turn beside the delta, which can only add.
     if (typeof text === 'string') {
       this.showItem(event, text)
@@ -210,10 +223,24 @@ export class OpenAiRealtimeTranscription {
     if (typeof event.transcript !== 'string') {
       this.close()
     } else if (this.phase === 'committed') {
-      this.settle(event.transcript.trim())
+      this.finalTextByItem.set(String(event.item_id), event.transcript.trim())
+      this.settleWhenFinal()
     } else {
       this.endedTurnItself = true
       this.showItem(event, event.transcript)
+    }
+  }
+
+  /** Only a lone turn holds the whole dictation; one the server cut itself leaves later words in another. */
+  private settleWhenFinal(): void {
+    if (!this.commitAnswered) {
+      return
+    }
+    const text = this.finalTextByItem.get(this.committedItems[0])
+    if (this.committedItems.length !== 1) {
+      this.close()
+    } else if (text !== undefined) {
+      this.settle(text)
     }
   }
 

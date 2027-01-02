@@ -167,6 +167,7 @@ describe('OpenAiTranscriptionSession streaming', () => {
   }
 
   const ITEM = { item_id: 'item_1', content_index: 0 }
+  const COMMITTED = { type: 'input_audio_buffer.committed', item_id: 'item_1' }
   const delta = (fields: object): object => ({
     type: 'conversation.item.input_audio_transcription.delta',
     ...ITEM,
@@ -190,7 +191,7 @@ describe('OpenAiTranscriptionSession streaming', () => {
             : delta({ delta: '오늘', committed: '오늘 날씨가', partial: '좋' })
         )
       } else {
-        send({ type: 'input_audio_buffer.committed', item_id: 'item_1' })
+        send(COMMITTED)
         send(completed(' 오늘 날씨가 좋네요. '))
       }
     })
@@ -211,7 +212,8 @@ describe('OpenAiTranscriptionSession streaming', () => {
       'transcription_session.update',
       'input_audio_buffer.append',
       'input_audio_buffer.append',
-      'input_audio_buffer.commit'
+      'input_audio_buffer.commit',
+      'transcription_session.update'
     ])
     expect(run.received[0].session).toEqual({
       input_audio_format: 'pcm16',
@@ -232,6 +234,7 @@ describe('OpenAiTranscriptionSession streaming', () => {
         send(delta({ delta: 'hello' }))
         send(delta({ delta: ' there' }))
       } else {
+        send(COMMITTED)
         send(completed('Hello there.'))
       }
     })
@@ -269,7 +272,7 @@ describe('OpenAiTranscriptionSession streaming', () => {
   it('uploads the whole recording when the server ended a turn on its own', async () => {
     const run = await stream('transcription_session', (event, send) => {
       if (event.type === 'input_audio_buffer.append') {
-        send({ type: 'input_audio_buffer.committed', item_id: 'item_1' })
+        send(COMMITTED)
         send(completed('first turn'))
       }
     })
@@ -277,6 +280,48 @@ describe('OpenAiTranscriptionSession streaming', () => {
     run.session.feedAudio(quarter(160), 16000)
     await run.showing('first turn')
     expect(await run.session.finish()).toBe('uploaded')
+    expect(run.uploads.map((wav) => wav.length)).toEqual([320])
+  })
+
+  it('uploads when a turn the server cut itself is only reported after the commit', async () => {
+    const run = await stream('transcription_session', (event, send) => {
+      if (event.type === 'input_audio_buffer.append') {
+        send(delta({ text: 'first turn' }))
+      } else {
+        send(COMMITTED)
+        send(completed('first turn'))
+        send({ type: 'input_audio_buffer.committed', item_id: 'item_2' })
+      }
+    })
+    await run.start()
+    run.session.feedAudio(quarter(160), 16000)
+    await run.showing('first turn')
+    expect(await run.session.finish()).toBe('uploaded')
+    expect(run.uploads.map((wav) => wav.length)).toEqual([320])
+  })
+
+  it('uploads when a slow server is still sending words 10 seconds after the commit', async () => {
+    let sendLate = (_event: object): void => undefined
+    const run = await stream('transcription_session', (event, send) => {
+      if (event.type === 'input_audio_buffer.append') {
+        send(delta({ text: 'one' }))
+      } else {
+        sendLate = send
+        send(COMMITTED)
+        send(delta({ text: 'one two' }))
+      }
+    })
+    await run.start()
+    run.session.feedAudio(quarter(160), 16000)
+    await run.showing('one')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const finished = run.session.finish()
+    await run.showing('one two')
+    vi.advanceTimersByTime(6_000)
+    sendLate(delta({ text: 'one two three' }))
+    await run.showing('one two three')
+    vi.advanceTimersByTime(4_000)
+    expect(await finished).toBe('uploaded')
     expect(run.uploads.map((wav) => wav.length)).toEqual([320])
   })
 
@@ -297,6 +342,7 @@ describe('OpenAiTranscriptionSession streaming', () => {
         if (event.type === 'input_audio_buffer.append') {
           send(delta({ text: 'heard so far' }))
         } else {
+          send(COMMITTED)
           commit.resolve()
         }
       },
@@ -315,8 +361,9 @@ describe('OpenAiTranscriptionSession streaming', () => {
 
   it('a cancel while finishing closes the socket and uploads nothing', async () => {
     const commit = Promise.withResolvers<void>()
-    const run = await stream('transcription_session', (event) => {
+    const run = await stream('transcription_session', (event, send) => {
       if (event.type === 'input_audio_buffer.commit') {
+        send(COMMITTED)
         commit.resolve()
       }
     })
