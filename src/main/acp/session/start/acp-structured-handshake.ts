@@ -13,9 +13,9 @@ import type { StructuredAgentSessionProviderOpenResult } from '../../../native-c
 import {
   ACP_REOPEN_FAILED,
   AcpConversationBackendChanged,
-  acpKeepSessionUnlessModelGone,
   acpReplacement,
   acpVerifyReplacementSession,
+  failKeepingSavedAcpSession,
   reopenAcpSession,
   type acpReopenTakeover
 } from './acp-session-reopen-failure'
@@ -128,7 +128,7 @@ export async function initializeAcpStructuredSession(
   let started: Awaited<ReturnType<AcpStructuredConnection['start']>> | null = null
   let liveLane: AcpStructuredLane | null = null
   let takeover: Awaited<ReturnType<typeof acpReopenTakeover>> | null = null
-  let refusedModel: { model: string; error: AcpAgentError } | undefined
+  let reopenRefusal: AcpAgentError | undefined
   let replayed: AcpLoadHistoryFrame[] | null = null
   const acceptSession = (accepted: NonNullable<typeof started>): void => {
     assertStarting()
@@ -210,7 +210,7 @@ export async function initializeAcpStructuredSession(
       ;({ opened: started, frames: replayed, lane: liveLane } = outcome.reopened)
     } else {
       takeover = outcome.takeover
-      refusedModel = outcome.refusedModel
+      reopenRefusal = outcome.refusal
     }
   }
   await settleAcpSessionMigration(launch, connection.kept, started, resume, assertStarting)
@@ -223,15 +223,21 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
-  if (refusedModel && started.kind === 'new') {
-    await acpKeepSessionUnlessModelGone({
-      refused: refusedModel,
-      listedModelIds: options.read().models.map((model) => model.id),
-      pickedModel: (acquire.options ?? launch.intendedOptions)?.model,
-      replacementSessionId: started.sessionId,
-      initialized,
-      connection
-    })
+  if (reopenRefusal) {
+    const mayReturn = spec.dialect.savedModelMayReturn?.(
+      reopenRefusal,
+      options.read().models.map((model) => model.id),
+      (acquire.options ?? launch.intendedOptions)?.model
+    )
+    if (mayReturn) {
+      await failKeepingSavedAcpSession(
+        mayReturn,
+        reopenRefusal,
+        connection,
+        initialized,
+        started.sessionId
+      )
+    }
   }
   cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options, child)
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.

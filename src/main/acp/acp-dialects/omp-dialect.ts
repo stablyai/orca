@@ -171,6 +171,31 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
   )
 }
 
+const MODEL_NOT_RESTORED = 'Could not restore model '
+// A saved selector may pin an upstream and a thinking level (`id@upstream:high`); `:free` is part of the id.
+const SAVED_MODEL_QUALIFIERS =
+  /^(?:@[^:]+)?(?::(?:off|auto|minimal|low|medium|high|xhigh|max|persistent))?$/
+
+// session/load fails alike for a signed-out provider and a removed model, but OMP lists only
+// signed-in providers' models, so the list tells them apart.
+const savedModelMayReturn: AcpDialect['savedModelMayReturn'] = (error, listed, picked) => {
+  const details = errorDetails(error)
+  if (!details?.startsWith(MODEL_NOT_RESTORED)) {
+    return undefined
+  }
+  const saved = details.slice(MODEL_NOT_RESTORED.length)
+  const provider = saved.split('/', 1)[0]
+  if (listed.some((id) => id.startsWith(`${provider}/`))) {
+    return listed.some(
+      (id) => saved.startsWith(id) && SAVED_MODEL_QUALIFIERS.test(saved.slice(id.length))
+    )
+      ? 'listed'
+      : undefined
+  }
+  // Picking a listed model from another provider is the user's choice to go on there.
+  return picked !== undefined && listed.includes(picked) ? undefined : 'signedOut'
+}
+
 export const OMP_ACP_DIALECT: AcpDialect = {
   // OMP 18.12.6+ advertises `_meta.steering.supported`; older supported versions stay queue-only.
   sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true },
@@ -205,14 +230,7 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   notification: ompFailureNotification,
   promptFailure: ompPromptFailure,
   authenticationRequired: reportsNoApiKey,
-  // session/load fails closed alike when the saved model's provider is signed out and when the
-  // model itself is gone; the handshake tells them apart from the replacement's model list.
-  reopenRefusedModel: (error) => {
-    const details = errorDetails(error)
-    return details?.startsWith('Could not restore model ')
-      ? details.slice('Could not restore model '.length)
-      : undefined
-  },
+  savedModelMayReturn,
   // A timed-out cancel cleanup closes the session; later prompts get "Unsupported ACP session".
   sessionLost: (error, sessionId) => {
     const details = errorDetails(error)

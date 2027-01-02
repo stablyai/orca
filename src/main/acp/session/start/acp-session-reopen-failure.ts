@@ -64,10 +64,7 @@ export async function reopenAcpSession<Opened>(input: {
   catchUpOnRestoreFailure?: boolean
 }): Promise<
   | { reopened: Opened }
-  | {
-      takeover: Awaited<ReturnType<typeof acpReopenTakeover>>
-      refusedModel?: { model: string; error: AcpAgentError }
-    }
+  | { takeover: Awaited<ReturnType<typeof acpReopenTakeover>>; refusal?: AcpAgentError }
 > {
   const { resume, dialect, cwd, connection, assertStarting, signal, reopenIn } = input
   const retry = { signal, assertCurrent: assertStarting }
@@ -100,11 +97,10 @@ export async function reopenAcpSession<Opened>(input: {
       return { takeover: acpReplacement(resume.key, 'backend-changed', input.now()) }
     }
     withAcpStartupDiagnostic(error, connection, dialect)
-    if (error instanceof AcpAgentError && dialect.reopenRefusedKeepSession?.(error)) {
-      throw new AgentSessionStartFailure(error, 'never')
+    const refusal = error instanceof AcpAgentError ? error : undefined
+    if (refusal && dialect.reopenRefusedKeepSession?.(refusal)) {
+      throw new AgentSessionStartFailure(refusal, 'never')
     }
-    const refusedModel =
-      error instanceof AcpAgentError ? dialect.reopenRefusedModel?.(error) : undefined
     return {
       takeover: await acpReopenTakeover(error, resume, {
         over: connection.closed || connection.exited || input.abandoned(),
@@ -112,46 +108,26 @@ export async function reopenAcpSession<Opened>(input: {
         warn: input.warn,
         ...(input.catchUpOnRestoreFailure ? { catchUp: true } : {})
       }),
-      ...(refusedModel && error instanceof AcpAgentError
-        ? { refusedModel: { model: refusedModel, error } }
-        : {})
+      refusal
     }
   }
 }
 
-// A saved OMP selector may pin an upstream and a thinking level (`id@upstream:high`); `:free` is part of the id.
-const SAVED_MODEL_QUALIFIERS =
-  /^(?:@[^:]+)?(?::(?:off|auto|minimal|low|medium|high|xhigh|max|persistent))?$/
-
-/** Refuses a replacement session unless its model list proves the saved model is gone. An agent lists
- *  only signed-in providers' models, so that takes other models from the same provider. With none
- *  listed, the chat's own pick of a listed model is the user's choice to go on elsewhere. */
-export async function acpKeepSessionUnlessModelGone(input: {
-  refused: { model: string; error: AcpAgentError }
-  listedModelIds: readonly string[]
-  pickedModel: string | undefined
+/** Closes the unused replacement session, then fails the start so the chat keeps its saved one. */
+export async function failKeepingSavedAcpSession(
+  reason: 'listed' | 'signedOut',
+  refusal: AcpAgentError,
+  connection: Pick<AcpStructuredConnection, 'closeSession'>,
+  initialized: InitializeResponse,
   replacementSessionId: string
-  initialized: InitializeResponse
-  connection: Pick<AcpStructuredConnection, 'closeSession'>
-}): Promise<void> {
-  const { refused, listedModelIds, pickedModel, initialized } = input
-  const provider = refused.model.split('/', 1)[0]
-  const signedIn = listedModelIds.some((id) => id.startsWith(`${provider}/`))
-  const listed = listedModelIds.some(
-    (id) =>
-      refused.model.startsWith(id) && SAVED_MODEL_QUALIFIERS.test(refused.model.slice(id.length))
-  )
-  const pickedListed = pickedModel !== undefined && listedModelIds.includes(pickedModel)
-  if (signedIn ? !listed : pickedListed) {
-    return
-  }
+): Promise<never> {
   if (initialized.agentCapabilities?.sessionCapabilities?.close != null) {
     // OMP deletes a never-prompted session only on session/close, not when its process ends.
-    await input.connection.closeSession(input.replacementSessionId, 2_000).catch(() => undefined)
+    await connection.closeSession(replacementSessionId, 2_000).catch(() => undefined)
   }
-  throw signedIn
-    ? new AgentSessionStartFailure(refused.error, 'never')
-    : acpAuthRequiredError(refused.error, initialized.authMethods)
+  throw reason === 'signedOut'
+    ? acpAuthRequiredError(refusal, initialized.authMethods)
+    : new AgentSessionStartFailure(refusal, 'never')
 }
 
 export async function acpReopenTakeover(
