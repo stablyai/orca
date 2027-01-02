@@ -15,9 +15,8 @@ import { closeOrchestrationReader } from './reader-worker/orchestration-reader-c
 import type { IncrementalConversion } from './maintenance/orchestration-db-incremental-conversion'
 import {
   cancelOrchestrationSchemaPreparation,
-  prepareOrchestrationSchemaOffMain
+  takePreparedOrchestrationSchema
 } from './schema-prep/orchestration-schema-prep-client'
-import type { OrchestrationSchemaFingerprint } from './schema/prepare-orchestration-schema'
 
 type MaintenanceArguments = ConstructorParameters<typeof OrchestrationDbMaintenance>
 
@@ -41,30 +40,8 @@ export class OrchestrationDatabase {
   private startedServices = false
   private conversionAllowed = false
   private closed = false
-  private startupPreparation: Promise<void> | undefined
-  private preparedSchema: OrchestrationSchemaFingerprint | undefined
 
   constructor(private readonly host: OrchestrationDatabaseHost) {}
-
-  /** Starts preparing an existing database's persistent schema off main, single-flight per path. */
-  prepareForStartup(): Promise<void> {
-    if (this.startupPreparation) {
-      return this.startupPreparation
-    }
-    if (this.closed || this.current || !this.fileExists()) {
-      return Promise.resolve()
-    }
-    const filename = this.host.path()
-    this.startupPreparation = prepareOrchestrationSchemaOffMain(filename).then(
-      (preinitialized) => {
-        if (!this.closed && !this.current) {
-          this.preparedSchema = preinitialized ?? undefined
-        }
-      },
-      () => undefined
-    )
-    return this.startupPreparation
-  }
 
   get servicesStarted(): boolean {
     return this.startedServices
@@ -86,7 +63,7 @@ export class OrchestrationDatabase {
     // Defer until userData is final; tests can inject an in-memory DB.
     if (!this.current) {
       const db = constructOrchestrationDb(this.host.path(), {
-        preinitialized: this.takePreparedSchema()
+        preinitialized: takePreparedOrchestrationSchema(this.host.path())
       })
       this.current = db
       // Preserve off-main-thread WAL checkpointing for receipt writes without arming an idle 5s poll timer.
@@ -149,15 +126,6 @@ export class OrchestrationDatabase {
     return Boolean(this.current || (this.fileExists() && orchestrationDbClassLoaded()))
   }
 
-  private takePreparedSchema(): OrchestrationSchemaFingerprint | undefined {
-    const prepared = this.preparedSchema
-    this.preparedSchema = undefined
-    if (!prepared) {
-      cancelOrchestrationSchemaPreparation(this.host.path())
-    }
-    return prepared
-  }
-
   /** `resetReaders` runs between the two databases, while the old one is still the current one. */
   replace(db: OrchestrationDb, resetReaders: () => void): void {
     void this.stopMaintenance()
@@ -177,8 +145,6 @@ export class OrchestrationDatabase {
    */
   async maintainForQuit(convert: boolean): Promise<IncrementalConversion> {
     cancelOrchestrationSchemaPreparation(this.host.path())
-    this.startupPreparation = undefined
-    this.preparedSchema = undefined
     this.host.stopDelivery()
     const db = this.current
     if (!db || db.db.isTransaction) {
@@ -213,8 +179,6 @@ export class OrchestrationDatabase {
 
   private stopMaintenance(): Promise<unknown> {
     cancelOrchestrationSchemaPreparation(this.host.path())
-    this.startupPreparation = undefined
-    this.preparedSchema = undefined
     const maintenance = this.maintenance?.stop() ?? Promise.resolve()
     const checkpoints = this.checkpoints?.stop() ?? Promise.resolve()
     this.maintenance = undefined

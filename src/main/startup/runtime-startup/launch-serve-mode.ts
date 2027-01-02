@@ -39,8 +39,6 @@ export async function launchServeMode(
   runtimeRpc: OrcaRuntimeRpcServer,
   serveOptions: ServeOptions
 ): Promise<void> {
-  // Prepare an existing orchestration database off main while the rest of startup settles.
-  const schemaPreparation = runtime.parts.orchestration.orchestrationDatabase.prepareForStartup()
   // Headless serve has no first paint to prioritize; apply persisted proxy before relay/CLI/RPC fetchers.
   setAgentBrowserUseEnabledResolver(
     () => state.store?.getSettings().agentBrowserUseEnabled !== false
@@ -66,7 +64,6 @@ export async function launchServeMode(
     prepareCodexSessionResumeForLaunch,
     { onCodexHomePtySpawned: handleCodexHomePtySpawned, onPtyExit: handlePtyExit }
   )
-  await schemaPreparation
   await runtime.parts.recovery.refreshRestoredOrchestrationAuthority()
   await runtime.parts.recovery.reconcileLegacyWorkerTerminals()
   runtime.parts.orchestration.startupWorkerAuthority.finish()

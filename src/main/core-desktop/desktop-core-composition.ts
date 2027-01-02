@@ -201,7 +201,7 @@ export async function composeDesktopCore(
   // Restart recovery reads an existing orchestration database synchronously during construction.
   await Promise.all([
     loadBotSubsystemsForProfile(store, native.isServeMode()),
-    loadOrchestrationDbClassIfPresent(store)
+    loadOrchestrationDbClassIfPresent(store, paths.userData)
   ])
   const runtime = initializeMainProcessRuntime(core, {
     store,

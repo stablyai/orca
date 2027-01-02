@@ -17,6 +17,7 @@ import {
 import {
   cancelOrchestrationSchemaPreparation,
   prepareOrchestrationSchemaOffMain,
+  takePreparedOrchestrationSchema,
   type OrchestrationSchemaPrepWorker
 } from './orchestration-schema-prep-client'
 import { prepareOrchestrationSchemaInWorker } from './orchestration-schema-prep-entry'
@@ -237,6 +238,38 @@ describe('orchestration schema preparation client', () => {
     cancelOrchestrationSchemaPreparation(cancelledPath)
     await expect(cancellation).resolves.toBeNull()
     expect(cancelled.terminated).toBe(1)
+
+    const lateReplyPath = uniquePath('late-reply')
+    const lateReplyWorker = new FakeWorker()
+    const pendingTerminate = Promise.withResolvers<number>()
+    lateReplyWorker.terminate = () => {
+      lateReplyWorker.terminated += 1
+      return pendingTerminate.promise
+    }
+    const lateReply = prepareOrchestrationSchemaOffMain(lateReplyPath, {
+      spawn: () => asPrepWorker(lateReplyWorker)
+    })
+    cancelOrchestrationSchemaPreparation(lateReplyPath)
+    lateReplyWorker.emit('message', {
+      type: 'prepared',
+      fingerprint: { userVersion: SCHEMA_VERSION, schemaVersion: 42 }
+    })
+    pendingTerminate.resolve(0)
+    await expect(lateReply).resolves.toBeNull()
+    expect(takePreparedOrchestrationSchema(lateReplyPath)).toBeUndefined()
+  })
+
+  it('caches a prepared fingerprint one-shot for consumption by the first open', async () => {
+    const path = uniquePath('cached-handoff')
+    const worker = new FakeWorker()
+    const promise = prepareOrchestrationSchemaOffMain(path, {
+      spawn: () => asPrepWorker(worker)
+    })
+    const expected = { userVersion: SCHEMA_VERSION, schemaVersion: 99 }
+    worker.emit('message', { type: 'prepared', fingerprint: expected })
+    await expect(promise).resolves.toEqual(expected)
+    expect(takePreparedOrchestrationSchema(path)).toEqual(expected)
+    expect(takePreparedOrchestrationSchema(path)).toBeUndefined()
   })
 
   it('never spawns for an in-memory database', async () => {

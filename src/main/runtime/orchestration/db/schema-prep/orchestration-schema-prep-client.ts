@@ -23,6 +23,7 @@ type InFlightPreparation = {
 }
 
 const inFlight = new Map<string, InFlightPreparation>()
+const preparedFingerprints = new Map<string, OrchestrationSchemaFingerprint>()
 
 function spawnOrchestrationSchemaPrepWorker(dbPath: string): OrchestrationSchemaPrepWorker {
   const entry = resolveWorkerThreadEntryPath(
@@ -98,6 +99,11 @@ export function prepareOrchestrationSchemaOffMain(
     if (inFlight.get(dbPath) === entry) {
       inFlight.delete(dbPath)
     }
+    if (value !== null) {
+      preparedFingerprints.set(dbPath, value)
+    } else {
+      preparedFingerprints.delete(dbPath)
+    }
     resolvePromise(value)
   }
 
@@ -119,6 +125,9 @@ export function prepareOrchestrationSchemaOffMain(
   }
 
   const onMessage = (message: unknown): void => {
+    if (terminating) {
+      return
+    }
     // The worker closes its connection before posting, so its result or failure needs no exit wait.
     settle(preparedFingerprint(message))
   }
@@ -147,12 +156,27 @@ export function prepareOrchestrationSchemaOffMain(
   return promise
 }
 
-/** Cancels in-flight preparation for one path, or all paths when omitted. */
+/** Consumes one prepared fingerprint for `dbPath`, or cancels any still-running preparation. */
+export function takePreparedOrchestrationSchema(
+  dbPath: string
+): OrchestrationSchemaFingerprint | undefined {
+  const prepared = preparedFingerprints.get(dbPath)
+  if (prepared) {
+    preparedFingerprints.delete(dbPath)
+    return prepared
+  }
+  cancelOrchestrationSchemaPreparation(dbPath)
+  return undefined
+}
+
+/** Cancels in-flight preparation and clears any cached fingerprint for one path, or all paths when omitted. */
 export function cancelOrchestrationSchemaPreparation(dbPath?: string): void {
   if (dbPath !== undefined) {
+    preparedFingerprints.delete(dbPath)
     inFlight.get(dbPath)?.cancel()
     return
   }
+  preparedFingerprints.clear()
   for (const preparation of inFlight.values()) {
     preparation.cancel()
   }
