@@ -3,6 +3,7 @@ import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
 import { sendToAllFullWindows } from './app-window-routing'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
+import { getWindowNotchCutout, isWindowInAnyFullScreen } from './presentation/mac-notch-fullscreen'
 import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
 
 let installed = false
@@ -96,8 +97,13 @@ export function ensureAppWindowChromeIpcInstalled(): void {
 
   // A restored or reloaded fullscreen window enters fullscreen before its renderer listens.
   ipcMain.on('browser:tabRequestsReady', (event) => {
-    if (fullSenderWindow(event)?.window.isFullScreen()) {
+    const entry = fullSenderWindow(event)
+    if (entry && isWindowInAnyFullScreen(entry.window)) {
       event.sender.send('window:fullscreen-changed', true)
+      const cutout = getWindowNotchCutout(entry.window)
+      if (cutout) {
+        event.sender.send('window:notch-cutout-changed', cutout)
+      }
     }
   })
 

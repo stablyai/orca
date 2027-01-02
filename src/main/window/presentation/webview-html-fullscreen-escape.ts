@@ -2,6 +2,7 @@ import type { BrowserWindow, Event as ElectronEvent, Input, WebContents } from '
 import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { isAgentInjectingInput } from '../../browser/cdp/input/agent-input-injection'
 import { isRendererShortcutRecorderFocused } from '../renderer-focus-mirror'
+import { onWindowSimpleFullScreenChanged } from './mac-notch-fullscreen'
 
 const WEBVIEW_FULLSCREEN_EXIT_WORLD_ID = 1_212
 const GUEST_FULLSCREEN_EXIT_FALLBACK_MS = 250
@@ -56,6 +57,7 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
   const pendingExitGuests = new Set<WebContents>()
   const escapeListeners = new Map<WebContents, BeforeInputListener>()
   let leaveFullScreenAttached = false
+  let disposeSimpleFullScreenListener: (() => void) | null = null
   let guestExitFallbackTimer: ReturnType<typeof setTimeout> | null = null
   let leaveFullScreenCheck: ReturnType<typeof setImmediate> | null = null
 
@@ -227,6 +229,8 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
       detachAllEscapeListeners()
       if (leaveFullScreenAttached) {
         leaveFullScreenAttached = false
+        disposeSimpleFullScreenListener?.()
+        disposeSimpleFullScreenListener = null
         if (!window.isDestroyed()) {
           window.removeListener('leave-full-screen', onLeaveFullScreen)
         }
@@ -238,6 +242,11 @@ export function installWebviewHtmlFullscreenEscape(window: BrowserWindow): void 
     if (!leaveFullScreenAttached) {
       leaveFullScreenAttached = true
       window.on('leave-full-screen', onLeaveFullScreen)
+      disposeSimpleFullScreenListener = onWindowSimpleFullScreenChanged(window, (active) => {
+        if (!active) {
+          onLeaveFullScreen()
+        }
+      })
     }
     for (const guest of attachedGuests) {
       if (fullscreenGuests.has(guest)) {

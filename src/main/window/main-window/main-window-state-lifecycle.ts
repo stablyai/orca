@@ -13,6 +13,12 @@ import {
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import { displayForBounds } from '../window-list/window-list-restore-plan'
 import { restoreMacFullScreen, type MacFullScreenRestore } from './mac-full-screen-restore'
+import {
+  enterMacNotchFullScreen,
+  isWindowInAnyFullScreen,
+  onWindowSimpleFullScreenChanged,
+  setMacNotchFullScreenEnabled
+} from '../presentation/mac-notch-fullscreen'
 import { MIN_HEIGHT, MIN_WIDTH, syncWindowChrome } from './main-window-visual-lifecycle'
 
 export type MainWindowStateLifecycle = {
@@ -21,6 +27,100 @@ export type MainWindowStateLifecycle = {
   freezeBoundsOnQuit: (event?: Event) => void
   isWindowClosing: () => boolean
   resumeBoundsPersistence: () => void
+}
+
+function installWindowBoundsPersistence(args: {
+  mainWindow: BrowserWindow
+  nativeSettings: NativeSettingsProjection | null
+  isWindowClosing: () => boolean
+}): { flushOnQuit: () => void } {
+  const { mainWindow, nativeSettings, isWindowClosing } = args
+  // Debounce bounds persistence during resize drags.
+  let boundsTimer: ReturnType<typeof setTimeout> | null = null
+  const saveMaximized = (): void => {
+    const saved = nativeSettings?.getUI().windowBounds
+    const bounds = appWindowList.readNormalBounds(mainWindow)
+    // On the same display the saved bounds are still right.
+    const moved = bounds && (!saved || displayForBounds(bounds)?.id !== displayForBounds(saved)?.id)
+    void nativeSettings?.requestCoreWrite({
+      kind: 'ui',
+      updates: { windowMaximized: true, ...(moved ? { windowBounds: bounds } : {}) }
+    })
+  }
+  const saveBounds = (): void => {
+    if (boundsTimer) {
+      clearTimeout(boundsTimer)
+    }
+    boundsTimer = setTimeout(() => {
+      boundsTimer = null
+      if (isWindowClosing() || mainWindow.isDestroyed() || isWindowInAnyFullScreen(mainWindow)) {
+        return
+      }
+      // Persist maximized state and bounds atomically, including near-minimum rejection.
+      const isMaximized = mainWindow.isMaximized()
+      if (isMaximized) {
+        saveMaximized()
+        return
+      }
+      const bounds = mainWindow.getBounds()
+      // Reject teardown's shrink-to-minimum bounds even after freeze races; default next launch (#1269).
+      if (bounds.width <= MIN_WIDTH || bounds.height <= MIN_HEIGHT) {
+        console.warn('[window] Skipping persist of near-minimum windowBounds:', bounds)
+        void nativeSettings?.requestCoreWrite({ kind: 'ui', updates: { windowMaximized: false } })
+        return
+      }
+      void nativeSettings?.requestCoreWrite({
+        kind: 'ui',
+        updates: { windowMaximized: false, windowBounds: bounds }
+      })
+    }, 500)
+  }
+  mainWindow.on('resize', saveBounds)
+  mainWindow.on('move', saveBounds)
+  mainWindow.on('maximize', () => {
+    if (isWindowClosing()) {
+      return
+    }
+    saveMaximized()
+    mainWindow.webContents.send('window:maximize-changed', true)
+  })
+  mainWindow.on('unmaximize', () => {
+    if (isWindowClosing()) {
+      return
+    }
+    mainWindow.webContents.send('window:maximize-changed', false)
+    // macOS emits unmaximize when a launch-maximized window enters fullscreen; keep the pre-fullscreen state.
+    if (isWindowInAnyFullScreen(mainWindow)) {
+      return
+    }
+    const bounds = mainWindow.getBounds()
+    // Teardown unmaximize can emit minimum bounds; apply the same persistence guard.
+    if (bounds.width <= MIN_WIDTH || bounds.height <= MIN_HEIGHT) {
+      console.warn('[window] Skipping unmaximize-time persist of near-min bounds:', bounds)
+      void nativeSettings?.requestCoreWrite({ kind: 'ui', updates: { windowMaximized: false } })
+      return
+    }
+    void nativeSettings?.requestCoreWrite({
+      kind: 'ui',
+      updates: { windowMaximized: false, windowBounds: bounds }
+    })
+  })
+  return {
+    flushOnQuit: () => {
+      if (boundsTimer) {
+        clearTimeout(boundsTimer)
+        boundsTimer = null
+        // Quitting right after moving a maximized window must not lose its new display.
+        if (
+          !mainWindow.isDestroyed() &&
+          mainWindow.isMaximized() &&
+          !isWindowInAnyFullScreen(mainWindow)
+        ) {
+          saveMaximized()
+        }
+      }
+    }
+  }
 }
 
 export function installMainWindowStateLifecycle(args: {
@@ -97,6 +197,19 @@ export function installMainWindowStateLifecycle(args: {
     if (savedFullScreen && !isBackgroundLaunch() && !revealInBackground) {
       if (process.platform !== 'darwin') {
         mainWindow.setFullScreen(true)
+      } else if (nativeSettings?.getSettings().macosNotchFullScreen === true) {
+        setMacNotchFullScreenEnabled(true)
+        void enterMacNotchFullScreen(mainWindow).then((result) => {
+          if (
+            result === 'fallback-native' &&
+            !windowClosing &&
+            !mainWindow.isDestroyed() &&
+            !isWindowInAnyFullScreen(mainWindow)
+          ) {
+            // Arm without an immediate resume so the fallback's setFullScreen(true) settles first.
+            fullScreenRestore = restoreMacFullScreen(mainWindow, () => windowClosing)
+          }
+        })
       } else {
         fullScreenRestore = restoreMacFullScreen(mainWindow, () => windowClosing)
         fullScreenRestore.resume()
@@ -108,50 +221,13 @@ export function installMainWindowStateLifecycle(args: {
     mainWindow.webContents.on('did-finish-load', revealInitialWindow)
   }
 
-  // Debounce bounds persistence during resize drags.
-  let boundsTimer: ReturnType<typeof setTimeout> | null = null
   // Teardown emits near-minimum bounds; freeze writes once closing to preserve remembered size.
   let windowClosing = false
-  const saveMaximized = (): void => {
-    const saved = nativeSettings?.getUI().windowBounds
-    const bounds = appWindowList.readNormalBounds(mainWindow)
-    // On the same display the saved bounds are still right.
-    const moved = bounds && (!saved || displayForBounds(bounds)?.id !== displayForBounds(saved)?.id)
-    void nativeSettings?.requestCoreWrite({
-      kind: 'ui',
-      updates: { windowMaximized: true, ...(moved ? { windowBounds: bounds } : {}) }
-    })
-  }
-  const saveBounds = (): void => {
-    if (boundsTimer) {
-      clearTimeout(boundsTimer)
-    }
-    boundsTimer = setTimeout(() => {
-      boundsTimer = null
-      if (windowClosing || mainWindow.isDestroyed() || mainWindow.isFullScreen()) {
-        return
-      }
-      // Persist maximized state and bounds atomically, including near-minimum rejection.
-      const isMaximized = mainWindow.isMaximized()
-      if (isMaximized) {
-        saveMaximized()
-        return
-      }
-      const bounds = mainWindow.getBounds()
-      // Reject teardown's shrink-to-minimum bounds even after freeze races; default next launch (#1269).
-      if (bounds.width <= MIN_WIDTH || bounds.height <= MIN_HEIGHT) {
-        console.warn('[window] Skipping persist of near-minimum windowBounds:', bounds)
-        void nativeSettings?.requestCoreWrite({ kind: 'ui', updates: { windowMaximized: false } })
-        return
-      }
-      void nativeSettings?.requestCoreWrite({
-        kind: 'ui',
-        updates: { windowMaximized: false, windowBounds: bounds }
-      })
-    }, 500)
-  }
-  mainWindow.on('resize', saveBounds)
-  mainWindow.on('move', saveBounds)
+  const boundsPersistence = installWindowBoundsPersistence({
+    mainWindow,
+    nativeSettings,
+    isWindowClosing: () => windowClosing
+  })
 
   // Updater removes close listeners; before-quit must also freeze bounds.
   const freezeBoundsOnQuit = (event?: Event): void => {
@@ -160,45 +236,9 @@ export function installMainWindowStateLifecycle(args: {
     }
     windowClosing = true
     fullScreenRestore?.pause()
-    if (boundsTimer) {
-      clearTimeout(boundsTimer)
-      boundsTimer = null
-      // Quitting right after moving a maximized window must not lose its new display.
-      if (!mainWindow.isDestroyed() && mainWindow.isMaximized() && !mainWindow.isFullScreen()) {
-        saveMaximized()
-      }
-    }
+    boundsPersistence.flushOnQuit()
   }
   app.on('before-quit', freezeBoundsOnQuit)
-
-  mainWindow.on('maximize', () => {
-    if (windowClosing) {
-      return
-    }
-    saveMaximized()
-    mainWindow.webContents.send('window:maximize-changed', true)
-  })
-  mainWindow.on('unmaximize', () => {
-    if (windowClosing) {
-      return
-    }
-    mainWindow.webContents.send('window:maximize-changed', false)
-    // macOS emits unmaximize when a launch-maximized window enters fullscreen; keep the pre-fullscreen state.
-    if (mainWindow.isFullScreen()) {
-      return
-    }
-    const bounds = mainWindow.getBounds()
-    // Teardown unmaximize can emit minimum bounds; apply the same persistence guard.
-    if (bounds.width <= MIN_WIDTH || bounds.height <= MIN_HEIGHT) {
-      console.warn('[window] Skipping unmaximize-time persist of near-min bounds:', bounds)
-      void nativeSettings?.requestCoreWrite({ kind: 'ui', updates: { windowMaximized: false } })
-      return
-    }
-    void nativeSettings?.requestCoreWrite({
-      kind: 'ui',
-      updates: { windowMaximized: false, windowBounds: bounds }
-    })
-  })
 
   mainWindow.on('enter-full-screen', () => {
     if (!windowClosing) {
@@ -214,6 +254,22 @@ export function installMainWindowStateLifecycle(args: {
     mainWindow.webContents.send('window:fullscreen-changed', false)
   })
 
+  const disposeSimpleFullScreenListener = onWindowSimpleFullScreenChanged(
+    mainWindow,
+    (isFullScreen) => {
+      if (isFullScreen) {
+        // Confirmed simple-fullscreen entry settles any pending native fallback restore.
+        fullScreenRestore?.dispose()
+      }
+      if (!windowClosing) {
+        void nativeSettings?.requestCoreWrite({
+          kind: 'ui',
+          updates: { windowFullScreen: isFullScreen }
+        })
+      }
+    }
+  )
+
   const resumeBoundsPersistence = (): void => {
     windowClosing = false
     // A focus or unlock skipped during the cancelled quit won't repeat while the window stays key.
@@ -223,6 +279,7 @@ export function installMainWindowStateLifecycle(args: {
     clearInitialRevealFallbackTimer,
     dispose: () => {
       app.removeListener('before-quit', freezeBoundsOnQuit)
+      disposeSimpleFullScreenListener()
       fullScreenRestore?.dispose()
     },
     freezeBoundsOnQuit,

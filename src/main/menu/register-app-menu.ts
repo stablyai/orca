@@ -41,6 +41,8 @@ type RegisterAppMenuOptions = AppMenuQuitHandlers & {
   onZoomReset: () => void
   onToggleLeftSidebar: () => void
   onToggleRightSidebar: () => void
+  onToggleFullScreen?: (window?: Electron.BaseWindow | null) => void
+  isMacNotchFullScreenEnabled?: () => boolean
   onToggleAppearance: (key: AppearanceMenuKey) => void
   getAppearanceState: () => AppearanceMenuState
   getWindowMenuState?: () => AppWindowMenuState
@@ -66,6 +68,8 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     onZoomReset,
     onToggleLeftSidebar,
     onToggleRightSidebar,
+    onToggleFullScreen,
+    isMacNotchFullScreenEnabled,
     onToggleAppearance,
     getAppearanceState,
     getKeybindings
@@ -264,7 +268,13 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
         click: (_menuItem, window) => onOpenWorktreePalette(window)
       },
       { type: 'separator' },
-      labeledAppMenuRole('togglefullscreen', 'menu.toggleFullScreen', 'Toggle Full Screen'),
+      isMac && isMacNotchFullScreenEnabled?.() && onToggleFullScreen
+        ? {
+            label: translateMain('menu.toggleFullScreen', 'Toggle Full Screen'),
+            accelerator: 'Ctrl+Command+F',
+            click: (_menuItem, browserWindow) => onToggleFullScreen(browserWindow)
+          }
+        : labeledAppMenuRole('togglefullscreen', 'menu.toggleFullScreen', 'Toggle Full Screen'),
       { type: 'separator' },
       appearanceSubmenu
     ]

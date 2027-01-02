@@ -47,8 +47,36 @@ const getMenuBarIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEntr
   }
 ])
 
+const getNotchFullScreenEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  {
+    title: translate(
+      'settings.appearance.notchFullScreen.title',
+      'Use the area around the notch in full screen'
+    ),
+    description: translate(
+      'settings.appearance.notchFullScreen.description',
+      'Use non-native full screen on macOS so Orca fills the space beside the camera housing. Leaves Orca in the current Space and keeps tabs clear of the notch.'
+    ),
+    keywords: searchKeywords([
+      ['settings.appearance.notchFullScreen.keyword.notch', 'notch', { englishOnly: true }],
+      [
+        'settings.appearance.notchFullScreen.keyword.fullScreen',
+        'full screen',
+        { englishOnly: true }
+      ],
+      [
+        'settings.appearance.notchFullScreen.keyword.fullscreen',
+        'fullscreen',
+        { englishOnly: true }
+      ],
+      ['settings.appearance.notchFullScreen.keyword.macos', 'macos', { englishOnly: true }]
+    ])
+  }
+])
+
 type SystemPresenceSearchOptions = {
   showMenuBarIcon?: boolean
+  showNotchFullScreen?: boolean
 }
 
 export function getSystemTrayEntries(): SettingsSearchEntry[] {
@@ -63,4 +91,12 @@ export function getMenuBarIconEntries(
   const show =
     options.showMenuBarIcon ?? (getRendererAppPlatform() === 'darwin' && !isWebClientLocation())
   return show ? getMenuBarIconEntryCatalog() : []
+}
+
+export function getNotchFullScreenEntries(
+  options: SystemPresenceSearchOptions = {}
+): SettingsSearchEntry[] {
+  const show =
+    options.showNotchFullScreen ?? (getRendererAppPlatform() === 'darwin' && !isWebClientLocation())
+  return show ? getNotchFullScreenEntryCatalog() : []
 }
