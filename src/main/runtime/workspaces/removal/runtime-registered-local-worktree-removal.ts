@@ -1,5 +1,5 @@
 import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
-import type { SavedPushTargets } from '../../../../shared/worktree/meta-types'
+import type { SavedPushTargets } from '#shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
