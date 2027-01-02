@@ -31723,6 +31723,7 @@
         "autoMergeAlreadyMergeable": "此 PR 已可合并。请使用“合并”而非自动合并",
         "noFailedChecks": "没有失败的 GitHub Actions 检查可重新运行",
         "noRerunnableChecks": "未找到可重新运行的检查",
+        "checksHeadChanged": "PR 已更新到较新的提交。重新运行前请先查看最新检查。",
         "stackMergeInvalidResponse": "GitHub 返回了无效的堆栈合并响应",
         "stackMergePending": "GitHub 仍在合并此堆栈。请刷新以查看状态",
         "rateLimited": "已达到 GitHub 速率限制。请几分钟后重试",

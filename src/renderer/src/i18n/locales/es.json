@@ -32453,6 +32453,7 @@
         "autoMergeAlreadyMergeable": "Este pull request ya se puede fusionar. Fusiónalo directamente, sin la fusión automática.",
         "noFailedChecks": "No hay checks fallidos de GitHub Actions para volver a ejecutar.",
         "noRerunnableChecks": "No se encontraron checks que se puedan volver a ejecutar.",
+        "checksHeadChanged": "El pull request se actualizó a un commit más reciente. Revisa los checks más recientes antes de volver a ejecutarlos.",
         "stackMergeInvalidResponse": "GitHub devolvió una respuesta no válida al fusionar la pila.",
         "stackMergePending": "GitHub aún está fusionando esta pila. Actualiza para consultar su estado.",
         "rateLimited": "Se alcanzó el límite de velocidad de GitHub. Inténtalo de nuevo en unos minutos.",

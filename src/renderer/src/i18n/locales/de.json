@@ -31774,6 +31774,7 @@
         "autoMergeAlreadyMergeable": "Dieser Pull Request kann bereits gemergt werden. Statt automatischem Merge „Mergen“ verwenden.",
         "noFailedChecks": "Keine fehlgeschlagenen Checks von GitHub Actions zum erneuten Ausführen.",
         "noRerunnableChecks": "Keine erneut ausführbaren Checks gefunden.",
+        "checksHeadChanged": "Der Pull Request wurde auf einen neueren Commit aktualisiert. Prüfe die neuesten Checks, bevor du sie erneut ausführst.",
         "stackMergeInvalidResponse": "GitHub hat eine ungültige Antwort zum Stack-Merge zurückgegeben.",
         "stackMergePending": "GitHub mergt diesen Stack noch. Zum Prüfen des Status aktualisieren.",
         "rateLimited": "GitHub-Ratenlimit erreicht. In einigen Minuten erneut versuchen.",
