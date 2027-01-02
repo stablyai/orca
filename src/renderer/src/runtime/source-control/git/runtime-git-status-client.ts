@@ -268,15 +268,17 @@ export async function getRuntimeGitHistory(
       ...(wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
     })
   }
+  const currentRefWithinMs = options.currentRefBefore && options.currentRefBefore - Date.now()
   return callRuntimeRpc(
     target,
     'git.history',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...options,
-      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {}),
+      currentRefWithinMs
     },
-    { timeoutMs: 15_000 }
+    { timeoutMs: currentRefWithinMs ?? 15_000 }
   )
 }
 

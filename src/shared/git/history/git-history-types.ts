@@ -69,6 +69,8 @@ export type GitHistoryOptions = {
   /** With branchOnly: list the commits only; `branch` names the base without range counts or upstream state. */
   branchListOnly?: boolean
   skip?: number
+  /** Read only currentRef, with one Git command that ends by this time (epoch ms). */
+  currentRefBefore?: number
 }
 
 export type GitHistoryBranchRange = {

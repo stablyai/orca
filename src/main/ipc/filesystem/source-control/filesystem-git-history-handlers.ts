@@ -44,7 +44,8 @@ export function registerFilesystemGitHistoryHandlers(
         branchListOnly: args.branchListOnly,
         refs: args.refs,
         historyToken: args.historyToken,
-        skip: args.skip
+        skip: args.skip,
+        currentRefBefore: args.currentRefBefore
       }
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       return readWorktreeGitUnlessWslStopped(
