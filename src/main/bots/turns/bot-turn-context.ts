@@ -20,7 +20,8 @@ import {
 } from '../skills/bot-turn-linked-skills'
 import {
   type BotTurnSharedLessons,
-  launchedSharedLessons,
+  EMPTY_SHARED_LESSONS_KEY,
+  launchedSharedLessonsUpdate,
   NO_BOT_TURN_SHARED_LESSONS,
   sharedLessonsTurnUpdate
 } from '../lessons/bot-turn-shared-lessons'
@@ -59,6 +60,36 @@ import { type BotMemoryRecord, createBotMemoryRecord } from '../soul-memory/bot-
 export type { BotTurnContext } from './bot-turn-context-types'
 
 const NO_FIRST_RUN: BotFirstRun = { active: () => false, turnReplied: () => null }
+
+function buildTurnExtraContextKeys(
+  lists: ReturnType<typeof botTurnListsUpdate> | null,
+  lessonsNow: ReturnType<typeof sharedLessonsTurnUpdate>
+): AgentSessionBotContextKeys | undefined {
+  if (!lists && !lessonsNow) {
+    return undefined
+  }
+  return {
+    ...(lists ? { recentChats: botListKey(lists.next) } : {}),
+    ...(lessonsNow ? { sharedLessons: lessonsNow.sharedLessons } : {})
+  }
+}
+
+function buildLaunchedInstructions(entry: Given | undefined) {
+  if (!entry) {
+    return null
+  }
+  const sharedLessonsKey =
+    entry.launchedSharedLessons && entry.launchedSharedLessons !== EMPTY_SHARED_LESSONS_KEY
+      ? entry.launchedSharedLessons
+      : undefined
+  return {
+    ...botLaunchedInstructions(entry.orcaRules),
+    botContextKeys: {
+      ...entry.launchedHomeKeys,
+      ...(sharedLessonsKey ? { sharedLessons: sharedLessonsKey } : {})
+    }
+  }
+}
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
@@ -193,8 +224,11 @@ export function createBotTurnContext(
       ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
       : null
     const lists = recent && botTurnListsUpdate(entry.lists, recent, id)
-    const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
-    const keys = mergeBotTurnContextKeys(home.contextKeys, unanswered, listKeys)
+    const keys = mergeBotTurnContextKeys(
+      home.contextKeys,
+      unanswered,
+      buildTurnExtraContextKeys(lists, lessonsNow)
+    )
     const isCurrent = () => {
       const current = given.get(sessionId)
       return (
@@ -296,19 +330,18 @@ export function createBotTurnContext(
     },
     linkedSkillsLaunched: (sessionId, section, delivered) =>
       update(sessionId, launchedLinkedSkills(section, delivered)),
-    sharedLessonsLaunched: (sessionId, revision, delivered) =>
-      update(sessionId, launchedSharedLessons(revision, delivered)),
+    sharedLessonsLaunched: (sessionId, revision, delivered, failed = false) => {
+      const entry = given.get(sessionId)
+      if (entry) {
+        update(sessionId, launchedSharedLessonsUpdate(entry, revision, delivered, failed))
+      }
+    },
     setSharedLessons: (next) => {
       sharedLessons = next
     },
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the
     // skills replacement must not wait for a person's words.
-    launchedInstructions: (sessionId) => {
-      const entry = given.get(sessionId)
-      return entry
-        ? { ...botLaunchedInstructions(entry.orcaRules), botContextKeys: entry.launchedHomeKeys }
-        : null
-    },
+    launchedInstructions: (sessionId) => buildLaunchedInstructions(given.get(sessionId)),
     // A bot's opening has it.
     mailRule: (sessionId, ...mail) =>
       given.has(sessionId) ? null : mailRule.note(sessionId, ...mail),

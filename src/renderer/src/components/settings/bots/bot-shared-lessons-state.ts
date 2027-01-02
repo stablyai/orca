@@ -12,16 +12,93 @@ export type BotSharedLessonDraft = {
   targetBotIds: string[]
 }
 
+export type BotSharedLessonUserEdit = {
+  baseUpdatedAt: string
+  baseDraft: BotSharedLessonDraft
+  draft: BotSharedLessonDraft
+}
+
+type ResolvedSharedLessonEditor = {
+  draft: BotSharedLessonDraft
+  isDirty: boolean
+  hasRevisionConflict: boolean
+}
+
+function reconcileLessonDraftTargets(
+  draft: BotSharedLessonDraft,
+  validBotIds: ReadonlySet<string> | null
+): BotSharedLessonDraft {
+  if (validBotIds === null) {
+    return draft
+  }
+  const nextIds = draft.targetBotIds.filter((id) => validBotIds.has(id))
+  if (nextIds.length === draft.targetBotIds.length) {
+    return draft
+  }
+  return { ...draft, targetBotIds: nextIds }
+}
+
+function areLessonDraftsEqual(left: BotSharedLessonDraft, right: BotSharedLessonDraft): boolean {
+  return (
+    left.title === right.title &&
+    left.whenToUse === right.whenToUse &&
+    left.body === right.body &&
+    left.targetBotIds.length === right.targetBotIds.length &&
+    left.targetBotIds.every((id, index) => id === right.targetBotIds[index])
+  )
+}
+
 export function createLessonDraft(
   lesson: BotSharedLesson,
-  validBotIds: ReadonlySet<string>
+  validBotIds: ReadonlySet<string> | null
 ): BotSharedLessonDraft {
+  const deduped = dedupeBotIds(lesson.targetBotIds)
   return {
     title: lesson.title,
     whenToUse: lesson.whenToUse,
     body: lesson.body,
-    targetBotIds: dedupeBotIds(lesson.targetBotIds).filter((id) => validBotIds.has(id))
+    targetBotIds: validBotIds === null ? deduped : deduped.filter((id) => validBotIds.has(id))
   }
+}
+
+/** Derives live editor fields without effects: clean editors follow incoming revisions and deleted bots are pruned without dropping unsaved text. */
+export function resolveSharedLessonEditorState(
+  lesson: BotSharedLesson,
+  userEdit: BotSharedLessonUserEdit | null,
+  validBotIds: ReadonlySet<string> | null
+): ResolvedSharedLessonEditor {
+  if (userEdit === null) {
+    return {
+      draft: createLessonDraft(lesson, validBotIds),
+      isDirty: false,
+      hasRevisionConflict: false
+    }
+  }
+  const draft = reconcileLessonDraftTargets(userEdit.draft, validBotIds)
+  const base = reconcileLessonDraftTargets(userEdit.baseDraft, validBotIds)
+  return {
+    draft,
+    isDirty: !areLessonDraftsEqual(draft, base),
+    hasRevisionConflict: lesson.updatedAt !== userEdit.baseUpdatedAt
+  }
+}
+
+export function applyLessonEditorChange(
+  lesson: BotSharedLesson,
+  current: BotSharedLessonUserEdit | null,
+  validBotIds: ReadonlySet<string> | null,
+  transform: (draft: BotSharedLessonDraft) => BotSharedLessonDraft
+): BotSharedLessonUserEdit | null {
+  const baseDraft = current
+    ? reconcileLessonDraftTargets(current.baseDraft, validBotIds)
+    : createLessonDraft(lesson, validBotIds)
+  const baseUpdatedAt = current ? current.baseUpdatedAt : lesson.updatedAt
+  const currentDraft = current ? reconcileLessonDraftTargets(current.draft, validBotIds) : baseDraft
+  const nextDraft = transform(currentDraft)
+  if (baseUpdatedAt === lesson.updatedAt && areLessonDraftsEqual(nextDraft, baseDraft)) {
+    return null
+  }
+  return { baseUpdatedAt, baseDraft, draft: nextDraft }
 }
 
 export function toggleLessonTargetBot(
@@ -50,6 +127,41 @@ export function canSaveLessonDraft(draft: BotSharedLessonDraft, requireTargets: 
     return false
   }
   return !requireTargets || draft.targetBotIds.length > 0
+}
+
+export function shouldShowSharedLessonsInitialLoading(
+  loading: boolean,
+  hasLoaded: boolean
+): boolean {
+  return loading && !hasLoaded
+}
+
+export function clearEditingLessonId(current: string | null, lessonId: string): string | null {
+  return current === lessonId ? null : current
+}
+
+export function addBusyLessonId(
+  busyIds: ReadonlySet<string>,
+  lessonId: string
+): ReadonlySet<string> {
+  if (busyIds.has(lessonId)) {
+    return busyIds
+  }
+  const next = new Set(busyIds)
+  next.add(lessonId)
+  return next
+}
+
+export function removeBusyLessonId(
+  busyIds: ReadonlySet<string>,
+  lessonId: string
+): ReadonlySet<string> {
+  if (!busyIds.has(lessonId)) {
+    return busyIds
+  }
+  const next = new Set(busyIds)
+  next.delete(lessonId)
+  return next
 }
 
 export function partitionSharedLessons(lessons: readonly BotSharedLesson[]): {

@@ -8,6 +8,13 @@ import {
   type OrcaSessionId
 } from '#shared/agent-session/identity/orca-session-address'
 import { memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
+import {
+  ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV,
+  ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV,
+  ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV,
+  type OrchestrationCompatibilityEvidence
+} from '#shared/orchestration/orchestration-compatibility-evidence'
+import { OrchestrationRequestEvidence } from '../../../../../../cli/orchestration/identity/orchestration-compatibility-envelope'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import {
   BotLessonsApprove,
@@ -60,7 +67,9 @@ async function createRpcTestRig() {
   ])
   const sessionBots = new Map<string, string>([
     [SESSION_A, 'bot-a'],
-    [SESSION_B, 'bot-b']
+    [SESSION_B, 'bot-b'],
+    // Look around runs inside the bot's home workspace, so botOfSession also resolves the bot.
+    [LOOK_A, 'bot-a']
   ])
   const lookSessions = new Map<string, string>([[LOOK_A, 'bot-a']])
   const tidyUpSessions = new Map<string, string>([[TIDY_A, 'bot-a']])
@@ -111,6 +120,7 @@ async function createRpcTestRig() {
       plugin: { key: string; name: string }
       sessionId: OrcaSessionId
       terminalHandle: string
+      evidence: OrchestrationCompatibilityEvidence
     }> = {}
   ): BotLessonsRpcContext {
     return {
@@ -129,11 +139,14 @@ async function createRpcTestRig() {
             workspaceId: 'folder:folder-bot-a'
           }
         : undefined,
-      orchestrationCompatibilityEvidence: overrides.terminalHandle
-        ? { terminalHandle: overrides.terminalHandle }
-        : overrides.sessionId
-          ? { agentSessionId: overrides.sessionId }
-          : undefined,
+      orchestrationCompatibilityEvidence:
+        'evidence' in overrides
+          ? overrides.evidence
+          : overrides.terminalHandle
+            ? { terminalHandle: overrides.terminalHandle }
+            : overrides.sessionId
+              ? { agentSessionId: overrides.sessionId }
+              : undefined,
       botTokenRelay: {
         botOf: (token: string) => botTokens.get(token) ?? null
       },
@@ -406,5 +419,91 @@ describe('bots.lessons.* RPC authorization and fail-closed isolation', () => {
     expect(memberMayNotRun('bots.lessons.decline')).toBe(true)
     expect(memberMayNotRun('bots.lessons.update')).toBe(true)
     expect(memberMayNotRun('bots.lessons.withdraw')).toBe(true)
+  })
+
+  it('refuses owner mutations from a terminal agent or WSL shell using the real CLI compatibility envelope', async () => {
+    const rig = await createRpcTestRig()
+    cleanups.push(() => rig.cleanup())
+
+    const ownerCtx = rig.makeContext({ caller: DESKTOP_RPC_CALLER })
+    const created = await rig.propose(
+      {
+        title: 'Owner-only approval check',
+        whenToUse: 'Reviewing approvals',
+        body: 'Verify terminal agent cannot approve.',
+        sourceBotId: 'bot-a'
+      },
+      ownerCtx
+    )
+
+    rig.setActiveAgentTerminal(true)
+    const terminalAgentEnvelope = new OrchestrationRequestEvidence({
+      ORCA_TERMINAL_HANDLE: 'term-agent-1',
+      ORCA_PANE_KEY: 'tab:pane-1'
+    }).envelopeFor('bots.lessons.approve', {
+      remote: false,
+      mutation: true,
+      requestId: undefined
+    })
+
+    await expect(
+      rig.approve(
+        { lessonId: created.lesson.id, targetBotIds: ['bot-a'] },
+        rig.makeContext({
+          caller: LOCAL_CLI_RPC_CALLER,
+          evidence: terminalAgentEnvelope.orchestrationCompatibilityEvidence
+        })
+      )
+    ).rejects.toMatchObject({ code: 'forbidden' })
+
+    rig.setActiveAgentTerminal(false)
+    const wslEnvelope = new OrchestrationRequestEvidence({
+      [ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV]: 'wsl',
+      [ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV]: 'host-1',
+      [ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV]: 'Ubuntu'
+    }).envelopeFor('bots.lessons.approve', {
+      remote: false,
+      mutation: true,
+      requestId: undefined
+    })
+
+    await expect(
+      rig.approve(
+        { lessonId: created.lesson.id, targetBotIds: ['bot-a'] },
+        rig.makeContext({
+          caller: LOCAL_CLI_RPC_CALLER,
+          evidence: wslEnvelope.orchestrationCompatibilityEvidence
+        })
+      )
+    ).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
+  it('rejects look-around proposals even when botOfSession resolves the bot home, while allowing read-only list and get', async () => {
+    const rig = await createRpcTestRig()
+    cleanups.push(() => rig.cleanup())
+
+    const ownerCtx = rig.makeContext({ caller: DESKTOP_RPC_CALLER })
+    const created = await rig.propose(
+      {
+        title: 'Look around readable lesson',
+        whenToUse: 'Checking inbox items',
+        body: 'Summarize urgent items first.',
+        sourceBotId: 'bot-a'
+      },
+      ownerCtx
+    )
+    await rig.approve({ lessonId: created.lesson.id, targetBotIds: ['bot-a'] }, ownerCtx)
+
+    const lookCtx = rig.makeContext({ caller: LOCAL_CLI_RPC_CALLER, sessionId: LOOK_A })
+
+    await expect(
+      rig.propose({ title: 'Blocked', whenToUse: 'Blocked', body: 'Blocked' }, lookCtx)
+    ).rejects.toMatchObject({ code: 'forbidden' })
+
+    const listed = await rig.list({}, lookCtx)
+    expect(listed.lessons.map((entry) => entry.id)).toEqual([created.lesson.id])
+
+    const fetched = await rig.get({ lessonId: created.lesson.id }, lookCtx)
+    expect(fetched.lesson.body).toBe('Summarize urgent items first.')
   })
 })

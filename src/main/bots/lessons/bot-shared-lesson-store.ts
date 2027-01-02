@@ -7,6 +7,7 @@ import {
   BOT_SHARED_LESSON_STATUSES,
   compareSharedLessons,
   dedupeBotIds,
+  isActiveSharedLessonStatus,
   type BotSharedLesson,
   type BotSharedLessonStatus
 } from '#shared/bots/lessons/bot-shared-lesson'
@@ -55,6 +56,23 @@ function cloneLesson(lesson: BotSharedLesson): BotSharedLesson {
     targetBotIds: [...lesson.targetBotIds],
     provenance: { ...lesson.provenance }
   }
+}
+
+function pruneTerminalLessons(lessons: readonly BotSharedLesson[]): BotSharedLesson[] {
+  const active: BotSharedLesson[] = []
+  const terminal: BotSharedLesson[] = []
+  for (const lesson of lessons) {
+    if (isActiveSharedLessonStatus(lesson.status)) {
+      active.push(lesson)
+    } else {
+      terminal.push(lesson)
+    }
+  }
+  if (terminal.length <= BOT_SHARED_LESSON_LIMITS.maxTerminalLessons) {
+    return [...active, ...terminal]
+  }
+  terminal.sort(compareSharedLessons)
+  return [...active, ...terminal.slice(0, BOT_SHARED_LESSON_LIMITS.maxTerminalLessons)]
 }
 
 function validateRequiredField(raw: string, max: number, label: string): string {
@@ -209,7 +227,10 @@ export class BotSharedLessons {
   propose(input: ProposeSharedLessonInput): Promise<BotSharedLesson> {
     return this.serialized(async () => {
       const existing = this.deps.store.all()
-      if (existing.length >= BOT_SHARED_LESSON_LIMITS.maxLessons) {
+      const activeCount = existing.filter((entry) =>
+        isActiveSharedLessonStatus(entry.status)
+      ).length
+      if (activeCount >= BOT_SHARED_LESSON_LIMITS.maxLessons) {
         throw new BotSharedLessonError(
           'invalid_argument',
           `Shared lessons limit (${BOT_SHARED_LESSON_LIMITS.maxLessons}) reached.`
@@ -245,7 +266,7 @@ export class BotSharedLessons {
         createdAt: nowIso,
         updatedAt: nowIso
       }
-      await this.deps.store.save([...existing, lesson])
+      await this.deps.store.save(pruneTerminalLessons([...existing, lesson]))
       this.deps.changed()
       return cloneLesson(lesson)
     })
@@ -456,7 +477,7 @@ export class BotSharedLessons {
 
   private async replaceLesson(updated: BotSharedLesson): Promise<void> {
     const next = this.deps.store.all().map((entry) => (entry.id === updated.id ? updated : entry))
-    await this.deps.store.save(next)
+    await this.deps.store.save(pruneTerminalLessons(next))
     this.deps.changed()
   }
 

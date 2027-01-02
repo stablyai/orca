@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import type { Bot } from '#shared/bot-types'
 import { BOTS_LESSONS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
+import { readBotHostListed, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import {
@@ -17,8 +18,10 @@ import {
   SettingsGroupHeader
 } from '../section-layout/SettingsGroup'
 import { BotSharedLessonEditor } from './BotSharedLessonEditor'
-import { partitionSharedLessons } from './bot-shared-lessons-state'
+import { clearEditingLessonId, partitionSharedLessons } from './bot-shared-lessons-state'
 import { useBotSharedLessons } from './use-bot-shared-lessons'
+
+const readLocalBotsListed = (): boolean => readBotHostListed(LOCAL_EXECUTION_HOST_ID)
 
 function formatLessonDate(iso: string): string {
   const parsed = Date.parse(iso)
@@ -66,6 +69,7 @@ function LessonProvenanceLine({
 function ApprovedLessonRow({
   lesson,
   bots,
+  botsLoaded,
   botNames,
   busy,
   editing,
@@ -76,6 +80,7 @@ function ApprovedLessonRow({
 }: {
   lesson: BotSharedLesson
   bots: readonly Bot[]
+  botsLoaded: boolean
   botNames: ReadonlyMap<string, string>
   busy: boolean
   editing: boolean
@@ -89,9 +94,10 @@ function ApprovedLessonRow({
     <li className="space-y-3 rounded-lg border border-border bg-background/60 p-3.5">
       {editing ? (
         <BotSharedLessonEditor
-          key={`${lesson.id}-${lesson.updatedAt}`}
+          key={lesson.id}
           lesson={lesson}
           bots={bots}
+          botsLoaded={botsLoaded}
           mode="edit"
           busy={busy}
           onPrimary={onSaveEdit}
@@ -138,6 +144,11 @@ export function BotSharedLessonsSection(): React.JSX.Element | null {
   const t = useTranslate()
   const supported = useBotHostHas(LOCAL_EXECUTION_HOST_ID, BOTS_LESSONS_RUNTIME_CAPABILITY)
   const bots = useHostBots(LOCAL_EXECUTION_HOST_ID)
+  const botsLoaded = useSyncExternalStore(
+    subscribeToBotChanges,
+    readLocalBotsListed,
+    readLocalBotsListed
+  )
   const state = useBotSharedLessons(supported)
   const [editingId, setEditingId] = useState<string | null>(null)
 
@@ -180,8 +191,15 @@ export function BotSharedLessonsSection(): React.JSX.Element | null {
               className="flex items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive"
             >
               <span className="wrap-anywhere">{state.error}</span>
-              <Button size="sm" variant="outline" onClick={state.reload}>
-                {t('settings.bots.sharedLessons.retry', 'Retry')}
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={state.refreshing}
+                onClick={state.reload}
+              >
+                {state.refreshing
+                  ? t('settings.bots.sharedLessons.refreshing', 'Refreshing…')
+                  : t('settings.bots.sharedLessons.retry', 'Retry')}
               </Button>
             </div>
           ) : null}
@@ -211,11 +229,12 @@ export function BotSharedLessonsSection(): React.JSX.Element | null {
                       >
                         <LessonProvenanceLine lesson={lesson} botNames={botNames} />
                         <BotSharedLessonEditor
-                          key={`${lesson.id}-${lesson.updatedAt}`}
+                          key={lesson.id}
                           lesson={lesson}
                           bots={bots}
+                          botsLoaded={botsLoaded}
                           mode="approve"
-                          busy={state.busyId === lesson.id}
+                          busy={state.busyIds.has(lesson.id)}
                           onPrimary={async (draft) => {
                             const ok = await state.approve(lesson.id, draft)
                             if (ok) {
@@ -255,15 +274,18 @@ export function BotSharedLessonsSection(): React.JSX.Element | null {
                         key={lesson.id}
                         lesson={lesson}
                         bots={bots}
+                        botsLoaded={botsLoaded}
                         botNames={botNames}
-                        busy={state.busyId === lesson.id}
+                        busy={state.busyIds.has(lesson.id)}
                         editing={editingId === lesson.id}
                         onStartEdit={() => setEditingId(lesson.id)}
-                        onCancelEdit={() => setEditingId(null)}
+                        onCancelEdit={() =>
+                          setEditingId((current) => clearEditingLessonId(current, lesson.id))
+                        }
                         onSaveEdit={async (draft) => {
                           const ok = await state.update(lesson.id, draft)
                           if (ok) {
-                            setEditingId(null)
+                            setEditingId((current) => clearEditingLessonId(current, lesson.id))
                             toast.success(
                               t(
                                 'settings.bots.sharedLessons.updatedToast',
@@ -275,9 +297,7 @@ export function BotSharedLessonsSection(): React.JSX.Element | null {
                         onWithdraw={async () => {
                           const ok = await state.withdraw(lesson.id)
                           if (ok) {
-                            if (editingId === lesson.id) {
-                              setEditingId(null)
-                            }
+                            setEditingId((current) => clearEditingLessonId(current, lesson.id))
                             toast.info(
                               t(
                                 'settings.bots.sharedLessons.withdrawnToast',

@@ -22,7 +22,8 @@ const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys
   a?.recentChats === b?.recentChats &&
   a?.idleItems === b?.idleItems &&
   a?.personTurns === b?.personTurns &&
-  a?.readThrough === b?.readThrough
+  a?.readThrough === b?.readThrough &&
+  a?.sharedLessons === b?.sharedLessons
 
 /** Which provider context a record names: a /clear, a rewind or another provider conversation (a
  *  new handle root; a moved resume cursor is the same one) starts another. */
@@ -94,6 +95,7 @@ export function withOpenedAgentSessionInstructionsKey(
         ...(kept?.idleItems ? { idleItems: kept.idleItems } : {}),
         ...(kept?.personTurns ? { personTurns: kept.personTurns } : {}),
         ...(kept?.readThrough ? { readThrough: kept.readThrough } : {}),
+        ...(kept?.sharedLessons ? { sharedLessons: kept.sharedLessons } : {}),
         ...launched.botContextKeys
       }
     : kept

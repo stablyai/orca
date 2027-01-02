@@ -20,6 +20,8 @@ export const NO_BOT_TURN_SHARED_LESSONS: BotTurnSharedLessons = {
   listApprovedForBot: async () => []
 }
 
+export const EMPTY_SHARED_LESSONS_KEY = fingerprint(null)
+
 export type BotTurnSharedLessonsState = {
   /** Fingerprint of the shared lessons revision currently held by the agent; null means unknown. */
   sharedLessons: string | null
@@ -27,16 +29,61 @@ export type BotTurnSharedLessonsState = {
   launchedSharedLessons: string | null
 }
 
-export function initialSharedLessonsState(): BotTurnSharedLessonsState {
-  const empty = fingerprint(null)
-  return { sharedLessons: empty, launchedSharedLessons: empty }
+function initialSharedLessonsState(): BotTurnSharedLessonsState {
+  return {
+    sharedLessons: EMPTY_SHARED_LESSONS_KEY,
+    launchedSharedLessons: EMPTY_SHARED_LESSONS_KEY
+  }
 }
 
-export function launchedSharedLessons(
-  revision: string | null,
-  delivered: boolean
+export function resumedSharedLessonsState(
+  resumed: boolean,
+  kept: BotTurnSharedLessonsState | undefined,
+  recordedKey: string | undefined,
+  heldKey: string | undefined
 ): BotTurnSharedLessonsState {
-  const key = delivered ? fingerprint(revision) : null
+  if (!resumed) {
+    return initialSharedLessonsState()
+  }
+  const raw = kept ? kept.sharedLessons : (recordedKey ?? null)
+  // '?' is persisted by unrunBotTurn when a shared-lessons update never reached the agent.
+  const sharedLessons =
+    raw === '?'
+      ? null
+      : raw !== null
+        ? raw
+        : heldKey && heldKey !== EMPTY_SHARED_LESSONS_KEY
+          ? null
+          : EMPTY_SHARED_LESSONS_KEY
+  const launched = kept
+    ? kept.launchedSharedLessons
+    : sharedLessons === EMPTY_SHARED_LESSONS_KEY
+      ? EMPTY_SHARED_LESSONS_KEY
+      : null
+  return { sharedLessons, launchedSharedLessons: launched }
+}
+
+export function launchedSharedLessonsUpdate(
+  entry: BotTurnSharedLessonsState,
+  revision: string | null,
+  delivered: boolean,
+  failed: boolean
+): BotTurnSharedLessonsState {
+  if (failed) {
+    return delivered && entry.sharedLessons !== EMPTY_SHARED_LESSONS_KEY
+      ? { sharedLessons: null, launchedSharedLessons: null }
+      : { sharedLessons: entry.sharedLessons, launchedSharedLessons: entry.launchedSharedLessons }
+  }
+  if (!delivered) {
+    return {
+      sharedLessons: entry.sharedLessons,
+      launchedSharedLessons: entry.launchedSharedLessons
+    }
+  }
+  const key = fingerprint(revision)
+  if (revision === null && entry.sharedLessons !== EMPTY_SHARED_LESSONS_KEY) {
+    return { sharedLessons: entry.sharedLessons, launchedSharedLessons: key }
+  }
   return { sharedLessons: key, launchedSharedLessons: key }
 }
 

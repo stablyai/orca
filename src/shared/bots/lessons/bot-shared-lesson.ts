@@ -2,6 +2,16 @@ export const BOT_SHARED_LESSON_STATUSES = ['pending', 'approved', 'declined', 'w
 
 export type BotSharedLessonStatus = (typeof BOT_SHARED_LESSON_STATUSES)[number]
 
+export const BOT_SHARED_LESSON_METHOD_NAMES = [
+  'bots.lessons.propose',
+  'bots.lessons.list',
+  'bots.lessons.get',
+  'bots.lessons.approve',
+  'bots.lessons.decline',
+  'bots.lessons.update',
+  'bots.lessons.withdraw'
+] as const
+
 export const BOT_SHARED_LESSON_LIMITS = {
   title: 160,
   whenToUse: 400,
@@ -9,6 +19,7 @@ export const BOT_SHARED_LESSON_LIMITS = {
   sourceTask: 240,
   sourceItemId: 64,
   maxLessons: 500,
+  maxTerminalLessons: 500,
   catalogInlineCap: 25
 } as const
 
@@ -44,6 +55,10 @@ export function isBotSharedLessonStatus(value: string): value is BotSharedLesson
   return (
     value === 'pending' || value === 'approved' || value === 'declined' || value === 'withdrawn'
   )
+}
+
+export function isActiveSharedLessonStatus(status: BotSharedLessonStatus): boolean {
+  return status === 'pending' || status === 'approved'
 }
 
 export function dedupeBotIds(botIds: readonly string[]): string[] {

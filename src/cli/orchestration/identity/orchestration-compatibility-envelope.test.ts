@@ -90,4 +90,48 @@ describe('the session a connector call names', () => {
       ).toEqual({ terminalHandle: 'term-1', paneKey: 'tab:leaf' })
     }
   })
+
+  it('forwards terminal, launch-token, chat, and WSL caller evidence on all bots.lessons.* methods locally', () => {
+    const opts = { remote: false, mutation: true, requestId: undefined }
+    const methods = [
+      'bots.lessons.propose',
+      'bots.lessons.list',
+      'bots.lessons.get',
+      'bots.lessons.approve',
+      'bots.lessons.decline',
+      'bots.lessons.update',
+      'bots.lessons.withdraw'
+    ]
+    for (const method of methods) {
+      expect(
+        new OrchestrationRequestEvidence({
+          ORCA_TERMINAL_HANDLE: 'term-1',
+          ORCA_PANE_KEY: 'tab:leaf',
+          ORCA_AGENT_LAUNCH_TOKEN: 'launch-tok'
+        }).envelopeFor(method, opts).orchestrationCompatibilityEvidence
+      ).toEqual({
+        terminalHandle: 'term-1',
+        paneKey: 'tab:leaf',
+        launchToken: 'launch-tok'
+      })
+      expect(
+        new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT }).envelopeFor(method, opts)
+          .orchestrationCompatibilityEvidence
+      ).toEqual({ agentSessionId: CHAT })
+      expect(
+        new OrchestrationRequestEvidence({
+          ORCA_TERMINAL_HANDLE: 'term-1',
+          ORCA_AGENT_SESSION_ID: CHAT
+        }).envelopeFor(method, { ...opts, remote: true })
+      ).toEqual({})
+      const wslSent = new OrchestrationRequestEvidence({
+        ORCA_AGENT_SESSION_ID: CHAT,
+        [ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV]: 'wsl',
+        [ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV]: 'host-1',
+        [ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV]: 'Ubuntu'
+      }).envelopeFor(method, opts).orchestrationCompatibilityEvidence
+      expect(wslSent).toMatchObject({ host: { kind: 'wsl' } })
+      expect(wslSent).not.toHaveProperty('agentSessionId')
+    }
+  })
 })

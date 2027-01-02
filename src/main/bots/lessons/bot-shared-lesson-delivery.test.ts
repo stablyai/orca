@@ -206,4 +206,262 @@ describe('Context-efficient shared lessons delivery', () => {
     )
     expect(turnAfterWithdraw).toBeNull()
   })
+
+  it('delivers withdrawal clearing notice once after resuming a stopped or restarted session, without adding overhead to sessions that never had lessons', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'orca-lessons-resume-'))
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }))
+
+    const bots = [
+      { id: 'bot-a', name: 'Alpha' },
+      { id: 'bot-b', name: 'Beta' }
+    ]
+    let tick = Date.parse('2026-04-03T09:00:00.000Z')
+    const lessons = new BotSharedLessons({
+      store: new BotSharedLessonStore(() => join(tempDir, 'bot-shared-lessons.json')),
+      bots: () => bots,
+      changed: () => undefined,
+      now: () => {
+        tick += 1_000
+        return new Date(tick)
+      }
+    })
+    const reader = { listApprovedForBot: (botId: string) => lessons.listApprovedForBot(botId) }
+
+    const fs = {
+      readText: async () => null,
+      replaceText: async () => true,
+      writeText: async () => true
+    }
+    const botRecord = {
+      id: 'bot-b',
+      name: 'Beta',
+      agent: 'claude' as const,
+      folderWorkspaceId: 'folder-bot-b',
+      choices: BOT_WORK_CHOICE_DEFAULTS
+    }
+
+    // Seed one approved lesson before initial fresh launch.
+    const proposed = await lessons.propose({
+      title: 'Keep PR titles concise',
+      whenToUse: 'Opening pull requests',
+      body: 'Use imperative mood.',
+      sourceBotId: 'bot-a'
+    })
+    await lessons.approve({ lessonId: proposed.id, targetBotIds: ['bot-b'] })
+
+    const turnContext = createBotTurnContext(fs)
+    turnContext.setSharedLessons?.(reader)
+
+    const emptyChain: unknown[] = []
+    const freshRecord = {
+      sessionId: 'orca_session_id:sess-resume-1',
+      provider: 'claude' as const,
+      location: { workspaceId: 'folder:folder-bot-b', host: { kind: 'local' as const } },
+      providerHandleChain: emptyChain,
+      instructionsEachStart: false
+    }
+
+    // Fresh launch delivers catalog in prompt.
+    const freshPreamble = await botSessionInstructions(
+      turnContext,
+      [botRecord],
+      freshRecord,
+      tempDir,
+      null,
+      fs,
+      reader
+    )
+    expect(freshPreamble).toContain(proposed.id)
+    const launched = turnContext.launchedInstructions?.(freshRecord.sessionId)
+    const launchedKeys = launched?.botContextKeys
+
+    // Owner withdraws last lesson while session is stopped.
+    await lessons.withdraw(proposed.id)
+
+    // Case 1: Same-process resume (instructionsEachStart=false, nonempty providerHandleChain).
+    await botSessionInstructions(
+      turnContext,
+      [botRecord],
+      {
+        ...freshRecord,
+        providerHandleChain: [{ nativeId: 'conv-1' }],
+        instructionsKey: launched?.key,
+        botContextKeys: launchedKeys
+      },
+      tempDir,
+      null,
+      fs,
+      reader
+    )
+
+    const firstResumedTurn = await turnContext.plan(
+      freshRecord.sessionId,
+      userMessage('Resume after withdraw'),
+      undefined,
+      'msg-r1'
+    )
+    expect(firstResumedTurn?.text).toContain('no approved shared lessons')
+    firstResumedTurn?.given({ instructionsRecorded: true })
+
+    // Next turn does NOT repeat the clearing notice.
+    const secondResumedTurn = await turnContext.plan(
+      freshRecord.sessionId,
+      userMessage('After clearing'),
+      undefined,
+      'msg-r2'
+    )
+    expect(secondResumedTurn).toBeNull()
+
+    // Case 2: Simulated host restart (fresh BotTurnContext, only persisted botContextKeys from initial launch).
+    const restartedContext = createBotTurnContext(fs)
+    restartedContext.setSharedLessons?.(reader)
+    await botSessionInstructions(
+      restartedContext,
+      [botRecord],
+      {
+        ...freshRecord,
+        providerHandleChain: [{ nativeId: 'conv-1' }],
+        instructionsKey: launched?.key,
+        botContextKeys: launchedKeys
+      },
+      tempDir,
+      null,
+      fs,
+      reader
+    )
+    const restartedTurn = await restartedContext.plan(
+      freshRecord.sessionId,
+      userMessage('After host restart'),
+      undefined,
+      'msg-r3'
+    )
+    expect(restartedTurn?.text).toContain('no approved shared lessons')
+    restartedTurn?.given({ instructionsRecorded: true })
+
+    const restartedFollowUp = await restartedContext.plan(
+      freshRecord.sessionId,
+      userMessage('No repeat'),
+      undefined,
+      'msg-r4'
+    )
+    expect(restartedFollowUp).toBeNull()
+
+    // Control: Resumed session that NEVER received a catalog emits zero lesson context.
+    const neverHadContext = createBotTurnContext(fs)
+    neverHadContext.setSharedLessons?.(reader)
+    const neverSession = {
+      ...freshRecord,
+      sessionId: 'orca_session_id:sess-never-had',
+      providerHandleChain: [{ nativeId: 'conv-2' }],
+      instructionsKey: launched?.key,
+      botContextKeys: launchedKeys
+        ? { soul: launchedKeys.soul, memory: launchedKeys.memory }
+        : undefined
+    }
+    await botSessionInstructions(
+      neverHadContext,
+      [botRecord],
+      neverSession,
+      tempDir,
+      null,
+      fs,
+      reader
+    )
+    const neverTurn = await neverHadContext.plan(
+      neverSession.sessionId,
+      userMessage('Never had lessons'),
+      undefined,
+      'msg-n1'
+    )
+    expect(neverTurn).toBeNull()
+  })
+
+  it('recovers cleanly when launch shared-lessons lookup fails on fresh or resumed sessions', async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'orca-lessons-launch-fail-'))
+    cleanups.push(() => rm(tempDir, { recursive: true, force: true }))
+
+    const bots = [
+      { id: 'bot-a', name: 'Alpha' },
+      { id: 'bot-b', name: 'Beta' }
+    ]
+    const lessons = new BotSharedLessons({
+      store: new BotSharedLessonStore(() => join(tempDir, 'bot-shared-lessons.json')),
+      bots: () => bots,
+      changed: () => undefined
+    })
+    const proposed = await lessons.propose({
+      title: 'Verify error boundaries',
+      whenToUse: 'Handling async errors',
+      body: 'Always surface or retry transient errors.',
+      sourceBotId: 'bot-a'
+    })
+    await lessons.approve({ lessonId: proposed.id, targetBotIds: ['bot-b'] })
+
+    const fs = {
+      readText: async () => null,
+      replaceText: async () => true,
+      writeText: async () => true
+    }
+    const botRecord = {
+      id: 'bot-b',
+      name: 'Beta',
+      agent: 'claude' as const,
+      folderWorkspaceId: 'folder-bot-b',
+      choices: BOT_WORK_CHOICE_DEFAULTS
+    }
+
+    let failLookup = true
+    const flakyReader = {
+      listApprovedForBot: async (botId: string) => {
+        if (failLookup) {
+          throw new Error('transient store read failure')
+        }
+        return lessons.listApprovedForBot(botId)
+      }
+    }
+
+    const turnContext = createBotTurnContext(fs)
+    turnContext.setSharedLessons?.(flakyReader)
+    const emptyChain: unknown[] = []
+    const record = {
+      sessionId: 'orca_session_id:sess-flaky',
+      provider: 'claude' as const,
+      location: { workspaceId: 'folder:folder-bot-b', host: { kind: 'local' as const } },
+      providerHandleChain: emptyChain,
+      instructionsEachStart: false
+    }
+
+    // Launch lookup fails -> next successful turn still delivers the approved catalog!
+    await botSessionInstructions(turnContext, [botRecord], record, tempDir, null, fs, flakyReader)
+    failLookup = false
+    const recoveredTurn = await turnContext.plan(
+      record.sessionId,
+      userMessage('Recovered after launch failure'),
+      undefined,
+      'msg-f1'
+    )
+    expect(recoveredTurn?.text).toContain(proposed.id)
+    recoveredTurn?.given({ instructionsRecorded: false })
+
+    // Withdraw lesson, then fail lookup on resumed launch -> next successful turn still emits clearing notice!
+    await lessons.withdraw(proposed.id)
+    failLookup = true
+    await botSessionInstructions(
+      turnContext,
+      [botRecord],
+      { ...record, providerHandleChain: [{ nativeId: 'conv-flaky' }] },
+      tempDir,
+      null,
+      fs,
+      flakyReader
+    )
+    failLookup = false
+    const clearedTurn = await turnContext.plan(
+      record.sessionId,
+      userMessage('Recovered clearing notice'),
+      undefined,
+      'msg-f2'
+    )
+    expect(clearedTurn?.text).toContain('no approved shared lessons')
+  })
 })

@@ -64,6 +64,7 @@ export function unrunBotTurn(
   const newest = (part: 'soul' | 'skills' | 'sharedLessons' | 'orcaRules'): boolean =>
     entry.carried.findLast((turn) => turn[part])?.id === id
   const soul = newest('soul')
+  const sharedLessons = newest('sharedLessons')
   const orcaRules = newest('orcaRules')
   const carried = entry.carried.filter((turn) => turn.id !== id)
   const idleItems = sent?.unsayNote?.()
@@ -71,6 +72,7 @@ export function unrunBotTurn(
     ...(lists ? { recentChats: botListKey(lists) } : {}),
     ...(soul ? { soul: UNKNOWN_KEY } : {}),
     ...(sent?.memory ? { memory: UNKNOWN_KEY } : {}),
+    ...(sharedLessons ? { sharedLessons: UNKNOWN_KEY } : {}),
     ...(idleItems ? { idleItems } : {})
   }
   return {
@@ -92,7 +94,7 @@ export function unrunBotTurn(
           }
         : {}),
       ...(newest('skills') ? { skills: null } : {}),
-      ...(newest('sharedLessons') ? { sharedLessons: null } : {}),
+      ...(sharedLessons ? { sharedLessons: null } : {}),
       ...(sent?.firstRunRules
         ? { firstRunRulesGiven: carried.some((turn) => turn.firstRunRules) }
         : {}),

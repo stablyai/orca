@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -271,5 +271,77 @@ describe('BotSharedLessons canonical store and lifecycle', () => {
     const listed = await reloaded.list()
     expect(listed).toHaveLength(12)
     expect(harness.changeCount).toBe(12)
+  })
+
+  it('counts capacity only against active lessons and prunes oldest terminal history within its bound', async () => {
+    const harness = createHarness([{ id: 'bot-1', name: 'One' }])
+    cleanups.push(() => harness.cleanup())
+    const { filePath, makeService } = await harness.init()
+
+    const maxActive = BOT_SHARED_LESSON_LIMITS.maxLessons
+    const seededTerminal = Array.from({ length: maxActive }, (_, i) => {
+      const iso = new Date(Date.parse('2026-01-01T00:00:00.000Z') + i * 1_000).toISOString()
+      const status = i % 2 === 0 ? 'declined' : 'withdrawn'
+      return {
+        id: `les_term_${String(i).padStart(4, '0')}`,
+        title: `Terminal ${i}`,
+        body: `Terminal body ${i}`,
+        whenToUse: `Terminal when ${i}`,
+        status,
+        targetBotIds: ['bot-1'],
+        provenance: { sourceBotId: 'bot-1', sourceBotName: 'One', learnedAt: iso },
+        createdAt: iso,
+        updatedAt: iso,
+        ...(status === 'declined' ? { declinedAt: iso } : { withdrawnAt: iso })
+      }
+    })
+    await writeFile(filePath, JSON.stringify({ v: 1, lessons: seededTerminal }), 'utf8')
+
+    // 500 terminal lessons with 0 active lessons must NOT block new proposals!
+    const service = makeService()
+    const fresh = await service.propose({
+      title: 'Fresh active lesson',
+      whenToUse: 'New task',
+      body: 'Reusable guidance.',
+      sourceBotId: 'bot-1'
+    })
+    expect(fresh.status).toBe('pending')
+
+    // Declining the fresh lesson triggers terminal pruning: oldest terminal lesson is dropped, newest kept.
+    const declinedFresh = await service.decline(fresh.id)
+    const afterPrune = await makeService().list()
+    const terminalAfter = afterPrune.filter(
+      (entry) => entry.status === 'declined' || entry.status === 'withdrawn'
+    )
+    expect(terminalAfter).toHaveLength(maxActive)
+    expect(terminalAfter.some((entry) => entry.id === declinedFresh.id)).toBe(true)
+    expect(terminalAfter.some((entry) => entry.id === 'les_term_0000')).toBe(false)
+
+    // 500 active lessons (pending + approved) MUST still enforce the active capacity cap.
+    const seededActive = Array.from({ length: maxActive }, (_, i) => {
+      const iso = new Date(Date.parse('2026-02-01T00:00:00.000Z') + i * 1_000).toISOString()
+      const status = i % 2 === 0 ? 'pending' : 'approved'
+      return {
+        id: `les_act_${String(i).padStart(4, '0')}`,
+        title: `Active ${i}`,
+        body: `Active body ${i}`,
+        whenToUse: `Active when ${i}`,
+        status,
+        targetBotIds: ['bot-1'],
+        provenance: { sourceBotId: 'bot-1', sourceBotName: 'One', learnedAt: iso },
+        createdAt: iso,
+        updatedAt: iso,
+        ...(status === 'approved' ? { approvedAt: iso } : {})
+      }
+    })
+    await writeFile(filePath, JSON.stringify({ v: 1, lessons: seededActive }), 'utf8')
+    await expect(
+      makeService().propose({
+        title: 'Over active limit',
+        whenToUse: 'Overflow',
+        body: 'Should fail.',
+        sourceBotId: 'bot-1'
+      })
+    ).rejects.toThrowError(BotSharedLessonError)
   })
 })

@@ -63,7 +63,8 @@ function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | unde
         k === 'recentChats' ||
         k === 'idleItems' ||
         k === 'personTurns' ||
-        k === 'readThrough') &&
+        k === 'readThrough' ||
+        k === 'sharedLessons') &&
       v !== undefined
     ) {
       if (!isKey(v)) {

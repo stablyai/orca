@@ -32,7 +32,12 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void
   /** The launch's approved shared-lessons catalog revision; `delivered` when its instructions carried it. */
-  sharedLessonsLaunched?: (sessionId: string, revision: string | null, delivered: boolean) => void
+  sharedLessonsLaunched?: (
+    sessionId: string,
+    revision: string | null,
+    delivered: boolean,
+    failed?: boolean
+  ) => void
   /** Attaches the live approved shared-lessons reader for subsequent turns. */
   setSharedLessons?: (lessons: BotTurnSharedLessons) => void
 }

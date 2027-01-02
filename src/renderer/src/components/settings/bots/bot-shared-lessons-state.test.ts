@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { BotSharedLesson } from '#shared/bots/lessons/bot-shared-lesson'
 import {
+  addBusyLessonId,
+  applyLessonEditorChange,
   canSaveLessonDraft,
+  clearEditingLessonId,
   createLatestRequestGuard,
   createLessonDraft,
   partitionSharedLessons,
+  removeBusyLessonId,
+  resolveSharedLessonEditorState,
+  shouldShowSharedLessonsInitialLoading,
   toggleLessonTargetBot,
   upsertSharedLesson
 } from './bot-shared-lessons-state'
@@ -48,6 +54,98 @@ describe('bot-shared-lessons UI state helpers', () => {
     expect(canSaveLessonDraft({ ...draft, title: '   ' }, true)).toBe(false)
     expect(canSaveLessonDraft({ ...draft, whenToUse: '' }, true)).toBe(false)
     expect(canSaveLessonDraft({ ...draft, body: ' \n ' }, true)).toBe(false)
+  })
+
+  it('preserves proposed targets until bots finish loading and prunes deleted bots without losing dirty text edits', () => {
+    const item = lesson({ targetBotIds: ['bot-1', 'bot-2'] })
+
+    // Bots catalog not loaded yet -> proposed targets stay untouched instead of being stripped!
+    const beforeLoad = resolveSharedLessonEditorState(item, null, null)
+    expect(beforeLoad.draft.targetBotIds).toEqual(['bot-1', 'bot-2'])
+
+    // Bots catalog loads with bot-1 and bot-2 -> proposed targets remain selected.
+    const loadedBots = new Set(['bot-1', 'bot-2'])
+    const afterLoad = resolveSharedLessonEditorState(item, null, loadedBots)
+    expect(afterLoad.draft.targetBotIds).toEqual(['bot-1', 'bot-2'])
+
+    // User edits title, whenToUse, and body, then bot-2 is deleted while editor is open.
+    const edited = applyLessonEditorChange(item, null, loadedBots, (draft) => ({
+      ...draft,
+      title: 'Edited title',
+      whenToUse: 'Edited trigger',
+      body: 'Edited body'
+    }))
+    const afterBotDeleted = resolveSharedLessonEditorState(item, edited, new Set(['bot-1']))
+    expect(afterBotDeleted.draft).toEqual({
+      title: 'Edited title',
+      whenToUse: 'Edited trigger',
+      body: 'Edited body',
+      targetBotIds: ['bot-1']
+    })
+  })
+
+  it('syncs clean drafts to incoming revisions and flags conflict while preserving dirty drafts until reloaded', () => {
+    const validBots = new Set(['bot-1', 'bot-2'])
+    const v1 = lesson({
+      title: 'Original title',
+      body: 'Original body',
+      targetBotIds: ['bot-1'],
+      updatedAt: '2026-04-01T10:00:00.000Z'
+    })
+    const v2 = lesson({
+      title: 'Updated via CLI',
+      body: 'New CLI body',
+      targetBotIds: ['bot-1', 'bot-2'],
+      updatedAt: '2026-04-01T10:05:00.000Z'
+    })
+
+    // Clean editor tracks incoming v2 seamlessly without conflict.
+    const cleanSynced = resolveSharedLessonEditorState(v2, null, validBots)
+    expect(cleanSynced.draft.title).toBe('Updated via CLI')
+    expect(cleanSynced.draft.targetBotIds).toEqual(['bot-1', 'bot-2'])
+    expect(cleanSynced.hasRevisionConflict).toBe(false)
+    expect(cleanSynced.isDirty).toBe(false)
+
+    // Dirty editor preserves unsaved edits and raises revision conflict when v2 arrives.
+    const dirtyEdit = applyLessonEditorChange(v1, null, validBots, (draft) => ({
+      ...draft,
+      title: 'Local desktop edit'
+    }))
+    const conflicted = resolveSharedLessonEditorState(v2, dirtyEdit, validBots)
+    expect(conflicted.draft.title).toBe('Local desktop edit')
+    expect(conflicted.hasRevisionConflict).toBe(true)
+    expect(conflicted.isDirty).toBe(true)
+
+    // Reloading latest (clearing user edit) adopts v2 and clears conflict.
+    const reloaded = resolveSharedLessonEditorState(v2, null, validBots)
+    expect(reloaded.draft.title).toBe('Updated via CLI')
+    expect(reloaded.hasRevisionConflict).toBe(false)
+  })
+
+  it('keeps editors mounted during retries/refreshes after initial load, scopes editingId clearing, and tracks per-lesson busyIds independently', () => {
+    // Initial loading placeholder shows ONLY before first load completes.
+    expect(shouldShowSharedLessonsInitialLoading(true, false)).toBe(true)
+    expect(shouldShowSharedLessonsInitialLoading(false, true)).toBe(false)
+    expect(shouldShowSharedLessonsInitialLoading(true, true)).toBe(false)
+
+    // Scoped editingId clear preserves another open editor.
+    expect(clearEditingLessonId('les_b', 'les_a')).toBe('les_b')
+    expect(clearEditingLessonId('les_a', 'les_a')).toBeNull()
+    expect(clearEditingLessonId(null, 'les_a')).toBeNull()
+
+    // Concurrent per-lesson busy tracking.
+    const empty: ReadonlySet<string> = new Set()
+    const withA = addBusyLessonId(empty, 'les_a')
+    const withAB = addBusyLessonId(withA, 'les_b')
+    expect(withAB.has('les_a')).toBe(true)
+    expect(withAB.has('les_b')).toBe(true)
+
+    const afterB = removeBusyLessonId(withAB, 'les_b')
+    expect(afterB.has('les_a')).toBe(true)
+    expect(afterB.has('les_b')).toBe(false)
+
+    const afterA = removeBusyLessonId(afterB, 'les_a')
+    expect(afterA.size).toBe(0)
   })
 
   it('partitions pending and approved lessons cleanly and applies live upserts', () => {

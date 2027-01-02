@@ -16,6 +16,7 @@ import {
   buildBotBoundProjectInstructions
 } from '../workspaces/bot-project-session-context'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import type { BotSharedLessonCatalogEntry } from '#shared/bots/lessons/bot-shared-lesson'
 import {
   botSharedLessonsCatalogRevision,
   formatBotSharedLessonsCatalog
@@ -222,15 +223,25 @@ export async function botSessionInstructions(
     linkedSkills,
     linkedSkillsDelivered(record, neverLinked, linkedSkills)
   )
-  const approvedLessons = resolvedBotId
-    ? await sharedLessons.listApprovedForBot(resolvedBotId).catch(() => [])
-    : []
-  const lessonsCatalog = formatBotSharedLessonsCatalog(approvedLessons, resolvedCliCommand)
-  const lessonsRevision = botSharedLessonsCatalogRevision(approvedLessons, resolvedCliCommand)
+  let approvedLessons: readonly BotSharedLessonCatalogEntry[] | null = []
+  if (resolvedBotId) {
+    try {
+      approvedLessons = await sharedLessons.listApprovedForBot(resolvedBotId)
+    } catch {
+      approvedLessons = null
+    }
+  }
+  const lessonsCatalog = approvedLessons
+    ? formatBotSharedLessonsCatalog(approvedLessons, resolvedCliCommand)
+    : null
+  const lessonsRevision = approvedLessons
+    ? botSharedLessonsCatalogRevision(approvedLessons, resolvedCliCommand)
+    : null
   context.sharedLessonsLaunched?.(
     record.sessionId,
     lessonsRevision,
-    startsFresh(record) || lessonsRevision === null
+    startsFresh(record),
+    approvedLessons === null
   )
   return [preamble, linkedSkills, lessonsCatalog].filter(Boolean).join('\n\n')
 }

@@ -335,7 +335,7 @@ orca bot set --bot <name> --model <provider/model-id> --effort high --json
 orca bot chats --bot <name> --json
 orca bot chats close <chat-id>... --bot <name> --json # history stays
 orca bot chats open <chat-id> --bot <name> --json     # opens a closed chat again
-orca bot lessons propose --title <title> --when <whenToUse> --body-file <path> [--for-bot <name>...] [--task <summary>] [--item <id>] --json
+orca bot lessons propose --title <title> --when <whenToUse> --body-file <path> [--source-bot <id-or-name>] [--for-bot <name>...] [--task <summary>] [--item <id>] --json
 orca bot lessons list [--status <pending|approved|declined|withdrawn>] [--bot <name>] --json
 orca bot lessons get <lessonId> --json
 orca bot lessons approve <lessonId> --for-bot <name>... [--title <title>] [--when <whenToUse>] [--body <text>|--body-file <path>] --json
@@ -343,6 +343,8 @@ orca bot lessons decline <lessonId> --json
 orca bot lessons edit <lessonId> [--title <title>] [--when <whenToUse>] [--body <text>|--body-file <path>] [--for-bot <name>...] --json
 orca bot lessons withdraw <lessonId> --json
 ```
+
+When running `orca bot lessons propose` from a normal owner shell, pass `--source-bot <id-or-name>` to record which bot learned the lesson; inside a bot chat, Orca binds the calling bot's identity automatically.
 
 To locate the calling chat in a specific bot's chat list, run this read-only command on the bot's host:
 

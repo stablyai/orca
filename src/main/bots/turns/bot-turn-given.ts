@@ -17,7 +17,7 @@ import {
 import { type BotTurnSkills, skillsAfterCompaction } from '../skills/bot-turn-linked-skills'
 import {
   type BotTurnSharedLessonsState,
-  initialSharedLessonsState,
+  resumedSharedLessonsState,
   sharedLessonsAfterCompaction
 } from '../lessons/bot-turn-shared-lessons'
 import type { BotTurnCarried } from './bot-turn-carried'
@@ -207,7 +207,12 @@ export function launchedBotTurnGiven(launch: {
     skillsNow: null,
     skills: fingerprint(null),
     launchedSkills: fingerprint(null),
-    ...initialSharedLessonsState(),
+    ...resumedSharedLessonsState(
+      resumed,
+      kept,
+      recordedKeys?.sharedLessons,
+      launch.heldKeys?.sharedLessons
+    ),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
   }

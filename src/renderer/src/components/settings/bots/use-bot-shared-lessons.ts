@@ -5,7 +5,10 @@ import { errorMessage } from '#shared/errors/error-message'
 import { callBotRpc, ownBotHost } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import {
+  addBusyLessonId,
   createLatestRequestGuard,
+  removeBusyLessonId,
+  shouldShowSharedLessonsInitialLoading,
   upsertSharedLesson,
   type BotSharedLessonDraft
 } from './bot-shared-lessons-state'
@@ -13,8 +16,9 @@ import {
 type BotSharedLessonsController = {
   lessons: readonly BotSharedLesson[]
   loading: boolean
+  refreshing: boolean
   error: string | null
-  busyId: string | null
+  busyIds: ReadonlySet<string>
   reload: () => void
   approve: (lessonId: string, draft: BotSharedLessonDraft) => Promise<boolean>
   decline: (lessonId: string) => Promise<boolean>
@@ -36,24 +40,35 @@ async function executeSharedLessonMutation(
 export function useBotSharedLessons(enabled: boolean): BotSharedLessonsController {
   const [lessons, setLessons] = useState<BotSharedLesson[]>([])
   const [loading, setLoading] = useState(enabled)
+  const [hasLoaded, setHasLoaded] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set())
   const guardRef = useRef(createLatestRequestGuard())
   const mountedRef = useRef(true)
+  const hasLoadedRef = useRef(false)
+  const busyIdsRef = useRef<Set<string>>(new Set())
 
-  const load = useCallback((showLoading: boolean) => {
+  const load = useCallback((userTriggered: boolean) => {
     const token = guardRef.current.next()
-    if (showLoading) {
-      setLoading(true)
+    if (userTriggered) {
+      if (hasLoadedRef.current) {
+        setRefreshing(true)
+      } else {
+        setLoading(true)
+      }
     }
     void callBotRpc(ownBotHost(), 'bots.lessons.list', {})
       .then((result) => {
         if (!guardRef.current.isCurrent(token)) {
           return
         }
+        hasLoadedRef.current = true
+        setHasLoaded(true)
         setLessons(result.lessons)
         setError(null)
         setLoading(false)
+        setRefreshing(false)
       })
       .catch((failure: unknown) => {
         if (!guardRef.current.isCurrent(token)) {
@@ -61,6 +76,7 @@ export function useBotSharedLessons(enabled: boolean): BotSharedLessonsControlle
         }
         setError(errorMessage(failure))
         setLoading(false)
+        setRefreshing(false)
       })
   }, [])
 
@@ -90,12 +106,17 @@ export function useBotSharedLessons(enabled: boolean): BotSharedLessonsControlle
       lessonId: string,
       action: () => Promise<{ lesson: BotSharedLesson }>
     ): Promise<boolean> => {
-      setBusyId(lessonId)
+      if (busyIdsRef.current.has(lessonId)) {
+        return false
+      }
+      busyIdsRef.current.add(lessonId)
+      setBusyIds((current) => addBusyLessonId(current, lessonId))
       const outcome = await executeSharedLessonMutation(action)
+      busyIdsRef.current.delete(lessonId)
       if (!mountedRef.current) {
         return false
       }
-      setBusyId((current) => (current === lessonId ? null : current))
+      setBusyIds((current) => removeBusyLessonId(current, lessonId))
       if (!outcome.ok) {
         setError(outcome.error)
         return false
@@ -155,9 +176,10 @@ export function useBotSharedLessons(enabled: boolean): BotSharedLessonsControlle
 
   return {
     lessons,
-    loading,
+    loading: shouldShowSharedLessonsInitialLoading(loading, hasLoaded),
+    refreshing,
     error,
-    busyId,
+    busyIds,
     reload,
     approve,
     decline,

@@ -89,12 +89,7 @@ function resolveSessionBot(
   if (runtime.parts.bots.lookAround.botOfTidyUp(sessionId) !== null) {
     throw new BotSharedLessonError('forbidden', 'Tidy-up runs cannot access shared lessons.')
   }
-  const direct = context.botOfSessionId
-    ? context.botOfSessionId(sessionId)
-    : botOfSession(runtime.parts.bots.records, sessionId)
-  if (direct) {
-    return direct
-  }
+  // Check look-around before botOfSession because look-around runs in the bot's home workspace.
   const lookBotId = runtime.parts.bots.lookAround.botOfLook(sessionId)
   if (lookBotId) {
     if (!allowLookAround) {
@@ -105,7 +100,9 @@ function resolveSessionBot(
     }
     return runtime.parts.bots.records.list().find((entry) => entry.id === lookBotId) ?? null
   }
-  return null
+  return context.botOfSessionId
+    ? context.botOfSessionId(sessionId)
+    : botOfSession(runtime.parts.bots.records, sessionId)
 }
 
 async function isCleanLocalOwnerTerminal(context: BotLessonsRpcContext): Promise<boolean> {
@@ -113,7 +110,7 @@ async function isCleanLocalOwnerTerminal(context: BotLessonsRpcContext): Promise
     return false
   }
   const evidence = context.orchestrationCompatibilityEvidence ?? {}
-  if (evidence.launchToken || evidence.agentSessionId) {
+  if (evidence.host || evidence.launchToken || evidence.agentSessionId) {
     return false
   }
   const { terminalHandle = '', paneKey } = evidence
@@ -122,6 +119,9 @@ async function isCleanLocalOwnerTerminal(context: BotLessonsRpcContext): Promise
   }
   const { records, orchestration, agents } = context.runtime.parts
   const handle = (paneKey && records.getTerminalHandleForPaneKey(paneKey)) || terminalHandle
+  if (!handle) {
+    return false
+  }
   return (
     !records.teammateOfTerminalHandle(handle) &&
     !orchestration
