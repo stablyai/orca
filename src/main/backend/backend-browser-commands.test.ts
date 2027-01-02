@@ -581,3 +581,261 @@ it('waits or fails closed when the backend is away and pins replacement proxy ce
     await route.close()
   }
 })
+
+it('delivers early bridge events after subscription install and fences stale re-enables across backend restarts', async () => {
+  const { createHostedBrowserAdapters, hostedBrowserEvent } =
+    await import('../backend-desktop/backend-hosted-browser')
+  const { DesktopBrowserBridgeManager } =
+    await import('../browser/desktop-browser-bridge/desktop-browser-bridge-manager')
+  const {
+    copyDesktopBrowserBridgeStops,
+    desktopBrowserBridgeStops,
+    disposeDesktopBrowserBridgeControl,
+    isDesktopBrowserBridgeHostStopped,
+    setDesktopBrowserBridgeHostStopped
+  } = await import('../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile')
+
+  let state: {
+    connected: boolean
+    unavailable: boolean
+    phase: 'starting' | 'ready'
+    incarnation: string | null
+  } = { connected: true, unavailable: false, phase: 'ready', incarnation: 'inc-1' }
+  const listeners = new Set<(next: typeof state) => void>()
+  const setConn = (next: Partial<typeof state>) => {
+    state = { ...state, ...next }
+    listeners.forEach((l) => l(state))
+  }
+  const seenCandidates: { stopped: string[]; revision: number; inc: string | null }[] = []
+  const sentResults: unknown[] = []
+  const closedIds: string[] = []
+  let openCount = 0
+
+  const backend = {
+    getConnectionState: () => state,
+    onConnectionStateChanged: (listener: (next: typeof state) => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    callRuntimeControl: async (_method: string, params: unknown) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private hosted bridge call shape in test.
+      const call = params as Record<string, unknown>
+      if (call.op === 'candidates') {
+        const stopped = Array.isArray(call.stopped)
+          ? call.stopped.filter((entry): entry is string => typeof entry === 'string')
+          : []
+        const revision = typeof call.revision === 'number' ? call.revision : 0
+        seenCandidates.push({ stopped, revision, inc: state.incarnation })
+        return stopped.includes('target-1')
+          ? []
+          : [{ environmentId: 'env-1', targetId: 'target-1', hostLabel: 'Host 1' }]
+      }
+      if (call.op === 'bridgeSupport') {
+        return true
+      }
+      if (call.op === 'bridge') {
+        const id = String(call.id)
+        openCount += 1
+        // Emit ready + command BEFORE the open RPC returns (early-event race).
+        void hostedBrowserEvent({
+          id,
+          op: 'response',
+          response: {
+            id: '1',
+            ok: true,
+            result: { type: 'ready', attachmentId: `att-${openCount}` }
+          }
+        })
+        void hostedBrowserEvent({
+          id,
+          op: 'response',
+          response: {
+            id: '2',
+            ok: true,
+            result: {
+              type: 'request',
+              requestId: `req-${openCount}`,
+              method: 'browser.get',
+              params: { what: 'title' }
+            }
+          }
+        })
+        return `sub-${openCount}`
+      }
+      if (call.op === 'request') {
+        sentResults.push(call.params)
+        return { id: '3', ok: true, result: { accepted: true } }
+      }
+      if (call.op === 'close') {
+        closedIds.push(String(call.id))
+        return null
+      }
+      return null
+    }
+  }
+
+  const hosted = await createHostedBrowserAdapters(backend).hostedBridge()
+  const manager = new DesktopBrowserBridgeManager({
+    ...hosted.deps,
+    execute: async () => ({ ok: true, result: { title: 'ok' } }),
+    log: () => {}
+  })
+  try {
+    hosted.bind(manager)
+    await vi.waitFor(() => {
+      expect(manager.isAttached('env-1')).toBe(true)
+      expect(sentResults).toHaveLength(1)
+    })
+
+    const revBeforeStop = desktopBrowserBridgeStops().revision
+    setDesktopBrowserBridgeHostStopped('target-1', true)
+    expect(manager.isAttached('env-1')).toBe(false)
+    expect(closedIds.length).toBeGreaterThanOrEqual(1)
+
+    // Stale re-enable with pre-stop revision must be fenced.
+    expect(
+      hostedBrowserEvent({ op: 'bridgeAllowed', targetId: 'target-1', revision: revBeforeStop })
+    ).toBe(true)
+    expect(isDesktopBrowserBridgeHostStopped('target-1')).toBe(true)
+
+    // Backend crash + replacement must still receive Electron's session stop.
+    setConn({ connected: false, incarnation: null })
+    setConn({ connected: true, incarnation: 'inc-2' })
+    await vi.waitFor(() =>
+      expect(seenCandidates.some((c) => c.inc === 'inc-2' && c.stopped.includes('target-1'))).toBe(
+        true
+      )
+    )
+    expect(manager.isAttached('env-1')).toBe(false)
+
+    // Matching revision re-enables and bumps revision so an older snapshot cannot re-stop it.
+    const revAtStop = desktopBrowserBridgeStops().revision
+    expect(
+      hostedBrowserEvent({ op: 'bridgeAllowed', targetId: 'target-1', revision: revAtStop })
+    ).toBe(true)
+    expect(isDesktopBrowserBridgeHostStopped('target-1')).toBe(false)
+    expect(desktopBrowserBridgeStops().revision).toBeGreaterThan(revAtStop)
+    copyDesktopBrowserBridgeStops({ stopped: ['target-1'], revision: revAtStop })
+    expect(isDesktopBrowserBridgeHostStopped('target-1')).toBe(false)
+    await vi.waitFor(() => expect(manager.isAttached('env-1')).toBe(true))
+  } finally {
+    disposeDesktopBrowserBridgeControl()
+    setDesktopBrowserBridgeHostStopped('target-1', false)
+  }
+})
+
+it('aborts in-flight bridge waits on reset or dispose and leaves held pages untouched on failure', async () => {
+  const { createHostedBrowserAdapters, hostedBrowserEvent } =
+    await import('../backend-desktop/backend-hosted-browser')
+  const { createHostedBrowserSockets } = await import('./backend-hosted-browser')
+  const { DesktopBrowserBridgeManager } =
+    await import('../browser/desktop-browser-bridge/desktop-browser-bridge-manager')
+  const { disposeDesktopBrowserBridgeControl } =
+    await import('../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile')
+
+  let state: {
+    connected: boolean
+    unavailable: boolean
+    phase: 'starting' | 'ready'
+    incarnation: string | null
+  } = { connected: true, unavailable: false, phase: 'ready', incarnation: 'inc-1' }
+  const listeners = new Set<(next: typeof state) => void>()
+  const openSignals: AbortSignal[] = []
+  let openCalls = 0
+  const firstOpenStarted = Promise.withResolvers<void>()
+  const secondOpenStarted = Promise.withResolvers<void>()
+  const staleCandidatesReply = Promise.withResolvers<unknown>()
+  let candidateCalls = 0
+
+  const backend = {
+    getConnectionState: () => state,
+    onConnectionStateChanged: (listener: (next: typeof state) => void) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    callRuntimeControl: async (_method: string, params: unknown, signal?: AbortSignal) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private hosted bridge call shape in test.
+      const call = params as Record<string, unknown>
+      if (call.op === 'candidates') {
+        candidateCalls += 1
+        if (candidateCalls === 1) {
+          return staleCandidatesReply.promise
+        }
+        return [{ environmentId: 'env-1', targetId: 'target-1', hostLabel: 'Host 1' }]
+      }
+      if (call.op === 'bridgeSupport') {
+        return true
+      }
+      if (call.op === 'bridge') {
+        openCalls += 1
+        if (signal) {
+          openSignals.push(signal)
+        }
+        if (openCalls === 1) {
+          firstOpenStarted.resolve()
+        } else {
+          secondOpenStarted.resolve()
+        }
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+        })
+      }
+      return null
+    }
+  }
+
+  const hosted = await createHostedBrowserAdapters(backend).hostedBridge()
+  const manager = new DesktopBrowserBridgeManager({
+    ...hosted.deps,
+    execute: async () => ({ ok: true, result: null }),
+    log: () => {}
+  })
+  try {
+    hosted.bind(manager)
+    // Switch incarnation before the first candidates call answers; late answer must be dropped.
+    state = { ...state, connected: false, incarnation: null }
+    listeners.forEach((l) => l(state))
+    staleCandidatesReply.resolve([
+      { environmentId: 'stale-env', targetId: 'stale-target', hostLabel: 'Stale' }
+    ])
+    state = { ...state, connected: true, incarnation: 'inc-2' }
+    listeners.forEach((l) => l(state))
+
+    await firstOpenStarted.promise
+    expect(openSignals[0]?.aborted).toBe(false)
+    // Reset mid-attach aborts the in-flight open immediately and retries cleanly.
+    expect(hostedBrowserEvent({ op: 'bridgeReset', environmentId: 'env-1' })).toBe(true)
+    expect(openSignals[0]?.aborted).toBe(true)
+
+    await secondOpenStarted.promise
+    expect(openSignals[1]?.aborted).toBe(false)
+    disposeDesktopBrowserBridgeControl()
+    expect(openSignals[1]?.aborted).toBe(true)
+    expect(hostedBrowserEvent({ op: 'bridgeReconcile' })).toBe(false)
+  } finally {
+    disposeDesktopBrowserBridgeControl()
+  }
+
+  // Failed backend bridge opens must not modify held pages or leave a stuck socket record.
+  const { port1, port2 } = new MessageChannel()
+  const desktopRpc = new BackendPortRpc(wrap(port1), 'main', async () => true)
+  const backendRpc = new BackendPortRpc(wrap(port2), 'backend', async () => null)
+  const sockets = createHostedBrowserSockets('/nonexistent', backendRpc, async () => false)
+  try {
+    const first = await sockets.invoke(
+      { id: 'h-1', op: 'bridge', environmentId: 'env-missing' },
+      new AbortController().signal
+    )
+    const second = await sockets.invoke(
+      { id: 'h-2', op: 'bridge', environmentId: 'env-missing' },
+      new AbortController().signal
+    )
+    expect(first).toMatchObject({ code: 'remote_runtime_unavailable' })
+    expect(second).toMatchObject({ code: 'remote_runtime_unavailable' })
+    expect([...sockets.heldBrowserEnvironments()]).toEqual([])
+  } finally {
+    await sockets.dispose()
+    backendRpc.close()
+    desktopRpc.close()
+  }
+})

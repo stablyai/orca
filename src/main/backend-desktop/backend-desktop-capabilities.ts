@@ -113,7 +113,7 @@ export function createBackendDesktopCapabilities(
   }
   return async (method, params, signal, connection) => {
     if (method === HOSTED_BROWSER_EVENT && browserControl) {
-      return hostedBrowserEvent(params)
+      return connection.aborted ? false : hostedBrowserEvent(params)
     }
     if (method === 'speech.process' && speech) {
       return speech(params)
