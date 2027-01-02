@@ -1,0 +1,29 @@
+# SCRATCH, never merged: is a Bun daemon that the app killed at its deadline called a crash?
+name: scratch bun strike
+on:
+  push: { branches: [nwparker/scratch-bun-strike], paths: [lab/strike.ts] }
+permissions: { contents: read }
+jobs:
+  strike:
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, ubuntu-24.04] } }
+    name: strike ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 3 }
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with: { install: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - run: pnpm install --frozen-lockfile --ignore-scripts > /tmp/pnpm.log; pnpm rebuild bun; pnpm run build:packages
+      - run: |
+          F=src/main/daemon/launch/daemon-launched-child.ts; E=src/main/daemon/daemon-entry.ts; B=$PWD/node_modules/bun/bin/bun.exe
+          sed -i 's/^  reportDaemonReady(readyIdentity, daemonLog)$/  await new Promise(() => {})/' $E; git diff --stat
+          ORCAD_BUN_EXECUTABLE=$B node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --out-dir "$PWD/mute" 2>&1 | tail -1; git checkout $E
+          X=$(node -p "require('fs').readdirSync('mute').map(n=>require('path').resolve('mute',n))[0]"); red=0
+          go() { for m in killed frozen crashed; do [ $m = frozen ] && [ "$RUNNER_OS" = Windows ] && continue; "$B" --conditions=orca-source --tsconfig-override="$PWD/tsconfig.json" lab/strike.ts "$X" $m 2>/tmp/e || { red=1; tail -5 /tmp/e; }; done; }
+          echo "== with the fix"; go; git show HEAD:$F > /tmp/fixed.ts; git diff HEAD --quiet -- $F; node -e "const f='$F',s=require('fs');let t=s.readFileSync(f,'utf8');const a=t.replace(/        \/\/ Killed here[^\n]*\n        if \(await terminateLaunchedDaemonChild\(child\)\) \{\n[^\n]*\n        \}\n/,'        await terminateLaunchedDaemonChild(child)\n');if(a===t)throw 1;s.writeFileSync(f,a)"; git diff $F
+          echo "== without it"; go; exit $red
