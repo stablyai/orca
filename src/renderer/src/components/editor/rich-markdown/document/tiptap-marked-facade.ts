@@ -63,7 +63,7 @@ function escapeInlineHtmlEnvelopes(label: string): string {
   return label.replace(INLINE_HTML_ENVELOPE, '\\[\\[$1\\]\\]')
 }
 
-type ReferenceDefinition = { href: string; title?: string | null }
+type ReferenceDefinition = TokensList['links'][string]
 type ReferenceDefinitions = ReadonlyMap<string, ReferenceDefinition>
 
 const NO_DEFINITIONS: ReferenceDefinitions = new Map()
@@ -245,7 +245,7 @@ class RichMarkdownTokenizer extends Tokenizer {
       return super.reflink(source, NO_LINKS)
     }
     const key = reference.replace(/\s+/g, ' ').toLowerCase()
-    const token = super.reflink(escaped, { [key]: definition } as TokensList['links'])
+    const token = super.reflink(escaped, { [key]: definition })
     const added = escapedLabel.length - label.length
     return token && { ...token, raw: source.slice(0, token.raw.length - added) }
   }
