@@ -148,7 +148,7 @@ export function PRCommentsList(
           role="alert"
           className={cn(
             'px-3 text-2xs break-words text-destructive',
-            comments.length > 0 ? 'border-b border-border/50 bg-destructive/10 py-2' : 'py-5'
+            comments.length > 0 ? 'py-2' : 'py-5'
           )}
         >
           {commentsError}

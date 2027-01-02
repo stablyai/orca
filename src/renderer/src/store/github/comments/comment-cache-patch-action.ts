@@ -4,7 +4,6 @@ import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { inflightCommentsRequests } from '../requests/request-coordination'
 import { getGitHubRepoSourceSettings } from '../work-items/work-item-routing'
-import { patchUncachedPostedPRComment } from './pr-comment-cache'
 
 // Sync, so it stays in the boot slice while the async comment actions load on demand.
 export const createCommentCachePatchAction = (
@@ -41,14 +40,7 @@ export const createCommentCachePatchAction = (
     set((state) => {
       const entry = state.commentsCache[cacheKey]
       if (!entry?.data) {
-        const nextUncached = patchUncachedPostedPRComment(
-          state.uncachedPostedPRComments,
-          cacheKey,
-          updater
-        )
-        return nextUncached === state.uncachedPostedPRComments
-          ? state
-          : { uncachedPostedPRComments: nextUncached }
+        return state
       }
       const nextData = updater(entry.data)
       if (nextData === entry.data) {

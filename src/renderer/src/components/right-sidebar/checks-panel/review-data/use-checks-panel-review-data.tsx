@@ -2,7 +2,6 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { isFresh } from '@/store/github/cache/cache-policy'
-import { githubPRCommentsCacheKey } from '@/store/github/comments/pr-comment-cache'
 import { inflightCommentsRequests } from '@/store/github/requests/request-coordination'
 import type { CheckDetailsReadOptions } from '../refresh/use-checks-list-state'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
@@ -77,10 +76,9 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
         return
       }
       const readIdentityAtStart = commentsReadIdentityRef.current
-      const targetCacheKey =
-        prNumberOverride == null && prRepoOverride == null
-          ? commentsCacheKeyRef.current
-          : githubPRCommentsCacheKey(repo, targetPRNumber, targetPRRepo)
+      const preserveCurrent =
+        (prNumberOverride == null || prNumberOverride === prNumber) &&
+        (prRepoOverride == null || prRepoOverride === pr?.prRepo)
       const cached =
         prNumberOverride == null && prRepoOverride == null && commentsCacheKeyRef.current
           ? useAppStore.getState().commentsCache[commentsCacheKeyRef.current]
@@ -117,10 +115,8 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
         if (!isCurrentAsyncResult(requestKey)) {
           return
         }
-        const preserveCurrent =
-          Boolean(targetCacheKey) && targetCacheKey === commentsCacheKeyRef.current
         if (result === null) {
-          failCommentsRead({ cacheKey: targetCacheKey, preserveCurrent })
+          failCommentsRead({ preserveCurrent })
         } else {
           setComments(result)
         }
@@ -133,10 +129,7 @@ export function useChecksPanelReviewData(groups: ReviewDataGroups) {
           return
         }
         console.warn('Failed to fetch PR comments:', err)
-        const preserveCurrent =
-          Boolean(targetCacheKey) && targetCacheKey === commentsCacheKeyRef.current
         failCommentsRead({
-          cacheKey: targetCacheKey,
           error: checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)),
           preserveCurrent
         })
@@ -299,10 +292,11 @@ function useGitHubPRCommentsEffects(
       pr?.prRepo,
       pr?.headSha
     )
-    const targetCacheKey = commentsCacheKeyRef.current
-    const cached = targetCacheKey ? useAppStore.getState().commentsCache[targetCacheKey] : undefined
+    const cached = commentsCacheKeyRef.current
+      ? useAppStore.getState().commentsCache[commentsCacheKeyRef.current]
+      : undefined
     const hasInflightComments = Boolean(
-      targetCacheKey && inflightCommentsRequests.has(targetCacheKey)
+      commentsCacheKeyRef.current && inflightCommentsRequests.has(commentsCacheKeyRef.current)
     )
     const startedLoading = !commentsLoadedRef.current || !isFresh(cached) || hasInflightComments
     let loadingGeneration: number | null = null
@@ -327,7 +321,7 @@ function useGitHubPRCommentsEffects(
       (result) => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
           if (result === null) {
-            failCommentsRead({ cacheKey: targetCacheKey })
+            failCommentsRead()
           } else {
             setComments(result)
           }
@@ -337,7 +331,6 @@ function useGitHubPRCommentsEffects(
       (err: unknown) => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
           failCommentsRead({
-            cacheKey: targetCacheKey,
             error: checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo))
           })
           clearLoading()

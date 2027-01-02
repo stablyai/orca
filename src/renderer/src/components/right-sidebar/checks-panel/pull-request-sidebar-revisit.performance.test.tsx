@@ -645,18 +645,18 @@ describe('pull request sidebar revisit panel policy', () => {
     }
   )
 
-  it('keeps earlier comments when posting after refreshAllGitHub clears cache', async () => {
+  it('keeps posted comments when cache is empty and a reload fails', async () => {
     const threadComment: PRComment = {
       ...COMMENT_SAMPLE[1],
       threadId: 'thread-1',
       path: 'src/app.ts',
       line: 12
     }
-    setupIpcHarness({ comments: [COMMENT_SAMPLE[0], threadComment] })
+    const { ghApi } = setupIpcHarness({ comments: [COMMENT_SAMPLE[0], threadComment] })
     const obs = await mountWarm(seedOne('wt-post-after-clear'))
     expect(commentIds(obs)).toEqual([101, 102])
 
-    act(() => useAppStore.getState().refreshAllGitHub())
+    act(() => useAppStore.setState({ commentsCache: {} }))
     expect(useAppStore.getState().commentsCache).toEqual({})
 
     await act(() => obs.groups!.commentActions.handleAddPRComment('Follow-up'))
@@ -668,9 +668,35 @@ describe('pull request sidebar revisit panel policy', () => {
     await tick()
     expect(commentIds(obs)).toEqual([101, 102, 301, 302])
     expect(useAppStore.getState().commentsCache).toEqual({})
+
+    ghApi.prComments.mockRejectedValueOnce(new Error('GitHub API unavailable'))
+    await act(() => obs.groups!.manualRefresh.handleRefresh())
+    await tick()
+    expect([commentIds(obs), obs.groups?.commentsRead.commentsUnavailable]).toEqual([
+      [101, 102, 301, 302],
+      true
+    ])
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    ghApi.prComments.mockResolvedValueOnce([
+      COMMENT_SAMPLE[0],
+      threadComment,
+      makeComment(301, 'alex', 'Follow-up'),
+      { ...makeComment(302, 'alex', 'Reply'), threadId: 'thread-1', path: 'src/app.ts', line: 12 }
+    ])
+    await act(() => obs.groups!.reviewData.fetchComments({ force: true }))
+    await tick()
+    const cKey = repoKeyFor(prCommentsCacheSuffix(42, PR_REPO))
+    expect([commentIds(obs), obs.groups?.commentsRead.commentsUnavailable]).toEqual([
+      [101, 102, 301, 302],
+      false
+    ])
+    expect(useAppStore.getState().commentsCache[cKey]?.data?.map((c) => c.id)).toEqual([
+      101, 102, 301, 302
+    ])
   })
 
-  it('merges comments posted after cache clear into an in-flight comments read', async () => {
+  it('merges comments posted after cache eviction into an in-flight comments read', async () => {
     const threadComment: PRComment = {
       ...COMMENT_SAMPLE[1],
       threadId: 'thread-1',
@@ -684,7 +710,7 @@ describe('pull request sidebar revisit panel policy', () => {
     const pending = holdComments()
     const read = startAct(() => obs.groups!.reviewData.fetchComments({ force: true }))
     await tick()
-    act(() => useAppStore.getState().refreshAllGitHub())
+    act(() => useAppStore.setState({ commentsCache: {} }))
 
     await act(() => obs.groups!.commentActions.handleAddPRComment('During read'))
     await act(() => obs.groups!.commentActions.handleReplyToComment(threadComment, 'Reply'))
@@ -733,70 +759,38 @@ describe('pull request sidebar revisit panel policy', () => {
     expect(commentIds(obs)).toEqual([301, 302])
   })
 
-  it('keeps posted comments and flags failure when reload fails after cache clear', async () => {
-    const threadComment: PRComment = {
-      ...COMMENT_SAMPLE[1],
-      threadId: 'thread-1',
-      path: 'src/app.ts',
-      line: 12
-    }
-    const { ghApi } = setupIpcHarness({ comments: [COMMENT_SAMPLE[0], threadComment] })
-    const obs = await mountWarm(seedOne('wt-failed-reload'))
-    act(() => useAppStore.getState().refreshAllGitHub())
-    await act(() => obs.groups!.commentActions.handleAddPRComment('Follow-up'))
-    await act(() => obs.groups!.commentActions.handleReplyToComment(threadComment, 'Reply'))
-    expect(useAppStore.getState().commentsCache).toEqual({})
-
-    ghApi.prComments.mockRejectedValueOnce(new Error('GitHub API unavailable'))
-    await act(() => obs.groups!.manualRefresh.handleRefresh())
-    await tick()
-    expect(commentIds(obs)).toEqual([101, 102, 301, 302])
-    expect(obs.groups?.commentsRead.commentsUnavailable).toBe(true)
-    expect(useAppStore.getState().commentsCache).toEqual({})
-
-    ghApi.prComments.mockResolvedValueOnce([
-      COMMENT_SAMPLE[0],
-      threadComment,
-      makeComment(301, 'alex', 'Follow-up'),
-      { ...makeComment(302, 'alex', 'Reply'), threadId: 'thread-1', path: 'src/app.ts', line: 12 }
-    ])
-    await act(() => obs.groups!.reviewData.fetchComments({ force: true }))
-    await tick()
-    expect(commentIds(obs)).toEqual([101, 102, 301, 302])
-    expect(obs.groups?.commentsRead.commentsUnavailable).toBe(false)
-    expect(useAppStore.getState().uncachedPostedPRComments).toEqual({})
-  })
-
-  it('keeps uncached posted comments across reopen and switch on failed reload', async () => {
+  it('marks commentsCache stale on refreshAllGitHub and keeps comments on failure', async () => {
     const { ghApi } = setupIpcHarness({ comments: COMMENT_SAMPLE })
     const [wtA, wtB] = seedPRs([
-      ['wt-reopen-a', 'feature-42', makePR(42), 'head-a'],
-      ['wt-reopen-b', 'feature-99', makePR(99), 'head-b']
+      ['wt-stale-a', 'feature-42', makePR(42), 'head-a'],
+      ['wt-stale-b', 'feature-99', makePR(99), 'head-b']
     ])
     const obs = await mountWarm(wtA)
-    act(() => useAppStore.getState().refreshAllGitHub())
-    await act(() => obs.groups!.commentActions.handleAddPRComment('Kept across reopen'))
-    expect(useAppStore.getState().commentsCache).toEqual({})
+    const cKey = repoKeyFor(prCommentsCacheSuffix(42, PR_REPO))
+    await act(() => obs.groups!.commentActions.handleAddPRComment('Before reveal'))
 
+    act(() => useAppStore.getState().refreshAllGitHub())
+    const staleCache = useAppStore.getState().commentsCache
+    expect(staleCache[cKey]?.fetchedAt).toBe(0)
+    expect(staleCache[cKey]?.data?.map((c) => c.id)).toEqual([101, 102, 301])
+
+    act(() => useAppStore.getState().refreshAllGitHub())
+    expect(useAppStore.getState().commentsCache).toBe(staleCache)
+
+    await act(() => obs.groups!.commentActions.handleAddPRComment('After reveal'))
+    const afterPost = useAppStore.getState().commentsCache[cKey]
+    expect(afterPost?.fetchedAt).toBe(0)
+    expect(afterPost?.data?.map((c) => c.id)).toEqual([101, 102, 301, 302])
+
+    const readsBeforeReopen = ghApi.prComments.mock.calls.length
     ghApi.prComments.mockRejectedValueOnce(new Error('timeout'))
     await leaveAndReturn(wtA, obs, 50, true)
-    expect([commentIds(obs), obs.groups?.commentsRead.commentsUnavailable]).toEqual([[301], true])
-    expect(useAppStore.getState().commentsCache).toEqual({})
+    expect(ghApi.prComments.mock.calls.length).toBe(readsBeforeReopen + 1)
+    expect(commentIds(obs)).toEqual([101, 102, 301, 302])
+    expect(useAppStore.getState().commentsCache[cKey]?.fetchedAt).toBe(0)
 
     ghApi.prComments.mockRejectedValueOnce(new Error('timeout'))
     await showProbe(wtB, obs)
-    expect([commentIds(obs), obs.groups?.commentsRead.commentsUnavailable]).toEqual([[], true])
-
-    ghApi.prComments.mockRejectedValueOnce(new Error('timeout'))
-    await showProbe(wtA, obs)
-    expect([commentIds(obs), obs.groups?.commentsRead.commentsUnavailable]).toEqual([[301], true])
-
-    await act(() =>
-      obs.groups!.commentActions.handleDeleteComment(obs.groups!.commentsRead.comments[0])
-    )
-    expect(useAppStore.getState().uncachedPostedPRComments).toEqual({})
-    ghApi.prComments.mockRejectedValueOnce(new Error('timeout'))
-    await leaveAndReturn(wtA, obs, 50, true)
     expect([commentIds(obs), obs.groups?.commentsRead.commentsUnavailable]).toEqual([[], true])
   })
 })

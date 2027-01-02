@@ -36,7 +36,6 @@ export const createGitHubSlice: StateCreator<AppState, [], [], GitHubSlice> = (
   issueCache: {},
   checksCache: {},
   commentsCache: {},
-  uncachedPostedPRComments: {},
   reviewThreadResolutionsInFlight: {},
   prRefreshSequences: {},
   prRefreshStates: {},

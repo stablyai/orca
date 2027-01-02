@@ -7,11 +7,7 @@ import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import { callRememberedRuntimeWrite } from '../../../runtime/rpc/calls/remembered-runtime-write'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
-import {
-  hasUsableCommentPayload,
-  mergePRCommentIntoList,
-  recordUncachedPostedPRComment
-} from './pr-comment-cache'
+import { hasUsableCommentPayload, mergePRCommentIntoList } from './pr-comment-cache'
 import { inflightCommentsRequests } from '../requests/request-coordination'
 import {
   getGitHubRepoSourceSettings,
@@ -89,13 +85,7 @@ export const createConversationCommentActions = (
         const entry = s.commentsCache[cacheKey]
         // Never create a partial cache entry when no full list is loaded.
         if (!entry?.data) {
-          return {
-            uncachedPostedPRComments: recordUncachedPostedPRComment(
-              s.uncachedPostedPRComments,
-              cacheKey,
-              result.comment
-            )
-          }
+          return s
         }
         return {
           commentsCache: {
