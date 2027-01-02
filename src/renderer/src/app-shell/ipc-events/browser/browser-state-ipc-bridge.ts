@@ -1,3 +1,4 @@
+import { isPinnedWebsiteBrowserPage, openLinkFromPinnedWebsite } from './pinned-website-links'
 import { watchBrowserHostPixelRatio } from './browser-host-pixel-ratio'
 import {
   acceptBrowserGuestMetadata,
@@ -259,6 +260,17 @@ export function registerBrowserStateIpcBridge(unsubs: (() => void)[]): void {
         .flat()
         .find((page) => page.id === browserPageId)
       if (!sourcePage) {
+        return
+      }
+      if (isPinnedWebsiteBrowserPage(sourcePage)) {
+        const openedPageId = openLinkFromPinnedWebsite(sourcePage, {
+          url,
+          activate: activate ?? true,
+          ...newPage
+        })
+        if (openedPageId) {
+          markBrowserPageOpenedByPage(openedPageId)
+        }
         return
       }
       // Client-hosted guests live on this desktop, so a paired worktree must not drop their popups.

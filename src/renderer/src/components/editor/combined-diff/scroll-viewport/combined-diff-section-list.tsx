@@ -124,7 +124,8 @@ export function CombinedDiffSectionList({
       <div
         {...combinedDiffViewportAttributes}
         ref={setScrollContainerRef}
-        className="combined-diff-scroll-container h-full overflow-auto pr-5 scrollbar-editor"
+        tabIndex={-1}
+        className="combined-diff-scroll-container h-full overflow-auto pr-5 outline-none scrollbar-editor"
         onWheel={markDirectScrollInput}
         onTouchMove={markDirectScrollInput}
       >

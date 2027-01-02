@@ -347,8 +347,11 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
         data-unsaved-draft={hasAddSourceDraft || undefined}
         onInteractOutside={preventOutsideDismissWhenDirty(() => hasAddSourceDraft)}
         onEscapeKeyDown={(event) => {
-          // Esc in the folder field cancels the field, not the dialog.
-          if (event.target instanceof Element && event.target.closest('[data-add-source-form]')) {
+          // Esc in the folder field cancels the field, not the dialog; a held key must not close the dialog after it returns.
+          if (
+            event.repeat ||
+            (event.target instanceof Element && event.target.closest('[data-add-source-form]'))
+          ) {
             event.preventDefault()
           }
         }}

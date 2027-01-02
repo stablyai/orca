@@ -18,7 +18,11 @@ import {
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import { NativeChatHostClockOffsetContext } from '../conversation/turns/native-chat-host-clock-context'
 import { NativeChatSideChatForkPointContext } from '../messages/actions/native-chat-fork-context'
-import { NativeChatSlackPeopleContext } from '../native-chat-markdown-mentions'
+import {
+  NativeChatInvocationsContext,
+  NativeChatSlackPeopleContext
+} from '../native-chat-markdown-mentions'
+import { nativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-skill-visibility'
 import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { NativeChatToolRunWindowProvider } from '../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatGalleryCoveredFocusContext } from '../media/images/gallery/native-chat-image-gallery-context'
@@ -112,6 +116,11 @@ export function NativeChatSubagentTranscripts({
     props.session.agent,
     props.journalHostWork,
     props.session.sessionId ?? null
+  )
+  const sessionCommands = transport?.sessionCommands
+  const invocations = useMemo(
+    () => nativeChatInvocations(props.session.agent, sessionCommands),
+    [props.session.agent, sessionCommands]
   )
   const host = useContext(NativeChatSubagentSheetHost)
   const stop = host?.stop
@@ -247,6 +256,7 @@ export function NativeChatSubagentTranscripts({
                     expandSignal={props.expandSignal}
                     structuredAttachments={props.structuredAttachments}
                     runtimeContext={props.runtimeContext}
+                    executionHostId={props.executionHostId}
                   />
                 ) : (
                   <NativeChatHostClockOffsetContext key={openId} value={hostClockOffsetMs}>
@@ -262,6 +272,7 @@ export function NativeChatSubagentTranscripts({
                       expandSignal={props.expandSignal}
                       structuredAttachments={props.structuredAttachments}
                       runtimeContext={props.runtimeContext}
+                      executionHostId={props.executionHostId}
                     />
                   </NativeChatHostClockOffsetContext>
                 )}
@@ -273,8 +284,10 @@ export function NativeChatSubagentTranscripts({
     </NativeChatToolRunWindowProvider>
   )
   return (
-    <NativeChatMcpAppChatContext value={mcpAppChat}>
-      <NativeChatFollowUpsContext value={followUps}>{transcripts}</NativeChatFollowUpsContext>
-    </NativeChatMcpAppChatContext>
+    <NativeChatInvocationsContext value={invocations}>
+      <NativeChatMcpAppChatContext value={mcpAppChat}>
+        <NativeChatFollowUpsContext value={followUps}>{transcripts}</NativeChatFollowUpsContext>
+      </NativeChatMcpAppChatContext>
+    </NativeChatInvocationsContext>
   )
 }

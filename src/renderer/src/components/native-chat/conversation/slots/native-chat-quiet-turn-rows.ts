@@ -168,11 +168,7 @@ export function nativeChatShownRows(
   imageSources: NativeChatMarkdownImageSources
 ): { quiet: QuietTurns; leaving: LeavingTurns; messages: readonly NativeChatMessage[] } {
   const { turnKeys, turnDiffs, openedPullRequests, workers = [], paintedCut } = input
-  const notes = foldBotItemNotes(
-    input.messages,
-    turnKeys,
-    input.isWorking || input.lifecycleWorking ? input.liveTurnKey : undefined
-  )
+  const notes = foldBotItemNotes(input.messages)
   const rows = nativeChatGeneratedImageAnswers(notes, turnKeys, settledTurnKeys, imageSources)
   const { quiet, leaving } = nativeChatQuietTurns(input, rows)
   const timedAnchors = input.botChat ? nativeChatBotTimedAnchors(rows, input.timedRows) : undefined

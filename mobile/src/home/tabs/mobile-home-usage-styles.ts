@@ -27,7 +27,7 @@ export const mobileHomeUsageStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.sm,
     paddingVertical: 2,
     borderRadius: radii.pill,
-    backgroundColor: colors.skillTokenSurface
+    backgroundColor: colors.accentBlueSurface
   },
   badgeText: { fontSize: 12, color: colors.accentBlue },
   meter: { flexDirection: 'row', alignItems: 'flex-start', gap: METER_GAP, marginTop: 6 },

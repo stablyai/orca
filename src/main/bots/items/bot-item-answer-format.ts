@@ -14,7 +14,7 @@ import {
   botItemCommentImages,
   parseBotItemEventId
 } from '#shared/bots/items/bot-items'
-import type { ConnectorItemAnswerPayload } from '#shared/connector-item-ask-contract'
+import type { ConnectorItemAnswerPayload } from '#shared/connectors/connector-item-ask-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'

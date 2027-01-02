@@ -4,9 +4,7 @@ import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/sess
 import type { RuntimeKey } from '../runtime/construction/runtime-key'
 import type { AgentLaunchWorkspaceFactory } from './agent-launch-surface-factories'
 
-export type InitialSurfaceLaunch = NonNullable<
-  RuntimeMobileSessionTabsResult['initialSurfaceLaunch']
->
+type InitialSurfaceLaunch = NonNullable<RuntimeMobileSessionTabsResult['initialSurfaceLaunch']>
 
 const liveLaunches = new WeakMap<RuntimeKey, Map<string, InitialSurfaceLaunch>>()
 

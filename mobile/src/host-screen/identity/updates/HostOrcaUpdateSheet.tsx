@@ -15,7 +15,12 @@ import {
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 import { SheetSecondaryButton } from '../../../components/sheets/SheetSecondaryButton'
-import { mobileTuiAgentLabel } from '../../../agents/mobile-tui-agents'
+import {
+  MobileAgentHostContext,
+  mobileAgentHostKey,
+  useMobileAgentHostScope
+} from '../../../agents/mobile-agent-host-context'
+import { useMobileTuiAgentLabels } from '../../../agents/use-mobile-tui-agent-label'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { DownloadProgressBar } from '../../../mobile-web-shell/presentation/DownloadProgressBar'
@@ -38,6 +43,7 @@ const UPDATED_CLOSE_MS = 1500
 /** One sheet for the whole Orca update on a computer: download, who restarts, restart, back online. */
 export function HostOrcaUpdateSheet(props: {
   visible: boolean
+  hostId?: string | null
   hostName: string
   update: HostOrcaUpdate
   online: boolean
@@ -54,6 +60,8 @@ export function HostOrcaUpdateSheet(props: {
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const contextHost = useMobileAgentHostScope()
+  const agentHost = mobileAgentHostKey(props.hostId ?? contextHost)
   const { entry, snapshot, impact } = props.update
   const phase = entry?.phase ?? 'available'
   const currentVersion = entry?.currentVersion?.trim() || snapshot?.appVersion?.trim() || null
@@ -121,101 +129,108 @@ export function HostOrcaUpdateSheet(props: {
 
   return (
     <BottomDrawer visible={props.visible} onClose={props.onClose}>
-      <View>
-        <SheetHeader
-          title={t('host.updates.updateOrca', 'Update Orca')}
-          subtitle={props.hostName}
-          leading={{ label: leading, symbol: 'close', onPress: props.onClose }}
-        />
-        {phase === 'updated' ? (
-          <MobileStateView
-            icon={CircleCheck}
-            title={t('host.updates.updatedTo', 'Updated to {{version}}', {
-              version: entry?.currentVersion ?? target ?? ''
-            })}
+      <MobileAgentHostContext.Provider value={agentHost}>
+        <View>
+          <SheetHeader
+            title={t('host.updates.updateOrca', 'Update Orca')}
+            subtitle={props.hostName}
+            leading={{ label: leading, onPress: props.onClose }}
           />
-        ) : phase === 'current' ? (
-          // Another client (or the computer itself) installed it first; never call an older host "up to date".
-          <MobileStateView
-            icon={olderThanClient ? Info : CircleCheck}
-            title={
-              olderThanClient
-                ? clientName
-                  ? t('host.updates.olderThanHost', 'Older than {{host}}', { host: clientName })
-                  : t('host.updates.olderThanClient', 'Older than this app')
-                : t('host.updates.alreadyCurrent', 'Orca is up to date')
-            }
-            message={currentVersion}
-          />
-        ) : timedOut ? (
-          <MobileStateView
-            icon={WifiOff}
-            title={t('host.updates.notBack', '{{host}} hasn’t come back', { host: props.hostName })}
-            message={t('host.updates.mayStillInstall', 'It may still be installing.')}
-            action={{
-              label: t('host.updates.checkAgain', 'Check again'),
-              onPress: props.onRestartNow
-            }}
-            // Back on its old version (an install that didn't take), only a fresh try moves it on.
-            secondaryAction={
-              props.online
-                ? { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onUpdate }
-                : null
-            }
-          />
-        ) : phase === 'failed' ? (
-          <MobileStateView
-            icon={CircleAlert}
-            title={t('host.updates.couldntUpdate', 'Couldn’t update')}
-            message={failureLine}
-            details={failureLine === entry?.error ? null : (entry?.error ?? null)}
-            action={
-              props.online
-                ? entry?.error === 'remote_update_runtime_changed' || entry?.needsRecheck
-                  ? { label: t('host.updates.checkAgain', 'Check again'), onPress: props.onRecheck }
-                  : { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onUpdate }
-                : null
-            }
-          />
-        ) : asks ? (
-          <>
-            <RestartImpactList impact={impact} />
-            <View style={styles.footer}>
-              <SheetPrimaryButton
-                label={t('host.updates.restartWhenQuiet', 'Restart when nothing is running')}
-                disabled={!props.online}
-                onPress={props.onRestartWhenQuiet}
-              />
-              <SheetSecondaryButton
-                label={t('host.updates.restartNow', 'Restart now')}
-                disabled={!props.online}
-                onPress={props.onRestartNow}
-              />
-            </View>
-          </>
-        ) : phase === 'available' && !props.update.busy ? (
-          <View style={styles.footer}>
-            <SheetPrimaryButton
-              label={t('host.updates.update', 'Update')}
-              disabled={!props.online}
-              onPress={props.onUpdate}
+          {phase === 'updated' ? (
+            <MobileStateView
+              icon={CircleCheck}
+              title={t('host.updates.updatedTo', 'Updated to {{version}}', {
+                version: entry?.currentVersion ?? target ?? ''
+              })}
             />
-          </View>
-        ) : (
-          <>
-            {steps}
-            {props.waiting ? (
-              <View style={styles.waitingFooter}>
+          ) : phase === 'current' ? (
+            // Another client (or the computer itself) installed it first; never call an older host "up to date".
+            <MobileStateView
+              icon={olderThanClient ? Info : CircleCheck}
+              title={
+                olderThanClient
+                  ? clientName
+                    ? t('host.updates.olderThanHost', 'Older than {{host}}', { host: clientName })
+                    : t('host.updates.olderThanClient', 'Older than this app')
+                  : t('host.updates.alreadyCurrent', 'Orca is up to date')
+              }
+              message={currentVersion}
+            />
+          ) : timedOut ? (
+            <MobileStateView
+              icon={WifiOff}
+              title={t('host.updates.notBack', '{{host}} hasn’t come back', {
+                host: props.hostName
+              })}
+              message={t('host.updates.mayStillInstall', 'It may still be installing.')}
+              action={{
+                label: t('host.updates.checkAgain', 'Check again'),
+                onPress: props.onRestartNow
+              }}
+              // Back on its old version (an install that didn't take), only a fresh try moves it on.
+              secondaryAction={
+                props.online
+                  ? { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onUpdate }
+                  : null
+              }
+            />
+          ) : phase === 'failed' ? (
+            <MobileStateView
+              icon={CircleAlert}
+              title={t('host.updates.couldntUpdate', 'Couldn’t update')}
+              message={failureLine}
+              details={failureLine === entry?.error ? null : (entry?.error ?? null)}
+              action={
+                props.online
+                  ? entry?.error === 'remote_update_runtime_changed' || entry?.needsRecheck
+                    ? {
+                        label: t('host.updates.checkAgain', 'Check again'),
+                        onPress: props.onRecheck
+                      }
+                    : { label: t('host.updates.tryAgain', 'Try again'), onPress: props.onUpdate }
+                  : null
+              }
+            />
+          ) : asks ? (
+            <>
+              <RestartImpactList impact={impact} />
+              <View style={styles.footer}>
+                <SheetPrimaryButton
+                  label={t('host.updates.restartWhenQuiet', 'Restart when nothing is running')}
+                  disabled={!props.online}
+                  onPress={props.onRestartWhenQuiet}
+                />
                 <SheetSecondaryButton
                   label={t('host.updates.restartNow', 'Restart now')}
                   disabled={!props.online}
                   onPress={props.onRestartNow}
                 />
               </View>
-            ) : null}
-          </>
-        )}
-      </View>
+            </>
+          ) : phase === 'available' && !props.update.busy ? (
+            <View style={styles.footer}>
+              <SheetPrimaryButton
+                label={t('host.updates.update', 'Update')}
+                disabled={!props.online}
+                onPress={props.onUpdate}
+              />
+            </View>
+          ) : (
+            <>
+              {steps}
+              {props.waiting ? (
+                <View style={styles.waitingFooter}>
+                  <SheetSecondaryButton
+                    label={t('host.updates.restartNow', 'Restart now')}
+                    disabled={!props.online}
+                    onPress={props.onRestartNow}
+                  />
+                </View>
+              ) : null}
+            </>
+          )}
+        </View>
+      </MobileAgentHostContext.Provider>
     </BottomDrawer>
   )
 }
@@ -341,6 +356,7 @@ function RestartImpactList(props: { impact: HostOrcaRestartImpact | null }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const agentLabel = useMobileTuiAgentLabels()
   if (!props.impact || props.impact.state === 'loading') {
     return <WaitSpinner style={styles.impactLoading} />
   }
@@ -354,7 +370,7 @@ function RestartImpactList(props: { impact: HostOrcaRestartImpact | null }) {
       </Text>
     )
   }
-  const rows = restartRows(props.impact.impact, t, colors.textPrimary)
+  const rows = restartRows(props.impact.impact, t, colors.textPrimary, agentLabel)
   if (rows.length === 0) {
     return null
   }
@@ -388,10 +404,11 @@ type RestartRow = {
 function restartRows(
   impact: RemoteServerUpdateRestartImpact,
   t: Translate,
-  iconColor: string
+  iconColor: string,
+  agentLabel: (agent: string) => string
 ): RestartRow[] {
   const chats: RestartRow[] = impact.chats.map((chat) => {
-    const agent = chat.agent ? mobileTuiAgentLabel(chat.agent) : null
+    const agent = chat.agent ? agentLabel(chat.agent) : null
     return {
       key: chat.sessionId,
       title: chat.title ?? agent ?? t('host.updates.chat', 'Chat'),

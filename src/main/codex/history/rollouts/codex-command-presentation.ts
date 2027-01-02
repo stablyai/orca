@@ -1,4 +1,7 @@
-import { bearerValueAfterEscape } from '#shared/observability/redactor'
+import {
+  bearerValueAfterEncodedSpace,
+  bearerValueAfterEscape
+} from '#shared/observability/redactor'
 import { replaceSecretKeys } from '#shared/observability/secret-key-shapes'
 
 const WORD = String.raw`\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\p{Join_Control}`
@@ -9,6 +12,7 @@ const BEARER = new RegExp(
   'gu'
 )
 const BEARER_VALUE_AFTER_ESCAPE = bearerValueAfterEscape(String.raw`[ \t]`, 16)
+const BEARER_VALUE_AFTER_ENCODED_SPACE = bearerValueAfterEncodedSpace(16)
 const SK_KEY =
   /(?<![A-Za-z0-9-])sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}/g
 // Looser than the shared key list, which runs first.
@@ -32,6 +36,7 @@ export function redactCodexCommand(text: string): string {
     .replace(SK_KEY, '[REDACTED_SECRET]')
     .replace(GITHUB_TOKEN, '[REDACTED_SECRET]')
     .replace(ASSIGNMENT, '$1$2$3[REDACTED_SECRET]')
+    .replace(BEARER_VALUE_AFTER_ENCODED_SPACE, '[REDACTED_SECRET]')
 }
 
 // Match the provider's shlex 1.3 presentation, including its greedy mixed-quote chunks.

@@ -11,7 +11,7 @@ import {
   refreshBotToolAccessToken
 } from './bot-tool-oauth-tokens'
 
-export type BotToolCredentialRequest = {
+type BotToolCredentialRequest = {
   /** The runtime host whose store holds it; v1 has only this computer's, `local`. */
   host: 'local'
   folder: string
