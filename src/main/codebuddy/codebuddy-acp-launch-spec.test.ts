@@ -1,16 +1,42 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentCliUpdateDefinition } from '../agent-cli-update/agent-cli-update-agents'
 import { resolveAcpLaunchSpecForCommand } from '../acp/launch/acp-launch-command'
 import { AcpAuthRequiredError } from '../acp/transport/acp-errors'
 import { acpSignInRequiredFailure } from '../acp/turns/acp-prompt-failure'
-import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionSignInCopyId } from '#shared/agent-session/failures/agent-session-availability'
 import { resolveAcpLaunchInvocation } from '../acp/launch/acp-structured-launch-resolution'
 import { acpMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { CODEBUDDY_LAUNCH_SPEC } from './codebuddy-acp-launch-spec'
 import { resolveWorkBuddyLaunchCommand } from './workbuddy-bundled-cli'
+import type * as WindowsNativeRegistry from '../windows/windows-native-registry'
+import { windowsInstallDirectoriesFromRegistry } from '../windows/windows-registered-install-directories'
+
+type FakeRegistryKeys = Map<string, Record<string, { value: string }>>
+
+// Keyed `HKLM\\<path>`; unset, the real registry answers.
+const fakeRegistry = vi.hoisted((): { keys?: FakeRegistryKeys } => ({}))
+
+vi.mock('../windows/windows-native-registry', async (importOriginal) => {
+  const original = await importOriginal<typeof WindowsNativeRegistry>()
+  return {
+    ...original,
+    loadWindowsNativeRegistry: (): WindowsNativeRegistry.WindowsNativeRegistryModule => {
+      const { keys } = fakeRegistry
+      return keys
+        ? {
+            HK: { CU: 1, LM: 2 },
+            getRegistryKey: (root, path) => keys.get(`${root === 2 ? 'HKLM' : 'HKCU'}\\${path}`)
+          }
+        : original.loadWindowsNativeRegistry()
+    }
+  }
+})
+
+const UNINSTALL = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+const CN_UNINSTALL_KEY = `HKLM\\${UNINSTALL}\\BFD312E9-1019-4F57-9F44-F86246833B50`
 
 const WORKBUDDY_ARGS = ['--serve', '--acp', '--acp-transport', 'stdio']
 const SCRIPT = 'resources/app.asar.unpacked/cli/bin/codebuddy'
@@ -34,6 +60,7 @@ describe('CodeBuddy chat launch', () => {
 
   afterEach(() => {
     setPlatform(originalPlatform)
+    fakeRegistry.keys = undefined
     rmSync(home, { recursive: true, force: true })
   })
 
@@ -81,14 +108,6 @@ describe('CodeBuddy chat launch', () => {
   const chatArgs = (spec: typeof CODEBUDDY_LAUNCH_SPEC) =>
     spec.args({ fullAccess: false, pluginDirs: [] })
 
-  function signedOut(spec: typeof CODEBUDDY_LAUNCH_SPEC) {
-    const fact = acpSignInRequiredFailure(
-      spec.dialect,
-      new AcpAuthRequiredError('Authentication required')
-    )
-    return agentSessionFailureWords(fact, { agentName: 'CodeBuddy', surface: 'rejection' })
-  }
-
   it.each([
     [
       'its script',
@@ -98,20 +117,29 @@ describe('CodeBuddy chat launch', () => {
     ['its Electron', '/opt/WorkBuddy/workbuddy', [`/opt/WorkBuddy/${SCRIPT}`]]
   ])('sends a signed-out bundle run from %s to the WorkBuddy app', async (_name, command, args) => {
     const spec = await resolveAcpLaunchSpecForCommand(CODEBUDDY_LAUNCH_SPEC, command, args)
-    const words = signedOut(spec)
+    const fact = acpSignInRequiredFailure(
+      spec.dialect,
+      new AcpAuthRequiredError('Authentication required')
+    )
 
     expect(spec.dialect.signInAccount).toBe('bundled')
     expect(spec.loginCommand).toEqual([])
-    expect(words.rejection).toMatchObject({ kind: 'notSignedIn', account: 'bundled' })
-    expect(words.reason).toContain('WorkBuddy app')
-    expect(words.reason).not.toContain('`codebuddy`')
-    expect(words.reason).not.toContain('/login')
+    expect(fact).toMatchObject({ kind: 'notSignedIn', account: 'bundled' })
+    expect(agentSessionSignInCopyId(spec.agent, fact.account)).toBe('codebuddyBundledNotSignedIn')
   })
 
   it('keeps a standalone CLI signing in from a terminal', () => {
+    const fact = acpSignInRequiredFailure(
+      CODEBUDDY_LAUNCH_SPEC.dialect,
+      new AcpAuthRequiredError('Authentication required')
+    )
+
     expect(CODEBUDDY_LAUNCH_SPEC.dialect.signInAccount).toBeUndefined()
     expect(CODEBUDDY_LAUNCH_SPEC.loginCommand).toEqual(['codebuddy'])
-    expect(signedOut(CODEBUDDY_LAUNCH_SPEC).reason).toContain('`/login`')
+    expect(fact.account).toBeUndefined()
+    expect(agentSessionSignInCopyId(CODEBUDDY_LAUNCH_SPEC.agent, fact.account)).toBe(
+      'interactiveAgentNotSignedIn'
+    )
   })
 
   // These run real lookups over shell scripts and symlinks.
@@ -376,7 +404,8 @@ describe('CodeBuddy chat launch', () => {
 
     it.each([
       ['WorkBuddy', '5.13.2', 'WorkBuddy-app.exe'],
-      ['WorkBuddy AI', '5.13.4', 'WorkBuddyAI-app.exe']
+      ['WorkBuddy AI', '5.13.4', 'WorkBuddyAI-app.exe'],
+      ['WorkBuddyAI', '5.13.4', 'WorkBuddyAI-app.exe']
     ])('runs the activated %s %s script on its own Electron', async (appName, version, exe) => {
       const root = join(home, 'Local', 'Programs', appName)
       const expected = installVersion(root, version, exe)
@@ -395,6 +424,23 @@ describe('CodeBuddy chat launch', () => {
       }
       expect(chatArgs(launch.spec)).toEqual(WORKBUDDY_ARGS)
     })
+
+    // Drive-letter checks need real Windows paths.
+    it.runIf(originalPlatform === 'win32')(
+      'finds a custom install folder registered only by its icon',
+      async () => {
+        const root = join(home, 'CustomInstall')
+        const expected = installVersion(root, '5.13.2')
+        fakeRegistry.keys = new Map([
+          [CN_UNINSTALL_KEY, { DisplayIcon: { value: `"${root}\\WorkBuddy.exe",0` } }]
+        ])
+
+        const launch = await structuredLaunch('')
+
+        expect(launch).toMatchObject(expected)
+        expect(launch.env).toMatchObject(ELECTRON_ENV)
+      }
+    )
 
     it.each([undefined, '../escape'])(
       'runs the newest version folder when the activation record names %s',
@@ -450,6 +496,46 @@ describe('CodeBuddy chat launch', () => {
     expect(spec.env.CODEBUDDY_FORCE_LITE_WB_BUNDLE).toBe('1')
     expect(spec.env.ELECTRON_RUN_AS_NODE).toBe(runAsNode)
     expect(spec.env.CODEBUDDY_NODE_RUN_AS_NODE).toBe(runAsNode)
+  })
+
+  function registeredFolders(values: Record<string, string>): string[] {
+    const entry = Object.fromEntries(
+      Object.entries(values).map(([name, value]) => [name, { value }])
+    )
+    fakeRegistry.keys = new Map([[CN_UNINSTALL_KEY, entry]])
+    return windowsInstallDirectoriesFromRegistry(
+      [`${UNINSTALL}\\BFD312E9-1019-4F57-9F44-F86246833B50`],
+      { fallbackToDisplayIcon: true }
+    )
+  }
+
+  it.each([
+    ['"D:\\Apps\\WorkBuddy\\WorkBuddy.exe",0', 'D:\\Apps\\WorkBuddy'],
+    ['D:\\Apps\\WorkBuddyAI\\WorkBuddyAI.exe,0', 'D:\\Apps\\WorkBuddyAI'],
+    ['"D:\\Apps\\WorkBuddy\\WorkBuddy.exe,0"', 'D:\\Apps\\WorkBuddy'],
+    ['D:\\Apps\\WorkBuddy\\WorkBuddy.exe', 'D:\\Apps\\WorkBuddy']
+  ])('reads the install folder from the icon %s', (DisplayIcon, folder) => {
+    expect(registeredFolders({ DisplayIcon })).toEqual([folder])
+  })
+
+  it('prefers the recorded install folder to the icon', () => {
+    const values = {
+      InstallLocation: 'E:\\WorkBuddy',
+      DisplayIcon: 'D:\\Apps\\WorkBuddy\\WorkBuddy.exe'
+    }
+
+    expect(registeredFolders(values)).toEqual(['E:\\WorkBuddy'])
+  })
+
+  it.each([
+    '\\\\server\\share\\WorkBuddy.exe,0',
+    'D:\\Apps\\app.ico,0',
+    'WorkBuddy.exe,0',
+    '"D:\\Apps\\WorkBuddy.exe',
+    'D:\\Apps;x\\WorkBuddy.exe',
+    'D:\\Apps\nx\\WorkBuddy.exe'
+  ])('takes no install folder from the icon %j', (DisplayIcon) => {
+    expect(registeredFolders({ DisplayIcon })).toEqual([])
   })
 
   const CN = 'https://www.workbuddy.cn/'

@@ -7,9 +7,11 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { isLocalWindowsDrivePath } from '#shared/shell/command-resolution/windows-codex-msix-parsing'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import type { StructuredAgentCommand } from '../native-chat/agent-launch/structured-agent-command-resolution'
-import { windowsRegisteredInstallDirectories } from '../windows/windows-registered-install-directories'
+import { windowsInstallDirectoriesFromRegistry } from '../windows/windows-registered-install-directories'
 
 const WORKBUDDY_APP_NAMES = ['WorkBuddy', 'WorkBuddy AI'] as const
+// The Windows installers also name the Global folder without a space.
+const WINDOWS_APP_FOLDERS = ['WorkBuddy', 'WorkBuddyAI', 'WorkBuddy AI'] as const
 const LINUX_INSTALL_ROOTS = ['/opt/WorkBuddy', '/opt/WorkBuddy AI']
 const LINUX_ELECTRON_NAMES = ['workbuddy', 'workbuddy-ai']
 const CLI_BIN_SEGMENTS = ['app.asar.unpacked', 'cli', 'bin'] as const
@@ -26,6 +28,30 @@ const LEGACY_ELECTRON_NAMES = ['WorkBuddy.exe', 'WorkBuddyAI.exe', 'WorkBuddy AI
 const VERSION_DIR_PATTERN =
   /^(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})\.(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,9}))?$/
 const WINDOWS_UNINSTALL_KEY = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
+// The official installers register under their APP_GUID, CN then Global.
+const NSIS_APP_GUIDS = [
+  'BFD312E9-1019-4F57-9F44-F86246833B50',
+  'C02C88CB-5DAE-4330-AEC1-572CFD048A59'
+]
+// Earlier Inno Setup installs, as WorkBuddy's own installer migration names them.
+const LEGACY_INNO_UNINSTALL_KEYS = [
+  '{BFD312E9-1019-4F57-9F44-F86246833B50}}_is1',
+  '{61A882F2-969F-45BF-A652-FA5C6B03DE22}}_is1',
+  '{B7353D0F-D01C-4EC3-96A9-5CEA88358454}}_is1',
+  '{E5979B74-105C-46B5-AED6-599C029B689D}}_is1',
+  '{C02C88CB-5DAE-4330-AEC1-572CFD048A59}}_is1',
+  '{18AF0EC6-B33B-4BED-831D-E4E9BFE54B68}}_is1',
+  '{7EBB3647-91AA-4E4C-997F-772694B654EB}}_is1',
+  '{8ED48934-F2D2-44C7-899E-EA74E641D69C}}_is1'
+]
+const WINDOWS_REGISTRY_KEYS = [
+  ...NSIS_APP_GUIDS.flatMap((guid) => [`Software\\${guid}`, `${WINDOWS_UNINSTALL_KEY}\\${guid}`]),
+  ...LEGACY_INNO_UNINSTALL_KEYS.map((key) => `${WINDOWS_UNINSTALL_KEY}\\${key}`),
+  ...WINDOWS_APP_FOLDERS.flatMap((folder) => [
+    `Software\\${folder}`,
+    `${WINDOWS_UNINSTALL_KEY}\\${folder}`
+  ])
+]
 
 const allows = (path: string, mode: number): Promise<boolean> =>
   access(path, mode).then(
@@ -95,15 +121,14 @@ function windowsInstallRoots(
   const localAppData =
     readEnvironmentVariable(env, 'LOCALAPPDATA')?.trim() || join(homePath, 'AppData', 'Local')
   const programFiles = readEnvironmentVariable(env, 'ProgramFiles')?.trim() || 'C:\\Program Files'
-  const registered = WORKBUDDY_APP_NAMES.flatMap((appName) => [
-    `Software\\${appName}`,
-    `${WINDOWS_UNINSTALL_KEY}\\${appName}`
-  ])
-    .flatMap((key) => windowsRegisteredInstallDirectories(key))
+  const registered = windowsInstallDirectoriesFromRegistry(WINDOWS_REGISTRY_KEYS, {
+    fallbackToDisplayIcon: true
+  })
+    .map((dir) => dir.trim())
     .filter((dir) => isLocalWindowsDrivePath(dir) && !/[;\0\r\n"]/.test(dir))
   const roots = [
     ...[join(localAppData, 'Programs'), localAppData, programFiles].flatMap((parent) =>
-      WORKBUDDY_APP_NAMES.map((appName) => join(parent, appName))
+      WINDOWS_APP_FOLDERS.map((folder) => join(parent, folder))
     ),
     ...registered
   ]
