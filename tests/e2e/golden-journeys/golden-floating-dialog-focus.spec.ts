@@ -16,13 +16,12 @@ test('dialog cancellation keeps typing in the last used workspace @golden', asyn
   await orcaPage.setViewportSize({ width: 1599, height: 999 })
   await waitForSessionReady(orcaPage)
   await ensureTerminalVisible(orcaPage)
-  const activeWorkspace = await orcaPage.evaluate(async () => {
+  await orcaPage.evaluate(async () => {
     const state = window.__store!.getState()
     await state.updateSettings({
       floatingTerminalEnabled: true,
       floatingTerminalTriggerLocation: 'floating-button'
     })
-    return state.activeWorktreeId
   })
   const panel = orcaPage.locator('[data-floating-terminal-panel]')
   const mainShell = orcaPage.locator('[data-workspace-shell-content] .xterm:visible')
@@ -50,12 +49,18 @@ test('dialog cancellation keeps typing in the last used workspace @golden', asyn
   await expect.poll(() => shellOutput(floatingShell)).toContain('floatingprobe')
   expect(await shellOutput(mainShell)).not.toContain('floatingprobe')
 
+  const mainTab = orcaPage.locator(
+    '[data-workspace-shell-content] [data-testid="sortable-tab"][data-active="true"]'
+  )
+  await mainTab.click({ button: 'right' })
+  await menu.getByRole('menuitem', { name: 'Pin Tab', exact: true }).click()
   await mainShell.click({ position: { x: 16, y: 60 } })
-  await orcaPage
-    .locator(`[data-worktree-row-key][data-worktree-id="${activeWorkspace}"]`)
-    .first()
-    .click({ button: 'right' })
-  await menu.getByText('Edit Details…', { exact: true }).click()
+  await mainTab.click({ button: 'right' })
+  await menu
+    .getByRole('menuitem', { name: /^Close(?:\s|$)/ })
+    .filter({ hasNotText: 'Others' })
+    .click()
+  await expect(dialog.getByText('Close pinned tab?', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(orcaPage.locator('.xterm-helper-textarea:focus')).toHaveCount(1)
