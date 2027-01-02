@@ -150,6 +150,8 @@ export function normalizeLoadedUiState(
     gitGraphFiltersByWorktree: salvageMap('gitGraphFiltersByWorktree'),
     showDotfilesByWorktree: salvageMap('showDotfilesByWorktree'),
     notificationsMutedByWorktree: salvageMap('notificationsMutedByWorktree'),
+    rightSidebarStateByWorktree: salvageMap('rightSidebarStateByWorktree'),
+    rightSidebarStatePerWorkspace: ui?.rightSidebarStatePerWorkspace === true,
     workspaceStatuses,
     _workspaceStatusesDefaultOrderMigrated: true,
     _workspaceStatusesReorderedDefaultRepaired: true,

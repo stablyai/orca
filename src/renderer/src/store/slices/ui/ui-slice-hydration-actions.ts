@@ -124,6 +124,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           sidebarOpen: typeof ui.sidebarOpen === 'boolean' ? ui.sidebarOpen : !isTabWindow(),
           rightSidebarOpen:
             typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : !isTabWindow(),
+          rightSidebarStatePerWorkspace: ui.rightSidebarStatePerWorkspace === true,
           ...normalizeRightSidebarRoute(ui.rightSidebarTab),
           ...sanitizeActivityBarArrangement(ui, s),
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,

@@ -36,6 +36,7 @@ const DIRECT_PER_WORKTREE_RECORD_KEYS = [
   'showDotfilesByWorktree',
   'gitGraphFiltersByWorktree',
   'notificationsMutedByWorktree',
+  'rightSidebarStateByWorktree',
   'expandedDirs',
   'recentlyClosedEditorTabsByWorktree',
   'recentlyClosedTerminalTabsByWorktree',

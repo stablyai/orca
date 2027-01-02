@@ -9903,6 +9903,12 @@
             "title": "ピン留めしたワークツリーを元のリストにも表示",
             "description": "ピン留めしたワークツリーを「ピン留め済み」のほか、「すべて」「プロジェクト」「状態」「PR」にも表示します。"
           },
+          "rightSidebarStatePerWorkspace": {
+            "title": "ワークスペースごとに右サイドバーを記憶",
+            "description": "ワークスペースごとに右サイドバーの開閉状態、タブ、幅を記憶します。",
+            "sameEverywhere": "すべて同じ",
+            "rememberPerWorkspace": "ワークスペースごとに記憶"
+          },
           "e0f9902e18": "タスクボタンを表示",
           "7e958ee950": "Git で無視されたファイルを表示する",
           "173edfb768": "UI ズーム",
@@ -12025,6 +12031,14 @@
               "status": "状態",
               "pr": "PR",
               "duplicate": "重複"
+            },
+            "rightSidebarStatePerWorkspace": {
+              "title": "ワークスペースごとに右サイドバーを記憶",
+              "description": "ワークスペースごとに右サイドバーの開閉状態、タブ、幅を記憶します。",
+              "right": "右",
+              "panel": "パネル",
+              "remember": "記憶",
+              "layout": "レイアウト"
             },
             "e7d1b0f3a5": "Grok CLI OAuth から Grok の週次クレジット使用量を表示します。",
             "d6c0a9e2f4": "grok",

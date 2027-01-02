@@ -11281,6 +11281,12 @@
             "title": "Keep pinned worktrees in their lists",
             "description": "Show pinned worktrees in All, Project, Status and PR as well as Pinned."
           },
+          "rightSidebarStatePerWorkspace": {
+            "title": "Right sidebar per workspace",
+            "description": "Remember each workspace's right sidebar open state, tab, and width.",
+            "sameEverywhere": "Same everywhere",
+            "rememberPerWorkspace": "Remember per workspace"
+          },
           "e0f9902e18": "Show Tasks button",
           "7e958ee950": "Show Git-ignored files",
           "173edfb768": "UI zoom",
@@ -13413,6 +13419,14 @@
               "status": "status",
               "pr": "pr",
               "duplicate": "duplicate"
+            },
+            "rightSidebarStatePerWorkspace": {
+              "title": "Right sidebar per workspace",
+              "description": "Remember each workspace's right sidebar open state, tab, and width.",
+              "right": "right",
+              "panel": "panel",
+              "remember": "remember",
+              "layout": "layout"
             },
             "e7d1b0f3a5": "Show Grok weekly credit usage from Grok CLI OAuth.",
             "d6c0a9e2f4": "grok",

@@ -11265,6 +11265,12 @@
             "title": "Angeheftete Worktrees in ihren Listen behalten",
             "description": "Angeheftete Worktrees unter „Alle“, „Projekt“, „Status“ und „PR“ sowie „Angeheftet“ anzeigen."
           },
+          "rightSidebarStatePerWorkspace": {
+            "title": "Rechte Seitenleiste pro Arbeitsbereich",
+            "description": "Öffnungszustand, Tab und Breite der rechten Seitenleiste für jeden Arbeitsbereich merken.",
+            "sameEverywhere": "Überall gleich",
+            "rememberPerWorkspace": "Pro Arbeitsbereich merken"
+          },
           "e0f9902e18": "Schaltfläche „Aufgaben“ anzeigen",
           "7e958ee950": "Von Git ignorierte Dateien anzeigen",
           "173edfb768": "UI-Zoom",
@@ -13397,6 +13403,14 @@
               "status": "Status",
               "pr": "PR",
               "duplicate": "Duplikat"
+            },
+            "rightSidebarStatePerWorkspace": {
+              "title": "Rechte Seitenleiste pro Arbeitsbereich",
+              "description": "Öffnungszustand, Tab und Breite der rechten Seitenleiste für jeden Arbeitsbereich merken.",
+              "right": "rechts",
+              "panel": "Bereich",
+              "remember": "merken",
+              "layout": "Layout"
             },
             "e7d1b0f3a5": "Wöchentliche Credit-Nutzung von Grok über OAuth von Grok CLI anzeigen.",
             "d6c0a9e2f4": "grok",

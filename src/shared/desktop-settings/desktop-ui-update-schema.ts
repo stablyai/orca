@@ -55,7 +55,7 @@ const PRE_SCALARS = new Set(
 export const PRE_NORMALIZED_UI_KEYS: ReadonlySet<string> = new Set([
   ...PRE_SCALARS,
   ...words(
-    'explorerDisplayRootByWorktree gitGraphFiltersByWorktree showDotfilesByWorktree notificationsMutedByWorktree workspaceStatuses'
+    'explorerDisplayRootByWorktree gitGraphFiltersByWorktree showDotfilesByWorktree notificationsMutedByWorktree rightSidebarStateByWorktree workspaceStatuses'
   )
 ])
 
@@ -128,6 +128,7 @@ export function salvageLoadedUiMap<
     | 'gitGraphFiltersByWorktree'
     | 'showDotfilesByWorktree'
     | 'notificationsMutedByWorktree'
+    | 'rightSidebarStateByWorktree'
 >(key: K, raw: unknown, onRepair: () => void): NonNullable<PersistedUIState[K]> {
   const res = raw === undefined ? null : G.ownValue(ALL_UI_CHECKS, key)?.salvage?.(raw)
   if (res ? res.repaired : raw !== undefined) {

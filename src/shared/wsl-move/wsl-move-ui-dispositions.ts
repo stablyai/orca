@@ -25,6 +25,7 @@ export const UI_STATE_DISPOSITIONS = {
   gitGraphFiltersByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   showDotfilesByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   notificationsMutedByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
+  rightSidebarStateByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   threadNotificationSnoozes: notApplicableDisposition(
     38,
     'Temporary delivery policy on the originating host.'
@@ -101,6 +102,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'rightSidebarTab',
   'rightSidebarExplorerView',
   'rightSidebarWidth',
+  'rightSidebarStatePerWorkspace',
   'activityBarPosition',
   'activityBarOrder',
   'activityBarBotOrder',

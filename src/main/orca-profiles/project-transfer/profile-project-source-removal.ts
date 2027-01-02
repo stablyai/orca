@@ -41,6 +41,10 @@ export function removeSourceRepo(state: PersistedState, repoId: string): Persist
       notificationsMutedByWorktree: removeRepoWorktreeRecord(
         state.ui.notificationsMutedByWorktree,
         repoId
+      ),
+      rightSidebarStateByWorktree: removeRepoWorktreeRecord(
+        state.ui.rightSidebarStateByWorktree,
+        repoId
       )
     }
   }

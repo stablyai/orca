@@ -18,7 +18,8 @@ export function pruneDeregisteredRepoUiResidue(
     ui.explorerDisplayRootByWorktree,
     ui.showDotfilesByWorktree,
     ui.gitGraphFiltersByWorktree,
-    ui.notificationsMutedByWorktree
+    ui.notificationsMutedByWorktree,
+    ui.rightSidebarStateByWorktree
   ]) {
     for (const worktreeId of Object.keys(record ?? {})) {
       if (isOrphanWorktree(worktreeId)) {

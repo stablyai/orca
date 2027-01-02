@@ -91,6 +91,32 @@ describe('folder upgrade renderer state migration invariants', () => {
     })
   })
 
+  it('keeps a sidebar state already saved under the new id during local folder upgrade', () => {
+    useAppStore.setState({
+      rightSidebarStateByWorktree: {
+        [OLD_ID]: { open: false, tab: 'vault', width: 300 },
+        [NEW_ID]: { open: true, tab: 'source-control', width: 420 }
+      }
+    })
+
+    const patch = buildLocalFolderUpgradeRenameState(useAppStore.getState(), OLD_ID, NEW_ID)
+    expect(patch.rightSidebarStateByWorktree).toBeUndefined()
+  })
+
+  it('keeps a newer sidebar state saved under the new id in the generic rename', () => {
+    useAppStore.setState({
+      rightSidebarStateByWorktree: {
+        [OLD_ID]: { open: false, tab: 'vault', width: 300 },
+        [NEW_ID]: { open: true, tab: 'source-control', width: 420 }
+      }
+    })
+
+    const patch = buildWorktreeRenameState(useAppStore.getState(), OLD_ID, NEW_ID)
+    expect(patch.rightSidebarStateByWorktree).toEqual({
+      [NEW_ID]: { open: true, tab: 'source-control', width: 420 }
+    })
+  })
+
   it('partitions host twins without duplicate group ids, SSH file leaks, or pane-key sleeping leaks', () => {
     const localTab = makeUnifiedTab({
       id: 'local-browser-tab',
@@ -158,6 +184,7 @@ describe('folder upgrade renderer state migration invariants', () => {
       recentlyClosedBrowserPagesByWorkspace: {
         'browser-local': [makePage('p-closed', 'browser-local')]
       },
+      rightSidebarStateByWorktree: { [OLD_ID]: { open: false, tab: 'vault', width: 300 } },
       openFiles: [
         makeFile('file-local', '/a/local.ts'),
         makeFile('file-remote-entity', '/r/remote.ts')
@@ -210,5 +237,15 @@ describe('folder upgrade renderer state migration invariants', () => {
       patch.sleepingAgentSessionsByPaneKey?.['remote-term-tab:22222222-2222-4222-8222-222222222222']
         ?.worktreeId
     ).toBe(OLD_ID)
+    expect(patch.rightSidebarStateByWorktree?.[NEW_ID]).toEqual({
+      open: false,
+      tab: 'vault',
+      width: 300
+    })
+    expect(patch.rightSidebarStateByWorktree?.[OLD_ID]).toEqual({
+      open: false,
+      tab: 'vault',
+      width: 300
+    })
   })
 })

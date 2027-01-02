@@ -10918,6 +10918,12 @@
             "title": "Garder les worktrees épinglés dans leurs listes",
             "description": "Affichez les worktrees épinglés dans Tous, Projet, Statut et PR, ainsi que dans Épinglés."
           },
+          "rightSidebarStatePerWorkspace": {
+            "title": "Barre latérale droite par espace de travail",
+            "description": "Mémoriser l'état ouvert, l'onglet et la largeur de la barre latérale droite de chaque espace de travail.",
+            "sameEverywhere": "Identique partout",
+            "rememberPerWorkspace": "Mémoriser par espace de travail"
+          },
           "e0f9902e18": "Afficher le bouton Tâches",
           "7e958ee950": "Afficher les fichiers ignorés par Git",
           "173edfb768": "Zoom de l'interface",
@@ -13051,6 +13057,14 @@
               "status": "statut",
               "pr": "pr",
               "duplicate": "Doublon"
+            },
+            "rightSidebarStatePerWorkspace": {
+              "title": "Barre latérale droite par espace de travail",
+              "description": "Mémoriser l'état ouvert, l'onglet et la largeur de la barre latérale droite de chaque espace de travail.",
+              "right": "droite",
+              "panel": "panneau",
+              "remember": "mémoriser",
+              "layout": "disposition"
             },
             "e7d1b0f3a5": "Afficher l'utilisation hebdomadaire des crédits Grok issue de l'OAuth de Grok CLI.",
             "d6c0a9e2f4": "grok",

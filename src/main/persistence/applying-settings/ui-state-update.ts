@@ -48,6 +48,7 @@ import {
   mergeFeatureInteractions,
   stripMainOwnedTelemetryMarkerFromUI
 } from './ui-interaction-merge'
+import { normalizeRightSidebarStateByWorktree } from '#shared/ui-chrome/right-sidebar-workspace-state'
 
 export type UIUpdateOperations = {
   state: PersistedState
@@ -255,6 +256,14 @@ export function updatePersistedUI(
       sanitizedUpdates.notificationsMutedByWorktree !== undefined
         ? normalizeNotificationsMutedByWorktree(sanitizedUpdates.notificationsMutedByWorktree)
         : previousUI.notificationsMutedByWorktree,
+    rightSidebarStateByWorktree:
+      sanitizedUpdates.rightSidebarStateByWorktree !== undefined
+        ? normalizeRightSidebarStateByWorktree(sanitizedUpdates.rightSidebarStateByWorktree)
+        : previousUI.rightSidebarStateByWorktree,
+    rightSidebarStatePerWorkspace:
+      sanitizedUpdates.rightSidebarStatePerWorkspace !== undefined
+        ? sanitizedUpdates.rightSidebarStatePerWorkspace === true
+        : operations.state.ui?.rightSidebarStatePerWorkspace === true,
     // Union dismissals so stale clients cannot revive one-time tips.
     featureTipsSeenIds:
       sanitizedUpdates.featureTipsSeenIds !== undefined

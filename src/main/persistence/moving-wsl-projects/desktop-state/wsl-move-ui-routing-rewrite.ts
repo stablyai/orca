@@ -29,6 +29,7 @@ type WslMoveUiRoutingState = Pick<
   | 'lastActiveWorktreeId'
   | 'showDotfilesByWorktree'
   | 'notificationsMutedByWorktree'
+  | 'rightSidebarStateByWorktree'
   | 'gitGraphFiltersByWorktree'
   | 'explorerDisplayRootByWorktree'
   | 'workspaceCleanup'
@@ -71,6 +72,15 @@ export function rewriteWslMoveUiRouting(
   )
   if (notificationMutes) {
     updates.notificationsMutedByWorktree = notificationMutes
+  }
+  const sidebarStates = withHostKeys(
+    ui.rightSidebarStateByWorktree,
+    hostWorktreeKey,
+    (value) => value,
+    scope.inScope
+  )
+  if (sidebarStates) {
+    updates.rightSidebarStateByWorktree = sidebarStates
   }
   const graphFilters = withHostKeys(
     ui.gitGraphFiltersByWorktree,
