@@ -20,6 +20,7 @@ import {
 } from '../monaco-view/diff-editor-word-wrap-options'
 import { MONACO_BASE_OPTIONS } from '@/components/editor/monaco/monaco-base-options'
 import { monacoFindOptions } from '../../monaco/monaco-find-options'
+import { useEditorBracketColorOptions } from '../../monaco/editor-bracket-color-options'
 import { useEditorUnicodeHighlightOptions } from '../../monaco/editor-unicode-highlight-options'
 import { installDiffEditorHorizontalWheelScroll } from '../monaco-view/diff-editor-horizontal-wheel-scroll'
 import { installCombinedDiffCursorReveal } from '../../combined-diff/scroll-viewport/combined-diff-cursor-reveal'
@@ -79,6 +80,7 @@ export function DiffSectionBody({
   const language = usePluginSyntaxLanguage(section.path, coreLanguage)
   const monacoTheme = useMonacoTheme(isDark)
   const unicodeHighlight = useEditorUnicodeHighlightOptions(language)
+  const bracketColorOptions = useEditorBracketColorOptions()
   const renderLimit = section.largeDiffRenderLimit?.limited ? section.largeDiffRenderLimit : null
   const diffEditorRef = useRef<editor.IStandaloneDiffEditor | null>(null)
   const wordWrapOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
@@ -96,6 +98,7 @@ export function DiffSectionBody({
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       ...PLUGIN_SYNTAX_EDITOR_OPTIONS,
+      ...bracketColorOptions,
       ...monacoTypographyOptions(typography),
       lineNumbers: 'on',
       ...buildDiffEditorWordWrapOptions(diffWordWrap),
@@ -107,7 +110,15 @@ export function DiffSectionBody({
       find: monacoFindOptions,
       unicodeHighlight
     }),
-    [isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, unicodeHighlight]
+    [
+      isEditable,
+      sideBySide,
+      typography,
+      diffWordWrap,
+      diffShowWhitespace,
+      unicodeHighlight,
+      bracketColorOptions
+    ]
   )
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap
