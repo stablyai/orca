@@ -48,8 +48,8 @@ const oneStart = async (o, arm, step, memo) => {
   return reads
 }
 // Starts as people have them: several terminals come back by themselves, or none and the first is asked for at once.
-const realStart = async (o, arm, step, count) => {
-  await o.openTimed(HOOK.replace('MEMO', 'null').replace('MODE', () => JSON.stringify(/^bun(nowait|wait)$/.exec(arm)?.[1] ?? '')))
+const realStart = async (o, arm, step, count, memo = null) => {
+  await o.openTimed(HOOK.replace('MEMO', () => JSON.stringify(memo)).replace('MODE', () => JSON.stringify(/^bun(nowait|wait|skip|seq)$/.exec(arm)?.[1] ?? '')))
   const shells = []
   if (step === 'nothing open') { const t = await o.create('cmd.exe', 120000); shells.push(t.askedAt + t.promptMs - o.runningAt) } else {
     // An answer, not a prompt: the text of a restored terminal already holds its old prompt.
@@ -88,6 +88,27 @@ const real = async () => {
       await sleep(2000); await o.quit(); await o.stopDaemons().catch(() => {})
       for (let k = 0; k < 2; k++) { await realStart(o, arm, 'nothing open'); for (const t of (await o.rpc('terminal.list', {})).terminals) await o.rpc('terminal.close', { terminal: t.handle }); await sleep(2000); await o.quit(); await o.stopDaemons().catch(() => {}) }
     })
+    o.destroy(); await sleep(500)
+    for (const d of [profileDir(o), o.ud]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+  }
+}
+// Why a start after a restart is later with the Bun copy: the same start without its check, with the two files read in turn, and with Defender told to leave the two files alone.
+const cause = async () => {
+  const ARMS = ['node', 'bun', 'bunskip', 'bunseq', 'bunexcl', 'node2'], N = TRIAL ? 1 : 5, sum = L.sha(RUNTIME)
+  need(protection() === (DEFENDER ? 'True' : 'False'), 'Defender is not in the wanted state')
+  for (let i = 0; i < N; i++) for (const arm of rotate(ARMS, i + ROUND)) {
+    const o = new Orca(newProfile(kindOf(arm), { terminalWindowsShell: 'cmd.exe' })); let out = []
+    await check(`cause ${i} ${arm}`, async () => {
+      await o.open(); for (let k = 0; k < 5; k++) await o.create('cmd.exe', 120000)
+      if (arm.startsWith('bun')) await until('the copy is ready', () => ready(o), 180000); else await sleep(20000)
+      await sleep(2000); await o.quit(); await o.stopDaemons()
+      await realStart(o, arm, 'several come back', 5, sum); await sleep(2000); need(!(await o.quit()).forced, 'the app had to be killed'); await o.stopDaemons()
+      if (arm === 'bunexcl') { out = [RUNTIME, ...fs.readdirSync(profileDir(o), { recursive: true }).filter((f) => /orca-runtime.*\.exe$/i.test(f)).map((f) => join(profileDir(o), f))]; need(out.length === 2, j(out)); for (const f of out) ps(`Add-MpPreference -ExclusionPath '${f}'`) }
+      if (DEFENDER) { ps('Set-MpPreference -DisableRealtimeMonitoring $true; Start-Sleep 3; Set-MpPreference -DisableRealtimeMonitoring $false; Start-Sleep 5'); need(protection() === 'True', 'protection did not come back') }
+      script('purge.ps1')
+      await realStart(o, arm, 'after a restart', 5, sum); await sleep(2000); await o.quit(); await o.stopDaemons()
+    })
+    for (const f of out) ps(`Remove-MpPreference -ExclusionPath '${f}'`)
     o.destroy(); await sleep(500)
     for (const d of [profileDir(o), o.ud]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
   }
@@ -537,6 +558,6 @@ const which = process.argv[2] === 'huntload' ? ((process.env.CASE = 'load'), 'hu
 const r = L.install(process.env.SETUP)
 need(r.exit === 0, j(r))
 say('installed', j(r), 'runtime', fs.statSync(RUNTIME).size, L.sha(RUNTIME), j([L.signature(L.EXE), L.signature(RUNTIME)]))
-await check(`${which} ran to its end`, () => ({ fixfirst, warm, start, why, real, memory, typing, stall, hunt, disk, trace })[which]())
+await check(`${which} ran to its end`, () => ({ fixfirst, warm, start, why, real, cause, memory, typing, stall, hunt, disk, trace })[which]())
 say(`RESULT ${which} good=${L.tally.good} bad=${L.tally.bad}`)
 process.exit(L.tally.bad ? 1 : 0)

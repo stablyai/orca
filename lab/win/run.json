@@ -1,24 +1,20 @@
 {
  "build": [],
- "from": "",
+ "from": "53256312997",
  "jobs": [
   {
-   "cases": "same",
-   "script": "takeover.mjs",
+   "cases": "cause",
    "round": 1,
-   "defender": "off",
-   "trial": "1",
-   "tag": "takeover-same",
-   "releases": "1"
+   "defender": "on",
+   "tag": "cause",
+   "setup": "fix"
   },
   {
-   "cases": "cross",
-   "script": "takeover.mjs",
-   "round": 1,
-   "defender": "off",
-   "trial": "1",
-   "tag": "takeover-cross",
-   "releases": "1"
+   "cases": "cause",
+   "round": 2,
+   "defender": "on",
+   "tag": "cause",
+   "setup": "fix"
   }
  ]
 }

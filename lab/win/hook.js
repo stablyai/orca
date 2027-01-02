@@ -26,6 +26,16 @@
   } catch (e) { L.windowError = e.message } }, 20) }
   // The fix's own limit for waiting on the copy's check: none ('nowait') or as long as it takes ('wait').
   { const tp = b('node:timers/promises'), f = tp.setTimeout; tp.setTimeout = (ms, v, ...r) => { if (v !== 'late') return f(ms, v, ...r); L.late = now(); return f(mode === 'nowait' ? 0 : mode === 'wait' ? 120000 : ms, v, ...r) } }
+  // The fix's own check of both files, on its threads: when it ran; left out ('skip'), or one file after the other ('seq').
+  { const wt = b('node:worker_threads'), W = wt.Worker
+    wt.Worker = class extends W { constructor(src, o) {
+      const check = o?.name === 'orca-runtime-copy' && !o.workerData?.target, n = L.checks = (L.checks ?? 0) + (check ? 1 : 0)
+      if (!check) return super(src, o), this
+      const skip = mode === 'skip' && typeof memo === 'string'
+      if (mode === 'seq') { const gate = new SharedArrayBuffer(4), prev = globalThis.__gate; globalThis.__gate = gate; super(`{const g=require('node:worker_threads').workerData;if(g.prev)Atomics.wait(new Int32Array(g.prev),0,0,60000)}` + src + `\n{const g=new Int32Array(require('node:worker_threads').workerData.gate);Atomics.store(g,0,1);Atomics.notify(g,0)}`, { ...o, workerData: { ...o.workerData, gate, prev } }) }
+      else super(skip ? `require('node:worker_threads').parentPort.postMessage(${JSON.stringify(memo)})` : src, o)
+      mark('check' + n); this.once('message', () => mark('checked' + n))
+    } } }
   const read = fs.createReadStream
   fs.createReadStream = function (p, ...a) {
     if (!ours(p) || a[0]?.start) return read.call(this, p, ...a)
