@@ -71,7 +71,7 @@ export function useMobileBotDelete(props: {
         waiting.delete(bot.id)
       }
       if (agents.length > 0) {
-        props.home.tellOnList(copiesLeftText(t, agents, nameAgents))
+        props.home.tellOnList(copiesLeftText(t, bot.name, agents, nameAgents))
       }
     }
     waiting.get(bot.id)?.()

@@ -37954,7 +37954,7 @@
       "agentCopies_other": "{{agents}} хранят свои копии чатов.",
       "agentCopies_many": "{{agents}} хранят свои копии чатов.",
       "agentCopies_few": "{{agents}} хранят свои копии чатов.",
-      "copiesLeft": "Некоторые чаты, возможно, остались в {{agents}}."
+      "copiesLeft": "{{name}} удалён. Некоторые из его чатов, возможно, остались в {{agents}}."
     },
     "wish": {
       "you": "вы",

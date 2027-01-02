@@ -36646,7 +36646,7 @@
       "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
-      "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+      "copiesLeft": "{{name}} wurde gelöscht. In {{agents}} sind möglicherweise noch einige der Chats."
     },
     "wish": {
       "you": "dir",

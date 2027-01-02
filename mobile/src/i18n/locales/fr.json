@@ -10821,7 +10821,7 @@
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
-      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+      "copiesLeft": "{{name}} a été supprimé. Certaines de ses discussions sont peut-être encore dans {{agents}}."
     },
     "people": {
       "title": "Personnes",

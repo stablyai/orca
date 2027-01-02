@@ -10403,7 +10403,7 @@
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+      "copiesLeft": "已删除 {{name}}。{{agents}} 中可能仍保留它的部分聊天"
     },
     "people": {
       "title": "人员",

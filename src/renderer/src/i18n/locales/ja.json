@@ -36827,7 +36827,7 @@
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
-      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+      "copiesLeft": "{{name}} を削除しました。チャットの一部が {{agents}} に残っている可能性があります。"
     },
     "wish": {
       "you": "あなた",

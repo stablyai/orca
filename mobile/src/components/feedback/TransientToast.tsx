@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { transientToastStylesSheet } from './transient-toast-styles'
+import { EvenLinesText } from './EvenLinesText'
 import { toastContent, type ToastContent, type TransientToastAction } from './toast-content'
 import { useToastAnnouncer } from './use-toast-announcer'
 import { useMotionState } from '../motion/page-motion'
@@ -141,6 +142,7 @@ export function TransientToast({
   bottomInset,
   lift = 0,
   keyboard = lift,
+  evenLines = false,
   ...props
 }: {
   /** Words alone, or the shared toast shape with its action. */
@@ -150,6 +152,8 @@ export function TransientToast({
   lift?: number
   /** The keyboard's own part of `lift`. */
   keyboard?: number
+  /** Breaks words alone near the middle when they take two lines; not in a page. */
+  evenLines?: boolean
 }) {
   const content = props.message === null ? null : toastContent(props.message)
   const message = content?.message ?? null
@@ -223,6 +227,10 @@ export function TransientToast({
               <Text style={transientToastStyles.action}>{drawn.action.label}</Text>
             </Pressable>
           </View>
+        ) : drawn && evenLines ? (
+          <EvenLinesText key={drawn.message} style={transientToastStyles.toastText}>
+            {drawn.message}
+          </EvenLinesText>
         ) : drawn ? (
           <Text style={transientToastStyles.toastText}>{drawn.message}</Text>
         ) : null}

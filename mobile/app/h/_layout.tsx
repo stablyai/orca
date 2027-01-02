@@ -92,6 +92,7 @@ function BotCleanupWarning({ listShown }: { listShown: boolean }) {
     <TransientToast
       message={message}
       bottomInset={bottomSearchBarHeight(bottom)}
+      evenLines
       lift={keyboardLift}
     />
   )

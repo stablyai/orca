@@ -36758,7 +36758,7 @@
       "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
-      "copiesLeft": "Some chats may still be in {{agents}}."
+      "copiesLeft": "{{name}} deleted. {{agents}} may still have some of its chats."
     },
     "wish": {
       "you": "you",

@@ -10821,7 +10821,7 @@
       "agentCopies_one": "{{agents}} guarda su propia copia de los chats.",
       "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
       "agentCopies_many": "{{agents}} guardan sus propias copias de los chats.",
-      "copiesLeft": "Es posible que algunos chats sigan en {{agents}}."
+      "copiesLeft": "Se eliminó {{name}}. Es posible que algunos de sus chats sigan en {{agents}}."
     },
     "people": {
       "title": "Personas",

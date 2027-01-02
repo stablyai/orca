@@ -10607,7 +10607,7 @@
       "changed": "변경된 내용이 있어 {{name}} 봇은 아직 삭제되지 않았습니다.",
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
       "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
-      "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
+      "copiesLeft": "{{name}} 봇을 삭제했습니다. 일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
     },
     "people": {
       "title": "사람",

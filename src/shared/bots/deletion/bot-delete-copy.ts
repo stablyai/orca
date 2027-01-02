@@ -39,10 +39,12 @@ export function agentCopiesText(
 
 export const copiesLeftText = (
   t: Translate,
+  name: string,
   agents: readonly string[],
   nameAgents: NameAgents
 ): string =>
-  t('bots.delete.copiesLeft', 'Some chats may still be in {{agents}}.', {
+  t('bots.delete.copiesLeft', '{{name}} deleted. {{agents}} may still have some of its chats.', {
+    name,
     agents: nameAgents(agents)
   })
 
