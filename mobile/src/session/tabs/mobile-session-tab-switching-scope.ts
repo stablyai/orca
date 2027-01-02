@@ -3,6 +3,8 @@ import type { LateChatConfirmation } from './pending-session-selection'
 
 export type SwitchSessionTabOptions = {
   activate?: boolean
+  /** Only takes a closed tab's place, so a new tab still on its way opens in front of it. */
+  landing?: boolean
   /** Verify a failed chat return against this file, even after a disconnect. */
   fallbackTabId?: string
   lateConfirmation?: LateChatConfirmation
@@ -18,6 +20,7 @@ export type MobileSessionTabSwitchingScope = Pick<
   | 'connection'
   | 'tabState'
   | 'documents'
+  | 'creation'
   | 'panes'
   | 'streams'
   | 'selection'

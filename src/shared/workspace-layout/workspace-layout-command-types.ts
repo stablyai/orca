@@ -259,7 +259,7 @@ export type DefaultTerminalTab = {
 }
 
 /** Terminals, chats and browser tabs keep their ids; editor tabs take the ids of their new owner. */
-export type WorkspaceTabMove = {
+type WorkspaceTabMove = {
   tabId: string
   newTabId: string
   newEntityId: string
@@ -400,6 +400,8 @@ export type LayoutApplyReply = (
 
 export type LayoutContext = Pane.PaneStartGuard & {
   visibility?: LayoutClientVisibility
+  /** False keeps group sizes when a split or close changes a row or column; absent shares it evenly. */
+  equalizeGroupSplits?: boolean
   mintId: () => string
   /** Pane ids must be UUIDs (pane keys and PTY env carry them). */
   mintLeafId: () => string

@@ -10,10 +10,14 @@ import {
 } from './git-checkpoint-env'
 import {
   isWorkspaceIgnored,
-  readCaptureConfig,
   resolveLocalGitCommonDir,
   resolveLocalGitTopLevel
 } from './git-checkpoint-repo-probe'
+import {
+  probeCheckpoint,
+  type CaptureLook,
+  type CheckpointProbe
+} from './git-checkpoint-capture-look'
 import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
 import {
   captureIndexFingerprint,
@@ -25,47 +29,44 @@ import { readCheckpointCommitMetadata } from './git-checkpoint-commit-metadata'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 
+// SIGKILL would leave packed-refs.lock behind, which blocks every later ref deletion in the repository.
+const REF_DELETE_TERMINATION_GRACE_MS = 60_000
+
 /** Copy `fromRef` to `toRef` when the working tree matches the previous snapshot unchanged. */
 export async function copyGitCheckpointRefIfUnchanged(
   target: CheckpointGitTarget,
   fromCheckpointRef: string,
   toCheckpointRef: string,
   includeSubmodules = true,
-  onDiffersFromHead?: () => void
+  look: CaptureLook = {},
+  probe: CheckpointProbe | null = probeCheckpoint(target, fromCheckpointRef)
 ): Promise<boolean> {
-  if (checkpointWslDistro(target.cwd, target.wslDistro)) {
+  if (!probe) {
     return false
   }
-  const resolved = await runCheckpointGit(
-    target,
-    [
-      'rev-parse',
-      '--path-format=absolute',
-      '--git-common-dir',
-      '--show-toplevel',
-      '--show-prefix',
-      `${fromCheckpointRef}^{commit}`,
-      `${fromCheckpointRef}^{tree}`,
-      `${fromCheckpointRef}^1`
-    ],
-    { allowNonZeroExit: true }
-  )
+  const [resolved, config] = await Promise.all([probe.repository, probe.config])
+  // Exit code 1 says that nothing is configured; above that Git could not read the config.
+  if (config.exitCode > 1) {
+    return false
+  }
+  look.config = config
   const lines = resolved.stdout.split(/\r?\n/)
-  if (resolved.exitCode !== 0 || lines.length !== 7 || lines[0]!.startsWith('--path-format')) {
+  if (resolved.exitCode !== 0 || lines.length !== 9 || lines[0]!.startsWith('--path-format')) {
     return false
   }
-  const [gitCommonDir = '', topLevel = '', prefix = '', commit = '', tree = '', head = ''] = lines
-  if (!gitCommonDir || !topLevel || !commit || !tree || !head) {
+  const [gitCommonDir, topLevel, prefix = '', indexPath, commit, tree, head, currentHead] = lines
+  if (!gitCommonDir || !topLevel || !commit || !tree || !head || !currentHead) {
     return false
   }
   if (await isWorkspaceIgnored(target, prefix)) {
     return false
   }
+  const known = { gitCommonDir, indexPath, topLevel, prefix, head: currentHead }
+  look.repository = { ...known, headExists: true }
   const unchanged = await isCaptureIndexUnchanged({
     target,
     location: locateCaptureIndex({ gitCommonDir, checkpointRef: toCheckpointRef, cwd: target.cwd }),
     readFingerprint: async () => {
-      const config = await readCaptureConfig(target)
       return {
         fingerprint: await captureIndexFingerprint({
           target,
@@ -83,7 +84,8 @@ export async function copyGitCheckpointRefIfUnchanged(
     tree,
     readUnopenedFolders: async () =>
       (await readCheckpointCommitMetadata(target, commit)).unopenedFolders,
-    onDiffersFromHead
+    currentHead,
+    look
   })
   if (!unchanged) {
     return false
@@ -183,13 +185,15 @@ export async function isOutsideLocalGitRepository(
   return false
 }
 
-/** Throws when wsl.exe itself failed: Git never ran, so nothing is known about the repository. */
+/** Throws when wsl.exe failed or was cut off: Git gave no answer, so nothing is known about the repository. */
 async function askCleanupGit(
   target: CheckpointGitTarget,
   args: readonly string[]
 ): Promise<CheckpointGitResult> {
   const result = await runCheckpointGit(target, args, { allowNonZeroExit: true })
-  if (isWslHostFailureExitCode(result.exitCode)) {
+  // `wsl --terminate` ends a command with 1, which Git never answers here; a deleted folder's `cd` does.
+  const cutOff = result.exitCode === 1 && !/\bcd:/.test(result.stderr)
+  if (cutOff || isWslHostFailureExitCode(result.exitCode)) {
     throw new Error('wsl.exe could not run Git for the checkpoint clean-up')
   }
   return result
@@ -262,13 +266,17 @@ export async function deleteGitCheckpointRefs(
   }
   if (refs.size > 0) {
     const stdin = [...refs].map((ref) => `delete ${ref}\0\0`).join('')
-    await runCheckpointGit(gitTarget, [...gitDirArgs, 'update-ref', '--stdin', '-z'], { stdin })
+    await runCheckpointGit(gitTarget, [...gitDirArgs, 'update-ref', '--stdin', '-z'], {
+      stdin,
+      terminationGraceMs: REF_DELETE_TERMINATION_GRACE_MS
+    })
   }
   if (!wslDistro && resolvedCommonDir) {
     if (options.removeScopeIndexes && options.removeScopeIndexes.length > 0) {
       await removeCaptureIndexesForScopes(resolvedCommonDir, options.removeScopeIndexes)
     }
-    await sweepStaleCheckpointScratch(resolvedCommonDir)
+    // Not awaited: gigabytes of old folders would hold the workspace lock past the cleanup budget.
+    void sweepStaleCheckpointScratch(resolvedCommonDir)
   }
   if (options.includeSubmodules === false || gitDirArgs.length > 0) {
     return

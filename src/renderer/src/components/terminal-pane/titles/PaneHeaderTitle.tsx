@@ -1,11 +1,16 @@
 import { memo } from 'react'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { CustomCliIcon, useCustomCliLaunchIdentity } from '@/components/agent/icons/CustomCliIcon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ShellIcon } from '@/components/terminal/shells/ShellIcon'
 import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { usePaneHeaderTitle, type PaneHeaderTabSources } from './use-pane-header-title'
+import {
+  usePaneHeaderTitle,
+  type PaneHeaderTabSources
+} from '@/components/tab-bar/terminal-tabs/use-pane-header-title'
 
 type PaneHeaderTitleProps = {
   tabId: string
@@ -58,11 +63,15 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
     })
   const iconAgentType =
     agentType && !(agentType === 'unknown' && isProgramStatus) ? agentType : null
+  const custom = useCustomCliLaunchIdentity(
+    iconAgentType ? makePaneKey(tabId, leafId) : null,
+    iconAgentType
+  )
   const unreadLabel =
     agentType && !isProgramStatus
       ? t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
       : t('sidebar.cardSlot.unread', 'Unread result')
-  const iconLabel = iconAgentType && subLabel ? subLabel : undefined
+  const iconLabel = custom?.displayName || (iconAgentType && subLabel ? subLabel : undefined)
   const detail = notice ?? (agentType ? null : subLabel)
   const statusPill = unread ? null : statusPillForDotState(dotState)
   const leadDotState = statusPill ? null : dotState
@@ -100,7 +109,9 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
           aria-label={iconLabel}
           aria-hidden={!iconLabel}
         >
-          {iconAgentType ? (
+          {custom ? (
+            <CustomCliIcon {...custom} />
+          ) : iconAgentType ? (
             <AgentTypeIcon agentType={iconAgentType} size={12} />
           ) : (
             <ShellIcon shell={tabSources.shell} size={12} />

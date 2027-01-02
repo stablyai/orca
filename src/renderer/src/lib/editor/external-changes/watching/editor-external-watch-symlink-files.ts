@@ -3,9 +3,9 @@ import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-conte
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+} from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import { isCoveredByRecursiveWatch } from './editor-external-watch-symlink-coverage'
 import {
   getOpenFileRuntimeOwner,

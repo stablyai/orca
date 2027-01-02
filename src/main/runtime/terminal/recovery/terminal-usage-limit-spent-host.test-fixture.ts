@@ -1,3 +1,8 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
+import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
 import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
@@ -52,7 +57,7 @@ export function spentHostTerminal(input: {
   agy: Awaited<ReturnType<typeof agyFixture.createAgyHarness>> | undefined
   agyReadings: Record<string, Parameters<typeof agyFixture.storedAccount>[2]> | undefined
   usageRevision: () => number
-  isEnabled: () => boolean
+  isEnabled: (agent: string) => boolean
   NOW: number
   B_CD: number
 }) {
@@ -75,7 +80,7 @@ export function spentHostTerminal(input: {
   }
   const noteOffHostLimit = vi.fn(offHostLimitRecorder(() => store, provider))
   const runFacts = new TerminalRunFactsRegister()
-  const mover = paneRestartMover(isEnabled, panes, rows, o.delivery)
+  const mover = paneRestartMover(isEnabled, panes, rows, o.delivery, o.afterStop)
   const usage =
     o.room && !isAgy
       ? {
@@ -197,4 +202,46 @@ export function spentHostTerminal(input: {
     now
   })
   return { trigger, hostAccount, noteOffHostLimit, runFacts, switchSpy }
+}
+
+export function installSpentClaudeAccounts(
+  root: string,
+  order: readonly string[],
+  homes: Map<string, string>,
+  getSettings: () => GlobalSettings,
+  now: number
+) {
+  const credentials = JSON.stringify({
+    claudeAiOauth: {
+      accessToken: 't',
+      refreshToken: 'r',
+      expiresAt: now + 3_600_000,
+      refreshTokenExpiresAt: now + 86_400_000
+    }
+  })
+  const router = new ClaudeProfileRouter({
+    getSettings,
+    dataRoot: root,
+    userHome: root,
+    env: {}
+  })
+  getSettings().claudeManagedAccounts = order.map((id) => {
+    const home = router.accountHome(id)
+    homes.set(id, home)
+    mkdirSync(home, { recursive: true })
+    const oauthAccount = { emailAddress: `${id}@x.invalid`, organizationUuid: `o-${id}` }
+    writeFileSync(claudeStateFile(home, root), JSON.stringify({ oauthAccount }))
+    writeFileSync(join(home, '.credentials.json'), credentials)
+    return {
+      id,
+      email: oauthAccount.emailAddress,
+      organizationUuid: oauthAccount.organizationUuid,
+      authMethod: 'subscription-oauth' as const,
+      managedAuthPath: home,
+      createdAt: 1,
+      updatedAt: 1,
+      lastAuthenticatedAt: 1
+    }
+  })
+  installClaudeProfileRouter(router)
 }

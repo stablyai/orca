@@ -112,6 +112,10 @@ export type PersistedUIState = {
   threadNotificationSnoozes?: Record<string, ThreadNotificationSnooze | number>
   /** Done and closed threads of the agents this host runs, by thread key. */
   threadRecords?: ThreadRecords
+  /** The newest thread dropped to make room: a computer with an older copy must not bring one back. */
+  threadRecordsFloor?: number
+  /** Orca Mobile's What's new announcements this person has had, on whichever of their phones. */
+  mobileAnnouncementsSeen?: string[]
   filterRepoIds: string[]
   /** Agents host scope stays separate from navigation filters; null means all hosts. */
   agentsVisibleHostIds?: VisibleWorkspaceHostIds
@@ -166,8 +170,10 @@ export type PersistedUIState = {
   workspaceStatuses?: WorkspaceStatusDefinition[]
   workspaceBoardOpacity?: number
   workspaceBoardColumnWidth?: number
-  /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
+  /** Dragged size of the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
+  /** The Bots height is the section's real height; absent or false means it is only a maximum. */
+  sidebarBotsHeightIsExact?: boolean
   sidebarThreadsHeight?: number | null
   /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
   sidebarThreadsSizedWithoutProjects?: boolean
@@ -339,6 +345,8 @@ export type PersistedUIState = {
   wslMovedSectionCollapsed?: boolean
   /** Moved-project entries the user hid from that list (`wslMovedProjectKey`); dropped once the project is no longer moved. */
   hiddenWslMovedProjectKeys?: string[]
+  /** Project picker option ids in pin order, which is also their shortcut order. */
+  pinnedProjectIds?: string[]
   /** Pet overlay visibility, separate from the experimentalPet settings flag so "Hide pet" is a reversible dismiss; absent = true. */
   petVisible?: boolean
   /** Active pet id (bundled id or custom UUID); unknown ids fall back to the default on read so a removed custom pet doesn't blank the overlay. */

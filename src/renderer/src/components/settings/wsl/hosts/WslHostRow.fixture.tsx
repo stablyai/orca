@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { WslMoveOrchestratorRecord } from '../../../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { useWslMoveOrchestratorStatus } from '../../../wsl-move/wsl-move-orchestrator-status'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { useWslMoveOrchestratorStatus } from '../../../wsl-move/move-status/wsl-move-orchestrator-status'
 import { WslHostRow, type WslHostRowProps } from './WslHostRow'
 
 const legacyRepo = (id: string) => ({
@@ -114,6 +114,17 @@ export const moveHostDidNotConnect = defineFixture({
       nextAttemptAt: 1,
       reason: 'wsl_move_host_unavailable',
       error: 'The WSL server did not start within 30 seconds.'
+    })
+})
+
+/** Orca gave its own move up; the row names what was open at the last try. */
+export const moveGivenUpWithOpenTerminals = defineFixture({
+  width: 640,
+  render: () =>
+    waitingMove({
+      kind: 'parked',
+      reason: 'attempts-exhausted',
+      openTerminals: [`/home/me/${'long-folder-name-'.repeat(11)}`, 'Notes', 'build', 'logs', 'api']
     })
 })
 

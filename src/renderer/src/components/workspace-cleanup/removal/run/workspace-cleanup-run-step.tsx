@@ -9,8 +9,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   getKnownWorkspaceCleanupActivityAt,
   type WorkspaceCleanupCandidate
-} from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupGroup } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupGroup } from '#shared/workspace-cleanup/workspace-cleanup-groups'
 import { WorkspaceCleanupDialogHeader } from '../../dialog/workspace-cleanup-dialog-header'
 import { formatWorkspaceCleanupRelativeTime } from '../../candidate-list/workspace-cleanup-relative-time'
 import { WorkspaceCleanupCandidateList } from '../../candidate-list/workspace-cleanup-candidate-list'
@@ -26,9 +26,7 @@ import {
 } from './workspace-cleanup-run-store'
 
 /** Failed rows lead once the run is over, so what needs attention is on screen. */
-export function orderWorkspaceCleanupRunRows(
-  run: WorkspaceCleanupRun
-): readonly WorkspaceCleanupRunRow[] {
+function orderWorkspaceCleanupRunRows(run: WorkspaceCleanupRun): readonly WorkspaceCleanupRunRow[] {
   if (getWorkspaceCleanupRunPhase(run) === 'running') {
     return run.rows
   }

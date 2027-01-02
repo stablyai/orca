@@ -20,6 +20,7 @@ import {
   hostParentPath,
   isHostDriveList
 } from './host-folder-paths'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 /** A folder picked on the computer: its path there, how it reads with `~`, and what's in it. */
 export type HostFolder = {
@@ -56,6 +57,7 @@ export function HostFolderBrowserPage(props: {
   /** Why picking the folder at `path` failed, shown above the button while that folder shows. */
   pickError?: { path: string; message: string } | null
 }) {
+  const list = useRef<FlatList<HostDirectory['entries'][number]>>(null)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -106,10 +108,15 @@ export function HostFolderBrowserPage(props: {
 
   const current = stack.at(-1)
   const busy = opening !== null || props.picking === true
+  const failedToOpen = failure?.folder !== undefined
   const back = () => {
     navigation.current += 1
     setOpening(null)
     setFailure(null)
+    // A folder that failed to open was never added to the stack.
+    if (failedToOpen) {
+      return
+    }
     if (stack.length > 1) {
       setStack(stack.slice(0, -1))
     } else {
@@ -118,7 +125,7 @@ export function HostFolderBrowserPage(props: {
   }
   // Android Back walks folder history as the header does; at the first folder the owner's Back takes over.
   useBackClaim(
-    stack.length > 1
+    failedToOpen || stack.length > 1
       ? () => {
           // Held while picking, so a refusal shows on the folder it names.
           if (!props.picking) {
@@ -237,6 +244,7 @@ export function HostFolderBrowserPage(props: {
               <MobileStateView icon={FolderOpen} title={t('hostFolders.noFolders', 'No folders')} />
             ) : (
               <FlatList
+                ref={list}
                 data={folders}
                 keyExtractor={(entry) => entry.name}
                 style={styles.group}
@@ -251,11 +259,7 @@ export function HostFolderBrowserPage(props: {
                       leading={<Icon size={18} color={colors.textSecondary} />}
                       title={entry.name}
                       navigates={opening !== path}
-                      accessory={
-                        opening === path ? (
-                          <ActivityIndicator size="small" color={colors.textSecondary} />
-                        ) : undefined
-                      }
+                      accessory={opening === path ? <WaitSpinner /> : undefined}
                       busy={busy}
                       onPress={() => void open(path, path)}
                     />

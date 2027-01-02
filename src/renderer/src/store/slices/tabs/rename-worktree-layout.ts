@@ -1,5 +1,5 @@
 import type { AppState } from '../../types'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import type { WorktreeLayoutPatch } from './worktree-layout-lifecycle'
 import {
   replaceRecordEntries,
@@ -61,11 +61,24 @@ export function renameWorktreeLayoutKeys(
 ): Partial<WorktreeLayoutPatch> {
   const withNewWorktreeId = <T extends { worktreeId: string }>(value: T): T =>
     value.worktreeId === oldWorktreeId ? { ...value, worktreeId: newWorktreeId } : value
+  // A layout frame can fill the new id first; an empty root made since under the old id must not replace it.
+  const keepsNew =
+    !s.unifiedTabsByWorktree[oldWorktreeId]?.length &&
+    Boolean(s.unifiedTabsByWorktree[newWorktreeId]?.length)
+  const unlessKept = <T>(map: Record<string, T>, operations: [string, T | null][]) =>
+    keepsNew && newWorktreeId in map
+      ? operations.filter(([id]) => id !== newWorktreeId)
+      : operations
   const rekey = <T>(map: Record<string, T> | undefined, mapValue?: (value: T) => T) =>
-    rekeyWorktreeEntry(map, oldWorktreeId, newWorktreeId, mapValue)
+    rekeyWorktreeEntry(
+      map,
+      oldWorktreeId,
+      newWorktreeId,
+      keepsNew && map && newWorktreeId in map ? () => map[newWorktreeId] : mapValue
+    )
   const rekeyRecord = <T>(map: Record<string, T>, mapValue: (value: T) => T = (value) => value) => {
     const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, mapValue)
-    return operations && replaceRecordEntries(map, operations)
+    return operations && replaceRecordEntries(map, unlessKept(map, operations))
   }
   const rekeyTabBuckets = <T extends { id: string; worktreeId: string }>(
     map: Record<string, T[]>
@@ -73,7 +86,7 @@ export function renameWorktreeLayoutKeys(
     const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, (tabs) =>
       tabs.map(withNewWorktreeId)
     )
-    return operations && replaceTabBuckets(map, operations)
+    return operations && replaceTabBuckets(map, unlessKept(map, operations))
   }
   const patch: Partial<WorktreeLayoutPatch> = {}
   const assign = <K extends keyof WorktreeLayoutPatch>(

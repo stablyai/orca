@@ -1,6 +1,7 @@
 import { canWriteFileExplorerNode } from '@/lib/files/explorer/file-explorer-types'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
+import { selectRightSidebarAwaitsWorkspace } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import type React from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -17,10 +18,11 @@ import {
   createFileExplorerRowFocusController,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
+import { tryHandleEditorCopyPathShortcut } from './file-explorer-editor-copy-path'
 import {
   tryHandleFileExplorerUndoShortcut,
   tryHandleUndoAfterFileOperation
@@ -31,6 +33,18 @@ import {
   type OpenExplorerSearchOptions
 } from './file-explorer-search-shortcut'
 
+// The native toolbar menu owns bare ArrowDown, not any Explorer row shortcut.
+function shouldYieldToolbarMenuArrowDown(event: KeyboardEvent): boolean {
+  return (
+    event.key === 'ArrowDown' &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    Boolean(document.activeElement?.closest('[data-explorer-toolbar] [aria-haspopup="menu"]'))
+  )
+}
+
 export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
   return (
     isEditableTarget(target) ||
@@ -39,7 +53,7 @@ export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): b
   )
 }
 
-/** Scope all explorer shortcuts to its focused container so editor/terminal input remains untouched. */
+/** Only Copy Path also works in the selected file's editor; the rest need explorer focus so typing stays untouched. */
 export function useFileExplorerKeys(opts: {
   containerRef: React.RefObject<HTMLDivElement | null>
   rowProjection: FileExplorerRowProjection
@@ -148,6 +162,13 @@ export function useFileExplorerKeys(opts: {
       if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
         return
       }
+      // The panel stays mounted behind the start page's placeholder.
+      if (selectRightSidebarAwaitsWorkspace(useAppStore.getState(), 'explorer')) {
+        return
+      }
+      if (shouldYieldToolbarMenuArrowDown(e)) {
+        return
+      }
       const platform = getShortcutPlatform()
       if (
         tryHandleFileExplorerFindShortcut({
@@ -163,6 +184,13 @@ export function useFileExplorerKeys(opts: {
       if (
         rightSidebarExplorerView !== 'files' ||
         tryHandleUndoAfterFileOperation({ event: e, platform, keybindings }) ||
+        tryHandleEditorCopyPathShortcut({
+          event: e,
+          platform,
+          keybindings,
+          activeWorktreeId: activeWorktreeIdRef.current,
+          selectedPaths: selectedPathsRef.current
+        }) ||
         shouldIgnoreFileExplorerKeyTarget(e.target)
       ) {
         return

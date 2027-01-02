@@ -6,6 +6,19 @@ import { escapeRegex } from '../text/regex-escaping'
 const CRLF_INCOMPATIBLE_REGEX =
   /\r|\(\s*\?[\w\s]*-[\w\s]*m|(?<!\\)(?:\\\\)*\\(?:[rz]|c\s*m|0*15(?!\d)|o\s*\{[\s0]*15\s*\}|(?:[xu]\s*\{|N\s*\{\s*U\+)[\s0]*d\s*\}|(?:x\s*0|u(?:\s*0){3}|u(?:\s*0){7})\s*d)/i
 
+// Comments, (?x), \Q, \c, set operations and nested brackets can change what a class holds.
+const UNCERTAIN_CLASS_SYNTAX = /\(\s*\?(?:#|[\w^\s-]*x)|\\Q|(?<!\\)(?:\\\\)*\\c|--|&&|~~/
+const ESCAPE_OR_SIMPLE_CLASS = /\\[^]|\[(?!\^?\])(\^?)(?:\\[^]|[^\\[\]])+\]/g
+
+/** A negated class that names CR never matches one, so it cannot conflict with --crlf. */
+function withoutSimpleNegatedClasses(query: string): string {
+  const uncertain =
+    UNCERTAIN_CLASS_SYNTAX.test(query) || query.replace(ESCAPE_OR_SIMPLE_CLASS, '').includes('[')
+  return uncertain
+    ? query
+    : query.replace(ESCAPE_OR_SIMPLE_CLASS, (token, negated) => (negated ? '[^]' : token))
+}
+
 /** The rg flags and pattern for a query; a query that names a line break also matches CRLF ones. */
 export function ripgrepPatternArgs(
   query: string,
@@ -16,13 +29,15 @@ export function ripgrepPatternArgs(
     return wholeWord ? wholeWordTextArgs(query) : { modeArgs: ['--fixed-strings'], pattern: query }
   }
   const portable = withPortableCodePoints(query)
+  const crlf =
+    query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(withoutSimpleNegatedClasses(query))
   const multiline = multilineRegex(portable)
-  if (multiline !== null) {
-    return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline }
+  if (multiline?.crossesLines) {
+    return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline.pattern }
   }
-  const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(query)
+  const lineArgs = [...(multiline ? ['--multiline'] : []), ...(crlf ? ['--crlf'] : [])]
   // Why: auto picks PCRE2 only when the default engine rejects the regex (look-around, backrefs).
-  return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: portable }
+  return { modeArgs: ['--engine', 'auto', ...lineArgs], pattern: portable }
 }
 
 /** What rg counts as part of a word, its Unicode `\w`. */
@@ -63,8 +78,8 @@ const TOO_COSTLY_ACROSS_LINES = new RegExp(
   'y'
 )
 
-// PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
-const QUOTED_TEXT = /\\Q[^]*?(?:\\E|$)/y
+// PCRE2 reads \Q...\E as literal text and skips (?#...); a POSIX class ends with a `]` of its own.
+const QUOTED_TEXT_OR_COMMENT = /\\Q[^]*?(?:\\E|$)|\(\?#[^)]*\)/y
 const POSIX_CLASS = /\[:\^?\w+:\]/y
 
 function matchAt(pattern: RegExp, text: string, index: number): string | undefined {
@@ -72,10 +87,11 @@ function matchAt(pattern: RegExp, text: string, index: number): string | undefin
   return pattern.exec(text)?.[0]
 }
 
-/** `query` rewritten for rg --multiline, or null when it names no line break to match. */
-function multilineRegex(query: string): string | null {
+/** `query` rewritten for rg --multiline, or null when it can be searched line by line. */
+function multilineRegex(query: string): { pattern: string; crossesLines: boolean } | null {
   let pattern = ''
   let namesLineBreak = false
+  let namesFileStart = false
   let hasAnyCharacterClass = false
   let tooCostlyAcrossLines = false
   let classStart = -1
@@ -86,7 +102,7 @@ function multilineRegex(query: string): string | null {
     const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
     const token =
       lineFeed ??
-      matchAt(classStart === -1 ? QUOTED_TEXT : POSIX_CLASS, query, index) ??
+      matchAt(classStart === -1 ? QUOTED_TEXT_OR_COMMENT : POSIX_CLASS, query, index) ??
       (ch === '\\' ? query.slice(index, index + 2) : ch)
     const isLineBreak = lineFeed !== undefined
     const tokenStart = index
@@ -102,6 +118,8 @@ function multilineRegex(query: string): string | null {
       // An explicit \r\n already names the CR.
       pattern += previousToken === '\\r' ? '\\n' : '(?:\\r?\\n)'
     } else {
+      // Line by line, \A would match at the start of every line.
+      namesFileStart ||= token === '\\A'
       // \R already matches CRLF, and only PCRE2 has it.
       namesLineBreak ||=
         token === '\\R' ||
@@ -119,5 +137,8 @@ function multilineRegex(query: string): string | null {
     }
     previousToken = token
   }
-  return namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines) ? pattern : null
+  const crossesLines = namesLineBreak || (hasAnyCharacterClass && !tooCostlyAcrossLines)
+  return crossesLines || (namesFileStart && !tooCostlyAcrossLines)
+    ? { pattern, crossesLines }
+    : null
 }

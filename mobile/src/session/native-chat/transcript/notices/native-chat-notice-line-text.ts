@@ -2,12 +2,14 @@ import {
   isTextBlock,
   type NativeChatBlock,
   type NativeChatTextBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
-import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureSentence } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
-import { nativeChatOrcaStopRowText } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
-import { botCodedText } from '../../../../../../src/shared/bots/core/bot-failure-copy'
-import { TIDY_UP_OFF_NOTE_COPY } from '../../../../../../src/shared/bots/look-around/bot-look-around-off-note'
+} from '#shared/native-chat/native-chat-types'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
+import { readHostFailureWords } from '#shared/agent-session/failures/agent-session-host-failure-words'
+import { nativeChatOrcaStopRowText } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
+import { botCodedText } from '#shared/bots/core/bot-failure-copy'
+import { TIDY_UP_OFF_NOTE_COPY } from '#shared/bots/look-around/bot-look-around-off-note'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 import { nativeChatOrcaStopSay } from './native-chat-orca-stop-copy'
 import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
@@ -15,12 +17,12 @@ import { hostCopyStatusRowText } from '../../host-copy-text'
 import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { BotContextChange } from '../../../../../../src/shared/bots/turns/bot-context-note'
-import type { NativeChatNoticeLook } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import type { BotContextChange } from '#shared/bots/turns/bot-context-note'
+import type { NativeChatNoticeLook } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import {
   harnessSwitchModelLabel,
   type AgentSessionChangeSurface
-} from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 
 /** What a turn carried to a bot: its edited soul, its edited memory, or both, in one phrase. */
@@ -89,15 +91,18 @@ export function noticeLineText(
   if (failure?.kind === 'usageLimitReached') {
     return nativeChatUsageLimitText(failure.usageLimit, names.agentName, t)
   }
+  if (failure?.kind === 'commandUnavailable') {
+    return commandUnavailableText(notice.text, mobileAgentSessionFailureSay(t))
+  }
   // Only reword text fully described by its fact; other host text stays as written.
-  const context = { agentName: names.agentName }
-  const surface =
+  const hostWords =
     failure &&
     (failure.wslOffline !== undefined ||
       failure.startProblem !== undefined ||
       [
         'antigravityAuthUnreachable',
         'savedConversationMissing',
+        'conversationOpenElsewhere',
         'autoPermissionUnavailable',
         'claudeBackgroundSessionOwned',
         'pluginInputRequired',
@@ -113,18 +118,13 @@ export function noticeLineText(
         'sessionRestoredWithHistory',
         'sessionReplacedForMcpServers'
       ].includes(failure.kind))
-      ? (['row', 'rejection'] as const).find((candidate) =>
-          // Some hosts record these words without the agent's name.
-          [context, {}].some(
-            (named) => notice.text === agentSessionFailureSentence(failure, candidate, named)
-          )
-        )
+      ? readHostFailureWords(notice.text, failure, names.agentName)
       : undefined
-  return failure && surface
+  return failure && hostWords
     ? agentSessionFailureSentence(
         failure,
-        surface,
-        { ...context, view: names.view },
+        hostWords.surface,
+        { agentName: hostWords.writtenName ?? names.agentName, view: names.view },
         mobileAgentSessionFailureSay(t)
       )
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
@@ -144,7 +144,8 @@ function changedWords(t: Translate, via: AgentSessionChangeSurface | undefined, 
 export function harnessSwitchedWords(
   look: Extract<NativeChatNoticeLook, { kind: 'harness-switched' }>,
   t: Translate,
-  formatTime: { short: (at: Date) => string; dated: (at: Date) => string }
+  formatTime: { short: (at: Date) => string; dated: (at: Date) => string },
+  agentLabel: (agent: string) => string = mobileTuiAgentLabel
 ): {
   from: string
   to: string
@@ -155,7 +156,7 @@ export function harnessSwitchedWords(
   const origin = look.changedBy
   const legacy = !origin && !look.sameAgent
   const endpoint = (agent: string, model?: string, modelLabel?: string): string =>
-    legacy ? mobileTuiAgentLabel(agent) : harnessSwitchModelLabel(agent, model, modelLabel)
+    legacy ? agentLabel(agent) : harnessSwitchModelLabel(agent, model, modelLabel)
   const from = endpoint(look.fromAgent, look.fromModel, look.fromModelLabel)
   const to = endpoint(look.toAgent, look.toModel, look.toModelLabel)
   const sentence = t('chat.notice.harnessSwitched', 'Switched from {{from}} to {{to}}', {

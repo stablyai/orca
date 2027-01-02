@@ -20,7 +20,7 @@ import {
 } from '#shared/agent-launch/picker/agent-launch-picker-groups'
 
 /** A choice of model, or of the agent's own default without one. */
-export type AgentModelPick = (entry: AgentPickerEntry, model?: string) => void
+type AgentModelPick = (entry: AgentPickerEntry, model?: string) => void
 export type AgentModelIdentity = { agent: TuiAgent; model?: string }
 
 const BOTS = 'bots'
@@ -210,16 +210,23 @@ export function agentModelHomeSections({
     }
     const key = `line:${entry.agent}`
     const open = expanded.has(key)
+    const listed = open || isIn(entry) ? listedRows(entry, true) : []
+    const picked = listed.find((row) => row.current)
+    const opened = (picked ?? listed[0])?.key
+    const row = agentRow(entry)
     return [
       {
         // The same key as before its models came, so the highlight and check stay on it.
-        ...agentRow(entry),
+        ...row,
+        // Its card sets the picked model, which only this names while folded.
+        detail: open ? row.detail : (picked?.label ?? row.detail),
         disabled: false,
         current: !open && isIn(entry),
         toggles: open ? 'open' : 'closed',
-        onSelect: () => onToggle(key)
+        opened,
+        onSelect: () => onToggle(key, open ? row.key : (opened ?? listedRows(entry, true)[0]?.key))
       },
-      ...(open ? listedRows(entry, true) : [])
+      ...(open ? listed : [])
     ]
   }
   const contacts = choices.filter((choice) => choice.id !== AGENT_SETTINGS_CHOICE)

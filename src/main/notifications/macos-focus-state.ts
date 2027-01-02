@@ -2,14 +2,14 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-export type MacosFocusStorePaths = {
+type MacosFocusStorePaths = {
   assertions: string
   modeConfigurations: string
   secureModeConfigurations: string
 }
 
 // Why: macOS has no public Focus API; the Focus daemon persists live assertions and app lists here.
-export function defaultMacosFocusStorePaths(): MacosFocusStorePaths {
+function defaultMacosFocusStorePaths(): MacosFocusStorePaths {
   const directory = join(homedir(), 'Library', 'DoNotDisturb', 'DB')
   return {
     assertions: join(directory, 'Assertions.json'),

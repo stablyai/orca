@@ -1,16 +1,23 @@
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { historyDepthRows } from '../../history/restoration/terminal-history-depth'
+import { historyDepthRows, isDeepHistory } from '../../history/restoration/terminal-history-depth'
 import {
   DAEMON_HISTORY_RESIZE_MODEL,
   historyReplayWindowsPty
 } from '../../protocol/daemon-history-replay-pty'
-import type { DurableHistoryReplayEmulator } from '../../history/restoration/durable-history-replay-emulator'
+import type {
+  DurableHistoryReplayEmulator,
+  NormalBufferRows
+} from '../../history/restoration/durable-history-replay-emulator'
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
-import { asStartedInAlternate, readDrainedOutputScreen } from './daemon-drained-output-screen'
+import {
+  asStartedInAlternate,
+  endsAlike,
+  readDrainedOutputScreen
+} from './daemon-drained-output-screen'
 import { lastSavedTake } from './daemon-take-output'
 import {
   joinLiveOnReplay,
@@ -25,6 +32,7 @@ import {
 } from '../../history/restoration/terminal-history-cold-restore-info'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
+import { yieldToShownRestore } from '../../../providers/pty/restore-priority'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 
 /** Rebase live on disk history, replaying checkpoint, log and pending records through one emulator when it can. */
@@ -164,7 +172,11 @@ export async function buildDurableCheckpointSnapshot(opts: {
       scrollback: historyDepthRows(),
       windowsPty: historyReplayWindowsPty(opts.resizeModel)
     })
-    replay = new ColdRestoreReplayWriter(emulator)
+    // Deep saves run one at a time, so a paused one would hold up the terminal on screen.
+    const pause = isDeepHistory(historyDepthRows())
+      ? undefined
+      : () => yieldToShownRestore(opts.sessionId)
+    replay = new ColdRestoreReplayWriter(emulator, pause)
     if (restoreInfo) {
       // Match the live seed even when the original checkpoint held a dead TUI's alternate screen.
       const segments = opts.isFirstTake
@@ -214,19 +226,25 @@ export async function joinDrainedOnReplay(
   }
 ): Promise<TerminalSnapshot> {
   const { liveSnapshot, baseCwd } = opts
+  const readRows = (): Promise<NormalBufferRows> => readLiveRows(liveSnapshot)
+  const replayRows = (records: readonly PendingOutputRecord[]): Promise<NormalBufferRows> =>
+    replayNormalRows(records, liveSnapshot, opts.resizeModel)
+  let { pendingRecords } = opts
+  if (
+    pendingRecords.some(({ kind }) => kind === 'resize') &&
+    !endsAlike(await replayRows(pendingRecords), await readRows())
+  ) {
+    // Output before a recorded resize has the files' size, unless a resize is missing too: live's rows tell.
+    pendingRecords = [{ kind: 'resize', ...emulator.size }, ...pendingRecords]
+  }
   const { startsInAlternate, clearsNormal } = await readDrainedOutputScreen(
-    opts.pendingRecords,
-    {
-      inAlternate: liveSnapshot.modes.alternateScreen,
-      readRows: () => readLiveRows(liveSnapshot)
-    },
-    (records) => replayNormalRows(records, liveSnapshot, opts.resizeModel)
+    pendingRecords,
+    { inAlternate: liveSnapshot.modes.alternateScreen, readRows },
+    replayRows
   )
   const newer = await buildDurableCheckpointSnapshot({
     ...opts,
-    pendingRecords: startsInAlternate
-      ? asStartedInAlternate(opts.pendingRecords)
-      : opts.pendingRecords,
+    pendingRecords: startsInAlternate ? asStartedInAlternate(pendingRecords) : pendingRecords,
     restoreInfo: null,
     isFirstTake: false,
     hasGap: false
@@ -245,7 +263,7 @@ async function replayNormalRows(
   records: readonly PendingOutputRecord[],
   live: TerminalSnapshot,
   resizeModel: string | null | undefined
-): Promise<string[]> {
+): Promise<NormalBufferRows> {
   const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
   const emulator = new DurableHistoryReplayEmulator({
     cols: live.cols,
@@ -259,7 +277,7 @@ async function replayNormalRows(
     if (isValidTerminalHistorySize(live.cols, live.rows)) {
       await replay.resize(live.cols, live.rows)
     }
-    return emulator.readNormalBufferRows().rows
+    return emulator.readNormalBufferRows()
   } finally {
     emulator.dispose()
   }

@@ -1,7 +1,7 @@
-import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
-import { botShareAskerOf } from '../../../../../../shared/bots/chats/bot-home-of'
-import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
+import { botShareAskerOf } from '#shared/bots/chats/bot-home-of'
+import { requireStructuredHost } from '../../../../../bots/hosts/bot-structured-host'
 import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
 import {
   readBotActingTurn,
@@ -10,17 +10,14 @@ import {
   type BotRequestConversation
 } from '../../../../../bots/access/bot-request-asker'
 import { readNewestBotActingTurn } from '../../../../../bots/turns/bot-acting-turn-read'
-import type {
-  AutomationTriggeredBy,
-  BotRequestAsker
-} from '../../../../../../shared/bots/access/bot-acts-for'
+import type { AutomationTriggeredBy, BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import {
   stampedActsFor,
   workspaceOfConversation
 } from '../../../../../bots/access/bot-stamped-askers'
-import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -94,10 +91,15 @@ function botTurnPeople(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): Required<Pick<BotActingTurnLookups, 'bot' | 'onTeam' | 'personName'>> {
-  const bot = botOfSession(runtime.parts.bots.records, sessionId)
+  const { botSessions, records } = runtime.parts.bots
+  const bot = botOfSession(records, sessionId)
   return {
     bot,
-    onTeam: Boolean(bot?.shares?.length && runtime.parts.bots.records.shareRoles.teamOf(bot.id)),
+    // Not known counts as one: whoever asked is looked for past Orca's own messages.
+    onTeam:
+      bot !== null &&
+      (records.shareRoles.mayHaveMembers(bot.id) ||
+        botSessions.writerLines.membersAtStart(sessionId).size > 0),
     personName: (accountId) => (bot && botShareAskerOf(bot, accountId).name) ?? null
   }
 }

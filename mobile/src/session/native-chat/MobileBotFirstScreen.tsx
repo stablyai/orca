@@ -1,29 +1,23 @@
 import { useContext, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { Check, ChevronRight, X } from 'lucide-react-native'
-import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatTurnJournal } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
   nativeChatFirstScreen,
   nativeChatFirstScreenSignIn,
   nativeChatKickoffEnded,
   nativeChatKickoffRefusal,
   type NativeChatFirstScreen
-} from '../../../../src/shared/bots/create/bot-first-screen'
-import {
-  botSetupSteps,
-  type BotSetupStepState
-} from '../../../../src/shared/bots/create/bot-setup-steps'
-import {
-  firstLookRows,
-  type FirstLookRow
-} from '../../../../src/shared/bots/look-around/bot-first-look'
-import { firstLookRowText } from '../../../../src/shared/bots/look-around/bot-first-look-words'
-import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
+} from '#shared/bots/create/bot-first-screen'
+import { botSetupSteps, type BotSetupStepState } from '#shared/bots/create/bot-setup-steps'
+import { firstLookRows, type FirstLookRow } from '#shared/bots/look-around/bot-first-look'
+import { firstLookRowText } from '#shared/bots/look-around/bot-first-look-words'
+import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '#shared/agent-session/view/agent-session-attention-capabilities'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { botKickoffRetry } from '../../bots/core/bot-sheet-operations'
 import { useHostBotById } from '../../bots/core/host-bot-store'
-import { botAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
+import { useBotAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
 import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import {
@@ -49,7 +43,7 @@ import {
 } from './transcript/bot-cards/MobileBotCardParts'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
 import { MobileNativeChatUsageLimitCard } from './transcript/notices/MobileNativeChatUsageLimitStatus'
-import { agentSessionSignInCommand } from '../../../../src/shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { mobileBuiltInSignInCommand } from './transcript/notices/native-chat-notice-sign-in'
 
 /** A new bot's Home Chat while Orca's kickoff turn runs, or after it failed without a word; null
  *  otherwise. Only from a confirmed read of a host that reports its turns (`turnJournal` null until
@@ -119,11 +113,11 @@ export function MobileBotFirstScreen({
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [asking, setAsking] = useState(false)
   const [retryError, setRetryError] = useState<string | null>(null)
+  const agent = useBotAgentLabel(bot?.agent ?? 'claude')
   if (!identity?.botId || !bot) {
     return null
   }
   const { botId } = identity
-  const agent = botAgentLabel(bot.agent)
   const { start, reply } = botSetupSteps({
     turn: firstScreen.turn,
     ended: failed,
@@ -153,9 +147,7 @@ export function MobileBotFirstScreen({
     .findLast((block) => block.type === 'text' && block.failure !== undefined)
   const runInTerminal = notices.onRunInTerminal
   const signInCommand =
-    owed && runInTerminal
-      ? agentSessionSignInCommand(notices.agentName, { account: owed.account, remote: true })
-      : null
+    owed && runInTerminal ? mobileBuiltInSignInCommand(notices.agent, owed.account) : null
   const tryAgain = () => {
     if (!client) {
       return

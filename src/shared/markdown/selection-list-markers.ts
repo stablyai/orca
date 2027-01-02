@@ -9,6 +9,16 @@ type SelectedTextEdges = { first: Text; last: Text } | null
 /** The phone's code blocks have no `<pre>`, so they carry the attribute. */
 export const CODE_BLOCK_SELECTOR = 'pre, [data-native-chat-code-content]'
 
+/** The phone's list items have no `<li>`, so they carry their own marker. */
+const LIST_MARKER_ATTRIBUTE = 'data-native-chat-list-marker'
+
+/** That attribute as react-native-web's `dataSet`. */
+export function phoneListMarkerProps(marker: string): {
+  dataSet: { nativeChatListMarker: string }
+} {
+  return { dataSet: { nativeChatListMarker: marker } }
+}
+
 export type ListMarkerState = {
   listMarkers: boolean
   /** Indent for every later line of the open item: the width of the markers it sits under. */
@@ -26,6 +36,10 @@ export function createListMarkerState({
 
 /** The Markdown marker CSS draws for a rendered list item; null for anything else. */
 function listItemMarker(item: Element, itemNumbers: Map<Element, number>): string | null {
+  const own = item.getAttribute(LIST_MARKER_ATTRIBUTE)
+  if (own !== null) {
+    return own
+  }
   const list = item.tagName === 'LI' ? item.parentElement : null
   if (list?.tagName === 'UL') {
     return '- '
@@ -92,7 +106,7 @@ export function takeListItemText(
 
 /** True when selected text reaches into a list item from outside it, so it needs the markers written back. */
 export function selectedTextEntersListItem(edges: SelectedTextEdges): boolean {
-  return selectedTextEnters(edges, 'li')
+  return selectedTextEnters(edges, `li, [${LIST_MARKER_ATTRIBUTE}]`)
 }
 
 export function selectedTextTouchesCodeBlock(edges: SelectedTextEdges): boolean {

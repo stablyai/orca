@@ -1,17 +1,17 @@
-import type { QueuedEditLeaseLoss } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-lease'
-import { queuedEditPublicationKey } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-publication'
+import type { QueuedEditLeaseLoss } from '#shared/native-chat/input/queued-messages/queued-message-edit-lease'
+import { queuedEditPublicationKey } from '#shared/native-chat/input/queued-messages/queued-message-edit-publication'
 // Edit inside the card while prompts own the composer; host owns durable content, this pane owns typing, a delivery hold lease and compare-and-set Save.
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { agentSessionSendBodyFingerprint } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   queuedCardOnScreen,
   queuedEditChangedNotice,
   queuedMessageEditableText,
   queuedMessageWithEdit
-} from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
+} from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { queuedEditNotice } from './queued-message-edit-notices'
 import {
   createNativeChatQueuedEditDraft,
@@ -32,24 +32,27 @@ import {
   changeNativeChatQueuedEditText,
   nativeChatQueuedEditSaving,
   nativeChatQueuedEditEditor,
+  type CloseNativeChatQueuedEdit,
   type StructuredQueuedEditArgs,
   type NativeChatQueuedEditSession as Edit
 } from './native-chat-queued-edit-session'
 
 export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditArgs) {
-  const { transport, messages, cards, submissions, composerScopeKey, promptOpen, remove } = args
+  const { transport, messages, cards, submissions, composerScopeKey, promptOpen } = args
+  const { remove, admitRemove } = args
   const { target, sessionId, capable, write } = transport
   const imagesCapable = transport.imagesCapable === true
   const scope = `${structuredAgentSessionHostKey(target)}:${sessionId}:${composerScopeKey ?? ''}`
   const { activeRef, shown, setShown, reopenRef } = useKeptNativeChatQueuedEdit()
   const latest = useRef({ messages, cards, submissions, promptOpen })
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { messages, cards, submissions, promptOpen }
     const edit = activeRef.current
     if (edit?.scope === scope) {
       edit.view = latest.current
+      edit.remove = admitRemove(edit.messageId)
     }
-  }, [activeRef, messages, cards, submissions, promptOpen, scope])
+  }, [activeRef, admitRemove, messages, cards, submissions, promptOpen, scope])
 
   const render = useCallback(
     (edit: Edit | null) => {
@@ -58,8 +61,8 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
     },
     [activeRef, setShown]
   )
-  const close = useCallback(
-    (edit = activeRef.current) => {
+  const close: CloseNativeChatQueuedEdit = useCallback(
+    (edit = activeRef.current, after) => {
       if (!edit || edit.closed) {
         return
       }
@@ -67,7 +70,7 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
       if (activeRef.current === edit) {
         render(null)
       }
-      edit.lease.end()
+      edit.lease.end(after)
       discardNativeChatQueuedEdit(edit)
     },
     [activeRef, render]
@@ -78,7 +81,7 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
       if (edit.closed) {
         return
       }
-      if (handBackNativeChatQueuedEdit(edit, edit.uncertain)) {
+      if (handBackNativeChatQueuedEdit(edit, { force: edit.uncertain }).moved) {
         toast.error(queuedEditNotice(edit.view.promptOpen ? 'editGonePrompt' : 'editGone'))
       }
       close(edit)
@@ -144,7 +147,10 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
       } else if (outcome === 'changed') {
         toast.error(
           queuedEditNotice(
-            queuedEditChangedNotice(handBackNativeChatQueuedEdit(edit, true), edit.view.promptOpen)
+            queuedEditChangedNotice(
+              handBackNativeChatQueuedEdit(edit, { force: true }).moved,
+              edit.view.promptOpen
+            )
           )
         )
         if (!edit.pendingClose) {
@@ -209,7 +215,8 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
         closed: false,
         pendingClose: false,
         view: latest.current,
-        lease
+        lease,
+        remove: admitRemove(messageId)
       }
       render(edit)
       await lease.acquired.catch(() => null)
@@ -222,6 +229,7 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
     },
     [
       activeRef,
+      admitRemove,
       capable,
       composerScopeKey,
       messages,

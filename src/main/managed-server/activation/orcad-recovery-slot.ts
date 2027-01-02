@@ -16,18 +16,19 @@ import {
   orcadLivenessProvenExited,
   parseOrcadLiveness,
   type OrcadLiveness
-} from '../install/orcad-remote-launch'
+} from '../install/launch/orcad-remote-launch'
 import {
   orcadStopFreedTheHost,
   type OrcadStopOutcome
 } from '../install/orcad-remote-process-control'
 import {
   execOrcadRemote,
+  readOrcadRemote,
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
 import { stopInterruptedBunSlot, stopOrcadSlot } from './orcad-slot-stop'
 import { stopNeverReadyOrcadSlot } from './orcad-interrupted-start'
-import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
+import type { OrcadSlotProcess } from '../install/launch/orcad-never-ready-process'
 import { orcadActivationTransactionRoot } from './orcad-activation-transaction'
 import { heldDataRootOwnerFromOrcadLog } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {
@@ -96,7 +97,7 @@ export async function ensureOrcadSlotServing(
   identity: OrcadSlotIdentity
 ): Promise<ServeReadiness> {
   const liveness = parseOrcadLiveness(
-    await execOrcadRemote(options, orcadLivenessProbeCommand(options.host, identity.remoteDir))
+    await readOrcadRemote(options, orcadLivenessProbeCommand(options.host, identity.remoteDir))
   )
   if (liveness === 'LIVE') {
     return probeActiveOrcadReadiness(
@@ -273,6 +274,6 @@ export async function slotLiveness(
   remoteDir: string
 ): Promise<OrcadLiveness> {
   return parseOrcadLiveness(
-    await execOrcadRemote(options, orcadLivenessProbeCommand(options.host, remoteDir))
+    await readOrcadRemote(options, orcadLivenessProbeCommand(options.host, remoteDir))
   )
 }

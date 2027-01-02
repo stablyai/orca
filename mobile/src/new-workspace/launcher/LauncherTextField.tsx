@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { View, type HostInstance, type TextInputInstance } from 'react-native'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { readMobileDictationAnchor } from '../../dictation/mobile-dictation-text-insertion'
 import { useTextInputScrollEdges } from '../../platform/text-input/text-input-scroll-edges'
@@ -126,7 +127,9 @@ export function LauncherTextField(props: {
           ) : null}
           {/* A kept recording's Retry takes its place. */}
           {dictation.failed ? null : (
-            <View style={showsMic ? styles.sendBesideMic : styles.fixed}>{props.send}</View>
+            <ReadFirst inBox style={showsMic ? styles.sendBesideMic : styles.fixed}>
+              {props.send}
+            </ReadFirst>
           )}
         </>
       }

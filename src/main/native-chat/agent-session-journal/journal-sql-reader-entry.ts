@@ -9,7 +9,11 @@ import Database from '../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { journalSqlSourceFailure } from './journal-sql-failure'
 import { journalSqlStorageFailure } from './sql-writer/journal-sql-full-disk'
-import type { JournalSqlReaderRequest, JournalSqlReaderReply } from './journal-sql-reader-protocol'
+import type {
+  JournalSqlReaderClose,
+  JournalSqlReaderRequest,
+  JournalSqlReaderReply
+} from './journal-sql-reader-protocol'
 import { prepareJournalDomainImport, type JournalDomainImport } from './journal-domain-import'
 import { readJournalSqlDatabase } from './chat-reads/journal-sql-database-read'
 import { readJournalSqlFindTexts, readJournalSqlPoint } from './journal-sql-point-read'
@@ -22,7 +26,11 @@ import * as WorkerLedger from '../../worker-threads/worker-send-ledger'
 import { settleJournalLazyOutputs } from './output/journal-stored-output'
 import { measureJournalReaderReply } from './sql-reader/journal-sql-reader-reply-limit'
 import * as ReplyCredit from './sql-reader/journal-sql-reader-reply-credit'
-import { SlowSnapshotTimer } from './sql-reader/journal-read-snapshot-span'
+import {
+  JOURNAL_READ_SNAPSHOT_SLOW_MS,
+  SlowSnapshotTimer,
+  timedSqliteStatement
+} from './sql-reader/journal-read-snapshot-span'
 import { JournalSqlReaderWalGap } from './sql-reader/journal-sql-reader-wal-gap'
 
 WorkerLedger.installWorkerSendLedger('orca-journal-sql-reader')
@@ -44,9 +52,18 @@ let fork: { id: number; preparation: JournalForkPreparation } | undefined
 const historyPages = new JournalProviderHistoryPages()
 const conversions = new Map<number, JournalDomainImport['pages']>()
 const replyCredit = ReplyCredit.parseJournalReaderReplyCreditGrant(workerData.replyCredit)
+let closing = false
+let closed = false
 let requests = Promise.resolve()
 const snapshotTimer = new SlowSnapshotTimer()
+const isClosing = (): boolean =>
+  closing ||
+  (replyCredit !== undefined && ReplyCredit.isJournalReaderReplyCreditClosed(replyCredit))
+
 function reply(message: JournalSqlReaderReply): void {
+  if (isClosing()) {
+    return
+  }
   // No getter crosses to main: anything still lazy is restored before it is measured.
   settleJournalLazyOutputs(message)
   // An oversized reply fails its request instead of the receiving thread running out of memory.
@@ -57,9 +74,16 @@ function reply(message: JournalSqlReaderReply): void {
     port.postMessage(timed)
     return
   }
-  const granted = takeJournalReaderReplyCredit(replyCredit, bytes)
+  const creditState = takeJournalReaderReplyCredit(replyCredit, bytes)
+  if (creditState === 'closed') {
+    return
+  }
   try {
-    port.postMessage({ ...timed, bytes, ...(granted ? {} : { creditWaitExpired: true }) })
+    port.postMessage({
+      ...timed,
+      bytes,
+      ...(creditState === 'granted' ? {} : { creditWaitExpired: true })
+    })
   } catch (error) {
     // Main will never see this reply, so it can never return the credit.
     ReplyCredit.returnJournalReaderReplyCredit(replyCredit, bytes)
@@ -67,19 +91,22 @@ function reply(message: JournalSqlReaderReply): void {
   }
 }
 
-/** Blocks this reader, never main, until its reply fits; false when it gave up waiting. */
+/** Blocks this reader, never main, until its reply fits, the wait expires, or close is signalled. */
 function takeJournalReaderReplyCredit(
   grant: ReplyCredit.JournalReaderReplyCreditGrant,
   bytes: number
-): boolean {
+): 'granted' | 'expired' | 'closed' {
   const releases = ReplyCredit.journalReaderReplyCreditReleases(grant)
   const started = Date.now()
   let lastRelease = Atomics.load(releases.counters, releases.index)
   let lastReleaseAt = -Infinity
   while (true) {
     const released = Atomics.load(releases.counters, releases.index)
+    if (ReplyCredit.isJournalReaderReplyCreditClosed(grant)) {
+      return 'closed'
+    }
     if (ReplyCredit.tryTakeJournalReaderReplyCredit(grant, bytes)) {
-      return true
+      return 'granted'
     }
     const at = Date.now()
     if (released !== lastRelease) {
@@ -93,7 +120,7 @@ function takeJournalReaderReplyCredit(
       : ReplyCredit.JOURNAL_READER_REPLY_STALL_WAIT_MS
     if (waited >= limit) {
       ReplyCredit.forceJournalReaderReplyCredit(grant, bytes)
-      return false
+      return 'expired'
     }
     Atomics.wait(
       releases.counters,
@@ -110,25 +137,38 @@ try {
   if (String(db.pragma('journal_mode', { simple: true })).toLowerCase() !== 'wal') {
     throw new Error('journal SQL reader requires WAL mode')
   }
-  reply({ type: 'ready' })
+  if (isClosing()) {
+    closeReader()
+  } else {
+    reply({ type: 'ready' })
+  }
 } catch (error) {
   reply({ type: 'failed', error: journalSqlStorageFailure(error, databaseDirectory) })
-  db?.close()
-  db = undefined
-  port.close()
+  closeReader()
 }
 let pendingCount = 0
-port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
-  pendingCount += 1
+port.on('message', (message: JournalSqlReaderRequest | JournalSqlReaderClose) => {
   idleShrink.clear()
+  if ('type' in message) {
+    closing = true
+    void requests.finally(closeReader)
+    return
+  }
+  if (closing) {
+    return
+  }
+  const { id, operation } = message
+  pendingCount += 1
   requests = requests
     .then(() => handle(id, operation))
-    .catch(() => {})
+    .catch(() => {
+      // Keep the serialized request chain alive across unexpected failures.
+    })
     .finally(() => {
       pendingCount -= 1
-      if (pendingCount === 0 && db && !fork && conversions.size === 0) {
+      if (!closing && pendingCount === 0 && db && !fork && conversions.size === 0) {
         idleShrink.schedule(() => {
-          if (pendingCount !== 0 || fork || conversions.size !== 0) {
+          if (closing || pendingCount !== 0 || fork || conversions.size !== 0) {
             return null
           }
           closeOriginal()
@@ -138,11 +178,15 @@ port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
     })
 })
 port.on('close', () => {
+  closing = true
   idleShrink.clear()
   closeOriginal()
 })
 
 async function handle(id: number, operation: JournalSqlReaderRequest['operation']): Promise<void> {
+  if (isClosing()) {
+    return
+  }
   try {
     if (!db) {
       throw new Error('journal SQL reader is unavailable')
@@ -156,6 +200,44 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     }
     if (!fork && operation.kind !== 'conversion-release') {
       await walGap.wait()
+      if (isClosing()) {
+        return
+      }
+    }
+    // A staged export releases each read transaction before formatting and file writes.
+    if (
+      operation.kind === 'point' &&
+      operation.request.operation.kind === 'continuation-transcript'
+    ) {
+      const { stageContinuationTranscript } =
+        await import('../conversation-context/agent-session-continuation-transcript')
+      if (isClosing()) {
+        return
+      }
+      let longest = 0
+      const transcript = await stageContinuationTranscript(
+        db,
+        operation.request.sessionId,
+        operation.request.operation.input,
+        (source, request) => {
+          if (isClosing()) {
+            throw new Error('journal SQL reader is closing')
+          }
+          return timedSqliteStatement(
+            (ms) => {
+              longest = Math.max(longest, ms)
+            },
+            () => readJournalSqlPoint(source, request)
+          )
+        }
+      )
+      reply({
+        type: 'point',
+        id,
+        result: { kind: 'continuation-transcript', transcript },
+        ...(longest >= JOURNAL_READ_SNAPSHOT_SLOW_MS ? { snapshotMs: longest } : {})
+      })
+      return
     }
     snapshotTimer.start(operation)
     switch (operation.kind) {
@@ -164,6 +246,9 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
           throw new Error('fork reader reservation is not exclusive')
         }
         const { JournalForkPreparation } = await import('./forks/journal-fork-preparation')
+        if (isClosing()) {
+          return
+        }
         fork = { id, preparation: new JournalForkPreparation(db, operation.input) }
         reply({ type: 'fork-prepared', id })
         break
@@ -182,6 +267,12 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         fork = undefined
         reply({ type: 'released', id })
         break
+      case 'chat-file-check': {
+        const { checkReceivedChat } = await import('./forks/chat-move-file-check')
+        checkReceivedChat(operation.chat)
+        reply({ type: 'chat-file-checked', id })
+        break
+      }
       case 'import-state':
         reply({
           type: 'import-state',
@@ -284,14 +375,11 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
       }
     }
     if (retire) {
-      idleShrink.clear()
       reply({ type: 'failed', error: journalSqlStorageFailure(error, databaseDirectory) })
-      closeOriginal()
-      try {
-        db?.close()
-      } catch {}
-      db = undefined
-      port.close()
+      closeReader()
+      return
+    }
+    if (isClosing()) {
       return
     }
     const failed =
@@ -300,6 +388,31 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         : journalSqlStorageFailure(error, databaseDirectory)
     reply({ type: 'failed', id, error: failed })
   }
+}
+
+function closeReader(): void {
+  if (closed) {
+    return
+  }
+  closing = true
+  closed = true
+  idleShrink.clear()
+  const activeFork = fork
+  fork = undefined
+  try {
+    activeFork?.preparation.close()
+  } catch {
+    // Best-effort cleanup while closing the reader.
+  }
+  conversions.clear()
+  closeOriginal()
+  try {
+    db?.close()
+  } catch {
+    // Ignore errors when closing an already-closed or failed database handle.
+  }
+  db = undefined
+  port.close()
 }
 
 function closeOriginal(): void {

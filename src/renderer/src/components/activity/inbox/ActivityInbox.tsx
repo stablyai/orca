@@ -27,13 +27,13 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsSeenVersion, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import { VIRTUALIZED_LIST_MIN_ROWS, VirtualizedList } from '@/components/ui/virtualized-list'
 import { getFocusedAgentPaneKeyForWorktree } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
-import type { ThreadReadFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import type { ThreadReadFilter } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import { useAllAgentPaneThreads } from '../threads/use-agent-pane-threads'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { useActivityScopeFilter } from '../thread-list/use-activity-scope-filter'
 import { isActivityScopeActive } from '../thread-list/activity-scope-filter'
 import { useActivityThreadActionBindings } from '../thread-list/use-activity-thread-action-bindings'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { keptItemLeft } from './activity-inbox-opened'
 import { useActivityInboxOpenedEntry } from './use-activity-inbox-opened-entry'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
@@ -129,7 +129,7 @@ export default function ActivityInbox({
     () => recomputeOn([bots, lineage, folders, worktreeRows, detectedRows], () => new WeakMap()),
     [bots, lineage, folders, worktreeRows, detectedRows]
   )
-  const { entries: agentEntries, hiddenUnread } = useMemo(
+  const agentEntries = useMemo(
     () => agentEntriesOf(allThreads, bots, agentEntryCache),
     [allThreads, bots, agentEntryCache]
   )
@@ -243,11 +243,11 @@ export default function ActivityInbox({
   const agentThreads = useMemo(() => agentEntries.map((entry) => entry.thread), [agentEntries])
   // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it.
   const markAllReadThreads = useMemo(
-    () => [
-      ...agentEntries.filter((entry) => !entry.todo).map((entry) => entry.thread),
-      ...hiddenUnread
-    ],
-    [agentEntries, hiddenUnread]
+    () =>
+      entries.flatMap((entry) =>
+        entry.kind === 'agent' && isActivityInboxEntryNews(entry) ? [entry.thread] : []
+      ),
+    [entries]
   )
   const threadActions = useActivityThreadActionBindings({
     visibleThreads: agentThreads,

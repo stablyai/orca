@@ -3,6 +3,8 @@ import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
 import { retireReplacedPaneBinding } from '../../ipc/pty/pane/pane-owner-replacement'
+import { isPromptEditorOpen } from '../../providers/foreground/prompt-editor'
+import { readLocalPtyRootPid } from '../terminal/wait/launched-agent-foreground'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-wait-timeout'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import { PaneRestartAttempt } from './pane-restart-attempt'
@@ -101,6 +103,12 @@ export class InPlacePaneRestarts {
         })
       if (!isCurrent) {
         return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
+      }
+      const rootPid = session.promptEditorChecked
+        ? undefined
+        : await readLocalPtyRootPid(this.deps.ptyHost.ptyController, ptyId).catch(() => undefined)
+      if (rootPid && (await isPromptEditorOpen(rootPid))) {
+        return attempt.refuse('unsent_input')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
       if (await attempt.isLiveElsewhere()) {

@@ -41,6 +41,7 @@ export function PickerListDrawer<T extends PickerListItem>({
 }: Props<T>) {
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
+  const list = useRef<FlatList<T>>(null)
   const [closing, setClosing] = useState(false)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const drawerVisible = visible && !closing
@@ -88,6 +89,7 @@ export function PickerListDrawer<T extends PickerListItem>({
         <SheetHeader title={title} />
       </View>
       <FlatList
+        ref={list}
         data={items}
         extraData={colorScheme}
         keyExtractor={(item) => item.id}

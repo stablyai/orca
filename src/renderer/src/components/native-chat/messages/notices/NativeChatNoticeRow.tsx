@@ -102,6 +102,7 @@ export function NativeChatNoticeRow({
   timestamp = null,
   agentName,
   hostAgentName,
+  executionHostId,
   suppressUsageLimitRow = true
 }: {
   block: NativeChatTextBlock
@@ -111,9 +112,10 @@ export function NativeChatNoticeRow({
   agentName?: string
   /** The agent's English name as its host writes it; matches host words the shown label may not. */
   hostAgentName?: string
+  executionHostId?: string
   /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
   suppressUsageLimitRow?: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const inGroupRoom = useContext(NativeChatBotAnswerContext)
@@ -142,7 +144,7 @@ export function NativeChatNoticeRow({
     return <NativeChatForkedFromRow look={look} />
   }
   if (look.kind === 'harness-switched') {
-    return <NativeChatHarnessSwitchedRow look={look} />
+    return <NativeChatHarnessSwitchedRow look={look} executionHostId={executionHostId} />
   }
   if (look.kind === 'automatic-switch') {
     return <NativeChatAutomaticSwitchRow look={look} />
@@ -310,6 +312,10 @@ export function NativeChatNoticeRow({
   const machine = hostLabel ?? (remoteHost ? nativeChatUnnamedServerText() : null)
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
+  // A move says elsewhere why the reply stopped; only its Continue needs the row.
+  if (orcaStop?.cause === 'move' && !continueOffered) {
+    return null
+  }
   const failure = readWholeAgentSessionFailureFact(block.failure)
   const tooOld = ownCliTooOld(failure)
   if (tooOld) {

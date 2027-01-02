@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { BotsKeyboardCycleEntry } from './bots-keyboard-cycle-entries'
 import {
   getCyclableRowIdentity,
@@ -7,8 +7,8 @@ import {
   resolveCycleAnchorExecutionHostId,
   resolveCycleAnchorWorktreeId,
   resolveCycledSidebarTarget,
-  type resolveCycledWorkspaceRow,
-  resolveCycledWorktreeId
+  resolveCycledWorktreeId,
+  type SidebarCycleArgs
 } from './worktree-keyboard-cycle'
 import type { RenderedWorkspaceRow } from './worktree-sidebar-row-preference'
 
@@ -27,7 +27,7 @@ type CycleCandidate = { identity: string; worktreeId: string; stop: SidebarCycle
  * first stop going down or the last going up. History supplies an anchor when no workspace is active.
  */
 export function resolveCycledSidebarStop(
-  args: Parameters<typeof resolveCycledWorkspaceRow>[0] & {
+  args: SidebarCycleArgs & {
     botsEntries: readonly BotsKeyboardCycleEntry[]
     /** Bots sits above Projects (the sidebar's default order). */
     botsFirst: boolean

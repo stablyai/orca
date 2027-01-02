@@ -12,9 +12,9 @@ export {
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { normalizeLocalBranchRef } from '../../git/worktrees/worktree-operation-options'
 import { acquireWatcherRemovalGate, type WatcherRemovalGate } from './watcher-removal-gate'
 import { runWorktreeChangeInvalidators } from '../catalog/worktree-change-invalidators'
@@ -181,7 +181,8 @@ export function retryFailedWorktreeRemoval(
       // Whoever forces this retry decides; without a choice the first request's protection stays.
       keepCompanionChanges:
         force === undefined ? original.keepCompanionChanges : keepCompanionChanges,
-      deleteBranch: deleteBranch ?? original.deleteBranch
+      deleteBranch: deleteBranch ?? original.deleteBranch,
+      requestedAt: Date.now()
     }
     const settlement = addPendingRemoval(record)
     const job = jobFor(record)

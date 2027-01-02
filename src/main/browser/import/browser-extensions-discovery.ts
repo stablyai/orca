@@ -64,20 +64,24 @@ async function isRealpathContained(root: string, candidate: string): Promise<boo
   }
 }
 
-async function resolveLocalizedExtensionName(
+export async function resolveLocalizedExtensionName(
   rawName: string,
   profileDir: string,
   extensionPath: unknown,
-  defaultLocale: unknown
-): Promise<string> {
+  defaultLocale: unknown,
+  signal?: AbortSignal
+): Promise<string | undefined> {
   const match = /^__MSG_(.+)__$/.exec(rawName.trim())
   if (!match || typeof extensionPath !== 'string') {
     return rawName
   }
   const extensionsDir = join(profileDir, 'Extensions')
   const extensionRoot = isSafeRelativeSubpath(extensionsDir, extensionPath)
-  if (!extensionRoot || !(await isRealpathContained(extensionsDir, extensionRoot))) {
+  if (!extensionRoot) {
     return rawName
+  }
+  if (!(await isRealpathContained(extensionsDir, extensionRoot))) {
+    return undefined
   }
 
   const rawKey = match[1]
@@ -90,10 +94,12 @@ async function resolveLocalizedExtensionName(
   localeSet.add('en_US')
 
   for (const locale of localeSet) {
+    signal?.throwIfAborted()
     const messageFile = join(extensionRoot, '_locales', locale, 'messages.json')
     if (!(await isRealpathContained(extensionsDir, messageFile))) {
       continue
     }
+    signal?.throwIfAborted()
     const messages = await readProfileJson(messageFile, MAX_MESSAGES_BYTES)
     if (!messages) {
       continue
@@ -162,26 +168,54 @@ export async function readExtensionSettingsMap(
   return foundFile ? merged : null
 }
 
+function isBuiltInExtension(entry: Record<string, unknown>): boolean {
+  return (
+    entry.location === CHROME_LOCATION_COMPONENT ||
+    entry.location === CHROME_LOCATION_EXTERNAL_COMPONENT ||
+    entry.location === CHROME_LOCATION_COMMAND_LINE ||
+    entry.was_installed_by_default === true ||
+    entry.was_installed_by_oem === true
+  )
+}
+
+/** Without a profile folder nothing vouches for a row, so it has to name the store itself. */
+function isOutsideWebStore(
+  entry: Record<string, unknown>,
+  updateUrl: unknown,
+  fromProfile: boolean
+): boolean {
+  const storeUpdates = usesChromeWebStoreUpdates(updateUrl)
+  return (
+    entry.location === CHROME_LOCATION_UNPACKED ||
+    entry.from_webstore === false ||
+    storeUpdates === false ||
+    (!fromProfile && !storeUpdates && entry.from_webstore !== true)
+  )
+}
+
+function onlyWebStoreReason(): string {
+  return translateMain(
+    'browser.import.extensions.onlyChromeWebStore',
+    'Only Chrome Web Store extensions can be imported'
+  )
+}
+
 /** Classifies extensions found in a Chromium profile's preferences for batch Web Store import. */
 export async function classifyChromiumProfileExtensions(
   settings: Record<string, Record<string, unknown>>,
-  profileDir?: string
+  profileDir?: string,
+  mode: 'import' | 'preview' | 'extensionNames' = 'import',
+  signal?: AbortSignal
 ): Promise<DiscoveredChromiumExtension[]> {
   const results: DiscoveredChromiumExtension[] = []
 
   for (const [id, entry] of Object.entries(settings)) {
+    signal?.throwIfAborted()
     if (isChromiumExtensionDisabled(entry)) {
       continue
     }
 
-    const location = typeof entry.location === 'number' ? entry.location : null
-    const isInternalOrDefault =
-      location === CHROME_LOCATION_COMPONENT ||
-      location === CHROME_LOCATION_EXTERNAL_COMPONENT ||
-      location === CHROME_LOCATION_COMMAND_LINE ||
-      entry.was_installed_by_default === true ||
-      entry.was_installed_by_oem === true
-
+    const isInternalOrDefault = isBuiltInExtension(entry)
     const manifest = isPlainRecord(entry.manifest) ? entry.manifest : null
     // Drop built-in browser components, command-line internals, themes, and apps silently.
     if (isInternalOrDefault || (manifest && ('theme' in manifest || 'app' in manifest))) {
@@ -194,66 +228,44 @@ export async function classifyChromiumProfileExtensions(
 
     if (!manifest) {
       // Chromium omits cached manifests for unpacked extensions, so report them before dropping manifest-less rows.
-      if (location === CHROME_LOCATION_UNPACKED) {
-        results.push({
-          kind: 'skipped',
-          id,
-          name: id,
-          reason: translateMain(
-            'browser.import.extensions.onlyChromeWebStore',
-            'Only Chrome Web Store extensions can be imported'
-          )
-        })
+      if (mode === 'import' && entry.location === CHROME_LOCATION_UNPACKED) {
+        results.push({ kind: 'skipped', id, name: id, reason: onlyWebStoreReason() })
       }
       continue
     }
 
+    const outsideStore = isOutsideWebStore(entry, manifest.update_url, Boolean(profileDir))
+    if (mode !== 'import' && (outsideStore || manifest.manifest_version !== 3)) {
+      continue
+    }
     const rawName =
       typeof manifest.name === 'string' && manifest.name.trim()
         ? clampExtensionName(manifest.name)
         : id
-    const name = profileDir
-      ? await resolveLocalizedExtensionName(
-          rawName,
-          profileDir,
-          entry.path,
-          manifest.default_locale
-        )
-      : rawName
+    const name =
+      profileDir && mode !== 'preview'
+        ? ((await resolveLocalizedExtensionName(
+            rawName,
+            profileDir,
+            entry.path,
+            manifest.default_locale,
+            signal
+          )) ?? rawName)
+        : rawName
 
-    const storeUpdates = usesChromeWebStoreUpdates(manifest.update_url)
-    if (
-      location === CHROME_LOCATION_UNPACKED ||
-      entry.from_webstore === false ||
-      storeUpdates === false ||
-      (!profileDir && !storeUpdates && entry.from_webstore !== true)
-    ) {
-      results.push({
-        kind: 'skipped',
-        id,
-        name,
-        reason: translateMain(
-          'browser.import.extensions.onlyChromeWebStore',
-          'Only Chrome Web Store extensions can be imported'
-        )
-      })
-      continue
-    }
-
-    if (manifest.manifest_version !== 3) {
-      results.push({
-        kind: 'skipped',
-        id,
-        name,
-        reason: translateMain(
-          'browser.import.extensions.manifestV2Unsupported',
-          'Manifest V2 extensions are no longer supported'
-        )
-      })
-      continue
-    }
-
-    results.push({ kind: 'installable', id, name })
+    const skipReason = outsideStore
+      ? onlyWebStoreReason()
+      : manifest.manifest_version !== 3
+        ? translateMain(
+            'browser.import.extensions.manifestV2Unsupported',
+            'Manifest V2 extensions are no longer supported'
+          )
+        : null
+    results.push(
+      skipReason === null
+        ? { kind: 'installable', id, name }
+        : { kind: 'skipped', id, name, reason: skipReason }
+    )
   }
 
   return results

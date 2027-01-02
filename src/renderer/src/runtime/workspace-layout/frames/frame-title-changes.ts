@@ -3,8 +3,8 @@
 import type { LiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { TerminalTabTitleUpdate } from '@/store/terminals/tabs/presentation/terminal-tab-title-batch'
 import { shownLiveTitle } from '@/store/workspace-layout/frames/frame-slice-live-titles'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { PublishedTab } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { PublishedTab } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
 /** A flush's tab title changes; a tab whose focused pane has no live title while the tab bar shows one lands in `dropped`. */
 export type FrameTitleChanges = {

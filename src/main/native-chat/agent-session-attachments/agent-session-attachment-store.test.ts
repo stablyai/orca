@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import {
   collectMoveReferences,
   moveBody,
+  movedUploadIds,
   moveText
 } from '../agent-session-journal/forks/chat-move-paths'
 import {
@@ -331,6 +332,18 @@ it("moves a sent file's card with its path, and keeps the names when longer path
   }
 })
 
+it('brings the visuals of narration along, never those a private thought names', () => {
+  const visuals = (presentation?: 'narration') => {
+    const refs = { uploads: new Set<string>(), visuals: new Set<string>() }
+    const text = 'Here is the report.\n\n::orca-visual{file="report.html"}'
+    const block = { type: 'text' as const, text, ...(presentation ? { presentation } : {}) }
+    collectMoveReferences('/a', { kind: 'message', role: 'reasoning', blocks: [block] }, refs)
+    return [...refs.visuals]
+  }
+  expect(visuals('narration')).toEqual(['report.html'])
+  expect(visuals()).toEqual([])
+})
+
 it('puts a changed upload beside the one here and refuses one that escapes its folder', async () => {
   const state = await mkdtemp(join(tmpdir(), 'move-files-'))
   roots.push(state)
@@ -365,6 +378,15 @@ it('puts a changed upload beside the one here and refuses one that escapes its f
   } finally {
     db.close()
   }
+  // A bot's items and each of its chats find the same place for it, without asking one another.
+  const ofBot = await receiveAssets(state, 'target', move, { ...file, id }, 'move-1')
+  expect(ofBot.paths.ids).toEqual(movedUploadIds('move-1', [id]))
+  expect(await readFile(ofBot.files[0].path, 'utf8')).toBe('pixels')
+  // Changed here since: another of its chats shares it as it is, and holds it too.
+  await writeFile(ofBot.files[0].path, 'changed here')
+  const again = await receiveAssets(state, 'second', move, { ...file, id }, 'move-1')
+  expect(again.files).toEqual([{ ...ofBot.files[0], size: 12 }])
+  await rm(dirname(ofBot.files[0].path), { recursive: true })
   await rm(dirname(arrived), { recursive: true })
   const bytes = await readFile(move)
   bytes.write('../escape', bytes.lastIndexOf('image.png'))

@@ -1,13 +1,18 @@
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionRewindConfirmAnswer } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import { StyleSheet, Text, View } from 'react-native'
+import type { AgentSessionRewindCheckpointAvailability } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindConfirmAnswer } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
+import { ReadFirst } from '../../../../components/bottom-drawer/ReadFirst'
+import { useReadBeforePress } from '../../../../components/bottom-drawer/second-tap-guard'
+import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { triggerMediumImpact } from '../../../../platform/haptics/haptics'
 import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { sayMobileNativeChatRewindCheckpointUnavailable } from '../../history/mobile-native-chat-rewind-copy'
 import type { MobileNativeChatRewindDialogState } from './use-mobile-native-chat-rewind-dialog'
 
@@ -61,10 +66,13 @@ function MobileNativeChatFileRewindSheet({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const [restoreFiles, setRestoreFiles] = useState(true)
   const isChecking = availability === 'checking'
   const canRestoreFiles = !isChecking && availability.canRestoreFiles
   const willRestoreFiles = canRestoreFiles && restoreFiles
+  // The check can finish under the finger, and then the button does more.
+  const wasRead = useReadBeforePress(`${isChecking}:${willRestoreFiles}`)
   const toggleLabel = t('chat.rewind.restoreFilesLabel', 'Also rewind workspace files')
   const toggleNote = isChecking
     ? t('chat.rewind.checkingSnapshot', 'Checking file snapshot...')
@@ -78,7 +86,9 @@ function MobileNativeChatFileRewindSheet({
   return (
     <BottomDrawer visible onClose={() => onClose({ confirmed: false })}>
       <View style={styles.content}>
-        <Text style={styles.title}>{t('chat.rewind.title', 'Rewind to here?')}</Text>
+        <Text style={styles.title} accessibilityRole="header">
+          {t('chat.rewind.title', 'Rewind to here?')}
+        </Text>
         <Text style={styles.message}>
           {t(
             'chat.rewind.confirmationBase',
@@ -98,30 +108,36 @@ function MobileNativeChatFileRewindSheet({
           />
         </View>
       </View>
-      <View style={styles.actions}>
-        <Pressable
-          disabled={isChecking}
-          style={({ pressed }) => [
-            styles.button,
-            willRestoreFiles ? styles.destructiveButton : styles.primaryButton,
-            isChecking && styles.disabled,
-            pressed && !isChecking && styles.pressed
-          ]}
-          onPress={() => onClose({ confirmed: true, restoreFiles: willRestoreFiles })}
-        >
-          <Text style={willRestoreFiles ? styles.destructiveText : styles.primaryText}>
-            {willRestoreFiles
+      <ReadFirst style={styles.actions}>
+        <MobilePendingButton
+          label={
+            willRestoreFiles
               ? t('chat.rewind.confirmWithFiles', 'Rewind chat & files')
-              : t('chat.rewind.confirm', 'Rewind')}
-          </Text>
-        </Pressable>
-        <Pressable
-          style={({ pressed }) => [styles.button, styles.cancelButton, pressed && styles.pressed]}
+              : t('chat.rewind.confirm', 'Rewind')
+          }
+          disabled={isChecking}
+          onPress={() => {
+            if (!wasRead()) {
+              return
+            }
+            triggerMediumImpact()
+            onClose({ confirmed: true, restoreFiles: willRestoreFiles })
+          }}
+          spinnerColor={colors.bgBase}
+          style={[
+            styles.button,
+            willRestoreFiles ? styles.destructiveButton : styles.primaryButton
+          ]}
+          labelStyle={willRestoreFiles ? styles.destructiveText : styles.primaryText}
+        />
+        <MobilePendingButton
+          label={t('common.cancel', 'Cancel')}
           onPress={() => onClose({ confirmed: false })}
-        >
-          <Text style={styles.cancelText}>{t('common.cancel', 'Cancel')}</Text>
-        </Pressable>
-      </View>
+          spinnerColor={colors.textSecondary}
+          style={[styles.button, styles.cancelButton]}
+          labelStyle={styles.cancelText}
+        />
+      </ReadFirst>
     </BottomDrawer>
   )
 }
@@ -171,9 +187,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm
   },
   button: {
+    minHeight: 48,
     paddingVertical: spacing.sm + 2,
     borderRadius: radii.control,
-    alignItems: 'center'
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   primaryButton: {
     backgroundColor: colors.textPrimary
@@ -183,12 +201,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   cancelButton: {
     backgroundColor: colors.sheetGroup
-  },
-  disabled: {
-    opacity: 0.45
-  },
-  pressed: {
-    opacity: 0.7
   },
   primaryText: {
     ...type.button,

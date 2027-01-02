@@ -57,6 +57,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   startNoAnswerStep: 'Check whether it is overloaded, then send your message again.',
   startNoAnswerHint: 'On Linux, its user service (systemd) may not be answering.',
   startServiceRestarted: "Orca's background service restarted while this chat was starting.",
+  startModelProviderMissing:
+    "{{agent}} can't find this chat's model provider. Add it back to config.toml, or start a new chat.",
   startServerLog:
     "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
   mcpServerFailed: 'The {{server}} MCP server failed to connect. Reconnect it or remove it.',
@@ -113,7 +115,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   claudeAccountFolderMissing: CLAUDE_PROFILE_MISSING_MESSAGE,
   claudeAccountSetupFailed: CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   codexSystemHomeMissing:
-    'Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
+    'The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
   agentCommandNotRunnable:
     "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
   agentCommandFailed:
@@ -129,6 +131,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   botToolsGatewayOutdated:
     "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
   ...LAUNCH_PREPARATION_COPY,
+  // What a host records: older apps translate only these words, so apps show a newer sentence instead.
   conversationOpenElsewhere:
     'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
   conversationHeldByOrcaServer:

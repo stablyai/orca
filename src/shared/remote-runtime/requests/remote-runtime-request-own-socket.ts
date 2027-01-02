@@ -14,9 +14,11 @@ import {
 } from '../remote-runtime-client-framing'
 import {
   RemoteRuntimeClientError,
-  withRemoteRuntimeRequestUnsent
+  withRemoteRuntimeRequestUnsent,
+  type RemoteRuntimeSocketFailure
 } from '../remote-runtime-client-error'
 import {
+  isRemoteRuntimeConnectTimeout,
   remoteRuntimeConnectFailureMessage,
   remoteRuntimeConnectOptions
 } from '../remote-runtime-connect-bound'
@@ -26,6 +28,7 @@ import {
   takeRemoteRuntimePreparedRequest
 } from './remote-runtime-prepared-request-admission'
 import { readSealedFrame } from '../remote-runtime-sealed-frame'
+import { captureRpcDispatchObserver } from './remote-runtime-dispatch-observation'
 import { startRemoteRuntimeRequestSocketLiveness } from './remote-runtime-request-socket-liveness'
 import { RemoteRuntimeRequestResponseRouter } from './remote-runtime-request-response-router'
 import {
@@ -42,6 +45,16 @@ import type {
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import { isSafeTimerDelayMs, MAX_TIMER_DELAY_MS } from '../../concurrency/timer-delay'
 import { errorMessage } from '../../errors/error-message'
+
+function socketFailureOf(error: Error, connected: boolean): RemoteRuntimeSocketFailure {
+  if (connected) {
+    return 'connection_lost'
+  }
+  if (isRemoteRuntimeConnectTimeout(error)) {
+    return 'connect_timeout'
+  }
+  return 'code' in error && error.code === 'ECONNREFUSED' ? 'connect_refused' : 'connect_dropped'
+}
 
 /** One call on a socket of its own: dial, E2EE, auth, the call, close. */
 export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
@@ -64,6 +77,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   onDispatched?: () => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   throwIfSignalAborted(signal)
+  const noteDispatched = captureRpcDispatchObserver()
   if (!isSafeTimerDelayMs(timeoutMs) || !isSafeTimerDelayMs(responseTimeoutMs ?? timeoutMs)) {
     throw new RemoteRuntimeClientError(
       'invalid_argument',
@@ -111,14 +125,20 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       let timeout = setTimeout(onTimeout, timeoutMs)
 
       /** Any transport failure or timeout before the requested frame leaves marks it unsent. */
-      function failUnanswered(code: string, message: string, closeCode?: number): void {
+      function failUnanswered(
+        code: string,
+        message: string,
+        how?: { closeCode?: number; socketFailure?: RemoteRuntimeSocketFailure }
+      ): void {
         const { pairingStage } = router
         const data = requestSent ? undefined : { requestSent: false }
-        finishError(new RemoteRuntimeClientError(code, message, { pairingStage, closeCode, data }))
+        finishError(new RemoteRuntimeClientError(code, message, { pairingStage, ...how, data }))
       }
 
-      const failUnavailable = (message: string, closeCode?: number): void =>
-        failUnanswered('remote_runtime_unavailable', message, closeCode)
+      const failUnavailable = (
+        message: string,
+        how: { closeCode: number } | { socketFailure: RemoteRuntimeSocketFailure }
+      ): void => failUnanswered('remote_runtime_unavailable', message, how)
 
       function onTimeout(): void {
         failUnanswered(
@@ -215,6 +235,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
               requestSelection?.onDispatch?.()
               requestSent = true
               ws?.send(frame)
+              noteDispatched?.(method, requestId)
               onDispatched?.()
             }
           })
@@ -288,17 +309,21 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
 
       function onOpen(): void {
         stopLiveness = startRemoteRuntimeRequestSocketLiveness(ws!, network, () =>
-          failUnavailable('Remote Orca runtime stopped responding; the connection was reset.')
+          failUnavailable('Remote Orca runtime stopped responding; the connection was reset.', {
+            socketFailure: 'host_silent'
+          })
         )
         ws?.send(handshake.helloText())
       }
 
       function onError(error: Error): void {
-        failUnavailable(remoteRuntimeConnectFailureMessage(error, connection.endpoint))
+        failUnavailable(remoteRuntimeConnectFailureMessage(error, connection.endpoint), {
+          socketFailure: socketFailureOf(error, network !== undefined)
+        })
       }
 
       function onClose(code: number, reason: Buffer): void {
-        failUnavailable(formatRemoteRuntimeCloseMessage(code, reason), code)
+        failUnavailable(formatRemoteRuntimeCloseMessage(code, reason), { closeCode: code })
       }
 
       function onMessage(data: WebSocket.RawData, isBinary: boolean): void {

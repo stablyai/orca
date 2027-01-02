@@ -13,7 +13,7 @@ type AccountRuntimeSelectionProvider = {
 
 type WslRateLimitRuntimeTarget = { runtime: 'wsl'; wslDistro: string | null }
 
-export type AccountRateLimitRuntimeTarget = { runtime: 'host' } | WslRateLimitRuntimeTarget
+type AccountRateLimitRuntimeTarget = { runtime: 'host' } | WslRateLimitRuntimeTarget
 
 export function getInitialAccountRateLimitTarget(
   settings: GlobalSettings,

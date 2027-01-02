@@ -1,16 +1,26 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
-import { delimiter, isAbsolute } from 'node:path'
-import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { homedir } from 'node:os'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
-import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { delimiter, isAbsolute, posix, resolve as resolvePath, win32 } from 'node:path'
 import {
+  resolveCliCommandAsync,
+  resolveExecutableCommandAsync
+} from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { homedir } from 'node:os'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  pathEnvRelativeTo,
+  splitPath,
+  type resolveCliCommand
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import {
+  assertStructuredAgentResolutionCurrent,
   resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
-  type StructuredAgentCommandSettings
+  type StructuredAgentCommandSettings,
+  type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
@@ -52,6 +62,23 @@ const acpSearchPath = (
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
 
+function isExplicitCommandPath(
+  command: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  return /[\\/]/.test(command) || (platform === 'win32' && /^[A-Za-z]:/.test(command))
+}
+
+function absoluteOnlyPathEnv(
+  pathEnv: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  const pathApi = platform === 'win32' ? win32 : posix
+  return splitPath(pathEnv, platform, pathApi.delimiter)
+    .filter((entry) => pathApi.isAbsolute(entry))
+    .join(pathApi.delimiter)
+}
+
 /** Prefer explicit commands, then managed releases, then complete pinned copies on PATH; the stock name passes over a namesake. */
 export async function resolveAcpLaunchCommand(
   spec: AcpLaunchSpec,
@@ -59,9 +86,10 @@ export async function resolveAcpLaunchCommand(
   options: {
     commandSettings?: StructuredAgentCommandSettings
     resolveCommand?: typeof resolveCliCommand | typeof resolveCliCommandAsync
+    resolveWorkingDirectory?: () => Promise<string> | string
     homePath?: string
     dataDirectory: string | null
-    operation?: { signal?: AbortSignal }
+    operation?: StructuredAgentResolutionOperation
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
@@ -82,6 +110,38 @@ export async function resolveAcpLaunchCommand(
         stock
       )
     )
+  if (spec.custom) {
+    const cwd = options.resolveWorkingDirectory
+      ? await waitForPromiseWithSignal(
+          Promise.resolve(options.resolveWorkingDirectory()),
+          options.operation?.signal
+        )
+      : undefined
+    assertStructuredAgentResolutionCurrent(options.operation)
+    if (isExplicitCommandPath(spec.command)) {
+      if (options.resolveCommand) {
+        return { command: spec.command, prefixArgs: [] }
+      }
+      const target =
+        isAbsolute(spec.command) || !cwd ? spec.command : resolvePath(cwd, spec.command)
+      if (!isAbsolute(target)) {
+        return { command: target, prefixArgs: [] }
+      }
+      const found = await resolveExecutableCommandAsync(target, {
+        signal: options.operation?.signal
+      })
+      return { command: found ?? target, prefixArgs: [] }
+    }
+    const rawPath = readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path
+    const customPath = cwd
+      ? rawPath
+        ? (pathEnvRelativeTo(rawPath, cwd) ?? '')
+        : ''
+      : absoluteOnlyPathEnv(pathEnv)
+    const found = await resolve(customPath)
+    await assertNotAntigravityIde(found.command, customPath)
+    return found
+  }
   const { managedRuntime } = spec
   const explicit = isTuiAgent(spec.agent) && hasExplicitTuiLaunchCommand(settings, spec.agent)
   if (!managedRuntime || explicit) {

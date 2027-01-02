@@ -1,14 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, open, readdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { constants, copyFile, mkdir, open, readdir, rename, rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { CHAT_MOVE_CHUNK, ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
 import type { JournalSqlOwner } from '../journal-sql-owner'
+import type { ReceivedChat } from './chat-move-file-check'
 import type { JournalForkInstall, JournalForkStageBegin } from './journal-fork-stages'
 import type { MovedChatSource } from './chat-move-rows'
 
-export type MovedChat = Pick<MovedChatSource, 'file' | 'movedFrom'>
+export type MovedChat = Pick<
+  MovedChatSource,
+  'file' | 'movedFrom' | 'localCopy' | 'items' | 'botMove'
+>
 
 const directory = (root: string) => join(root, 'chat-moves')
 export function chatMovePath(root: string, file: Pick<ChatMoveFile, 'id'>, side: 'in' | 'out') {
@@ -21,7 +25,7 @@ const transfers = new Map<string, { users: number; usedAt: number; removing?: tr
 const STALE_TRANSFER_MS = 60 * 60 * 1000
 
 /** Holds the file from before its first open until after its last close, so no cleanup takes it. */
-async function holdTransfer<T>(path: string, run: () => Promise<T>): Promise<T> {
+export async function holdTransfer<T>(path: string, run: () => Promise<T>): Promise<T> {
   const transfer = transfers.get(path) ?? { users: 0, usedAt: 0 }
   if (transfer.removing) {
     throw new Error('chat_move_removed')
@@ -33,10 +37,13 @@ async function holdTransfer<T>(path: string, run: () => Promise<T>): Promise<T> 
   } finally {
     transfer.users--
     transfer.usedAt = Date.now()
+    if (!transfer.users && transfer.removing) {
+      await removeTransfer(path)
+    }
   }
 }
 
-async function removeUnusedTransfers(root: string): Promise<void> {
+export async function removeUnusedTransfers(root: string): Promise<void> {
   const folder = directory(root)
   await mkdir(folder, { recursive: true, mode: 0o700 })
   const files = (await readdir(folder)).map((name) => join(folder, name))
@@ -62,27 +69,42 @@ async function removeTransfer(path: string): Promise<void> {
 }
 
 /** Either side's end of a transfer, however it went. */
-export async function discardChatFile(root: string, file: ChatMoveFile): Promise<void> {
-  await removeTransfer(chatMovePath(root, file, 'in'))
-  await removeTransfer(chatMovePath(root, file, 'out'))
+export async function discardChatFile(root: string, file: Pick<ChatMoveFile, 'id'>): Promise<void> {
+  for (const side of ['in', 'out'] as const) {
+    const path = chatMovePath(root, file, side)
+    const active = transfers.get(path)
+    if (active?.users) {
+      active.removing = true
+    } else if (!active?.removing) {
+      await removeTransfer(path)
+    }
+  }
 }
 
 export async function packChat(
   database: JournalSqlDatabase,
   sessionId: string,
-  installationId: string
+  installationId: string,
+  signal?: AbortSignal,
+  uploads: readonly string[] = []
 ) {
   const id = randomUUID()
   const path = chatMovePath(database.stateDirectory, { id }, 'out')
   return holdTransfer(path, async () => {
     try {
       await removeUnusedTransfers(database.stateDirectory)
-      const copy = await database.prepareForkCopy({
-        source: { capability: 'move', sessionId, installationId, path }
-      })
+      signal?.throwIfAborted()
+      const copy = await database.prepareForkCopy(
+        {
+          source: { capability: 'move', sessionId, installationId, path, uploads }
+        },
+        signal
+      )
       try {
         for (;;) {
+          signal?.throwIfAborted()
           const step = await copy.next()
+          signal?.throwIfAborted()
           if (step.kind === 'complete') {
             const { appendAssets } = await import('./chat-move-assets')
             const file = await appendAssets(
@@ -153,6 +175,31 @@ export async function stageChatChunk(
 export function importChatFile<T>(root: string, file: ChatMoveFile, run: () => Promise<T>) {
   const path = chatMovePath(root, file, 'in')
   return holdTransfer(path, () => run().finally(() => removeTransfer(path)))
+}
+
+/** Copies a received chat that can be installed to `to`, whole and on disk. */
+export async function takeChatFile(
+  database: Pick<JournalSqlDatabase, 'stateDirectory' | 'checkReceivedChat'>,
+  chat: Omit<ReceivedChat, 'path'>,
+  to: string
+): Promise<void> {
+  const path = chatMovePath(database.stateDirectory, chat.file, 'in')
+  await holdTransfer(path, async () => {
+    await database.checkReceivedChat({ ...chat, path })
+    await mkdir(dirname(to), { recursive: true, mode: 0o700 })
+    const part = `${to}.part`
+    await copyFile(path, part, constants.COPYFILE_FICLONE)
+    const copy = await open(part, 'r+')
+    await copy.sync().finally(() => copy.close())
+    await rename(part, to)
+  })
+}
+
+/** Lends an import a copy of `from`, so a failed one can be tried again. */
+export async function lendChatFile(root: string, file: ChatMoveFile, from: string): Promise<void> {
+  const path = chatMovePath(root, file, 'in')
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+  await holdTransfer(path, () => copyFile(from, path, constants.COPYFILE_FICLONE))
 }
 
 async function appendChunk(path: string, file: ChatMoveFile, offset: number, bytes: Buffer) {

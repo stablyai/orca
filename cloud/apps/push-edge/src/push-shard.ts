@@ -35,7 +35,7 @@ export type SendInput = {
   notification: PushNotification
   hints: (string | undefined)[]
 }
-export type SendAnswer =
+type SendAnswer =
   | { results: PushSendResult[] }
   // `unknown`: this shard was never offered the host. `full`: it can hold no more.
   | { refused: 'unknown' | 'limited' | 'full' }

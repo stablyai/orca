@@ -5,6 +5,7 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { botPluginCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotPlugins, useBotPlugins } from '@/lib/bot-plugin-state'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import type { Bot } from '#shared/bot-types'
 import type {
   ConnectorPluginApp,
@@ -90,6 +91,7 @@ export function BotPluginSetupDialog(p: {
   const [claim, setClaim] = useState(p.claim ?? null)
   const [refusal, setRefusal] = useState<ConnectorPluginRefusal | null>(null)
   const [busy, setBusy] = useState(false)
+  const [unsaved, setUnsaved] = useState(false)
   const [typed, setTyped] = useState<Record<string, string>>({})
   const [signIn, setSignIn] = useState<ConnectorPluginSignIn | null>(null)
   const unreadable =
@@ -165,8 +167,10 @@ export function BotPluginSetupDialog(p: {
   }, [canStart])
   const answer = usePluginSignIn(calls, bot.id, signIn?.signIn ?? null, (news) => void take(news))
 
-  const live =
-    view.status === 'ready' ? view.accounts.find(({ id }) => id === claim?.accountId) : undefined
+  const accountOf = (wanted?: string) =>
+    view.status === 'ready' ? view.accounts.find(({ id }) => id === wanted) : undefined
+  const live = accountOf(claim?.accountId)
+  const saved = accountOf(accountId)
   const trouble =
     live?.state === 'plugin-stopped'
       ? pluginNotRunning(app.pluginKey, t)
@@ -175,6 +179,12 @@ export function BotPluginSetupDialog(p: {
         : live?.state === 'waiting'
           ? pluginUnreachable(app.name, t)
           : undefined
+  // The form is gone while its login signs in.
+  const signingInUnsaved =
+    signIn !== null &&
+    Object.entries(typed).some(
+      ([key, value]) => value.trim() !== '' && value !== saved?.typed?.[key]
+    )
   useClaimState(calls, bot, claim?.status === 'pending' ? claim.accountId : null, setClaim)
 
   return (
@@ -187,6 +197,7 @@ export function BotPluginSetupDialog(p: {
       botName={bot.name}
       waiting={signIn !== null}
       contentClassName="sm:max-w-[456px]"
+      onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved || signingInUnsaved)}
     >
       {!claim && unreadable && !replacing ? (
         <>
@@ -208,6 +219,7 @@ export function BotPluginSetupDialog(p: {
           service={app.name}
           title={p.title}
           signIn={signIn}
+          onUnsavedChange={setUnsaved}
           onAnswer={answer}
           onClose={p.onClose}
         />
@@ -217,7 +229,9 @@ export function BotPluginSetupDialog(p: {
           title={p.title}
           refusal={refusal}
           busy={busy}
-          initial={typed}
+          initial={{ ...saved?.typed, ...typed }}
+          saved={saved?.typed}
+          onUnsavedChange={setUnsaved}
           onEdit={() => setRefusal(null)}
           onSubmit={(login) => void connect(login)}
           onClose={p.onClose}
@@ -229,7 +243,7 @@ export function BotPluginSetupDialog(p: {
           lead={t(
             'bots.lark.manual.pairingPrompt',
             'Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
-            { name: bot.name, service: app.name }
+            { name: claim.name ?? bot.name, service: app.name }
           )}
           code={claim.code}
           trouble={trouble}

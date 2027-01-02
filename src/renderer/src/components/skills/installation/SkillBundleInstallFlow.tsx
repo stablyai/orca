@@ -6,13 +6,12 @@ import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/v
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
-import { SKILL_BUNDLE_INSTALL_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
-import type { SkillCloudVersion } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+import type { SkillCloudVersion } from '#shared/skills/sharing/skill-cloud-contract'
 import type {
   SkillBundleInstallPreview,
   SkillBundleInstallResult
-} from '../../../../../shared/skills/installation/skill-bundle-install-contract'
-import type { SkillInstallDestination } from '../../../../../shared/skills/installation/skill-install-contract'
+} from '#shared/skills/installation/skill-bundle-install-contract'
+import type { SkillInstallDestination } from '#shared/skills/installation/skill-install-contract'
 import { SkillBundleInstallOutcome } from './SkillBundleInstallOutcome'
 import { SkillInstallHostBlockNotice } from './SkillInstallHostBlockNotice'
 import { SkillBundleInstallReview } from './SkillBundleInstallReview'
@@ -24,14 +23,14 @@ import {
   retrySkillsActionLabel
 } from '../presentation/skill-display-labels'
 import { useSkillInstallDetectedAgents } from './use-skill-install-detected-agents'
-import type { SkillInstallProviderId } from '../../../../../shared/skills/installation/skill-install-providers'
+import type { SkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
 import { skillInstallWorkspaceChoices } from './skill-install-workspace-choices'
 import { useSkillInstallProgress } from './skill-install-progress-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { checklistItemsFromVersion } from './skill-package-checklist-items'
 import { summarizeSkillInstallRisk } from './skill-package-install-risk'
 import { retryableSkillIds } from './skill-bundle-retry-selection'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useFoldersOnOffer } from '@/store/workspaces/catalog/folders-on-offer'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
@@ -348,7 +347,6 @@ export function SkillBundleInstallFlow(props: {
             hostBlock={hostBlock}
             onLeave={props.onClose}
             workspaceChoices={workspaceChoices}
-            requiredCapability={SKILL_BUNDLE_INSTALL_CAPABILITY}
           />
         </SkillBundleInstallReview>
       )}
@@ -383,7 +381,7 @@ export function SkillBundleInstallFlow(props: {
               (!result && (!selectedSkillIds.size || (scope === 'workspace' && !workspace)))
             }
             onClick={() => void (result ? install(retryIds, false) : install())}
-            className="w-40"
+            className="min-w-40"
           >
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
             {busy

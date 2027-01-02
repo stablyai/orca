@@ -3,8 +3,13 @@
 // phones get HOST_OFFLINE instead of re-resolving. A failed fence is recorded here, so any director's
 // evacuation sweep retries it, always to the host's current row, never to the recorded one.
 import type { RelayDatabase } from './database/database.js'
-import { EdgeAdminUnavailableError, type EdgeAdmin } from './edge-admin-client.js'
-import { integer, text, type Identity } from './edge-relay-cohort.js'
+import {
+  EdgeAdminUnavailableError,
+  type EdgeAdmin,
+  type EdgeAssignResult
+} from './edge-admin-client.js'
+import { integer, text } from './assignment/assignment-rows.js'
+import type { Identity } from './edge-relay-cohort.js'
 
 // Retries per pending fence before it is dropped (a fence the edge keeps refusing, e.g. `stale`,
 // cannot land until the host moves again, and that move fences anew). Enough to outlast a day-long
@@ -52,7 +57,7 @@ export async function recordPendingFence(
 async function assignFence(
   admin: EdgeAdmin,
   fence: Identity & { cellId: string; assignmentEpoch: number }
-): Promise<{ outcome: string; assignmentEpoch: number }> {
+): Promise<{ outcome: EdgeAssignResult['outcome']; assignmentEpoch: number }> {
   const first = await admin.assign(fence)
   if (first.outcome !== 'conflict' || first.assignmentEpoch !== fence.assignmentEpoch) {
     return { outcome: first.outcome, assignmentEpoch: fence.assignmentEpoch }
@@ -92,6 +97,10 @@ export async function fenceEdge(
     }
     if (outcome === 'applied' || outcome === 'unchanged') {
       return true
+    }
+    // Another account holds the host there: the edge claims nothing for this one, now or on a retry.
+    if (outcome === 'owner_conflict') {
+      return false
     }
     // The same epoch stays stale; only a later move (a newer epoch) can land.
     if (outcome === 'stale') {
@@ -202,6 +211,9 @@ async function retryOne(
       })
     )
     return 'landed'
+  }
+  if (outcome === 'owner_conflict') {
+    return 'dropped'
   }
   console.error(
     JSON.stringify({

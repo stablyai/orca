@@ -11,7 +11,7 @@ import {
 import { NativeChatQuestionAnswerField } from './NativeChatQuestionAnswerField'
 import { QuestionContextOverlay } from './NativeChatQuestionContextOverlay'
 import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
-import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskAnswerSelection } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { usePromptCardColumn } from './NativeChatPromptCollapse'
 import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { useNativeChatQuestionAutoAdvance } from './use-native-chat-question-auto-advance'
@@ -36,7 +36,7 @@ import {
   askTypedText,
   askUnansweredRequired,
   toggleAskOption
-} from '../../../../../shared/native-chat/input/questions/native-chat-ask-card-rules'
+} from '#shared/native-chat/input/questions/native-chat-ask-card-rules'
 
 // Reserve a non-option index so single-select holds either an option or typed text.
 const TYPED_ANSWER = -1
@@ -120,8 +120,11 @@ export function NativeChatQuestionCard({
     askTypedText(oth[qi] ?? '', freeTextInputs?.[qi])
 
   // Picking an option deselects typed text without erasing it from the field.
-  const typedAnswerChosen = (qi: number, sel = selections, oth = otherText): boolean =>
-    acceptsEmpty(qi) || ((sel[qi] ?? []).includes(TYPED_ANSWER) && typedText(qi, oth).length > 0)
+  const typedAnswerChosen = (qi: number, sel = selections, oth = otherText): boolean => {
+    const chosen =
+      prompt.questions[qi]?.options.length === 0 || (sel[qi] ?? []).includes(TYPED_ANSWER)
+    return acceptsEmpty(qi) || (chosen && typedText(qi, oth).length > 0)
+  }
 
   const chooseTypedAnswer = (qi: number): void => {
     setSelections((prev) => {

@@ -36,7 +36,7 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
   const count = workspaceSparseDraftParsed?.directories.length ?? 0
   return (
     <BottomDrawer
-      visible={taskUiReady && form.target != null && sparseDraft != null}
+      visible={form.target != null && sparseDraft != null}
       onClose={() => {
         if (!form.sparseSaving) {
           updateForm({ sparseDraft: null })
@@ -60,7 +60,7 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
             trailing={{
               label: t('common.save', 'Save'),
               onPress: () => void saveWorkspaceSparsePreset(),
-              disabled: !canSaveWorkspaceSparseDraft,
+              disabled: !taskUiReady || !canSaveWorkspaceSparseDraft,
               busy: form.sparseSaving
             }}
           />
@@ -225,9 +225,8 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: WorkspaceCreationShe
           notice = createdSetupRunFailed()
           return
         }
-        // The prompt stays up after a failed save, so it may be approved again.
-        actedPrompts.delete(prompt)
-        setOrcaYamlTrustPrompt(prompt)
+        // The reason shows in the sheet under this question, whose Create asks it again.
+        setOrcaYamlTrustPrompt(null)
         setError(
           err instanceof Error
             ? err.message
@@ -267,6 +266,7 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: WorkspaceCreationShe
         (orcaYamlTrustPrompt.approving === true ||
           (!orcaYamlTrustPrompt.created && creatingKey === orcaYamlTrustPrompt.request.item.key))
       }
+      holdWhileBusy
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 1}
       onRunOnce={() => approve(false)}
       onAlwaysTrust={() => approve(true)}

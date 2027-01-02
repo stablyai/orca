@@ -53,7 +53,9 @@ export const PeerMailDeliverParams = lazyZodSchema(() =>
      *  know; an older Orca omits it. */
     askers: z.array(z.unknown()).max(100).optional(),
     /** Whom the sending turn is for, of `askers`, read the same way; an older Orca omits it. */
-    isFor: z.array(z.unknown()).max(100).optional()
+    isFor: z.array(z.unknown()).max(100).optional(),
+    /** The asking chat shows this request and its answer on a card; an older Orca leaves none. */
+    card: z.literal(true).optional()
   })
 )
 
@@ -106,7 +108,7 @@ export const PeerMailItem = lazyZodSchema(() =>
 export const PEER_WORKER_REPORT_PAGE_SIZE = 32
 
 /** A relay cursor proves delivery only. The home checks these reports against its own mailbox. */
-export const PeerWorkerReports = lazyZodSchema(() =>
+const PeerWorkerReports = lazyZodSchema(() =>
   z
     .array(
       z.object({

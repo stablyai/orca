@@ -4,14 +4,14 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   NewTabAgentMenuRow,
   buildNewTabAgentMenuRows
-} from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import type { UseDetectedAgentsResult } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import type { AgentPickerDefaultSettings } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
+import type { AgentPickerDefaultSettings } from '#shared/agent-launch/picker/agent-launch-picker-defaults'
 
 export type NewTabAgentMenuModel =
-  | { state: 'loading'; placeholderCount: number }
+  | { state: 'loading'; placeholderCount: number; executionHostId?: string }
   | {
       state: 'settled'
       rows: ReturnType<typeof buildNewTabAgentMenuRows>
@@ -46,7 +46,10 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
   }
   if (a.state !== 'settled' || b.state !== 'settled') {
     return (
-      a.state === 'loading' && b.state === 'loading' && a.placeholderCount === b.placeholderCount
+      a.state === 'loading' &&
+      b.state === 'loading' &&
+      a.placeholderCount === b.placeholderCount &&
+      a.executionHostId === b.executionHostId
     )
   }
   const x = a.pickerContext

@@ -9,7 +9,6 @@ import type {
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { StartPageDraft } from '@/store/slices/ui/start-page-state'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Worktree } from '#shared/worktree/types'
 import {
   asksForNewWorkspace,
@@ -17,10 +16,7 @@ import {
   type ComposerAgentPick,
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseRoutableExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   StartPageComposerProps,
   StartPageSourceMenuState
@@ -37,6 +33,7 @@ import type { StartPageHostUpdate } from '@/lib/workspace/creation/start-page-ho
 import { useStartPageContacts } from './use-start-page-contacts'
 import { useStartPageDraftReport } from './use-start-page-draft-report'
 import { type StartPagePlacementArgs, useStartPagePlacement } from './use-start-page-placement'
+import { useStartPageTaskTarget } from './use-start-page-task-target'
 import { useStartPageChat } from './use-start-page-chat'
 import { useStartPageTask, useStartPageTaskFact } from './use-start-page-task'
 
@@ -46,6 +43,7 @@ const NO_WORKSPACES: readonly Worktree[] = []
 export type StartPageTaskSource = {
   submitted?: React.RefObject<NativeChatComposerDraft | null>
   draftScopeKey: string
+  projectStart?: boolean
   threadListOnly: boolean
   render: StartPageComposerProps['task']['render']
 }
@@ -68,7 +66,7 @@ type StartPageArgs = {
   /** Opened as a chat without a project, by nobody's draft. */
   opensChat: boolean
   hostUpdate: StartPageHostUpdate | null
-  agent: TuiAgent | null
+  agent: string | null
   readAgentPick: () => ComposerAgentPick | undefined
   choice: AgentLaunchChoice | undefined
   readPickerInputs: StartPagePlacementArgs['readPickerInputs']
@@ -118,7 +116,8 @@ function useStartPageInputs({
   // Clearing the name keeps its row, which still has the cursor.
   const [nameOpen, setNameOpen] = useState(hasName)
   // A name typed in the options waits for them to close: its row would move them mid-word.
-  if (hasName && !nameOpen && !cardProps.advancedOpen) {
+  // A question about it can't wait: Create has stopped, and only the row asks it.
+  if (hasName && !nameOpen && (!cardProps.advancedOpen || cardProps.githubNumberChoice)) {
     setNameOpen(true)
   }
   const project = cardProps.projectOptions.find(({ id }) => id === cardProps.selectedProjectId)
@@ -180,9 +179,19 @@ function useStartPageInputs({
     worktreeId: sourceWorktreeId,
     repoPath: noProject.selected || projectGroupId ? undefined : cardProps.selectedRepo?.path
   })
+  const target = useStartPageTaskTarget({
+    scope: draftScopeKey,
+    contacts,
+    noProject,
+    card: cardProps,
+    group: Boolean(projectGroupId),
+    chat: choice?.route === 'structured-native-chat',
+    hasAgent: agent !== null
+  })
   const projectless = noProject.selected
   const takesImages = contacts.picked ? contacts.takesImages : chat.takesImages
   return {
+    target,
     box,
     hasTask,
     command,
@@ -301,12 +310,12 @@ function usePageDraft(
 function quickOpenProps(
   { noProject, composer: { cardProps } }: StartPageArgs,
   hasContact: boolean,
-  open: ReturnType<typeof useStartPagePlacement>['openQuickTab']
+  { workspace, openQuickTab }: ReturnType<typeof useStartPagePlacement>
 ): StartPageComposerProps['quickOpen'] {
   if (!noProject.offered) {
     return undefined
   }
-  // Quick tabs need a fresh thread folder even when a project supplies the host.
+  // Without a chosen workspace, a quick tab needs a host that can make its thread folder.
   const host = parseRoutableExecutionHostId(
     hasContact
       ? noProject.defaultChatHost
@@ -317,7 +326,11 @@ function quickOpenProps(
           : cardProps.selectedRepoExecutionHostId
   )
   return host && host.kind !== 'ssh'
-    ? { disabled: false, onOpen: (tab) => open(tab, host.id) }
+    ? {
+        disabled: false,
+        // A bot or group hides the chosen workspace without clearing it.
+        onOpen: (tab) => openQuickTab(tab, host.id, hasContact ? null : workspace)
+      }
     : undefined
 }
 
@@ -334,6 +347,7 @@ export function useStartPage(args: StartPageArgs) {
     hostUpdate
   } = args
   const {
+    target,
     box,
     hasTask,
     command,
@@ -363,21 +377,17 @@ export function useStartPage(args: StartPageArgs) {
       cardProps.onClearSmartNameSelection()
     }
   }
-  const taskHostId =
-    contacts.picked?.hostId ??
-    (noProject.active ? noProject.hostId : cardProps.selectedRepoExecutionHostId)
-  const startsVm = !noProject.active && Boolean(cardProps.selectedEphemeralVmRecipeId)
-  // A group's folder can run in WSL, which only its members tell.
-  const startsGroup = !noProject.selected && Boolean(projectGroupId)
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
-        quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
+        quickOpen: quickOpenProps(args, contacts.picked !== null, placement),
         draftScopeKey: taskBox.draftScopeKey,
+        showOnlySelectedProject: taskBox.projectStart && !noProject.hasChoice,
         startsThread,
         threadListOnly: taskBox.threadListOnly,
         starting: placement.starting || contacts.starting,
         uploading,
         modelPill: chat.modelPill,
+        botMentionBlocked: target.blocked,
         hostUpdate,
         readWorkspaceChoices: () => JSON.stringify(args.composer.snapshotSource),
         prompt: {
@@ -393,14 +403,8 @@ export function useStartPage(args: StartPageArgs) {
           box,
           hasTask,
           worktreeId: contacts.picked ? contacts.homeKey : sourceWorktreeId,
-          skillHostId: (startsVm || startsGroup) && !contacts.picked ? undefined : taskHostId,
+          ...target.task,
           skillRepoId: contacts.picked ? undefined : placement.sourceRepoId,
-          hostId: taskHostId,
-          holdsFiles: contacts.picked
-            ? contacts.holdsFiles
-            : noProject.active
-              ? noProject.hostId === LOCAL_EXECUTION_HOST_ID
-              : !startsVm && (taskHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID,
           onUploadingChange: setUploading,
           onUploadFailed
         },
@@ -496,6 +500,7 @@ export function useStartPage(args: StartPageArgs) {
       ? contacts.startDisabled
       : placement.startDisabled || noProject.blockedReason !== null,
     terminalCommand,
+    chatModel: chat.chatModel,
     /** For an event: the form as it is now. */
     readResume,
     /** Keeps the draft until the workspace is there; a plain terminal is never told the task. */

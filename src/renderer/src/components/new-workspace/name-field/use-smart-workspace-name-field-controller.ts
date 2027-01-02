@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   getActiveWorkspaceEmojiShortcode,
   replaceCompletedWorkspaceEmojiShortcode,
@@ -11,7 +11,7 @@ import {
   useWorkspaceEmojiShortcodeDataset
 } from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
 import { useCompleteShortcodesOnLoad } from '@/components/workspace-emoji/emoji-replacement-input'
-import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emoji-shortcode-catalog'
+import type { StandardEmojiShortcodeEntry } from '#shared/text/emoji-shortcode-catalog'
 import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
 import { useSmartWorkspaceFieldFocusControls } from './use-smart-workspace-field-focus-controls'
@@ -22,16 +22,21 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { taskSourceRelayedWslHost } from '#shared/work-items/task-source-relayed-wsl-host'
 
 export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFieldProps) {
   const t = useTranslate()
   const resultsListRef = useRef<HTMLDivElement>(null)
   const showResultsLoadingRef = useRef<() => void>(null)
   const resultsRetryRef = useRef<HTMLButtonElement>(null)
+  // Choosing another tab ends the question; the next Create asks anew.
+  const [endedNumberChoice, setEndedNumberChoice] = useState(props.githubNumberChoice)
+  const githubNumberChoice =
+    props.githubNumberChoice === endedNumberChoice ? null : props.githubNumberChoice
   const search = useWorkItemSourceSearch({
     ...props,
+    githubNumberChoice,
     defaultLinearWorkspaceId: 'all',
     typedTextEnabled: !props.findsSources,
     sourceSelected: props.selectedSource !== null,
@@ -42,6 +47,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     props: {
       selectedSource: props.selectedSource,
       inputRef: props.inputRef,
+      githubNumberChoice,
       disabled: search.disabled,
       focusAfterPick: props.startPage && props.onPlainEnter
     },
@@ -97,6 +103,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     if (selectedSource !== null) {
       onClearSelectedSource()
     }
+    setEndedNumberChoice(props.githubNumberChoice)
     search.setMode(mode)
     if (!search.disabled && mode !== 'text') {
       focus.openSourcePopover(mode)
@@ -115,6 +122,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   )
   const foundation = {
     ...props,
+    githubNumberChoice,
     ...search,
     ...focus,
     completeCurrentValue,

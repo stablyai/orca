@@ -11,16 +11,23 @@ import {
 import { JournalForkPresentation } from './journal-fork-presentation'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { savedRewindKeys } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { savedRewindKeys } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import { validateJournalForkSource, type JournalForkSourceProof } from './journal-fork-source-proof'
 
 export type JournalForkPreparationInput = {
   source:
     | JournalForkSourceProof
-    | { capability: 'move'; sessionId: string; installationId: string; path: string }
+    | {
+        capability: 'move'
+        sessionId: string
+        installationId: string
+        path: string
+        /** Also sent, if this chat holds them. */
+        uploads: readonly string[]
+      }
   sourceThreadId?: string
   childThreadId?: string
 }

@@ -60,7 +60,7 @@ type StartContext = Pick<
   'runtime' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
 >
 
-/** Whether the server runs the workers placed on it as its own; an older one keeps today's remote attachments. */
+/** Whether the server runs the workers placed on it as its own; with an older one, this Orca keeps them as remote attachments. */
 export async function serverOwnsPlacedWorkers(
   runtime: OrcaRuntimeService,
   server: OrchestrationWorkerServer
@@ -94,8 +94,10 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
+    withoutGitHub: _withoutGitHub,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
+    inheritedCustomAcpAgent: _inheritedCustomAcpAgent,
     ...options
   } = params
   return options
@@ -111,7 +113,8 @@ export async function startRemoteOwnedWorker(
   runtime: OrcaRuntimeService,
   startParams: StartParams,
   ctx: StartContext,
-  callerRequestId: string | undefined
+  callerRequestId: string | undefined,
+  gitHub: { withoutGitHub?: true } = {}
 ): Promise<unknown> {
   if (startParams.terminal) {
     throw new OrchestrationError(
@@ -195,7 +198,8 @@ export async function startRemoteOwnedWorker(
         }),
     adoptTaskId: task.id,
     ...remoteLinkage,
-    ...lineage
+    ...lineage,
+    ...gitHub
   }
   let retryWarning = launch.warning
   let receipt: unknown

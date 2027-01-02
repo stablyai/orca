@@ -6,23 +6,20 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
-import type { Bot, BotMember } from '../../../../../shared/bot-types'
-import type { BotSlackResult } from '../../../../../shared/connector-bot-slack-contract'
-import type { BotPeopleFound } from '../../../../../shared/bots/access/bot-people-found'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
-import { botSharedApproves } from '../../../../../shared/bots/access/bot-access-grant'
+import type { Bot, BotMember } from '#shared/bot-types'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
+import type { BotPeopleFound } from '#shared/bots/access/bot-people-found'
+import { BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
+import { botSharedApproves } from '#shared/bots/access/bot-access-grant'
 import { BotConnectorSection, BotPeopleChips } from '../connectors/bot-connector-people'
 import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
-import type {
-  BotAccessApprovers,
-  BotAccessConnector
-} from '../../../../../shared/bots/access/bot-access-reach'
+import type { BotAccessApprovers, BotAccessConnector } from '#shared/bots/access/bot-access-reach'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { AskRows, AskSection, WhoCanAskPeopleRows } from './BotWhoCanAskInsetList'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
-import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
 
 /** One connector's people: who is listed, how to find more, and what the card says around them. */
@@ -60,6 +57,12 @@ export type BotWhoCanAskService = {
   /** Its picture there, when the connector sent one. */
   ownerAvatarUrl?: string | null
   kind: BotAccessConnector
+  /** The service, e.g. "Linear", while the bot works there under its own name, not as the owner. */
+  ownNameIn?: string
+  /** The account the bot works as on GitHub, where its host says. */
+  gitHubAs?: string | null
+  /** Its state is still being read, so `ownNameIn` isn't known yet: a review waits. */
+  loading?: boolean
   /** Named in the access confirmation, e.g. "Slack" and its workspace. */
   connector: string
   workspace: string | null
@@ -76,10 +79,12 @@ export type BotWhoCanAskService = {
 /** People who pressed Request access, as their connector vouched for them; the owner decides each. */
 function AccessRequestRows({
   requests,
+  loading,
   onReview,
   onDecline
 }: {
   requests: readonly HostAccessRequest[]
+  loading: boolean | undefined
   onReview: (request: HostAccessRequest) => void
   onDecline: (request: HostAccessRequest) => void
 }): React.JSX.Element {
@@ -100,7 +105,7 @@ function AccessRequestRows({
             <Button size="xs" variant="ghost" onClick={() => onDecline(request)}>
               {t('bots.accessRequest.decline', BOT_ACCESS_COPY.decline)}
             </Button>
-            <Button size="xs" onClick={() => onReview(request)}>
+            <Button size="xs" disabled={loading} onClick={() => onReview(request)}>
               {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
             </Button>
           </li>
@@ -111,7 +116,7 @@ function AccessRequestRows({
 }
 
 /** A save that failed, with Try again; every view of a Who can ask list says it this way. */
-export function BotWhoCanAskSaveFailed({
+function BotWhoCanAskSaveFailed({
   message,
   retry,
   className
@@ -214,7 +219,12 @@ export function BotWhoCanAskList({
   return (
     <>
       {requests.length > 0 ? (
-        <AccessRequestRows requests={requests} onReview={review} onDecline={decline} />
+        <AccessRequestRows
+          requests={requests}
+          loading={service.loading}
+          onReview={review}
+          onDecline={decline}
+        />
       ) : null}
       {/* Requests come through Orca Cloud: signed out, nobody's shows, so say why. */}
       {requestsWaitOnSignIn ? (
@@ -270,6 +280,8 @@ export function BotWhoCanAskList({
           others={others}
           brief
           outsiders={service.outsiders}
+          gitHubAs={service.gitHubAs}
+          ownNameIn={service.ownNameIn}
           className="mt-2 text-xs leading-5 text-muted-foreground"
         />
       )}
@@ -295,6 +307,8 @@ export function BotWhoCanAskList({
           others={listed.length}
           connector={service.kind}
           approvers={approvers}
+          ownNameIn={service.ownNameIn}
+          gitHubAs={service.gitHubAs}
         />
       ) : null}
       {canChange ? <NotYetReachable service={service} compact={compact} /> : null}
