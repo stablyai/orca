@@ -82,11 +82,13 @@ function useSaveTextOnClose(
     await Promise.all(inFlightSaves.current)
   })
   useSaveBeforeWindowClose(draftKey, saveShownFields)
-  // A restart or update install skips the close guards.
+  // A restart, an update install or a closing browser tab skips the close guards.
   useEffect(() => {
+    window.addEventListener('pagehide', saveShownFields)
     window.addEventListener(ORCA_APP_RESTART_STARTED_EVENT, saveShownFields)
     window.addEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, saveShownFields)
     return () => {
+      window.removeEventListener('pagehide', saveShownFields)
       window.removeEventListener(ORCA_APP_RESTART_STARTED_EVENT, saveShownFields)
       window.removeEventListener(ORCA_UPDATER_QUIT_AND_INSTALL_STARTED_EVENT, saveShownFields)
     }
