@@ -27,24 +27,40 @@ import { acpToolImagePaths } from './acp-tool-images'
 const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
 
 /** The text, links and embedded resources of a call's content, in the agent's order. */
-function contentText(update: ToolCallUpdate): string | undefined {
-  const text = update.content?.flatMap((block) =>
-    block.type !== 'content'
-      ? []
-      : block.content.type === 'text'
-        ? [block.content.text]
-        : (resourceText(block.content) ?? [])
-  )
-  return text?.length ? text.join('\n') : undefined
+function contentText(update: ToolCallUpdate, joinAdjacentText = false): string | undefined {
+  if (!update.content?.length) {
+    return undefined
+  }
+  const parts: string[] = []
+  let prevWasText = false
+  for (const block of update.content) {
+    if (block.type === 'content' && block.content.type === 'text') {
+      if (joinAdjacentText && prevWasText) {
+        parts[parts.length - 1] += block.content.text
+      } else {
+        parts.push(block.content.text)
+      }
+      prevWasText = true
+      continue
+    }
+    prevWasText = false
+    if (block.type === 'content') {
+      const resource = resourceText(block.content)
+      if (resource !== undefined) {
+        parts.push(resource)
+      }
+    }
+  }
+  return parts.length ? parts.join('\n') : undefined
 }
 
 const hasTextBlock = (update: ToolCallUpdate): boolean =>
   update.content?.some((block) => block.type === 'content' && block.content.type === 'text') ??
   false
 
-function outputText(update: ToolCallUpdate): string | undefined {
+function outputText(update: ToolCallUpdate, joinAdjacentText = false): string | undefined {
   if (hasTextBlock(update)) {
-    return contentText(update)
+    return contentText(update, joinAdjacentText)
   }
   // An agent with nothing to report may send null rather than leave the field out.
   if (update.rawOutput == null) {
@@ -183,8 +199,13 @@ export class AcpToolTimeline {
     at: number,
     isKnownTask?: (taskId: string) => boolean
   ): AcpBackgroundTaskUpdate | undefined {
-    const readOutput = (update: ToolCallUpdate) =>
-      outputOrResources(outputText(update), contentText(update))
+    const readOutput = (update: ToolCallUpdate) => {
+      const joinAdjacentText = this.subagentIds.has(update.toolCallId)
+      return outputOrResources(
+        outputText(update, joinAdjacentText),
+        contentText(update, joinAdjacentText)
+      )
+    }
     return this.backgrounded.update(raw, dialect, at, readOutput, isKnownTask)
   }
 
@@ -210,11 +231,27 @@ export class AcpToolTimeline {
     const previous = this.tools.get(update.toolCallId)
     const held = this.whole.get(update.toolCallId)
     const input = update.rawInput ?? held?.input
-    const suppliedOutput = outputText(update)
-    const output = suppliedOutput ?? held?.output
-    const suppliedResources = hasTextBlock(update) ? undefined : contentText(update)
-    const resources = suppliedResources ?? held?.resources
     const state = toolCallState(update.status, previous)
+    const name =
+      dialect.toolName?.(update) ??
+      update.name ??
+      previous?.body.name ??
+      update.title ??
+      update.kind ??
+      'tool'
+    const pending = update.status === 'pending' || (update.status == null && previous?.pending)
+    const rememberedSubagentId = this.subagentIds.get(update.toolCallId)
+    const isSubagent =
+      rememberedSubagentId !== undefined ||
+      (dialect.toolSubagents?.(
+        update,
+        { kind: 'tool-call', callId: update.toolCallId, name, input: input ?? null, state },
+        { pending, rememberedSubagentId }
+      ).length ?? 0) > 0
+    const suppliedOutput = outputText(update, isSubagent)
+    const output = suppliedOutput ?? held?.output
+    const suppliedResources = hasTextBlock(update) ? undefined : contentText(update, isSubagent)
+    const resources = suppliedResources ?? held?.resources
     if (state === 'running' && retain) {
       this.whole.set(update.toolCallId, { input, output, resources })
     } else {
@@ -223,13 +260,7 @@ export class AcpToolTimeline {
     const body: AgentJournalToolCallItem = {
       kind: 'tool-call',
       callId: update.toolCallId,
-      name:
-        dialect.toolName?.(update) ??
-        update.name ??
-        previous?.body.name ??
-        update.title ??
-        update.kind ??
-        'tool',
+      name,
       input: toolCallInput(input, update.rawInput != null, state, previous),
       state,
       ...toolCallExitCode(update.rawOutput),
@@ -252,7 +283,6 @@ export class AcpToolTimeline {
     if (turn !== undefined) {
       this.owners.remember(`tool:${update.toolCallId}`, turn)
     }
-    const pending = update.status === 'pending' || (update.status == null && previous?.pending)
     const execute = previous?.execute || raw.kind === 'execute' || update.kind === 'execute'
     const startedAt = pending ? undefined : (previous?.startedAt ?? at)
     const snapshot: ToolSnapshot = {

@@ -333,6 +333,60 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
     )
   })
 
+  it('joins adjacent streamed text blocks in subagent content reply without splitting words', () => {
+    const translator = new AcpTimelineTranslator({
+      sessionId: 'root-stream-reply',
+      dialect: GENERIC_ACP_DIALECT
+    })
+    translator.openPrompt('turn-1', 360)
+
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-stream-reply',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'call-stream-1',
+          title: 'Agent',
+          status: 'in_progress',
+          rawInput: { prompt: 'Summarize' }
+        }
+      },
+      370
+    )
+    translator.subagents.drainEvidence()
+
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-stream-reply',
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'call-stream-1',
+          status: 'completed',
+          content: [
+            { type: 'content', content: { type: 'text', text: 'Research on Beam' } },
+            { type: 'content', content: { type: 'text', text: '' } },
+            { type: 'content', content: { type: 'text', text: '-F' } },
+            { type: 'content', content: { type: 'text', text: 'iber Coupling' } },
+            { type: 'terminal', terminalId: 'term-1' },
+            { type: 'content', content: { type: 'text', text: 'Next section' } }
+          ]
+        }
+      },
+      380
+    )
+    expect(translator.subagents.drainEvidence()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'ended',
+          outcome: 'succeeded',
+          lastMessage: 'Research on Beam-Fiber Coupling\nNext section'
+        })
+      ])
+    )
+  })
+
   it('keeps a tool-call subagent non-stoppable on stateless reports until it becomes a live child session', () => {
     const translator = new AcpTimelineTranslator({
       sessionId: 'root-non-stoppable',
