@@ -9,11 +9,8 @@ export function filterPickerOptions<T extends { label: string; subtitle?: string
   query: string
 ): T[] {
   const searchWords = toSearchWords(query)
-  if (searchWords.length === 0) {
-    return [...options]
-  }
   return options.filter((option) => {
-    const folded = foldSearchText(`${option.label} ${option.subtitle ?? ''}`)
-    return searchWords.every((word) => includesComposedSearchText(folded, word))
+    const text = foldSearchText(`${option.label}\n${option.subtitle ?? ''}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
   })
 }
