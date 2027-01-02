@@ -240,15 +240,17 @@ function mayHaveLeftNewBranch(error: unknown): boolean {
   return getErrorCode(error) === '128'
 }
 
-/** Undo a `git worktree add -b` that failed halfway, e.g. a failing checkout filter or post-checkout hook. */
+/** Undo a `git worktree add` that failed halfway, e.g. a failing checkout filter or post-checkout hook. */
 async function rollBackFailedAdd(add: FailedWorktreeAdd, error: unknown): Promise<void> {
-  const { repoPath, worktreePath, branch, options } = add
+  const { repoPath, worktreePath, branch, createsNewBranch, options } = add
   // A refused `git branch` step, e.g. the branch already exists, exits 255 and created nothing.
+  // Without `-b`, Git refuses a taken path or branch with 128, so a checkout found there may be another create's.
+  const refusedExitCode = createsNewBranch ? '255' : '128'
   if (
-    !add.createsNewBranch ||
+    (!createsNewBranch && !options.checkoutExistingBranch) ||
     options.signal?.aborted ||
     error instanceof GitCommandTimeoutError ||
-    getErrorCode(error) === '255'
+    getErrorCode(error) === refusedExitCode
   ) {
     return
   }
@@ -266,7 +268,7 @@ async function rollBackFailedAdd(add: FailedWorktreeAdd, error: unknown): Promis
     }
     const cleanupOptions = detachedCleanupOptions(options)
     const created = await findRegisteredWorktreeAtPath(repoPath, worktreePath, cleanupOptions)
-    // `-b` refuses an existing branch, so a new checkout on this branch is the one this call just made.
+    // Git refuses a branch that exists (`-b`) or is checked out (reuse), so a new checkout on it is the one this call made.
     if (!created || normalizeLocalBranchRef(created.branch) !== branch) {
       return
     }
@@ -275,8 +277,10 @@ async function rollBackFailedAdd(add: FailedWorktreeAdd, error: unknown): Promis
       deleteBranch: false,
       knownRemovedWorktree: created
     })
-    // Require the single literal creation reflog entry so commits written by a failing hook are preserved.
-    await clearStrayBranch(add)
+    if (createsNewBranch) {
+      // Require the single literal creation reflog entry so commits written by a failing hook are preserved.
+      await clearStrayBranch(add)
+    }
   } catch (cleanupError) {
     console.warn(`addWorktree: failed to roll back ${worktreePath} after failed add`, cleanupError)
   }
@@ -306,7 +310,7 @@ function errorForKeptRegistration(
   return firstError
 }
 
-/** Run `git worktree add`: clear one stale missing registration and retry once, or roll back what a failed `-b` add left behind. */
+/** Run `git worktree add`: clear one stale missing registration and retry once, or roll back what a failed add left behind. */
 export async function runWorktreeAddWithMissingRegistrationRecovery(
   args: WorktreeAddArgs
 ): Promise<void> {

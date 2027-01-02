@@ -9,7 +9,9 @@ import { notePaneStartedOnServer } from '../creation/pane-started-on-server'
 import { isServerFrameDrawnWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   forgetWebSessionTerminalPlacement,
+  hasPendingWebSessionTerminalUserMove,
   hasWebSessionTerminalUserMovedSince,
+  waitForPendingWebSessionTerminalUserMoves,
   webTerminalPlacementParentTabId
 } from './web-session-terminal-placement'
 import {
@@ -200,16 +202,38 @@ export async function settleWebRuntimeTerminalPlacement(
       hostTabId,
       sinceSeq: placement.createMoveSeq
     })
+  const skipForInFlightUserMove = async (): Promise<boolean> =>
+    !(await waitForPendingWebSessionTerminalUserMoves({
+      worktreeId,
+      hostTabId,
+      sinceSeq: placement.createMoveSeq
+    })) || userMoved()
   try {
-    if (userMoved()) {
+    if (
+      userMoved() ||
+      (hasPendingWebSessionTerminalUserMove({ worktreeId, hostTabId }) &&
+        (await skipForInFlightUserMove()))
+    ) {
       return
     }
-    const tab = await waitForMirroredTerminalTab(worktreeId, unifiedTabId)
-    if (!tab || userMoved()) {
+    if (!(await waitForMirroredTerminalTab(worktreeId, unifiedTabId))) {
+      return
+    }
+    if (
+      userMoved() ||
+      (hasPendingWebSessionTerminalUserMove({ worktreeId, hostTabId }) &&
+        (await skipForInFlightUserMove()))
+    ) {
       return
     }
     const frameDrawn = isServerFrameDrawnWorkspace(environmentId, worktreeId)
     const initialState = useAppStore.getState()
+    const tab = (initialState.unifiedTabsByWorktree[worktreeId] ?? []).find(
+      (candidate) => candidate.id === unifiedTabId
+    )
+    if (!tab) {
+      return
+    }
     const anchorId = placement.afterTabId
       ? anchorUnifiedTabId(worktreeId, placement.afterTabId)
       : undefined

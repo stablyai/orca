@@ -317,9 +317,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   deletedRow: {
     backgroundColor: colors.diffDeletedBg
   },
-  // The same blue tint the composer gives a picked skill.
   selectedRow: {
-    backgroundColor: colors.skillTokenSurface
+    backgroundColor: colors.accentBlueSurface
   },
   pinned: {
     ...webPinned,

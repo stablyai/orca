@@ -33,6 +33,7 @@ import {
   deliverOpenCodeInstructions
 } from '../acp/launch/acp-instructions'
 
+import { isGrokOfflineModelList } from '../grok/grok-offline-model-list'
 import { GROK_SESSION_HISTORY } from '../grok/grok-session-history'
 import { resolveGrokHomeDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { GROK_TRANSCRIPT_IMPORT } from '../grok/grok-transcript-import'
@@ -77,7 +78,7 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
     ...pluginDirs.flatMap((dir) => ['--plugin-dir', dir]),
     'stdio'
   ],
-  env: {},
+  env: { GROK_DISABLE_AUTOUPDATER: '1' },
   dialect: GROK_ACP_DIALECT,
   historyCatchUp: 'prompt-id',
   loginCommand: agentSessionSetupFor('grok')?.loginCommand ?? [],
@@ -97,6 +98,7 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
   modelDiscovery: {
     kind: 'initialize',
     read: readGrokModelCatalog,
+    isOfflineFallback: isGrokOfflineModelList,
     listingNamesConfiguredModel: true
   },
   // Without a working sign-in (e.g. a stale token) grok lists only Auto; signing in rewrites auth.json.

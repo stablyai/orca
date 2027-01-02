@@ -5,6 +5,7 @@ import {
   getExecutableNames,
   normalizePathEntry
 } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { agentModelCatalogScriptEntry } from './agent-model-catalog-script-entry'
 
 export type FileIdentity = {
@@ -42,9 +43,12 @@ export async function resolveCommandPaths(
 ): Promise<{ executable: string; script: string | undefined }> {
   let executable = resolve(input.cwd, input.command)
   if (!isAbsolute(input.command) && !/[\\/]/.test(input.command)) {
-    const pathEnv = input.env.PATH ?? input.env.Path ?? ''
+    const pathEnv = readWindowsDiscoveryPath(input.env) ?? input.env.PATH ?? input.env.Path ?? ''
     search: for (const entry of pathEnv.split(delimiter)) {
       const directory = normalizePathEntry(process.platform, entry)
+      if (process.platform === 'win32' && !directory) {
+        continue
+      }
       for (const name of getExecutableNames(process.platform, input.command)) {
         const candidate = resolve(input.cwd, directory, name)
         if (await isRunnableCommandAsync(process.platform, candidate)) {

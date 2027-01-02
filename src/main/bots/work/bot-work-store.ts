@@ -240,6 +240,58 @@ export class BotWorkStore {
     }
   }
 
+  /** Reopens superseded rows for a continued worker lineage without touching any current row. */
+  reopenSuperseded(dispatchIds: readonly string[]): number {
+    const unique = [...new Set(dispatchIds)]
+    if (unique.length === 0) {
+      return 0
+    }
+    return Number(
+      this.db
+        .prepare(
+          `UPDATE bot_work
+              SET closed_at = NULL, close_reason = NULL
+            WHERE dispatch_id IN (SELECT value FROM json_each(?))
+              AND closed_at IS NOT NULL
+              AND close_reason = 'superseded'
+              AND current = 0`
+        )
+        .run(JSON.stringify(unique)).changes
+    )
+  }
+
+  /** Closes live rows for an address and marks retired superseded rows as owner_reset so later
+   *  follow-ups cannot reopen forgotten work; returns how many live rows were closed. */
+  forgetAddress(botId: string, address: BotWorkAddress, now = Date.now()): number {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const closed = Number(
+        this.db
+          .prepare(
+            `UPDATE bot_work
+                SET closed_at = ?, close_reason = 'owner_reset'
+              WHERE bot_id = ? AND source = ? AND external_id = ? AND closed_at IS NULL`
+          )
+          .run(now, botId, address.source, address.externalId).changes
+      )
+      this.db
+        .prepare(
+          `UPDATE bot_work
+              SET close_reason = 'owner_reset'
+            WHERE bot_id = ? AND source = ? AND external_id = ?
+              AND closed_at IS NOT NULL AND close_reason = 'superseded'`
+        )
+        .run(botId, address.source, address.externalId)
+      this.db.exec('COMMIT')
+      return closed
+    } catch (error) {
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
+      throw error
+    }
+  }
+
   /** This Dispatch becomes the address's current row, in one transaction: the current row, unless it
    *  is already this Dispatch's, steps aside, still live. Concurrent starts each land, newest last. */
   makeCurrent(input: BotWorkBind, now = Date.now()): BotWorkRow | null {

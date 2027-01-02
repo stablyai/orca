@@ -27,3 +27,12 @@ export const BotGitHubConnectState = lazyZodSchema(() =>
   ])
 )
 export type BotGitHubConnectState = z.infer<typeof BotGitHubConnectState>
+
+/** `expired` also where the sign-in was replaced or is no longer allowed, as above. */
+export const BotGitHubConnectUsed = lazyZodSchema(() =>
+  z.object({
+    connected: z.boolean(),
+    reason: z.enum(['expired', 'notSaved']).optional().catch(undefined)
+  })
+)
+export type BotGitHubConnectUsed = z.infer<typeof BotGitHubConnectUsed>

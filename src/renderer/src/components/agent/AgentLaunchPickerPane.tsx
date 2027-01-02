@@ -239,9 +239,6 @@ function BuiltInPickerPane(
     setup.change(draft)
     commit(close, close ? openSurface : undefined, true)
   }
-  if (!setup.ready) {
-    return props.frame(null)
-  }
   return (
     <AgentLaunchSetupPanel
       {...props}

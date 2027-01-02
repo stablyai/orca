@@ -25,9 +25,8 @@ import {
   type QueuedMessageTestRig
 } from '../agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { setStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
-import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { deleteAgentCopies } from './agent-chat-copies'
-import { deleteBotChats, deleteOwedCopies, keepOwedCopies } from './orca-chat-delete'
+import { deleteBotChats, deleteBotCopies } from './orca-chat-delete'
 
 vi.mock('node:fs/promises', { spy: true })
 
@@ -153,19 +152,15 @@ it('never reads a Codex import folder inside WSL, and says that a chat may be le
   expect(read.filter((dir) => dir.includes('wsl.localhost'))).toEqual([])
 })
 
-/** A bot whose one chat is deleted, with its copy still there. `saved`: bots in the list; `unsaved`: the
- *  list can't be saved; `inUse`: another terminal runs the chat. */
-async function botWithDeletedChat() {
+/** A deleted bot's one chat is gone from Orca, with its copy still there. */
+async function deletedBotChat() {
   const { first } = await setUp({ homes: [], protectedRoots: [] })
   const current = rig!
   await current.workingSend()
-  const bot = makeTestBot({ id: 'old', name: 'Scout' })
-  const now = { inUse: false, saved: [bot], unsaved: false }
-  const told = vi.fn()
+  const now = { inUse: false, unsaved: false }
   const store = {
     getSettings: () => ({}),
     getWorkspaceSession: () => ({}),
-    getBotsIncludingPending: () => now.saved,
     flushPendingOrThrowAsync: async () => {
       if (now.unsaved) {
         throw new Error('SQLITE_FULL')
@@ -181,77 +176,36 @@ async function botWithDeletedChat() {
       tabClose: { closeChatTabs: async () => ({ hostList: true }) },
       threads: { dropDeletedChats: () => {} },
       events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
-      orchestration: { getExistingOrchestrationDb: () => null, getOrchestrationDb: () => null },
-      bots: { notifyCopiesLeft: told }
+      orchestration: { getExistingOrchestrationDb: () => null, getOrchestrationDb: () => null }
     }
   } as unknown as OrcaRuntimeService
   setStructuredAgentSessionHost(current.host)
-  await deleteBotChats(runtime, bot, {
+  await deleteBotChats(runtime, {
     host: current.host,
     chats: [{ root: SESSION, records: [current.store.getRecord(SESSION)!] }]
   })
-  const restart = async () => {
-    await current.crashRestartHostFromDisk()
-    setStructuredAgentSessionHost(current.host)
-  }
-  const copyIsThere = () => existsSync(first)
-  return { first, copyIsThere, runtime, now, told, restart }
+  const deleteCopies = (keep = false) => deleteBotCopies(runtime, current.store, [SESSION], keep)
+  return { first, now, deleteCopies }
 }
 
-it("deletes a deleted bot's copies at the next start when Orca closed before it got to them", async () => {
-  const { first, copyIsThere, runtime, now, restart } = await botWithDeletedChat()
+it("deletes a deleted bot's copies, but none of a new bot in the same folder", async () => {
+  const { first, deleteCopies } = await deletedBotChat()
   // A new bot of the same name runs in the same folder, so Claude Code keeps its chats side by side.
   const sameName = join(dirname(first), 'the-new-bots-chat.jsonl')
   writeFileSync(sameName, '{}\n')
-  now.saved = [makeTestBot({ id: 'new', name: 'Scout' })]
-  await restart()
 
-  await deleteOwedCopies(runtime)
-  expect([copyIsThere(), existsSync(sameName)]).toEqual([false, true])
-  await restart()
-  expect(rig!.store.deletedChats.takeOwing(() => true)).toEqual([])
+  await deleteCopies()
+  expect([first, sameName].map(existsSync)).toEqual([false, true])
 })
 
-it('touches no copy of a bot that is still there, also not at a later start once it was kept', async () => {
-  const { copyIsThere, runtime, now, told, restart } = await botWithDeletedChat()
-  await deleteOwedCopies(runtime, 'another')
-  await deleteOwedCopies(runtime)
-  await restart()
-  await deleteOwedCopies(runtime)
-  expect(told).not.toHaveBeenCalled()
+it.each([
+  ['another terminal runs the chat', { inUse: true }, false],
+  ["the bot's removal can't be saved", { unsaved: true }, false],
+  ['a quit had cut the delete', {}, true]
+])('leaves the copies when %s', async (_why, state, keep) => {
+  const { first, now, deleteCopies } = await deletedBotChat()
+  Object.assign(now, state)
 
-  await keepOwedCopies(rig!.store, 'old')
-  await restart()
-  now.saved = []
-  await deleteOwedCopies(runtime)
-  expect(copyIsThere()).toBe(true)
-})
-
-it("touches no copy while its bot's removal can't be saved, and deletes it at the next start", async () => {
-  const { copyIsThere, runtime, now, restart } = await botWithDeletedChat()
-  Object.assign(now, { saved: [], unsaved: true })
-  await expect(deleteOwedCopies(runtime)).rejects.toThrow('SQLITE_FULL')
-  expect(copyIsThere()).toBe(true)
-
-  now.unsaved = false
-  await restart()
-  await deleteOwedCopies(runtime)
-  expect(copyIsThere()).toBe(false)
-})
-
-it('tries a copy in use once per start, whatever else is deleted meanwhile, and three times in all', async () => {
-  const { copyIsThere, runtime, now, told, restart } = await botWithDeletedChat()
-  Object.assign(now, { inUse: true, saved: [] })
-  for (const only of ['old', 'another', 'old', undefined]) {
-    await deleteOwedCopies(runtime, only)
-  }
-  expect(told.mock.calls).toEqual([['old', ['claude']]])
-  await restart()
-  await deleteOwedCopies(runtime)
-  expect(rig!.store.deletedChats.takeOwing(() => true)).toEqual([])
-
-  await restart()
-  now.inUse = false
-  await deleteOwedCopies(runtime)
-  expect(copyIsThere()).toBe(false)
+  await deleteCopies(keep)
+  expect(existsSync(first)).toBe(true)
 })

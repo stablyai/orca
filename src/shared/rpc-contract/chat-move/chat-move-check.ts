@@ -31,7 +31,8 @@ export const ChatMoveCheckParams = lazyZodSchema(() =>
     }),
     /** `trial` is what the other computer holds, which needs no packing. */
     ChatMovePackParams.extend({ installationId: z.uuid(), trial: ChatMoveCommits.optional() }),
-    choices.extend({ installationId: z.uuid() })
+    /** `botMove`: as in installing it, the agent needs no sign-in there, nor its program yet. */
+    choices.extend({ installationId: z.uuid(), botMove: ChatMovePackParams.shape.botMove })
   ])
 )
 export type ChatMoveCheckParams = z.infer<typeof ChatMoveCheckParams>
@@ -65,6 +66,7 @@ export const ChatMoveCheckReply = lazyZodSchema(() =>
 export type ChatMoveCheckReply = z.infer<typeof ChatMoveCheckReply>
 export type ChatMoveCheckResult =
   | ChatMoveCheckReply
+  | { reason: 'not-installed'; agent: string }
   | {
       source: Extract<ChatMoveCheckReply, { side: 'source' }>
       target: Extract<ChatMoveCheckReply, { side: 'target' }>

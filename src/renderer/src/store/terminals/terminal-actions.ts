@@ -316,8 +316,6 @@ export type TerminalActions = {
   } | null
   setCacheTimerStartedAt: (key: string, ts: number | null) => void
   recordTerminalInput: (paneKey: string, timestamp?: number) => void
-  setDeferredSshReconnectTargets: (targetIds: string[]) => void
-  removeDeferredSshReconnectTarget: (targetId: string) => void
   removeDeferredSshSessionId: (tabId: string) => void
   /** Hydrates canonical rows first, then transfers normalized pane authority post-publication. */
   hydrateWorkspaceSession: (

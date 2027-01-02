@@ -26,7 +26,6 @@ import {
 import { useInnerPageSwipe, type InnerPageSwipe } from '../../navigation/use-inner-page-swipe'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { RouteLeftContext, RouteShownContext, useRouteShown } from '../../navigation/route-shown'
-import { GLASS_ON } from '../glass/glass-surface'
 import { layout } from '../../theme/mobile-theme'
 import { REDUCED_MOTION_FADE_MS } from '../motion/sheet-motion-values'
 import {
@@ -64,7 +63,8 @@ type Props = {
   scrollResetKey?: string | null
   edgeToEdge?: boolean
   fullWidth?: MountedBottomDrawerProps['fullWidth']
-  /** Floats over the sheet's foot and stays put as it slides; it pads the bottom safe area itself. */
+  dimsBackground?: MountedBottomDrawerProps['dimsBackground']
+  /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
   position?: MountedBottomDrawerProps['position']
 }
@@ -241,13 +241,12 @@ export function OptionPager(props: {
   const under = reducedMotion || beside ? 0 : 1
   const mainStyle = useAnimatedStyle(
     () => ({
-      opacity: GLASS_ON && !props.fill ? slide.value : 1,
       transform: [
         { translateX: -(1 - slide.value) * PUSH_UNDER_SHIFT * width * under },
         { translateY: place.value === null ? 0 : offset.value - place.value }
       ]
     }),
-    [slide, width, under, place, offset, props.fill]
+    [slide, width, under, place, offset]
   )
   const dimStyle = useAnimatedStyle(
     () => ({ opacity: (1 - slide.value) * PUSH_UNDER_DIM * under }),
@@ -302,9 +301,7 @@ export function OptionPager(props: {
         aria-hidden={pageOpen}
       >
         {props.main}
-        {pageOpen && !GLASS_ON && (
-          <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />
-        )}
+        {pageOpen && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
       </Animated.View>
       {pageOpen && (
         <Animated.View style={[styles.gutter, styles.page, lifted, pageStyle]}>
@@ -458,10 +455,7 @@ export function PushLevels(props: {
   )
   const under = reducedMotion ? 0 : 1
   const underStyle = useAnimatedStyle(
-    () => ({
-      opacity: GLASS_ON ? slide.value : 1,
-      transform: [{ translateX: -(1 - slide.value) * PUSH_UNDER_SHIFT * width * under }]
-    }),
+    () => ({ transform: [{ translateX: -(1 - slide.value) * PUSH_UNDER_SHIFT * width * under }] }),
     [slide, width, under]
   )
   const dimStyle = useAnimatedStyle(
@@ -513,9 +507,7 @@ export function PushLevels(props: {
             <CoveredSheetPage covered={away !== undefined}>{node}</CoveredSheetPage>
           </RouteShownContext.Provider>
         </View>
-        {moving && !top && !GLASS_ON && (
-          <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />
-        )}
+        {moving && !top && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
       </Animated.View>
     )
   }
@@ -549,8 +541,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   overGutter: { marginHorizontal: -layout.groupInset },
   gutter: { paddingHorizontal: layout.groupInset },
   underlay: { position: 'absolute', top: 0, left: 0, right: 0 },
-  // Clear on glass, where the level under it fades out instead of being covered.
-  page: { flexGrow: 1, backgroundColor: GLASS_ON ? undefined : colors.sheetSurface },
+  page: { flexGrow: 1, backgroundColor: colors.sheetSurface },
   dim: { ...StyleSheet.absoluteFill, backgroundColor: '#000' },
   fill: { flex: 1, overflow: 'hidden' },
   // Clips without becoming a scroller, so a level's bar can stay at the top of the page's own scroll view.
@@ -568,8 +559,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     ...Platform.select({ web: { visibility: 'hidden' } })
   },
   // Opaque while two levels overlap, as the pager's page is.
-  moving: { backgroundColor: GLASS_ON ? undefined : colors.sheetSurface },
+  moving: { backgroundColor: colors.sheetSurface },
   // Over a whole screen rather than in a sheet.
-  movingPage: { backgroundColor: GLASS_ON ? undefined : colors.panelPage },
+  movingPage: { backgroundColor: colors.panelPage },
   fillPage: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase }
 }))
