@@ -9,6 +9,7 @@ const SWEEP_MS = 60_000
 export class WebhookRecoverySweep {
   private timer: NodeJS.Timeout | null = null
   private sweeping = false
+  private hooksUnchecked = false
   private started = false
   // Call files the last pass left, owned or still in their grace.
   private callFilesLeft = 0
@@ -60,6 +61,7 @@ export class WebhookRecoverySweep {
     const { ledger } = this.deps
     try {
       if (ledger.isUnread()) {
+        this.hooksUnchecked = true
         return
       }
       this.deps.settleRuns()
@@ -71,7 +73,8 @@ export class WebhookRecoverySweep {
         left += await sweepWebhookCallFiles(folder, owned, now, WEBHOOK_LEDGER_RETENTION_MS)
       }
       this.callFilesLeft = left
-      if (ledger.hooks().some((hook) => hook.change)) {
+      if (this.hooksUnchecked || ledger.hooks().some((hook) => hook.change)) {
+        this.hooksUnchecked = false
         this.deps.reconcileHooks()
       }
     } finally {
