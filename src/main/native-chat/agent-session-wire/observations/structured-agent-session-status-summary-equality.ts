@@ -28,6 +28,7 @@ const PLAIN_FIELDS = [
   'launchPermissionMode',
   'runningPermissionMode',
   'effort',
+  'contextWindow',
   'ultracode',
   'fastMode',
   'serviceTier',

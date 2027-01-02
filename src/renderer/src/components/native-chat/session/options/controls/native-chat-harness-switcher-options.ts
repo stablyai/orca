@@ -31,6 +31,7 @@ export type NativeChatComposerPickedSwitch = {
   agent: StructuredAgentId
   model?: string
   effort?: string
+  contextWindow?: string
   ultracode?: string
   fastMode?: string
   serviceTier?: string
@@ -59,7 +60,14 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-export const PICKED_IDS = new Set(['model', 'effort', 'ultracode', 'fastMode', 'serviceTier'])
+export const PICKED_IDS = new Set([
+  'model',
+  'effort',
+  'contextWindow',
+  'ultracode',
+  'fastMode',
+  'serviceTier'
+])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'

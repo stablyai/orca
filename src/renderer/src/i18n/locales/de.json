@@ -24076,6 +24076,7 @@
         "sessionAttachmentsFailed": "Der Chat mit {{agent}} konnte nicht geöffnet werden. Im Chat „Erneut versuchen“ wählen und danach erneut senden.",
         "pasteUnavailable": "Einfügen nicht möglich — dieser Chat nimmt derzeit keine Eingaben an.",
         "model": "Modell",
+        "contextWindow": "Kontextfenster",
         "effort": "Denkaufwand",
         "fastMode": "Schnellmodus",
         "speed": "Geschwindigkeit",

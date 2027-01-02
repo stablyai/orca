@@ -12,6 +12,7 @@ import {
 import { grokRequest, grokSettleRequest } from './grok-requests'
 import { grokBilledUsed, grokLiveContextUsage, grokResponded } from './grok-context-usage'
 import { grokBackgroundTaskNotification, grokToolBackgroundTasks } from './grok-background-tasks'
+import { GROK_CONTEXT_WINDOWS } from './grok-context-window'
 import { grokModelEfforts } from './grok-model-catalog'
 import { grokSubagentNotification, grokToolSubagents } from './grok-subagents'
 import { grokSubagentStop } from './grok-subagent-stop'
@@ -320,6 +321,7 @@ export const GROK_ACP_DIALECT: AcpDialect = {
       : undefined,
   contextWindow,
   modelEfforts: grokModelEfforts,
+  contextWindows: GROK_CONTEXT_WINDOWS,
   builtinCommands: grokBuiltinCommands,
   // As in Grok's SkillMeta::parse, a skill row has a SkillScope scope and a SKILL.md path; others (e.g. workflow) stay commands.
   skillDescription: ({ description, _meta }) =>

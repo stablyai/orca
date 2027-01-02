@@ -54,7 +54,8 @@ export function mailModelCommand(
 }
 
 // Validate model and effort before arming a mode that the next prompt will consume.
-const controls = ['model', 'thinking', 'effort', 'fastMode'] as const
+// Grok 5 runs its max effort only in the larger context window, so the window goes first.
+const controls = ['model', 'contextWindow', 'thinking', 'effort', 'fastMode'] as const
 const modeFirst = ['interactionMode', ...controls] as const
 const modeLast = [...controls, 'interactionMode'] as const
 type SetMessageOption = (key: (typeof modeFirst)[number], value: string) => Promise<unknown>
@@ -130,7 +131,7 @@ export async function prepareAcpMessageOptions(
       (key === 'interactionMode'
         ? !needsAcpInteractionMode(session.options, value)
         : session.options.appliedInput.get(key) === value ||
-          (key === 'fastMode' || key === 'thinking'
+          (key === 'fastMode' || key === 'thinking' || key === 'contextWindow'
             ? !session.options.write(key, value)
             : session.options.matchesNativeRestoredOption(key, value) ||
               (key === 'effort' && !variant && !session.options.offersEffort(value))))

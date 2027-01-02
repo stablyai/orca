@@ -22599,6 +22599,7 @@
         "worktreeNotReady": "ワークツリーが準備できていません — しばらくしてから再試行してください。",
         "pasteUnavailable": "貼り付けできません — このチャットは現在入力を受け付けていません。",
         "model": "モデル",
+        "contextWindow": "コンテキストウィンドウ",
         "effort": "推論レベル",
         "fastMode": "高速モード",
         "speed": "速度",

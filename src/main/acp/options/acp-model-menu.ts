@@ -11,6 +11,7 @@ export {
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
+import { acpModelContextWindows, acpPickedContextWindow } from './acp-context-window'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -27,7 +28,7 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 export function acpModelMenuModels(input: {
   dialect: Pick<
     AcpDialect,
-    'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue'
+    'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue' | 'contextWindows'
   >
   modelOption: SelectOption | null
   effortOption: SelectOption | null
@@ -84,7 +85,8 @@ export function acpModelMenuModels(input: {
         : sessionMenu),
       ...(advertised?.declaredDefaultEffort !== undefined
         ? { declaredDefaultEffort: advertised.declaredDefaultEffort }
-        : {})
+        : {}),
+      ...acpModelContextWindows(dialect.contextWindows, info)
     }
   })
 }
@@ -193,6 +195,7 @@ export function buildAcpOptionsMenu(
     | 'invalidOptionValue'
     | 'fastConfigId'
     | 'wireEffortValue'
+    | 'contextWindows'
   >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
@@ -208,9 +211,11 @@ export function buildAcpOptionsMenu(
     state,
     currentModel: current.model
   })
+  const contextWindow = acpPickedContextWindow(dialect.contextWindows, state, current.model)
   const confirmed = [
     ...(current.model ? ['model'] : []),
-    ...(current.effort !== undefined ? ['effort'] : [])
+    ...(current.effort !== undefined ? ['effort'] : []),
+    ...(contextWindow ? ['contextWindow'] : [])
   ]
   return withFastModeOption(
     {
@@ -219,6 +224,7 @@ export function buildAcpOptionsMenu(
       current: {
         ...(current.model ? { model: current.model } : {}),
         ...(current.effort !== undefined ? { effort: current.effort } : {}),
+        ...(contextWindow ? { contextWindow } : {}),
         confirmed
       }
     },

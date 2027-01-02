@@ -40,7 +40,7 @@ export function acpChatModel(
 
 export type AcpOptionWrite =
   | { method: 'config'; configId: string; value: string }
-  | { method: 'model'; modelId: string }
+  | { method: 'model'; modelId: string; contextWindow?: string }
 
 export function resolveAcpOptionWrite(
   dialect: AcpDialect,
@@ -53,6 +53,15 @@ export function resolveAcpOptionWrite(
     const id = key === 'fastMode' ? dialect.fastConfigId : dialect.thinkingConfigId
     const option = id ? configOptions.find((entry) => entry.id === id) : undefined
     return option?.type === 'select' ? { method: 'config', configId: option.id, value } : null
+  }
+  if (key === 'contextWindow') {
+    const model =
+      acpSelectByCategory(configOptions, 'model')?.currentValue ?? models?.currentModelId
+    const info = models?.availableModels.find(({ modelId }) => modelId === model)
+    // Another model's size is never sent; the agent refuses one the running model does not list.
+    return info && dialect.contextWindows?.read(info)?.sizes.some((size) => size.value === value)
+      ? { method: 'model', modelId: info.modelId, contextWindow: value }
+      : null
   }
   if (key === 'model') {
     const option = acpSelectByCategory(configOptions, 'model')

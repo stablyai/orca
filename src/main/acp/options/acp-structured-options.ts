@@ -4,6 +4,7 @@ import {
   acpSelectByCategory,
   acpWithCurrentMode
 } from './acp-select-choices'
+import { withAcpContextWindow } from './acp-context-window'
 import * as menu from './acp-model-menu'
 import { AcpSessionModelListing } from './acp-session-model-listing'
 export type { AcpOptionWrite } from './acp-model-menu'
@@ -27,6 +28,9 @@ import type {
 } from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
+
+// Each model has its own, so all are written again after a model change.
+const MODEL_OWNED_KEYS = ['contextWindow', 'effort', 'fastMode', 'thinking']
 
 export class AcpStructuredOptions {
   constructor(readonly dialect: AcpDialect = {}) {
@@ -86,7 +90,7 @@ export class AcpStructuredOptions {
   invalidateInput(key: string): void {
     const keys = [
       key,
-      ...(key === 'model' ? ['effort', 'fastMode', 'thinking'] : []),
+      ...(key === 'model' ? MODEL_OWNED_KEYS : []),
       ...(key === 'effort' && this.dialect.effortChangesModel ? ['model'] : [])
     ]
     for (const k of keys) {
@@ -195,7 +199,7 @@ export class AcpStructuredOptions {
       return false
     }
     if (key === 'model') {
-      ;['effort', 'fastMode', 'thinking'].forEach((k) => this.appliedInput.delete(k))
+      MODEL_OWNED_KEYS.forEach((k) => this.appliedInput.delete(k))
     }
     this.notePick(key)
     this.adoptOwnWrite(key, value)
@@ -309,6 +313,17 @@ export class AcpStructuredOptions {
       this.models = { ...this.models, currentModelId: modelId }
     }
   }
+
+  adoptContextWindow(model: string, size: string | undefined): void {
+    this.models = withAcpContextWindow(this.dialect.contextWindows, this.models, model, size)
+  }
+
+  /** The session's models with the one it runs, which a config write changes alone. */
+  runningModels = (): SessionModelState | null =>
+    this.models && {
+      ...this.models,
+      currentModelId: this.currentModel() ?? this.models.currentModelId
+    }
 
   /** Each process proves its own built-ins; session rows alone cannot. */
   adoptInitialize(initialized: InitializeResponse): void {

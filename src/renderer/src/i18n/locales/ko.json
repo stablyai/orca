@@ -22603,6 +22603,7 @@
         "worktreeNotReady": "워크트리가 준비되지 않았습니다 — 잠시 후 다시 시도하세요.",
         "pasteUnavailable": "붙여넣을 수 없습니다 — 이 채팅은 지금 입력을 받을 수 없습니다.",
         "model": "모델",
+        "contextWindow": "컨텍스트 창",
         "effort": "추론 수준",
         "fastMode": "빠른 모드",
         "speed": "속도",

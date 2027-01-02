@@ -144,6 +144,15 @@ export async function spawnAcpStructuredConnection(input: {
               if (slot.reattaching) {
                 slot.history?.keep(method, params)
               }
+              const changed = spec.dialect.contextWindows?.changed(method, params)
+              if (changed && changed.sessionId === slot.lane?.translator.providerSessionId) {
+                input.options.adoptContextWindow(changed.model, changed.size)
+                if (!slot.reattaching) {
+                  slot.lane.apply(
+                    slot.lane.translator.contextModels(input.options.runningModels(), now())
+                  )
+                }
+              }
               const sent = slot.reattaching ? asReattachHistory(params) : params
               slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))
               if (!slot.reattaching) {

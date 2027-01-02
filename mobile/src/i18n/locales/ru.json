@@ -802,6 +802,7 @@
       "none": "Нет",
       "availableAfterSessionStarts": "Доступно после запуска сессии.",
       "chooseInAgentPicker": "Выбрать в меню агента…",
+      "contextWindow": "Контекстное окно",
       "effort": "Усилие",
       "fast": "Быстро",
       "fastMode": "Быстрый режим",

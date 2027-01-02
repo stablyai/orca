@@ -22504,6 +22504,7 @@
         "worktreeNotReady": "工作树未就绪 — 请稍后重试",
         "pasteUnavailable": "无法粘贴 — 此聊天当前不接受输入",
         "model": "模型",
+        "contextWindow": "上下文窗口",
         "effort": "推理强度",
         "fastMode": "快速模式",
         "speed": "速度",

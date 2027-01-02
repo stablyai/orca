@@ -258,9 +258,10 @@ export type AgentSessionStatusSummary = {
   fallbackModel?: string
   /** Live steering mode when negotiated dynamically (e.g. Hermes /steer); moving it makes clients re-read options. */
   steering?: 'inject' | 'queue'
-  /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
+  /** The chat's saved effort, context window, Fast and speed picks, encoded; another device's pick moves them so a
    *  client re-reads options. Absent from older hosts. */
   effort?: string
+  contextWindow?: string
   ultracode?: string
   fastMode?: string
   serviceTier?: string

@@ -13,7 +13,13 @@ import type { AgentSessionCapabilities } from '../../capabilities/agent-session-
 
 export type AgentSessionAcceptedInputSources = Partial<
   Record<
-    'model' | 'effort' | 'ultracode' | 'fastMode' | 'serviceTier' | 'interactionMode',
+    | 'model'
+    | 'effort'
+    | 'contextWindow'
+    | 'ultracode'
+    | 'fastMode'
+    | 'serviceTier'
+    | 'interactionMode',
     'saved' | 'seeded' | 'policy'
   >
 >
@@ -74,6 +80,8 @@ export type AgentSessionOptionsResult = {
     effort?: string
     /** Child-scoped actual for display only; effort remains accepted raw input. */
     reportedEffort?: string
+    /** Picked context size id from a model's `contextWindows`; absent while models run their own. */
+    contextWindow?: string
     /** Claude's Ultracode, beside the level; a legacy `ultracode` effort means Extra high with it on. */
     ultracode?: boolean
     /** Canonical preference for the next turn. Explicit false is meaningful. */

@@ -12,6 +12,7 @@ import {
 const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }) => string> = {
   model: () => translate('components.native-chat.composer.model', 'Model'),
   effort: () => translate('components.native-chat.composer.effort', 'Effort'),
+  contextWindow: () => translate('components.native-chat.composer.contextWindow', 'Context window'),
   fastMode: () => translate('components.native-chat.composer.fastMode', 'Fast mode'),
   speed: () => translate('components.native-chat.composer.speed', 'Speed'),
   thinking: () => translate('components.native-chat.composer.thinking', 'Thinking'),

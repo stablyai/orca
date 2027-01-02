@@ -7,6 +7,7 @@ import type {
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { ResetContinueNoResetReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
 import type {
@@ -494,10 +495,27 @@ export type AcpDialect = AcpDialectBase & {
   fastConfigId?: string
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */
   thinkingConfigId?: string
+  /** Context sizes the agent lists per model and takes as `_meta` on the model write. */
+  contextWindows?: {
+    /** Undefined for a model with no choice; `picked` is absent while the model runs its own size. */
+    read(model: ModelInfo): AcpModelContextWindows | undefined
+    meta(size: string | undefined): NonNullable<ModelInfo['_meta']>
+    /** The agent's report of the model a session now runs, and its picked size. */
+    changed(
+      method: string,
+      params: unknown
+    ): { sessionId: string; model: string; size?: string } | undefined
+  }
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string> & { useSetMode?: true }>
   /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */
   structuredPlanTasks?: true
+}
+
+export type AcpModelContextWindows = {
+  sizes: AgentSessionOptionChoice[]
+  defaultSize?: string
+  picked?: string
 }
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }

@@ -8,6 +8,8 @@ export function mobileNativeChatSessionOptionSay(t: Translate): NativeChatSessio
         return t('chat.sessionOptionCopy.model', 'Model')
       case 'effort':
         return t('chat.sessionOptionCopy.effort', 'Effort')
+      case 'contextWindow':
+        return t('chat.sessionOptionCopy.contextWindow', 'Context window')
       case 'fastMode':
         return t('chat.sessionOptionCopy.fastMode', 'Fast mode')
       case 'speed':

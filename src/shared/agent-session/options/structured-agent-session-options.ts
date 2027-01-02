@@ -199,6 +199,7 @@ export function applyStructuredAgentSessionOptions(
     {
       ...(current.model ? { model: current.model } : {}),
       ...(!policyEffort && current.effort ? { effort: current.effort } : {}),
+      ...(current.contextWindow ? { contextWindow: current.contextWindow } : {}),
       ...(current.ultracode !== undefined ? { ultracode: current.ultracode } : {}),
       ...(current.fastMode !== undefined ? { fastMode: current.fastMode } : {}),
       ...(current.serviceTier ? { serviceTier: current.serviceTier } : {}),

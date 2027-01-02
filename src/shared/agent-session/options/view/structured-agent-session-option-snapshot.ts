@@ -189,7 +189,26 @@ function drawnModelControls(state: StructuredAgentSessionOptionState) {
       values = { ...values, effort: { ...requested, value: effort } }
     }
   }
-  return { catalog, models, ...shown, controls, values: withOwnUltracode(controls, values) }
+  return {
+    catalog,
+    models,
+    ...shown,
+    controls,
+    values: withListedContextWindow(controls, withOwnUltracode(controls, values))
+  }
+}
+
+/** A saved size belongs to the models that list it; any other model shows its own. */
+function withListedContextWindow(
+  controls: readonly CatalogOption[],
+  values: Readonly<Record<string, TrackedNativeChatSessionOption>>
+): Readonly<Record<string, TrackedNativeChatSessionOption>> {
+  const { contextWindow, ...rest } = values
+  const sizes = controls.find((option) => option.id === 'contextWindow')?.kind
+  return !contextWindow ||
+    (sizes?.type === 'select' && sizes.choices.some(({ value }) => value === contextWindow.value))
+    ? values
+    : rest
 }
 
 /** A chat saved before Ultracode was a setting of its own holds it as an effort. */
@@ -315,7 +334,8 @@ export function lockedStructuredAgentSessionOptionSnapshot(
   capabilitiesOnly = false
 ): SessionOptionDescriptor[] {
   return snapshot.map((descriptor) =>
-    capabilitiesOnly && !['effort', 'ultracode', 'serviceTier', 'fastMode'].includes(descriptor.id)
+    capabilitiesOnly &&
+    !['effort', 'contextWindow', 'ultracode', 'serviceTier', 'fastMode'].includes(descriptor.id)
       ? descriptor
       : { ...descriptor, settable: false, disabledReason: 'available-after-session-start' }
   )
@@ -343,7 +363,7 @@ export function canSetStructuredAgentSessionOption(
     )
   }
   return (
-    (['model', 'effort', 'serviceTier', 'personality'].includes(id) &&
+    (['model', 'effort', 'contextWindow', 'serviceTier', 'personality'].includes(id) &&
       typeof value === 'string' &&
       value.length > 0) ||
     ((id === 'fastMode' || id === 'ultracode') && typeof value === 'boolean')

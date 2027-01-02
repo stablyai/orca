@@ -877,6 +877,7 @@
       "ultracode": "Ultracode",
       "availableAfterSessionStarts": "セッション開始後に利用できます。",
       "chooseInAgentPicker": "Agent の選択画面で選ぶ…",
+      "contextWindow": "コンテキストウィンドウ",
       "effort": "推論レベル",
       "fast": "高速",
       "fastMode": "高速モード",

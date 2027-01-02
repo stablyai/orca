@@ -262,6 +262,7 @@ export function useMobileStructuredHarnessSwitch(
           agent: cur.agent,
           ...(o?.model && { model: o.model }),
           ...(o?.effort && { effort: o.effort }),
+          ...(o?.contextWindow && { contextWindow: o.contextWindow }),
           ...(o?.ultracode && { ultracode: o.ultracode }),
           ...(o?.fastMode && { fastMode: o.fastMode }),
           ...(o?.serviceTier && { serviceTier: o.serviceTier }),

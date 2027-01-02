@@ -24070,6 +24070,7 @@
         "sessionAttachmentsFailed": "{{agent}} sohbeti açılamadı. Sohbette Yeniden dene seçeneğini kullanın, ardından tekrar gönderin.",
         "pasteUnavailable": "Yapıştırılamıyor — bu sohbet şu anda girdi kabul etmiyor.",
         "model": "Model",
+        "contextWindow": "Bağlam penceresi",
         "effort": "Çaba",
         "fastMode": "Hızlı mod",
         "speed": "Hız",

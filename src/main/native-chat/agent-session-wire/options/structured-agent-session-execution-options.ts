@@ -24,6 +24,8 @@ export function captureStructuredExecutionOptions(
       : {
           ...(saved.personality ? { personality: saved.personality } : {}),
           ...(saved.interactionMode ? { interactionMode: saved.interactionMode } : {}),
+          // A client that can't name it keeps the chat's own; a model that lacks the size skips it.
+          ...(saved.contextWindow ? { contextWindow: saved.contextWindow } : {}),
           // An older client names it only as an effort, so the chat's own setting stands otherwise.
           ...(saved.ultracode
             ? { ultracode: selection.effort === ULTRACODE_EFFORT ? 'true' : saved.ultracode }

@@ -53,6 +53,7 @@ export type MobileStructuredHarnessSwitch = {
     agent: string
     model?: string
     effort?: string
+    contextWindow?: string
     ultracode?: string
     fastMode?: string
     serviceTier?: string

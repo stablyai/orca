@@ -23641,6 +23641,7 @@
         "worktreeNotReady": "Worktree pas encore prêt — réessayez dans un instant.",
         "pasteUnavailable": "Impossible de coller — ce chat n'accepte pas de saisie pour le moment.",
         "model": "Modèle",
+        "contextWindow": "Fenêtre de contexte",
         "effort": "Effort",
         "fastMode": "Mode rapide",
         "speed": "Vitesse",

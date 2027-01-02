@@ -806,6 +806,7 @@
       "ultracode": "Ultracode",
       "availableAfterSessionStarts": "工作階段開始後可用。",
       "chooseInAgentPicker": "在代理程式選擇器中選擇…",
+      "contextWindow": "上下文視窗",
       "effort": "推理強度",
       "fast": "快速",
       "fastMode": "快速模式",

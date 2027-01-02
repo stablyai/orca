@@ -200,9 +200,16 @@ export async function writeAcpSessionOption(
           )
           .then(apply)
       }
-      const apply = () => options.adoptModel(write.modelId)
+      const { modelId, contextWindow } = write
+      const apply = () => {
+        options.adoptModel(modelId)
+        if (contextWindow) {
+          options.adoptContextWindow(modelId, contextWindow)
+        }
+      }
+      const meta = contextWindow && options.dialect.contextWindows?.meta(contextWindow)
       return connection
-        .setModel(write.modelId, undefined, timeoutMs, onWire ? () => onWire(apply) : undefined)
+        .setModel(modelId, meta || undefined, timeoutMs, onWire ? () => onWire(apply) : undefined)
         .then(() => apply)
     }
     return retryAcpRequest(send, operation, isAcpSessionBusyError, ACP_SESSION_BUSY_BACKOFFS_MS)

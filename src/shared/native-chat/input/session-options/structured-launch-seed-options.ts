@@ -10,6 +10,7 @@ import {
 export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
   'model',
   'effort',
+  'contextWindow',
   'ultracode',
   'fastMode',
   'serviceTier'
