@@ -4,7 +4,8 @@ import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNot
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
 import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
-import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileAgentHostScope } from '../../../../agents/mobile-agent-host-context'
 import type {
   StructuredAgentSessionSendControl,
   StructuredAgentSessionTargetSelection
@@ -109,6 +110,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   accept: MobileStructuredSends['accept']
   acknowledge: MobileStructuredSends['acknowledge']
   reject: MobileStructuredSends['reject']
+  acknowledgeQueued: MobileStructuredSends['acknowledgeQueued']
   holdUnconfirmed: MobileStructuredSends['holdUnconfirmed']
   commandPending: { current: boolean }
   onClearSent: () => () => void
@@ -135,7 +137,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   preserveHostStagedTarget?: boolean
   hostSupport?: Pick<
     StructuredAgentSessionHostSupport,
-    'sendSkills' | 'sendsWithoutFence' | 'switchProvider'
+    'sendBehindTurn' | 'sendSkills' | 'sendsWithoutFence' | 'switchProvider'
   > | null
 }): (
   text: string,
@@ -146,6 +148,7 @@ export function useMobileStructuredSendWithOutcome(args: {
   intent?: MobileNativeChatSendIntent
 ) => Promise<MobileNativeChatSendOutcome> {
   const hostUpdate = useHostUpdateToast().message
+  const contextHost = useMobileAgentHostScope()
   const { client: originClient, sessionId: originSessionId } = args
   const argsRef = useRef(args)
   useLayoutEffect(() => {
@@ -164,8 +167,8 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (a.client !== originClient || a.sessionId !== originSessionId) {
         return 'rejected'
       }
-      const { accept, acknowledge, agent, client, enabled, reject, holdUnconfirmed, onSendError } =
-        a
+      const { accept, acknowledge, acknowledgeQueued, reject, holdUnconfirmed } = a
+      const { agent, client, enabled, onSendError } = a
       const { commandPending, commandsWait, controller, onClearSent, sendsOut, sessionCommands } = a
       const { queueSendsNext, sessionId, stateRef, stopping, hostSupport } = a
       const switchCapable = hostSupport?.switchProvider === true
@@ -252,7 +255,9 @@ export function useMobileStructuredSendWithOutcome(args: {
           fence,
           pending: commandPending,
           controller: { agent: agent ?? undefined, ...controller, sessionCommands },
-          agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined,
+          agentName: agent
+            ? mobileTuiAgentLabel(agent, client?.getHostScope?.() ?? contextHost)
+            : undefined,
           holds: () =>
             mobileStructuredCommandHolds(stateRef.current, queueSendsNext, sendsOut.sending()),
           startFailures: () => agentSessionVisibleFailureFacts(stateRef.current.items),
@@ -311,6 +316,7 @@ export function useMobileStructuredSendWithOutcome(args: {
       const sendControl = resolveMobileStructuredSendControl({
         ...a,
         switchCapable,
+        behindTurnSupported: hostSupport?.sendBehindTurn === true,
         state: stateRef.current,
         alternate: intent?.alternate,
         isWorking: mobileStructuredAgentSessionWorking(stateRef.current) || queueSendsNext,
@@ -324,6 +330,8 @@ export function useMobileStructuredSendWithOutcome(args: {
         clientMessageId: intent?.clientMessageId ?? structuredSessionOperationId(),
         body,
         queuedAt: Date.now(),
+        delivery: sendControl.delivery,
+        targetAgent: sendControl.targetSelection?.agent,
         options: sendControl.options,
         selection: sendControl.selection,
         afterSequence: stateRef.current.cursor?.sequence,
@@ -348,13 +356,15 @@ export function useMobileStructuredSendWithOutcome(args: {
         onError: onSendError,
         hostUpdate
       })
-      if (outcome === 'rejected' || outcome === 'queued') {
+      if (outcome === 'rejected') {
         reject(send.clientMessageId)
+      } else if (outcome === 'queued') {
+        acknowledgeQueued(send.clientMessageId)
       } else if (outcome === 'unknown') {
         holdUnconfirmed(send.clientMessageId, () => onSendError(sendCopy.unconfirmedSendMessage()))
       }
       return outcome
     },
-    [hostUpdate, originClient, originSessionId]
+    [contextHost, hostUpdate, originClient, originSessionId]
   )
 }

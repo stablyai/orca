@@ -316,6 +316,7 @@ export function createClaudeJournalTranslator(
     subscribeContextUsageRequests: (listener) => context.subscribeReportRequests(listener),
     recordContextReport: (target, report, askedAt) => context.recordReport(target, report, askedAt),
     modelMayHaveChanged: () => context.modelMayHaveChanged(),
+    refusedModel: (text, model) => messageContext.assistantFailures.refusedModel(text, model),
     modelWritten: (model) => context.modelWritten(model),
     adoptKept: (kept) => {
       promptCache.replayingKeptAgent()

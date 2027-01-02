@@ -217,9 +217,11 @@ export function interruptKernel(filePath: string): void {
   const binding = notebookBinding(filePath)
   const session = getSession(filePath)
   const key = runningCellKey(session)
-  if (!binding || key === null) {
-    // Cells waiting for a starting kernel have no execution to interrupt, so drop them instead.
+  // The running cell can catch KeyboardInterrupt and finish successfully.
+  if (session.queue.length > 0) {
     updateSession(filePath, () => ({ queue: [] }))
+  }
+  if (!binding || key === null) {
     return
   }
   void window.api.notebook.interrupt({ kernelId: binding.kernelId })

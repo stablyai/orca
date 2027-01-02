@@ -57,6 +57,7 @@ export function HostFolderBrowserPage(props: {
   /** Why picking the folder at `path` failed, shown above the button while that folder shows. */
   pickError?: { path: string; message: string } | null
 }) {
+  const list = useRef<FlatList<HostDirectory['entries'][number]>>(null)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -243,6 +244,7 @@ export function HostFolderBrowserPage(props: {
               <MobileStateView icon={FolderOpen} title={t('hostFolders.noFolders', 'No folders')} />
             ) : (
               <FlatList
+                ref={list}
                 data={folders}
                 keyExtractor={(entry) => entry.name}
                 style={styles.group}
@@ -302,14 +304,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexGrow: 0,
     flexShrink: 1,
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     overflow: 'hidden'
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator,
-    marginLeft: LIST_LEADING_INSET,
-    marginRight: spacing.lg
+    backgroundColor: colors.borderSubtle,
+    marginLeft: LIST_LEADING_INSET
   },
   pressed: { opacity: feedback.pressedOpacity },
   error: {

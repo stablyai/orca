@@ -1,3 +1,4 @@
+import { OpenAgentEditors } from '../wait/open-agent-editors'
 import { TerminalInputHolds } from '../wait/terminal-input-holds'
 import { WaitBlockedChecks } from '../wait/wait-blocked-checks'
 import { AgentPromptLifecycles } from './agent-prompt-lifecycles'
@@ -7,6 +8,7 @@ import { UnsentComposerText } from './unsent-composer-text'
 /** What keeps Orca from typing into a terminal: a question on screen, someone's unsent text, a hold. */
 export function createTerminalInputGuards({
   records,
+  ptyHost,
   output,
   screens,
   agents,
@@ -42,7 +44,13 @@ export function createTerminalInputGuards({
       getRecipientAgent: (ptyId) => mail().mailForeground.getRecipientAgent(ptyId),
       hasOpenApproval: (paneKey) => workers().hasOpenApproval(paneKey),
       getRespawnedAt: (ptyId) => agentPromptLifecycles.explicitStatusFloor(ptyId),
-      getLastAgentStatus: (ptyId) => records.ptysById.get(ptyId)?.lastAgentStatus ?? null
+      getLastAgentStatus: (ptyId) => records.ptysById.get(ptyId)?.lastAgentStatus ?? null,
+      editors: new OpenAgentEditors({
+        getPty: (ptyId) => records.ptysById.get(ptyId),
+        getPtyController: () => ptyHost.ptyController,
+        getOutputSequence: (ptyId) => output.getPtyOutputSequence(ptyId),
+        lookInFront: (ptyId, seen) => agents.readLaunchedAgentForeground(ptyId, null, seen)
+      })
     },
     records.ptyPaneKeys,
     agents.ptyHookRows,

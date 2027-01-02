@@ -7,7 +7,11 @@ import {
   type GoPackageQualifier
 } from './go-package-qualifier'
 import type { LocalSymbolImport } from './import-path-resolver'
-import { findJavaLocalDeclaration } from './java-local-definition'
+import {
+  findJavaLocalDeclaration,
+  isJavaFieldOutOfScope,
+  javaStaticImportOwners
+} from './java-local-definition'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import {
   findNameBindings,
@@ -25,6 +29,7 @@ import type {
   SymbolDefinitionTarget
 } from './symbol-definition-resolver'
 import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
+import { findPhpParameter } from './php-parameter-definition'
 import { findRustLocalDeclaration } from './rust-local-definition'
 import {
   bindsPythonName,
@@ -47,6 +52,7 @@ type SameFileDefinitionScan = {
   sites: SameFileDefinitionSite[]
   importStatementsText: string | null
   aliasedImport?: LocalSymbolImport
+  javaStaticOwners?: Set<string>
   goPackageQualifier?: GoPackageQualifier | null
   moduleQualifier?: ModuleQualifier | null
   localBinding?: SymbolDefinitionSite | null
@@ -61,6 +67,7 @@ export type SameFileDefinitions = {
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
   aliasedImport?: LocalSymbolImport
+  javaStaticOwners?: Set<string>
   goPackageQualifier: GoPackageQualifier | null
   moduleQualifier: ModuleQualifier | null
   /** The parameter or local variable that the plain name at the cursor means, when no definition query lists it. */
@@ -133,6 +140,7 @@ export async function lookupSameFileDefinitions(
     outOfScopeTargets: receiverTargets.length > 0 ? receiverTargets : outOfScopeTargets,
     importStatementsText: scan.importStatementsText,
     aliasedImport: scan.aliasedImport,
+    javaStaticOwners: scan.javaStaticOwners,
     goPackageQualifier: scan.goPackageQualifier ?? null,
     moduleQualifier: scan.moduleQualifier ?? null,
     localBindingTarget: scan.localBinding
@@ -159,6 +167,12 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
+      if (grammarId === 'php' && !moduleScopeOnly) {
+        const parameter = findPhpParameter(tree, symbolName, lineNumber, column)
+        if (parameter) {
+          return { sites: [], importStatementsText: null, localBinding: nodeToSite(parameter) }
+        }
+      }
       const rustLocal =
         grammarId === 'rust' ? findRustLocalDeclaration(tree, symbolName, lineNumber, column) : null
       if (rustLocal) {
@@ -205,10 +219,11 @@ export async function scanSameFileDefinitions(
             : { sites: [], importStatementsText: null, localBinding: nodeToSite(local) }
         }
       }
-      const javaLocal =
+      const javaUser =
         grammarId === 'java' && !moduleScopeOnly
-          ? findJavaLocalDeclaration(tree, symbolName, lineNumber, column)
+          ? findNameNodeAtCursor(tree, symbolName, lineNumber, column)
           : null
+      const javaLocal = javaUser && findJavaLocalDeclaration(javaUser, symbolName)
       if (javaLocal) {
         return { sites: [], importStatementsText: null, localBinding: nodeToSite(javaLocal) }
       }
@@ -233,6 +248,10 @@ export async function scanSameFileDefinitions(
           (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
           !(isCppType && isNestedCppFunctionName(node))
       )
+      const javaStaticOwners =
+        javaUser && /\bimport(?:\s+static\b|\s*\/)/.test(sourceText)
+          ? javaStaticImportOwners(javaUser)
+          : undefined
       const needsReceiver = scopeTypes
         ? findMembersOutOfReach(tree, sourceText, symbolName, definitionNodes, lineNumber, column)
         : null
@@ -240,6 +259,9 @@ export async function scanSameFileDefinitions(
         const site = nodeToSite(node)
         const outOfScope =
           scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
+        if (javaStaticOwners && javaUser && isJavaFieldOutOfScope(node, javaUser)) {
+          return { ...site, needsReceiver: true }
+        }
         if (!outOfScope && needsReceiver?.has(node.id)) {
           return { ...site, needsReceiver: true }
         }
@@ -252,7 +274,7 @@ export async function scanSameFileDefinitions(
         grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
       // Only TypeScript, JavaScript and Python have function scopes here.
       const moduleQualifier =
-        !moduleScopeOnly && scopeTypes && importNodes.length > 0
+        !moduleScopeOnly && scopeTypes
           ? findModuleQualifier(
               tree,
               grammarId,
@@ -264,7 +286,13 @@ export async function scanSameFileDefinitions(
             )
           : null
       if (!grammar.query.captureNames.includes('import') || tree.rootNode.hasError) {
-        return { sites, importStatementsText: null, goPackageQualifier, moduleQualifier }
+        return {
+          sites,
+          importStatementsText: null,
+          goPackageQualifier,
+          moduleQualifier,
+          javaStaticOwners
+        }
       }
       const importStatementsText = importNodes
         .filter((node) => !nonModuleScopeTypes || !isInsideScope(node, nonModuleScopeTypes))

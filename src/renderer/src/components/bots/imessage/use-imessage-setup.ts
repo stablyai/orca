@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { connectorHostCall } from '@/lib/bot-connector-host-calls'
-import { imessageState } from '@/lib/bot-imessage-state'
+import { imessageState } from '@/lib/bots/connectors/bot-imessage-state'
 import { readBotHostStatus } from '@/lib/bot-host-status'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'

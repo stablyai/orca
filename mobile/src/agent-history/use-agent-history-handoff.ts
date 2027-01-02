@@ -179,7 +179,7 @@ export function useAgentHistoryHandoff(args: {
         unreachable()
         return
       }
-      const { assertCurrentOwner } = claimOwnership()
+      const { isStillShown, isTopRoute } = claimOwnership()
       setBusySessionId(picked.session.id)
       triggerSelection()
       try {
@@ -190,10 +190,8 @@ export function useAgentHistoryHandoff(args: {
           mode: picked.handoff.prompts.full ? contextMode : 'focused',
           option
         })
-        // The host accepted or refused the launch; a cutover now only stops navigation.
-        try {
-          assertCurrentOwner()
-        } catch {
+        // The host answered, maybe after a reconnect; only leaving or covering this screen stops navigation.
+        if (!isStillShown()) {
           return
         }
         switch (result.kind) {
@@ -201,7 +199,7 @@ export function useAgentHistoryHandoff(args: {
             // A host note (a terminal instead of a chat, another folder) is read before leaving.
             if (result.warning) {
               setNotice({ opens: result.opens, warning: result.warning })
-            } else if (!openLaunchedAgent(result.opens)) {
+            } else if (!isTopRoute() || !openLaunchedAgent(result.opens)) {
               showMessage(agentStartedMessage(null))
             }
             return

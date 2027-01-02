@@ -3,9 +3,9 @@ import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
-import { skillMatchesAgent } from './skill-agent-filter'
+import { skillMatchesAgent, type SkillAgentOption } from './skill-agent-filter'
 
 export type SkillsFilterState = {
   query: string
@@ -23,10 +23,6 @@ function isSkillsFilterQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-function normalize(value: string): string {
-  return foldSearchText(value.trim())
-}
-
 export function filterSkills(
   skills: readonly DiscoveredSkill[],
   filters: SkillsFilterState,
@@ -36,9 +32,9 @@ export function filterSkills(
   if (isSkillsFilterQueryTooLarge(filters.query)) {
     return []
   }
-  const query = normalize(filters.query)
+  // Why per word: the searched fields have a fixed order, and a person may type them in any other.
   // Why: macOS can store names and paths decomposed (NFD) while typed text is composed (NFC).
-  const searchQuery = toComposedSearchQuery(query)
+  const words = toSearchWords(filters.query)
   return skills.filter((skill) => {
     if (filters.sourceKind !== 'all' && skill.sourceKind !== filters.sourceKind) {
       return false
@@ -46,7 +42,7 @@ export function filterSkills(
     if (!skillMatchesAgent(skill, filters.agent, agentByRootPath)) {
       return false
     }
-    if (!query) {
+    if (words.length === 0) {
       return true
     }
     const haystack = foldSearchText(
@@ -59,7 +55,7 @@ export function filterSkills(
         skill.providers.join(' ')
       ].join(' ')
     )
-    return includesComposedSearchText(haystack, searchQuery)
+    return words.every((word) => includesComposedSearchText(haystack, word))
   })
 }
 
@@ -73,4 +69,14 @@ export function countSkillsBySource(
     },
     { home: 0, repo: 0, bundled: 0, plugin: 0 }
   )
+}
+
+/** An agent whose last skill is gone has no menu option, so it cannot stay the active filter. */
+export function activeSkillsFilters(
+  filters: SkillsFilterState,
+  agentOptions: readonly SkillAgentOption[]
+): SkillsFilterState {
+  return filters.agent === 'all' || agentOptions.some((option) => option.id === filters.agent)
+    ? filters
+    : { ...filters, agent: 'all' }
 }

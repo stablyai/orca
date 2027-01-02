@@ -4,7 +4,7 @@ import { ORCAD_UPDATE_TERMINALS_RUNNING_CODE } from '#shared/remote-runtime/orca
 import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
 import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
-import { wslHostConnectOptions } from '../host-lifecycle/wsl-host-connect-request'
+import { wslHostConnectOptions } from '../host-lifecycle/connecting/wsl-host-connect-request'
 import { wslOrcadDeployForce } from './wsl-orcad-update-admission'
 
 const record = { ...emptyOrcadActivationRecord(), active: 'v1' }

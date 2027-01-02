@@ -96,6 +96,7 @@ export class SessionTabProjection {
     return {
       ...this.providerRowReaders(),
       ...this.terminalReaders(ptyLookup),
+      withLimitSwitch: agents.agentTransitions.withLimitSwitch,
       getRendererStatus: (paneKey) => agents.paneAgentStatuses.windowStatus(paneKey),
       tabs: records.windowTabs,
       leaves: records.leaves,
@@ -107,6 +108,7 @@ export class SessionTabProjection {
         listedBrowserTabsByPageId(this.deps, worktreeId, engineTabs),
       isRendererOwnedMobileBrowserTab: (...row) =>
         browser.mobileBrowserTabs.isRendererOwned(...row),
+      withShownQuestion: (...pane) => agents.askedPrompts.overStatus(...pane),
       paneResumeRetired: (paneKey) => endedByUser(agents.readPaneAgentIdentity(paneKey)),
       sanitizeGroups: sanitizeMobileSessionTabGroups,
       pruneGroupLayout: pruneTabGroupLayout,
