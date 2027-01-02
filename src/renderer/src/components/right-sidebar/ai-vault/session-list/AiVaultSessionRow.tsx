@@ -288,6 +288,7 @@ export function VaultSessionRow({
         worktreeInfo={worktreeInfo}
         vaultScope={vaultScope}
         sourceHostLabel={sourceHostLabel}
+        onCopyId={onPick ? undefined : onCopyId}
       />
       {detailsExpanded ? (
         <SessionInlineDetails
