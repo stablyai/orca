@@ -59,6 +59,12 @@ export function projectMobileStatusSummary(
   return { ...rest, latestPrompt: '' }
 }
 
+/** Only the owner's own apps follow a chat that moved. */
+function withoutMoves<T extends Pick<AgentSessionStatusSummary, 'movedTo' | 'movedFrom'>>(chat: T) {
+  const { movedTo: _movedTo, movedFrom: _movedFrom, ...rest } = chat
+  return rest
+}
+
 /** A scoped stream hears of a removal only for chats it was sent, its scope lists, or that no longer
  *  exist: a closed chat outside the scope stays hidden, while a deleted chat, which the scope can no
  *  longer resolve, still leaves, even when its tombstone replays before the snapshot. */
@@ -136,9 +142,11 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
         : null
       const mobile = ctx.clientKind === 'mobile'
       // Only clients that may list this computer's saved chats are told where those are.
-      const sendsPlaces = !mobile && !scoped && ctx.callerScope?.kind !== 'bot-share'
+      const isScoped = Boolean(scoped) || ctx.callerScope?.kind === 'bot-share'
+      const sendsPlaces = !mobile && !isScoped
       const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
-        const base = mobile ? projectMobileStatusSummary(session) : session
+        const shown = isScoped ? withoutMoves(session) : session
+        const base = mobile ? projectMobileStatusSummary(shown) : shown
         return runsForBot(ctx.runtime.parts.bots.records, session.sessionId, host)
           ? { ...base, keepRunningOnClose: true }
           : base
@@ -173,7 +181,13 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
             }
             emit({
               ...event,
-              ...(conversationNames ? { conversationNames } : {}),
+              ...(conversationNames
+                ? {
+                    conversationNames: isScoped
+                      ? conversationNames.map(withoutMoves)
+                      : conversationNames
+                  }
+                : {}),
               ...(places ? { chatPlaces: places.chatPlaces } : {}),
               ...(event.namingActiveSessionIds
                 ? {
