@@ -27,6 +27,7 @@ const refusalDetails = lazyZodSchema(() =>
       .object({ installedVersion: z.string().nullable(), minimumVersion: z.string() })
       .optional(),
     expiredAttachments: z.array(z.object({ uploadId: z.string(), name: z.string() })).optional(),
+    answerProblem: z.object({ kind: z.string(), field: z.string() }).optional(),
     otherFolder: z.literal(true).optional(),
     currentFence: count,
     currentRevision: count,

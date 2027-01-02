@@ -15,6 +15,7 @@ import {
   AcpConversationBackendChanged,
   acpReplacement,
   acpVerifyReplacementSession,
+  createAcpSavedModelProbe,
   failKeepingSavedAcpSession,
   reopenAcpSession,
   type acpReopenTakeover
@@ -224,19 +225,38 @@ export async function initializeAcpStructuredSession(
     throw new Error('ACP session did not open')
   }
   if (reopenRefusal) {
-    const mayReturn = spec.dialect.savedModelMayReturn?.(
-      reopenRefusal,
-      options.read().models.map((model) => model.id),
-      (acquire.options ?? launch.intendedOptions)?.model
-    )
-    if (mayReturn) {
-      await failKeepingSavedAcpSession(
-        mayReturn,
+    try {
+      const mayReturn = await spec.dialect.savedModelMayReturn?.(
         reopenRefusal,
-        connection,
-        initialized,
-        started.sessionId
+        options.read().models.map((model) => model.id),
+        (acquire.options ?? launch.intendedOptions)?.model,
+        createAcpSavedModelProbe({
+          dialect: spec.dialect,
+          connection,
+          options,
+          initialized,
+          launchVersion: launch.version,
+          replacementSessionId: started.sessionId,
+          signal: input.signal,
+          assertStarting,
+          timeoutMs: deps.optionWriteTimeoutMs
+        })
       )
+      assertStarting()
+      if (mayReturn) {
+        // Discard the unused replacement lane before closing so late probe output cannot reach the journal.
+        liveLane.dispose()
+        input.lanes.clear()
+        await failKeepingSavedAcpSession(
+          mayReturn,
+          reopenRefusal,
+          connection,
+          initialized,
+          started.sessionId
+        )
+      }
+    } finally {
+      options.commandReply = null
     }
   }
   cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options, child)
