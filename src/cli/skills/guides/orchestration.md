@@ -221,6 +221,7 @@ List names with `ORCA skills get orchestration --references`.
 | Situation                                                                 | Reference name         |
 | ------------------------------------------------------------------------- | ---------------------- |
 | Task DAGs, several Runs                                                   | `coordinator-loop`     |
+| One worker per phase with a project check before the next phase           | `phased-plans`         |
 | Another project or machine, child worktrees, SSH, WSL, a connected server | `placement-and-remote` |
 | Group messages                                                            | `messaging-and-gates`  |
 | A failed or unknown worker; retry, stop, reset                            | `recovery-and-cleanup` |
