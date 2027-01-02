@@ -360,7 +360,10 @@ export function MobileBotGroupItems({
 
   const summary = [
     needsYouShown > 0
-      ? t('bots.groups.items.needsYouCount', '{{count}} needs you', { count: needsYouShown })
+      ? t('bots.groups.items.needsYouCount', '{{count}} need you', {
+          count: needsYouShown,
+          defaultValue_one: '{{count}} needs you'
+        })
       : null,
     working > 0
       ? t('bots.groups.items.workingCount', '{{count}} working', { count: working })

@@ -97,6 +97,14 @@ describe('bot share list', () => {
     expect(withBotShareResolved([account!, { ...other, level: 'member' }], twice)).toEqual([
       account
     ])
+    // Share again names the level a declined row has, so it stays.
+    const declined = { ...account!, declinedAt: 2 }
+    expect(withBotShareResolved([declined, other], twice)).toEqual([declined])
+    // An Admin's invite leaves somebody from the team, and what they answered, as they were.
+    const fromTeam = { ...account!, shareId: 'team-key-alice', level: undefined, acceptedAt: 2 }
+    const byAdmin = { name: 'Ben', email: 'ben@example.com' }
+    const invited: BotShare = { ...other, level: 'member', addedBy: byAdmin }
+    expect(withBotShareResolved([fromTeam, invited], twice)).toEqual([fromTeam])
   })
 
   it('reads one row for a person an older Orca gave a second one, the owner’s choice over the team’s', () => {

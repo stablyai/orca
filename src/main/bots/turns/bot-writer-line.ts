@@ -50,9 +50,13 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
     return read?.turn.wrote?.length && !(opening && read.turn.nobodysMail) ? read : null
   }
 
-  function writersOf(botId: string, turns: readonly BotWriteTurn[]): Writers {
+  function writersOf(
+    botId: string,
+    turns: readonly BotWriteTurn[],
+    atStart: ReadonlySet<string>
+  ): Writers {
     const { shareRoles } = records
-    const hasMembers = shareRoles.hasMembers(botId)
+    const hasMembers = atStart.size > 0 || shareRoles.hasMembers(botId)
     const wrote = turns.flatMap(({ turn }) => turn.wrote ?? [])
     const unnamed =
       turns.some(({ turn }) => turn.typedByUnnamed) ||
@@ -63,7 +67,7 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
         return []
       }
       // Somebody who lost the bot since they wrote is held to a Member's rule too.
-      const member = shareRoles.mayOnlyUse({ botId, accountId })
+      const member = shareRoles.mayOnlyUse({ botId, accountId }, atStart)
       return member || shareRoles.roleNow({ botId, accountId })
         ? [{ person: [accountId, name ?? ''], member }]
         : []
@@ -111,14 +115,13 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
     line: async (sessionId, message, joins) => {
       const before = told.get(sessionId)
       const bot = botOfSession(records, sessionId)
+      let atStart = NOBODY
       if (bot) {
         // What Orca goes on with by itself is still that turn.
         const earlier =
           joins || isOrcasOwnMessage(message) ? (membersAtStart.get(sessionId) ?? []) : []
-        membersAtStart.set(
-          sessionId,
-          new Set([...earlier, ...records.shareRoles.membersOf(bot.id)])
-        )
+        atStart = new Set([...earlier, ...records.shareRoles.membersOf(bot.id)])
+        membersAtStart.set(sessionId, atStart)
       }
       if (!bot || (before === undefined && !records.shareRoles.hasMembers(bot.id))) {
         return null
@@ -130,11 +133,11 @@ export function createBotWriterLines(runtime: OrcaRuntimeService): BotWriterLine
       if (turns.length === 0 || (!orcas && !opened)) {
         return null
       }
-      const writers = writersOf(bot.id, turns)
+      const writers = writersOf(bot.id, turns, atStart)
       const key = keyOf(writers)
       if (writers.kind === 'anyone') {
         // After a restart, what the agent was told is about the last turn.
-        if ((before ?? keyOf(running ? writersOf(bot.id, [running]) : writers)) === key) {
+        if ((before ?? keyOf(running ? writersOf(bot.id, [running], atStart) : writers)) === key) {
           told.set(sessionId, key)
           return null
         }

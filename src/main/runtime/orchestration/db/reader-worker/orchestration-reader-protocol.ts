@@ -13,6 +13,7 @@ import type {
   DispatchWorkerSelector,
   WorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
+import type { readLocalConnectorWorkerCandidates } from '../dispatch-context/local-connector-worker-read'
 import type {
   CreatedDispatch,
   DispatchCreators
@@ -84,6 +85,10 @@ export type OrchestrationReads = {
   dispatchWorkerListing: {
     args: DispatchWorkerSelector & { now: number }
     value: DispatchWorkerListing
+  }
+  localConnectorWorkerCandidates: {
+    args: Parameters<typeof readLocalConnectorWorkerCandidates>[1]
+    value: ReturnType<typeof readLocalConnectorWorkerCandidates>
   }
   dispatchWorkerRows: {
     args: { dispatchIds: readonly string[]; structuredHandles?: readonly string[] }
