@@ -26,14 +26,29 @@ export function mcpAgentFileEntry(
     : { command: instance.launcher, args, env }
 }
 
+/** The id of the host server an entry's bridge command connects to. */
+export const mcpAgentFileEntryServerId = (args: readonly string[]): string | undefined =>
+  args[args.indexOf('connect') + 1]
+
 /**
  * The entry's name: the server's, then this Orca's data folder by name and a short hash of its full
  * path (`linear-orca-3f2a1c`), so two Orcas on one machine never claim one name, even two profiles
- * whose folders are both called `orca`.
+ * whose folders are both called `orca`. Antigravity rejects tools whose `mcp_<entry>_<tool>` name is
+ * over 64 characters, so its entries carry only the hash (`linear_3f2a1c`).
  */
-export function mcpAgentFileEntryName(serverName: string, userDataPath: string): string {
-  return `${serverName}${entrySuffix(userDataPath)}`
+export function mcpAgentFileEntryName(
+  serverName: string,
+  userDataPath: string,
+  agent: McpFileAgent
+): string {
+  return agent === 'antigravity'
+    ? `${serverName}${shortEntrySuffix(userDataPath)}`
+    : longMcpAgentFileEntryName(serverName, userDataPath)
 }
+
+/** The name every agent's entry had before Antigravity's got shorter. */
+export const longMcpAgentFileEntryName = (serverName: string, userDataPath: string): string =>
+  `${serverName}${entrySuffix(userDataPath)}`
 
 const instanceHash = (userDataPath: string): string =>
   createHash('sha256').update(userDataPath).digest('hex')
@@ -46,14 +61,19 @@ function entrySuffix(userDataPath: string): string {
   return `-${folder || 'orca'}-${instanceHash(userDataPath).slice(0, 6)}`
 }
 
+const shortEntrySuffix = (userDataPath: string): string =>
+  `_${instanceHash(userDataPath).slice(0, 6)}`
+
 /** The host server an entry this Orca wrote stands for, by name; null for anyone else's entry. */
 export function mcpHostServerNameOfEntry(
   entryName: string,
   entryEnv: Readonly<Record<string, string>> | undefined,
   userDataPath: string
 ): string | null {
-  const suffix = entrySuffix(userDataPath)
-  return entryEnv?.ORCA_USER_DATA_PATH === userDataPath && entryName.endsWith(suffix)
+  const suffix = [entrySuffix(userDataPath), shortEntrySuffix(userDataPath)].find((candidate) =>
+    entryName.endsWith(candidate)
+  )
+  return entryEnv?.ORCA_USER_DATA_PATH === userDataPath && suffix
     ? entryName.slice(0, entryName.length - suffix.length)
     : null
 }

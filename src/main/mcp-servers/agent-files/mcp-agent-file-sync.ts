@@ -30,6 +30,7 @@ import { mcpServerSettingsOf } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { onMcpHostListChanged } from '../mcp-host-list-changes'
 import {
+  longMcpAgentFileEntryName,
   mcpAgentFileEntry,
   mcpAgentFileEntryName,
   mcpAgentFileHeldPath,
@@ -48,6 +49,7 @@ import {
   otherOrcasServerNames,
   withOrcaEntries,
   withoutOrcaEntries,
+  withoutRetiredOrcaEntries,
   type McpAgentFileEdit
 } from './mcp-agent-file-text'
 
@@ -79,7 +81,7 @@ export async function syncMcpAgentFiles(deps: McpAgentFileSyncDeps): Promise<voi
         ? entries
             .filter((entry) => !mcpServerSettingsOf(entry.extras).agentsOff.includes(agent))
             .map((entry) => [
-              mcpAgentFileEntryName(entry.server.name, userDataPath),
+              mcpAgentFileEntryName(entry.server.name, userDataPath, agent),
               mcpAgentFileEntry({ userDataPath, launcher }, entry.id, agent, context.platform)
             ])
         : []
@@ -217,7 +219,7 @@ async function syncFileOnce(
     [...entries].map(([name, entry]) => [name, mcpAgentFileValue(edit.agent, entry)] as const)
   // Untouched since Orca's last write, the file goes back to exactly what it was; edited since,
   // only Orca's own entries come out and the user's edits stay.
-  const before =
+  const unowned =
     record && base === record.written
       ? record.before
       : base === null
@@ -231,18 +233,33 @@ async function syncFileOnce(
             deps.userDataPath,
             record ? undefined : deps.userDataPath
           )
+  // An edited entry stays only while the agent still gets its server.
+  const before =
+    unowned === null
+      ? null
+      : withoutRetiredOrcaEntries(
+          edit,
+          unowned,
+          wanted,
+          record?.addedTable ?? false,
+          deps.userDataPath
+        )
   const created = base === null || (record?.created ?? false)
   const taken = before === null ? new Set<string>() : mcpAgentFileServerNames(edit, before)
   // A name the user (or another Orca) already uses stays theirs, and so does a server name the user
   // keeps in the agent itself: that server runs from there, not twice. Another Orca's bridge entry
   // under the bare name (an older build) doesn't count as the user's; a copy of this Orca's own entry
-  // the user renamed does.
+  // the user renamed does, and so does an own entry they edited, under its long name too.
   const orcaNames =
     before === null ? new Set<string>() : otherOrcasServerNames(edit, before, deps.userDataPath)
   const adding = new Map(
     [...wanted].filter(([name, entry]) => {
       const serverName = mcpHostServerNameOfEntry(name, entry.env, deps.userDataPath) ?? name
-      return !taken?.has(name) && !(taken?.has(serverName) && !orcaNames.has(serverName))
+      return (
+        !taken?.has(name) &&
+        !taken?.has(longMcpAgentFileEntryName(serverName, deps.userDataPath)) &&
+        !(taken?.has(serverName) && !orcaNames.has(serverName))
+      )
     })
   )
   const added = adding.size > 0 ? withOrcaEntries(edit, before, adding) : before
@@ -271,16 +288,21 @@ async function syncFileOnce(
   if (pendingCleanup) {
     deps.log(`[mcp-servers] An incomplete Orca block remains in ${path}, so cleanup will retry`)
   }
+  // An entry the user edited stays recorded, so a later sync doesn't take it for an unrecorded one.
+  const recorded = [
+    ...Object.entries(record?.entries ?? {}).filter(([name]) => taken.has(name)),
+    ...entryValues(adding)
+  ]
   await deps.ledger.set(
     path,
-    next !== null && (adding.size > 0 || pendingCleanup)
+    next !== null && (recorded.length > 0 || pendingCleanup)
       ? {
           agent: edit.agent,
           created,
           addedTable: record?.addedTable ?? (before === null || !hasMcpServersTable(edit, before)),
           before,
           written: next,
-          entries: Object.fromEntries(entryValues(adding))
+          entries: Object.fromEntries(recorded)
         }
       : null
   )

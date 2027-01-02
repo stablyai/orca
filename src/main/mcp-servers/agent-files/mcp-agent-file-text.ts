@@ -3,6 +3,7 @@
 // other agents' JSON can't carry a marker, so an entry there is Orca's only while it still holds
 // exactly what Orca wrote (the ledger's copy).
 import { isDeepStrictEqual } from 'node:util'
+import type { BotToolServer } from '#shared/bot-tools'
 import type { McpFileAgent } from '../../../shared/mcp-servers/mcp-servers'
 import {
   agentMcpConfigEntry,
@@ -21,7 +22,11 @@ import {
   removeEmptyJsonObjectProperty,
   removeJsonProperties
 } from '../agent-configs/json-property-removal'
-import { mcpHostServerNameOfEntry, type McpAgentFileEntry } from './mcp-agent-file-entry'
+import {
+  mcpAgentFileEntryServerId,
+  mcpHostServerNameOfEntry,
+  type McpAgentFileEntry
+} from './mcp-agent-file-entry'
 
 export type McpAgentFileFormat = 'toml' | 'json'
 
@@ -87,19 +92,39 @@ export function otherOrcasServerNames(
   )
 }
 
-function isOwnBridge(
+type CommandServer = Extract<BotToolServer, { command: string }>
+
+function ownBridge(
+  edit: McpAgentFileEdit,
+  name: string,
+  raw: unknown,
+  userDataPath: string
+): CommandServer | null {
+  const entry = agentMcpConfigEntry(name, raw, edit.format === 'toml' ? 'grok-toml' : 'mcp-json')
+  const server = entry?.server
+  return server &&
+    hasOrcaBridgeCommand(server) &&
+    !('url' in server) &&
+    mcpHostServerNameOfEntry(name, server.env, userDataPath) !== null
+    ? server
+    : null
+}
+
+/** Holds only the fields Orca writes, so nothing the user added (`disabled`, a tool filter). */
+function isUneditedOwnBridge(
   edit: McpAgentFileEdit,
   name: string,
   raw: unknown,
   userDataPath: string
 ): boolean {
-  const entry = agentMcpConfigEntry(name, raw, edit.format === 'toml' ? 'grok-toml' : 'mcp-json')
-  const server = entry?.server
-  return Boolean(
-    server &&
-    hasOrcaBridgeCommand(server) &&
-    !('url' in server) &&
-    mcpHostServerNameOfEntry(name, server.env, userDataPath) !== null
+  const server = ownBridge(edit, name, raw, userDataPath)
+  const env = { ORCA_USER_DATA_PATH: userDataPath }
+  return (
+    server !== null &&
+    isDeepStrictEqual(
+      raw,
+      mcpAgentFileValue(edit.agent, { command: server.command, args: server.args, env })
+    )
   )
 }
 
@@ -113,8 +138,8 @@ export function hasOwnAgentFileEntries(
   if (!parsed || typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
     return false
   }
-  return Object.entries(servers).some(([name, value]) =>
-    isOwnBridge(edit, name, value, userDataPath)
+  return Object.entries(servers).some(
+    ([name, value]) => ownBridge(edit, name, value, userDataPath) !== null
   )
 }
 
@@ -167,8 +192,8 @@ function withoutOrcaTomlTables(
 /**
  * `text` without this Orca's entries: its tables in its TOML block; in JSON each that still holds
  * what the ledger says Orca wrote (`owned`) or what it would write now (`recognized`), or when no
- * ledger exists (`unrecordedUserDataPath`) entries identifiable as this Orca's, then the servers'
- * table when Orca added it (`addedTable`) and nothing else, not even a comment, is left in it.
+ * ledger exists (`unrecordedUserDataPath`) unedited entries identifiable as this Orca's, then the
+ * servers' table when Orca added it (`addedTable`) and nothing else, not even a comment, is left in it.
  */
 export function withoutOrcaEntries(
   edit: McpAgentFileEdit,
@@ -194,10 +219,40 @@ export function withoutOrcaEntries(
         (Object.hasOwn(owned, name) && isDeepStrictEqual(value, owned[name])) ||
         (recognized.has(name) && isDeepStrictEqual(value, recognized.get(name))) ||
         (unrecordedUserDataPath !== undefined &&
-          isOwnBridge(edit, name, value, unrecordedUserDataPath))
+          isUneditedOwnBridge(edit, name, value, unrecordedUserDataPath))
     )
     .map(([name]) => name)
   const next = removeJsonProperties(text, [key], ours)
+  return addedTable ? removeEmptyJsonObjectProperty(next, [key]) : next
+}
+
+/** `text` without this Orca's JSON entries, edited or not, for servers the agent no longer gets. */
+export function withoutRetiredOrcaEntries(
+  edit: McpAgentFileEdit,
+  text: string,
+  wanted: ReadonlyMap<string, McpAgentFileEntry>,
+  addedTable: boolean,
+  userDataPath: string
+): string {
+  if (edit.format === 'toml') {
+    return text
+  }
+  const key = SERVERS_KEY[edit.agent]
+  const servers = valueAtKeyPath(parseAgentMcpConfigText(text, 'json'), [key])
+  if (typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
+    return text
+  }
+  const wantedIds = new Set([...wanted.values()].map(({ args }) => mcpAgentFileEntryServerId(args)))
+  const retired = Object.entries(servers)
+    .filter(([name, raw]) => {
+      const server = ownBridge(edit, name, raw, userDataPath)
+      return server !== null && !wantedIds.has(mcpAgentFileEntryServerId(server.args))
+    })
+    .map(([name]) => name)
+  if (retired.length === 0) {
+    return text
+  }
+  const next = removeJsonProperties(text, [key], retired)
   return addedTable ? removeEmptyJsonObjectProperty(next, [key]) : next
 }
 
