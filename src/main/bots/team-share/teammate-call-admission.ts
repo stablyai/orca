@@ -447,20 +447,20 @@ async function holdMemberCall(
 
 type Held = { params: unknown } | { refusal: BotShareRefusal }
 
+type HeldRead = (context: RpcContext, scope: BotShareCallerScope, params: unknown) => Promise<Held>
+
 /** Reads held to what a teammate sees of the shared agent, with full access too. */
-const AGENT_READS: Readonly<
-  Record<
-    string,
-    (context: RpcContext, scope: BotShareCallerScope, params: unknown) => Promise<Held>
-  >
-> = {
+const AGENT_READS: ReadonlyMap<string, HeldRead> = new Map([
   // The workers of a chat they see.
-  'orchestration.sessionWorkers': async ({ runtime }, scope, params) => {
-    const sessionId = () => SessionWorkersParams.safeParse(params).data?.session
-    const refusal = await refuseBotShareCall(runtime, scope, { kind: 'chat', sessionId }, params)
-    return refusal ? { refusal } : { params }
-  }
-}
+  [
+    'orchestration.sessionWorkers',
+    async ({ runtime }, scope, params) => {
+      const sessionId = () => SessionWorkersParams.safeParse(params).data?.session
+      const refusal = await refuseBotShareCall(runtime, scope, { kind: 'chat', sessionId }, params)
+      return refusal ? { refusal } : { params }
+    }
+  ]
+] satisfies [string, HeldRead][])
 
 /** A teammate's call, either tier. */
 export async function admitTeammateCall<A extends Admitted>(
@@ -468,7 +468,7 @@ export async function admitTeammateCall<A extends Admitted>(
   scope: BotShareCallerScope,
   call: A
 ): Promise<A | { refusal: BotShareRefusal }> {
-  const heldRead = AGENT_READS[call.method.name]?.(context, scope, call.params)
+  const heldRead = AGENT_READS.get(call.method.name)?.(context, scope, call.params)
   const held = await (heldRead ?? (scope.member ? holdMemberCall(context, scope, call) : call))
   if ('refusal' in held) {
     return held
