@@ -1,10 +1,16 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import { workspacePublishingHosts } from '@/store/slices/worktrees/teardown/purge/host-twin-purge-scopes'
+import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { hasSleepableWorkspaceActivity } from '@/components/sidebar/workspace-actions/context-menu/workspace-lineage-menu-actions'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   TERMINAL_HISTORY_NOT_WRITTEN,
-  type WorkspaceSleepOutcome
+  type WorkspaceSleepOutcome,
+  type WorkspaceSleepTarget
 } from '#shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '#shared/errors/error-message'
 import { workspaceSleepTarget } from './workspace-sleep-target'
@@ -70,86 +76,162 @@ function describeChatStopFailure(): string {
   )
 }
 
-export async function runSleepWorktrees(
-  worktreeIds: readonly string[]
-): Promise<WorkspaceSleepResult[]> {
-  const { errors, results, vmStillRunningIds } = await sleepWorktreesReportingFailures(
-    worktreeIds,
-    { markChatsAsleep: true }
-  )
-  toastSleepFailures(new Set(worktreeIds).size, errors, vmStillRunningIds.length > 0)
-  return results
+// A delayed retry must not stop a new session or extend the original approval to another host.
+function retryScope(state: AppState, target: WorkspaceSleepTarget): string | undefined {
+  const id = target.worktreeId
+  const row = state.getKnownWorktreeById(id)
+  const hosts = workspacePublishingHosts(state, id)
+  if (!row?.instanceId || hosts.length !== 1 || !hasSleepableWorkspaceActivity(id, state)) {
+    return undefined
+  }
+  return JSON.stringify([
+    target,
+    hosts,
+    row.instanceId,
+    row.hostId,
+    row.runtimeOwnerEnvironmentId,
+    state.tabsByWorktree[id]?.map((tab) => [tab.id, tab.ptyId, state.ptyIdsByTabId[tab.id]]),
+    state.unifiedTabsByWorktree[id]
+      ?.filter((tab) => tab.contentType === 'agent-session')
+      .map((tab) => [
+        tab.id,
+        tab.entityId,
+        tab.executionHostId,
+        state.agentStatusByPaneKey.get(chatPaneKey(tab.entityId))?.turnStartedAt
+      ]),
+    state.browserTabsByWorktree[id]?.map((tab) => [
+      tab.id,
+      state.browserPagesByWorkspace[tab.id]?.map((page) => page.id)
+    ])
+  ])
+}
+
+function retrySleepAction(scopes: Map<string, string>, failedIds: string[]) {
+  const retryable = failedIds.filter((id) => scopes.has(id))
+  if (!retryable.length) {
+    return undefined
+  }
+  let used = false
+  return {
+    label: translate(
+      'auto.components.sidebar.sleep.worktree.flow.retryFailed',
+      'Retry failed ({{number}})',
+      { number: retryable.length }
+    ),
+    onClick: () => {
+      if (used) {
+        return
+      }
+      used = true
+      const state = useAppStore.getState()
+      const unchanged = retryable.filter((id) => {
+        const target = workspaceSleepTarget(state, id)
+        return (
+          !('refused' in target) &&
+          !hasWorktreeSleepIntent(id) &&
+          retryScope(state, target) === scopes.get(id)
+        )
+      })
+      if (unchanged.length !== retryable.length) {
+        toast.info(
+          translate(
+            'auto.components.sidebar.sleep.worktree.flow.retrySkipped',
+            'Skipped workspaces that changed. Select them again to retry.'
+          )
+        )
+      }
+      if (unchanged.length) {
+        void runSleepWorktrees(unchanged)
+      }
+    }
+  }
 }
 
 /** A phone or CLI's sleep that did not fully succeed: the same toast as the window's own Sleep. */
 export function toastWorkspaceSleepOutcome(outcome: WorkspaceSleepOutcome): void {
-  const errors = outcomeErrors(outcome)
-  toastSleepFailures(1, errors, outcome.vmSuspendFailure !== undefined)
+  const failure = outcomeError(outcome)
+  if (outcome.vmSuspendFailure !== undefined) {
+    toast.warning(describeVmSuspendFailure())
+  }
+  if (failure) {
+    toastSingleFailure(failure)
+  }
 }
 
-function outcomeErrors(outcome: WorkspaceSleepOutcome): string[] {
+function outcomeError(outcome: WorkspaceSleepOutcome): string | undefined {
   if (outcome.failure !== undefined) {
-    return [describeSleepFailure(new Error(outcome.failure))]
+    return describeSleepFailure(new Error(outcome.failure))
   }
-  return outcome.chatFailed ? [describeChatStopFailure()] : []
+  return outcome.chatFailed ? describeChatStopFailure() : undefined
+}
+
+function toastSingleFailure(description: string): void {
+  toast.error(
+    translate(
+      'auto.components.sidebar.sleep.worktree.flow.8bc3fc0671',
+      'Failed to sleep workspace'
+    ),
+    { description }
+  )
 }
 
 function toastSleepFailures(
-  workspaceCount: number,
-  errors: readonly string[],
-  vmStillRunning: boolean
+  names: Map<string, string>,
+  failures: Map<string, string>,
+  vmStillRunningIds: string[],
+  scopes: Map<string, string>
 ): void {
-  if (vmStillRunning) {
-    toast.warning(describeVmSuspendFailure())
+  if (vmStillRunningIds.length) {
+    toast.warning(describeVmSuspendFailure(), {
+      description: vmStillRunningIds.map((id) => names.get(id)).join(', ') || undefined
+    })
   }
-  if (errors.length > 0) {
-    // Why: callers are fire-and-forget; surface actionable teardown failures after restoring retryable UI state.
-    toast.error(
-      workspaceCount === 1
-        ? translate(
-            'auto.components.sidebar.sleep.worktree.flow.8bc3fc0671',
-            'Failed to sleep workspace'
-          )
-        : translate(
-            'auto.components.sidebar.sleep.worktree.flow.c460fecc4a',
-            'Failed to sleep some workspaces'
-          ),
-      {
-        description: errors.join('\n')
-      }
-    )
+  if (!failures.size) {
+    return
   }
+  if (names.size === 0) {
+    toastSingleFailure([...failures.values()][0])
+    return
+  }
+  const byReason = new Map<string, string[]>()
+  for (const [id, reason] of failures) {
+    const group = byReason.get(reason) ?? []
+    group.push(names.get(id) ?? '')
+    byReason.set(reason, group)
+  }
+  const details = [...byReason].map(([reason, labels]) => [labels.join(', '), reason].join('\n'))
+  const title = translate(
+    'auto.components.sidebar.sleep.worktree.flow.c460fecc4a',
+    'Failed to sleep some workspaces'
+  )
+  toast.error(`${title} (${failures.size}/${names.size})`, {
+    description: details.join('\n\n'),
+    classNames: { description: 'whitespace-pre-line max-h-40 overflow-y-auto wrap-anywhere' },
+    action: retrySleepAction(scopes, [...failures.keys()])
+  })
 }
 
-type WorktreeSleepOutcome = {
-  /** Every workspace not verifiably slept, including one whose chat stop went unconfirmed. */
-  failedWorktreeIds: string[]
-  errors: string[]
-  /** Slept, but the VM suspend failed: the workspace is asleep and its machine still runs. */
-  vmStillRunningIds: string[]
-  results: WorkspaceSleepResult[]
-}
-
-/** The sleep without the toast, for callers that report failures themselves. */
-async function sleepWorktreesReportingFailures(
-  requestedWorktreeIds: readonly string[],
-  // Why: only the user's Sleep hides its chats; a project move pauses through this core too.
-  options: { markChatsAsleep?: boolean } = {}
-): Promise<WorktreeSleepOutcome> {
+export async function runSleepWorktrees(
+  requestedWorktreeIds: readonly string[]
+): Promise<WorkspaceSleepResult[]> {
   // Host twins share one ID and must sleep only once.
   const worktreeIds = [...new Set(requestedWorktreeIds)]
-  if (worktreeIds.length === 0) {
-    return { failedWorktreeIds: [], errors: [], vmStillRunningIds: [], results: [] }
-  }
   const state = useAppStore.getState()
-  const errors: string[] = []
-  const failedWorktreeIds = new Set<string>()
-  const targets = worktreeIds.flatMap((worktreeId) => {
+  const names = new Map<string, string>()
+  const scopes = new Map<string, string>()
+  const failures = new Map<string, string>()
+  const targets = worktreeIds.flatMap((worktreeId, index) => {
     const target = workspaceSleepTarget(state, worktreeId)
+    if (worktreeIds.length > 1) {
+      const name = state.getKnownWorktreeById(worktreeId)?.displayName.trim()
+      names.set(worktreeId, name || `#${index + 1}`)
+      const scope = 'refused' in target ? undefined : retryScope(state, target)
+      if (scope) {
+        scopes.set(worktreeId, scope)
+      }
+    }
     if ('refused' in target) {
-      // The window cannot name the host that runs these terminals; nothing is asked to stop.
-      failedWorktreeIds.add(worktreeId)
-      errors.push(describeSleepFailure(target.refused))
+      failures.set(worktreeId, describeSleepFailure(target.refused))
       return []
     }
     return [target]
@@ -157,7 +239,7 @@ async function sleepWorktreesReportingFailures(
   const outcomes =
     targets.length > 0
       ? await window.api.worktrees
-          .sleep({ targets, markChatsAsleep: options.markChatsAsleep === true })
+          .sleep({ targets, markChatsAsleep: true })
           .catch((error: unknown): WorkspaceSleepOutcome[] =>
             targets.map(({ worktreeId }) => ({
               worktreeId,
@@ -172,9 +254,11 @@ async function sleepWorktreesReportingFailures(
   for (const outcome of outcomes) {
     if (outcome.failure !== undefined) {
       console.error('[sleep-worktree] sleep failed', outcome)
-      failedWorktreeIds.add(outcome.worktreeId)
     }
-    errors.push(...outcomeErrors(outcome))
+    const failure = outcomeError(outcome)
+    if (failure) {
+      failures.set(outcome.worktreeId, failure)
+    }
     if (outcome.vmSuspendFailure !== undefined) {
       console.error('[sleep-worktree] VM suspend failed', outcome)
       vmStillRunningIds.push(outcome.worktreeId)
@@ -188,15 +272,6 @@ async function sleepWorktreesReportingFailures(
       }))
     )
   }
-  return {
-    failedWorktreeIds: [
-      ...new Set([
-        ...failedWorktreeIds,
-        ...outcomes.flatMap((outcome) => (outcome.chatFailed ? [outcome.worktreeId] : []))
-      ])
-    ],
-    errors: [...new Set(errors)],
-    vmStillRunningIds,
-    results
-  }
+  toastSleepFailures(names, failures, vmStillRunningIds, scopes)
+  return results
 }

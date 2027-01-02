@@ -10372,6 +10372,8 @@
           "worktree": {
             "flow": {
               "c460fecc4a": "Failed to sleep some workspaces",
+              "retryFailed": "Retry failed ({{number}})",
+              "retrySkipped": "Skipped workspaces that changed. Select them again to retry.",
               "8bc3fc0671": "Failed to sleep workspace",
               "legacy": {
                 "unverified": "The older host runtime could not confirm terminal shutdown. The workspace was kept open; update the host and try again."
