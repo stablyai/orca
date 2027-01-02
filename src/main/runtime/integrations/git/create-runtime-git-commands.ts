@@ -7,6 +7,7 @@ import { listOtherProjectsInsideWorktree } from '../../../workspaces/removal/oth
 import type { RuntimeCommandsDeps } from '../../construction/runtime-commands-contract'
 import { agentSessionPinnedLaunchDirectory } from '../../agent-session/records/agent-session-record-launch-directory'
 import type { RuntimeWorkspaceFileTargets } from '../../workspaces/workspace-file-session-targets'
+import { resolveRuntimeAuthorizedPath } from '../../files/chat-scratch-file-root'
 import { RuntimeGitCommands } from './orca-runtime-git'
 import {
   createBranchSwitchHost,
@@ -26,6 +27,7 @@ export function createRuntimeGitCommands(
   const { host, chatHost } = deps
   return new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => targets.resolveGitTarget(selector),
+    authorizePath: (path) => resolveRuntimeAuthorizedPath(path, host.requireStore()),
     getFolderDiffCatalog: () => host.requireStore(),
     getOtherProjectsInside: ({ repoId, path }) =>
       listOtherProjectsInsideWorktree(host.requireStore(), repoId, path),

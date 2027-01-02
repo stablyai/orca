@@ -74,6 +74,7 @@ describe('RuntimeGitSyncCommands default pushTarget (real Git)', () => {
     let currentPushTarget: GitPushTarget | undefined = FORK_PUSH_TARGET
     const sel = `repo-1::${wt}`
     const host: RuntimeGitCommandHost = {
+      authorizePath: async (path) => path,
       resolveRuntimeGitTarget: async (): Promise<RuntimeGitTarget> => {
         const g = {
           path: wt,

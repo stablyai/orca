@@ -50,6 +50,8 @@ export type RuntimeGitTarget = {
 
 export type RuntimeGitCommandHost = {
   resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
+  /** The real path, refused when a link leads it out of Orca's projects, as for a file read. */
+  authorizePath(path: string): Promise<string>
   getFolderDiffCatalog?(): FolderDiffCatalog
   /** Orca's other projects in this worktree, which a discard must keep. */
   getOtherProjectsInside?(worktree: Pick<Worktree, 'repoId' | 'path'>): Promise<string[]>

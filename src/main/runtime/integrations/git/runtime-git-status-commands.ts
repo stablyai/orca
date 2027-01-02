@@ -1,3 +1,4 @@
+import { join, relative } from 'node:path'
 import type { GitHistoryOptions, GitHistoryResult } from '#shared/git/history/git-history-types'
 import type { GitMutationInFlight } from '#shared/git/commands/git-mutation-in-flight'
 import { isGitWorktreeMutationInFlight } from '../../../git/command-runner/git-worktree-mutation-state'
@@ -34,6 +35,9 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
 import { FOLDER_PROJECT_STATUS_READ_ERROR } from '#shared/git/status/folder-project-status-read-error'
+import { isInnerRepoAnswer } from '#shared/git/status/inner-repo-status'
+import { resolveSubmoduleWorktreePath } from '../../../git/source-control/submodules/submodule-paths'
+import { pathExists } from '../../../git/source-control/mutations/git-conflict-operation'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
@@ -115,12 +119,39 @@ export class RuntimeGitStatusCommands {
     uncommitted?: Pick<GitProviderStatusOptions, 'admissionTier' | 'signal'>
   ): Promise<GitStatusResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
-    return requireRuntimeGitProvider(target).getSubmoduleStatus(
-      target.worktree.path,
-      submodulePath,
-      area,
-      uncommitted
-    )
+    const provider = requireRuntimeGitProvider(target)
+    if (!uncommitted) {
+      return provider.getSubmoduleStatus(target.worktree.path, submodulePath, area)
+    }
+    const inner = await this.findInnerRepo(target.worktree.path, submodulePath)
+    const status =
+      inner && (await provider.getSubmoduleStatus(inner.root, inner.path, area, uncommitted))
+    return status && isInnerRepoAnswer(status)
+      ? status
+      : {
+          entries: [],
+          conflictOperation: 'unknown',
+          readError: status?.readError ?? FOLDER_PROJECT_STATUS_READ_ERROR
+        }
+  }
+
+  /** By real paths, as Git then follows no link. Null outside the project, or where Git would answer for a repo around it. */
+  private async findInnerRepo(
+    worktreePath: string,
+    submodulePath: string
+  ): Promise<{ root: string; path: string } | null> {
+    try {
+      const folder = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
+      const root = await this.host.authorizePath(worktreePath)
+      const path = relative(root, await this.host.authorizePath(folder))
+      const hasOwnGit = await pathExists(join(resolveSubmoduleWorktreePath(root, path), '.git'))
+      return hasOwnGit ? { root, path } : null
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('Access denied')) {
+        return null
+      }
+      throw error
+    }
   }
 
   async checkRuntimeGitIgnoredPaths(

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { RouteHandoff } from '../../navigation/route-handoff'
-import { noteUserOpen } from '../../query/user-open-intent'
+import { noteUserOpen, takeUserOpen } from '../../query/user-open-intent'
 import { navigateToMobileFilePreview } from '../preview/mobile-file-preview-navigation'
 import type { ToggleDirectory, TreeNode } from './file-tree'
 import { innerRepoOpenKey } from './mobile-inner-repo-status-query'
@@ -53,12 +53,18 @@ export function useFileRowOpening({
   useEffect(() => {
     symlinkHandlersRef.current = { filtering, onToggleDirectory, previewFile }
   }, [filtering, onToggleDirectory, previewFile])
+  // Most folders are no inner repo and never read, so a tap's note ends with the next tap or with Files.
+  const lastTap = useRef<readonly string[]>([])
+  const forgetLastTap = useCallback(() => lastTap.current.forEach((key) => takeUserOpen(key)), [])
+  useEffect(() => forgetLastTap, [forgetLastTap])
   const toggleDirectory = useCallback<ToggleDirectory>(
     (relativePath, folderChain) => {
+      forgetLastTap()
       const opened = folderChain ?? [relativePath]
-      if (!expanded.has(opened[0])) {
-        opened.forEach((path) => noteUserOpen(innerRepoOpenKey(worktreeId, path)))
-      }
+      lastTap.current = expanded.has(opened[0])
+        ? []
+        : opened.map((path) => innerRepoOpenKey(worktreeId, path))
+      lastTap.current.forEach((key) => noteUserOpen(key))
       toggleDirectoryWithSymlinkRevalidation(
         relativePath,
         expanded,
@@ -66,7 +72,7 @@ export function useFileRowOpening({
         folderChain
       )
     },
-    [expanded, toggleDirectoryWithSymlinkRevalidation, worktreeId]
+    [expanded, forgetLastTap, toggleDirectoryWithSymlinkRevalidation, worktreeId]
   )
   const openSymlinkNode = useCallback(
     (node: TreeNode) => openSymlink(node, symlinkHandlersRef),

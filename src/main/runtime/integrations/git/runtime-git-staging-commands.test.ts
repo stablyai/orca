@@ -52,6 +52,7 @@ describe.skipIf(process.platform === 'win32')('RuntimeGitStagingCommands (real G
       lastActivityAt: 0
     }
     return new RuntimeGitStagingCommands({
+      authorizePath: async (path) => path,
       resolveRuntimeGitTarget: async () => ({ worktree, executionHostId: 'local' }),
       getRuntimeSettings: () => {
         throw new Error('not used')
