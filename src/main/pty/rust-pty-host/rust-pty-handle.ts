@@ -88,9 +88,22 @@ export class RustPtyHandle implements pty.IPty {
 
   /** A successor claimed the host. Listeners stay until this PTY is taken back or detached. */
   suspend(unconfirmed: readonly Record<string, unknown>[] = []): void {
-    if (!this.disposed && !this.exited) {
-      this.missed ??= new Map(unconfirmed.map((command) => [command.op, command]))
+    if (this.disposed || this.exited || this.missed) {
+      return
     }
+    this.missed = new Map()
+    for (const command of unconfirmed) {
+      this.keepNewest(this.missed, command)
+    }
+  }
+
+  /** Last in the order too, so a pause after a resume is not undone by it. */
+  private keepNewest(
+    missed: Map<unknown, Record<string, unknown>>,
+    command: Record<string, unknown>
+  ): void {
+    missed.delete(command.op)
+    missed.set(command.op, command)
   }
 
   /** Before output resumes; `sendMissed` follows once the host answers this controller again. */
@@ -118,8 +131,7 @@ export class RustPtyHandle implements pty.IPty {
 
   private sendControl(command: Record<string, unknown>): void {
     if (this.missed) {
-      this.missed.delete(command.op)
-      this.missed.set(command.op, command)
+      this.keepNewest(this.missed, command)
     } else {
       this.transport.sendControl(command)
     }
