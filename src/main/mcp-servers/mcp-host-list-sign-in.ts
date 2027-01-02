@@ -8,7 +8,7 @@ import {
   type BotToolSignInChangeMeta
 } from '../bots/tools/bot-tool-sign-in-changed'
 import type { BotToolOAuthKey } from '../bots/tool-oauth/bot-tool-oauth'
-import { adoptLostBotToolSignIn, lostBotToolLogin } from '../bots/tool-oauth/bot-tool-lost-login'
+import { lostBotToolLogin, lostLoginSignInKey } from '../bots/tool-oauth/bot-tool-lost-login'
 import { signOutBotTool } from '../bots/tool-oauth/bot-tool-oauth-revoke'
 import { entryById, storedView } from './mcp-host-list'
 import { mcpHostListFolder } from './mcp-host-list-folder'
@@ -19,8 +19,8 @@ export const noSignIn = (): McpServersError =>
 
 /**
  * The server's sign-in, when Orca signs in to it. `starting`: a new sign-in starts on it, so a
- * lost or unreadable saved entry is replaced with a signed-out sign-in, but only when the address
- * asks for one: a key server keeps its entry for Edit. Throws `BotToolSignInError` when the
+ * lost or unreadable saved entry counts, but only when the address asks for a sign-in: a key server
+ * keeps its entry for Edit. Only a finished sign-in replaces it. Throws `BotToolSignInError` when the
  * address can't be signed in to.
  */
 export async function mcpServerSignInKey(
@@ -38,19 +38,10 @@ export async function mcpServerSignInKey(
   if (stored.oauth(credentialId)) {
     return key
   }
-  const lost = starting ? lostBotToolLogin(stored, server) : null
-  if (!lost) {
+  if (!starting || !lostBotToolLogin(stored, server)) {
     return null
   }
-  const replaced = await adoptLostBotToolSignIn(
-    folder,
-    credentialId,
-    server.url,
-    lost,
-    starting?.signal
-  )
-  // Not replaced: it opens again, or went, since it was read; the next press reads it afresh.
-  return replaced ? key : null
+  return lostLoginSignInKey(key, server, stored, starting.signal)
 }
 
 /** Signs Orca out of the server: its tokens are revoked, and its row reads signed out, ready to sign in again. */

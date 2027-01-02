@@ -19,6 +19,7 @@ import {
   inTransaction,
   keyOf,
   requireSignInKeyring,
+  signInToStart,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { englishTranslate } from '#shared/i18n/english-translate'
@@ -283,7 +284,7 @@ export async function connectBotToolSignIn(
   if (!open) {
     throw new BotToolSignInError('desktop-only')
   }
-  const entry = readBotToolOAuth(key.folder, key.credentialId)
+  const entry = signInToStart(key, readBotToolOAuth(key.folder, key.credentialId))
   if (!entry) {
     throw new BotToolSignInError('no-tool')
   }

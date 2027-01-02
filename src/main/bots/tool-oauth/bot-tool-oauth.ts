@@ -10,6 +10,7 @@ import type { AuthorizationServerMetadata } from '@modelcontextprotocol/sdk/shar
 import { canSeal } from '../tools/bot-tool-credential-envelope'
 import {
   botToolCredentialsTransaction,
+  type BotToolOAuthEntry,
   type BotToolOAuthRecord
 } from '../tools/bot-tool-credentials'
 import type { BotToolDiscoveryOptions } from './bot-tool-oauth-discovery'
@@ -17,7 +18,32 @@ import { secureOAuthFetch, type OAuthFetch } from './secure-oauth-fetch'
 import type { AddressLookup } from './oauth-endpoint-address'
 
 /** One bot's credential: the host folder it belongs to and its id there. */
-export type BotToolOAuthKey = { folder: string; credentialId: string }
+export type BotToolOAuthKey = {
+  folder: string
+  credentialId: string
+  /**
+   * The tool's address and what is stored for it (null for nothing) when its saved login is lost:
+   * only a finished sign-in replaces that, and only while the same is still stored.
+   */
+  lost?: { url: string; envelope: string | null }
+}
+
+/**
+ * The sign-in a new one starts from: `stored`, or a signed-out one when the saved login is lost. Throws
+ * when a lost login's entry opens after all: it is another sign-in's, never this one's to replace.
+ */
+export function signInToStart(
+  { lost }: BotToolOAuthKey,
+  stored: BotToolOAuthEntry | null
+): BotToolOAuthEntry | null {
+  if (!lost) {
+    return stored
+  }
+  if (stored) {
+    throw new BotToolSignInError('superseded')
+  }
+  return { url: lost.url, grant: 0, revision: 0, record: { resource: lost.url } }
+}
 
 /** A usable access token and the sign-in it belongs to. */
 export type BotToolGrant = { token: string; grant: number }
@@ -111,7 +137,7 @@ export const sameClient = (
   right.issuer !== undefined &&
   sameIssuer(left.issuer, right.issuer)
 
-export function inTransaction<T>(key: BotToolOAuthKey, work: () => T): Promise<T> {
+export function inTransaction<T>(key: BotToolOAuthKey, work: () => Promise<T> | T): Promise<T> {
   return botToolCredentialsTransaction(key.folder, work)
 }
 

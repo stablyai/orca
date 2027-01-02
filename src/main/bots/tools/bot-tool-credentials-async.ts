@@ -1,6 +1,5 @@
-// Async reads and OAuth commits for a bot's sealed tool credentials, off the main event loop.
+// Async reads and writes of a bot's sealed tool credentials, off the main event loop.
 import { readFile, rm } from 'node:fs/promises'
-import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { BotToolServer } from '#shared/bot-tools'
 import { inCredentialFileOrder, stageCredentialFile } from '../../credentials/credential-file-io'
 import { announceBotToolCredentialsEnded } from './bot-tool-credential-ended'
@@ -16,12 +15,12 @@ import {
 import {
   botToolCredentialsPath,
   botToolCredentialsTransaction,
+  envelopeOf,
   type BotToolCredential,
   type BotToolCredentialsReader,
-  type BotToolOAuthEntry,
-  type BotToolOAuthRecord
+  type BotToolOAuthEntry
 } from './bot-tool-credentials'
-import { announceBotToolSignInChanged, announceIfShownChanged } from './bot-tool-sign-in-changed'
+import { announceBotToolSignInChanged } from './bot-tool-sign-in-changed'
 import { BotToolOAuthRecordSchema } from '../tool-oauth/bot-tool-oauth-record'
 
 async function readFileTextAsync(path: string): Promise<string | null> {
@@ -62,17 +61,23 @@ function oauthOf(entry: Entry | null): BotToolOAuthEntry | null {
   }
 }
 
-function readerFor(stored: Stored): BotToolCredentialsReader {
+function readerFor(file: StoredFile): BotToolCredentialsReader {
+  const { stored } = file
   const entry = (id: string) => entryOf(stored, id)
   return {
     credential: (id) => credentialOf(entry(id)),
     oauth: (id) => oauthOf(entry(id)),
     unreadable: (id) => Object.hasOwn(stored, id) && entry(id) === null,
-    has: (id) => Object.hasOwn(stored, id)
+    has: (id) => Object.hasOwn(stored, id),
+    envelope: (id) => envelopeOf(file, id)
   }
 }
 
-const EMPTY_READER: BotToolCredentialsReader = readerFor({})
+const EMPTY_READER: BotToolCredentialsReader = readerFor({
+  stored: {},
+  unparsedEnvelopes: {},
+  olderLayout: null
+})
 
 /**
  * Async `botToolCredentialsReader`: reads the store off the event loop; entries still open lazily.
@@ -86,7 +91,7 @@ export async function readBotToolCredentialsReader(
     return EMPTY_READER
   }
   const text = await readFileTextAsync(botToolCredentialsPath(folder))
-  return readerFor(parseStoredFile(folder, text).stored)
+  return readerFor(parseStoredFile(folder, text))
 }
 
 function publishAsync(folder: string, expected: string | null, next: StoredFile): Promise<boolean> {
@@ -109,65 +114,6 @@ function publishAsync(folder: string, expected: string | null, next: StoredFile)
     })
     return published
   })
-}
-
-/** Async `commitBotToolOAuth`: reads and publishes off the event loop inside the folder's transaction. */
-export async function commitBotToolOAuthAsync(
-  folder: string,
-  id: string,
-  change: (
-    current: BotToolOAuthEntry | null
-  ) => { url: string; grant: number; record: BotToolOAuthRecord } | null | undefined,
-  {
-    statusOnly = false,
-    replaceUnreadable = false
-  }: { statusOnly?: boolean; replaceUnreadable?: boolean } = {}
-): Promise<BotToolOAuthEntry | null | undefined> {
-  const text = await readFileTextAsync(botToolCredentialsPath(folder))
-  const file = parseStoredFile(folder, text)
-  const stored = file.stored
-  const existing = entryOf(stored, id)
-  if (Object.hasOwn(file.unparsedEnvelopes, id)) {
-    return undefined
-  }
-  const unreadable = existing === null && Object.hasOwn(stored, id)
-  // Only an entry stored under `id` that doesn't open here (a reset keychain) is replaced.
-  if (replaceUnreadable ? !unreadable : unreadable) {
-    return undefined
-  }
-  if (existing && existing.kind !== 'oauth') {
-    throw new BotFailureError('toolSignInManaged')
-  }
-  const current = oauthOf(existing)
-  const next = change(current)
-  if (next === undefined) {
-    return undefined
-  }
-  const revision = (current?.revision ?? 0) + (statusOnly && current ? 0 : 1)
-  if (next === null) {
-    if (!Object.hasOwn(stored, id)) {
-      return undefined
-    }
-    delete stored[id]
-  } else {
-    const record = BotToolOAuthRecordSchema.parse(next.record)
-    refuseUnsealedSecrets(Boolean(record.tokens || record.client?.client_secret))
-    stored[id] = sealEntry(folder, id, {
-      kind: 'oauth',
-      url: next.url,
-      grant: next.grant,
-      revision,
-      record
-    })
-  }
-  if (!(await publishAsync(folder, text, file))) {
-    return undefined
-  }
-  if (current && (next === null || next.grant !== current.grant || next.url !== current.url)) {
-    announceBotToolCredentialsEnded(folder, [id])
-  }
-  announceIfShownChanged(folder, current, next)
-  return next === null ? null : { ...next, revision }
 }
 
 /** Every credential of the bot that opens here, by id. `isWhole`: none was left out. */

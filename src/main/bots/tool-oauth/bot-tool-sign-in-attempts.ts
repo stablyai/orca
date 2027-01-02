@@ -5,7 +5,7 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import type { BotToolSignInAttemptView, BotToolSignInFailure } from '#shared/bot-tool-sign-in'
 import { readBotToolOAuth } from '../tools/bot-tool-credentials'
-import { BotToolSignInError, now, type BotToolOAuthKey } from './bot-tool-oauth'
+import { BotToolSignInError, now, signInToStart, type BotToolOAuthKey } from './bot-tool-oauth'
 import type { BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
 import {
   BOT_TOOL_CALLBACK_PATH,
@@ -98,7 +98,7 @@ export async function startBotToolSignInAttempt(
   mode: BotToolSignInMode,
   options?: { callerLoopbackPort?: number }
 ): Promise<BotToolSignInAttemptView> {
-  const entry = readBotToolOAuth(key.folder, key.credentialId)
+  const entry = signInToStart(key, readBotToolOAuth(key.folder, key.credentialId))
   if (!entry) {
     throw new BotToolSignInError('no-tool')
   }

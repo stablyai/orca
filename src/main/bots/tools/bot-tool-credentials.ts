@@ -137,6 +137,8 @@ export type BotToolCredentialsReader = {
   unreadable: (id: string) => boolean
   /** Anything is stored under `id`, opened or not. */
   has: (id: string) => boolean
+  /** As stored under `id`, still sealed: null for nothing, undefined for a form this version can't read. */
+  envelope: (id: string) => string | null | undefined
 }
 
 /**
@@ -144,15 +146,26 @@ export type BotToolCredentialsReader = {
  * the first id asked for, so a caller with none reads nothing. Only the entries asked for are opened.
  */
 export function botToolCredentialsReader(folder: string): BotToolCredentialsReader {
-  let sealed: Stored | undefined
-  const store = () => (sealed ??= readSealed(folder))
+  let file: StoredFile | undefined
+  const read = () =>
+    (file ??= parseStoredFile(folder, readFileText(botToolCredentialsPath(folder))))
+  const store = () => read().stored
   const entry = (id: string) => entryOf(store(), id)
   return {
     credential: (id) => credentialOf(entry(id)),
     oauth: (id) => oauthOf(entry(id)),
     unreadable: (id) => Object.hasOwn(store(), id) && entry(id) === null,
-    has: (id) => Object.hasOwn(store(), id)
+    has: (id) => Object.hasOwn(store(), id),
+    envelope: (id) => envelopeOf(read(), id)
   }
+}
+
+/** See `BotToolCredentialsReader.envelope`. */
+export function envelopeOf(file: StoredFile, id: string): string | null | undefined {
+  if (Object.hasOwn(file.unparsedEnvelopes, id)) {
+    return undefined
+  }
+  return Object.hasOwn(file.stored, id) ? file.stored[id]!.envelope : null
 }
 
 function credentialOf(entry: Entry | null): BotToolCredential | null {
@@ -256,7 +269,9 @@ export function changeBotToolCredentials(
     }
   }
   const dropped: BotToolOAuthEntry[] = []
-  const ended: string[] = []
+  // A sign-in may be open for an entry that is missing or doesn't open here, so those end too.
+  const ended = [...removed, ...[...added.keys()].filter((id) => !entryOf(current, id))]
+  let isChanged = added.size > 0
   for (const id of removed) {
     const opened = entryOf(current, id)
     // Never delete an entry that doesn't open here: keep unreadable envelopes untouched on disk.
@@ -267,7 +282,7 @@ export function changeBotToolCredentials(
     if (oauth) {
       dropped.push(oauth)
     }
-    ended.push(id)
+    isChanged = true
     delete current[id]
   }
   for (const [id, credential] of added) {
@@ -280,10 +295,7 @@ export function changeBotToolCredentials(
         : { kind: 'headers', url: credential.url, headers }
     )
   }
-  if (added.size === 0 && ended.length === 0) {
-    return []
-  }
-  if (!publish(folder, text, file)) {
+  if (isChanged && !publish(folder, text, file)) {
     throw new BotFailureError('toolCredentialsRaced')
   }
   announceBotToolCredentialsEnded(folder, ended)
@@ -294,7 +306,8 @@ export function changeBotToolCredentials(
  * Commits a sign-in in one step: `change` gets the stored entry (null when there is none) and answers
  * the next one, null to remove it, or `undefined` to leave it as it is. Each commit bumps the revision,
  * except a `statusOnly` one (no tokens change), so a refresh under way still commits its tokens.
- * `replaceUnreadable`: commit only over an entry that doesn't open here, which `change` sees as null.
+ * `lostEnvelope`: commit also over this entry that doesn't open here, which `change` sees as null.
+ * Any other that doesn't open may be a newer login from an Orca with another key store.
  * Answers the entry as committed, or `undefined` when nothing was written.
  */
 export function commitBotToolOAuth(
@@ -305,8 +318,8 @@ export function commitBotToolOAuth(
   ) => { url: string; grant: number; record: BotToolOAuthRecord } | null | undefined,
   {
     statusOnly = false,
-    replaceUnreadable = false
-  }: { statusOnly?: boolean; replaceUnreadable?: boolean } = {}
+    lostEnvelope = null
+  }: { statusOnly?: boolean; lostEnvelope?: string | null } = {}
 ): BotToolOAuthEntry | null | undefined {
   const path = botToolCredentialsPath(folder)
   const text = readFileText(path)
@@ -316,9 +329,7 @@ export function commitBotToolOAuth(
   if (Object.hasOwn(file.unparsedEnvelopes, id)) {
     return undefined
   }
-  const unreadable = existing === null && Object.hasOwn(stored, id)
-  // Only an entry stored under `id` that doesn't open here (a reset keychain) is replaced.
-  if (replaceUnreadable ? !unreadable : unreadable) {
+  if (!existing && Object.hasOwn(stored, id) && stored[id]!.envelope !== lostEnvelope) {
     return undefined
   }
   if (existing && existing.kind !== 'oauth') {

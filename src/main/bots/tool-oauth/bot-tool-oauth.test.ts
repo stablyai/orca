@@ -15,7 +15,7 @@ import {
   readBotToolServers,
   writeBotToolServers
 } from '../tools/bot-tools-file'
-import { adoptLostBotToolSignIn } from './bot-tool-lost-login'
+import { requireLostLoginSignIn } from './bot-tool-lost-login'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
 import { startBotToolSignInAttempt } from './bot-tool-sign-in-attempts'
@@ -327,9 +327,7 @@ describe('Orca signing in to a bot’s app', () => {
 
     // Sealed while the keyring was there: kept as it is, for when the keyring is back.
     const sealed = readFileSync(botToolCredentialsPath(key.folder), 'utf8')
-    await expect(
-      adoptLostBotToolSignIn(key.folder, key.credentialId, app.url, 'unreadable')
-    ).rejects.toMatchObject({ code: 'no-keyring' })
+    await expect(requireLostLoginSignIn(app.url)).rejects.toMatchObject({ code: 'no-keyring' })
     expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).toBe(sealed)
     expect(app.hits).toEqual([])
   })

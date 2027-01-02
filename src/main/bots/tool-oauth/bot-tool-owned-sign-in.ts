@@ -14,7 +14,7 @@ import { botOwnTool, readBotToolServers, type BotToolNewCredential } from '../to
 import type { BotToolsHome } from '../tools/bot-tools-host'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
-import { adoptLostBotToolSignIn, lostBotToolLogin } from './bot-tool-lost-login'
+import { lostBotToolLogin, lostLoginSignInKey } from './bot-tool-lost-login'
 import { BotToolSignInError, discoveryOptions, type BotToolOAuthKey } from './bot-tool-oauth'
 import {
   botToolSignInProgress,
@@ -81,8 +81,9 @@ export async function addSortedBotTool(
 
 /**
  * The tool's sign-in, when Orca signs in to it; null for any other tool. `starting`: a new sign-in
- * starts on it, so a lost saved login (see bot-tool-lost-login) becomes a signed-out sign-in when
- * its server offers one. Throws `BotToolSignInError` when it doesn't.
+ * starts on it, so a lost saved login (see bot-tool-lost-login) counts when its server offers one,
+ * and stays as it is until the sign-in finishes. Throws `BotToolSignInError` when it doesn't; one in
+ * a form this version can't read is never replaced, so it starts none.
  */
 export async function ownedSignInKey(
   folder: string,
@@ -98,18 +99,14 @@ export async function ownedSignInKey(
   if (reader.oauth(server.credential)) {
     return key
   }
-  const lost = starting ? lostBotToolLogin(reader, server) : null
-  if (!lost) {
+  if (!lostBotToolLogin(reader, server)) {
     return null
   }
-  const adopted = await adoptLostBotToolSignIn(
-    folder,
-    server.credential,
-    server.url,
-    lost,
-    starting?.signal
-  )
-  return adopted ? key : null
+  if (!starting) {
+    // Nothing is stored until it finishes, so an open sign-in is known only by its progress.
+    return botToolSignInProgress(key).state === 'idle' ? null : key
+  }
+  return lostLoginSignInKey(key, server, reader, starting.signal)
 }
 
 /** The host's words for a failure, for the CLI and any client that shows the host's message. */
