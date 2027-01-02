@@ -146,6 +146,20 @@ export function bindSharedRuntimeAgentHooks(
 ): () => void {
   agentHookServer.setCliWriterExecutionMatcher(observedPaneIdentities, runtime)
   agentHookServer.setClaudePermissionHolds(runtime.parts.workers.terminalWorkerApprovals)
+  agentHookServer.setTypingDeviceReader({
+    isOn: () => runtime.parts.host.store?.getSettings?.().experimentalTypingDeviceContext === true,
+    deviceNameOf: (paneKey) => {
+      const { host, records } = runtime.parts
+      const ptyId = records.getLivePtyIdForPaneKey(paneKey)
+      const typedBy = ptyId ? records.terminalRunFacts.readTypedBy(ptyId) : undefined
+      if (typedBy?.by === 'device') {
+        const named = typedBy.phone ?? typedBy.computer
+        // A teammate's device is on file under the teammate's own name, which is no device's.
+        return named ?? (typedBy.own === false ? null : host.pairedDeviceName(typedBy.deviceId))
+      }
+      return typedBy?.by === 'host' ? host.readMachineName() : null
+    }
+  })
   agentHookServer.setOpenDialogReader(async (paneKey) => {
     const { records, screens } = runtime.parts
     const ptyId = records.getLivePtyIdForPaneKey(paneKey)

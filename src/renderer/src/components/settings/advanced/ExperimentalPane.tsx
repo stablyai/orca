@@ -116,6 +116,15 @@ export function ExperimentalPane({
           settings={settings}
           updateSettings={updateSettings}
         />
+
+        <HostExperimentalSetting
+          id="experimental-typing-device-context"
+          settingKey="experimentalTypingDeviceContext"
+          entry={getExperimentalSearchEntry(t).typingDeviceContext}
+          hostScope={hostScope}
+          settings={settings}
+          updateSettings={updateSettings}
+        />
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}

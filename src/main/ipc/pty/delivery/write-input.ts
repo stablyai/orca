@@ -279,6 +279,9 @@ export function createPtyWriteInput(deps: {
     lastInputAtByPty.set(args.id, performance.now())
     interactiveOutputCharsByPty.set(args.id, 0)
     runtime?.parts.records.terminalRunFacts.recordInput(args.id, args.inputKind, args.data)
+    if (args.inputKind === 'driving') {
+      runtime?.parts.records.terminalRunFacts.noteTypedBy(args.id, args.data, { by: 'host' })
+    }
     runtime?.parts.views.noteRemoteDesktopHostInput(args.id, args.inputKind, args.data)
   }
 

@@ -38,7 +38,8 @@ describe('pty-held-input-drain', () => {
           terminalRunFacts: {
             recordInput: (id: string, inputKind: string, data: string) => {
               recordedInputs.push({ id, inputKind, data })
-            }
+            },
+            noteTypedBy: () => {}
           }
         },
         agents: { claimStartupDialogChoice: () => true },

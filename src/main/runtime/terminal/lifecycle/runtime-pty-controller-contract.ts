@@ -168,13 +168,15 @@ export type RuntimePtyController = {
   terminalLimit?(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null>
   getAutomaticWorkStatus?(): Promise<AutomaticWorkStatusOutcome>
   resumeAutomaticWork?(preview: AutomaticWorkResumePreview): Promise<AutomaticWorkResumeOutcome>
-  write(ptyId: string, data: string, inputKind: TerminalInputKind): boolean
+  /** `onWrite` runs as the bytes go out, which is later while an earlier input is held. */
+  write(ptyId: string, data: string, inputKind: TerminalInputKind, onWrite?: () => void): boolean
   /** Three-valued settlement; local providers settle synchronously. */
   writeWithSettlement?(
     ptyId: string,
     data: string,
     inputKind: TerminalInputKind,
-    policy?: 'typing'
+    policy?: 'typing',
+    onWrite?: () => void
   ): WriteSettlement | Promise<WriteSettlement>
   /** Attach existing local daemon output without creating, resizing or focusing; refuse uncertain, SSH-scoped or non-daemon sessions. */
   attach?(ptyId: string): Promise<boolean>

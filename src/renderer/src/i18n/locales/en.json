@@ -3945,6 +3945,16 @@
           "animation": "animation",
           "working": "working"
         }
+      },
+      "typingDeviceContext": {
+        "title": "Tell Claude which device you type on",
+        "description": "With each prompt you type in a terminal, Claude Code also gets the name of the computer or phone you typed it on. Applies to terminals opened after you turn this on. Not available for terminals on Windows or SSH hosts.",
+        "kw": {
+          "device": "device",
+          "computer": "computer",
+          "phone": "phone",
+          "claude": "claude"
+        }
       }
     },
     "recoverServer": {

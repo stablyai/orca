@@ -21,6 +21,8 @@ export function typedByOf(context: {
   callerScope?: RpcCallerScope | undefined
   clientKind?: RpcContext['clientKind']
   deviceSelf?: Pick<DeviceSelfRpcContext, 'orcaAccount'> | undefined
+  /** For a terminal's own socket, which declares no account: the installation that opened it. */
+  clientInstanceId?: string | undefined
   runtime: {
     parts: {
       host: Pick<RuntimeHostPart, 'pairedDeviceAccount'>
@@ -46,7 +48,9 @@ export function typedByOf(context: {
     return undefined
   }
   const connectionClaim =
-    context.clientKind === 'mobile' ? undefined : (context.deviceSelf?.orcaAccount() ?? null)
+    context.clientKind === 'mobile'
+      ? undefined
+      : (context.deviceSelf?.orcaAccount(context.clientInstanceId) ?? null)
   const deviceId = viewer ?? caller.deviceId
   const claim = context.runtime.parts.host.pairedDeviceAccount(deviceId, connectionClaim)
   // Null when signed out, and in `orca serve`: nothing to compare with, so no message is another's.

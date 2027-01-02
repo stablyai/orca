@@ -33,11 +33,12 @@ export class TerminalTextSends {
   private createWriter(policy?: 'typing'): LazyRuntimeTerminalWriter {
     const { records, ptyHost, agents } = this.deps
     return new LazyRuntimeTerminalWriter([
-      (ptyId, data, inputKind) => ptyHost.ptyController?.write(ptyId, data, inputKind) ?? false,
+      (ptyId, data, inputKind, onWrite) =>
+        ptyHost.ptyController?.write(ptyId, data, inputKind, onWrite) ?? false,
       (ptyId) => resolvePtyWriteHostPlatform(records.ptysById.get(ptyId)),
       (ptyId) => agents.getPtyAgent(ptyId),
-      (ptyId, data, inputKind) =>
-        ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind, policy) ??
+      (ptyId, data, inputKind, onWrite) =>
+        ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind, policy, onWrite) ??
         writeRefused('provider_cannot_settle'),
       (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
       (ptyId) => readAgentSubmitInput(this.deps, ptyId),
@@ -124,6 +125,8 @@ export class TerminalTextSends {
       const options: RuntimeTerminalWriteOptions = {
         inputKind: 'driving',
         inputSource: 'desktop',
+        onWrite: (id, typed) =>
+          this.deps.records.terminalRunFacts.noteTypedBy(id, typed, { by: 'host' }),
         requireWriteSettlement: isDesktopCoreOwnerBackend() ? true : undefined
       }
       const writer = options.requireWriteSettlement

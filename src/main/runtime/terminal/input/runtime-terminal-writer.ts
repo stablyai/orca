@@ -25,6 +25,8 @@ export type RuntimeTerminalWriteOptions = {
   arrivedAt?: number
   beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
   reserveWrite?: (ptyId: string) => void
+  /** Runs as the bytes go out, so nothing written later can come before it. */
+  onWrite?: (ptyId: string, data: string) => void
   afterWrite?: (ptyId: string) => void | Promise<void>
   suffixFailureError?: string
   requireWriteSettlement?: true
@@ -44,14 +46,20 @@ export type RuntimeTerminalWriteOptions = {
 
 export class RuntimeTerminalWriter {
   constructor(
-    private readonly write: (ptyId: string, data: string, inputKind: TerminalInputKind) => boolean,
+    private readonly write: (
+      ptyId: string,
+      data: string,
+      inputKind: TerminalInputKind,
+      onWrite?: () => void
+    ) => boolean,
     private readonly getWriteHostPlatform: (ptyId: string) => NodeJS.Platform = () =>
       process.platform,
     private readonly getAgent: (ptyId: string) => TerminalAgent | null = () => null,
     private readonly writeWithSettlement?: (
       ptyId: string,
       data: string,
-      inputKind: TerminalInputKind
+      inputKind: TerminalInputKind,
+      onWrite?: () => void
     ) => WriteSettlement | Promise<WriteSettlement>,
     private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false,
     private readonly readSubmitInput: (ptyId: string) => Promise<string> = async () =>
@@ -242,8 +250,9 @@ export class RuntimeTerminalWriter {
     data: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
+    const onWrite = options.onWrite && (() => options.onWrite?.(ptyId, data))
     if (!options.requireWriteSettlement) {
-      if (!this.write(ptyId, data, options.inputKind)) {
+      if (!this.write(ptyId, data, options.inputKind, onWrite)) {
         throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
       }
       return undefined
@@ -252,7 +261,7 @@ export class RuntimeTerminalWriter {
       return writeRefused('provider_cannot_settle')
     }
     try {
-      return await this.writeWithSettlement(ptyId, data, options.inputKind)
+      return await this.writeWithSettlement(ptyId, data, options.inputKind, onWrite)
     } catch {
       return writeUnverifiable('provider_threw_after_handoff', true)
     }

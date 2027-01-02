@@ -1,3 +1,4 @@
+import { typedByOf } from '../../callers/rpc-caller-typed-by'
 import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { remoteTerminalViewer } from './terminal-remote-viewer'
 import { defineStreamingMethod } from '../../core'
@@ -33,6 +34,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
         clientId: viewerDeviceId,
         clientCapabilities
       } = context
+      const typist = { ...context, clientInstanceId: params.clientInstanceId }
       const isMobile = params.client?.type === 'mobile'
       const useBinaryStream = params.capabilities?.terminalBinaryStream === 1 && Boolean(sendBinary)
       // Validate before registration so impossible requests cannot evict a live stream.
@@ -111,6 +113,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
           clientId,
           viewer: remoteTerminalViewer(viewerDeviceId, clientCapabilities),
           pairedDeviceId,
+          typedBy: () => typedByOf(typist),
           getDesktopBridgeRequesterPeerKey: () =>
             desktopBrowserBridgeRequesterPeerKey(context, params.clientInstanceId),
           isMobile,

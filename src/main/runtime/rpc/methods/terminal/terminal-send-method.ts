@@ -1,3 +1,4 @@
+import { typedByOf } from '../../callers/rpc-caller-typed-by'
 import {
   isTerminalInputPaused,
   TerminalInputPausedError
@@ -60,6 +61,9 @@ export const TERMINAL_SEND_METHODS = [
         {
           runtime,
           caller,
+          callerScope,
+          clientKind,
+          deviceSelf,
           clientId,
           pairedDeviceId,
           signal,
@@ -214,6 +218,10 @@ export const TERMINAL_SEND_METHODS = [
           promptGuard,
           terminalSendAfterWrite(runtime, params, mobileFloorClientId, mobileFloorClaim)
         )
+        const typedBy =
+          inputSource === 'programmatic' || params.inputKind === 'query-reply'
+            ? undefined
+            : typedByOf({ runtime, caller, callerScope, clientKind, deviceSelf })
         let result
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
         try {
@@ -259,6 +267,12 @@ export const TERMINAL_SEND_METHODS = [
                     : {}),
                   ...(params.clientWriteId ? { finishOnceTyping: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
+                  ...(typedBy
+                    ? {
+                        onWrite: (ptyId: string, data: string) =>
+                          runtime.parts.records.terminalRunFacts.noteTypedBy(ptyId, data, typedBy)
+                      }
+                    : {}),
                   ...(afterWrite ? { afterWrite } : {})
                 }
               )

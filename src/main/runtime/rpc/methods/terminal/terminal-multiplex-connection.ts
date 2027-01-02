@@ -1,3 +1,4 @@
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import type { RemoteTerminalViewer } from '../../../terminal/view/remote-terminal-viewers'
 import type { z } from 'zod'
 import type { RpcContext } from '../../core'
@@ -24,6 +25,7 @@ export type TerminalMultiplexConnectionBase = {
   runtime: RpcContext['runtime']
   connectionId: string
   pairedDeviceId: RpcContext['pairedDeviceId']
+  typedBy?: () => AgentJournalTypedBy | undefined
   getDesktopBridgeRequesterPeerKey?: () => string | undefined
   // The authenticated device, whose departure ends this connection's views.
   viewer: RemoteTerminalViewer

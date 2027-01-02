@@ -63,6 +63,7 @@ export function registerTerminalSubscribeBinaryControlFrames(
             text,
             client: params.client,
             isMobile,
+            typedBy: args.typedBy,
             getDesktopBridgeRequesterPeerKey: args.getDesktopBridgeRequesterPeerKey,
             isQueryReply: ((frame.flags ?? 0) & TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY) !== 0,
             arrivedAt

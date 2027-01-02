@@ -216,6 +216,7 @@ export const SETTINGS_CHANGED_WHITELIST = [
   'experimentalAgentHibernation',
   'experimentalEphemeralVms',
   'experimentalShallowCloneRepack',
+  'experimentalTypingDeviceContext',
   'experimentalUnifiedSidebar',
   'experimentalNewAgentLoader',
   'botsEnabled',

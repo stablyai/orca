@@ -24,6 +24,7 @@ import {
 import { isAgentHookLateStage } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { respondAfterAgentToolPluginHooks } from '../../tool-events/agent-tool-plugin-hooks'
 import type { ClaudePermissionHookHolds } from '../claude/claude-permission-hook-hold'
+import type { ClaudeTypingDeviceContext } from '../claude/claude-typing-device-context'
 import type { PaneClaudeAgentViews } from '../claude/pane-claude-agent-views'
 import { readWindowsHookAgentProcess } from '../exits/windows-hook-agent-process'
 import type { ClaudeStatusLineIngest } from '../ingest/claude-statusline-ingest'
@@ -57,6 +58,7 @@ export class HookRequestHandler {
       claudeViews: Pick<PaneClaudeAgentViews, 'bridge' | 'mayGoQuiet'>
       claudeStatusLine: Pick<ClaudeStatusLineIngest, 'ingest'>
       claudePermissionHooks: Pick<ClaudePermissionHookHolds, 'hold'>
+      claudeTypingDevice: Pick<ClaudeTypingDeviceContext, 'answer'>
       tmuxStatus: Pick<TmuxPaneStatus, 'ingest'>
       ownerChecks: Pick<HookOwnerChecks, 'check'>
       transcriptPrefetch: Pick<HookTranscriptPrefetch, 'prefetchLive'>
@@ -229,6 +231,15 @@ export class HookRequestHandler {
       source === 'claude' &&
       this.parts.claudePermissionHooks.hold(req, res, toolCallOwner)
     ) {
+      return
+    }
+    const promptContext =
+      toolCallOwner && source === 'claude'
+        ? this.parts.claudeTypingDevice.answer(req.headers, toolCallOwner)
+        : null
+    if (promptContext) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(promptContext)
       return
     }
     // Plugins see only calls status accepted, so a fenced or reused pane's old agent is skipped.

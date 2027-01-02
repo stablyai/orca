@@ -126,6 +126,23 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.shallowCloneRepack.kw.disk', 'disk']
         ])
       },
+      typingDeviceContext: {
+        title: translate(
+          'settings.experimental.typingDeviceContext.title',
+          'Tell Claude which device you type on'
+        ),
+        description: translate(
+          'settings.experimental.typingDeviceContext.description',
+          'With each prompt you type in a terminal, Claude Code also gets the name of the computer or phone you typed it on. Applies to terminals opened after you turn this on. Not available for terminals on Windows or SSH hosts.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.typingDeviceContext.kw.device', 'device'],
+          ['settings.experimental.typingDeviceContext.kw.computer', 'computer'],
+          ['settings.experimental.typingDeviceContext.kw.phone', 'phone'],
+          ['settings.experimental.typingDeviceContext.kw.claude', 'claude']
+        ])
+      },
       unifiedSidebar: {
         title: translate('settings.experimental.unifiedSidebar.title', 'Unified sidebar'),
         description: translate(

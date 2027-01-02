@@ -1,3 +1,4 @@
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import {
   spawnCommitBindingOrigin,
   type PtySpawnCommitOrigin
@@ -63,6 +64,7 @@ export class TerminalRunFactsRegister {
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
   private readonly personTypingByPtyId = new Set<string>()
+  private readonly typedByByPtyId = new Map<string, AgentJournalTypedBy>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
   private readonly pendingByPtyId = new Map<
@@ -121,6 +123,7 @@ export class TerminalRunFactsRegister {
       this.lastAttentionInputAtByPtyId.delete(commit.id)
       this.typedInputRevisionByPtyId.delete(commit.id)
       this.personTypingByPtyId.delete(commit.id)
+      this.typedByByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
     }
@@ -151,6 +154,7 @@ export class TerminalRunFactsRegister {
     const isPointerReport = isTerminalPointerReportOnly(data)
     if (!isPointerReport) {
       this.lastTextInputAtByPtyId.set(ptyId, now)
+      this.typedByByPtyId.delete(ptyId)
       // ESC CR is Shift+Enter, which starts a new line in the draft.
       if (inputKind === 'driving' && (!data.endsWith('\r') || data.endsWith('\x1b\r'))) {
         this.personTypingByPtyId.add(ptyId)
@@ -195,6 +199,18 @@ export class TerminalRunFactsRegister {
   /** The `driving` text just recorded came from a program such as the CLI, not from a person. */
   noteProgramInput(ptyId: string): void {
     this.personTypingByPtyId.delete(ptyId)
+  }
+
+  /** Where the text just recorded was typed. Text nobody notes, such as the CLI's, leaves none, so it
+   *  is never put down to whoever typed before it. */
+  noteTypedBy(ptyId: string, data: string, typedBy: AgentJournalTypedBy): void {
+    if (!isUntypedTerminalInput(data) && !isTerminalPointerReportOnly(data)) {
+      this.typedByByPtyId.set(ptyId, typedBy)
+    }
+  }
+
+  readTypedBy(ptyId: string): AgentJournalTypedBy | undefined {
+    return this.typedByByPtyId.get(ptyId)
   }
 
   /** Whether a person typed the last text, and no Enter followed it. */
@@ -360,6 +376,7 @@ export class TerminalRunFactsRegister {
     this.lastAttentionInputAtByPtyId.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)
     this.personTypingByPtyId.delete(ptyId)
+    this.typedByByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)
     this.pendingByPtyId.delete(ptyId)

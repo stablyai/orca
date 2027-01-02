@@ -1,3 +1,4 @@
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import {
   isTerminalInputPaused,
   TerminalInputPausedError,
@@ -134,6 +135,7 @@ export async function sendTerminalStreamInput(
     text: string
     client: TerminalViewportClient | undefined
     isMobile: boolean
+    typedBy?: () => AgentJournalTypedBy | undefined
     getDesktopBridgeRequesterPeerKey?: () => string | undefined
     isQueryReply?: boolean
     supportsQueryReplyInputFlag?: boolean
@@ -159,6 +161,12 @@ export async function sendTerminalStreamInput(
       inputSource,
       arrivedAt: args.arrivedAt,
       ...settlement,
+      onWrite: (writtenPtyId, data) => {
+        const typedBy = args.isQueryReply ? undefined : args.typedBy?.()
+        if (typedBy) {
+          runtime.parts.records.terminalRunFacts.noteTypedBy(writtenPtyId, data, typedBy)
+        }
+      },
       ...(clientId
         ? {
             reserveWrite: (writePtyId: string) => {
