@@ -8,6 +8,9 @@ export const HOSTED_BROWSER_EVENT = 'runtime-stream.hostedBrowser'
 export type HostedPage = { page: string; held: boolean }
 export type HostedServer = { environmentId: string; pairingRevision: number }
 export type HostedChange = { op: 'change'; environmentId: string; page?: string; held?: boolean }
+export type HostedSshRouteReply =
+  | { host: '127.0.0.1'; port: number; certificate: string }
+  | { gone: true }
 export type HostedCall = { id: string } & (
   | ({
       op: 'lease'
@@ -21,6 +24,7 @@ export type HostedCall = { id: string } & (
       lease: BrowserHostLeaseAuthority
       executionHost: BrowserNetworkExecutionHost
     } & HostedServer)
+  | { op: 'sshRoute'; targetId: string }
   | {
       op: 'request'
       membership?: HostedPage
@@ -29,7 +33,7 @@ export type HostedCall = { id: string } & (
       timeoutMs: number
       idlePassive?: boolean
     }
-  | { op: 'close' | 'suspend' }
+  | { op: 'close' | 'suspend' | 'probe' }
 )
 
 export type HostedEvent = { id: string } & (
