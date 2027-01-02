@@ -68,7 +68,10 @@ const CLOSED_AS = {
 export function formatBotChatsClose({ bot, chats }: BotChatsCloseResult): string {
   const lines = chats.map((chat) => {
     const title = oneLine(chat.title)
-    const name = `${BOT_CHAT_ID_PREFIX}${chat.chatId}${title ? `  ${JSON.stringify(title)}` : ''}`
+    const id = chat.chatId.startsWith('dispatch:')
+      ? chat.chatId
+      : `${BOT_CHAT_ID_PREFIX}${chat.chatId}`
+    const name = `${id}${title ? `  ${JSON.stringify(title)}` : ''}`
     return chat.status === 'refused'
       ? `Left open: ${name}  ${chat.reason}`
       : `${CLOSED_AS[chat.status]}: ${name}`

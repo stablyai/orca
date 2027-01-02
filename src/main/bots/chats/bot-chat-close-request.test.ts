@@ -22,6 +22,13 @@ import { readAgentSessionRecordStore } from '../../runtime/orchestration/address
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { BOT_CHATS_CLOSE_METHOD } from '../../runtime/rpc/methods/bots/chats/chats-close'
+import { BOT_WORK_METHODS } from '../../runtime/rpc/methods/bots/work/bots-work'
+import { keepWorkerTerminalOpen } from '../../runtime/orchestration/db/worker-terminal/worker-terminal-user-keep'
+import {
+  mintStructuredWorkerPaneKey,
+  structuredWorkerIdentities,
+  structuredWorkerProcessIncarnation
+} from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import { BotItemsStore } from '../items/bot-items-store'
 import type { TabPerson } from '../team-share/teammate-rules'
@@ -58,6 +65,7 @@ describe('orca bot chats close', () => {
   let tmpDir: string | undefined
 
   afterEach(async () => {
+    structuredWorkerIdentities.clear()
     setStructuredAgentSessionHost(null)
     await rig?.dispose()
     db?.close()
@@ -66,9 +74,9 @@ describe('orca bot chats close', () => {
     rig = db = itemsStore = tmpDir = undefined
   })
 
-  async function setup() {
+  async function setup(inMemoryDb = false) {
     tmpDir = mkdtempSync(join(tmpdir(), 'orca-close-chat-'))
-    const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
+    const d = (db = new OrchestrationDb(inMemoryDb ? ':memory:' : join(tmpDir, 'orchestration.db')))
     const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
     const r = (rig = await createQueuedMessageTestRig({
       sessionId: TASK_CHAT,
@@ -371,5 +379,218 @@ describe('orca bot chats close', () => {
     )
     expect(place(TASK_CHAT)).toBe('tab')
     expect(await close([TASK_CHAT], OTHER_HOME)).toEqual(['closed'])
+  })
+
+  it('closes a released structured worker tab in the bot folder via dispatch:<id> and reports openTab', async () => {
+    const { r, d, bots, pinned, tabPeople, close, place } = await setup(true)
+    const WORKER_CHAT = testChatId(60)
+    const WORKER_HANDLE = 'structworker_11111111-1111-4111-8111-111111111111'
+    const WORKER_PANE = mintStructuredWorkerPaneKey(WORKER_CHAT)
+    const WORKER_INCARNATION = structuredWorkerProcessIncarnation(WORKER_CHAT)
+    expect(await attachChat(r.host, WORKER_CHAT, 'thread-worker', botLoc())).toMatchObject({
+      ok: true
+    })
+    await r.host.tabs.setSessionTabVisibility(WORKER_CHAT, true)
+    const run = d.runs.createRun({
+      objective: 'worker tab test',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: HOME
+    })
+    const { dispatch: d1 } = d.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'session', orcaSessionId: HOME },
+      maxDepth: 5,
+      taskId: d.tasks.createTask({ runId: run.id, spec: 'step 1' }).id,
+      startOptions: { agent: 'claude' }
+    })
+    d.db
+      .prepare(
+        "UPDATE worker_dispatches SET state = 'succeeded', agent_terminal_handle = ? WHERE dispatch_id = ?"
+      )
+      .run(WORKER_HANDLE, d1.id)
+    d.db
+      .prepare(
+        "UPDATE dispatch_contexts SET status = 'completed', assignee_handle = ?, assignee_orca_session_id = ?, process_incarnation = ? WHERE id = ?"
+      )
+      .run(WORKER_HANDLE, WORKER_CHAT, WORKER_INCARNATION, d1.id)
+    const res = d.workerTerminals.createWorkerTerminalResourceStatement({
+      dispatchId: d1.id,
+      terminalHandle: WORKER_HANDLE,
+      paneKey: WORKER_PANE,
+      worktreeId: botLoc().workspaceId,
+      processIncarnation: WORKER_INCARNATION,
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      ownership: 'owned'
+    })
+
+    // Raw worker chat id stays refused.
+    expect(await close([WORKER_CHAT], HOME)).toEqual(['It is a worker.'])
+
+    // Follow-up d2 still running refuses as working; once settled, user_kept, unreleased and external/user-owned refuse.
+    const { dispatch: d2 } = d.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'session', orcaSessionId: HOME },
+      maxDepth: 5,
+      taskId: d.tasks.createTask({ runId: run.id, spec: 'step 2' }).id,
+      followUpOf: d1.id,
+      startOptions: { agent: 'claude' }
+    })
+    d.db
+      .prepare(
+        "UPDATE dispatch_contexts SET status = 'dispatched', assignee_handle = ?, assignee_orca_session_id = ?, process_incarnation = ? WHERE id = ?"
+      )
+      .run(WORKER_HANDLE, WORKER_CHAT, WORKER_INCARNATION, d2.id)
+    d.db
+      .prepare('UPDATE worker_terminal_resources SET owner_dispatch_id = ? WHERE id = ?')
+      .run(d2.id, res.id)
+    expect(await close([`dispatch:${d1.id}`], HOME)).toEqual([
+      'It is working, has a message waiting, or waits for an answer.'
+    ])
+    d.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?").run(d2.id)
+
+    expect(keepWorkerTerminalOpen(d, WORKER_PANE)).toBe(1)
+    expect(await close([`dispatch:${d1.id}`], HOME)).toEqual([
+      expect.stringContaining('The user chose Keep open')
+    ])
+    d.db
+      .prepare(
+        "UPDATE worker_terminal_resources SET release_state = 'not_requested', retained_reason = NULL WHERE id = ?"
+      )
+      .run(res.id)
+    expect(await close([`dispatch:${d2.id}`], HOME)).toEqual([
+      `It has not been released yet. Run: orca orchestration worker-release --dispatch ${d2.id}`
+    ])
+    d.db
+      .prepare(
+        "UPDATE worker_terminal_resources SET ownership_state = 'external', release_state = 'not_requested' WHERE id = ?"
+      )
+      .run(res.id)
+    expect(await close([`dispatch:${d2.id}`], HOME)).toEqual(['It is a worker.'])
+    d.db
+      .prepare(
+        "UPDATE worker_terminal_resources SET ownership_state = 'released', release_state = 'released' WHERE id = ?"
+      )
+      .run(res.id)
+
+    // Unread worker mail, active child Run, pinned, teammate-held and viewed all refuse.
+    d.messages.insertMessage({
+      runId: run.id,
+      from: 'system',
+      to: WORKER_HANDLE,
+      subject: 'unread',
+      body: 'hi'
+    })
+    expect(await close([`dispatch:${d2.id}`], HOME)).toEqual([OWES])
+    d.db.prepare('UPDATE messages SET read = 1 WHERE to_handle = ?').run(WORKER_HANDLE)
+
+    const childRun = d.runs.createRun({
+      objective: 'child work',
+      coordinatorHandle: WORKER_HANDLE,
+      coordinatorPaneKey: WORKER_PANE,
+      coordinatorOrcaSessionId: WORKER_CHAT
+    })
+    d.dispatches.createDispatchContext({
+      taskId: d.tasks.createTask({ runId: childRun.id, spec: 'child' }).id,
+      assigneeHandle: 'term_child',
+      creator: { kind: 'system' },
+      maxDepth: 5
+    })
+    expect(await close([`dispatch:${d2.id}`], HOME)).toEqual([OWES])
+    d.db
+      .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE run_id = ?")
+      .run(childRun.id)
+    d.db.prepare("UPDATE tasks SET status = 'completed' WHERE run_id = ?").run(childRun.id)
+
+    pinned.add(WORKER_CHAT)
+    expect(await close([`dispatch:${d2.id}`], HOME)).toEqual([
+      'Its tab is pinned. Unpin it in Orca first.'
+    ])
+    pinned.clear()
+
+    tabPeople.set(WORKER_CHAT, ['owner', 'teammate:finish-bot:acct-mate'])
+    expect(await close([`dispatch:${d2.id}`], HOME)).toEqual(['A teammate has it open.'])
+    tabPeople.clear()
+
+    const leave = await r.host.subscribe({ id: 'viewer', sessionId: WORKER_CHAT, emit: () => {} })
+    expect(await close([`dispatch:${d2.id}`], HOME)).toEqual(['Someone is looking at it.'])
+    leave()
+
+    // Worker in its own git worktree: openTab omitted and dispatch close refuses with "It is a worker.".
+    const WT_WS = 'worktree:repo-1::/tmp/wt-worker-1' as const
+    const WT_CHAT = testChatId(61)
+    const WT_HANDLE = 'structworker_22222222-2222-4222-8222-222222222222'
+    expect(await attachChat(r.host, WT_CHAT, 'thread-wt-worker', botLoc(WT_WS))).toMatchObject({
+      ok: true
+    })
+    await r.host.tabs.setSessionTabVisibility(WT_CHAT, true)
+    const { dispatch: wtDisp } = d.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'session', orcaSessionId: HOME },
+      maxDepth: 5,
+      taskId: d.tasks.createTask({ runId: run.id, spec: 'worktree' }).id,
+      startOptions: { agent: 'claude' }
+    })
+    d.db
+      .prepare(
+        "UPDATE worker_dispatches SET state = 'succeeded', agent_terminal_handle = ? WHERE dispatch_id = ?"
+      )
+      .run(WT_HANDLE, wtDisp.id)
+    d.db
+      .prepare(
+        "UPDATE dispatch_contexts SET status = 'completed', assignee_handle = ?, assignee_orca_session_id = ?, process_incarnation = ? WHERE id = ?"
+      )
+      .run(WT_HANDLE, WT_CHAT, structuredWorkerProcessIncarnation(WT_CHAT), wtDisp.id)
+    const wtRes = d.workerTerminals.createWorkerTerminalResourceStatement({
+      dispatchId: wtDisp.id,
+      terminalHandle: WT_HANDLE,
+      paneKey: mintStructuredWorkerPaneKey(WT_CHAT),
+      worktreeId: WT_WS,
+      processIncarnation: structuredWorkerProcessIncarnation(WT_CHAT),
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      ownership: 'owned'
+    })
+    d.db
+      .prepare(
+        "UPDATE worker_terminal_resources SET ownership_state = 'released', release_state = 'released' WHERE id = ?"
+      )
+      .run(wtRes.id)
+    expect(await close([`dispatch:${wtDisp.id}`], HOME)).toEqual(['It is a worker.'])
+
+    const workListMethod = BOT_WORK_METHODS.find((m) => m.name === 'bots.work.list')!
+    const listWork = () =>
+      workListMethod.handler(
+        { botId: bots[0]!.id },
+        asStub<RpcContext>({
+          runtime: asRuntime({
+            parts: {
+              bots: {
+                records: { list: () => bots, assertEnabled: () => {} },
+                botWork: {
+                  list: async () =>
+                    [d2.id, wtDisp.id].map((dispatchId, idx) => ({
+                      id: `w-${idx}`,
+                      title: `Worker ${idx}`,
+                      agent: 'claude',
+                      state: 'completed' as const,
+                      dispatchId,
+                      workspace: null,
+                      server: null,
+                      pr: null,
+                      startedAt: 1,
+                      source: { source: 'app' as const, title: 'Home' }
+                    }))
+                }
+              },
+              orchestration: { getExistingOrchestrationDb: () => d },
+              chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+            }
+          })
+        })
+      )
+    expect((await listWork()).items.map((item) => item.openTab)).toEqual([true, undefined])
+    expect(await close([`dispatch:${d2.id}`, `dispatch:${d2.id}`], HOME)).toEqual([
+      'closed',
+      'already-closed'
+    ])
+    expect(place(WORKER_CHAT)).toBe('closed')
+    expect((await listWork()).items.map((item) => item.openTab)).toEqual([false, undefined])
   })
 })

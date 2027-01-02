@@ -171,12 +171,17 @@ export function sideChatOwesNoRunsOrAutomations(
   botId: string,
   fromIds: readonly OrcaSessionId[],
   matchIds: ReadonlySet<string>,
-  only?: 'unfinished'
+  only?: 'unfinished',
+  extraAddresses?: readonly string[]
 ): boolean {
   if (db) {
     const directStmt = db.db.prepare(DIRECT_CHAT_DEBT_SQL)
-    for (const id of fromIds) {
-      if (directStmt.get(formatOrcaSessionAddress(id))) {
+    const addresses = new Set<string>([
+      ...fromIds.map((id) => formatOrcaSessionAddress(id)),
+      ...(extraAddresses ?? [])
+    ])
+    for (const address of addresses) {
+      if (directStmt.get(address)) {
         return false
       }
     }

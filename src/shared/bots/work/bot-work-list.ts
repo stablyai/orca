@@ -27,6 +27,8 @@ export type BotWorkerSummary = {
   server: string | null
   pr: BotWorkPullRequest | null
   startedAt: number | null
+  /** Whether this local structured chat worker currently has an open tab; absent for remote/terminal workers or older hosts. */
+  openTab?: boolean
   /** Where the turn that started it was asked: Orca itself (titled when it was one of the bot's
    *  chats), or a connector's conversation. */
   source: { source: ConnectorSource | 'app'; title: string | null }
@@ -76,6 +78,7 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
     ...(item.state === 'working' && item.progressNote
       ? [progressNoteText({ note: item.progressNote, updatedAt: item.progressUpdatedAt, now })]
       : []),
+    ...(item.openTab && item.state !== 'working' ? ['tab open'] : []),
     ...(where ? [where] : []),
     ...(item.pr ? [prWords(item.pr)] : []),
     ...(item.startedAt !== null ? [age(item.startedAt, now)] : []),

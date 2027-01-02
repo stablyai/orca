@@ -2,13 +2,18 @@
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { BOT_CHAT_ID_PREFIX, type BotChatCloseOutcome } from '#shared/bots/chats/bot-chat-row'
 import { BotChatsClose } from '#shared/rpc-contract/bots-params'
-import { closeBotChatOnRequest } from '../../../../../bots/chats/bot-chat-close-request'
+import {
+  closeBotChatOnRequest,
+  closeBotWorkerTabOnRequest
+} from '../../../../../bots/chats/bot-chat-close-request'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
 import { chatPersonOf } from '../../../../../bots/team-share/chat-tab-person'
 import { dispatchStarterOf } from '../../../../../bots/team-share/dispatch-starter'
 import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../../../agent-session/installation/structured-agent-session-host-refusal'
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../../../core'
 import { botNamed, namedOrCallerBot } from '../access/caller-bot'
+
+const DISPATCH_PREFIX = 'dispatch:'
 
 /** Whether the call does the owner's work: their Orca or terminal, or a chat or worker started for them. */
 function callsForOwner(context: RpcContext, askingChatId: string | undefined): boolean {
@@ -51,6 +56,20 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
     const chats: BotChatCloseOutcome[] = []
     for (const raw of params.chatIds) {
       const id = raw.trim()
+      if (id.startsWith(DISPATCH_PREFIX)) {
+        const dispatchId = id.slice(DISPATCH_PREFIX.length)
+        chats.push(
+          dispatchId && !/\s/.test(dispatchId)
+            ? await closeBotWorkerTabOnRequest(runtime, bot, dispatchId, asking)
+            : {
+                chatId: id,
+                title: null,
+                status: 'refused',
+                reason: `${bot.name} has no such worker here.`
+              }
+        )
+        continue
+      }
       const bare = id.startsWith(BOT_CHAT_ID_PREFIX) ? id.slice(BOT_CHAT_ID_PREFIX.length) : id
       const chatId = parseOrcaSessionAddress(bare) ?? bare
       chats.push(await closeBotChatOnRequest(runtime, bot, chatId, asking))

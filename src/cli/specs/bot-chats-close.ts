@@ -16,6 +16,7 @@ export const BOT_CHATS_CLOSE_COMMAND_SPEC: CommandSpec = {
     'A closed chat stops, takes no mail and leaves `orca bot chats` (--all still lists it). `orca bot chats open <chat-id>` opens it again with its history. No command deletes a chat.',
     'A chat that answers Slack or another app only loses its tab: it still answers there and stays in `orca bot chats`. It stays open when its tab is pinned or it has work to continue after a restart.',
     'Left open, each with the reason: a Home Chat, the chat you run this from, a chat that is working or waits for an answer, one with open items, workers, unread mail or an automation, a group chat, one someone is looking at, and a teammate’s chat.',
+    'To close an open tab of a finished, released worker in the bot’s folder shown with `openTab: true` in `orca bot work list --json`, pass `dispatch:<dispatch-id>`; worker chats stay out of `orca bot chats` (even with `--all`) and raw worker chat ids stay refused.',
     'Takes up to 100 ids at once, as `orca bot chats` prints them. To close all old chats, take the ids from `orca bot chats --json` by lastActivityAt and pass them on: what must stay open does.'
   ],
   examples: [
