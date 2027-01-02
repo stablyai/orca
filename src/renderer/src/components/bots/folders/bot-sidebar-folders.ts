@@ -229,22 +229,8 @@ export function countHiddenFolderMembers(
   members: readonly { id: string }[],
   savedIds: ReadonlySet<string>
 ): number {
-  if (!folder.keys.length || !savedIds.size) {
-    return 0
-  }
   const visible = new Set(members.map(({ id }) => id))
-  const seen = new Set<string>()
-  let hidden = 0
-  for (const key of folder.keys) {
-    if (seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-    if (savedIds.has(key) && !visible.has(key)) {
-      hidden += 1
-    }
-  }
-  return hidden
+  return folder.keys.filter((key) => savedIds.has(key) && !visible.has(key)).length
 }
 
 export function arrangeFolders<T extends { id: string }>(
