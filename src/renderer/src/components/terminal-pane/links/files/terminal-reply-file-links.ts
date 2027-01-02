@@ -24,7 +24,57 @@ function labelText(node: Nodes): string {
   return 'children' in node ? node.children.map(labelText).join('') : ''
 }
 
-function replyFileTargets(message: string, previousReply?: string): Map<string, string | null> {
+type ReplyRows = { text: string; hrefs: Map<string, (string | undefined)[]> }
+
+// Alternate plain text and underlined labels so a plain occurrence cannot shift a link.
+function rowKey(parts: string[]): string {
+  const table = parts[0].trimStart().startsWith('|') && parts.at(-1)?.trimEnd().endsWith('|')
+  return parts
+    .map((part, i) =>
+      i % 2 ? part : (table ? part.replaceAll('|', ' ') : part).trim().replace(/\s+/g, ' ')
+    )
+    .join('\0')
+}
+
+function repeatedLabelRows(root: Nodes, repeated: Set<string>): ReplyRows {
+  const rows: ReplyRows = { text: '', hrefs: new Map() }
+  let parts = ['']
+  let hrefs: (string | undefined)[] = []
+  function finishRow(): void {
+    if (hrefs.some(Boolean)) {
+      const key = rowKey(parts)
+      rows.text += `${key}\n`
+      rows.hrefs.set(key, hrefs)
+    }
+    parts = ['']
+    hrefs = []
+  }
+  function visit(node: Nodes): void {
+    if (node.type === 'link') {
+      const label = labelText(node)
+      parts.push(label, '')
+      hrefs.push(repeated.has(label) ? node.url : undefined)
+    } else if (node.type === 'text' || node.type === 'inlineCode') {
+      for (const [index, line] of node.value.split(/\r\n?|\n/).entries()) {
+        if (index) {
+          finishRow()
+        }
+        parts[parts.length - 1] += line
+      }
+    } else if ('children' in node) {
+      node.children.forEach(visit)
+      if (node.type === 'paragraph' || node.type === 'heading') {
+        finishRow()
+      }
+    } else if (node.type === 'break') {
+      finishRow()
+    }
+  }
+  visit(root)
+  return rows
+}
+
+function fileLabels(root: Nodes): Map<string, string | null> {
   const targets = new Map<string, string | null>()
   function visit(node: Nodes): void {
     if (node.type === 'link') {
@@ -35,16 +85,26 @@ function replyFileTargets(message: string, previousReply?: string): Map<string, 
       node.children.forEach(visit)
     }
   }
-  visit(parser.parse(message))
+  visit(root)
+  return targets
+}
+
+type ReplyTargets = { labels: Map<string, string | null>; rows?: ReplyRows }
+
+function replyFileTargets(message: string, previousReply?: string): ReplyTargets {
+  const root = parser.parse(message)
+  const labels = fileLabels(root)
+  const repeated = new Set([...labels.keys()].filter((label) => labels.get(label) === null))
   // The previous turn can still be on screen with the same label pointing somewhere else.
   if (previousReply?.includes('](') && previousReply !== message) {
-    for (const [label, href] of replyFileTargets(previousReply)) {
-      if (targets.has(label) && targets.get(label) !== href) {
-        targets.set(label, null)
+    for (const [label, href] of fileLabels(parser.parse(previousReply))) {
+      repeated.delete(label)
+      if (labels.has(label) && labels.get(label) !== href) {
+        labels.set(label, null)
       }
     }
   }
-  return targets
+  return { labels, rows: repeated.size ? repeatedLabelRows(root, repeated) : undefined }
 }
 
 type LabelFragment = {
@@ -52,6 +112,7 @@ type LabelFragment = {
   range: ILink['range']
   startsLine: boolean
   endsLine: boolean
+  rowHref?: string
 }
 
 function labelFragments(buffer: IBuffer, row: number): LabelFragment[] {
@@ -82,6 +143,47 @@ function labelFragments(buffer: IBuffer, row: number): LabelFragment[] {
   return fragments
 }
 
+function screenRowKey(buffer: IBuffer, row: number, fragments: LabelFragment[]): string | null {
+  const line = buffer.getLine(row - 1)
+  if (!line) {
+    return null
+  }
+  const parts: string[] = []
+  let offset = 0
+  for (const { text, range } of fragments) {
+    const gap = line.translateToString(false, offset, range.start.x - 1)
+    parts.push(offset ? gap : gap.replace(/^\s*(?:•\s+){1,2}/, ''), text)
+    offset = range.end.x
+  }
+  parts.push(line.translateToString(true, offset))
+  return rowKey(parts)
+}
+
+function matchRow(
+  buffer: IBuffer,
+  row: number,
+  rows: ReplyRows | undefined,
+  fragments = labelFragments(buffer, row)
+): LabelFragment[] {
+  if (!rows || !fragments.length) {
+    return fragments
+  }
+  const key = screenRowKey(buffer, row, fragments)
+  const hrefs = key === null ? undefined : rows.hrefs.get(key)
+  // A wrapped row can also show just the tail of a longer line.
+  if (key === null || !hrefs || rows.text.indexOf(key) !== rows.text.lastIndexOf(key)) {
+    return fragments
+  }
+  // An older reply still on screen can show the same row with other files.
+  for (let other = 1; other <= buffer.length; other++) {
+    const otherFragments = other === row ? [] : labelFragments(buffer, other)
+    if (otherFragments.length && screenRowKey(buffer, other, otherFragments) === key) {
+      return fragments
+    }
+  }
+  return fragments.map((part, i) => ({ ...part, rowHref: hrefs[i] }))
+}
+
 function matchesWrappedLabel(label: string, parts: string[], hovered: number): boolean {
   // Adjacent rows can be separate links. Only consider spans containing the hovered row.
   for (let start = hovered; start >= 0; start--) {
@@ -102,7 +204,7 @@ function labelDestination(
   fragment: LabelFragment,
   targets: Map<string, string | null>
 ): string | null {
-  const direct = targets.get(fragment.text)
+  const direct = fragment.rowHref ?? targets.get(fragment.text)
   if (direct === null) {
     return null
   }
@@ -149,7 +251,7 @@ export function createReplyFileLinkReader(
 ): (row: number) => ReplyFileLink[] {
   let cachedMessage: string | undefined
   let previousReply: string | undefined
-  let targets = new Map<string, string | null>()
+  let targets: ReplyTargets
   return (row) => {
     const buffer = readBuffer()
     if (buffer.type !== 'alternate') {
@@ -165,14 +267,19 @@ export function createReplyFileLinkReader(
     ) {
       return []
     }
+    const fragments = labelFragments(buffer, row)
+    if (!fragments.length) {
+      return []
+    }
+    if (cachedMessage !== message || previousReply !== status.lastCompletedAssistantMessage) {
+      targets = replyFileTargets(message, status.lastCompletedAssistantMessage)
+      previousReply = status.lastCompletedAssistantMessage
+      cachedMessage = message
+    }
+    const { labels, rows } = targets
     const links: ReplyFileLink[] = []
-    for (const fragment of labelFragments(buffer, row)) {
-      if (cachedMessage !== message || previousReply !== status.lastCompletedAssistantMessage) {
-        targets = replyFileTargets(message, status.lastCompletedAssistantMessage)
-        previousReply = status.lastCompletedAssistantMessage
-        cachedMessage = message
-      }
-      const href = labelDestination(buffer, fragment, targets)
+    for (const fragment of matchRow(buffer, row, rows, fragments)) {
+      const href = labelDestination(buffer, fragment, labels)
       if (!href || href.startsWith('#') || href.includes('?')) {
         continue
       }
@@ -196,11 +303,11 @@ export function createReplyFileLinkReader(
             current.providerSession?.id === status.providerSession?.id &&
             current.providerSession?.cwd === status.providerSession?.cwd &&
             readBuffer() === buffer &&
-            labelFragments(buffer, row).some(
+            matchRow(buffer, row, rows).some(
               (part) =>
                 part.range.start.x === range.start.x &&
                 part.text === displayText &&
-                labelDestination(buffer, part, targets) === href
+                labelDestination(buffer, part, labels) === href
             )
           )
         }
