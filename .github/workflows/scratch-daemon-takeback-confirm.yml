@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           node config/scripts/native-build/build-orca-terminal-host.mjs
           git fetch --no-tags --depth=1 origin 7ab6a84d2861e2ce12952b36a4c42b488b8d8674
-          bash lab/tb/build-confirm.sh 253c676b1e33 bf094b508e47 7ab6a84d2861e2ce12952b36a4c42b488b8d8674 "$(pwd)/out/tb"
+          bash lab/tb/build-confirm.sh 253c676b1e33 71399ae08cd4f077ca9e27bb9a6be784ce296c13 7ab6a84d2861e2ce12952b36a4c42b488b8d8674 "$(pwd)/out/tb"
           mkdir -p out/bin
           if [ "$RUNNER_OS" = Windows ]; then echo none > out/bin/orca-provider-exec; else cc -std=c11 -O2 native/provider-exec/provider-exec.c -o out/bin/orca-provider-exec; fi
           ls -l native/orca-terminal-host/.build/*

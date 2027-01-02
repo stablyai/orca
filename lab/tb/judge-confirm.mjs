@@ -87,6 +87,11 @@ for (const f of process.argv.slice(2)) {
         !v.window?.kill?.error && !v.shells?.includes('e') && !v.listed?.includes('e'),
         'the closed shell is still there'
       )
+      is(
+        !v.window?.kill?.already ||
+          (v.name === 'app' && v.log.some((l) => /"session-killed","sessionId":"e"/.test(l))),
+        'the closed shell was gone before anyone closed it'
+      )
     }
     if (mode === 'chat') {
       is(

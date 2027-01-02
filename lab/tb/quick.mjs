@@ -29,6 +29,7 @@ const app = (lab, ud, version, mode) =>
   new Promise((done) => {
     let o = '',
       e = ''
+    const spawned = Date.now()
     const c = spawn(process.execPath, [join(DIR, lab, 'session.mjs'), ud, version, mode], {
       env,
       windowsHide: true
@@ -39,7 +40,7 @@ const app = (lab, ud, version, mode) =>
     c.on('exit', (code, signal) => {
       clearTimeout(t)
       try {
-        done(JSON.parse(o.trim().split('\n').at(-1)))
+        done({ ...JSON.parse(o.trim().split('\n').at(-1)), spawned, exited: Date.now() })
       } catch {
         done({ bad: `${code} ${signal} ${o.slice(-300)} ${e.slice(-1500)}` })
       }
@@ -106,13 +107,16 @@ function running(p) {
     return e.code === 'EPERM'
   }
 }
+let slowest = 0
 /** Of these process numbers, known since these times, the ones whose process still runs. */
 const ours = async (known) => {
   const list = [...known].filter(([p]) => p && p !== process.pid)
   if (!list.length) {
     return []
   }
+  const asked = Date.now()
   const born = await ask(list.map(([p]) => p))
+  slowest = Math.max(slowest, Date.now() - asked)
   return list.filter(([p, t]) => born.has(p) && born.get(p) <= t + 50).map(([p]) => p)
 }
 const table = () =>
@@ -317,6 +321,17 @@ const one = async (step, rep, from, to) => {
         }
       }
     v.firstLookAfter = Math.round(since)
+    // Where the time went, and the slowest process check so far on this machine.
+    v.time = {
+      stop: at,
+      spawned: b.spawned,
+      began: b.began,
+      looked: b.looked,
+      windowDone: b.windowDone,
+      ends: b.ends,
+      exited: b.exited,
+      check: slowest
+    }
     if (rep % 2) {
       await wait()
       v.at75 = await living()
@@ -355,8 +370,12 @@ const one = async (step, rep, from, to) => {
     .flatMap((x) => (fs.existsSync(x) ? fs.readdirSync(x).map((f) => join(x, f)) : []))
     .filter((f) => f.endsWith('.log'))
     .flatMap((f) => (read(f) ?? '').split('\n'))
+    .filter(
+      (l, i, all) =>
+        !/session-kill-failed/.test(l) || all.findIndex((x) => /session-kill-failed/.test(x)) === i
+    )
     .filter((l) => /handover|orphan|scope|host|"[abcde]"/.test(l))
-    .slice(-40)
+    .slice(-80)
     .map((l) => l.slice(0, 260))
   keep(v)
   await end()

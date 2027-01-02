@@ -22,3 +22,11 @@ Trial 53331713417 (not counted): not clean, so the counted run waits.
 
 - `released`: new terminals did not open at the next start, with main and the fix alike: "already running as many terminals as Orca allows". The script opened a new one at every look for 25 s. It now opens one.
 - mac, `x-app` on the fix: the closed shell was gone, but the script's first close request failed and its error was not kept; the second said "Session not found". In 2,400 counted stops every first close worked. The errors are now kept with their times, and this stop is repeated alone on Mac until the error is known. Nothing in the rule changes.
+
+Run 53335289766 (not counted), 192 more stops of `app` on the fix on Mac, all errors kept:
+
+- The failed close is the script's. The first close request already got "Session not found" after 2 to 11 ms; no request waited. The script then asked again for 20 s, which is the whole "21 s". Where it happened, the lab had taken 1 to 32 ms to kill the app after giving the signal to close, so that app had closed `e` itself. The script now stops asking, and the judge accepts it only in `app` and only if the daemon's log shows the close.
+- A FAULT OF THE FIX, once in 100 (`x-app` 38): all terminals lost. The old daemon saw the app's end before the host's cut-off, its ordinary undo failed in mid-request (`handover-abort-failed`), and it then waited a full 30 s lease; the new daemon cleared the host away first. Fixed in 71399ae08cd4, with a test that fails without it. That line stands in no other row of any run.
+- The product code changed, so the earlier counted runs no longer decide for it. The code under test is now 71399ae08cd4.
+- `chat`: Orca ends a chat no app attached to within 60 s. The stand-in chat now gets attached once.
+- Times are now kept per stage (app, process check), to place a 20 s wait if one comes again.

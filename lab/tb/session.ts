@@ -207,6 +207,12 @@ if (mode === 'make') {
     if (!relayId) {
       throw new Error('no chat')
     }
+    // Orca ends a chat no app attached to within 60 s.
+    await c.request('relayAttach', {
+      relayId,
+      fromSeq: 0,
+      policy: { idleStopMs: null, markers: [] }
+    })
     out.chat = pid
   }
   await sleep(700)
@@ -241,6 +247,11 @@ if (mode === 'make') {
           window[what] = { at: Date.now() - t, tries: i + 1, errors }
           break
         } catch (e) {
+          // The app that died with the daemon may have closed it in its last moment; the daemon's log must show that.
+          if (what === 'kill' && mode === 'again' && why(e) === 'Session not found: e') {
+            window[what] = { at: Date.now() - t, tries: i + 1, errors, already: true }
+            break
+          }
           if (errors.length < 5) {
             errors.push([sent, Date.now(), why(e)])
           }
@@ -304,7 +315,9 @@ if (mode === 'make') {
     await sleep(500)
   }
   over = true
+  out.looked = Date.now()
   await meanwhile
+  out.windowDone = Date.now()
   out.window = window
   out.seen = seen
   try {
@@ -348,5 +361,7 @@ if (mode === 'make') {
   }
 }
 out.said = said.slice(0, 12)
+out.began = T0
+out.ends = Date.now()
 process.stdout.write(`${JSON.stringify(out)}\n`)
 process.exit(0)
