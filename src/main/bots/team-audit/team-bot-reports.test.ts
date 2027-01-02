@@ -425,6 +425,8 @@ describe('what a team’s audit log is told of its bots', () => {
     const inChat = { kind: 'chat', sessionId: 's1', source: 'Cleo' } as const
     expect(await learnt(inChat, 't2')).toEqual([{ ...memoryLine, byBot: true, person: 'usr_cleo' }])
     expect(await learnt(inChat)).toEqual([memoryLine])
+    // Its own command, whose turn may be over by now.
+    expect(await learnt({ kind: 'bot', sessionId: 's1' })).toEqual([{ ...memoryLine, byBot: true }])
     expect(await learnt({ kind: 'kept', sessionId: 's1' })).toEqual([])
 
     const wish: StoredWish = {

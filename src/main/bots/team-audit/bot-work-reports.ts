@@ -88,7 +88,7 @@ export class BotWorkReports {
       this.records.shareRoles.reportWork(botId, audit, (team) => {
         const change = { action: 'soul_changed' as const, ...lineCounts(before, after) }
         return by?.kind === 'chat'
-          ? this.byBot(change, team.ownerId, by.sessionId, by.turnItemId ?? null)
+          ? this.byBot(change, team.ownerId, by.sessionId, by.turnItemId)
           : { ...change, ...(by ? audit.by : {}) }
       })
     }
@@ -165,21 +165,21 @@ export class BotWorkReports {
     )
   }
 
-  /** `turnItemId`: the turn that did it, null when it is not known; absent for the one running now. */
+  /** `turnItemId`: the turn that did it; where it is not known, nobody is named as asking. */
   private async byBot(
     change: TeamBotChange,
     ownerId: string,
     sessionId: string,
-    turnItemId?: string | null
+    turnItemId?: string
   ): Promise<TeamBotChange> {
     const by = { ...change, byBot: true as const }
-    if (turnItemId === null) {
+    if (turnItemId === undefined) {
       return by
     }
     try {
       const turn = await this.turnOf(sessionId)
       // Another person's turn may have started since.
-      return turnItemId === undefined || turn.turnItemId === turnItemId
+      return turn.turnItemId === turnItemId
         ? { ...by, person: oneAccount(turn.wrote ?? [], ownerId) }
         : by
     } catch (error) {

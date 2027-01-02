@@ -19,13 +19,13 @@ export function createRuntimeAutomations(deps: AutomationDeps): {
     showManagedWorktree: (...args) => deps.catalog.showManagedWorktree(...args),
     supportsAutomationChat: (...args) => deps.chatHost.supportsAutomationChat(...args)
   })
+  automationController.changed = (...change) =>
+    deps.host.service.parts.bots.workReports.automationChanged(...change)
   const automations = new RuntimeAutomationCommands({
     controller: automationController,
     store,
     notifyAutomationsChanged: (payload) =>
       deps.events.workspaceChanges.notifyAutomationsChanged(payload),
-    automationChanged: (...change) =>
-      deps.host.service.parts.bots.workReports.automationChanged(...change),
     assertTakesEvents: (automationId) => {
       const leaving = deps.host.service.parts.bots.records.departures.leaving()
       const isOfLeaving = (each: Automation) => leaving.has(each.bot?.botId ?? '')
