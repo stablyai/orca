@@ -8,8 +8,10 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import { isProjectSectionGroupKey } from '#shared/sidebar-list/sections/group-keys'
 import {
   getFolderWorkspaceRowGeometry,
+  getProjectWorktreeLeadingIndent,
   getWorktreeCardContentIndentDirect,
   getWorktreeCardSurfaceInsetDirect,
   FLUSH_CARD_CONTENT_PULLBACK,
@@ -62,11 +64,15 @@ export function buildLineageRowProjection(
   rows: readonly RenderRow[],
   groupBy: WorktreeGroupBy,
   newCardStyle: boolean,
-  statusLane = newCardStyle,
+  showStatus = true,
   // Compact lines (as under a bot) stack in normal flow, spaced by their own list.
   // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
   { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
 ) {
+  // Minimal cards draw their status after the title.
+  const leadingStatus = showStatus && !v2
+  const statusLane = newCardStyle && leadingStatus
+  const projectWorktreeIndent = getProjectWorktreeLeadingIndent({ newCardStyle, leadingStatus })
   const rowGap = compactLine ? 0 : 6
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
@@ -132,7 +138,9 @@ export function buildLineageRowProjection(
         left = surfaceInset
         contentIndent = Math.max(
           0,
-          getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
+          getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) -
+            surfaceInset +
+            (isProjectSectionGroupKey(row.sectionKey) ? projectWorktreeIndent : 0)
         )
       }
     }
@@ -309,13 +317,13 @@ export function useLineageRowProjection({
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
 }) {
-  const statusLane = useAppStoreKey('worktreeCardProperties', (worktreeCardProperties) =>
-    newCardStyle && !newCardStyleV2 ? worktreeCardProperties.includes('status') : false
+  const showStatus = useAppStoreKey('worktreeCardProperties', (worktreeCardProperties) =>
+    worktreeCardProperties.includes('status')
   )
   const projection = useMemo(
     () =>
-      buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane, { v2: newCardStyleV2 }),
-    [rows, groupBy, newCardStyle, statusLane, newCardStyleV2]
+      buildLineageRowProjection(rows, groupBy, newCardStyle, showStatus, { v2: newCardStyleV2 }),
+    [rows, groupBy, newCardStyle, showStatus, newCardStyleV2]
   )
   const firstHeaderIndex = useMemo(
     () => rows.findIndex((row) => row.type === 'header' || row.type === 'host-header'),

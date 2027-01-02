@@ -61,15 +61,7 @@ export function LineageGuidesFixturePreview({
       ? createLineageToggleHandlerCache(onToggleGroup)
       : () => noop
   }
-  const projection = buildLineageRowProjection(
-    rows,
-    ctx.groupBy,
-    newCardStyle,
-    newCardStyle && !v2,
-    {
-      v2
-    }
-  )
+  const projection = buildLineageRowProjection(rows, ctx.groupBy, newCardStyle, true, { v2 })
   return (
     <div className="bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
       {rows.map((row, index) => {

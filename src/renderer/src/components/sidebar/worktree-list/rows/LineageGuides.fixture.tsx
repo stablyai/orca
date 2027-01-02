@@ -68,7 +68,7 @@ const rows: WorktreeItemRow[] = TREE.map(({ seed, depth }, index) => {
   return {
     type: 'item',
     rowKey: seed.id,
-    sectionKey: 'repo-orca',
+    sectionKey: 'repo:repo-orca',
     worktree: worktrees.get(seed.id)!,
     repo: FIXTURE_REPO,
     depth,
