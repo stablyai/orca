@@ -23800,7 +23800,10 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} kann vor dem Ausführen von Aktionen nicht um Genehmigung bitten. Deshalb bleibt der Chat bei {{agent}}, solange dieser um Genehmigung bittet.",
         "agentSwitchFailed": "Der Agent konnte nicht gewechselt werden. Dieser Chat bleibt bei {{agent}}.",
         "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
-        "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen."
+        "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen.",
+        "promptAnswerInvalidDate": "\"{{field}}\" erfordert ein gültiges Datum (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" erfordert ein gültiges Datum mit Uhrzeit und Zeitzonenversatz (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" ist keine gültige Antwort."
       },
       "writeNotice": {
         "notDoneReadHistory": "Der Verlauf dieses Chats konnte nicht geladen werden.",
@@ -23888,7 +23891,8 @@
         "pickDropsApprovals": "Dieser Agent kann vor dem Handeln nicht um Genehmigung bitten, und dieser Chat bittet um Genehmigung, daher bleibt der Chat bei seinem Agenten.",
         "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Installiere ihn dort oder wähle einen anderen Agenten.",
         "workerTaskOpen": "Dieser Chat hat noch eine offene Worker-Aufgabe.",
-        "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist."
+        "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist.",
+        "promptAnswerInvalid": "Diese Antwort ist ungültig."
       },
       "taskList": {
         "title": "Aufgaben",
