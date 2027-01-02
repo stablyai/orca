@@ -166,11 +166,6 @@ function toSummary(
 }
 
 function matchesQuery(entry: SshConfigHost, searchWords: readonly ComposedSearchQuery[]): boolean {
-  if (searchWords.length === 0) {
-    return true
-  }
-  const fields = foldSearchText(
-    [entry.host, entry.hostname ?? entry.host, entry.user ?? ''].filter(Boolean).join('\n')
-  )
+  const fields = foldSearchText(`${entry.host}\n${entry.hostname ?? ''}\n${entry.user ?? ''}`)
   return searchWords.every((word) => includesComposedSearchText(fields, word))
 }
