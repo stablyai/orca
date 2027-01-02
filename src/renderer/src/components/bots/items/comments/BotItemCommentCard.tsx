@@ -1,9 +1,9 @@
-// A comment in an item's Activity: one quiet surface for every author, with avatar, name and time, then
+// A comment in an item's Activity: an avatar, name and time, then
 // the text as Markdown, its images and its file links. An agent's Needs you question is a comment too:
 // its body and attachments, then its question footer (BotItemQuestionLines). A reply to a question quotes it, and leads back to it.
 // Older plain comments clamp to 3 lines behind an Underlined Show more control; the latest bot comment shows whole. Asks always show whole:
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
-// Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
+// A folded single question previews who replied and what they chose, while
 // the owner's answer stays its own card.
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
@@ -38,6 +38,7 @@ import {
   botItemQuestionShape
 } from '../../../../../../shared/bots/items/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../../shared/bots/items/bot-item-answer-lines'
+import { botRowMessagePreview } from '#shared/bots/chats/bot-chat-preview-text'
 import { BotItemQuestionLines } from '../questions/BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
@@ -58,6 +59,40 @@ type CommentEntry = Pick<
   Extract<BotItemActivityEntry, { kind: 'comment' }>,
   'event' | 'replyTo' | 'answers' | 'byOrder' | 'ended' | 'beside'
 > & { waiting?: boolean }
+
+function FoldedAnswer({
+  bot,
+  item,
+  entry,
+  words,
+  viewerAccountId
+}: {
+  bot: Bot
+  item: BotItem
+  entry: CommentEntry
+  words: string | null | undefined
+  viewerAccountId?: string | null
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const reply = entry.answers?.[0]
+  if (reply?.actor.kind !== 'owner' || !words) {
+    return null
+  }
+  const preview = botRowMessagePreview(sliceAtCodeUnitLimit(words, 240))
+  if (!preview) {
+    return null
+  }
+  return (
+    <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+      <CornerDownRight aria-hidden className="size-3 shrink-0" />
+      <span className="max-w-1/3 shrink-0 truncate font-medium text-foreground">
+        {botItemActorName(reply, item, t, bot, viewerAccountId)}
+      </span>
+      <span aria-hidden>·</span>
+      <span className="truncate">{preview}</span>
+    </span>
+  )
+}
 
 export function BotItemCommentCard({
   bot,
@@ -188,7 +223,11 @@ export function BotItemCommentCard({
           : (fullTime ?? undefined)
       }
       // Shown from "Replying to": a full ring and tint, easing out as it ends.
-      className="data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8"
+      className={cn(
+        event.actor.kind === 'owner' &&
+          'bg-foreground/8 inset-ring-foreground/10 dark:bg-foreground/10',
+        'data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8'
+      )}
     >
       {replyTo ? (
         <button
@@ -225,12 +264,21 @@ export function BotItemCommentCard({
           }}
         >
           {total === 1 ? (
-            <>
-              <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
-              <span className="min-w-0 truncate font-medium text-foreground">
-                {botItemQuestionLine(shape.decisions[0]!.question)}
+            <span className="min-w-0">
+              <span className="flex min-w-0 items-center gap-1">
+                <span className="shrink-0">{t('bots.items.ask.answered', 'Answered')}</span>
+                <span className="truncate font-medium text-foreground">
+                  {botItemQuestionLine(shape.decisions[0]!.question)}
+                </span>
               </span>
-            </>
+              <FoldedAnswer
+                bot={bot}
+                item={item}
+                entry={entry}
+                words={lineWords[0]}
+                viewerAccountId={viewerAccountId}
+              />
+            </span>
           ) : (
             <span className="min-w-0 truncate">
               {t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', {
