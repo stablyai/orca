@@ -25166,8 +25166,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "터미널 분할 애니메이션",
-        "animateSplitsDescription": "터미널을 분할하거나 닫을 때 창 크기를 부드럽게 조정합니다.",
+        "animateSplits": "창 변경 애니메이션",
+        "animateSplitsDescription": "창을 분할, 확대, 복원하거나 터미널을 닫을 때 창 크기를 부드럽게 조정합니다.",
         "equalizeSplits": "터미널 분할 균등화",
         "equalizeSplitsDescription": "창을 분할하거나 닫을 때 행 또는 열의 공간을 균등하게 공유합니다.",
         "balance": "균형",
@@ -35908,7 +35908,8 @@
         "stillTeam": "{{firstName}}은(는) 팀을 통해 {{agent}}을(를) 다시 받을 수 있습니다.",
         "title": "{{name}}의 액세스 권한을 제거할까요?",
         "body": "{{firstName}}은(는) {{agent}}에 대한 액세스 권한을 잃게 되며 해당 기기의 연결이 해제됩니다. 이 컴퓨터에 있는 해당 사용자의 워크스페이스와 터미널이 닫히고, 그 사용자를 위해 만든 자동화는 일시 중지됩니다. 채팅은 유지됩니다.",
-        "confirm": "액세스 제거"
+        "confirm": "액세스 제거",
+        "bodyOf": "{{firstName}}은(는) {{agent}}에 대한 액세스 권한을 잃게 되며 해당 기기의 연결이 해제됩니다. {{owner}}의 컴퓨터에 있는 해당 사용자의 워크스페이스와 터미널이 닫히고, 그 사용자를 위해 만든 자동화는 일시 중지됩니다. 채팅은 유지됩니다."
       },
       "addPlaceholderOrca": "이메일 또는 Orca 계정",
       "namesAnd": " 및 ",
@@ -35930,7 +35931,12 @@
         "memberAccounts": "GitHub, Google 등 내 계정으로 만든 답변 받기",
         "memberChats": "자신의 채팅만 보기",
         "memberWarning": "{{name}}을(를) 멤버로 사용합니다. 이 컴퓨터를 믿고 맡길 수 있는 사람에게만 공유하세요.",
-        "memberChatsShared": "자신의 채팅과 공유받은 채팅 보기"
+        "memberChatsShared": "자신의 채팅과 공유받은 채팅 보기",
+        "titleOneOf": "{{name}}에 대한 액세스 권한을 {{person}}에게 부여할까요?",
+        "titleManyOf": "{{name}}에 대한 액세스 권한을 {{count}}명에게 부여할까요?",
+        "memberFilesOf": "명령을 실행하고 {{owner}}의 파일을 변경할 수 있는 {{name}}에게 요청",
+        "memberAccountsOf": "GitHub, Google 등 {{owner}}의 계정으로 만든 답변 받기",
+        "memberWarningOf": "{{name}}을(를) 멤버로 사용합니다. {{owner}}의 컴퓨터를 믿고 맡길 수 있는 사람에게만 공유하세요."
       },
       "teammate": "팀원",
       "everyone": {
@@ -35957,7 +35963,10 @@
         "admin": "관리자",
         "memberLineShared": "{{agent}}와(과) 나눈 자신의 채팅과 공유받은 채팅."
       },
-      "accessWarningLevels": "{{name}}은(는) 항상 내 요금제, 파일, 계정을 사용합니다."
+      "accessWarningLevels": "{{name}}은(는) 항상 내 요금제, 파일, 계정을 사용합니다.",
+      "addedBy": "{{name}} 님이 추가",
+      "theOwner": "소유자",
+      "accessWarningOf": "{{name}}은(는) 항상 {{owner}}의 요금제, 파일, 계정을 사용합니다."
     },
     "sharingPage": {
       "teammates": "팀원",
