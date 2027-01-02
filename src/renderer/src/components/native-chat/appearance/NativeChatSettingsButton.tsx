@@ -1,3 +1,5 @@
+import type { Translate } from '@/i18n/use-translate'
+import type { PaneHeaderAction } from '@/components/pane-header/PaneHeaderButtons'
 import { Minus, Plus, RotateCcw, Settings } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -20,6 +22,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
@@ -134,7 +139,6 @@ export function NativeChatSettingsButton(): React.JSX.Element {
               type="button"
               variant="pane-title"
               size="icon-xs"
-              data-chat-settings=""
               aria-label={label}
               onClick={(event) => event.stopPropagation()}
             >
@@ -151,4 +155,28 @@ export function NativeChatSettingsButton(): React.JSX.Element {
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+export function chatSettingsAction(t: Translate): PaneHeaderAction {
+  const label = t('components.native-chat.settings', 'Chat settings')
+  const icon = <Settings />
+  return {
+    id: 'chat_settings',
+    label,
+    icon,
+    render: (menu) =>
+      menu ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            {icon}
+            {label}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <NativeChatSettingsMenuItems />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : (
+        <NativeChatSettingsButton />
+      )
+  }
 }

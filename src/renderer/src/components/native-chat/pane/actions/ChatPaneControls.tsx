@@ -1,9 +1,7 @@
-import type { ReactElement } from 'react'
+import { Fragment } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react'
-import { PaneActionButton } from '@/components/pane-header/PaneActionButton'
-import type { KeybindingActionId } from '#shared/keybindings/types'
-import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
-import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { paneControl, PaneControlItem as MenuItem } from '@/components/pane-header/PaneActionButton'
+import type { PaneHeaderAction } from '@/components/pane-header/PaneHeaderButtons'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
@@ -17,50 +15,25 @@ import {
 
 const arrows = { left: <ArrowLeft />, right: <ArrowRight />, up: <ArrowUp />, down: <ArrowDown /> }
 
-type Control = { label: string; icon: ReactElement; binding: KeybindingActionId; run: () => void }
-
-function MenuItem({ label, icon, binding, run }: Control) {
-  const shortcut = useOptionalShortcutLabel(binding)
-  return (
-    <DropdownMenuItem onSelect={run}>
-      {icon}
-      {label}
-      {shortcut ? <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut> : null}
-    </DropdownMenuItem>
-  )
-}
-
-export function ChatPaneControls({
+type ChatPaneProps = { worktreeId: string; groupId: string; tabId: string; lockedHome: boolean }
+export function useChatPaneMoves({
   worktreeId,
   groupId,
   tabId,
-  lockedHome,
-  showFocus = false,
-  menu = false
-}: {
-  worktreeId: string
-  groupId: string
-  tabId: string
-  lockedHome: boolean
-  showFocus?: boolean
-  menu?: boolean
-}) {
+  lockedHome
+}: ChatPaneProps): PaneHeaderAction[] {
   const t = useTranslate()
   const layout = useAppStoreEntry('layoutByWorktree', worktreeId)
   const expanded = useExpandedTabGroup(worktreeId) === groupId
   if (layout?.type !== 'split') {
-    return null
+    return []
   }
-  const run = (command: ChatPaneCommand) => () => {
-    if (
-      runChatPaneCommand(worktreeId, groupId, tabId, command) &&
-      command !== 'next' &&
-      command !== 'previous'
-    ) {
+  const run = (command: 'moveEarlier' | 'moveLater') => () => {
+    if (runChatPaneCommand(worktreeId, groupId, tabId, command)) {
       requestNativeChatComposerFocus(tabId)
     }
   }
-  const Item = menu ? MenuItem : PaneActionButton
+
   const movable = !expanded && !lockedHome && !isTabUnplacedByServerFrames(worktreeId, tabId)
   const moveLabel = (direction: keyof typeof arrows) => {
     switch (direction) {
@@ -76,25 +49,42 @@ export function ChatPaneControls({
   }
   const before = movable && chatPaneNeighbor(layout, groupId, false)
   const after = movable && chatPaneNeighbor(layout, groupId, true)
+  const moves: PaneHeaderAction[] = []
+  if (before) {
+    moves.push(
+      paneControl('move_earlier', {
+        binding: 'chat.moveEarlier',
+        label: moveLabel(before.direction),
+        icon: arrows[before.direction],
+        run: run('moveEarlier')
+      })
+    )
+  }
+  if (after) {
+    moves.push(
+      paneControl('move_later', {
+        binding: 'chat.moveLater',
+        label: moveLabel(after.direction),
+        icon: arrows[after.direction],
+        run: run('moveLater')
+      })
+    )
+  }
+  return moves
+}
+
+export function ChatPaneControls(props: ChatPaneProps & { showFocus: boolean }) {
+  const t = useTranslate()
+  const moves = useChatPaneMoves(props)
+  const run = (command: ChatPaneCommand) => () => {
+    runChatPaneCommand(props.worktreeId, props.groupId, props.tabId, command)
+  }
   return (
     <>
-      {before && (
-        <Item
-          binding="chat.moveEarlier"
-          label={moveLabel(before.direction)}
-          icon={arrows[before.direction]}
-          run={run('moveEarlier')}
-        />
-      )}
-      {after && (
-        <Item
-          binding="chat.moveLater"
-          label={moveLabel(after.direction)}
-          icon={arrows[after.direction]}
-          run={run('moveLater')}
-        />
-      )}
-      {showFocus && (
+      {moves.map((move) => (
+        <Fragment key={move.id}>{move.render(true)}</Fragment>
+      ))}
+      {props.showFocus && (
         <>
           <MenuItem
             binding="terminal.focusPreviousPane"

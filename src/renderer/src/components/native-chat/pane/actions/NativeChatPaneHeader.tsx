@@ -1,16 +1,17 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { PaneSplitButton } from '@/components/pane-header/PaneActionButton'
+import { SquareTerminal } from 'lucide-react'
+import { paneSplitAction } from '@/components/pane-header/PaneActionButton'
 import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { smartPaneSplitSide } from '@/lib/pane-manager/pane-layout/smart-pane-split'
 
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { agentForksConversations } from '#shared/agent-launch/startup/agent-resume-argv'
 import type { NativeChatTabSession } from '../../../tab-bar/session-actions/tab-session-history-switch'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { PaneHeaderEndButtons } from '@/components/pane-header/PaneExpandAndClose'
-import { ChatPaneControls } from './ChatPaneControls'
+import { useChatPaneMoves } from './ChatPaneControls'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
@@ -22,16 +23,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isHostedBotChatTab } from '#shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
-import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
+import { chatSettingsAction } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
-import { PaneHandOffButton } from '../../../pane-header/PaneHandOffButton'
-import {
-  PaneHeaderButtons,
-  paneHeaderButtonShown,
-  type PaneHeaderButtonId
-} from '../../../pane-header/PaneHeaderButtons'
+import { paneHandOffAction } from '../../../pane-header/PaneHandOffButton'
+import { PaneHeaderButtons, type PaneHeaderAction } from '../../../pane-header/PaneHeaderButtons'
 
 const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string> = {
   '--orca-pane-title-bg': 'var(--chat-canvas)'
@@ -92,18 +88,42 @@ export function NativeChatPaneHeader({
       isHostedBotChatTab(tab, bot, hostlessChatsAreLocal(state, worktreeId))
     )
   })
-  const shown = (button: PaneHeaderButtonId) => (settings: GlobalSettings | null) =>
-    paneHeaderButtonShown(settings, button)
-  const handOffShown = useAppStoreKey('settings', shown('hand_off'))
-  const continueInTerminalShown = useAppStoreKey('settings', shown('open_in_terminal'))
-  const splitShown = useAppStoreKey('settings', shown('split'))
   const canContinueInTerminal =
     !onBotPage && Boolean(nativeChat.agent && agentForksConversations(nativeChat.agent))
-  const availableButtons: PaneHeaderButtonId[] = [
-    ...(handOff ? (['hand_off'] as const) : []),
-    ...(canContinueInTerminal ? (['open_in_terminal'] as const) : []),
-    'split'
-  ]
+  const moves = useChatPaneMoves({ tabId, worktreeId, groupId, lockedHome: actions.lockedHome })
+  const buttons: PaneHeaderAction[] = []
+  if (handOff && focused) {
+    buttons.push(paneHandOffAction(t, 'chat', handOff.open, handOff.disabled))
+  }
+  buttons.push(...moves)
+  if (canContinueInTerminal) {
+    buttons.push({
+      id: 'open_in_terminal',
+      icon: <SquareTerminal />,
+      label: t(
+        'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
+        'Open a copy in terminal'
+      ),
+      render: (menu) => (
+        <NativeChatResumeInCliButton
+          menu={menu}
+          tabId={tabId}
+          worktreeId={worktreeId}
+          nativeChat={nativeChat}
+        />
+      )
+    })
+  }
+  buttons.push(
+    chatSettingsAction(t),
+    paneSplitAction(
+      t,
+      side,
+      actions.onSplitRight,
+      actions.onSplitDown,
+      focused ? 'chat-pane-split-target' : undefined
+    )
+  )
   const documentDark = useDocumentDarkTheme()
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const viewerHome = useViewerHome(bot, worktreeId)
@@ -142,37 +162,7 @@ export function NativeChatPaneHeader({
       {homeOf !== null && bot ? (
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
-      <PaneHeaderButtons
-        surface="chat"
-        splitSide={side}
-        available={availableButtons}
-        className="ml-auto gap-0"
-      >
-        {handOffShown && handOff && focused ? (
-          <PaneHandOffButton surface="chat" disabled={handOff.disabled} onHandOff={handOff.open} />
-        ) : null}
-        <ChatPaneControls
-          tabId={tabId}
-          worktreeId={worktreeId}
-          groupId={groupId}
-          lockedHome={actions.lockedHome}
-        />
-        {continueInTerminalShown && canContinueInTerminal ? (
-          <NativeChatResumeInCliButton
-            tabId={tabId}
-            worktreeId={worktreeId}
-            nativeChat={nativeChat}
-          />
-        ) : null}
-        <NativeChatSettingsButton />
-        {splitShown ? (
-          <PaneSplitButton
-            side={side}
-            tourTarget={focused ? 'chat-pane-split-target' : undefined}
-            onSplitRight={actions.onSplitRight}
-            onSplitDown={actions.onSplitDown}
-          />
-        ) : null}
+      <PaneHeaderButtons surface="chat" actions={buttons} className="ml-auto gap-0">
         <PaneHeaderEndButtons expansion={actions.expansion} close={actions.close} />
       </PaneHeaderButtons>
     </div>

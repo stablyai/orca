@@ -47,8 +47,25 @@ function splitScene(width: number, height: number) {
 export const splitShortcut = splitScene(420, 240)
 export const splitShortcutTall = splitScene(320, 440)
 
+export const overflow = defineFixture({
+  ...splitShortcut,
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('button[aria-label="More actions"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  }
+})
+
 export const settings = defineFixture({
   ...splitShortcut,
+  setup: () => {
+    const { settings } = useAppStore.getState()
+    if (settings) {
+      useAppStore.setState({
+        settings: { ...settings, paneHeaderPinnedButtons: ['chat_settings', 'split'] }
+      })
+    }
+  },
   interact: (frame) => {
     frame
       .querySelector<HTMLButtonElement>('button[aria-label="Chat settings"]')
