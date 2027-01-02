@@ -32,14 +32,14 @@ export function updateMobileDiffComment(
   return { comments: next, comment: updatedComment }
 }
 
-/** A note edited since it was sent stays unsent: the agent never got its new text. */
+/** Marks only the revisions that were sent; a note changed since keeps its newer content sendable. */
 export function markMobileDiffCommentsSent(
   comments: readonly DiffComment[],
   delivered: readonly DiffComment[],
   sentAt: number
 ): DiffComment[] {
-  const wasDelivered = createDeliveredDiffCommentMatcher(delivered)
-  return comments.map((comment) => (wasDelivered(comment) ? { ...comment, sentAt } : comment))
+  const isDelivered = createDeliveredDiffCommentMatcher(delivered)
+  return comments.map((comment) => (isDelivered(comment) ? { ...comment, sentAt } : comment))
 }
 
 export function clearSentMobileDiffComments(comments: readonly DiffComment[]): DiffComment[] {

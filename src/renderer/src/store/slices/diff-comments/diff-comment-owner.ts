@@ -1,5 +1,8 @@
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   authorityKey,
   type HostAuthority
@@ -115,6 +118,15 @@ export function diffCommentOwnerKey(owner: DiffCommentOwner): string {
       ? [owner.worktreeId, owner.executionHostId, owner.runtimeEnvironmentId]
       : [owner.worktreeId, authorityKey(owner.authority)]
   )
+}
+
+/** The host serving the captured copy, so a lookup by workspace id does not fall back to the active selection's host. */
+export function diffCommentOwnerHostId(owner: DiffCommentOwner): ExecutionHostId {
+  if (owner.kind === 'folder') {
+    return owner.executionHostId
+  }
+  const { endpoint, at } = owner.authority
+  return endpoint.kind === 'self' ? at : toRuntimeExecutionHostId(endpoint.environmentId)
 }
 
 /** Where a note's card keeps the text typed into its edit box; the text outlives the card. */

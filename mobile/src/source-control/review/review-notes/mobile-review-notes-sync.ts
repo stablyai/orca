@@ -1,9 +1,11 @@
 import {
   createDeliveredDiffCommentMatcher,
-  matchesDeliveredDiffComment,
-  mergeDiffCommentMutation,
-  type DiffCommentDeliverySnapshot
+  mergeDiffCommentMutation
 } from '#shared/file-review/diff-comment-mutation'
+import {
+  matchesDeliveredDiffComment,
+  type DiffCommentDeliverySnapshot
+} from '#shared/file-review/diff-comment-delivery-snapshot'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 
 export type PendingReviewNotesChange =
@@ -40,7 +42,9 @@ function toDeliverySnapshot(comment: DiffComment): DiffCommentDeliverySnapshot {
     ...(comment.startLine !== undefined ? { startLine: comment.startLine } : {}),
     ...(comment.selectedText !== undefined ? { selectedText: comment.selectedText } : {}),
     ...(comment.source !== undefined ? { source: comment.source } : {}),
-    ...(comment.updatedAt !== undefined ? { updatedAt: comment.updatedAt } : {})
+    ...(comment.updatedAt !== undefined ? { updatedAt: comment.updatedAt } : {}),
+    // The sent text includes the review tag, so the host hands a since-joined finding over instead of dropping it.
+    ...(comment.aiReview !== undefined ? { aiReview: comment.aiReview } : {})
   }
 }
 

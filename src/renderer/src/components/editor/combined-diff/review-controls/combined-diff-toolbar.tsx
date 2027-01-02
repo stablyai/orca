@@ -10,9 +10,13 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
-import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
+import {
+  diffCommentOwnerHostId,
+  type DiffCommentOwner
+} from '@/store/slices/diff-comments/diff-comment-owner'
 import { DiffNotesSendMenu } from '../../diff/review/DiffNotesSendMenu'
 import { SendNotesSlot } from '../../review-note-delivery/SendNotesButton'
+import { AiReviewButton } from '@/components/ai-review/AiReviewButton'
 
 function changedFilesSummary(
   count: number,
@@ -209,6 +213,16 @@ export function CombinedDiffToolbar({
             />
           </SendNotesSlot>
         </div>
+        {hasSections && !isCommitMode && (
+          <AiReviewButton
+            worktreeId={file.worktreeId}
+            branchBaseRef={branchCompare?.baseRef ?? null}
+            preferBranch={isBranchMode}
+            executionHostId={
+              commentOwner ? diffCommentOwnerHostId(commentOwner) : file.sourceControlOwnerHostId
+            }
+          />
+        )}
         {hasSections && file.combinedAlternate && (
           <Tooltip>
             <TooltipTrigger asChild>

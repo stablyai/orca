@@ -5,9 +5,11 @@ import type { AppState, AppStoreSet } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import {
   createDeliveredDiffCommentMatcher,
-  filterRevisionsStillListed,
-  type DiffCommentDeliverySnapshot
+  filterRevisionsStillListed
 } from '../../../../../shared/file-review/diff-comment-mutation'
+import type { DiffCommentDeliverySnapshot } from '#shared/file-review/diff-comment-delivery-snapshot'
+import { createDeliveredCleanup } from '#shared/file-review/diff-comment-delivered-hand-over'
+import { withAlso } from '#shared/file-review/ai-review-note-merge'
 import {
   diffCommentSendKey,
   holdNotesForSend
@@ -60,7 +62,7 @@ export type DiffCommentsSlice = {
   ) => Promise<boolean>
 }
 
-export type { DiffCommentDeliverySnapshot } from '../../../../../shared/file-review/diff-comment-mutation'
+export type { DiffCommentDeliverySnapshot } from '#shared/file-review/diff-comment-delivery-snapshot'
 
 // Exact snapshots whose host removal is queued or running, so a repeated success report adds no second command.
 const cleanupsInFlight = new Set<string>()
@@ -73,15 +75,34 @@ function markDeliveredDiffCommentsSent(
 ): void {
   const sentAt = Date.now()
   const isDelivered = createDeliveredDiffCommentMatcher(snapshots)
+  const cleanup = createDeliveredCleanup(snapshots.filter((snapshot) => snapshot.aiReview))
   const mutation = mutateDiffComments(set, owner, (existing) => {
+    const takenIds = new Set(existing.map((note) => note.id))
     let changed = false
-    const next = existing.map((note) => {
+    const next = existing.flatMap((note) => {
+      if (note.sentAt) {
+        return [note]
+      }
       // Only the delivered revision: a note edited since keeps its new text sendable.
-      if (note.sentAt || !isDelivered(note)) {
-        return note
+      if (isDelivered(note)) {
+        changed = true
+        return [{ ...note, sentAt }]
+      }
+      // A note joined since capture drops the delivered findings, as the host would; the joined ones stay sendable.
+      const left = note.aiReview ? cleanup.cleaned(note, takenIds) : note
+      if (left === note) {
+        return [note]
       }
       changed = true
-      return { ...note, sentAt }
+      // A note whose edit box holds a draft keeps its id, sent; the joined findings move to an unsent successor.
+      if (
+        left?.id !== note.id &&
+        note.aiReview &&
+        hasUnsentReviewText(diffCommentEditKey(owner, note.id))
+      ) {
+        return [{ ...note, aiReview: withAlso(note.aiReview, []), sentAt }, ...(left ? [left] : [])]
+      }
+      return left ? [left] : []
     })
     return changed ? next : null
   })
@@ -196,7 +217,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       }
       const next = current.slice()
       // Why: editing a sent note makes the agent's copy stale, so reset sentAt to re-queue it for the next Send.
-      next[idx] = { ...current[idx], body: trimmed, sentAt: undefined }
+      next[idx] = { ...current[idx], body: trimmed, updatedAt: Date.now(), sentAt: undefined }
       return next
     })
     if (!result) {
@@ -219,10 +240,18 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       return false
     }
     // Why: some launch paths report one success twice; only unchanged notes not already being removed need the host.
-    const listed = filterRevisionsStillListed(
-      comments.filter((snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))),
-      shown
+    const fresh = comments.filter(
+      (snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))
     )
+    // A tagged note joined or handed over since capture still holds delivered findings, so those look further.
+    const tagged = fresh.filter((snapshot) => snapshot.aiReview)
+    const listed = [
+      ...filterRevisionsStillListed(
+        fresh.filter((snapshot) => !snapshot.aiReview),
+        shown
+      ),
+      ...(tagged.length > 0 && shown.some(createDeliveredCleanup(tagged).touches) ? tagged : [])
+    ]
     // Why: the text typed into a note's edit box is reachable only through its card, so a note being edited stays, marked sent.
     const editing = new Set(
       listed.filter((note) => hasUnsentReviewText(diffCommentEditKey(owner, note.id)))

@@ -5141,7 +5141,8 @@
       "noteAdded": "Nota adicionada",
       "notesCopied": "Notas copiadas",
       "saveNoteFailed": "Falha ao salvar a nota",
-      "saveNotesFailed": "Falha ao salvar as notas de revisão"
+      "saveNotesFailed": "Falha ao salvar as notas de revisão",
+      "sentNotesStillListed": "Notas enviadas, mas ainda estão na lista."
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "Falha ao salvar a revisão",
@@ -6448,6 +6449,31 @@
       "unstageAll": "Remover tudo do stage",
       "onThisBranchHeading": "Nesta branch",
       "versusBase": "versus {{base}}"
+    },
+    "aiReview": {
+      "branch": "Branch vs {{baseRef}}",
+      "failed": "Revisar com IA não está disponível. Atualize o Orca no host deste espaço de trabalho.",
+      "findingCount": "Achados: {{total}}",
+      "findings": "Achados",
+      "interrupted": "Revisão interrompida",
+      "reviewers": "Revisores",
+      "reviewersWithOthers": "{{reviewer}}, também {{others}}",
+      "run": "Executar revisão",
+      "runAgain": "Executar de novo",
+      "severityBlocker": "Bloqueante",
+      "severityNit": "Detalhe",
+      "severityNote": "Nota",
+      "severityShouldFix": "Deve corrigir",
+      "snapshot": "Snapshot {{treeish}}",
+      "stateCanceled": "Cancelado",
+      "stateDone": "Concluído",
+      "stateFailed": "Falhou",
+      "stateQueued": "Aguardando",
+      "stateRunning": "Revisando…",
+      "status": "Status",
+      "stop": "Parar revisão",
+      "title": "Revisar com IA",
+      "uncommitted": "Não commitadas"
     },
     "diff": {
       "truncatedPreview": "... diff truncado para pré-visualização no celular ...",

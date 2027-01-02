@@ -3622,7 +3622,8 @@
       "saveNoteFailed": "Failed to save note",
       "deleteNoteFailed": "Failed to delete note",
       "notesCopied": "Notes copied",
-      "copyNotesFailed": "Couldn't copy notes"
+      "copyNotesFailed": "Couldn't copy notes",
+      "sentNotesStillListed": "Notes sent, but they're still in the list."
     },
     "useMarkdownActions": {
       "copyFailed": "Couldn't copy",
@@ -6245,6 +6246,33 @@
       "unstageAll": "Unstage all",
       "onThisBranchHeading": "On this branch",
       "versusBase": "vs {{base}}"
+    },
+    "aiReview": {
+      "branch": "Branch vs {{baseRef}}",
+      "failed": "Review with AI is not available. Update Orca on the host this workspace runs on.",
+      "findingCount": "Findings: {{total}}",
+      "findings": "Findings",
+      "findingsFailed": "Could not load the latest findings. Reopen this sheet to try again.",
+      "interrupted": "Review interrupted",
+      "reviewers": "Reviewers",
+      "reviewersWithOthers": "{{reviewer}}, also {{others}}",
+      "run": "Run review",
+      "runAgain": "Run again",
+      "severityBlocker": "Blocker",
+      "severityNit": "Nit",
+      "severityNote": "Note",
+      "severityShouldFix": "Should fix",
+      "snapshot": "Snapshot {{treeish}}",
+      "stateCanceled": "Canceled",
+      "stateDone": "Done",
+      "stateFailed": "Failed",
+      "stateQueued": "Waiting",
+      "stateRunning": "Reviewing…",
+      "status": "Status",
+      "stop": "Stop review",
+      "title": "Review with AI",
+      "uncommitted": "Uncommitted",
+      "updatesStopped": "Live review updates stopped. Reopen this sheet to resume them."
     },
     "diff": {
       "truncatedPreview": "... diff truncated for mobile preview ...",

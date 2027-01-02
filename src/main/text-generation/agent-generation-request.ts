@@ -58,6 +58,8 @@ export async function runGenerationRequest(input: {
   operation: TextGenerationOperation
   spawnAgent: SpawnSourceControlAgent
   shouldExecute?: () => boolean
+  /** How long a local agent may run; the source-control default when absent. */
+  timeoutMs?: number
 }): Promise<InternalTextGenerationResult> {
   const params = {
     ...input.params,
@@ -79,7 +81,8 @@ export async function runGenerationRequest(input: {
   const local = input.target.kind === 'local' ? input.target : null
   const openCodeArgs = planned.plan.openCodeTask?.runArgs
   const lookupTarget = openCodeArgs && selectsExternalOpenCodeServer(openCodeArgs) ? null : local
-  const timeoutMs = sourceControlGenerationTimeoutMs(input.operation, params.agentId)
+  const budgetMs =
+    input.timeoutMs || sourceControlGenerationTimeoutMs(input.operation, params.agentId)
   const lookupStartedAt = Date.now()
   const resolvedBinary = lookupTarget
     ? await runCancelableLocalGeneration(
@@ -99,7 +102,7 @@ export async function runGenerationRequest(input: {
             codexDefaultModel.firstPlan
           ]).then(([binary]) => binary),
         lookupTarget.laneId,
-        timeoutMs
+        budgetMs
       )
     : null
   if (resolvedBinary !== null && typeof resolvedBinary !== 'string') {
@@ -108,10 +111,10 @@ export async function runGenerationRequest(input: {
   // The lookup and the agent share one budget, so a timeout names all of it, never the remainder.
   const timedOut = {
     success: false as const,
-    ...textGenerationFailure('timedOut', { seconds: timeoutMs / 1000 })
+    ...textGenerationFailure('timedOut', { seconds: budgetMs / 1000 })
   }
   const lookupElapsedMs = lookupTarget ? Math.max(0, Date.now() - lookupStartedAt) : 0
-  if (lookupElapsedMs >= timeoutMs) {
+  if (lookupElapsedMs >= budgetMs) {
     return timedOut
   }
   if (lookupTarget && resolvedBinary === null) {
@@ -125,7 +128,8 @@ export async function runGenerationRequest(input: {
           })
         }
   }
-  const remainingTimeoutMs = timeoutMs - lookupElapsedMs
+  // Each attempt, retries included, gets only what is left of the request's budget.
+  const remainingTimeoutMs = (): number => budgetMs - (Date.now() - lookupStartedAt)
   const localPlan = (result: Extract<typeof planned, { ok: true }>) =>
     input.target.kind === 'local'
       ? { ...result.plan, args: result.localArgs, binary: resolvedBinary ?? result.plan.binary }
@@ -137,14 +141,15 @@ export async function runGenerationRequest(input: {
   const firstPlan = await codexDefaultModel.firstPlan
   const plan = localPlan(firstPlan)
   const launch = (
-    plan: CommitMessagePlan<GenerationArgument>
+    plan: CommitMessagePlan<GenerationArgument>,
+    attemptTimeoutMs: number
   ): Promise<InternalTextGenerationResult> =>
     input.target.kind === 'remote'
       ? runRemoteSourceControlPlan({
           plan: plainPlan(plan),
           target: input.target,
           operation: input.operation,
-          timeoutMs
+          timeoutMs: attemptTimeoutMs
         })
       : plan.openCodeTask
         ? runOpenCodeTextTask({
@@ -153,7 +158,7 @@ export async function runGenerationRequest(input: {
             operation: input.operation,
             spawnAgent: input.spawnAgent,
             shouldExecute: input.shouldExecute,
-            timeoutMs: remainingTimeoutMs,
+            timeoutMs: attemptTimeoutMs,
             legacyVariantFlag:
               input.params.agentId === 'opencode' && input.operation !== 'jira-issue-summary'
           })
@@ -164,14 +169,19 @@ export async function runGenerationRequest(input: {
             operation: input.operation,
             spawnAgent: input.spawnAgent,
             shouldExecute: input.shouldExecute,
-            timeoutMs: remainingTimeoutMs
+            timeoutMs: attemptTimeoutMs
           })
   const execute = (
     plan: CommitMessagePlan<GenerationArgument>
-  ): Promise<InternalTextGenerationResult> =>
-    launch(plan).then((result) =>
+  ): Promise<InternalTextGenerationResult> => {
+    const remaining = remainingTimeoutMs()
+    if (remaining <= 0) {
+      return Promise.resolve(timedOut)
+    }
+    return launch(plan, remaining).then((result) =>
       !result.success && result.errorCode === 'timedOut' ? { ...result, ...timedOut } : result
     )
+  }
   let result = await runClaudeGenerationAttempts({
     agentId: input.params.agentId,
     canOmitEffort: Boolean(params.thinkingLevel),
@@ -259,7 +269,8 @@ export async function runGenerationRequest(input: {
     !isCustomAgentId(input.params.agentId) ||
     input.operation === 'pull-request-fields' ||
     input.operation === 'jira-issue-summary' ||
-    input.operation === 'bot-suggestions'
+    input.operation === 'bot-suggestions' ||
+    input.operation === 'code-review'
   ) {
     return result
   }

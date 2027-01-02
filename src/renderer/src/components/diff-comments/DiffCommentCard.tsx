@@ -9,6 +9,8 @@ import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useActiveEditorTransientDraft } from './active-diff-comment-drafts'
+import type { AiReviewNoteTag } from '#shared/ai-review/ai-review-types'
+import { AiReviewNoteTagLine } from '../ai-review/AiReviewNoteTagLine'
 import { DiffCommentQuote } from './DiffCommentQuote'
 import {
   hasUnsentReviewText,
@@ -41,6 +43,8 @@ type Props = {
   observeRenderedSize?: boolean
   onSubmitEdit?: (body: string) => Promise<boolean>
   headerActions?: ReactNode
+  /** Set on a finding from an AI review pass. */
+  aiReview?: AiReviewNoteTag
 }
 
 export function DiffCommentCard({
@@ -59,7 +63,8 @@ export function DiffCommentCard({
   onContentResize,
   observeRenderedSize,
   onSubmitEdit,
-  headerActions
+  headerActions,
+  aiReview
 }: Props): React.JSX.Element {
   const t = useTranslate()
   // Zone cards live in separate React roots, so subscribe directly to language changes.
@@ -193,7 +198,9 @@ export function DiffCommentCard({
     postedAt !== undefined
   )
   const metaText = [
-    author || t('auto.components.diff.comments.DiffCommentCard.noteAuthorFallback', 'Note'),
+    author ||
+      aiReview?.reviewerLabel ||
+      t('auto.components.diff.comments.DiffCommentCard.noteAuthorFallback', 'Note'),
     // Breaks before "line 52", never inside it.
     lineLabel?.replaceAll(' ', '\u00a0'),
     postedAgo ||
@@ -305,6 +312,8 @@ export function DiffCommentCard({
             </div>
           )}
         </div>
+
+        {aiReview ? <AiReviewNoteTagLine tag={aiReview} /> : null}
 
         {/* Quote Block */}
         <DiffCommentQuote quote={quote} />

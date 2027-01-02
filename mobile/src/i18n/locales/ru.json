@@ -5196,7 +5196,8 @@
       "noteAdded": "Заметка добавлена",
       "notesCopied": "Заметки скопированы",
       "saveNoteFailed": "Не удалось сохранить заметку",
-      "saveNotesFailed": "Не удалось сохранить заметки по проверке"
+      "saveNotesFailed": "Не удалось сохранить заметки по проверке",
+      "sentNotesStillListed": "Заметки отправлены, но остались в списке."
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "Не удалось сохранить проверку",
@@ -6533,6 +6534,31 @@
       "unstageAll": "Убрать все из индекса",
       "onThisBranchHeading": "В этой ветке",
       "versusBase": "относительно {{base}}"
+    },
+    "aiReview": {
+      "branch": "Ветка против {{baseRef}}",
+      "failed": "Ревью с ИИ недоступно. Обновите Orca на хосте этого рабочего пространства.",
+      "findingCount": "Замечания: {{total}}",
+      "findings": "Замечания",
+      "interrupted": "Ревью прервано",
+      "reviewers": "Ревьюеры",
+      "reviewersWithOthers": "{{reviewer}}, также {{others}}",
+      "run": "Запустить ревью",
+      "runAgain": "Запустить снова",
+      "severityBlocker": "Блокер",
+      "severityNit": "Мелочь",
+      "severityNote": "Заметка",
+      "severityShouldFix": "Стоит исправить",
+      "snapshot": "Снимок {{treeish}}",
+      "stateCanceled": "Отменено",
+      "stateDone": "Готово",
+      "stateFailed": "Ошибка",
+      "stateQueued": "Ожидание",
+      "stateRunning": "Идёт ревью…",
+      "status": "Статус",
+      "stop": "Остановить ревью",
+      "title": "Ревью с ИИ",
+      "uncommitted": "Незакоммиченные"
     },
     "diff": {
       "truncatedPreview": "… diff обрезан для предпросмотра на мобильном …",

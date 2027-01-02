@@ -12,6 +12,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import { useIsSourceControlCard } from '../panel/worktree-scope'
 import { useCopyFeedbackState } from './copy-feedback'
+import {
+  aiReviewSeverityClassName,
+  aiReviewSeverityLabel
+} from '@/components/ai-review/ai-review-copy'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { listedPathSpelling } from '../../../../../../shared/git/status/git-path-decoration'
 
@@ -173,17 +177,31 @@ export function DiffCommentsInlineList({
                   <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] leading-none tabular-nums text-muted-foreground">
                     {getDiffCommentLineLabel(c, true)}
                   </span>
-                  <span className="shrink-0 rounded bg-muted/70 px-1 py-0.5 text-[10px] leading-none text-muted-foreground">
-                    {getDiffCommentSource(c) === 'markdown'
-                      ? t('auto.components.right.sidebar.SourceControl.94c42b252e', 'MD')
-                      : t('auto.components.right.sidebar.SourceControl.c56ba7fa06', 'Diff')}
-                  </span>
+                  {c.aiReview ? (
+                    <span
+                      className={cn(
+                        'shrink-0 rounded bg-muted/70 px-1 py-0.5 text-[10px] leading-none',
+                        aiReviewSeverityClassName(c.aiReview.severity)
+                      )}
+                    >
+                      {`${[c.aiReview.reviewerLabel, ...(c.aiReview.also ?? []).map((entry) => entry.reviewerLabel)].join(', ')} · ${aiReviewSeverityLabel(c.aiReview.severity, t)}`}
+                    </span>
+                  ) : (
+                    <span className="shrink-0 rounded bg-muted/70 px-1 py-0.5 text-[10px] leading-none text-muted-foreground">
+                      {getDiffCommentSource(c) === 'markdown'
+                        ? t('auto.components.right.sidebar.SourceControl.94c42b252e', 'MD')
+                        : t('auto.components.right.sidebar.SourceControl.c56ba7fa06', 'Diff')}
+                    </span>
+                  )}
                   {c.sentAt ? (
                     <span className="shrink-0 rounded bg-muted/70 px-1 py-0.5 text-[10px] leading-none text-muted-foreground">
                       {t('auto.components.right.sidebar.SourceControl.655633c08a', 'Sent')}
                     </span>
                   ) : null}
                   <span className="block min-w-0 flex-1 whitespace-pre-wrap break-words text-[11px] leading-snug text-foreground">
+                    {c.aiReview?.title ? (
+                      <span className="font-medium">{`${c.aiReview.title}: `}</span>
+                    ) : null}
                     {c.body}
                   </span>
                 </button>

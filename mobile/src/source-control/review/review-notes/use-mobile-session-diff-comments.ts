@@ -20,9 +20,9 @@ import {
 } from './mobile-diff-comments'
 import {
   createDeliveredDiffCommentMatcher,
-  mergeDiffCommentMutation,
-  type DiffCommentDeliverySnapshot
+  mergeDiffCommentMutation
 } from '#shared/file-review/diff-comment-mutation'
+import type { DiffCommentDeliverySnapshot } from '#shared/file-review/diff-comment-delivery-snapshot'
 import {
   clearDeliveredReviewNotes,
   createReviewNotesSync,
@@ -38,6 +38,7 @@ import { recomputeOn } from '../../../hooks/recompute-on'
 import { loadErrorLine } from '../../../components/feedback/load-error-description'
 import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 import { isRecord } from '#shared/validation/record'
+import { AiReviewNoteTagSchema } from '#shared/ai-review/ai-review-schema'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
 const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
@@ -79,6 +80,7 @@ function rawDiffCommentDeliverySnapshots(
     ) {
       return []
     }
+    const aiReview = AiReviewNoteTagSchema.safeParse(entry.aiReview).data
     return [
       {
         id: entry.id,
@@ -88,7 +90,8 @@ function rawDiffCommentDeliverySnapshots(
         ...(entry.startLine !== undefined ? { startLine: entry.startLine } : {}),
         ...(entry.selectedText !== undefined ? { selectedText: entry.selectedText } : {}),
         ...(entry.source !== undefined ? { source: entry.source } : {}),
-        ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {})
+        ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
+        ...(aiReview !== undefined ? { aiReview } : {})
       }
     ]
   })
@@ -458,10 +461,12 @@ export function useMobileSessionDiffComments(
             })
         })
       } catch {
-        // clearDeliveredReviewNotes already restored the delivered notes.
+        // clearDeliveredReviewNotes already restored the delivered notes; say they were still delivered.
+        const message = "Notes sent, but they're still in the list."
+        showToast(translate('session.useDiffComments.sentNotesStillListed', message), 1600)
       }
     },
-    [client, isFloatingWorkspaceRoute, notesSync, showDiffComments, withBusy, worktreeId]
+    [client, isFloatingWorkspaceRoute, notesSync, showDiffComments, showToast, withBusy, worktreeId]
   )
   return {
     loadDiffComments,

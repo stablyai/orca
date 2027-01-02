@@ -34,6 +34,7 @@ import { useServerSettingValue } from '../host-scope/use-host-setting'
 import { normalizeDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { HostedReviewCreationDefaults } from './HostedReviewCreationDefaults'
+import { aiReviewSettingsSection } from './AiReviewSettingsSection'
 import {
   getHostedReviewCreationDefaultsSearchEntry,
   getShowSourceControlAiActionsSearchEntry
@@ -250,6 +251,8 @@ export function CommitMessageAiPane({
       />
     )
   }
+
+  sections.push(aiReviewSettingsSection(searchQuery, { settings }))
 
   return (
     <div

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cleanGeneratedText,
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail
 } from './commit-message-agent-output'
@@ -48,6 +49,20 @@ describe('agent failure redaction', () => {
     ).toBe('NODE_ENV=production fatal: model gpt-5 not found hint: run codex login')
     expect(sanitizeAgentFailureDetail('error: token: expired, please run codex login')).toBe(
       'error: token: expired, please run codex login'
+    )
+  })
+})
+
+describe('review answer cleanup', () => {
+  it('keeps a findings object that also has a text field', () => {
+    const answer = '{"text":"[]","findings":[{"file":"a.ts","line":1,"title":"Bug"}]}'
+    expect(cleanGeneratedText(answer, 'review')).toBe(answer)
+  })
+
+  it('keeps text after a quoted [Tokens] line and drops only a trailing usage line', () => {
+    const answer = 'Looks off:\n[Tokens] is a label here\nsee line 3\n[Tokens] in: 10 out: 2'
+    expect(cleanGeneratedText(answer, 'review')).toBe(
+      'Looks off:\n[Tokens] is a label here\nsee line 3'
     )
   })
 })
