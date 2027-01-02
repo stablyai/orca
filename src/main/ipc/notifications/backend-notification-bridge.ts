@@ -1,5 +1,8 @@
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
-import { notificationWasAcknowledged } from '#shared/notifications/notification-attention-acknowledgement'
+import {
+  notificationWasAcknowledged,
+  unpositionedNotificationMatchesReadPane
+} from '#shared/notifications/notification-attention-acknowledgement'
 import {
   structuredPromptWasSettled,
   type StructuredAttentionState
@@ -106,17 +109,16 @@ function createPendingDispatches(requests: Requests) {
       host?: NotificationDispatchRequest['executionHost'],
       explicitPane?: string
     ) {
-      cancel(
-        (request) =>
+      cancel((request) => {
+        const announcement = { ...request, origin: request.structuredOrigin }
+        return (
           (explicitPane
             ? request.paneKey === explicitPane
             : !request.viewedPrompt || !!acknowledgement.worktree) &&
-          notificationWasAcknowledged(
-            { ...request, origin: request.structuredOrigin },
-            acknowledgement,
-            host
-          )
-      )
+          (notificationWasAcknowledged(announcement, acknowledgement, host) ||
+            unpositionedNotificationMatchesReadPane(announcement, acknowledgement, host))
+        )
+      })
     },
     settle(state: StructuredAttentionState) {
       cancel((request) =>

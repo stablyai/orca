@@ -1,8 +1,11 @@
 import {
   attentionOriginWasRead,
+  isAgentSessionQuestionAttentionKey,
   type StructuredAttentionOrigin
 } from '../agent-session/view/agent-session-attention'
 import { agentSessionScopeKey } from '../agent-session/lifecycle/agent-session-record'
+import { botAccessRequestIdOfNotice } from '../bots/access/bot-access-request'
+import { producerNotificationId } from './notification-delivery-id'
 import type {
   NotificationAttentionAcknowledgement,
   NotificationDispatchRequest
@@ -13,6 +16,26 @@ type Announcement = Pick<
   NotificationDispatchRequest,
   'worktreeId' | 'executionHost' | 'workspaceExecutionHostId' | 'paneKey'
 > & { origin?: StructuredAttentionOrigin }
+
+type UnpositionedAnnouncement = Pick<
+  NotificationDispatchRequest,
+  'executionHost' | 'paneKey' | 'notificationId'
+> & { origin?: StructuredAttentionOrigin }
+
+function isRetirableUnpositionedNotification(entry: UnpositionedAnnouncement): boolean {
+  if (
+    entry.origin !== undefined ||
+    typeof entry.paneKey !== 'string' ||
+    entry.paneKey.length === 0
+  ) {
+    return false
+  }
+  const producerId = producerNotificationId(entry.notificationId, entry.executionHost)
+  return (
+    !isAgentSessionQuestionAttentionKey(producerId) &&
+    botAccessRequestIdOfNotice(producerId) === null
+  )
+}
 
 /** Transport ownership is separate from the producer's local/SSH/WSL location. */
 export function notificationWasAcknowledged(
@@ -47,6 +70,38 @@ export function notificationWasAcknowledged(
     workspace !== undefined &&
     entry.worktreeId === workspace.workspaceId &&
     workspaceExecutionHostId === acknowledgedExecutionHostId
+  )
+}
+
+/** Already-delivered unpositioned alerts on a read pane retire with it; future ones never do. */
+export function unpositionedNotificationMatchesReadPane(
+  entry: UnpositionedAnnouncement,
+  acknowledgement: NotificationAttentionAcknowledgement,
+  executionHost?: NotificationDispatchRequest['executionHost']
+): boolean {
+  if (entry.executionHost !== executionHost || !isRetirableUnpositionedNotification(entry)) {
+    return false
+  }
+  const entryPaneKey = toHostSessionPaneKey(entry.paneKey!)
+  return acknowledgement.reads.some(
+    (read) =>
+      typeof read.paneKey === 'string' &&
+      read.paneKey.length > 0 &&
+      toHostSessionPaneKey(read.paneKey) === entryPaneKey
+  )
+}
+
+/** Already-delivered unpositioned alerts on explicitly read panes retire without poisoning future alerts. */
+export function unpositionedNotificationMatchesPaneKeys(
+  entry: UnpositionedAnnouncement,
+  paneKeys: ReadonlySet<string>,
+  executionHost?: NotificationDispatchRequest['executionHost']
+): boolean {
+  return (
+    paneKeys.size > 0 &&
+    entry.executionHost === executionHost &&
+    isRetirableUnpositionedNotification(entry) &&
+    paneKeys.has(toHostSessionPaneKey(entry.paneKey!))
   )
 }
 
