@@ -80,7 +80,15 @@ const StatusSchema = z.looseObject({ state: z.string() }).transform((raw, ctx): 
 
 // Strings, not enums: a future install mode or reason reads as not automatic.
 const SupportSchema = z
-  .looseObject({ installMode: z.string(), automatic: z.boolean(), reason: z.string() })
+  .looseObject({
+    installMode: z.string(),
+    automatic: z.boolean(),
+    reason: z.string(),
+    distribution: z
+      .looseObject({ kind: z.enum(['app', 'server']), arch: z.string() })
+      .optional()
+      .catch(undefined)
+  })
   .transform((support): RemoteServerUpdateSupport => ({
     installMode:
       support.installMode === 'interactive' || support.installMode === 'supervised-headless-serve'
@@ -96,7 +104,8 @@ const SupportSchema = z
       support.reason === 'disabled-by-host-policy'
         ? support.reason
         : 'updater-unavailable',
-    ...(support.manualOnly === true ? { manualOnly: true as const } : {})
+    ...(support.manualOnly === true ? { manualOnly: true as const } : {}),
+    ...(support.distribution ? { distribution: support.distribution } : {})
   }))
 
 const SnapshotSchema = z

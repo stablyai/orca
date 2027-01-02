@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import * as z from 'zod'
-import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import {
+  canServerUpdateItself,
+  REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
 import type { RemoteServerUpdateSupport } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { subscribeSharedClientEvents } from '../../../transport/connection/shared-client-events'
@@ -49,8 +52,7 @@ export function useServerAutomaticUpdates(props: {
   const { client, online, support, showToast } = props
   const updatesItself =
     props.hostCapabilities.includes(REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY) &&
-    support?.automatic === true &&
-    support.installMode === 'supervised-headless-serve'
+    canServerUpdateItself(support)
   const [saved, setSaved] = useState<boolean | undefined>(undefined)
   const [pending, setPending] = useState<boolean | null>(null)
   // Reads overlap (opening, a change elsewhere, a failed save); the newest one asked for decides.
