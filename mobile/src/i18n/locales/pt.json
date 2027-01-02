@@ -5679,7 +5679,7 @@
     },
     "nativeChatText": {
       "heading": "TEXTO",
-      "footer": "Tamanho do texto também está no menu de cada chat.",
+      "footer": "O tamanho do texto também está no menu de cada chat.",
       "size": "Tamanho do texto",
       "smaller": "Texto menor",
       "larger": "Texto maior",

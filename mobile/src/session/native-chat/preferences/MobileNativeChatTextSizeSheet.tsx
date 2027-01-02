@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect } from 'react'
 import { Text, View } from 'react-native'
 import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
@@ -12,6 +12,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import {
   defaultNativeChatTextSettings,
   previewNativeChatTextSize,
+  saveNativeChatTextSizePreview,
   updateNativeChatTextSettings,
   useNativeChatTextSettings
 } from './native-chat-text-settings'
@@ -24,42 +25,20 @@ export function MobileNativeChatTextSizeSheet({
   visible: boolean
   onClose: () => void
 }) {
-  const unsaved = useRef<number | null>(null)
-  const save = (size: number) => {
-    unsaved.current = null
-    void updateNativeChatTextSettings({ size })
-  }
   return (
-    <BottomDrawer
-      visible={visible}
-      onClose={onClose}
-      // A drag the system cut short never said it ended.
-      onAfterClose={() => unsaved.current !== null && save(unsaved.current)}
-      dimsBackground={false}
-      dragContentToDismiss
-    >
-      <TextSizeControls
-        onPreview={(size) => {
-          unsaved.current = size
-          previewNativeChatTextSize(size)
-        }}
-        onSave={save}
-      />
+    <BottomDrawer visible={visible} onClose={onClose} dimsBackground={false} dragContentToDismiss>
+      <TextSizeControls />
     </BottomDrawer>
   )
 }
 
-function TextSizeControls({
-  onPreview,
-  onSave
-}: {
-  onPreview: (size: number) => void
-  onSave: (size: number) => void
-}) {
+function TextSizeControls() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { size } = useNativeChatTextSettings()
   const standard = defaultNativeChatTextSettings().size
+  const save = (next: number) => void updateNativeChatTextSettings({ size: next })
+  useEffect(() => saveNativeChatTextSizePreview, [])
   return (
     <View testID="chat-text-size-sheet">
       <SheetHeader
@@ -68,10 +47,14 @@ function TextSizeControls({
         trailing={{
           label: t('settings.nativeChatText.sizeReset', 'Reset'),
           disabled: size === standard,
-          onPress: () => onSave(standard)
+          onPress: () => save(standard)
         }}
       />
-      <NativeChatTextSizeSlider size={size} onValueChange={onPreview} onSlidingComplete={onSave} />
+      <NativeChatTextSizeSlider
+        size={size}
+        onValueChange={previewNativeChatTextSize}
+        onSlidingComplete={save}
+      />
       <Text style={styles.note}>
         {t('settings.nativeChatText.sizeEverywhere', 'Applies to all your chats.')}
       </Text>

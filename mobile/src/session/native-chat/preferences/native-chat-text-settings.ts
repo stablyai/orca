@@ -98,6 +98,8 @@ let snapshot: Snapshot = {
   settings: { size: BASE_TEXT_SIZE, font: DEFAULT_FONT, lineSpacing: 'default' },
   stored: false
 }
+// The size being picked, shown but not saved yet.
+let previewed: number | null = null
 // A change made while a read is in flight wins over that older read.
 let changeCount = 0
 let writes: Promise<void> = Promise.resolve()
@@ -159,7 +161,12 @@ subscribeMirroredKey(NATIVE_CHAT_TEXT_KEY, (raw, source) => {
 function adoptStored(raw: string | null): void {
   const stored = parseSettings(raw)
   pickedFont = stored?.font ?? null
-  adopt(stored?.settings ?? null)
+  const settings = stored?.settings ?? null
+  adopt(
+    previewed === null
+      ? settings
+      : { ...(settings ?? defaultNativeChatTextSettings()), size: previewed }
+  )
 }
 // Read on load: a page's chat chunk loads after its storage arrives, so the first frame has the saved size.
 // An edit waits for this read, so it never merges into the defaults and overwrites what was saved.
@@ -183,6 +190,7 @@ function persist(
 ): Promise<void> {
   changeCount += 1
   const change = changeCount
+  previewed = null
   pickedFont = font
   adopt(settings)
   // Queue writes so a slower earlier save cannot land after a newer one.
@@ -207,9 +215,15 @@ export function updateNativeChatTextSettings(
 
 /** Shows a size in the chats as it is being picked; `updateNativeChatTextSettings` saves the pick. */
 export function previewNativeChatTextSize(size: number): void {
-  // A read already on its way must not put the old size back under the finger.
-  changeCount += 1
-  adopt({ ...snapshot.settings, size: clampNativeChatTextSize(size) })
+  previewed = clampNativeChatTextSize(size)
+  adopt({ ...snapshot.settings, size: previewed })
+}
+
+/** Saves a size still only shown: a drag the system cut short never said it ended. */
+export function saveNativeChatTextSizePreview(): void {
+  if (previewed !== null) {
+    void updateNativeChatTextSettings({ size: previewed })
+  }
 }
 
 /** Puts the defaults back; returns what puts the person's choices back, or null when there are none. */
