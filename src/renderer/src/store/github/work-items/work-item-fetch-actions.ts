@@ -153,6 +153,7 @@ export const createWorkItemFetchActions = (
         if (controller.signal.aborted || !get().githubSourceCollections.current(attempt)) {
           return undefined
         }
+        const savedBefore = get().workItemsCache[key]?.data ?? []
         const envelope = await listGitHubWorkItemsForRepo(
           requestContext,
           {
@@ -185,7 +186,7 @@ export const createWorkItemFetchActions = (
           options?.sourceContext
         )
         // Older search rows can't undo an accepted task record; newer ones still show.
-        const items: GitHubWorkItem[] = [
+        const answered = [
           ...get().githubTaskCache.acceptSearch(
             envelope.items.map((item) => ({
               ...item,
@@ -195,6 +196,12 @@ export const createWorkItemFetchActions = (
             binding
           )
         ]
+        // Why: this answer may predate an issue created while it was loading; the next answer decides.
+        const createdMeanwhile = (get().workItemsCache[key]?.data ?? []).filter(
+          (row) =>
+            row.namedBySearch && ![...savedBefore, ...answered].some((other) => other.id === row.id)
+        )
+        const items: GitHubWorkItem[] = [...createdMeanwhile, ...answered]
         const partialWorkItems = isWorkItemPageIncomplete(envelope.errors)
         if (options?.requireComplete && partialWorkItems) {
           throw new Error('GitHub work-item fetch returned a partial result.')

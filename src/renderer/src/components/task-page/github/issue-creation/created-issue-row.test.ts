@@ -129,3 +129,20 @@ it.each(['answers', 'fails and shows its saved list'])(
     expect((await loading)?.items.map((item) => item.number)).toEqual([50, 9, ...alphaRows])
   }
 )
+
+it("keeps a created issue through its own repo's older answer, but not the next one", async () => {
+  listWorkItems.mockResolvedValue(answer('alpha', [1]))
+  await fetchList([alpha])
+  const slowAlpha = Promise.withResolvers<unknown>()
+  listWorkItems.mockReturnValue(slowAlpha.promise)
+  const loading = fetchList([alpha], true)
+  await vi.waitFor(() => expect(listWorkItems).toHaveBeenCalledTimes(2))
+  addCreatedIssueToSavedList(created, alpha, LIMIT, QUERY)
+  slowAlpha.resolve(answer('alpha', [2, 1]))
+
+  expect((await loading)?.items.map((item) => item.number)).toEqual([50, 2, 1])
+  expect(savedList(alpha)?.map((item) => item.number)).toEqual([50, 2, 1])
+
+  listWorkItems.mockResolvedValue(answer('alpha', [2, 1]))
+  expect((await fetchList([alpha], true))?.items.map((item) => item.number)).toEqual([2, 1])
+})
