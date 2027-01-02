@@ -34,7 +34,11 @@ import { withRepoHostOwnership } from '../listing/worktree-host-ownership'
 import { lastAppliedWorktreeScan, watchWorktreeScans } from '../listing/worktree-refresh-result'
 import { getRepoRegistrationHostIds } from '#shared/repository/repo-host-identity'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
-import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { worktreeGitRows } from '@/lib/workspace/ownership/worktree-git-rows'
 import { selectDetectedWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
@@ -54,6 +58,8 @@ export function createUpdateWorktreeGitIdentity(
 ): WorktreeSlice['updateWorktreeGitIdentity'] {
   const rereads = new Map<string, Promise<boolean>>()
   const failedRereads = new Map<string, { lastScan: number; stopWatching: () => void }>()
+  /** The branch Git last reported for each workspace whose re-read is running. */
+  const branchesDuringReread = new Map<string, string | null>()
 
   /** A switch made while Orca was closed shows only as a saved owner that is not checked out. */
   const clearAfterUnseenSwitch = (
@@ -73,7 +79,11 @@ export function createUpdateWorktreeGitIdentity(
       return
     }
     const repoId = getRepoIdFromWorktreeId(worktreeId)
-    const hostId = ownerHostId ?? staleRow.hostId ?? soleRegistrationHostId(get().repos, repoId)
+    // A paired server lists its SSH workspaces itself, so its listing is the one to ask for.
+    const pairedServerId = staleRow.runtimeOwnerEnvironmentId?.trim()
+    const hostId = pairedServerId
+      ? toRuntimeExecutionHostId(pairedServerId)
+      : (ownerHostId ?? staleRow.hostId ?? soleRegistrationHostId(get().repos, repoId))
     if (!hostId) {
       return
     }
@@ -109,7 +119,13 @@ export function createUpdateWorktreeGitIdentity(
         })
       rereads.set(key, reread)
     }
+    branchesDuringReread.set(worktreeId, branch)
     void reread.then((listed) => {
+      // The listing can be older than a switch back to the review's branch.
+      if (branchesDuringReread.get(worktreeId) !== branch) {
+        return
+      }
+      branchesDuringReread.delete(worktreeId)
       if (listed && readStaleRow()) {
         update(worktreeId, { branch }, ownerHostId, true)
       }
@@ -351,6 +367,9 @@ export function createUpdateWorktreeGitIdentity(
   }
 
   return (worktreeId, identity, ownerHostId) => {
+    if (identity.branch !== undefined && branchesDuringReread.has(worktreeId)) {
+      branchesDuringReread.set(worktreeId, identity.branch)
+    }
     update(worktreeId, identity, ownerHostId, false)
     if (identity.branch) {
       clearAfterUnseenSwitch(worktreeId, identity.branch, ownerHostId)
