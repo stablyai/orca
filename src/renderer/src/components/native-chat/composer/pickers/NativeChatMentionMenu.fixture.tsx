@@ -1,3 +1,4 @@
+import { matchBotPinyin } from '../../native-chat-bot-pinyin'
 import { useMemo } from 'react'
 import { Users } from 'lucide-react'
 import { BotMentionHostText } from '@/components/bots/hosts/BotMentionHostBadge'
@@ -43,7 +44,7 @@ const FILES = [
 ]
 
 function rankedRoom(query: string, members: Member[], withFiles: boolean) {
-  const { matches, recentCount } = rankNativeChatRoomMembers(members, query, RECENT)
+  const { matches, recentCount } = rankNativeChatRoomMembers(members, query, RECENT, matchBotPinyin)
   const needle = query.toLowerCase()
   const files =
     !withFiles || /\s/.test(query)
@@ -219,4 +220,10 @@ const GREEK_MEMBERS: Member[] = [
 export const greekName = defineFixture({
   width: 560,
   render: () => <MentionPicker query="νικος" members={GREEK_MEMBERS} />
+})
+export const pinyinPrefix = defineFixture({
+  width: 460,
+  render: () => (
+    <MentionPicker query="luo" members={[{ ...MEMBERS[0], name: '洛琪希' }]} withFiles={false} />
+  )
 })
