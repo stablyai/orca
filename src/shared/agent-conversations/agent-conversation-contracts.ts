@@ -32,6 +32,8 @@ export type AgentConversationRow = {
   terminalHandle?: string
   title: string | null
   lastAssistantMessage: string | null
+  /** When the session entered its current `state`, in epoch ms. Unlike `updatedAt`, a new message or tool call leaves it alone; a new turn or session, or a `workingMode` change, restarts it. Old hosts omit it. */
+  stateStartedAt?: number
   updatedAt: number
 }
 
