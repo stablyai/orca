@@ -204,6 +204,47 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
     await expect(fixture.stage()).rejects.toThrow(/set-user-ID or set-group-ID/)
     expect(await readdir(fixture.remoteRoot)).toEqual([])
   })
+
+  it('extracts a verified linux-arm64 release archive and rejects wrong-arch or musl VERSION targets', async () => {
+    const arm64Fixture = await stageFixture(await buildSampleTarball('arm64'), 'arm64')
+    const extracted = await arm64Fixture.stage()
+    expect(extracted).toMatchObject({
+      runtime: 'node',
+      appVersion: '1.4.300',
+      fullVersion: '0.1.0+abcdef123456',
+      nodeVersion: '22.14.0',
+      nodeSha256: digest
+    })
+
+    const badDigestFixture = await stageFixture(await buildSampleTarball('arm64'), 'arm64')
+    await expect(badDigestFixture.stage({ sha256: '0'.repeat(64) })).rejects.toThrow(
+      /SHA-256 mismatch for orca-server-linux-arm64\.tar\.gz/
+    )
+    expect(await readdir(badDigestFixture.remoteRoot)).toEqual([])
+
+    const x64BytesAsArm64 = await stageFixture(await buildSampleTarball('x64'), 'arm64')
+    await expect(x64BytesAsArm64.stage()).rejects.toThrow(
+      /orca-server-linux-arm64\.tar\.gz has incompatible target metadata/
+    )
+    expect(await readdir(x64BytesAsArm64.remoteRoot)).toEqual([])
+
+    const muslDir = await makeTempDir()
+    const topName = 'orca-server-1.4.300-linux-arm64'
+    const topDir = join(muslDir, topName)
+    await mkdir(join(topDir, 'orcad'), { recursive: true })
+    await writeFile(
+      join(topDir, 'VERSION'),
+      'orca 1.4.300\norcad 0.1.0+abcdef123456\nnode 22.14.0\ntarget linux-arm64-musl\n'
+    )
+    await writeFile(join(topDir, 'orcad', '.version'), '0.1.0+abcdef123456\n')
+    const muslArchive = join(muslDir, 'musl.tar.gz')
+    await createTar({ file: muslArchive, cwd: muslDir, gzip: true, portable: true }, [topName])
+    const muslFixture = await stageFixture(await readFile(muslArchive), 'arm64')
+    await expect(muslFixture.stage()).rejects.toThrow(
+      /orca-server-linux-arm64\.tar\.gz has incompatible target metadata/
+    )
+    expect(await readdir(muslFixture.remoteRoot)).toEqual([])
+  })
 })
 
 afterEach(async () => {
@@ -307,6 +348,41 @@ describe('orcad release source', () => {
       })
     ).rejects.toThrow(/65536 byte limit/)
     expect(cancelled).toBe(true)
+  })
+
+  it('selects only the linux-arm64 asset and digest on arm64 and refuses x64-only releases', async () => {
+    const x64Digest = '1'.repeat(64)
+    const arm64Digest = '2'.repeat(64)
+    const bothSums = `${x64Digest}  orca-server-linux-x64.tar.gz\n${arm64Digest}  orca-server-linux-arm64.tar.gz\n`
+
+    await expect(
+      resolveOrcadReleaseTarget({
+        arch: 'arm64',
+        targetTag: 'v1.4.329',
+        fetcher: async () => new Response(bothSums)
+      })
+    ).resolves.toEqual({
+      available: true,
+      release: {
+        tag: 'v1.4.329',
+        version: '1.4.329',
+        assetName: 'orca-server-linux-arm64.tar.gz',
+        tarballUrl: `${publishedReleaseUrl}/download/v1.4.329/orca-server-linux-arm64.tar.gz`,
+        expectedSha256: arm64Digest
+      }
+    })
+
+    const x64OnlySums = `${x64Digest}  orca-server-linux-x64.tar.gz\n`
+    await expect(
+      resolveOrcadReleaseTarget({
+        arch: 'arm64',
+        targetTag: 'v1.4.329',
+        fetcher: async () => new Response(x64OnlySums)
+      })
+    ).resolves.toEqual({
+      available: false,
+      reason: 'asset-missing'
+    })
   })
 })
 

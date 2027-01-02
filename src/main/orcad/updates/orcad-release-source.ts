@@ -6,6 +6,7 @@ import {
   FetchResponseBodyTooLargeError,
   readFetchResponseBytesWithinLimit
 } from '#shared/network/fetch-response-body'
+import type { LinuxServerArch } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '#shared/updater/release-channel'
 import { updaterFailureText } from '#shared/updater/updater-failure-copy'
 import { GITHUB_RELEASE_STORAGE_HOSTS } from '../../updater/releases/github-release-storage-hosts'
@@ -22,7 +23,7 @@ const SAFE_TAG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
 const GITHUB_RELEASE_HOSTS = new Set(['github.com', ...GITHUB_RELEASE_STORAGE_HOSTS])
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
-export type LinuxServerArch = 'x64' | 'arm64'
+export type { LinuxServerArch }
 
 export type OrcadReleaseTarget = {
   tag: string

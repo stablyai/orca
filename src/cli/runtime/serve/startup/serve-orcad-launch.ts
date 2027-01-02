@@ -37,6 +37,7 @@ import {
 import { ORCA_SERVE_APPIMAGE_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '#shared/speech/native-recognizer/speech-recognizer-package'
 import {
+  asLinuxServerArch,
   ORCA_SERVE_CANDIDATE_TXN_ENV,
   ORCA_SERVE_SUPERVISOR_IPC_ENV,
   ORCAD_SUPERVISOR_IPC_VERSION
@@ -280,11 +281,8 @@ export async function loadSupervisedOrcadUpdate(options: {
     appImageRelaunchTarget: string | null
   ) => Promise<number>
 }) {
-  if (
-    process.platform !== 'linux' ||
-    process.arch !== 'x64' ||
-    process.env[SERVE_RUNTIME_ENV] === 'electron'
-  ) {
+  const arch = asLinuxServerArch(process.platform, process.arch)
+  if (!arch || process.env[SERVE_RUNTIME_ENV] === 'electron') {
     return null
   }
   const mod = await import('../updates/serve-orcad-update-controller.js').catch(
@@ -297,7 +295,7 @@ export async function loadSupervisedOrcadUpdate(options: {
     return null
   }
   return mod.createSupervisedOrcadUpdateForLaunch({
-    arch: 'x64',
+    arch,
     appRoot: options.appRoot,
     userDataPath: options.userDataPath,
     args: options.args,

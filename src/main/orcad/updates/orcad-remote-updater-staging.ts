@@ -31,7 +31,11 @@ import {
   orcadCoreArtifacts,
   orcadReleaseRuntimeIdentity
 } from './orcad-release-runtime'
-import type { LinuxServerArch, OrcadReleaseTarget } from './orcad-release-source'
+import {
+  orcadLinuxServerAssetName,
+  type LinuxServerArch,
+  type OrcadReleaseTarget
+} from './orcad-release-source'
 import { probeOrcadRemoteStoreWritable } from './orcad-remote-updater-eligibility'
 import { assertOrcadTerminalRestartSafe } from './orcad-terminal-restart-safety'
 import { cancellableTransport, gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
@@ -67,6 +71,12 @@ export async function stageAndPreflightOrcadRelease(options: {
     throw new Error('Update storage directory is not writable.')
   }
   const serverTarget = options.arch === 'arm64' ? 'linux-arm64-glibc' : 'linux-x64-glibc'
+  const expectedAssetName = orcadLinuxServerAssetName(options.arch)
+  if (options.release.assetName !== expectedAssetName) {
+    throw new Error(
+      `Release archive ${options.release.assetName} does not match host architecture (${expectedAssetName}).`
+    )
+  }
   const downloadRelease = options.downloadRelease ?? downloadAndExtractOrcadRelease
   const installBundle = options.installBundle ?? installOrcadBundle
   const preflightSlot = options.preflight ?? preflightInstalledOrcad

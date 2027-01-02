@@ -381,6 +381,42 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
   })
 })
 
+describe('staging architecture fail-closed check', () => {
+  it.each([
+    ['arm64', 'linux-arm64', 'orca-server-linux-x64.tar.gz', 'orca-server-linux-arm64.tar.gz'],
+    ['x64', 'linux-x64', 'orca-server-linux-arm64.tar.gz', 'orca-server-linux-x64.tar.gz']
+  ] as const)(
+    'refuses a wrong-architecture release asset on %s before downloading',
+    async (arch, platform, wrongAsset, expectedAsset) => {
+      const profile = await makeProfile()
+      let downloaded = false
+      await expect(
+        stageAndPreflightOrcadRelease({
+          userDataPath: profile.userDataPath,
+          installRoot: profile.slotDir(C),
+          arch,
+          host: getRemoteHostPlatform(platform),
+          release: {
+            tag: 'v1.4.301',
+            version: '1.4.301',
+            assetName: wrongAsset,
+            tarballUrl: `https://example.invalid/${wrongAsset}`,
+            expectedSha256: sha('0')
+          },
+          downloadRelease: async () => {
+            downloaded = true
+            throw new Error('must not download wrong-arch asset')
+          },
+          onPercent: () => {}
+        })
+      ).rejects.toThrow(
+        `Release archive ${wrongAsset} does not match host architecture (${expectedAsset}).`
+      )
+      expect(downloaded).toBe(false)
+    }
+  )
+})
+
 const NODE_VERSION = '24.99.1'
 
 /** A release as the verified archive step hands it over, with a stand-in runtime that answers the preflight. */

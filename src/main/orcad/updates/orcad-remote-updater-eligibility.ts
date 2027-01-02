@@ -3,10 +3,12 @@ import { access, constants, mkdir, readFile, realpath, rm, stat, writeFile } fro
 import { dirname, join, resolve } from 'node:path'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
+  asLinuxServerArch,
   ORCAD_REMOTE_DIRNAME,
   orcadPendingActivationPath,
   orcadUpdateNoticePath,
   parseOrcadServerTarballManifest,
+  type LinuxServerArch,
   type OrcadPendingActivationIntent
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type {
@@ -23,7 +25,7 @@ import {
 } from '../../filesystem/durable-file-write'
 import type { OrcadShutdownTrigger } from '../host-lifecycle/orcad-lifecycle'
 import type { downloadAndExtractOrcadRelease } from './orcad-release-archive'
-import type { LinuxServerArch, resolveOrcadReleaseTarget } from './orcad-release-source'
+import type { resolveOrcadReleaseTarget } from './orcad-release-source'
 import type { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
 import type { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
@@ -36,14 +38,6 @@ import {
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
   ORCAD_ACTIVATION_TRANSACTION_FILENAME
 } from '../../managed-server/activation/orcad-activation-transaction'
-
-export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): LinuxServerArch | null {
-  if (platform !== 'linux') {
-    return null
-  }
-  // arm64 stays gated off until tested on an arm64 Linux machine.
-  return arch === 'x64' ? arch : null
-}
 
 /** The slot store may not exist yet; its nearest existing ancestor decides. */
 export async function probeOrcadRemoteStoreWritable(
