@@ -24201,6 +24201,7 @@
         "waitingForUpload": "Waiting for upload to finish…",
         "pasteSaving": "Saving pasted text…",
         "preparingDrop": "Preparing dropped files…",
+        "imageCountLimit": "{{agent}} · Images {{count}}/{{limit}}",
         "imageReorderHint": "Drag to reorder, or press Shift with the Left or Right arrow key.",
         "imageMoved": "Image moved to position {{position}} of {{total}}.",
         "mentionUnavailable": "Can't send to this chat",

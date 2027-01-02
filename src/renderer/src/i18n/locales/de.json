@@ -24187,6 +24187,7 @@
         "waitingForUpload": "Warten auf den Abschluss des Uploads…",
         "pasteSaving": "Eingefügter Text wird gespeichert…",
         "preparingDrop": "Abgelegte Dateien werden vorbereitet…",
+        "imageCountLimit": "{{agent}} · Bilder {{count}}/{{limit}}",
         "imageReorderHint": "Zum Umsortieren ziehen oder Shift mit der linken oder rechten Pfeiltaste drücken.",
         "imageMoved": "Bild an Position {{position}} von {{total}} verschoben.",
         "mentionUnavailable": "An diesen Chat kann nichts gesendet werden",

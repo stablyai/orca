@@ -24193,6 +24193,7 @@
         "uploadIncomplete": "{{name}} 未完成上傳。{{reason}}",
         "searchBotChats": "搜尋聊天",
         "preparingDrop": "正在準備拖放的檔案…",
+        "imageCountLimit": "{{agent}} · 圖片 {{count}}/{{limit}}",
         "imageReorderHint": "拖曳以重新排序，或按住 Shift 再按向左或向右方向鍵。",
         "imageMoved": "圖片已移至第 {{position}} 個位置，共 {{total}} 個。"
       },
