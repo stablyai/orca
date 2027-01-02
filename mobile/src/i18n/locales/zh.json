@@ -8791,7 +8791,7 @@
       "reachSlack": "以 {{name}} 的身份在 Slack 中发消息",
       "reachGitHub": "以你的身份在 GitHub 上评论、评审和推送",
       "reachGitHubAs": "以 {{account}} 的身份在 GitHub 上评论、评审和推送",
-      "reachGitHubPersonsGit": "以 {{account}} 的身份在 GitHub 上评论和评审。如果电脑上有 git 登录，推送时会使用它，否则使用 {{account}}。",
+      "reachGitHubAsBots": "以 orca-bots 的身份在 GitHub 上工作",
       "reachGoogleEmail": "读取和发送你的邮件",
       "reachGoogleCalendar": "使用你的日历",
       "reachGoogleDrive": "使用你的云端硬盘文件",
@@ -10069,7 +10069,6 @@
       },
       "worksAs": {
         "account": "以 @{{name}} 的身份工作，来自 {{host}} 上的 gh。",
-        "pushes": "如果 {{host}} 上有你自己的 git 登录，推送时会使用它。",
         "app": "以 orca-bots 的身份工作。在 {{host}} 上运行 gh auth login，即可让它以你的身份工作。",
         "appNoGh": "以 orca-bots 的身份工作。{{host}} 上需要有 gh 才能创建拉取请求。",
         "connected": "以 @{{name}} 的身份工作。",

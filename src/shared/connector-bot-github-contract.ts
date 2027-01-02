@@ -51,8 +51,7 @@ const WorksAs: z.ZodType<GitHubWorksAs> = lazyZodSchema(() =>
     z.object({
       kind: z.literal('bot'),
       canSignIn: z.boolean(),
-      onTeam: z.literal(true).optional().catch(undefined),
-      personsGitFirst: z.literal(true).optional().catch(undefined)
+      onTeam: z.literal(true).optional().catch(undefined)
     }),
     z.object({ kind: z.literal('none') })
   ])
@@ -198,27 +197,17 @@ export function gitHubOwnAccount(
   }
 }
 
-/** The account the bot works as on GitHub, as it is written there, and the line that says so. */
-export type GitHubReach = { account: string; copy: 'reachGitHubAs' | 'reachGitHubPersonsGit' }
-
-/** Null where the bot can't work there yet, undefined where its host doesn't say. */
+/** The account the bot works as on GitHub, as it is written there; null where it can't work there yet,
+ *  undefined where its host doesn't say. */
 export function gitHubAccountWorkedAs(
   state: ConnectorGitHubState | null,
   botId: string
-): GitHubReach | null | undefined {
+): string | null | undefined {
   const worksAs = gitHubWorksAsOf(state, botId)
   if (worksAs?.kind === 'none') {
     return null
   }
-  return (
-    worksAs && {
-      account: 'name' in worksAs ? `@${worksAs.name}` : 'orca-bots',
-      copy:
-        worksAs.kind === 'bot' && worksAs.personsGitFirst
-          ? 'reachGitHubPersonsGit'
-          : 'reachGitHubAs'
-    }
-  )
+  return worksAs && ('name' in worksAs ? `@${worksAs.name}` : 'orca-bots')
 }
 
 /** Linked, with an installation: a bot turned on for GitHub answers there. */

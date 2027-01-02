@@ -33105,8 +33105,8 @@
       },
       "worksAs": {
         "account": "Works as @{{name}}, from gh on {{host}}.",
-        "pushes": "Pushes use your own git login if {{host}} has one.",
         "app": "Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.",
+        "appHere": "Works as orca-bots. Run <code>gh auth login</code> to work as you.",
         "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
         "copy": "Copy {{text}}",
         "thisComputer": "this computer",
@@ -33299,7 +33299,7 @@
       "controlBriefAsApp": "They can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as {{account}}.",
       "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
-      "reachGitHubPersonsGit": "Comment and review on GitHub as {{account}}. Pushes use the computer’s own git login if it has one, otherwise {{account}}."
+      "reachGitHubAsBots": "Work on GitHub as orca-bots"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",

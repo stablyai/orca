@@ -16,9 +16,9 @@ import {
   nativeChatPermissionModeLabel
 } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import type { Bot } from '#shared/bot-types'
-import type { GitHubReach } from '#shared/connector-bot-github-contract'
 import {
   BOT_ACCESS_COPY,
+  gitHubReachCopy,
   ownNameCopy,
   type BotAccessCopyId
 } from '#shared/bots/access/bot-access-copy'
@@ -84,7 +84,7 @@ export function BotAccessControlLine({
   outsiders?: string | null
   /** The service the bot works in under its own name; see BotWhoCanAskService. */
   ownNameIn?: string
-  gitHubAs?: GitHubReach | null
+  gitHubAs?: string | null
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -97,7 +97,7 @@ export function BotAccessControlLine({
       ? copy(t, ownNameCopy(ownNameIn)[conditional ? 'ifAdded' : 'brief'], {
           name: bot.name,
           service: ownNameIn,
-          account: gitHubAs?.account
+          account: gitHubAs
         })
       : null
     // Without GitHub there, "here" on its page would promise it.
@@ -181,7 +181,7 @@ function reachWords(
   line: BotReachLine,
   place: { computer: string },
   ownNameIn?: string,
-  gitHubAs?: GitHubReach | null,
+  gitHubAs?: string | null,
   statuses?: HostStructuredAgentsStatuses
 ): { title: string; detail?: string; Icon: React.ElementType } {
   switch (line.kind) {
@@ -197,7 +197,7 @@ function reachWords(
       return {
         title:
           line.connector === 'github' && gitHubAs
-            ? copy(t, gitHubAs.copy, { account: gitHubAs.account })
+            ? copy(t, gitHubReachCopy(gitHubAs), { account: gitHubAs })
             : ownNameIn
               ? copy(t, 'reachOwnName', { name: bot.name, service: ownNameIn })
               : copy(t, CONNECTOR_REACH_COPY[line.connector], { name: bot.name }),
@@ -221,7 +221,7 @@ function BotAccessReachList({
   connector: BotAccessConnector | null
   approvers?: BotAccessApprovers
   ownNameIn?: string
-  gitHubAs?: GitHubReach | null
+  gitHubAs?: string | null
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -274,7 +274,7 @@ export function BotAccessDetails({
   connector: BotAccessConnector
   approvers?: BotAccessApprovers
   ownNameIn?: string
-  gitHubAs?: GitHubReach | null
+  gitHubAs?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [reachOpen, setReachOpen] = useState(false)

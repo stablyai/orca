@@ -17,7 +17,6 @@ import { chatAppConnectors, searchError, type ChatAppReads } from './who-can-ask
 import type { BotAccessConnector } from '#shared/bots/access/bot-access-reach'
 import {
   gitHubAccountWorkedAs,
-  type GitHubReach,
   gitHubLinkedAccounts,
   type ConnectorGitHubState
 } from '#shared/connector-bot-github-contract'
@@ -75,7 +74,7 @@ export type WhoCanAskConnector = {
   /** The owner's own accounts there: found as the owner, never offered. */
   ownerIds: readonly string[]
   /** The account the bot works as on GitHub, where its host says. */
-  gitHubAs?: GitHubReach | null
+  gitHubAs?: string | null
 }
 
 type LinkRead<T> = { value: T | null; checking: boolean }

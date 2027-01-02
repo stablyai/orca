@@ -101,11 +101,7 @@ export async function gitHubWorksAs(
   }
   return takesAppSignIn(bot.agent) &&
     (await botWorksAsApp({ ...deps, ghSignIn: async () => gh }, bot.id))
-    ? {
-        kind: 'bot',
-        canSignIn: gh === 'signed-out',
-        personsGitFirst: true
-      }
+    ? { kind: 'bot', canSignIn: gh === 'signed-out' }
     : undefined
 }
 

@@ -33474,7 +33474,7 @@
       "controlBriefAsApp": "{{name}} botunu GitHub’da {{account}} olarak çalıştırabilirler.",
       "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da {{account}} olarak çalıştırabilir.",
       "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
-      "reachGitHubPersonsGit": "GitHub’da {{account}} olarak yorum yapma ve değişiklikleri inceleme. Push işlemleri, varsa bilgisayarın Git oturumunu, yoksa {{account}} hesabını kullanır."
+      "reachGitHubAsBots": "GitHub’da orca-bots olarak çalışma"
     },
     "automations": {
       "failed": "Başarısız",
@@ -35222,8 +35222,8 @@
       },
       "worksAs": {
         "account": "@{{name}} olarak çalışır; gh oturumu: {{host}}.",
-        "pushes": "Push işlemleri, varsa kendi Git oturumunuzu kullanır ({{host}}).",
         "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın ({{host}}).",
+        "appHere": "orca-bots olarak çalışır. Sizin adınıza çalışması için <code>gh auth login</code> komutunu çalıştırın.",
         "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
         "copy": "{{text}} komutunu kopyala",
         "thisComputer": "bu bilgisayar",

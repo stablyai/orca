@@ -7,7 +7,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
 import type { Bot, BotMember } from '#shared/bot-types'
-import type { GitHubReach } from '#shared/connector-bot-github-contract'
 import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
 import type { BotPeopleFound } from '#shared/bots/access/bot-people-found'
 import { BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
@@ -61,7 +60,7 @@ export type BotWhoCanAskService = {
   /** The service, e.g. "Linear", while the bot works there under its own name, not as the owner. */
   ownNameIn?: string
   /** The account the bot works as on GitHub, where its host says. */
-  gitHubAs?: GitHubReach | null
+  gitHubAs?: string | null
   /** Its state is still being read, so `ownNameIn` isn't known yet: a review waits. */
   loading?: boolean
   /** Named in the access confirmation, e.g. "Slack" and its workspace. */
