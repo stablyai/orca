@@ -10,8 +10,10 @@ import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execu
 import { peerBoundRpcClient } from '../worktree/execution-hosts/peer-bound-rpc-client'
 import { serverRouteRpcClient } from '../worktree/execution-hosts/server-route-rpc-client'
 import { readMobileRegisteredAgents } from '../session/native-chat/agent-session/use-mobile-registered-agent'
-import { mobileAgentHostKey } from './mobile-agent-host-context'
+import { mobileAgentHostKey, UNRESOLVED_MOBILE_AGENT_HOST } from './mobile-agent-host-context'
 import { formatMobileAgentTypeLabel, mobileTuiAgentLabel } from './mobile-tui-agents'
+import { botAgentLabel } from '../bots/core/mobile-bot-sheet-copy'
+import { mobileStructuredSessionOpenMessage } from '../session/native-chat/agent-session/mobile-structured-session-open-message'
 import {
   getRegisteredAgentMark,
   registeredAgentMarksVersion,
@@ -212,10 +214,19 @@ describe('host-scoped mobile registered agent cache', () => {
     const versionABefore = registeredAgentMarksVersion('refresh-host-a')
     const globalBefore = registeredAgentMarksVersion()
 
-    // Re-reading identical (even duplicated) data on Host A is a complete no-op.
+    // Re-reading identical (even duplicated) data on Host A after Host B refreshes the unscoped
+    // fallback back to Host A without bumping Host A's or Host B's per-host versions.
     rememberRegisteredAgentMarks([rowA, rowA], 'refresh-host-a')
     expect(registeredAgentMarksVersion('refresh-host-a')).toBe(versionABefore)
-    expect(registeredAgentMarksVersion()).toBe(globalBefore)
+    expect(registeredAgentMarksVersion('refresh-host-b')).toBe(versionBBefore)
+    expect(registeredAgentMarksVersion()).toBe(globalBefore + 1)
+    expect(getRegisteredAgentMark('my-acp-refresh')?.displayName).toBe('Work')
+
+    // A second identical refresh on Host A when unscoped fallback already matches is a complete no-op.
+    const globalAfterSync = registeredAgentMarksVersion()
+    rememberRegisteredAgentMarks([rowA, rowA], 'refresh-host-a')
+    expect(registeredAgentMarksVersion('refresh-host-a')).toBe(versionABefore)
+    expect(registeredAgentMarksVersion()).toBe(globalAfterSync)
 
     // Removing the logo on Host A clears it on Host A only.
     rememberRegisteredAgentMarks(
@@ -251,5 +262,83 @@ describe('host-scoped mobile registered agent cache', () => {
     expect(getRegisteredAgentMark('my-acp-unscoped')?.iconUrl).toBe(
       'https://fallback.example/logo.png'
     )
+  })
+
+  it('scopes structured session open failure messages to the given host instead of stale last-read marks', async () => {
+    const clientA = fakeClient('open-msg-host-a', [
+      { agent: 'my-acp-open', displayName: 'Work', custom: true, capabilities: BASE_CAPS }
+    ])
+    const clientB = fakeClient('open-msg-host-b', [
+      { agent: 'my-acp-open', displayName: 'Personal', custom: true, capabilities: BASE_CAPS }
+    ])
+
+    await readMobileRegisteredAgents(clientA)
+    await readMobileRegisteredAgents(clientB)
+
+    const messageA = mobileStructuredSessionOpenMessage(
+      'gone',
+      'my-acp-open',
+      undefined,
+      undefined,
+      undefined,
+      clientA.getHostScope?.()
+    )
+    expect(messageA).toContain('Work')
+    expect(messageA).not.toContain('Personal')
+
+    const messageUnloaded = mobileStructuredSessionOpenMessage(
+      'gone',
+      'my-acp-open',
+      undefined,
+      undefined,
+      undefined,
+      mobileAgentHostKey('open-msg-host-c')
+    )
+    expect(messageUnloaded).toContain('My ACP Open')
+    expect(messageUnloaded).not.toContain('Personal')
+  })
+
+  it('keeps UNRESOLVED_MOBILE_AGENT_HOST fail-closed against last-read marks and writes', () => {
+    rememberRegisteredAgentMarks(
+      [
+        {
+          agent: 'my-acp-sentinel',
+          displayName: 'Computer A Work',
+          iconUrl: 'https://a.example/logo.png',
+          custom: true,
+          capabilities: BASE_CAPS
+        }
+      ],
+      'sentinel-host-a'
+    )
+    rememberRegisteredAgentMarks(
+      [
+        {
+          agent: 'my-acp-sentinel',
+          displayName: 'Should Not Store',
+          iconUrl: 'https://bad.example/logo.png',
+          custom: true,
+          capabilities: BASE_CAPS
+        }
+      ],
+      UNRESOLVED_MOBILE_AGENT_HOST
+    )
+
+    expect(mobileAgentHostKey(UNRESOLVED_MOBILE_AGENT_HOST)).toBe(UNRESOLVED_MOBILE_AGENT_HOST)
+    expect(mobileAgentHostKey(UNRESOLVED_MOBILE_AGENT_HOST, 'runtime:srv-1')).toBe(
+      UNRESOLVED_MOBILE_AGENT_HOST
+    )
+    expect(getRegisteredAgentMark('my-acp-sentinel', UNRESOLVED_MOBILE_AGENT_HOST)).toBeUndefined()
+    expect(formatMobileAgentTypeLabel('my-acp-sentinel', UNRESOLVED_MOBILE_AGENT_HOST)).toBe(
+      'My ACP Sentinel'
+    )
+    expect(botAgentLabel('my-acp-sentinel', UNRESOLVED_MOBILE_AGENT_HOST)).toBe('My ACP Sentinel')
+    expect(botAgentLabel('claude', UNRESOLVED_MOBILE_AGENT_HOST)).toBe('Claude Code')
+    expect(mobileTuiAgentLabel('my-acp-sentinel', UNRESOLVED_MOBILE_AGENT_HOST)).toBe(
+      'my-acp-sentinel'
+    )
+    expect(registeredAgentMarksVersion(UNRESOLVED_MOBILE_AGENT_HOST)).toBe(0)
+    // Ignored write must not clobber unscoped last-read marks either.
+    expect(getRegisteredAgentMark('my-acp-sentinel')?.displayName).toBe('Computer A Work')
   })
 })

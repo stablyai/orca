@@ -237,7 +237,7 @@ function recordOfflineFallback(
   state.failures.probeFailed(
     fingerprint,
     agent,
-    new Error('codex model listing fell back to bundled catalog')
+    new Error(`${agent} model listing fell back to bundled catalog`)
   )
 }
 

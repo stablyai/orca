@@ -4,14 +4,14 @@ import { themedStyleSheet } from '../../../theme/themed-styles'
 
 const DOT = 8
 const RING = 10
-const ROW_MIN_HEIGHT = 52
-const CLOSE_SIZE = 44
+const ROW_MIN_HEIGHT = 44
+const CLOSE_SIZE = 32
 /** Where a row's name starts, so the lines under it line up with the name. */
 const NAME_INSET = spacing.md + RING + spacing.sm
 
 export const mcpPanelStylesSheet = themedStyleSheet((colors) => ({
   header: {
-    minHeight: CLOSE_SIZE,
+    minHeight: CLOSE_SIZE + spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
@@ -166,10 +166,10 @@ export const mcpPanelStylesSheet = themedStyleSheet((colors) => ({
     flex: 1
   },
   button: {
-    height: 36,
-    minWidth: 36,
+    height: 32,
+    minWidth: 32,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -178,7 +178,7 @@ export const mcpPanelStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg
   },
   buttonPrimary: {
-    backgroundColor: colors.accentBlue
+    backgroundColor: colors.textPrimary
   },
   buttonSecondary: {
     backgroundColor: colors.translucentFill
@@ -187,12 +187,12 @@ export const mcpPanelStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.sm
   },
   buttonLabel: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '600',
     color: colors.textPrimary
   },
   buttonLabelPrimary: {
-    color: colors.onAccent
+    color: colors.bgBase
   },
   buttonLabelPlain: {
     fontWeight: '500',

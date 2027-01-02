@@ -323,7 +323,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
     imageIds: ReadonlySet<number>,
     screen: TerminalBufferKind,
     paintedSeq?: number
-  ): string[] {
+  ): Promise<string[]> {
     return this.headlessSnapshots.readPlaceholderImageCommands(ptyId, imageIds, screen, paintedSeq)
   }
 

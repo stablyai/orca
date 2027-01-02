@@ -8,6 +8,7 @@ export type SystemSshBuildArgsOptions = {
   suppressOrcaControlMaster?: boolean
   gssapiOnly?: boolean
   nonInteractive?: boolean
+  sharedLoginOnly?: boolean
   /** OpenSSH asks for a FIDO PIN and touch even under BatchMode. OpenSSH older than 8.2 rejects this option. */
   skipSecurityKeys?: boolean
   /** Keeps OpenSSH's channel-open failures on stderr even under a quieter configured LogLevel. */
@@ -30,6 +31,11 @@ export type SystemSshLoopbackRouteArgs = {
 }
 
 export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOptions): string[] {
+  // Reuse one SSH connection across execs to avoid a fresh handshake per command.
+  const controlPath = getOrcaControlSocketPath(target, options)
+  if (options?.sharedLoginOnly) {
+    return sharedLoginOnlyArgs(controlPath)
+  }
   const args: string[] = []
 
   if (options?.configFile) {
@@ -52,8 +58,6 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   // OpenSSH rejects Orca's command if ssh_config also supplies a RemoteCommand.
   args.push('-T', '-o', 'RemoteCommand=none')
 
-  // Reuse one SSH connection across execs to avoid a fresh handshake per command.
-  const controlPath = getOrcaControlSocketPath(target, options)
   const forceDisableControlMaster =
     options?.disableControlMaster === true ||
     target.systemSshConnectionReuse === false ||
@@ -74,6 +78,24 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
 
   appendSshTargetDestinationArgs(args, target, options)
   return args
+}
+
+/** A refused or dead shared login makes ssh dial the host itself; the failing proxy stops that before any sign-in. */
+function sharedLoginOnlyArgs(controlPath: string | null): string[] {
+  return [
+    '-F',
+    '/dev/null',
+    // ssh expands `%` tokens in -S.
+    '-S',
+    controlPath?.replaceAll('%', '%%') ?? 'none',
+    '-T',
+    '-o',
+    'ControlMaster=no',
+    '-o',
+    'ProxyCommand=false',
+    '--',
+    'orca-shared-login'
+  ]
 }
 
 /** Saved-target routing and login args, separate from Orca transport options. */

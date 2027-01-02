@@ -8,7 +8,6 @@ import {
   type BunAotStagedHelperPolicy
 } from '#shared/runtime/bun-aot-rollout-policy'
 import {
-  DAEMON_JIT_HELPERS,
   getInstalledBunAotRuntimePath,
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setStagedBunAotHelperResolver
@@ -30,6 +29,7 @@ import {
 } from './bun-aot-runtime-boot'
 import { clearUnprovenStart, hasUnprovenStart, recordUnprovenStart } from './bun-aot-slow-start'
 import { findReadyDaemonJitRuntime } from './daemon-jit-store'
+import { installedDaemonHelper } from './installed-daemon-helper'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
   setBunAotHelperSwitch,
@@ -73,7 +73,7 @@ const unreportedTrips: Parameters<typeof trackBunAotRuntimeAutoDisabled>[] = []
 
 /** Null in `orca serve`, where the JIT daemon is untested, so it is neither downloaded nor started. */
 export function daemonJitHelper(): BunAotStagedHelper | null {
-  return process.argv.includes('--serve') ? null : (DAEMON_JIT_HELPERS[process.platform] ?? null)
+  return process.argv.includes('--serve') ? null : (installedDaemonHelper() ?? null)
 }
 
 function stagedRolesForPlatform(): readonly StagedRole[] {

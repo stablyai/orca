@@ -51,6 +51,7 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
         cards: args.cards,
         fence: args.fence
       }
+      edit.deleteFingerprintCapable = args.deleteFingerprintCapable === true
     }
   })
   useMobileNativeChatDraftInputs(shown?.scopeKey ?? null)

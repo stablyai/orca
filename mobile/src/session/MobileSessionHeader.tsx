@@ -7,9 +7,10 @@ import { ChevronLeft, MessageSquare, PanelLeftOpen, SquareTerminal } from 'lucid
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
-import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
+import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useRedial } from '../components/host-connection/use-redial'
 import { sessionChatStatusWord } from './session-connection-verdict'
+import type { MobileHeldBot } from './native-chat/use-mobile-held-bot'
 import { pickMobileNativeChatState } from './native-chat/status/mobile-native-chat-state'
 import { useMobileNativeChatLimitReached } from './native-chat/status/use-mobile-native-chat-usage-limit'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
@@ -74,7 +75,7 @@ export type MobileSessionHeaderController = Pick<
   MobileSessionTabSummariesController &
   MobileSessionHeaderMoreMenuController
 
-const AgentViewButton = asNavBarButton(function AgentViewButton({
+function AgentViewButton({
   controller,
   press
 }: {
@@ -123,7 +124,7 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
       onPress={press(switchView)}
     />
   )
-})
+}
 
 /** The tab the remembered strip says this opens on, named before the computer confirms it. */
 function useOpeningTab(
@@ -144,13 +145,14 @@ function useOpeningTab(
 function useChatState(
   { bot, nativeChat, presentation, workspace }: MobileSessionHeaderController,
   inChat: boolean,
-  { connectionIssue, paused }: { connectionIssue: boolean; paused: boolean }
+  { connectionIssue, held }: { connectionIssue: boolean; held: MobileHeldBot['state'] | undefined }
 ): { word: string; line: string } | null {
   const t = useMobileTranslation()
   const { nativeChatUsageLimit, nativeChatStartFailureId } = nativeChat.nativeChatController
   const state = pickMobileNativeChatState({
     outage: connectionIssue,
-    paused,
+    moving: held === 'moving',
+    paused: held === 'paused',
     startFailed: nativeChatStartFailureId !== null,
     limit: useMobileNativeChatLimitReached(nativeChatUsageLimit)
   })
@@ -158,7 +160,7 @@ function useChatState(
   const word =
     state === 'outage'
       ? sessionChatStatusWord(presentation.connectionVerdict, presentation.presentedConnState, t)
-      : state === 'paused'
+      : state === 'moving' || state === 'paused'
         ? bot.botStatus?.line
         : state === 'limit'
           ? t('session.header.limitReached', 'Limit reached')
@@ -177,7 +179,7 @@ export function MobileSessionHeader({
   sidebar,
   motion,
   connectionIssue,
-  paused
+  held
 }: {
   controller: MobileSessionHeaderController
   summaries: MobileSessionTabSummaryChannel
@@ -185,8 +187,8 @@ export function MobileSessionHeader({
   motion: SessionPageMotion
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
   connectionIssue: boolean
-  /** The open chat is one of a paused bot's own. */
-  paused: boolean
+  /** Why the bot whose own chat is open takes no messages. */
+  held: MobileHeldBot['state'] | undefined
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -201,7 +203,7 @@ export function MobileSessionHeader({
   const answering = presentation.showConnectionRetry && redialing
   // A chat has the state in a word here and the way on above its message box.
   const inChat = controller.nativeChat.showNativeChat && !pendingTab
-  const chat = useChatState(controller, inChat, { connectionIssue, paused })
+  const chat = useChatState(controller, inChat, { connectionIssue, held })
   const showConnectionRetry = presentation.showConnectionRetry && !answering && !inChat
   const terminalSummary = answering
     ? mobileSessionStatusLabel('reconnecting', t)
@@ -342,7 +344,7 @@ export function MobileSessionHeader({
     />
   )
   return (
-    <View ref={topChrome.ref} style={barStyles.overChat} onLayout={topChrome.onLayout}>
+    <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
       <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
         <View ref={keepsKeyboard}>
           <SafeAreaView
@@ -389,8 +391,6 @@ export function MobileSessionHeader({
 }
 
 const barStyles = StyleSheet.create({
-  // The chat runs on under it and comes later in the page, so it would take the header's taps.
-  overChat: { zIndex: 1 },
   // The session chrome already draws the background.
   inChrome: {
     backgroundColor: 'transparent',

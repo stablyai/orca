@@ -13,6 +13,7 @@ import {
   type CsvTextDocument
 } from '@/lib/editor/csv/csv-text-document'
 import { editCsvTextCells } from '@/lib/editor/csv/csv-text-cell-edits'
+import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 import { useAppStore } from '@/store'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { CsvCellEditSession } from '../grid/csv-grid-interaction'
@@ -63,7 +64,13 @@ export function cancelCsvCellEdit({
   onSelectionSource: (source: string) => void
   onDirtyStateHint?: (dirty: boolean) => void
 }): void {
-  if (!previous || !isCsvSessionAlignedToDocument(previous, documentSource)) {
+  if (!previous) {
+    return
+  }
+  if (!isCsvSessionAlignedToDocument(previous, documentSource)) {
+    if (!previous.wasDirty) {
+      onDirtyStateHint?.(false)
+    }
     return
   }
   if (previous.originSource !== previous.source) {
@@ -84,7 +91,9 @@ export function stageCsvCellEdit({
   onStructureChange,
   onSelectionSource,
   onSessionChange,
-  isFileDirty
+  isFileDirty,
+  fail,
+  clearError
 }: {
   document: CsvTextDocument | null
   currentSource: string | undefined
@@ -94,11 +103,23 @@ export function stageCsvCellEdit({
   onSelectionSource: (source: string) => void
   onSessionChange: (session: CsvCellEditSession) => void
   isFileDirty: () => boolean
+  fail: (reason: unknown) => void
+  clearError: () => void
 }): 'staged' | 'skipped' | 'failed' {
   if (!document || !onContentChange || currentSource !== document.source) {
     return 'skipped'
   }
-  if (!draft || draft.source !== document.source) {
+  if (!draft) {
+    return 'skipped'
+  }
+  if (!isCsvSessionAlignedToDocument(draft, document.source)) {
+    if (pendingCsvCellEdit(document, draft) === null) {
+      return 'skipped'
+    }
+    fail(new CsvPreviewError('edit-conflict'))
+    return 'failed'
+  }
+  if (draft.source !== document.source) {
     return 'skipped'
   }
   const edit = pendingCsvCellEdit(document, draft)
@@ -126,8 +147,10 @@ export function stageCsvCellEdit({
     if (!isFileDirty()) {
       onSessionChange({ ...nextSession, wasDirty: false })
     }
+    clearError()
     return 'staged'
-  } catch {
+  } catch (reason) {
+    fail(reason)
     return 'failed'
   }
 }
@@ -143,7 +166,9 @@ export function useCsvPendingCell({
   onSelectionSource,
   onHistoryRecord,
   editingRef,
-  onSessionChange
+  onSessionChange,
+  fail,
+  clearError
 }: {
   fileId?: string
   commit: () => boolean
@@ -156,6 +181,8 @@ export function useCsvPendingCell({
   onHistoryRecord?: (before: string, after: string) => void
   editingRef: RefObject<CsvCellEditSession | null>
   onSessionChange: (session: CsvCellEditSession) => void
+  fail: (reason: unknown) => void
+  clearError: () => void
 }) {
   const appSwitchedRef = useRef(false)
   const retryAutosaveRef = useRef(false)
@@ -179,7 +206,9 @@ export function useCsvPendingCell({
     onStructureChange,
     onSelectionSource,
     onHistoryRecord,
-    onSessionChange
+    onSessionChange,
+    fail,
+    clearError
   })
   useLayoutEffect(() => {
     latest.current = {
@@ -190,7 +219,9 @@ export function useCsvPendingCell({
       onStructureChange,
       onSelectionSource,
       onHistoryRecord,
-      onSessionChange
+      onSessionChange,
+      fail,
+      clearError
     }
     // Once React commits the staged document, drop the pre-stage bridge so later external reloads are not masked.
     const draft = editingRef.current
@@ -234,7 +265,9 @@ export function useCsvPendingCell({
             onSelectionSource: latest.current.onSelectionSource,
             onSessionChange: latest.current.onSessionChange,
             isFileDirty: () =>
-              Boolean(firstOpenFileById(useAppStore.getState().openFiles, fileId)?.isDirty)
+              Boolean(firstOpenFileById(useAppStore.getState().openFiles, fileId)?.isDirty),
+            fail: latest.current.fail,
+            clearError: latest.current.clearError
           })
           if (outcome === 'failed') {
             retryAutosaveRef.current = false

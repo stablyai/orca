@@ -1,18 +1,14 @@
-import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useSortable } from '@dnd-kit/sortable'
-import { TabRenameInput } from '../strip/TabRenameInput'
+import { EditorFileTabRenameField } from './EditorFileTabRenameField'
 import { TabHoverCard } from '../strip/TabHoverCard'
-import { basename } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
-import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { renamedFileName } from '../../../../../shared/file-names/renamed-file-name'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
@@ -104,12 +100,8 @@ export default function EditorFileTab({
   const [menuOpen, setMenuOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
   const [isRenaming, setIsRenaming] = useState(false)
-  const renameInputRef = useRef<HTMLInputElement>(null)
-  const renameFocusFrameRef = useRef<number | null>(null)
   const restoreFocusFrameRef = useRef(0)
   const skipMenuFocusRestoreRef = useRef(false)
-  // Escape unmounts the input and triggers focusout; suppress that trailing blur so cancel cannot commit.
-  const renameCancelledRef = useRef(false)
   // Rename only concrete editable files; virtual/diff/conflict views and agent-owned read-only artifacts cannot safely move.
   const canRename = file.mode === 'edit' && !file.diffSource && !file.conflict && !file.readOnly
   const restoreEditorFocus = async (rename?: Promise<void> | null): Promise<void> => {
@@ -132,67 +124,18 @@ export default function EditorFileTab({
       return
     }
     cancelAnimationFrame(restoreFocusFrameRef.current)
-    renameCancelledRef.current = false
     setIsRenaming(true)
   }
 
-  /** Returns the rename it started, if any. */
-  const commitRename = (): Promise<void> | null => {
-    if (renameCancelledRef.current) {
-      setIsRenaming(false)
-      return null
-    }
-    const input = renameInputRef.current
-    if (!input) {
-      setIsRenaming(false)
-      return null
-    }
-    const newName = renamedFileName(input.value, basename(file.filePath))
-    // Consume Enter’s trailing blur so one action cannot rename twice against the old path.
-    renameCancelledRef.current = true
-    setIsRenaming(false)
-    if (!newName) {
-      return null
-    }
-    const worktreePath = getUntitledFileRoot(file, worktree?.path ?? null)
-    return renameFileOnDisk({
+  const renameFile = (newName: string): Promise<void> =>
+    renameFileOnDisk({
       oldPath: file.filePath,
       newName,
       worktreeId: file.worktreeId,
-      worktreePath,
+      worktreePath: getUntitledFileRoot(file, worktree?.path ?? null),
       // Why: a file opened outside every project may be renamed to any path, wherever it lives.
       documentScoped: editorTabDocumentFolderAccess(useAppStore.getState(), file) !== undefined
     })
-  }
-
-  const setRenameInputElement = useCallback(
-    (input: HTMLInputElement | null) => {
-      if (renameFocusFrameRef.current !== null) {
-        cancelAnimationFrame(renameFocusFrameRef.current)
-        renameFocusFrameRef.current = null
-      }
-      renameInputRef.current = input
-      if (!input) {
-        return
-      }
-      // Wait for the input’s tab layout before focusing and selecting its text.
-      renameFocusFrameRef.current = requestAnimationFrame(() => {
-        renameFocusFrameRef.current = null
-        if (renameInputRef.current !== input) {
-          return
-        }
-        input.focus()
-        const name = basename(file.filePath)
-        const dotIndex = name.lastIndexOf('.')
-        if (dotIndex > 0) {
-          input.setSelectionRange(0, dotIndex)
-        } else {
-          input.select()
-        }
-      })
-    },
-    [file.filePath]
-  )
 
   const tabStatusColor = tabStatus ? STATUS_COLORS[tabStatus] : undefined
   const tabStatusStyle = tabStatusColor
@@ -291,36 +234,11 @@ export default function EditorFileTab({
         )}
       >
         {isRenaming ? (
-          <TabRenameInput
-            ref={setRenameInputElement}
-            aria-label={t(
-              'auto.components.tab.bar.EditorFileTab.3da7445c84',
-              'Rename file {{value0}}',
-              { value0: basename(file.filePath) }
-            )}
-            defaultValue={basename(file.filePath)}
-            onPointerDown={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              // IME candidate confirmation must not commit the rename.
-              if (isImeCompositionKeyDown(e)) {
-                return
-              }
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                e.stopPropagation()
-                void restoreEditorFocus(commitRename())
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                e.stopPropagation()
-                renameCancelledRef.current = true
-                setIsRenaming(false)
-                void restoreEditorFocus()
-              }
-            }}
-            onBlur={(event) => runOnFieldLeave(event.currentTarget, () => void commitRename())}
+          <EditorFileTabRenameField
+            filePath={file.filePath}
+            onRename={renameFile}
+            onClose={() => setIsRenaming(false)}
+            onReturnFocus={(rename) => void restoreEditorFocus(rename)}
           />
         ) : (
           <span

@@ -83,7 +83,7 @@ Browser downloads appear in a shelf under the toolbar while they are active or r
 
 ## Share as artifact
 
-Local HTML files opened in the worktree browser can use **Share as artifact** in the address field to mint a public view link through your signed-in Orca account (same publishing gate and management surface as Markdown). Shared content is limited to **10 MiB** per file. Relative HTML assets are not uploaded — share a self-contained file or use absolute asset URLs. See [Settings → Sharing → Artifacts](/docs/settings#artifacts) and [CLI reference → Artifacts](/docs/cli/reference#artifacts).
+Local HTML files opened in the worktree browser can use **Share as artifact** in the address field to publish the file and copy its public view link with one click (same publishing gate and management surface as Markdown). Clicking it again publishes the current version to the same link. If you are signed out or sharing is off, it asks you to sign in or turn sharing on first. Delete a link from the sidebar **Artifacts** page. Shared content is limited to **10 MiB** per file. Relative HTML assets are not uploaded — share a self-contained file or use absolute asset URLs. See [Settings → Sharing → Artifacts](/docs/settings#artifacts) and [CLI reference → Artifacts](/docs/cli/reference#artifacts).
 
 ## Viewport-size emulation
 
@@ -97,6 +97,20 @@ The browser is also scriptable by agents via the [Orca CLI](/docs/cli/overview) 
   src="/docs/videos/orca-browser-use.mp4"
   caption="Agent driving Orca's built-in browser via the CLI — same tabs, same session"
 />
+
+## Pin a website to the app rail
+
+Keep a site such as your issue tracker, calendar or local docs one click away from every workspace.
+
+1. Open the **…** menu on the app rail and choose **Pin website…**. With the app rail off, the menu is in the icon row below **Search**, which appears once a page or website has an icon there.
+2. Paste a link, or pick one of the sites you visit. Orca fills in the name and icon.
+3. Select **Pin**. The site opens full page in Orca's browser.
+
+On your first visit, sign in on the page, or select **Import login…** to bring your login over from another browser. Google logins can't be imported, so sign in to Google on the page. Pinned websites share logins with your browser tabs. To keep a separate account, choose another [browser profile](/docs/browser/profiles) under **Options**.
+
+The icon is the site's own. To use a picture of yours (PNG, JPEG, WebP, SVG or ICO), or a letter on a color, open **Options** when you pin the site or **Edit website…** later.
+
+Drag the icon to move it, or right-click it to reload, edit, hide or unpin the site. Only `https` addresses can be pinned, and `http` ones on this computer or its network.
 
 ## Next steps
 
