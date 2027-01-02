@@ -14,6 +14,8 @@ const OUTAGE_ERRORS: ReadonlySet<string> = new Set([
 // Codex files a refused sign-in under a failed connection, and says only in words that an answer was cut.
 const REFUSED = /^unexpected status 4(?!08|29)\d\d\b/i
 const ANSWER_CUT = /^stream disconnected before completion/i
+// Codex can also wrap a safety refusal in those words.
+const SAFETY_REFUSAL = /\brefused this request \(safety filter: /i
 // Claude also files spent credits and a missing entitlement under `rate_limit`; only these words pass by themselves.
 const THROTTLED = /\brequest rejected \(429\)|\boverloaded\b/i
 const NEEDS_CREDITS = /\bextra usage\b|\busage credits\b/i
@@ -24,6 +26,9 @@ export function agentTurnHitOutage(failure: AgentTurnFailure | undefined): boole
     return false
   }
   const message = failure.message ?? ''
+  if (SAFETY_REFUSAL.test(message)) {
+    return false
+  }
   if (failure.error === 'rate_limit') {
     return THROTTLED.test(message) && !NEEDS_CREDITS.test(message)
   }
