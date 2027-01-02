@@ -29,7 +29,7 @@ function stackLength(value: number, unit?: string): number | string {
 /** Stacked icons plus an optional "+N" chip, using overlapCutoutMask so the gap between
  *  overlapping marks matches any row or hover background. Callers pass `unit="var(--spacing)"`
  *  when their icons scale with chat text size, or omit it for fixed-px icons. */
-export function FoldedIconStack({
+function FoldedIconStack({
   items,
   overflow = 0,
   unit,
