@@ -185,6 +185,7 @@ function linkLine(link: BotItemLinkView): string {
     case 'pr':
       return link.pr?.shown ? `pr:${link.ref} · ${link.pr.url}` : `pr:${link.ref}`
     case 'url':
+      return link.ref
     case 'file':
     case 'item':
       return `${link.kind}:${link.ref}`
