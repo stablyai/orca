@@ -10,6 +10,7 @@ import {
   sortWorktreesSmart
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
 import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
+import { readAgentActivityMatches } from './use-agent-activity-matches'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -171,12 +172,15 @@ function computeUnmountedWorkspaceRows(
     ? undefined
     : readBotHiddenWorktreeIdentities(state, statuses)
   const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
+  const activityMatches = readAgentActivityMatches(state)
   const hasFilters =
-    !projectScope && sidebarHasActiveFilters(filters, { ignorePoppedOut: !actsAsMain })
+    !projectScope &&
+    (!!activityMatches || sidebarHasActiveFilters(filters, { ignorePoppedOut: !actsAsMain }))
   const options = {
     ...buildVisibleWorktreeOptionsFromState(state, statuses, repoMap),
     ...filters,
     hasFilters,
+    activityMatches,
     windowOwnership: ownership,
     thisWindowKey,
     sleepingSweepExemptWorktreeIds:
@@ -188,7 +192,11 @@ function computeUnmountedWorkspaceRows(
     relayedWslCopies: projectScope ? undefined : readRelayedWslCopies(state, statuses),
     ...(isTab ? { hiddenProjects: NO_HIDDEN_PROJECTS } : {})
   }
-  const visibleWorktrees = computeUnmountedVisibleWorktrees(state, options, projectScope)
+  const baseWorktrees = computeUnmountedVisibleWorktrees(state, options, projectScope)
+  // Window markers also use this list, independently of the workspace row planner.
+  const visibleWorktrees = activityMatches
+    ? baseWorktrees.filter((row) => activityMatches.has(getWorktreeHostIdentity(row)))
+    : baseWorktrees
   const rawRows = computeRenderedSidebarRows(
     state,
     statuses,
@@ -226,7 +234,11 @@ function computeUnmountedWorkspaceRows(
     state,
     statuses,
     rows,
-    homes,
+    activityMatches
+      ? homes.filter((home) =>
+          activityMatches.has(getWorktreeHostIdentity(getFolderWorkspaceWorktree(home)))
+        )
+      : homes,
     collapsedGroups ?? state.collapsedGroups
   )
 }

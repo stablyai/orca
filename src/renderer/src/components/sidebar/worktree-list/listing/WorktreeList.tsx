@@ -42,6 +42,9 @@ import {
   handleRemoveProject
 } from '../rows/project-header-commands'
 import { useSidebarRevealRequests } from '../navigation/use-reveal-requests'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { useAgentActivityFilter } from '../controls/agent-activity-filter'
+import { useAgentActivityMatches } from './use-agent-activity-matches'
 import { useSidebarWorktreeFilters } from './use-filters'
 import { useSidebarWorktreeSelection } from '../navigation/use-selection'
 import { useWindowSidebarListModel } from './use-window-list-model'
@@ -142,9 +145,23 @@ const WorktreeList = React.memo(function WorktreeList({
 
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()
   const projectWindowScope = useCurrentWindowProjectScope()
+  const choices = useAgentActivityFilter()
+  const activityMatches = useAgentActivityMatches(
+    projectWindowScope?.kind === 'tab' ? [] : choices,
+    allWorktrees,
+    folderWorkspaces,
+    agentSendTargetWorktreeId,
+    childrenByParentIdentity
+  )
   const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
-    useSidebarWorktreeFilters()
-  const { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel } = useSidebarListModel({
+    useSidebarWorktreeFilters(activityMatches)
+  const {
+    visibleWorktrees: baseWorktrees,
+    visibleScope,
+    externalWorktreeCards,
+    rowModel
+  } = useSidebarListModel({
+    activityMatches,
     filterState,
     sortBy,
     groupBy,
@@ -167,6 +184,13 @@ const WorktreeList = React.memo(function WorktreeList({
     agentSendTargetWorktreeId,
     projectWindowScope
   })
+  const visibleWorktrees = useMemo(
+    () =>
+      activityMatches
+        ? baseWorktrees.filter((row) => activityMatches.has(getWorktreeHostIdentity(row)))
+        : baseWorktrees,
+    [activityMatches, baseWorktrees]
+  )
   const visibleProjectRepoIdsBySection = useMemo(
     () => new Map(rowModel.occurrencePlan.sections.map(({ key, group }) => [key, group.repoIds])),
     [rowModel.occurrencePlan]
@@ -182,6 +206,7 @@ const WorktreeList = React.memo(function WorktreeList({
     projectWindowScope
   })
   const { sectionRows, listedFolders } = useNoProjectRows({
+    activityMatches,
     enabled: listsThreadHomes(settings, projectWindowScope),
     rows: markedSectionRows,
     folderWorkspaces: visibleScope.visibleFolderWorkspacesForRows,
@@ -234,8 +259,10 @@ const WorktreeList = React.memo(function WorktreeList({
     hasFilters,
     visibleWorktreeCount: visibleWorktrees.length,
     visibleFolderWorkspaceCount: listedFolders.length,
-    placeholderRepoCount: rowModel.placeholderRepos.size,
-    importedWorktreeCardCount: externalWorktreeCards.importedWorktreesByRepo.size
+    placeholderRepoCount: activityMatches ? 0 : rowModel.placeholderRepos.size,
+    importedWorktreeCardCount: activityMatches
+      ? 0
+      : externalWorktreeCards.importedWorktreesByRepo.size
   })
   useProjectsCollapseShortcut(
     projectCollapseKeys.length > 0 && !filtersHideAllRows,

@@ -254,6 +254,7 @@ export function planSidebarFeedRows(
     ? false
     : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || view.visibleWorkspaceHostIds !== null
   const plan = planSidebarRows({
+    activityMatches: extras.activityMatches,
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,

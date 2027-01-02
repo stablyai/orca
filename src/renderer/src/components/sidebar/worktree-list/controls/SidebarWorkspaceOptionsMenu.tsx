@@ -10,6 +10,7 @@ import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { closeOutro, useLauncherIntro } from '../../unified-intro/launcher-intro'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
+import { useAgentActivityFilter } from './agent-activity-filter'
 import { WorkspaceOptionsMenuItems } from './workspace-options-menu-items'
 
 const LazyWorktreeCardsKeptHintContent = lazy(
@@ -50,13 +51,16 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
   const t = useTranslate()
   useUiLanguageRevision()
   const badge = useWorkspaceOptionsFilterBadge()
-  const { workspaceFilterCount, showClearProjectFilter } = badge
+  const { showClearProjectFilter } = badge
+  const activityCount = useAgentActivityFilter((choices) => (choices.length ? 1 : 0))
+  const workspaceFilterCount = badge.workspaceFilterCount + activityCount
   // The thread list ignores the filters that pick workspaces.
   const threadListOnly = useAppStoreKey(
     'settings',
     (settings) => !isSecondaryAppWindow() && showsThreadListOnly(settings)
   )
-  const activeFilterCount = badge.activeFilterCount - (threadListOnly ? workspaceFilterCount : 0)
+  const activeFilterCount =
+    badge.activeFilterCount + activityCount - (threadListOnly ? workspaceFilterCount : 0)
   const hasAnyFilter = activeFilterCount > 0
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
   const introducing = useLauncherIntro((state) => state.open)

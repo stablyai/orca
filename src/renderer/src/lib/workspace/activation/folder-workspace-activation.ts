@@ -1,3 +1,4 @@
+import { liftActivityFilterHidingFolder } from './worktree-activation-sidebar-filters'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
@@ -170,6 +171,7 @@ function activateAndRevealFolderWorkspaceInternal(
     state.setSidebarBody('workspaces')
   }
   if (opts?.revealInSidebar !== false) {
+    liftActivityFilterHidingFolder({ id: workspaceKey, hostId: folderWorkspaceHostId })
     state.revealWorktreeInSidebar(workspaceKey, {
       executionHostId: folderWorkspaceHostId,
       ...(opts?.keepFolds ? { keepFolds: true } : {}),

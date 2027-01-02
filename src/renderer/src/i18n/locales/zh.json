@@ -27390,6 +27390,15 @@
     }
   },
   "sidebar": {
+    "agentFilter": {
+      "label": "智能体活动",
+      "working": "运行中",
+      "needsInput": "需要输入",
+      "unread": "未读结果",
+      "failed": "失败或中断",
+      "idle": "空闲",
+      "clear": "清除活动筛选"
+    },
     "worktreeCardsIntroNotice": {
       "classicTitle": "试用极简卡片",
       "v1Title": "了解极简卡片",

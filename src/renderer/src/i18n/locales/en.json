@@ -95,6 +95,15 @@
     "failed": "Failed to open the file."
   },
   "sidebar": {
+    "agentFilter": {
+      "label": "Agent activity",
+      "working": "Running",
+      "needsInput": "Needs input",
+      "unread": "Unread results",
+      "failed": "Failed or interrupted",
+      "idle": "Idle",
+      "clear": "Clear activity filter"
+    },
     "botsSplit": {
       "resize": "Resize bots and projects"
     },

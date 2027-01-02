@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { revealHostInHostFilter } from '../controls/host-filter-reveal'
 import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
 import { sidebarWorkspaceRowFilters } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
+import { setAgentActivityFilter } from '../controls/agent-activity-filter'
 import { useSidebarListFilters } from './use-sidebar-list-filters'
 import type { AppState } from '@/store/types'
 import {
@@ -115,7 +116,7 @@ function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo |
   return getWorktreeExecutionHostId(worktree, repo, defaultHostId)
 }
 
-export function useSidebarWorktreeFilters() {
+export function useSidebarWorktreeFilters(activityMatches?: ReadonlySet<string>) {
   const { filterState, hasFilters, clearFilters, projectScoped, ignorePoppedOut } =
     useSidebarListFilters()
   const revealWorkspaceFilters = useCallback(
@@ -123,6 +124,9 @@ export function useSidebarWorktreeFilters() {
       const state = useAppStore.getState()
       const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
       const targetHostId = getRevealTargetHostId(state, worktree, repo)
+      if (activityMatches && !activityMatches.has(getWorktreeHostIdentity(worktree))) {
+        setAgentActivityFilter([])
+      }
       const context = {
         state,
         statuses: readRuntimeStatuses(),
@@ -151,8 +155,19 @@ export function useSidebarWorktreeFilters() {
         state.setHideBotCreatedWorkspaces(false)
       }
     },
-    [ignorePoppedOut, projectScoped]
+    [activityMatches, ignorePoppedOut, projectScoped]
   )
 
-  return { filterState, hasFilters, clearFilters, revealWorkspaceFilters }
+  const clearAll = useCallback(() => {
+    if (activityMatches) {
+      setAgentActivityFilter([])
+    }
+    clearFilters()
+  }, [activityMatches, clearFilters])
+  return {
+    filterState,
+    hasFilters: hasFilters || !!activityMatches,
+    clearFilters: clearAll,
+    revealWorkspaceFilters
+  }
 }
