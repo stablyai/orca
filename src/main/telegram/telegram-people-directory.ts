@@ -43,11 +43,8 @@ export async function listTelegramCandidatePeople(
   const searchWords = toSearchWords(query)
   return {
     people: [...byId.values()].filter((p) => {
-      if (searchWords.length === 0) {
-        return true
-      }
-      const folded = foldSearchText([p.name, p.username, p.userId].filter(Boolean).join(' '))
-      return searchWords.every((word) => includesComposedSearchText(folded, word))
+      const text = foldSearchText(`${p.name}\n${p.username ?? ''}\n${p.userId}`)
+      return searchWords.every((word) => includesComposedSearchText(text, word))
     })
   }
 }
