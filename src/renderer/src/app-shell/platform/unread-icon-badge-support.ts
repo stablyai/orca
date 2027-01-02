@@ -7,5 +7,5 @@ export function supportsUnreadIconBadge(): boolean {
     return false
   }
   const platform = getRendererAppPlatform()
-  return platform === 'darwin' || platform === 'linux'
+  return platform === 'darwin' || platform === 'linux' || platform === 'win32'
 }
