@@ -97,6 +97,10 @@ export async function discoverAiVaultSessionSources(args: {
   return [...native, ...journal]
 }
 
+function canAgentReuseFileStats(source: AiVaultAgentSource): boolean {
+  return !source.contentDependencyPath || source.hasContentDependency !== undefined
+}
+
 function buildActiveJournalNativeIdsByAgent(
   prepared: PreparedOrcaJournalDiscovery | null,
   statCache: SessionDiscoveryStatCache
@@ -112,7 +116,7 @@ function buildActiveJournalNativeIdsByAgent(
     const targets: readonly AiVaultAgent[] = row.agent === 'omp' ? ['omp', 'pi'] : [row.agent]
     for (const target of targets) {
       const source = AI_VAULT_AGENT_SOURCES[target]
-      if (!source || source.contentDependencyPath) {
+      if (!source || !canAgentReuseFileStats(source)) {
         continue
       }
       const ids = byAgent.get(target) ?? new Set<string>()
@@ -204,7 +208,7 @@ async function agentDiscoveries(
   // Shared by every root, so a live copy in one outweighs an archived copy in another.
   const archives = agent === 'claude' && excludeArchivedClaude ? claudeArchiveFilter() : undefined
   const bypassStatReuse =
-    activeJournalIdsPromise && !source.contentDependencyPath
+    activeJournalIdsPromise && canAgentReuseFileStats(source)
       ? activeJournalIdsPromise.then((byAgent) =>
           createActiveNativeIdMatcher(agent, byAgent?.get(agent))
         )
@@ -230,6 +234,7 @@ async function agentDiscoveries(
         : filePredicate,
       selectFiles: source.selectFiles,
       contentDependencyPath: source.contentDependencyPath,
+      hasContentDependency: source.hasContentDependency,
       directoryPredicate: source.directoryPredicate,
       excludeFile: archives?.excludeFile,
       onDirectoryEntries: archives?.onDirectoryEntries,

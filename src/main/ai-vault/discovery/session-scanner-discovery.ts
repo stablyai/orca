@@ -51,6 +51,7 @@ type DirectoryListingContext = {
   native: boolean
   agent: AiVaultAgent
   allowZeroDevice: boolean
+  canReuseAnyFileStat: boolean
   statCache?: SessionDiscoveryStatCache
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
   excludeFile?: unknown
@@ -80,6 +81,7 @@ export async function discoverFiles(args: {
   filePredicate?: (path: string, rootDir: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
+  hasContentDependency?: (path: string) => boolean
   directoryPredicate?: (name: string, depth: number) => boolean
   excludeFile?: (file: Omit<FileWithMtime, 'modifiedAt'>, signal?: AbortSignal) => Promise<boolean>
   // Sees each listing the walk already made, so callers can read layout without another readdir.
@@ -92,7 +94,7 @@ export async function discoverFiles(args: {
   bypassStatReuse?: Promise<StatReuseBypassMatcher | null>
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
-  const { filePredicate, selectFiles } = args
+  const { filePredicate, selectFiles, statCache } = args
   const files = new SessionNewestFiles(args.limit)
   const collectedForSelect: FileWithMtime[] | null = selectFiles ? [] : null
   const scopeFiles: FileWithMtime[] | undefined = args.keepScopeFiles ? [] : undefined
@@ -100,8 +102,10 @@ export async function discoverFiles(args: {
   let paths: string[] = []
   let pending: Promise<SessionFileObservation[]> | null = null
   const native = !isWslUncPath(args.rootDir)
-  // Sidecars can change without their transcript, so agents with one always restat.
-  const statCache = args.contentDependencyPath ? undefined : args.statCache
+  // Directory layouts stay cached for sidecar agents; only sidecar-bearing files always restat.
+  const canReuseAnyFileStat = !args.contentDependencyPath || args.hasContentDependency !== undefined
+  const canReuseFileStat = (path: string): boolean =>
+    !args.contentDependencyPath || args.hasContentDependency?.(path) === false
   const allowZeroDevice = args.agent !== 'codex'
   const source = { close: (): void => undefined }
 
@@ -213,11 +217,12 @@ export async function discoverFiles(args: {
     layout?: CachedDirectoryLayout,
     entryIndex?: number
   ): void | Promise<void> {
-    const reused = args.excludeFile
-      ? undefined
-      : layout !== undefined && entryIndex !== undefined
-        ? statCache?.reusableLayoutEntry(layout, entryIndex, path, allowZeroDevice)
-        : statCache?.reusable(path, allowZeroDevice)
+    const reused =
+      args.excludeFile || !canReuseFileStat(path)
+        ? undefined
+        : layout !== undefined && entryIndex !== undefined
+          ? statCache?.reusableLayoutEntry(layout, entryIndex, path, allowZeroDevice)
+          : statCache?.reusable(path, allowZeroDevice)
     return reused ? statReuseBypass.queueReused(reused) : pushNativePath(path)
   }
 
@@ -244,22 +249,31 @@ export async function discoverFiles(args: {
   }
 
   async function observe(path: string, skipReuse = false): Promise<SessionFileObservation[]> {
-    const maybeReused = skipReuse
-      ? undefined
-      : statReuseBypass.resolveReusable(statCache?.reusable(path, allowZeroDevice), path)
+    const canReuse = canReuseFileStat(path)
+    const maybeReused =
+      skipReuse || !canReuse
+        ? undefined
+        : statReuseBypass.resolveReusable(statCache?.reusable(path, allowZeroDevice), path)
     const reused = maybeReused && 'then' in maybeReused ? await maybeReused : maybeReused
     if (!reused && args.signal?.aborted) {
       return []
     }
     const seen = reused ?? (await observeSessionFile(path, args.contentDependencyPath, args.signal))
-    if (!reused) {
+    if (!reused && canReuse) {
       statCache?.observed(path, 'file' in seen ? seen : null)
     }
     const excluded = 'file' in seen && (await args.excludeFile?.(seen.file, args.signal))
     return excluded ? [] : [seen]
   }
 
-  const directoryContext = { ...args, native, allowZeroDevice, statCache, source }
+  const directoryContext = {
+    ...args,
+    native,
+    allowZeroDevice,
+    canReuseAnyFileStat,
+    statCache,
+    source
+  }
 
   try {
     try {
@@ -323,7 +337,10 @@ async function readSessionDirectoryListing(
   const entries = ctx.native
     ? await withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', ctx.signal))
     : await wslGatedReaddir(path, 'scan', ctx.signal)
-  if (ctx.statCache?.wantsDirectoryMtime(path, entries, ctx.allowZeroDevice)) {
+  if (
+    ctx.canReuseAnyFileStat &&
+    ctx.statCache?.wantsDirectoryMtime(path, entries, ctx.allowZeroDevice)
+  ) {
     const mtimeMs = ctx.native
       ? await withNativeDiscoverySlot(() => directoryMtime(path, ctx.signal))
       : await directoryMtime(path, ctx.signal)
@@ -362,8 +379,9 @@ async function readCachedNativeDirectoryListing(
       return []
     }
     if (identity && identity !== 'not-directory') {
+      const layoutOnly = !ctx.canReuseAnyFileStat
       if (canProbe) {
-        const cached = statCache.reuseDirectoryLayout(path, identity)
+        const cached = statCache.reuseDirectoryLayout(path, identity, layoutOnly)
         if (cached) {
           openRoot()
           return cached
@@ -372,7 +390,7 @@ async function readCachedNativeDirectoryListing(
       try {
         const entries = await listDir()
         openRoot()
-        statCache.observeDirectoryLayout(path, identity, entries, observedAt)
+        statCache.observeDirectoryLayout(path, identity, entries, observedAt, layoutOnly)
         return entries
       } catch (error) {
         statCache.evictDirectoryLayout(path)
@@ -383,7 +401,10 @@ async function readCachedNativeDirectoryListing(
   }
   const entries = await listDir()
   openRoot()
-  if (statCache.wantsDirectoryMtime(path, entries, ctx.allowZeroDevice)) {
+  if (
+    ctx.canReuseAnyFileStat &&
+    statCache.wantsDirectoryMtime(path, entries, ctx.allowZeroDevice)
+  ) {
     const mtimeMs = await withNativeDiscoverySlot(() => directoryMtime(path, signal))
     statCache.observeDirectory(path, mtimeMs)
     return entries

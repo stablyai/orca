@@ -18,6 +18,7 @@ export type CachedDirectoryLayout = DirectoryIdentity & {
   readonly observedAt: number
   readonly names: readonly string[]
   readonly kinds: Uint8Array
+  layoutOnly: boolean
   statFlags?: Uint8Array
   stats?: Float64Array
 }

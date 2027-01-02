@@ -41,5 +41,6 @@ export const GROK_AGENT_SOURCE: AiVaultAgentSource = {
     grokAgentHostMetadataPath(file) !== undefined ||
     (isGrokLegacySummaryPath(file) && !isInsideGrokAgentHostStore(file)),
   contentDependencyPath: grokAgentHostMetadataPath,
+  hasContentDependency: (file) => grokAgentHostMetadataPath(file) !== undefined,
   mergeRootDiscoveries: true
 }
