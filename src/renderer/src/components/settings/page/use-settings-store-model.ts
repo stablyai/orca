@@ -47,6 +47,7 @@ import {
 } from '../navigation/settings-project-list'
 import { resolveSettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useSettingsHostNavigation } from '../host-scope/use-settings-host-navigation'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import {
   blockRemovalForUnsavedFilesInAnyWindow,
@@ -207,22 +208,22 @@ export function useSettingsStoreModel() {
     defaultScope.kind === 'environment' ? defaultScope.environmentId : null
   // Key by IDs so status-only catalog changes cannot restart host-scoped loads.
   const savedEnvironmentIdsKey = runtimeEnvironments.map((environment) => environment.id).join('\n')
-  // Web clients use their serving host and cannot offer host selection.
-  const settingsHostScope = useMemo(
-    () =>
+  const resolveHostScope = useCallback(
+    (choice: RuntimeClientTarget | null) =>
       resolveSettingsHostScope({
-        choice: isWebClient ? null : settingsHostChoice,
+        choice,
         defaultEnvironmentId: defaultRuntimeEnvironmentId,
         savedEnvironmentIds: savedEnvironmentIdsKey ? savedEnvironmentIdsKey.split('\n') : [],
         catalogHydrated: runtimeEnvironmentCatalogHydrated
       }),
-    [
-      defaultRuntimeEnvironmentId,
-      isWebClient,
-      runtimeEnvironmentCatalogHydrated,
-      savedEnvironmentIdsKey,
-      settingsHostChoice
-    ]
+    [defaultRuntimeEnvironmentId, runtimeEnvironmentCatalogHydrated, savedEnvironmentIdsKey]
+  )
+  // For pages without a Host menu, where a picked host must not count.
+  const defaultHostScope = useMemo(() => resolveHostScope(null), [resolveHostScope])
+  // Web clients use their serving host and cannot offer host selection.
+  const settingsHostScope = useMemo(
+    () => resolveHostScope(isWebClient ? null : settingsHostChoice),
+    [isWebClient, resolveHostScope, settingsHostChoice]
   )
 
   return {
@@ -309,6 +310,7 @@ export function useSettingsStoreModel() {
     setHiddenExperimentalUnlocked,
     optInOnlyExperimentRows,
     runtimeEnvironments,
+    defaultHostScope,
     settingsHostScope,
     nativeAccounts,
     releaseNativeAccounts,
