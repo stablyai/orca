@@ -3,10 +3,14 @@ import { cancelPendingTrayClose } from '../main-window/pending-tray-close'
 import {
   isBackgroundLaunch,
   isWindowlessLaunch,
+  isWslgSession,
   showWindowWithoutStealingFocus
 } from './foreground-activation-policy'
 
 type FocusTimer = (callback: () => void, ms: number) => unknown
+
+// Separate unmap from the preceding show() so WSLg's compositor can't coalesce them into a no-op.
+const WSLG_REMAP_DELAY_MS = 250
 
 export type FocusExistingMainWindowResult = 'focused' | 'opened' | 'pending'
 
@@ -82,6 +86,30 @@ function retryFocus(window: BrowserWindow, app: Pick<App, 'focus'>, setTimer: Fo
   }, 100)
 }
 
+// Why not isFocused()/isVisible(): a WSLg surface dropped by an RDP reconnect leaves Electron
+// reporting visible=true focused=true for a window X11 has unmapped. That stale belief IS the
+// failure, so gating the remap on it would skip the remap exactly when it is needed. A
+// second-instance launch is an explicit request for the window, so hide()/show() runs
+// unconditionally here — the cost is a brief flash even when the surface was already healthy.
+function remapWslgSurface(
+  window: BrowserWindow,
+  app: Pick<App, 'focus'>,
+  setTimer: FocusTimer
+): void {
+  setTimer(() => {
+    if (window.isDestroyed()) {
+      return
+    }
+    try {
+      window.hide()
+    } catch {
+      return
+    }
+    safelyFocusApp(app)
+    safelyRevealWindow(window)
+  }, WSLG_REMAP_DELAY_MS)
+}
+
 // Share Windows foreground reinforcement and delayed focus retry across synchronous and retry/adoption paths.
 function activateWindow(
   window: BrowserWindow,
@@ -114,6 +142,12 @@ function activateWindow(
     }
     pulseAlwaysOnTop(window, setTimer)
     retryFocus(window, app, setTimer)
+  }
+  // Under WSLg, a dropped RDP session leaves the window mapped-but-invisible and show()/focus()
+  // above are no-ops against it; only a real unmap/map cycle (hide() then show() again) rebuilds
+  // the surface. Scoped to an explicit relaunch, same as the win32 reinforcement above.
+  if (platform === 'linux' && !isBackgroundLaunch() && isWslgSession()) {
+    remapWslgSurface(window, app, setTimer)
   }
 }
 
