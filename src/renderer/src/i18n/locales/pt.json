@@ -8970,7 +8970,6 @@
           "c2ee313198": "Use máquinas existentes via SSH para arquivos, terminais, Git e espaços de trabalho.",
           "7686cb5c36": "Conecte este navegador a um servidor Orca salvo.",
           "8acf3f22e0": "Estatísticas do Orca, além de análises de tokens do Claude, Codex, OpenCode e uso da assinatura do Grok.",
-          "a737a4bb22": "Atalhos de teclado para ações comuns.",
           "23bf7a1ad4": "Atalhos",
           "7210ac09c4": "Notificações nativas do desktop para atividade de agente e eventos de terminal.",
           "9907545fa3": "Notificações",
@@ -11685,8 +11684,6 @@
           "80e9b42a86": "Escolher arquivo de configuração"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "diretamente.",
-          "38e86e206a": "Personalize atalhos visualmente ou edite",
           "f0b35b0b2e": "Desativado enquanto um terminal ou TUI tem o foco do teclado.",
           "5c65d5db9d": "Terminal primeiro",
           "dfa8ff612f": "Também é executado enquanto um terminal ou TUI tem o foco do teclado.",
@@ -11695,9 +11692,7 @@
           "25b0004fbf": "Terminal ativo",
           "781cb74d22": "Executado a partir de painéis de terminal.",
           "cb02e00202": "Terminal",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "O atalho não está mais disponível.",
-          "9a3a3ca03d": "Atalhos de Teclado",
           "errors": {
             "disableFailed": "Falha ao desativar atalho.",
             "launchFailed": "Não foi possível abrir esse editor.",
@@ -12312,7 +12307,6 @@
           "d3dba51b15": "Encerrando…"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Status",
           "8a1e78c14b": "Filtros de status de atalho",
           "df8466f3fc": "Limpar busca de atalho",
           "f733c4b89f": "Pesquisar comando ou teclas",
@@ -12385,7 +12379,6 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "Terminal primeiro",
           "63308571d8": "Orca primeiro",
-          "c43c7ff5f9": "Prioridade dos atalhos",
           "0f55c6f15c": "Escolha quem trata um atalho quando o Orca e o terminal o usam.",
           "7d81bebd89": "Atalhos do terminal"
         },
@@ -27884,8 +27877,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Animar alterações nos painéis",
-        "animateSplitsDescription": "Redimensiona os painéis suavemente ao dividi-los, expandi-los, restaurá-los ou fechar um terminal.",
+        "animateSplits": "Animar divisões de terminal",
+        "animateSplitsDescription": "Redimensiona os painéis suavemente ao dividir ou fechar um terminal.",
         "equalizeSplits": "Igualar divisões de terminal",
         "equalizeSplitsDescription": "Compartilha o espaço igualmente em uma linha ou coluna ao dividir ou fechar um painel.",
         "balance": "equilibrar",
