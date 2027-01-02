@@ -23,6 +23,7 @@ type ActiveTeamProfile = {
   known: boolean
   sessionUnreadable?: boolean
   sessionRevision: number
+  botsInsideOrgIds?: readonly string[]
 }
 
 let active: ActiveTeamProfile | undefined
@@ -236,6 +237,11 @@ export function observeActiveTeamSession(
         computerKey: session.computerKey
       }
     : undefined
+  // An answer without usable rules keeps the last known one.
+  const policy = getGoverningTeamCapabilities(session?.capabilities)?.teamPolicy
+  if (policy || session?.capabilities?.refreshedAtSource !== 'fallback') {
+    active.botsInsideOrgIds = policy?.botSharingInsideOrgIds
+  }
   active.sessionUnreadable = !session && unreadable
   active.sessionRevision++
   publishChange(previous, !session)
@@ -306,7 +312,7 @@ export function isTeamFeatureBlocked(flag: OrcaCloudTeamFeatureFlag): boolean {
 
 /** The account's teams that only share bots with their members, as last known. */
 export function teamsSharingBotsInside(): readonly string[] {
-  return getActiveTeamCapabilities()?.teamPolicy?.botSharingInsideOrgIds ?? []
+  return (getActiveCloudSession() && active?.botsInsideOrgIds) ?? []
 }
 
 export function onTeamFeatureBlockChanged(

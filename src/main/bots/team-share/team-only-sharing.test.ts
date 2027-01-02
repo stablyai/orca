@@ -48,12 +48,14 @@ afterEach(() => {
   folders.splice(0).forEach((folder) => rmSync(folder, { recursive: true, force: true }))
 })
 
-/** `rules`: the teams that have the rule, as the service says now; null while it can't be reached. */
+/** `rules`: the teams that have the rule, as the service says now; null while it can't be reached, and
+ *  'unusable' for an answer without rules the app can read. */
 async function rig(shares: BotShare[] = []) {
-  const state: { rules: string[] | null; members: Record<string, unknown[] | null> } = {
-    rules: [],
-    members: {}
-  }
+  const state: { rules: string[] | 'unusable' | null; members: Record<string, unknown[] | null> } =
+    {
+      rules: [],
+      members: {}
+    }
   initializeActiveTeamProfile('/team-only', profile)
   const signIn: Pick<OrcaServerSignIn, 'refreshIfSignedIn' | 'dispose'> = {
     dispose: () => {},
@@ -66,13 +68,16 @@ async function rig(shares: BotShare[] = []) {
         accessToken: 'a',
         refreshToken: 'r',
         expiresAt: 1,
-        capabilities: {
-          flags: { team_settings: true },
-          refreshedAt: 1,
-          receivedAt: 1,
-          refreshedAtSource: 'server',
-          teamPolicy: { orgIds: ['acme', 'beta'], botSharingInsideOrgIds: state.rules }
-        }
+        capabilities:
+          state.rules === 'unusable'
+            ? { flags: {}, refreshedAt: 1, refreshedAtSource: 'fallback' }
+            : {
+                flags: { team_settings: true },
+                refreshedAt: 1,
+                receivedAt: 1,
+                refreshedAtSource: 'server',
+                teamPolicy: { orgIds: ['acme', 'beta'], botSharingInsideOrgIds: state.rules }
+              }
       })
       return true
     }
@@ -164,6 +169,10 @@ it('refuses without an answer only where the last known rule blocks', async () =
   r.state.members.acme = [member('tom')]
   r.state.rules = null
   await expect(r.add('tom')).rejects.toThrow(OFFLINE)
+  r.state.rules = 'unusable'
+  await expect(r.add('lou')).rejects.toThrow(OUTSIDE)
+  r.state.rules = null
+  await expect(r.add('lou')).rejects.toThrow(OFFLINE)
   r.state.rules = ['acme']
   await r.add('tom')
   r.state.rules = []
