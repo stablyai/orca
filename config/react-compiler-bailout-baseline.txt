@@ -63,7 +63,6 @@
 1 src/renderer/src/components/cmd-j/PaletteFilterFieldOptions.tsx
 1 src/renderer/src/components/cmd-j/PaletteFilterMenu.tsx
 1 src/renderer/src/components/comment-markdown/chat-markdown-math-rendering.ts
-2 src/renderer/src/components/comment-markdown/comment-markdown-block-pipeline.tsx
 1 src/renderer/src/components/crash-report/CrashReportDialog.tsx
 1 src/renderer/src/components/crash-report/CrashReportDialogSurface.tsx
 3 src/renderer/src/components/crash-report/use-crash-report-copy.ts

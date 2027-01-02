@@ -59,7 +59,7 @@ import {
 } from '../../../../bots/create/new-bot-host-reads'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotAgent } from '../../../../../../src/shared/bot-types'
-import { botAgentLabel } from '../../../../bots/core/mobile-bot-sheet-copy'
+import { useBotAgentLabels } from '../../../../bots/core/mobile-bot-sheet-copy'
 import {
   MobileBotOfferAccess,
   MobileBotOfferRunMetadata,
@@ -203,6 +203,7 @@ function MobileSameHostBotOfferCard({
     !teammate && asked && (state?.kind === 'open' || state?.kind === 'nameTaken') ? client : null,
     read
   )
+  const agentLabel = useBotAgentLabels()
   if (!proposer || !state || !host) {
     return (
       <MobileBotCardFallback
@@ -229,7 +230,7 @@ function MobileSameHostBotOfferCard({
           view.open && !teammate
             ? offerAgentCheck(asked, choices, t, host.hostLabel)
             : { kind: 'ready' },
-          botAgentLabel,
+          agentLabel,
           say,
           created,
           mobileNativeChatSessionOptionSay(t)

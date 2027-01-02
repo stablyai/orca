@@ -20,7 +20,7 @@ import {
   type BotProposal
 } from '../../../../src/shared/bots/create/bot-proposal'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabels } from '../core/mobile-bot-sheet-copy'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { botComputerUpdateTarget, type NewBotComputer } from './new-bot-computers'
 import {
@@ -145,6 +145,7 @@ export function NewBotAgentRow(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const agentLabel = useBotAgentLabels()
   const { agent } = props
   const choose = props.unpicked && t('session.quickCommandEditorForm.chooseAgent', 'Choose agent')
   return (
@@ -153,7 +154,7 @@ export function NewBotAgentRow(props: {
       value={
         props.loading
           ? undefined
-          : choose || (agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None'))
+          : choose || (agent ? agentLabel(agent) : t('bots.new.noAgent', 'None'))
       }
       {...(agent && !choose ? { valueIcon: <MobileAgentIcon agentId={agent} size={14} /> } : {})}
       accessory={props.loading ? <WaitSpinner color={colors.textMuted} /> : undefined}
@@ -238,6 +239,7 @@ export function NewBotAgentSheet(props: {
   onClose: () => void
 }) {
   const t = useMobileTranslation()
+  const agentLabel = useBotAgentLabels()
   return (
     <ActionSheetModal
       visible={props.visible}
@@ -246,7 +248,7 @@ export function NewBotAgentSheet(props: {
       onClose={props.onClose}
       actions={props.agents.map((agent) => ({
         id: agent,
-        label: botAgentLabel(agent),
+        label: agentLabel(agent),
         renderIcon: () => <MobileAgentIcon agentId={agent} size={16} />,
         checked: agent === props.chosen,
         onPress: () => props.onPick(agent)
@@ -373,13 +375,14 @@ export function NewBotAskedAgentNote(props: {
   on: string | undefined
 }) {
   const t = useMobileTranslation()
+  const agentLabel = useBotAgentLabels()
   const { seed, answer } = props
   if (!seed?.askedBy || !seed.agent || props.picked || !answer?.agents.length) {
     return null
   }
   const values = {
     bot: seed.askedBy,
-    agent: botAgentLabel(seed.agent),
+    agent: agentLabel(seed.agent),
     computer: props.on || t('bots.link.computer', 'your computer')
   }
   return (

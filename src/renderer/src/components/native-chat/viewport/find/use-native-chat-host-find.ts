@@ -23,6 +23,7 @@ import {
   NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
   NATIVE_CHAT_FIND_FOLD_ATTRIBUTE
 } from './native-chat-find-query'
+import { useLiveJournalItems } from '../../session/structured/read/streamed-reply-hold'
 import type { NativeChatFind } from './use-native-chat-find'
 import {
   useNativeChatFindMatches,
@@ -173,7 +174,7 @@ export function useNativeChatHostFind({
   const searchedQueryRef = useRef<string | null>(restoredQuery ?? null)
   const items = host?.items
   const itemOf = useMemo(() => new Map((items ?? []).map((item) => [item.itemId, item])), [items])
-  const liveItems = host?.liveItems
+  const liveItems = useLiveJournalItems(host?.liveRead) ?? host?.liveItems
   const windowEnd = host?.windowEnd
   const extendableEnd = host?.windowEndIsFixed ? undefined : windowEnd
   const settled = useMemo(() => (liveItems ? nativeChatFindSettledKey(liveItems) : ''), [liveItems])

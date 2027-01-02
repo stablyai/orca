@@ -34,6 +34,7 @@ import type {
 } from '../session/structured/writes/use-structured-agent-session-mutate'
 import { createQueueBatchCardSource } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'
 
 type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages>
@@ -44,6 +45,7 @@ type OptionalQueueControls =
   | 'mailSteerInterrupts'
   | 'idleQueue'
   | 'sendAll'
+  | 'executionHostId'
 export type StructuredAgentSessionQueuedMessagesController = Omit<
   QueueController,
   OptionalQueueControls | 'held' | 'pause'
@@ -184,6 +186,13 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     },
     [capturePresentation, cardAction, run]
   )
+  const admitRemove = useCallback(
+    (messageId: string) => {
+      const action = cardAction(messageId, capturePresentation())
+      return () => deleteQueuedMessageCard(action)
+    },
+    [capturePresentation, cardAction]
+  )
 
   const editing = useStructuredAgentSessionQueuedEdit({
     transport: args.editTransport,
@@ -192,7 +201,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     submissions,
     composerScopeKey: args.composerScopeKey,
     promptOpen: args.hasPendingPrompt,
-    remove
+    remove,
+    admitRemove
   })
   const editingMessageId = editing.editor?.messageId
   const mail = useStructuredAgentSessionWaitingAgentMail({
@@ -333,6 +343,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   return {
     ...reordered,
     ...queuedCommandStop(args, mail.cards, run),
+    executionHostId: getRuntimeTargetHostId(args.editTransport.target),
     queueCapable: enabled,
     clearCapable,
     pause: mail.pause,

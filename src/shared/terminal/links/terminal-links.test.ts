@@ -10,16 +10,64 @@ import {
 import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
-  it('offers both the prose boundary and a literal final ideographic full stop in a file URI', () => {
-    expect(
-      allReadings('請開啟 file:///demo/report.md。').map(({ displayText, pathText }) => [
-        displayText,
-        pathText
+  it.each(['。', '，', '！', '：'])(
+    'offers both the prose boundary and a literal final mark %s in a file URI',
+    (mark) => {
+      expect(
+        allReadings(`請開啟 file:///demo/report.md${mark}`).map(({ displayText, pathText }) => [
+          displayText,
+          pathText
+        ])
+      ).toEqual([
+        ['file:///demo/report.md', '/demo/report.md'],
+        [`file:///demo/report.md${mark}`, `/demo/report.md${mark}`]
       ])
-    ).toEqual([
-      ['file:///demo/report.md', '/demo/report.md'],
-      ['file:///demo/report.md。', '/demo/report.md。']
-    ])
+    }
+  )
+
+  it.each([
+    [
+      'file:///demo/report.md，請查看',
+      [
+        ['/demo/report.md，請查看', null],
+        ['/demo/report.md', null]
+      ]
+    ],
+    [
+      '(file:///demo/report.md:12)，請查看',
+      [
+        ['/demo/report.md:12)，請查看', null],
+        ['/demo/report.md', 12]
+      ]
+    ],
+    [
+      'file:///demo/第一章：簡介（上）.md。',
+      [
+        ['/demo/第一章：簡介（上）.md', null],
+        ['/demo/第一章：簡介（上）.md。', null],
+        ['/demo/第一章', null]
+      ]
+    ],
+    [
+      'file:///demo/報告（上）',
+      [
+        ['/demo/報告（上', null],
+        ['/demo/報告（上）', null],
+        ['/demo/報告', null]
+      ]
+    ],
+    ['file:///demo/report.md#L12，', [['/demo/report.md', 12]]],
+    ['file:///demo/report.md#L12，請查看。', [['/demo/report.md', 12]]],
+    ['file:///demo/report.md#第一章（上）', [['/demo/report.md', null]]],
+    [
+      `file:///demo/a${'，b'.repeat(900)}`,
+      [
+        [`/demo/a${'，b'.repeat(900)}`, null],
+        ['/demo/a', null]
+      ]
+    ]
+  ])('reads a file URI with prose marks inside it: %s', (text, readings) => {
+    expect(allReadings(text).map(({ pathText, line }) => [pathText, line])).toEqual(readings)
   })
 
   it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
@@ -595,6 +643,23 @@ describe('terminal path helpers', () => {
       { x: 7, y: 2 },
       terminal.cols,
       true
+    )
+    terminal.dispose()
+    expect(readings).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+  })
+
+  it('leaves the trailing prose mark of a file URI inside an OSC 8 link to the hyperlink target', async () => {
+    const terminal = new Terminal({ cols: 40, rows: 2, allowProposedApi: true })
+    await new Promise<void>((resolve) =>
+      terminal.write(
+        '\x1b]8;;file:///other/target.md\x07file:///demo/report.md。\x1b]8;;\x07',
+        resolve
+      )
+    )
+    const readings = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 23, y: 1 },
+      terminal.cols
     )
     terminal.dispose()
     expect(readings).toEqual({ links: [], guesses: [], repoRootGuesses: [] })

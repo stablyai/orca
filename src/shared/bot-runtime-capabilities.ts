@@ -1,4 +1,5 @@
 import { isBotChatSharingReleased } from './bots/sharing/bot-chat-sharing-release'
+import { isBotLevelsReleased } from './bots/sharing/bot-levels-release'
 
 // Host serves bots to phones: the bot and automation routes, bots.activity and a phone's bots.update. Older hosts lack it, so the page keeps plain folder rows.
 export const BOTS_MOBILE_RUNTIME_CAPABILITY = 'bots.mobile.v1' as const
@@ -163,6 +164,18 @@ export const BOTS_SHARE_OWNER_VIEW_CAPABILITY = 'bots.share-owner-view.v1' as co
 // older host refuses those calls, so a teammate's Orca shows its connectors read-only there.
 export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-actions.v1' as const
 
+// Host lets a teammate with full access change the shared agent's settings and lists them to them; on an
+// older host a teammate's Orca keeps them closed.
+export const BOTS_SHARE_SETTINGS_CAPABILITY = 'bots.share-settings.v1' as const
+
+// Host lets them change its project and the projects it loads skills from too; on an older host their Orca
+// shows neither.
+export const BOTS_SHARE_PROJECTS_CAPABILITY = 'bots.share-projects.v1' as const
+
+// Host has `bots.teamShares.setLevel`, and adds new people as Members; on an older host its owner's Orca
+// offers no levels.
+export const BOTS_SHARE_LEVELS_CAPABILITY = 'bots.share-levels.v1' as const
+
 // Host has `bots.chats.share`: a person shares one of their chats with others who have the bot; on an
 // older host no chat offers it. Exported for the app's window, which comes next.
 export const BOTS_CHAT_SHARE_CAPABILITY = 'bots.chat-share.v1' as const
@@ -269,6 +282,13 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,
+  ...(isBotLevelsReleased()
+    ? ([
+        BOTS_SHARE_SETTINGS_CAPABILITY,
+        BOTS_SHARE_PROJECTS_CAPABILITY,
+        BOTS_SHARE_LEVELS_CAPABILITY
+      ] as const)
+    : []),
   BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY,
   BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,

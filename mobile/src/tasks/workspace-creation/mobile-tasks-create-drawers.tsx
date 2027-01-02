@@ -8,6 +8,7 @@ import { groupFieldStylesSheet } from '../../components/composer-input/composer-
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -40,6 +41,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const {
     client,
     createBody,
+    createDraftLoadFailed,
     createDraftPending,
     createNotice,
     createRepoId,
@@ -52,6 +54,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     githubRepoSources,
     keepCreateRepoId,
     loadTasks,
+    retryCreateDraftLoad,
     selectedCreateGitHubSources,
     selectedCreateIssuePreference,
     selectedCreateRepo,
@@ -114,7 +117,10 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     setCreateNotice(null)
   }
   // The picker only opens from the open sheet; a sheet that closed another way must not bring it back.
-  if (!visible && (pickingFileIn || pickingSource)) {
+  if (
+    (!visible || createDraftPending || createDraftLoadFailed) &&
+    (pickingFileIn || pickingSource)
+  ) {
     setPickingFileIn(false)
     setPickingSource(false)
   } else if (sources === null && pickingFileIn) {
@@ -141,6 +147,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
             },
             disabled:
               createDraftPending ||
+              createDraftLoadFailed ||
               !taskUiReady ||
               !createTitle.trim() ||
               chosenRepoGone ||
@@ -152,6 +159,11 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
         {createNotice ? <SettingsNote error>{createNotice.text}</SettingsNote> : null}
         {createDraftPending ? (
           <WaitSpinner style={styles.drawerLoadingRow} />
+        ) : createDraftLoadFailed ? (
+          <MobileStateView
+            title={t('tasks.tasksCreateDrawers.draftLoadFailed', 'Couldn’t load your draft')}
+            action={{ label: t('common.retry', 'Retry'), onPress: retryCreateDraftLoad }}
+          />
         ) : (
           <ListGroup style={groupFieldStyles.underHeader}>
             <MessageBox
