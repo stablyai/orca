@@ -8,7 +8,7 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import type { AgentMessageTarget } from './agent-message-target'
+import type { AgentTabMessageTarget } from './agent-message-target'
 import { detectAgentSendTitleStatus } from './agent-send-title-status'
 import { resolveRuntimePaneTitleLeafResolution } from '../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
 import { hookSilentPaneSendState } from '../../../../../shared/agent-status/approval/hook-silent-approval-agents'
@@ -62,7 +62,7 @@ type StructuredAgentSendTarget = RunningAgentSendTargetEligibility & {
 
 export type RunningAgentSendTarget = TerminalAgentSendTarget | StructuredAgentSendTarget
 
-export function runningAgentMessageTarget(target: RunningAgentSendTarget): AgentMessageTarget {
+export function runningAgentMessageTarget(target: RunningAgentSendTarget): AgentTabMessageTarget {
   return target.kind === 'terminal'
     ? { kind: 'terminal', tabId: target.tabId, leafId: target.leafId }
     : { kind: 'structured-session', sessionId: target.sessionId }

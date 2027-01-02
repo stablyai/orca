@@ -41,6 +41,7 @@ import { useNotesInFlightVersion } from '@/components/notes/delivery/use-notes-i
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
+import { extractDiffNotesContext } from '@/lib/agent-session/messaging/cross-workspace-notes-context'
 import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/annotate/delivery/prevent-agent-send-target-outside-dismiss'
 
 function enabledSendTooltip(t: Translate = translate): string {
@@ -396,6 +397,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                         worktreeId={worktreeId}
                         groupId={groupId}
                         prompt={openPrompts?.get(scope.id) ?? ''}
+                        diffContext={extractDiffNotesContext(scope.notes)}
                         promptForAgent={promptForMovedAgent(scope)}
                         placement={placementFor(scope)}
                         promptDelivery="submit-after-ready"
@@ -416,6 +418,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 worktreeId={worktreeId}
                 groupId={groupId}
                 prompt={(defaultScope && openPrompts?.get(defaultScope.id)) ?? ''}
+                diffContext={defaultScope ? extractDiffNotesContext(defaultScope.notes) : null}
                 promptForAgent={promptForMovedAgent(defaultScope)}
                 placement={placementFor(defaultScope)}
                 promptDelivery="submit-after-ready"

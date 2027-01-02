@@ -10,6 +10,8 @@ import {
   OWNERSHIP_NOTES_SEND_TARGETS_REQUEST_CHANNEL,
   OWNERSHIP_SEND_NOTES_TO_AGENT_REQUEST_CHANNEL,
   parseOwnershipNotesSendTargetsReply,
+  parseOwnershipSendNotesToAgentInput,
+  parseOwnershipSendNotesToAgentReply,
   type OwnershipNotesSendTargetsQuery,
   type OwnershipSendNotesSettledNotice,
   type OwnershipSendNotesToAgentRequest,
@@ -201,6 +203,20 @@ describe('createWorkspaceNotesSendRouter', () => {
         ]
       })?.targets.map((entry) => entry.dotState)
     ).toEqual(['unconfirmed', 'permission'])
+
+    // Dropping either would delete the notes while their screenshots never arrived.
+    const withScreenshots = {
+      windowKey: MAIN_WINDOW_KEY,
+      workspace: { hostId: HOST, workspaceKey: WS_KEY },
+      paneKey: SAMPLE_TARGET.paneKey,
+      target: SAMPLE_TARGET.messageTarget,
+      prompt: 'Fix the header spacing',
+      imagePaths: ['/tmp/shot.png'],
+      sourceHostId: HOST
+    }
+    expect(parseOwnershipSendNotesToAgentInput(withScreenshots)).toEqual(withScreenshots)
+    const partial = { requestId: 'req-2', result: { status: 'sent-without-all-images' } }
+    expect(parseOwnershipSendNotesToAgentReply(partial)).toEqual(partial)
 
     const main = makeFakeWindow(MAIN_WINDOW_KEY, 1)
     const tabBrowser = makeFakeWindow('tab-browser', 2)

@@ -35,6 +35,9 @@ function workspaceChatTargetFor(
     )
     return tab ? { tab, scopeKey: structuredAgentSessionDraftScopeKey(tab.entityId) } : null
   }
+  if (target.kind !== 'terminal') {
+    return null
+  }
   const tab = tabs.find(
     (candidate) =>
       candidate.contentType === 'terminal' &&

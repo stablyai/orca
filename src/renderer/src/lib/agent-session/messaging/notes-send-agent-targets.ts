@@ -20,7 +20,7 @@ import type { RunningAgentSendTarget, RunningAgentTargetState } from './running-
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { AgentMessageTarget } from './agent-message-target'
+import type { AgentTabMessageTarget } from './agent-message-target'
 
 export type NotesSendAgentTargetState = RunningAgentTargetState &
   Pick<AppState, 'runtimePaneTitlesByTabId'>
@@ -28,7 +28,7 @@ export type NotesSendAgentTargetState = RunningAgentTargetState &
 export type NotesSendAgentTarget = {
   paneKey: string
   tabId: string
-  messageTarget: AgentMessageTarget
+  messageTarget: AgentTabMessageTarget
   agentType: AgentType | null | undefined
   tabTitle: string
   status: 'eligible' | 'disabled'

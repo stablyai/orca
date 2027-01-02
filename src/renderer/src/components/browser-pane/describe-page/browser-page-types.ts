@@ -147,6 +147,7 @@ export type BrowserPageAnnotationTrayProps = {
   worktreeId: string
   activeGroupId: string | undefined
   browserAnnotationsPrompt: string
+  sendableImagePaths?: readonly string[]
   includePageDetails: boolean
   handleIncludePageDetailsChange: (include: boolean) => void
   handleBrowserAnnotationsSentToAgent: () => void

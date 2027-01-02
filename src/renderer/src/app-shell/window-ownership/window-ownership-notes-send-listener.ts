@@ -136,6 +136,8 @@ export async function executeCrossWindowNotesSend(
   const result = await sendMessageToAgent({
     worktreeId,
     prompt: request.prompt,
+    imagePaths: request.imagePaths,
+    sourceHostId: request.sourceHostId,
     target: currentTarget.messageTarget
   })
   return {

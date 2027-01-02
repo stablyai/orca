@@ -1,6 +1,7 @@
 import type { AgentDotState } from '../agent-dot-state'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import { AGENT_LIST_STATUS_RANK } from '../agent-status/presentation/agent-list-status'
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import { isPlainRecord } from '../validation/plain-record'
 import { isNonEmptyString, parseExactHostId } from './window-claim-codec'
 import type { WindowWorkspaceRef } from './window-claims'
@@ -51,6 +52,9 @@ export type OwnershipSendNotesToAgentInput = {
   readonly paneKey: string
   readonly target: CrossWindowNotesMessageTarget
   readonly prompt: string
+  /** The notes' screenshots, and the host they are on. */
+  readonly imagePaths?: readonly string[]
+  readonly sourceHostId?: ExecutionHostId
   readonly mode?: 'send' | 'add-to-chat'
 }
 
@@ -60,6 +64,7 @@ export type OwnershipSendNotesToAgentRequest = OwnershipSendNotesToAgentInput & 
 
 type OwnershipSendNotesToAgentStatus =
   | 'sent'
+  | 'sent-without-all-images'
   | 'empty'
   | 'no-active-terminal'
   | 'no-agent'
@@ -92,6 +97,7 @@ export type OwnershipSendNotesSettledNotice = {
 
 const VALID_SEND_STATUSES = new Set<string>([
   'sent',
+  'sent-without-all-images',
   'empty',
   'no-active-terminal',
   'no-agent',
@@ -198,9 +204,15 @@ export function parseOwnershipSendNotesToAgentInput(
   }
   const workspace = parseNotesWorkspaceRef(raw.workspace)
   const target = parseCrossWindowNotesMessageTarget(raw.target)
+  const sourceHostId =
+    raw.sourceHostId === undefined ? undefined : parseExactHostId(raw.sourceHostId)
+  const imagePaths = raw.imagePaths
   if (
     !workspace ||
     !target ||
+    sourceHostId === null ||
+    (imagePaths !== undefined &&
+      !(Array.isArray(imagePaths) && imagePaths.every(isNonEmptyString))) ||
     !isNonEmptyString(raw.windowKey) ||
     !isNonEmptyString(raw.paneKey) ||
     typeof raw.prompt !== 'string' ||
@@ -214,6 +226,8 @@ export function parseOwnershipSendNotesToAgentInput(
     paneKey: raw.paneKey,
     target,
     prompt: raw.prompt,
+    ...(imagePaths ? { imagePaths } : {}),
+    ...(sourceHostId ? { sourceHostId } : {}),
     ...(raw.mode ? { mode: raw.mode } : {})
   }
 }
