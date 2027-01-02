@@ -84,7 +84,8 @@ export function watchRuntimeEnvironmentRegistry(
   userDataPath: string,
   onChanged: () => void,
   owner: string,
-  options?: { deferInitialBind?: boolean }
+  /** `sweepAfter`: a starting server must look idle when it hangs, so its sweep waits until it serves. */
+  options?: { deferInitialBind?: boolean; sweepAfter?: Promise<void> }
 ): () => void {
   const storePath = getEnvironmentStorePath(userDataPath)
   const key = `${options?.deferInitialBind ? 'deferred' : 'immediate'}:${storePath}`
@@ -120,7 +121,11 @@ export function watchRuntimeEnvironmentRegistry(
       (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
       options
     )
-    scheduleSweep()
+    if (options?.sweepAfter) {
+      void options.sweepAfter.then(() => listeners.size > 0 && scheduleSweep())
+    } else {
+      scheduleSweep()
+    }
     shared = { watch, listeners, stopSweep: () => clearInterval(sweep) }
     sharedRegistryWatches.set(key, shared)
   }
