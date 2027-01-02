@@ -257,6 +257,56 @@ async function fileStamp(
   }
 }
 
+const PROVIDER_CATALOG_STORE = 'models-store.json'
+
+function jsonObject(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null
+}
+
+/**
+ * Pi persists fetched provider catalogs here and rewrites `checkedAt` on every refresh, so stamp only
+ * what its listing shows. Other config files keep the plain content hash.
+ */
+export function providerCatalogStoreDigest(bytes: Buffer, file: string): string | undefined {
+  if (basename(file) !== PROVIDER_CATALOG_STORE) {
+    return undefined
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''))
+  } catch {
+    return undefined
+  }
+  const store = jsonObject(parsed)
+  if (!store) {
+    return undefined
+  }
+  const catalog = Object.entries(store)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([provider, value]) => {
+      const entry = jsonObject(value)
+      const models = Array.isArray(entry?.models)
+        ? entry.models
+            .map((model) => {
+              const row = jsonObject(model)
+              const levels = jsonObject(row?.thinkingLevelMap)
+              return JSON.stringify([
+                row?.id,
+                row?.name,
+                row?.reasoning,
+                levels &&
+                  Object.entries(levels).sort(([left], [right]) => left.localeCompare(right))
+              ])
+            })
+            .sort()
+        : null
+      return [provider, models]
+    })
+  return createHash('sha256').update(JSON.stringify(catalog)).digest('hex')
+}
+
 /** Observe executable + wrapper/script/package identity without running the CLI; null when unreadable so callers fail closed. */
 export async function agentExecutableStamp(input: CommandStampInput): Promise<string | null> {
   const paths = input.command ? await resolveCommandPaths(input) : null
@@ -278,7 +328,7 @@ export async function agentModelCatalogInputStamp(input: {
   cwd: string
   env: NodeJS.ProcessEnv
   configFiles?: readonly string[]
-  configDigest?: (bytes: Buffer) => string
+  configDigest?: (bytes: Buffer, file: string) => string | undefined
   onCommandStamp?: (stamp: string) => void
   referencedFileFor?: (bytes: Buffer, file: string) => string | undefined
   credentialFiles?: readonly string[]
@@ -319,7 +369,7 @@ export async function agentModelCatalogInputStamp(input: {
         const stamp = await fileStamp(resolvedFile, true, (bytes) => {
           input.onConfigFileRead?.(file, bytes)
           referenced = input.referencedFileFor?.(bytes, resolvedFile)
-          return input.configDigest?.(bytes)
+          return input.configDigest?.(bytes, resolvedFile)
         })
         return referenced ? [stamp, await fileStamp(referenced, true)] : stamp
       })

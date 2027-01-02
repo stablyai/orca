@@ -1,4 +1,7 @@
-import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import {
+  agentModelCatalogInputStamp,
+  providerCatalogStoreDigest
+} from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation,
@@ -115,7 +118,13 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
             prefixArgs,
             cwd,
             env,
-            configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')],
+            configFiles: [
+              join(accountDir, 'models.json'),
+              join(accountDir, 'settings.json'),
+              // Pi refreshes the gateway catalogs in place; without this the listing never expires.
+              join(accountDir, 'models-store.json')
+            ],
+            configDigest: providerCatalogStoreDigest,
             inspectInstallPackage: true
           }),
           // Pi rewrites auth.json on every token refresh, so only its providers count; missing equals
