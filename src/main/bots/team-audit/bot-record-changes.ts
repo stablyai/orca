@@ -117,12 +117,13 @@ const keysOf = <K extends string>(table: Record<K, unknown>): K[] => Object.keys
 const notIn = (from: readonly string[], ids: readonly string[]): string[] =>
   from.filter((id) => !ids.includes(id))
 
+const removedOrgs = ({ github }: Bot): readonly string[] => github?.removedInstallationIds ?? []
+
 function appChanges(before: Bot, after: Bot, by: TeamBotCaller): TeamBotChange[] {
   const lines = (app: TeamBotApp, had: readonly string[], has: readonly string[]) => [
     ...notIn(has, had).map(() => ({ action: 'app_connected' as const, ...by, app })),
     ...notIn(had, has).map(() => ({ action: 'app_removed' as const, ...by, app }))
   ]
-  const removedOrgs = ({ github }: Bot) => github?.removedInstallationIds ?? []
   return [
     ...keysOf(APPS).flatMap((app) => lines(app, APPS[app](before), APPS[app](after))),
     // GitHub names the orgs it is not in.
@@ -132,12 +133,15 @@ function appChanges(before: Bot, after: Bot, by: TeamBotCaller): TeamBotChange[]
   ]
 }
 
-/** The workspaces of an app that the bot has before and after; none of one that is not told apart by them. */
-function keptWorkspaces(app: string, before: Bot, after: Bot): string[] {
+/** Whether the bot has this workspace of an app before and after. */
+function keepsWorkspace(app: string, workspaceId: string, before: Bot, after: Bot): boolean {
+  if (app === 'github') {
+    return [before, after].every((bot) => bot.github && !removedOrgs(bot).includes(workspaceId))
+  }
   const key = keysOf(APPS).find((one) => one === app)
   const ids = key ? APPS[key] : () => []
   const has = ids(after)
-  return ids(before).flatMap((id) => (has.includes(id) ? [id.split(' ')[0] ?? id] : []))
+  return ids(before).some((id) => id.split(' ')[0] === workspaceId && has.includes(id))
 }
 
 /** Whether the same people may ask: one saved before workspaces is the same once it has one. */
@@ -190,7 +194,7 @@ export function botRecordChanges(before: Bot, after: Bot, by: TeamBotCaller): Te
           const source = botMemberSource(member)
           return (
             !apps.some(({ app }) => app === source) ||
-            keptWorkspaces(source, before, after).includes(member.workspaceId ?? '')
+            keepsWorkspace(source, member.workspaceId ?? '', before, after)
           )
         })
       if (!samePeople(beside(before), beside(after))) {
