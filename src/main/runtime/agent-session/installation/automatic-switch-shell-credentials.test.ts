@@ -17,7 +17,7 @@ vi.mock('../../../shell-environment/login-shell-environment', async (original) =
   captureLoginShellEnvironment: async () => ({ status: 'captured', env: shell.env })
 }))
 
-const NOW = Date.now()
+const NOW = Date.UTC(2026, 0, 1)
 
 it.each([
   [{ ANTHROPIC_BASE_URL: 'https://gateway.example' }, {}, 'a'],
@@ -32,12 +32,14 @@ it.each([
 ])(
   'with %j in the login shell and settings %j, a Claude limit leaves account %s selected',
   async (shellEnv, chatSettings, selected) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
     const root = mkdtempSync(join(tmpdir(), 'orca-switch-shell-'))
     shell.env = { HOME: root, PATH: '', ...shellEnv }
     for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
       vi.stubEnv(name, undefined)
     }
     onTestFinished(() => {
+      vi.useRealTimers()
       vi.unstubAllEnvs()
       installClaudeProfileRouter(undefined)
       rmSync(root, { recursive: true, force: true })
