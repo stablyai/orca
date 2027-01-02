@@ -1,3 +1,4 @@
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { hasContextualTourActionStep } from '#shared/feature-education/contextual-tours/contextual-tour-action-steps'
 import { useEffect, useRef, type RefObject } from 'react'
@@ -66,19 +67,21 @@ export function useContextualTourFocus({
     return () => window.clearTimeout(timeout)
   }, [activeStepIndex, activeTourId, panelRef, rendered])
 
-  useEffect(() => {
-    if (activeTourId) {
-      return
-    }
-    focusedStepRef.current = null
-    const previousFocus = previousFocusRef.current
-    previousFocusRef.current = null
-    if (
-      previousFocus?.isConnected &&
-      document.activeElement === document.body &&
-      !hasVisibleOverlay({ ignoreContaining: previousFocus, ignoreDismissed: true })
-    ) {
-      previousFocus.focus({ preventScroll: true })
-    }
-  }, [activeTourId])
+  // Ending a tour unmounts it, so there is no later render to do this in.
+  useEffect(
+    () => () => {
+      const previousFocus = previousFocusRef.current
+      previousFocusRef.current = null
+      if (
+        focusedStepRef.current !== null &&
+        document.activeElement === document.body &&
+        !hasVisibleOverlay({ ignoreContaining: previousFocus ?? [], ignoreDismissed: true })
+      ) {
+        // An action tour remembers no field, as the user can be at work in another pane by now.
+        returnFocusAfterCancel(previousFocus)
+      }
+      focusedStepRef.current = null
+    },
+    []
+  )
 }
