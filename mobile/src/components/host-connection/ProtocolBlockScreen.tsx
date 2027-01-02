@@ -2,10 +2,8 @@ import { isGooglePlayInstall, useWallAppUpdate } from '../../app-update/use-wall
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { leaveHostRoute } from '../../host-route-exit'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { Platform, Text, View } from 'react-native'
-import { SheetPrimaryButton } from '../sheets/SheetPrimaryButton'
-import { SheetSecondaryButton } from '../sheets/SheetSecondaryButton'
-import { radii, spacing, typography, type } from '../../theme/mobile-theme'
+import { Platform, Pressable, Text, View } from 'react-native'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -219,20 +217,30 @@ function PhoneSideWall({
       <View style={styles.card}>
         <Text style={styles.title}>{title}</Text>
         <Text style={styles.body}>{body}</Text>
-        <View style={styles.actions}>
-          {primaryAction ? (
-            <SheetPrimaryButton
-              label={primaryAction.label}
+        {primaryAction ? (
+          <Pressable
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+            onPress={() => {
               // Use external-link seam: page’s RN openURL calls window.open, which both shells refuse despite resolving.
-              onPress={() => openExternalLink(primaryAction.url)}
-            />
-          ) : null}
-          <SheetSecondaryButton
-            label={t('components.protocolBlockScreen.backToHosts', 'Back to hosts')}
+              openExternalLink(primaryAction.url)
+            }}
+          >
+            <Text style={styles.primaryButtonText}>{primaryAction.label}</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+          onPress={() => {
             // Back to the Home under this screen, not a second one stacked on it (a page hands this to the shell).
-            onPress={() => leaveHostRoute(router)}
-          />
-        </View>
+            leaveHostRoute(router)
+          }}
+        >
+          <Text style={styles.secondaryButtonText}>
+            {t('components.protocolBlockScreen.backToHosts', 'Back to hosts')}
+          </Text>
+        </Pressable>
         <Text style={styles.recoveryNote}>{recoveryNote}</Text>
       </View>
     </View>
@@ -250,10 +258,48 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     paddingHorizontal: spacing.lg
   },
-  card: { backgroundColor: colors.translucentFill, borderRadius: radii.sheet, padding: spacing.xl },
-  title: { ...type.detailTitle, color: colors.textPrimary, marginBottom: spacing.sm },
-  body: { ...type.body, color: colors.textSecondary, marginBottom: spacing.lg },
-  actions: { gap: spacing.sm },
+  card: {
+    backgroundColor: colors.bgPanel,
+    borderRadius: radii.surface,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle
+  },
+  title: {
+    fontSize: typography.titleSize,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    marginBottom: spacing.sm
+  },
+  body: {
+    fontSize: typography.bodySize,
+    color: colors.textSecondary,
+    lineHeight: 20,
+    marginBottom: spacing.lg
+  },
+  primaryButton: {
+    backgroundColor: colors.textPrimary,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.control,
+    alignItems: 'center',
+    marginBottom: spacing.sm
+  },
+  primaryButtonText: {
+    fontSize: typography.bodySize,
+    fontWeight: '600',
+    color: colors.bgBase
+  },
+  secondaryButton: {
+    backgroundColor: colors.bgRaised,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.control,
+    alignItems: 'center'
+  },
+  secondaryButtonText: {
+    fontSize: typography.bodySize,
+    fontWeight: '600',
+    color: colors.textPrimary
+  },
   recoveryNote: {
     fontSize: typography.metaSize,
     color: colors.textMuted,

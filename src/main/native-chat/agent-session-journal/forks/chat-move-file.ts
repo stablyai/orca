@@ -9,7 +9,10 @@ import type { ReceivedChat } from './chat-move-file-check'
 import type { JournalForkInstall, JournalForkStageBegin } from './journal-fork-stages'
 import type { MovedChatSource } from './chat-move-rows'
 
-export type MovedChat = Pick<MovedChatSource, 'file' | 'movedFrom' | 'localCopy'>
+export type MovedChat = Pick<
+  MovedChatSource,
+  'file' | 'movedFrom' | 'localCopy' | 'items' | 'botMove'
+>
 
 const directory = (root: string) => join(root, 'chat-moves')
 export function chatMovePath(root: string, file: Pick<ChatMoveFile, 'id'>, side: 'in' | 'out') {
@@ -40,7 +43,7 @@ export async function holdTransfer<T>(path: string, run: () => Promise<T>): Prom
   }
 }
 
-async function removeUnusedTransfers(root: string): Promise<void> {
+export async function removeUnusedTransfers(root: string): Promise<void> {
   const folder = directory(root)
   await mkdir(folder, { recursive: true, mode: 0o700 })
   const files = (await readdir(folder)).map((name) => join(folder, name))
@@ -82,7 +85,8 @@ export async function packChat(
   database: JournalSqlDatabase,
   sessionId: string,
   installationId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  uploads: readonly string[] = []
 ) {
   const id = randomUUID()
   const path = chatMovePath(database.stateDirectory, { id }, 'out')
@@ -92,7 +96,7 @@ export async function packChat(
       signal?.throwIfAborted()
       const copy = await database.prepareForkCopy(
         {
-          source: { capability: 'move', sessionId, installationId, path }
+          source: { capability: 'move', sessionId, installationId, path, uploads }
         },
         signal
       )

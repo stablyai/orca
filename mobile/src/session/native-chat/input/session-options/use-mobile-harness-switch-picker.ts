@@ -11,7 +11,8 @@ import type {
   SessionOptionDescriptor,
   SessionOptionValue
 } from '#shared/native-chat/input/native-chat-session-options'
-import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import { useMobileAgentHostScope } from '../../../../agents/mobile-agent-host-context'
+import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   useHostTargetModelChoices,
@@ -127,6 +128,8 @@ export function useMobileHarnessSwitchPicker(args: {
   const t = useMobileTranslation()
   const modelRowLabel = t('chat.sessionOptionCopy.model', 'Model')
   const { client, hostId, worktreeId, connected, hostCapabilities } = context
+  const contextHost = useMobileAgentHostScope()
+  const agentLabel = useMobileTuiAgentLabels(client?.getHostScope?.() ?? contextHost ?? hostId)
   const { activeAgent, selectedAgent, pendingSwitch, unavailableReason } = harnessSwitch
   const canQuery = Boolean(activeAgent && client && connected && sheetOpen)
   const { detection, settings, target } = useMobileAgentLaunchQueries({
@@ -179,7 +182,7 @@ export function useMobileHarnessSwitchPicker(args: {
     const named = (agent: string): MobileHarnessSwitchAgentOption =>
       buildMobileCustomChatAgentOptions([agent], registered.rows)[0] ?? {
         agent,
-        label: mobileTuiAgentLabel(agent)
+        label: agentLabel(agent)
       }
     if (activeAgent && !rows.some((row) => row.agent === activeAgent)) {
       rows.unshift(named(activeAgent))
@@ -188,7 +191,15 @@ export function useMobileHarnessSwitchPicker(args: {
       rows.push(named(selectedAgent))
     }
     return rows
-  }, [activeAgent, availableChatAgents, detected, registered.rows, selectedAgent, settings.data])
+  }, [
+    activeAgent,
+    agentLabel,
+    availableChatAgents,
+    detected,
+    registered.rows,
+    selectedAgent,
+    settings.data
+  ])
 
   const targetAgent =
     pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent

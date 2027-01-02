@@ -9,6 +9,7 @@ import {
   textReferences,
   type AgentSessionAttachmentReferrer
 } from '../../agent-session-attachments/agent-session-attachment-references'
+import { attachmentContentUploadId } from '../../agent-session-attachments/agent-session-attachment-content-id'
 import { isNativeChatAgentProse } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 
@@ -27,7 +28,7 @@ const WITHOUT_FILES: Record<Exclude<Body['kind'], FileRow['kind']>, string> = {
   'automation-run-not-started': "holds a bot's prompt",
   'wait-ended': "holds a bot's settings",
   'tool-added': 'names a program or address, not a file',
-  'bot-item-note': 'holds words and ids'
+  'bot-item-note': "shows an item's comments, whose files go with the item"
 }
 const namesFiles = (body: Body): body is FileRow => !(body.kind in WITHOUT_FILES)
 
@@ -38,7 +39,9 @@ export function collectMoveReferences(root: string, body: Body, refs: MoveRefere
         .filter((b) => b.type === 'text')
         .map((b) => b.text)
         .join('\n\n'),
-      refs.visuals
+      refs.visuals,
+      // A move copies without limits, so nothing named has to stay behind.
+      Infinity
     )
   }
   if (namesFiles(body)) {
@@ -47,6 +50,15 @@ export function collectMoveReferences(root: string, body: Body, refs: MoveRefere
     }
   }
 }
+
+/** The uploads of a bot that moves get ids of their own, the same for its items and for each of its chats. */
+export const movedUploadIds = (moveId: string, uploadIds: Iterable<string>) =>
+  new Map(
+    Array.from(uploadIds, (id) => [
+      id,
+      attachmentContentUploadId(Buffer.from(`${moveId}:${id}`), true)
+    ])
+  )
 
 export type MoveStore = { root: string; windows: boolean }
 export type MovePaths = MoveStore & {
@@ -134,6 +146,13 @@ export function moveBody(body: Body, source: MovePaths, target: MoveStore) {
       body.providerFrame.payload = payload.truncated
         ? bound(moved.map(({ name }) => ({ name })))
         : payload
+    }
+  } else if (body.kind === 'bot-item-note') {
+    for (const entry of body.entries) {
+      if (entry.event === 'commented') {
+        entry.text = moveText(entry.text, source, target)
+        entry.images?.forEach((image) => (image.path = path(image.path)))
+      }
     }
   } else {
     body satisfies Exclude<Body, FileRow>

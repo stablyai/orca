@@ -1,12 +1,13 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
-import { ownerNameFor, readsNoAddresses, withNamesFor } from './name-for-bot'
+import { nameForMember, ownerNameFor, readsNoAddresses, withNamesFor } from './name-for-bot'
 import { isOfAccount } from './teammate-automations'
 import type {
   Bot,
   BotDiscordLink,
   BotLarkLink,
   BotLinearLink,
+  BotMember,
   BotSlackLink,
   BotTeamsLink,
   BotTelegramLink,
@@ -24,7 +25,8 @@ import {
   botHomeStartedAt,
   type BotHomeOf
 } from '../../../shared/bots/chats/bot-home-of'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
+import { isTeamShareId, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -120,6 +122,23 @@ const sharesForAdmin = (bot: Pick<Bot, 'shares'>): BotShare[] =>
     return { ...listed, kind, accountId, name, unemailed, acceptedAt, declinedAt }
   })
 
+/** The list, and the Members on it by hand who are in the bot's team as well. */
+function peopleForAdmin(
+  bot: Pick<Bot, 'shares'>,
+  team: BotTeam | undefined
+): Pick<NonNullable<Bot['shareViewer']>, 'people' | 'teamHasToo'> {
+  const people = sharesForAdmin(bot)
+  const inTeam = new Set(team?.people.flatMap(({ accountId, email }) => (email ? accountId : [])))
+  return {
+    people,
+    teamHasToo: people.flatMap((share) =>
+      share.kind === 'account' && share.level === 'member' && inTeam.has(share.accountId)
+        ? [share.shareId]
+        : []
+    )
+  }
+}
+
 function usableShareOf(
   bots: readonly Pick<Bot, 'id' | 'shares'>[],
   { botId, accountId }: { botId: string; accountId: string }
@@ -145,7 +164,8 @@ export function botShareListedBots(
   bots: readonly Bot[],
   scope: Omit<BotShareCallerScope, 'kind'>,
   ownerName: string | null = null,
-  viewerRole: BotShareViewerRole = {}
+  viewerRole: BotShareViewerRole = {},
+  team?: BotTeam
 ): Bot[] {
   // Their own Home; on their view of the owner's workspace, his.
   const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
@@ -182,8 +202,26 @@ export function botShareListedBots(
           }
         : {}),
       ...botShareConnectorFields(bot),
-      ...(readsNoAddresses(scope) ? { googleAccounts: undefined } : {}),
-      ...(teammateMayChangeBot(scope) ? botShareSettingsFields(bot) : {}),
+      ...(readsNoAddresses(scope)
+        ? {
+            members: bot.members.map((member) => ({
+              ...botShareMember(member),
+              name: nameForMember(member.name) ?? ''
+            })),
+            googleAccounts: undefined,
+            pluginAccounts: bot.pluginAccounts?.map(({ id, pluginKey, appName, name }) => ({
+              id,
+              pluginKey,
+              appName,
+              name: nameForMember(name) ?? undefined
+            }))
+          }
+        : {}),
+      ...(teammateMayChangeBot(scope)
+        ? botShareSettingsFields(bot)
+        : pausesSchedules(scope)
+          ? botShareSchedules(bot)
+          : {}),
       chatSessionId: botHome(bot, viewedHome),
       chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
@@ -196,11 +234,21 @@ export function botShareListedBots(
         teammates: joinedTeammates(withNamesFor(bot, scope)),
         // By the role as it is now: the scope is from when they connected.
         ...(teammateMayChangeBot(scope) && viewerRole.role === 'admin'
-          ? { people: sharesForAdmin(bot) }
+          ? peopleForAdmin(bot, team)
           : {})
       }
     }))
 }
+
+/** Until the levels are released, whoever isn't a Member pauses and resumes the bot's own schedules. */
+const pausesSchedules = (scope: Omit<BotShareCallerScope, 'kind'>): boolean =>
+  !isBotLevelsReleased() && !scope.member && !scope.paused && !scope.chatOnly
+
+/** Whether they are on and when they run, without what the owner has it look for. */
+const botShareSchedules = (bot: Bot): Pick<Bot, 'lookAround' | 'tidyUp'> => ({
+  ...(bot.lookAround ? { lookAround: { ...bot.lookAround, focus: '' } } : {}),
+  ...(bot.tidyUp ? { tidyUp: bot.tidyUp } : {})
+})
 
 /** The settings a teammate with full access changes, as the owner's page reads them. The owner's own
  *  notices stay theirs. */
@@ -213,6 +261,15 @@ const botShareSettingsFields = (bot: Bot) => ({
   projectId: bot.projectId,
   projectSecretGrants: bot.projectSecretGrants,
   skillProjects: bot.skillProjects
+})
+
+const botShareMember = (member: BotMember): BotMember => ({
+  id: member.id,
+  name: member.name,
+  ...(member.source !== undefined ? { source: member.source } : {}),
+  ...(member.workspaceId !== undefined ? { workspaceId: member.workspaceId } : {}),
+  ...(member.avatarUrl !== undefined ? { avatarUrl: member.avatarUrl } : {}),
+  ...(member.kind !== undefined ? { kind: member.kind } : {})
 })
 
 /** Where the agent is connected and who may ask it there, as the owner's Connectors list reads it;
@@ -250,14 +307,7 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
     ...(link.tenantName !== undefined ? { tenantName: link.tenantName } : {})
   })
   return {
-    members: bot.members.map((member) => ({
-      id: member.id,
-      name: member.name,
-      ...(member.source !== undefined ? { source: member.source } : {}),
-      ...(member.workspaceId !== undefined ? { workspaceId: member.workspaceId } : {}),
-      ...(member.avatarUrl !== undefined ? { avatarUrl: member.avatarUrl } : {}),
-      ...(member.kind !== undefined ? { kind: member.kind } : {})
-    })),
+    members: bot.members.map(botShareMember),
     slack: bot.slack ? slackLink(bot.slack) : null,
     slackApps: bot.slackApps?.map(slackLink),
     linear: bot.linear ? linearLink(bot.linear) : null,
