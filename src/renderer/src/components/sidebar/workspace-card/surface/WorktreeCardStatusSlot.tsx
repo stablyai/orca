@@ -16,6 +16,7 @@ import { getEphemeralVmHostState } from '#shared/execution-host/execution-host-h
 import { getVmStateLabel, VmStateIcon, WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { ReviewIcon } from '@/components/github/review-status-icon'
+import { WorktreeReviewMergeWarning } from '../review/WorktreeReviewMergeWarning'
 import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import type { WorkspaceReviewChecksSummary } from '#shared/workspace-attachments/workspace-review-checks'
@@ -202,7 +203,13 @@ export function WorktreeCardStatusSlot({
           className={reviewStatusIconClassName}
         />
       ) : prDisplay ? (
-        <ReviewIcon review={prDisplay} className={reviewStatusIconClassName} variant="generic" />
+        <span className="relative inline-flex">
+          <ReviewIcon review={prDisplay} className={reviewStatusIconClassName} variant="generic" />
+          <WorktreeReviewMergeWarning
+            review={prDisplay}
+            className="absolute -bottom-1 -left-1 rounded-full bg-worktree-sidebar [&>svg]:size-2.5"
+          />
+        </span>
       ) : null}
       <span className="sr-only">{passiveStatusAnnouncement}</span>
     </span>

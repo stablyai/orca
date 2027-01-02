@@ -14,6 +14,7 @@ import {
   reviewStateLabel
 } from '../metadata/WorktreeCardMetadataStatusBadges'
 import { ReviewIcon } from '@/components/github/review-status-icon'
+import { WorktreeReviewMergeWarning } from './WorktreeReviewMergeWarning'
 import { getReviewLabel, STALE_REVIEW_SHIMMER } from './worktree-review-presentation'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
@@ -176,6 +177,13 @@ export function WorktreeCardReferenceRow({
                 <ReviewChecksIndicator
                   status={review.status}
                   checksSummary={review.checksSummary}
+                />
+              ) : null}
+              {review ? (
+                <WorktreeReviewMergeWarning
+                  review={review}
+                  showLabel
+                  className={stale ? STALE_REVIEW_SHIMMER : undefined}
                 />
               ) : null}
               {sourceText ? (

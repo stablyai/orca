@@ -52,6 +52,7 @@ import {
 import { WorktreeCardLineEnd, worktreeLineMark } from '../surface/WorktreeCardLineEnd'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
 import { ReviewIcon } from '@/components/github/review-status-icon'
+import { WorktreeReviewMergeWarning } from '../review/WorktreeReviewMergeWarning'
 import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import { WorktreeReferenceStack } from '../review/WorktreeReferenceStack'
@@ -234,6 +235,11 @@ function CardTitlePrSlot({
           )}
         >
           <span className={cn('inline-flex items-center', reviewStale && STALE_REVIEW_SHIMMER)}>
+            <WorktreeReviewMergeWarning
+              items={reviewItems}
+              details={card.referenceDetails}
+              className="mr-1"
+            />
             <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
           </span>
           {reviewStale ? (
@@ -270,6 +276,10 @@ function CardTitlePrSlot({
         onKeyDown={(event) => event.stopPropagation()}
         onAuxClick={(event) => event.stopPropagation()}
       >
+        <WorktreeReviewMergeWarning
+          review={titleReview}
+          className={reviewStale ? STALE_REVIEW_SHIMMER : undefined}
+        />
         <MetadataActionIcon
           label={label}
           href={titleReview!.url}
