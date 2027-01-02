@@ -1,8 +1,5 @@
 import { taskProviderFailure } from '../../shared/work-items/task-provider-failure'
-import {
-  CredentialDecryptionError,
-  saveCredentialWithListEntry
-} from '../credentials/integration-credential-file'
+import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import type {
   JiraConnectArgs,
   JiraConnectionStatus,
@@ -16,7 +13,6 @@ import {
   getCredentialError,
   deleteToken,
   getSiteFile,
-  getTokenPath,
   inSiteRegistryOrder,
   isAccessRefused,
   readToken,
@@ -161,18 +157,15 @@ export async function connect(
     }
     await inSiteRegistryOrder(async () => {
       clearAttachmentImagesForSite(id)
-      await saveCredentialWithListEntry(getTokenPath(id), {
-        readList: getSiteFile,
-        saveCredential: () => saveToken(id, apiToken),
-        saveEntry: async () => {
-          const file = await getSiteFile()
-          await writeSiteFile({
-            version: 1,
-            activeSiteId: id,
-            selectedSiteId: id,
-            sites: [site, ...file.sites.filter((entry) => entry.id !== id)]
-          })
-        }
+      // Read first: a connect that fails here has replaced nothing.
+      await getSiteFile()
+      await saveToken(id, apiToken)
+      const file = await getSiteFile()
+      await writeSiteFile({
+        version: 1,
+        activeSiteId: id,
+        selectedSiteId: id,
+        sites: [site, ...file.sites.filter((entry) => entry.id !== id)]
       })
     })
     return { ok: true, viewer }

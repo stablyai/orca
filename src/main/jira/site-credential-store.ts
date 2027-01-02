@@ -57,7 +57,7 @@ export function getTokenDir(): string {
   return join(orcaUserDir(), 'jira-tokens')
 }
 
-export function getTokenPath(siteId: string): string {
+function getTokenPath(siteId: string): string {
   return join(getTokenDir(), `${Buffer.from(siteId).toString('base64url')}.enc`)
 }
 

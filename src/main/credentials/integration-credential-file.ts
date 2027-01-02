@@ -1,5 +1,4 @@
-import { chmod, readFile, rm, stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { chmod, stat } from 'node:fs/promises'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 import {
   isElectronSyncEncryptionAvailable,
@@ -51,61 +50,6 @@ export function writeCredentialFileAtomic(
       requirePrivateWindowsFile
     })
     return published
-  })
-}
-
-/** Saves a credential and its entry in the account list, or neither. `saveCredential` takes the
- *  `.mutation` turn of `path` itself; the caller holds the list's registry turn. */
-export async function saveCredentialWithListEntry(
-  path: string,
-  steps: {
-    readList: () => Promise<unknown>
-    saveCredential: () => Promise<void>
-    /** Reads the list again: another Orca sharing this home may have changed it meanwhile. */
-    saveEntry: () => Promise<void>
-  }
-): Promise<void> {
-  await steps.readList()
-  const readStored = () => inCredentialFileOrder(`${path}.mutation`, () => readStoredBytes(path))
-  // Queued together, so a login unlinked in between can't be what gets put back.
-  const [previous, , saved] = await Promise.all([
-    readStored(),
-    steps.saveCredential(),
-    readStored()
-  ])
-  try {
-    await steps.saveEntry()
-  } catch (error) {
-    await putBackCredential(path, previous, saved).catch((failure: NodeJS.ErrnoException) =>
-      // Only the code, so nothing of the account reaches the log.
-      console.warn('[credentials] putting back the previous credential failed:', failure.code)
-    )
-    throw error
-  }
-}
-
-type StoredBytes = Buffer | null | undefined
-
-/** The bytes as stored, null when there are none, or undefined when they can't be read. */
-async function readStoredBytes(path: string): Promise<StoredBytes> {
-  try {
-    return await readFile(path)
-  } catch (error) {
-    return isDefinitiveAbsence(error) ? null : undefined
-  }
-}
-
-async function putBackCredential(
-  path: string,
-  previous: StoredBytes,
-  saved: StoredBytes
-): Promise<void> {
-  await inCredentialFileOrder(`${path}.mutation`, async () => {
-    // Unreadable before: the new one is the repair. Changed since: unlinked, or another Orca's.
-    if (previous === undefined || !saved || !(await readStoredBytes(path))?.equals(saved)) {
-      return
-    }
-    await (previous ? writeCredentialFileAtomic(path, previous) : rm(path, { force: true }))
   })
 }
 

@@ -1,9 +1,6 @@
 import { inCredentialFileOrder } from '../../credentials/credential-file-io'
 import { unlink } from 'node:fs/promises'
-import {
-  saveCredentialWithListEntry,
-  writeEncryptedCredential
-} from '../../credentials/integration-credential-file'
+import { writeEncryptedCredential } from '../../credentials/integration-credential-file'
 import {
   LEGACY_WORKSPACE_ID,
   ensureWorkspaceTokenDir,
@@ -25,8 +22,7 @@ import {
   saveApiKeyRefusal,
   writeWorkspaceFile,
   workspaceLoginFileCache,
-  workspaceTokenFileCache,
-  type UpsertWorkspace
+  workspaceTokenFileCache
 } from './linear-workspace-registry'
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { readCredentialFileProtection } from '../../credentials/credential-file-protection'
@@ -51,19 +47,6 @@ export async function saveWorkspaceToken(workspaceId: string, apiKey: string): P
     // Credential writes restore existing file permissions and publish without truncating live contents.
     await writeEncryptedCredential('Linear', tokenPath, apiKey)
     workspaceTokenFileCache.forget(workspaceId)
-  })
-}
-
-/** Files an API key Linear accepted under its workspace. */
-export async function saveWorkspaceKey(
-  upsert: UpsertWorkspace,
-  workspace: LinearWorkspace,
-  apiKey: string
-): Promise<void> {
-  await saveCredentialWithListEntry(getWorkspaceTokenPath(workspace.id), {
-    readList: getWorkspaceFile,
-    saveCredential: () => saveWorkspaceToken(workspace.id, apiKey),
-    saveEntry: () => upsert(workspace, { select: true, keyAccepted: true })
   })
 }
 
@@ -275,7 +258,10 @@ export async function saveTestedConnection(
     if (kept && kept !== apiKey) {
       return true
     }
-    await saveWorkspaceKey(upsert, workspace, apiKey)
+    // Read first: a test that fails here has filed nothing.
+    await getWorkspaceFile()
+    await saveWorkspaceToken(workspace.id, apiKey)
+    await upsert(workspace, { select: true, keyAccepted: true })
     if (savedAs === LEGACY_WORKSPACE_ID) {
       await clearTokenFile(LEGACY_WORKSPACE_ID)
       await clearLegacyViewerOnDisk()

@@ -248,8 +248,6 @@ type UpsertOptions = {
   loginName?: string
 }
 
-export type UpsertWorkspace = typeof upsertWorkspaceInOrder
-
 async function upsertWorkspaceInOrder(
   workspace: LinearWorkspace,
   options: UpsertOptions = {}
@@ -308,7 +306,7 @@ export async function resolveWorkspaceId(workspaceId?: string | null): Promise<s
 }
 
 export function inWorkspaceRegistryOrder<T>(
-  run: (upsert: UpsertWorkspace) => Promise<T>
+  run: (upsert: typeof upsertWorkspaceInOrder) => Promise<T>
 ): Promise<T> {
   return inCredentialFileOrder(registryOrderKey(), () => run(upsertWorkspaceInOrder))
 }
