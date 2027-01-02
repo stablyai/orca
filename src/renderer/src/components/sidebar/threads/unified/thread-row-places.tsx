@@ -31,7 +31,8 @@ export function threadRowPlaces({
   const alreadyNamed = namesProject ? project : repo?.displayName
   const named =
     view.workspaceName && workspace !== alreadyNamed && workspace !== title ? workspace : undefined
-  const place = [named, host].filter(Boolean).join(' · ')
+  const hostLabel = view.host ? host : null
+  const place = [named, hostLabel].filter(Boolean).join(' · ')
   return {
     above: project ? (
       <ThreadPlace
@@ -42,7 +43,7 @@ export function threadRowPlaces({
     below:
       place || elsewhere ? (
         <ThreadPlace
-          icon={host ? <Server className="size-3.5" /> : undefined}
+          icon={hostLabel ? <Server className="size-3.5" /> : undefined}
           name={place}
           elsewhere={elsewhere}
         />

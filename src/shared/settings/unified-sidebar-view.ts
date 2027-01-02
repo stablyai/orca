@@ -6,7 +6,9 @@ import type { ThreadRowDisplay } from './thread-row-display'
 type ThreadRowParts = Pick<
   ThreadRowDisplay,
   'workspaceName' | 'projectName' | 'agentIcon' | 'timestamp' | 'status'
->
+> & {
+  host: boolean
+}
 
 export type UnifiedSidebarView = ThreadRowParts & {
   /** Off lists the threads alone, without a card for each workspace. */
@@ -33,6 +35,7 @@ const DEFAULT_UNIFIED_SIDEBAR_VIEW: UnifiedSidebarView = {
   newChatsStartIn: 'new',
   workspaceName: true,
   projectName: true,
+  host: true,
   agentIcon: true,
   timestamp: true,
   status: true

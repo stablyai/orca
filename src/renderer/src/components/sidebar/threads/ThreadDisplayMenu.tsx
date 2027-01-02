@@ -46,14 +46,15 @@ export function RowDisplayItems({
   display,
   onChange
 }: {
-  display: Partial<ThreadRowDisplay>
-  onChange: (patch: Partial<ThreadRowDisplay>) => void
+  display: Partial<ThreadRowDisplay & { host: boolean }>
+  onChange: (patch: Partial<ThreadRowDisplay & { host: boolean }>) => void
 }) {
   const t = useTranslate()
   const options = [
     ['projectBadge', t('threads.projectBadge', 'Project badge')],
     ['workspaceName', t('threads.workspaceName', 'Workspace name')],
     ['projectName', t('threads.projectName', 'Project name')],
+    ['host', t('threads.showHost', 'Host')],
     ['agentIcon', t('threads.agentIcon', 'Agent icon')],
     ['timestamp', t('threads.timestamp', 'Last activity time')],
     ['status', t('threads.status', 'Status indicator')]
