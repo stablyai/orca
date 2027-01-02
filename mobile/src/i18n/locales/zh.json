@@ -1030,7 +1030,11 @@
       "switchAccount": "切换账户",
       "accounts": "账户",
       "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体",
-      "metaReset": "已重置",
+      "sessionHasReset": "{{agent}} 的会话上限已重置",
+      "weeklyHasReset": "{{agent}} 的每周上限已重置",
+      "weeklyModelHasReset": "{{agent}} 的模型每周上限已重置",
+      "creditsHasReset": "{{agent}} 的额外用量上限已重置",
+      "limitHasReset": "{{agent}} 的上限已重置",
       "metaResets": "{{time}} 重置",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自动继续",
@@ -1278,7 +1282,9 @@
     },
     "selectionQuote": {
       "action": "引用",
-      "hint": "将所选文本作为引用添加到消息中"
+      "hint": "将所选文本作为引用添加到消息中",
+      "reply": "回复",
+      "replyHint": "在消息中引用所选文本并打开键盘"
     },
     "botCards": {
       "step": {
@@ -4632,7 +4638,10 @@
       "conversationOpenElsewhere": "此聊天已在其他应用、终端或聊天中打开。请先在那里关闭后再重试。",
       "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
       "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
-      "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
+      "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。",
+      "promptAnswerInvalidDate": "“{{field}}”需要有效日期（YYYY-MM-DD）。",
+      "promptAnswerInvalidDateTime": "“{{field}}”需要带时区偏移的有效日期和时间（YYYY-MM-DDTHH:MM:SSZ）。",
+      "promptAnswerInvalidValue": "“{{field}}”不是有效的回答。"
     },
     "fileReader": {
       "copyReviewNotes": "复制评审备注",
@@ -5081,7 +5090,7 @@
       "historyUnusable": "无法加载此聊天",
       "hostReconciling": "Orca 重启后仍在检查此聊天",
       "messageNotSaved": "无法保存你的消息",
-      "messageTooLarge": "超过了单条消息 256 KB 的上限",
+      "messageTooLarge": "消息过长",
       "messagesUnsettled": "你之前发送的一条消息尚未确认",
       "notAvailable": "此聊天中无法使用此功能",
       "notDoneAnswer": "你的回答未发送",
@@ -5116,7 +5125,7 @@
       "savedByNewerOrca": "这些聊天由更新版本的 Orca 保存",
       "sendOutcomeLost": "Orca 无法确认你的消息已送达智能体。请查看聊天，如有需要请重新发送",
       "settleEarlierMessage": "请等待之前的消息送达，或重试该消息",
-      "shortenMessage": "请缩短或拆分后再发送",
+      "shortenMessage": "请缩短或拆分",
       "shrinkQueue": "请删除一条排队的消息，或等待其送达，然后重试",
       "startNewChat": "请开始新的聊天以继续",
       "terminalAgentHoldsChat": "此聊天仍在终端智能体中打开",
@@ -5136,7 +5145,8 @@
       "pickUnavailable": "运行此聊天的电脑无法使用所选智能体，因此会继续使用当前智能体。请在该电脑上安装所选智能体或选择其他智能体。",
       "requestLimit": "Orca 已达到请求上限。",
       "workerTaskOpen": "此对话仍有未完成的工作任务。",
-      "waitForWorkerTask": "请在该任务结束后重试。"
+      "waitForWorkerTask": "请在该任务结束后重试。",
+      "promptAnswerInvalid": "此回答无效。"
     },
     "workerAutoClose": {
       "changeFailed": "无法更改自动关闭设置。请重试。",
@@ -5460,8 +5470,12 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中双指缩放文字。",
+      "footer": "每个聊天的菜单中也有“文字大小”。",
       "size": "文字大小",
+      "smaller": "缩小文字",
+      "larger": "放大文字",
+      "sizeReset": "重置",
+      "sizeEverywhere": "应用于所有聊天。",
       "sizeDefault": "默认",
       "sizePoints": "{{size}} 磅",
       "sizeSpoken": "{{size}} 磅",
@@ -7049,6 +7063,10 @@
       "discardChangesMessage": "对此自动化所做的未保存编辑将会丢失",
       "discard": "放弃",
       "keepEditing": "继续编辑",
+      "replaceUnsavedEditsTitle": "替换未保存的编辑？",
+      "replaceUnsavedEditsMessage": "“{{name}}”已创建，且有其他未保存的编辑。打开新草稿将替换冲突的编辑。",
+      "replaceEdits": "替换编辑",
+      "openExistingEdits": "打开现有编辑",
       "on": "开启",
       "repeats": "重复",
       "moreActions": "更多操作",
@@ -10346,6 +10364,7 @@
       "backToBots": "返回 bots",
       "newChat": "新建聊天",
       "yourChats": "你的聊天",
+      "backLabel": "Bots",
       "reconnecting": "正在重新连接到 {{owner}} 的电脑…"
     },
     "newAgentChatUnavailable": "不可用",
@@ -10414,7 +10433,7 @@
       "invited": "已邀请"
     },
     "member": {
-      "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
+      "askAdmin": "只有管理员可以执行此操作。请联系 {{names}}。",
       "adminOnly": "只有管理员可以执行此操作。"
     }
   },
