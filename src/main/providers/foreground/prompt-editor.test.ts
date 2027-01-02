@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import * as processTableSnapshotReader from '#shared/process-observation/tables/process-table-snapshot-reader'
-import * as windowsProcessTable from '../../windows/windows-process-table'
-import { namesPromptFile, isPromptEditorOpen } from './prompt-editor'
+import { isAgentEditorInFront, namesPromptFile, isPromptEditorOpen } from './prompt-editor'
+import { stubProcessRows } from './process-rows.test-support'
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -52,13 +51,6 @@ it.each(nonEditorCommands)('ignores non-editor process %s', (command) => {
   expect(namesPromptFile(command)).toBe(false)
 })
 
-function stubProcessRows(rows: { pid: number; ppid: number; stat: string; command: string }[]) {
-  vi.spyOn(windowsProcessTable, 'readWindowsProcessTableFresh').mockResolvedValue(
-    rows.map((row) => ({ ...row, name: '' }))
-  )
-  vi.spyOn(processTableSnapshotReader, 'getFreshShellForegroundSnapshot').mockResolvedValue(rows)
-}
-
 it('counts only living descendants of a recognized agent waiting on a prompt file', async () => {
   const claudeFile = `/tmp/claude-prompt-${UUID}.md`
   stubProcessRows([
@@ -105,4 +97,23 @@ it.each([
     { pid: 300, ppid: 200, stat: 'S+', command: `vim /tmp/claude-prompt-${UUID}.md` }
   ])
   expect(await isPromptEditorOpen(100)).toBe(true)
+})
+
+// A miss types agent mail into the person's CLAUDE.md; a false positive holds all mail to that terminal.
+it("sees any file's editor below the agent in front, not its MCP servers or an editor it runs in", async () => {
+  const inFront = { pgid: 200, tpgid: 200, stat: 'Sl+' }
+  const claude = { pid: 200, ppid: 100, ...inFront, command: 'claude --resume x' }
+  const below = (pid: number, command: string) => ({ pid, ppid: 200, ...inFront, command })
+  const servers = [below(300, 'node /repo/mcp-server.mjs'), below(301, 'micro mcp serve')]
+
+  stubProcessRows([claude, ...servers])
+  expect(await isAgentEditorInFront('pts/3', 200)).toBe(false)
+
+  const memory = below(400, '/usr/bin/vim.basic /home/u/.claude/CLAUDE.md')
+  stubProcessRows([claude, ...servers, memory])
+  expect(await isAgentEditorInFront('pts/3', 200)).toBe(true)
+
+  // Claude in a terminal inside nvim: only nvim is on this one.
+  stubProcessRows([{ ...claude, command: 'nvim /repo/notes.md' }])
+  expect(await isAgentEditorInFront('pts/3', 200)).toBe(false)
 })

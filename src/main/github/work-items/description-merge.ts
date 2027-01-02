@@ -44,11 +44,15 @@ function joinSplitEdits(from: string[], edits: LineEdit[]): LineEdit[] {
   return joined
 }
 
-/** Places their additions beside, not inside, lines we deleted, where moving either edit up gives the same text. */
+/** Moves additions clear of our edits where possible, then splits marker changes around the rest. */
 function separateAdditions(from: string[], ours: LineEdit[], theirs: LineEdit[]): void {
+  const splits: { at: number; additions: LineEdit[] }[] = []
   for (const [index, addition] of theirs.entries()) {
+    if (!isAddition(addition)) {
+      continue
+    }
     const at = ours.findIndex((edit) => edit.start < addition.start && addition.start < edit.end)
-    if (at === -1 || addition.start !== addition.end) {
+    if (at === -1) {
       continue
     }
     const edit = ours[at]
@@ -61,6 +65,21 @@ function separateAdditions(from: string[], ours: LineEdit[], theirs: LineEdit[])
       theirs[index] = higherAddition
     } else if (higherEdit) {
       ours[at] = higherEdit
+    } else {
+      const previous = splits.at(-1)
+      if (previous?.at === at) {
+        previous.additions.push(addition)
+      } else {
+        splits.push({ at, additions: [addition] })
+      }
+    }
+  }
+  // Check markup for the whole hunk and splice backwards to preserve earlier indices.
+  for (let i = splits.length - 1; i >= 0; i--) {
+    const { at, additions } = splits[i]
+    const edit = ours[at]
+    if (hasOnlyMarkerChanges(from, edit)) {
+      ours.splice(at, 1, ...splitAtOurEdits(from, additions, edit))
     }
   }
 }

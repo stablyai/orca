@@ -14,6 +14,7 @@ import type { WebhookEnvelope } from '#shared/connector-webhook-routes'
 import type { WebhookCallView } from '../../../cloud/packages/connector-contract/src/webhook-matcher'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 import { webhookCallQuote, webhookCallView, writeWebhookCallFile } from './webhook-call-file'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
 import type { WebhookCloudCalls } from './webhook-cloud-routes'
 import type { LedgerCall, WebhookHostLedger } from './webhook-host-ledger'
@@ -32,8 +33,10 @@ type WebhookCallRoute =
 
 // A call the cloud can't place under the caps right now is offered again after this.
 const START_RETRY_MS = 60_000
+// One whose bot is being moved, however often: a growing wait would make it late.
+const MOVING_RETRY_MS = 30_000
 
-const isUnoffered = (call: LedgerCall) =>
+export const isUnoffered = (call: LedgerCall) =>
   call.state === 'received' || call.state === 'waiting_capacity'
 
 export type WebhookCallRunsDeps = {
@@ -163,6 +166,10 @@ export class WebhookCallRuns {
         await this.offer(call)
       }
     } catch (error) {
+      if (error instanceof DeliverAgainError) {
+        this.later(callId, MOVING_RETRY_MS)
+        return
+      }
       console.warn('[webhooks] a call could not be offered to its automation', error)
       this.retry(callId)
     } finally {

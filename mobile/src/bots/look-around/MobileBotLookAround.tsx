@@ -19,6 +19,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { useBackClaim } from '../../navigation/use-back-claim'
 import type { SheetBot } from '../core/bot-sheet-operations'
 import { lookedWhen } from '../automations/bot-up-next-copy'
+import { useBotDraftBack } from '../settings/use-bot-draft-back'
 import { lookAroundEveryLabel } from './look-around-every-label'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 
@@ -145,14 +146,23 @@ export function MobileLookAroundPage(props: {
   banner: ReactNode
 }) {
   const t = useMobileTranslation()
-  useBackClaim(() => {
-    props.onBack()
-    return true
-  })
   const setting = botLookAround(props.bot)
   // Compared with the value as the page opened, so an untouched field never undoes a newer edit.
   const [initialFocus] = useState(setting.focus)
   const [focus, setFocus] = useState(initialFocus)
+  const guard = useBotDraftBack(
+    focus.trim() !== initialFocus,
+    false,
+    t('bots.lookAround.focus', 'Look for'),
+    props.onBack
+  )
+  const back = () => {
+    if (!guard.back()) {
+      props.onBack()
+    }
+    return true
+  }
+  useBackClaim(back)
   const saveFocus = () => {
     if (props.disabled) {
       return
@@ -169,17 +179,17 @@ export function MobileLookAroundPage(props: {
       : t('bots.lookAround.focus', 'Look for')
   return (
     <>
+      {guard.prompt}
       <SheetHeader
         title={title}
         onBack={{
           label: t('bots.lookAround.backToLookAround', 'Back to Look around'),
-          onPress: props.onBack
+          onPress: back
         }}
         {...(props.page === 'focus'
           ? {
               trailing: {
                 label: t('bots.lookAround.save', 'Save'),
-                symbol: 'check',
                 onPress: saveFocus,
                 disabled: props.disabled
               }

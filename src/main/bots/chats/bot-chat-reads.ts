@@ -12,9 +12,12 @@ import {
 } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { botGroupWokenOperation } from '#shared/bots/groups/bot-group'
 import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
-import { requireStructuredHost } from './bot-chat-session'
+import { requireStructuredHost } from '../hosts/bot-structured-host'
 import type { JournalOperationWindowAnchors } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  readStructuredJournal
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from '../turns/bot-turn-rows'
 import { isJournalReaderReplyLimitFailure } from '../../native-chat/agent-session-journal/sql-reader/journal-sql-reader-reply-limit'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
@@ -54,6 +57,19 @@ export function botChatJournal(
     reads ??
     (async (sessionId: string) =>
       (await getStructuredAgentSessionHost()?.journalReads(sessionId)) ?? null)
+  const readWith = async <T>(
+    sessionId: string,
+    run: (
+      journal: Pick<JournalSqlReads, 'botMemorySources' | 'turnRanSince' | 'operationWindow'>
+    ) => Promise<T>
+  ): Promise<T | null> => {
+    if (reads) {
+      const journal = await reads(sessionId)
+      return journal ? run(journal) : null
+    }
+    const host = getStructuredAgentSessionHost()
+    return host ? readStructuredJournal(host, sessionId, run) : null
+  }
   const readDatabase =
     database ??
     (reads
@@ -82,7 +98,8 @@ export function botChatJournal(
   }
   return {
     sourcesAfter: async (sessionId, after) =>
-      (await (await readSession(sessionId))?.botMemorySources(after)) ?? NO_BOT_MEMORY_SOURCES,
+      (await readWith(sessionId, (journal) => journal.botMemorySources(after))) ??
+      NO_BOT_MEMORY_SOURCES,
     sourcesAfterMany: async (sessions) => {
       if (sessions.length === 0) {
         return NO_BOT_MEMORY_SOURCES
@@ -124,23 +141,20 @@ export function botChatJournal(
       list.forEach(gathered.sources)
       return gathered.read()
     },
-    latestTurn: async (sessionId) => {
-      const journal = await readSession(sessionId)
-      if (!journal) {
-        return null
-      }
-      const { snapshot } = await journal.operationWindow({
-        caller: 'bot-chat-reads',
-        latestTurns: 1,
-        anchorsOnly: true,
-        indexedOnly: true,
-        withoutSends: true,
-        withoutTurnAhead: true,
-        withoutToolOutput: true,
-        withoutReasoning: true
-      })
-      return snapshot.items
-    },
+    latestTurn: (sessionId) =>
+      readWith(sessionId, async (journal) => {
+        const { snapshot } = await journal.operationWindow({
+          caller: 'bot-chat-reads',
+          latestTurns: 1,
+          anchorsOnly: true,
+          indexedOnly: true,
+          withoutSends: true,
+          withoutTurnAhead: true,
+          withoutToolOutput: true,
+          withoutReasoning: true
+        })
+        return snapshot.items
+      }),
     turnsRanSince: async (sessionIds, opened, limit) => {
       if (sessionIds.length === 0 || limit <= 0) {
         return []
@@ -175,12 +189,14 @@ export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
     signal?: AbortSignal
   ) => {
     signal?.throwIfAborted()
-    const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
-    signal?.throwIfAborted()
-    return reads.operationWindow(
-      { caller: 'bot-chat-reads', ...anchors, withoutToolOutput: true },
-      { signal }
-    )
+    const host = await requireStructuredHost(runtime)
+    return readStructuredJournal(host, sessionId, (reads) => {
+      signal?.throwIfAborted()
+      return reads.operationWindow(
+        { caller: 'bot-chat-reads', ...anchors, withoutToolOutput: true },
+        { signal }
+      )
+    })
   }
   return {
     // Tool calls and reasoning are nearly all of a long chat, and can pass the reader's reply limit.

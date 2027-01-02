@@ -1,4 +1,4 @@
-import type { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
+import type { KittyPlaceholderImages } from '../../../daemon/emulation/kitty-placeholder-images'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
@@ -45,6 +45,8 @@ type RuntimeTerminalTailState = {
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean
   tailLinesTotal: number
+  /** Line numbers whose start was cut, including the next line while its unfinished line is cut. */
+  tailCutLineNumbers: readonly number[]
   /** Cached preview string; null means stale and must be derived via `readTerminalTailPreview`. */
   tailPreview: string | null
   waitBlockedAt: number | null
@@ -125,6 +127,8 @@ export function teammateOfPty(
 }
 
 export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
+  /** Output up to here comes live although a reply's copy holds it, so that copy is not stored. */
+  tailOwedThrough?: number
   readonly ptyId: string
   readonly incarnationId: PtyIncarnationId | null
   readonly worktreeId: string
@@ -191,8 +195,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
     /** When OSC 7501 first reported blocked on sign-in: input would go to the login menu. */
     programSignInRequiredSince?: number
   } | null
-  /** The agent whose ready screen (Kimi: ended hook turn), not a live report, set lastAgentStatus idle: a shell it exits to can leave that standing. */
-  screenIdleAgent?: 'command-code' | 'kimi' | null
+  /** The agent whose ready screen (Claude, Kimi: ended hook turn), not a live report, set lastAgentStatus idle: a shell it exits to can leave that standing. */
+  screenIdleAgent?: 'claude' | 'command-code' | 'kimi' | null
   /** Fresh foreground reads since the last new mail that did not name `screenIdleAgent`. */
   screenIdleRefusals?: number
   /** The last fresh foreground read did not name `screenIdleAgent`. */
@@ -264,6 +268,8 @@ export type RuntimeHeadlessTerminal = {
   attachedConnection?: number
   emulator: HeadlessEmulator
   placeholderImages: KittyPlaceholderImages
+  /** Settles once a seeded model has the images its daemon kept. */
+  imagesSeeded?: Promise<void>
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror
@@ -324,4 +330,5 @@ export type HeadlessSeedMetadata = {
   preferProviderIfExisting?: boolean
   kittyKeyboardFlags?: number
   terminalOwner?: 'shell'
+  providerSeq?: number
 }

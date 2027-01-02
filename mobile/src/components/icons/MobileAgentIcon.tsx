@@ -6,7 +6,10 @@ import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
 import { radii } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
-import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { mobileAgentHostKey, useMobileAgentHostScope } from '../../agents/mobile-agent-host-context'
+import { formatMobileAgentTypeLabel } from '../../agents/mobile-tui-agents'
+import { useMobileAgentTypeLabel } from '../../agents/use-mobile-tui-agent-label'
+import { useRegisteredAgentMark } from '../../agents/registered-agent-marks'
 import { MOBILE_AGENT_ICON_ASSETS } from './mobile-agent-icon-assets'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from './AgentIcons'
 
@@ -76,6 +79,9 @@ function FaviconIcon({ domain, size = 16 }: { domain: string; size?: number }) {
   )
 }
 
+// Whole characters: charAt would cut an emoji in half.
+const firstLetter = (name: string): string => (Array.from(name)[0] ?? '').toUpperCase()
+
 function AgentLetterIcon({ letter, size = 16 }: { letter: string; size?: number }) {
   const colors = useMobileColors()
   return (
@@ -129,6 +135,7 @@ function CustomAgentUrlIcon({
 
 export function MobileAgentIcon({
   agentId,
+  hostId,
   size = 16,
   custom,
   iconUrl,
@@ -136,6 +143,7 @@ export function MobileAgentIcon({
   label: explicitLabel
 }: {
   agentId: string
+  hostId?: string | null
   size?: number
   custom?: boolean
   iconUrl?: string
@@ -143,18 +151,18 @@ export function MobileAgentIcon({
   label?: string
 }) {
   const colors = useMobileColors()
+  const contextHost = useMobileAgentHostScope()
+  const resolvedHost = mobileAgentHostKey(hostId ?? contextHost)
   if (custom) {
-    const customLabel = explicitLabel?.trim() || formatAgentTypeLabel(agentId)
-    const fallbackLetter = customLabel.charAt(0).toUpperCase()
-    return iconUrl ? (
-      <CustomAgentUrlIcon
+    return (
+      <CustomAgentIcon
+        agentId={agentId}
+        hostId={resolvedHost}
+        explicitLabel={explicitLabel}
         iconUrl={iconUrl}
         iconMonochrome={iconMonochrome}
-        fallbackLetter={fallbackLetter}
         size={size}
       />
-    ) : (
-      <AgentLetterIcon letter={fallbackLetter} size={size} />
     )
   }
   if (agentId === 'claude' || agentId === 'claude-agent-teams') {
@@ -193,19 +201,78 @@ export function MobileAgentIcon({
   if (agent?.faviconDomain) {
     return <FaviconIcon domain={agent.faviconDomain} size={size} />
   }
-  const label = explicitLabel ?? agent?.label ?? formatAgentTypeLabel(agentId)
-  const fallbackLetter = label.charAt(0).toUpperCase()
-  if (iconUrl) {
-    return (
-      <CustomAgentUrlIcon
-        iconUrl={iconUrl}
-        iconMonochrome={iconMonochrome}
-        fallbackLetter={fallbackLetter}
-        size={size}
-      />
-    )
-  }
-  return <AgentLetterIcon letter={fallbackLetter} size={size} />
+  return (
+    <RegisteredAgentIcon
+      agentId={agentId}
+      hostId={resolvedHost}
+      label={explicitLabel ?? agent?.label}
+      iconUrl={iconUrl}
+      iconMonochrome={iconMonochrome}
+      size={size}
+    />
+  )
+}
+
+/** Explicitly marked custom agent icon; subscribes to its host's label when no label was passed. */
+function CustomAgentIcon({
+  agentId,
+  hostId,
+  explicitLabel,
+  iconUrl,
+  iconMonochrome,
+  size
+}: {
+  agentId: string
+  hostId?: string | null
+  explicitLabel?: string
+  iconUrl?: string
+  iconMonochrome?: boolean
+  size: number
+}) {
+  const resolvedLabel = useMobileAgentTypeLabel(agentId, hostId)
+  const fallbackLetter = firstLetter(explicitLabel?.trim() || resolvedLabel)
+  return iconUrl ? (
+    <CustomAgentUrlIcon
+      iconUrl={iconUrl}
+      iconMonochrome={iconMonochrome}
+      fallbackLetter={fallbackLetter}
+      size={size}
+    />
+  ) : (
+    <AgentLetterIcon letter={fallbackLetter} size={size} />
+  )
+}
+
+/** An agent this build has no mark for: the logo its computer gave, else its first letter. */
+function RegisteredAgentIcon({
+  agentId,
+  hostId,
+  label,
+  iconUrl,
+  iconMonochrome,
+  size
+}: {
+  agentId: string
+  hostId?: string | null
+  label?: string
+  iconUrl?: string
+  iconMonochrome?: boolean
+  size: number
+}) {
+  const registered = useRegisteredAgentMark(agentId, hostId)
+  const mark = iconUrl ? { iconUrl, iconMonochrome } : registered
+  const name = label ?? registered?.displayName ?? formatMobileAgentTypeLabel(agentId, hostId)
+  const fallbackLetter = firstLetter(name)
+  return mark?.iconUrl ? (
+    <CustomAgentUrlIcon
+      iconUrl={mark.iconUrl}
+      iconMonochrome={mark.iconMonochrome}
+      fallbackLetter={fallbackLetter}
+      size={size}
+    />
+  ) : (
+    <AgentLetterIcon letter={fallbackLetter} size={size} />
+  )
 }
 
 const styles = StyleSheet.create({

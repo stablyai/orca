@@ -290,7 +290,9 @@ export function openDetectedFilePath(
       sourceRuntimeOwnerId,
       hostExecutionHostId: hostWorkspaceFile?.executionHostId,
       granted: hostGrant !== null,
-      escapesWorktree: statResult.escapesWorktree
+      escapesWorktree: statResult.escapesWorktree,
+      confined: deps.confineTo !== undefined,
+      explicitSourceGroup: explicitGroupRequest
     })
 
     if (

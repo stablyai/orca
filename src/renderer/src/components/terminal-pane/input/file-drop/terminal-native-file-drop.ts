@@ -129,7 +129,7 @@ async function deliverToMountedPane(args: NativeDropDeliveryArgs): Promise<void>
   })
 }
 
-export type NativeDropFlowArgs = {
+type NativeDropFlowArgs = {
   dataPaths: string[]
   dropTarget: ReturnType<typeof captureTerminalDropTarget>
   typedAtDrop: number | undefined

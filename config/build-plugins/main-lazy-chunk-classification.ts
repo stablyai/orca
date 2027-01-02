@@ -14,9 +14,13 @@ const CHAT_STARTUP =
   /\/src\/main\/runtime\/agent-session\/(?:installation\/(?:structured-agent-session-journal-open|structured-agent-session-host-refusal)\.ts$|records\/|ownership\/agent-session-permission-backfill\.ts$)/
 const WORKSPACE_CATALOG =
   /\/src\/main\/(?:ipc\/repos\/(?:project-host-setup-handlers|repo-creation-handlers|repo-update-handler|local-repo-registration|repo-added-telemetry|repo-ipc-arg-schemas)|runtime\/rpc\/methods\/workspaces\/worktree-catalog-methods|runtime\/rpc\/workspace-client-views\/(?:worktree-catalog-snapshot|worktree-ps-[^/]+|worktree-visibility-client-capability|worktree-removal-marker-projection)|workspaces\/(?:catalog\/(?:imported-folder-project-link|project-realpath-identity|linked-worktree-main-checkout|local-project-record|reopen-project-as-folder|worktree-change-invalidators)|creation\/worktree-root-preparation|watchers\/(?:stat-worker|git-directory)\/[^/]+)|git\/(?:command-runner\/host-routing\/git-availability|repositories\/(?:cloning\/repo-clone-path|discovery\/(?:repo-detection|git-repo-access-denied)|repository-name))|repository-icons\/repo-icon-autodetect|filesystem\/(?:ensure-directory|win32-namespaced-project-path)|wsl\/(?:filesystem\/wsl-unc-access-denied|host-lifecycle\/wsl-offline-project-admission)|runtime\/repositories\/(?:orphaned-chat-restore|repository-git-init|default-create-project-parent))\.ts$/
+const FILE_SEARCH =
+  /\/src\/main\/(?:runtime\/rpc\/methods\/files\/files-list-method\.ts$|runtime\/files\/(?:search\/|(?:file-target|mobile-file-kind)\.ts$)|filesystem\/search\/)/
 
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
+  // Only git:diff encoding detection uses chardet; inside misc it loads every lazy domain.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}chardet`, pattern: /\/node_modules\/chardet\// },
   // Above agents, which also uses it: saving a GitHub description must not load every agent module.
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}text-diff`, pattern: /\/node_modules\/diff\// },
   // SSH replay and the terminal RPCs both use this scanner. Neither should load the other.
@@ -27,6 +31,8 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}chat-startup`, pattern: CHAT_STARTUP },
   // Repo add/update and worktree catalog reads stay isolated from heavy mutation/bot/agent chunks.
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}workspace-catalog`, pattern: WORKSPACE_CATALOG },
+  // files.list and workspace file-search helpers stay isolated from misc and workspace mutation chunks.
+  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}file-search`, pattern: FILE_SEARCH },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
     pattern:
@@ -152,6 +158,10 @@ export function classifyPackedBackendLazyChunk(id: string): string {
   // MCP hosting shares its SDK transport with agent MCP skills; in integrations it makes GitHub PR refresh load agents.
   if (/\/src\/(?:main|shared)\/mcp-servers\//.test(normalized)) {
     return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
+  }
+  // Google setup and Workspace connectors belong with bots; in integrations they pull browser-shared setup state into GitHub PR refresh.
+  if (/\/src\/(?:main|shared)\/google\//.test(normalized)) {
+    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}bots`
   }
   // Worker output reads need only the provider transcript decoders; in bots they would also load every bot module.
   if (normalized.includes('/src/main/runtime/orchestration/workers/transcripts/')) {

@@ -8,7 +8,13 @@ import { ConnectorGitHubInstallations } from './connector-github-installations'
 import { ConnectorBotGoogle } from './connector-bot-google'
 import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-connect-slot'
 import type { ConnectorRuntimeKind } from './connector-machine'
-import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
+import { connectorAccountCloudCall } from './connector-token-mint'
+import { BotTeamEveryone } from '../bots/team-share/bot-team-everyone'
+import { endBotShare } from '../bots/team-share/end-bot-share'
+import { registerTeamBotReportsSettled } from '../shutdown-hooks/core-shutdown-hooks'
+import { askForTeam } from '../bots/team-share/team-list-read'
+import { withTeamOffers } from '../bots/team-share/team-offers'
+import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { botAccessHost } from '../bots/access/bot-access-host'
 import {
   botAccessSeenFile,
@@ -21,6 +27,7 @@ import {
 import { WebhookHostService } from '../webhooks/webhook-host-service'
 import { installComposioUpkeep } from '../runtime/rpc/methods/bots/composio/composio-upkeep'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
@@ -34,6 +41,7 @@ import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '#shared/bots/sharing/bot-older-build-support'
+import { dropOffers } from '../bots/connectors/bot-offered-files'
 import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -73,7 +81,8 @@ export function installConnectorHost({
   kind,
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
-  const account = () => connectorAccount(userDataPath)
+  const cloud = () => ensureActiveOrcaProfile(userDataPath).profile.cloud
+  const account = () => cloud()?.userId ?? null
   // The connector's own account sends a share's invite email too, so every host kind emails it.
   const authConfig = getOrcaCloudAuthConfig()
   runtime.parts.bots.botCloudAuth = authConfig.configured
@@ -85,7 +94,10 @@ export function installConnectorHost({
       withBotsCloudClient(runtime.parts.bots.getConnectorCloud(), (client) => client.githubState())
   })
   const google = new ConnectorBotGoogle({
-    bots: () => store.getBots(),
+    bots: () =>
+      withTeamOffers(store.getBots(), (id) =>
+        runtime.parts.bots.records.shareRoles.offeringTeam(id)
+      ),
     accounts: () => getGoogleConnect()?.accounts() ?? null
   })
   const warnDropped = (error: unknown) =>
@@ -121,6 +133,13 @@ export function installConnectorHost({
       const { newer, overLimits } = splitBotsByOlderBuildSupport(store.getBots())
       return new Set([...newer, ...overLimits].map((bot) => bot.id))
     },
+    comingBotIds: () =>
+      new Set([
+        ...store.parts.bots
+          .getBotArrivals()
+          .flatMap(({ state, home, move }) => (state === 'arrived' && home ? [move.botId] : [])),
+        ...store.parts.bots.getGoneBots()
+      ]),
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>
       notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, notice),
@@ -209,8 +228,36 @@ export function installConnectorHost({
   stops.push(onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => avatars.changed()))
   if (connector) {
     stops.push(connector.onBack((why) => avatars.retryOwed(why)))
+    stops.push(
+      connector.onBack((why) => {
+        // Each healthy poll says 'answered': that would cut a wait the cloud asked for short.
+        if (why !== 'answered') {
+          void runtime.parts.bots.teamBotReports.send()
+        }
+      })
+    )
   }
   avatars.changed()
+  const teamEveryone = new BotTeamEveryone({
+    records: runtime.parts.bots.records,
+    activeTeam: () => {
+      const { activeOrgId, activeOrgName, userId } = cloud() ?? {}
+      return activeOrgId && userId
+        ? { orgId: activeOrgId, teamName: activeOrgName ?? '', ownerId: userId }
+        : null
+    },
+    ask: (orgId) => askForTeam(runtime.parts.bots.botCloudAuth, orgId),
+    account,
+    endShare: (botId, shareId) => endBotShare(runtime, botId, shareId),
+    sharingOn: teamSharingOn
+  })
+  runtime.parts.bots.botTeamEveryone = teamEveryone
+  teamEveryone.start()
+  stops.push(() => teamEveryone.stop())
+  registerTeamBotReportsSettled(() => runtime.parts.bots.teamBotReports.settled())
+  void runtime.parts.bots.teamBotReports.send()
+  stops.push(onTeamSharingSwitched(() => void runtime.parts.bots.teamBotReports.send()))
+  stops.push(() => runtime.parts.bots.teamBotReports.stop())
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({
     ...botAccessHost(runtime),
@@ -222,7 +269,11 @@ export function installConnectorHost({
   })
   runtime.parts.bots.botAccessWatch = accessWatch
   runtime.parts.bots.connectorGitHubInstallations = gitHubInstallations
-  stops.push(accessWatch.start())
+  const dropOldOffers = () =>
+    void dropOffers().catch((error: unknown) =>
+      console.warn('[bots] old files offered in Teams stayed', error)
+    )
+  stops.push(accessWatch.start(dropOldOffers))
   if (imessageConnectorOn()) {
     let stopped = false
     void import('../imessage/imessage-host')
@@ -257,10 +308,20 @@ export function installConnectorHost({
     run: (automationId, event, gate) =>
       runtime.parts.commands.automations.runForEvent(automationId, event, gate)
   }
+  const turnsAway = (botId: string) => runtime.parts.bots.records.departures.turnsAway(botId)
+  runtime.parts.bots.onBotsWritten(() => {
+    for (const botId of store.parts.bots.getGoneBots()) {
+      const { telegramHost, larkHost, chatAppHostLifecycle } = runtime.parts.bots
+      telegramHost?.leaveBot(botId)
+      larkHost?.leaveBot(botId)
+      chatAppHostLifecycle?.leaveBot(botId)
+    }
+  })
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,
       getBots: () => store.getBots(),
+      turnsAway,
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       updateBot: (id, updater) => runtime.parts.bots.records.update(id, updater),
@@ -280,6 +341,7 @@ export function installConnectorHost({
     deps: {
       userDataPath,
       getBots: () => store.getBots(),
+      turnsAway,
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       messageTriggers,

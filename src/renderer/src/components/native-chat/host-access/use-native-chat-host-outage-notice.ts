@@ -14,7 +14,26 @@ import {
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatHostOfflineNoticeContent } from '../attachments/uploads/native-chat-upload-refusal-copy'
+import { useSharedBotOwnerLeaving } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { sharedBotOwnerLeavingText } from '@/runtime/rpc/calls/bot-member-refusal'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatHostOutage } from './use-native-chat-host-outage'
+
+/** A bot whose owner left its team, until it ends. Send stays open: its answer shows they are back. */
+export function useSharedBotOwnerLeavingNotice(
+  target: RuntimeClientTarget | null
+): NativeChatComposerNotice | null {
+  const t = useTranslate()
+  const left = useSharedBotOwnerLeaving(
+    target?.kind === 'environment' ? target.environmentId : null
+  )
+  return left
+    ? { key: 'host-outage', kind: 'host', tone: 'muted', text: sharedBotOwnerLeavingText(t, left) }
+    : null
+}
+
+export const sharedBotEndedText = (t: Translate): string =>
+  t('bots.sharedAgents.unshared', 'This agent is no longer shared.')
 
 function orcaAwayNotice(t: Translate): NativeChatComposerNotice {
   return {
@@ -53,6 +72,19 @@ export function useNativeChatHostOutageNotice(
   }
   if (outage.kind === 'orca-away') {
     return orcaAwayNotice(t)
+  }
+  if (outage.kind === 'ended') {
+    const { environmentId, hostLabel } = outage
+    return {
+      key: 'host-outage',
+      kind: 'host',
+      tone: 'muted',
+      text: sharedBotEndedText(t),
+      action: {
+        label: t('bots.sharedAgents.removeEnded', 'Remove {{bot}}', { bot: hostLabel }),
+        onClick: () => void window.api.sharedBotHosts.removeEnded?.({ environmentId })
+      }
+    }
   }
   if (outage.kind === 'offline' && distroToSetAside) {
     const { environmentId } = outage

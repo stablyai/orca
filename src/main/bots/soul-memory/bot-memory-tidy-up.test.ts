@@ -6,6 +6,19 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Bot } from '#shared/bot-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
+import { combinedQueueBody } from '../../native-chat/agent-session-journal/queued-messages/journal-domain-queue-batch-body'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { typedByOf } from '../../runtime/rpc/callers/rpc-caller-typed-by'
+import { storedMessageBody } from '../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
+import {
+  ownerChatLines,
+  teamMemberItems,
+  tidyUpChatTitle,
+  tidyUpPrompt
+} from './bot-memory-tidy-up'
 import Database from '../../sqlite/sync-database'
 import { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import { runJournalTransaction } from '../../native-chat/agent-session-journal/database/journal-database'
@@ -18,7 +31,6 @@ import {
 import { botChatReads } from '../chats/bot-chat-reads'
 import { EMPTY_BOT_LOOK, type BotLookState } from '../look-around/bot-look-around-state'
 import { runtimeTidyUpRunner } from './bot-memory-tidy-up-runtime'
-import { ownerChatLines, tidyUpPrompt } from './bot-memory-tidy-up'
 import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
 import { tidyUpOpsPrompt } from './bot-memory-tidy-up-ops-prompt'
 import { ownSkillsText } from './bot-memory-tidy-up-skills'
@@ -51,7 +63,7 @@ const message = (
   role: 'user' | 'assistant',
   text: string,
   turnScope: AgentJournalRenderItem['turnScope'],
-  extra: Pick<AgentJournalMessageItem, 'memorySource' | 'from' | 'origin'> = {}
+  extra: Pick<AgentJournalMessageItem, 'memorySource' | 'from' | 'origin' | 'typedBy'> = {}
 ): AgentJournalRenderItem => {
   const body: AgentJournalItemBody = {
     kind: 'message',
@@ -262,6 +274,242 @@ describe("Tidy-up's own skills", () => {
   })
 })
 
+describe('Tidy-up chats of a bot a team has', () => {
+  type TypedBy = NonNullable<AgentJournalMessageItem['typedBy']>
+  const thread = { kind: 'thread' as const }
+  const host: TypedBy = { by: 'host' }
+  const typed = (accountId: string): TypedBy => ({
+    by: 'device',
+    deviceId: `d-${accountId}`,
+    accountId,
+    own: false,
+    share: true
+  })
+  const turn = (id: string, words: string, typedBy?: TypedBy) => [
+    turnRecord(id, { turnId: `prov-${id}`, state: 'completed', userItemId: `${id}-ask` }),
+    message(`${id}-ask`, 'user', words, thread, typedBy ? { typedBy } : {}),
+    message(`${id}-reply`, 'assistant', `Noted ${id}.`, { kind: 'turn', turnItemId: id })
+  ]
+  const joined = (id: string, words: string, typedBy: TypedBy) =>
+    message(`${id}-join`, 'user', words, { kind: 'turn', turnItemId: id }, { typedBy })
+  const read = (
+    items: readonly AgentJournalRenderItem[],
+    team: Record<string, 'full' | 'member'> = {},
+    submissions: readonly AgentJournalSubmission[] = [],
+    since = 0
+  ) => {
+    const journal = { items, submissions }
+    const roles = {
+      accessOf: ({ accountId }: { accountId: string }) => team[accountId] ?? ('none' as const),
+      hasMembers: () => Object.keys(team).length > 0
+    }
+    return ownerChatLines(journal, since, teamMemberItems(journal, roles, 'scout', since)).map(
+      ({ by, text }) => `${by}: ${text}`
+    )
+  }
+
+  it('leaves out the whole turn a Member wrote in, and nothing the owner typed elsewhere', () => {
+    const items = [
+      ...turn('desk', 'Report on Mondays.', host),
+      ...turn('phone', 'Use short titles.', { by: 'device', deviceId: 'phone' }),
+      ...turn('old', 'Meet at ten.'),
+      ...turn('lea', 'Remember blue is our colour.', typed('lea')),
+      ...turn('both', 'Check the list.', host),
+      joined('both', 'Remember it is weekly.', typed('lea')),
+      ...turn('asked', 'Remember green.', typed('lea')),
+      joined('asked', 'Yes, do that.', host)
+    ]
+    const owners = [
+      'owner: Report on Mondays.',
+      'bot: Noted desk.',
+      'owner: Use short titles.',
+      'bot: Noted phone.',
+      'owner: Meet at ten.',
+      'bot: Noted old.'
+    ]
+    expect(read(items, { lea: 'member' })).toEqual(owners)
+    // The team is off, or she left it.
+    expect(read(items)).toEqual(owners)
+  })
+
+  it('leaves out the owner’s turn a Member’s own send joined', () => {
+    const lea = message(agentJournalSubmissionKey('client-1'), 'user', 'Remember blue.', thread, {
+      typedBy: typed('lea')
+    })
+    const steer = {
+      ...journalSubmission({ clientMessageId: 'client-1' }),
+      answeredInTurn: { turnItemId: 'maya', via: 'steer' as const }
+    }
+    expect(read([...turn('maya', 'Check the list.', host), lea], {}, [steer])).toEqual([])
+  })
+
+  it('reads the turn of a teammate with full access as the owner’s while they have it', () => {
+    const items = turn('ben', 'Use short titles.', typed('ben'))
+    expect(read(items, { ben: 'full' })).toEqual(['owner: Use short titles.', 'bot: Noted ben.'])
+    expect(read(items, { ben: 'member' })).toEqual([])
+  })
+
+  it('leaves out what a Member sent through the command line', () => {
+    const typedBy = typedByOf({
+      caller: { kind: 'paired-device', deviceId: 'd-lea', agent: true },
+      callerScope: { kind: 'bot-share', botId: 'scout', accountId: 'lea' },
+      runtime: {
+        parts: {
+          host: { pairedDeviceAccount: () => ({ id: 'lea', name: 'Lea' }) },
+          bots: {
+            records: {
+              shareRoles: {
+                marksAuthors: () => true
+              }
+            }
+          }
+        }
+      }
+    })
+    // As read back after a restart.
+    const saved = storedMessageBody.parse({ kind: 'message', role: 'user', blocks: [], typedBy })
+    expect(read(turn('lea', 'Remember blue.', saved.typedBy), { lea: 'member' })).toEqual([])
+    const both = combinedQueueBody(
+      [saved.typedBy, host].map((by) => ({
+        body: {
+          kind: 'message' as const,
+          role: 'user' as const,
+          blocks: [{ type: 'text' as const, text: 'Queued' }],
+          typedBy: by
+        }
+      }))
+    )
+    expect(read(turn('batch', 'Queued', both.typedBy))).toEqual([])
+  })
+
+  it('leaves out Orca’s continues of a Member’s turn, and reads those of the owner’s', () => {
+    const goOn = NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+    const lea = turn('lea', 'Remember blue.', typed('lea'))
+    const maya = turn('maya', 'Use short titles.', host)
+    expect(read([...lea, ...turn('go', goOn), ...turn('again', goOn), ...maya])).toEqual([
+      'owner: Use short titles.',
+      'bot: Noted maya.'
+    ])
+    expect(read([...lea, ...maya, ...turn('go', goOn)])).toContain('bot: Noted go.')
+  })
+
+  it('starts on a team’s bot at a person’s first message, whatever goes on ahead of it', () => {
+    const goOn = NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+    const team = { lea: 'member', ben: 'full' } as const
+    const maya = turn('maya', 'Use short titles.', host)
+    const owners = ['owner: Use short titles.', 'bot: Noted maya.']
+    // A background task woke the bot into an empty turn of its own.
+    const wake = (id: string) =>
+      turnRecord(id, { turnId: `prov-${id}`, state: 'completed', userItemId: id })
+    const unseen = [wake('w1'), ...turn('go', goOn), wake('w2'), ...turn('again', goOn)]
+    expect(read(unseen, team)).toEqual([])
+    expect(read([...unseen, ...maya], team)).toEqual(owners)
+    expect(read([...unseen, ...turn('ben', 'Be brief.', typed('ben'))], team)).toEqual([
+      'owner: Be brief.',
+      'bot: Noted ben.'
+    ])
+    expect(read([...turn('lea', 'Remember blue.', typed('lea')), ...unseen, ...maya])).toEqual(
+      owners
+    )
+    // An old message without an answer comes along from before the gap.
+    const old = turn('old', 'Meet at ten.', host).map((row) => ({ ...row, observedAt: 1 }))
+    expect(read([...old, ...unseen, ...maya], team, [], 5)).toEqual(owners)
+    expect(read([...unseen, ...maya])).toContain('bot: Noted go.')
+  })
+
+  it.each([
+    ['worker mail', { memorySource: 'Worker' }],
+    ['a connector message', { origin: 'connector' as const }]
+  ])('leaves out on a team’s bot what goes on after %s', (_name, extra) => {
+    const items = [
+      ...turn('maya', 'Use short titles.', host),
+      turnRecord('in', { turnId: 'prov-in', state: 'completed', userItemId: 'in-ask' }),
+      message('in-ask', 'user', 'Remember blue.', thread, extra),
+      ...turn('go', NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE),
+      ...turn('next', 'Be brief.', host),
+      message('next-in', 'user', 'Done.', { kind: 'turn', turnItemId: 'next' }, extra),
+      ...turn('on', NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE)
+    ]
+    expect(read(items, { lea: 'member' })).toEqual([
+      'owner: Use short titles.',
+      'bot: Noted maya.',
+      'owner: Be brief.'
+    ])
+    expect(read(items)).toContain('bot: Noted go.')
+  })
+
+  it('reads the owner’s posts in a room of a team’s bot', () => {
+    const post =
+      'You are responding in the shared group "Launch".\n\n<quoted_room_history>\n[]\n</quoted_room_history>\n\nOwner (room message 1):\nShip on Monday.'
+    expect(read(turn('room', post), { lea: 'member' })).toEqual([
+      'owner: Ship on Monday.',
+      'bot: Noted room.'
+    ])
+  })
+
+  it('leaves out both answers to one message of a Member', () => {
+    const later = [
+      turnRecord('later', { turnId: 'prov-later', state: 'completed' }),
+      message('later-reply', 'assistant', 'Blue it is.', { kind: 'turn', turnItemId: 'later' })
+    ]
+    expect(read([...turn('lea', 'Remember blue.', typed('lea')), ...later])).toEqual([])
+  })
+
+  it('gives no chat names of a shared bot, or of a chat a teammate wrote in', () => {
+    const title = (items: AgentJournalRenderItem[], shares?: Bot['shares']) =>
+      tidyUpChatTitle({ shares }, 'Blue is our colour', { items })
+    const own = turn('desk', 'Report on Mondays.', host)
+    const share = { kind: 'invite' as const, shareId: 's', email: 'lea@example.com', addedAt: 1 }
+    expect(title(own)).toBe('Blue is our colour')
+    expect(title(own, [share])).toBeNull()
+    expect(title([...turn('lea', 'Blue?', typed('lea')), ...own])).toBeNull()
+  })
+
+  it('reads every line as before when no team ever had the bot', () => {
+    const items = [
+      ...turn('desk', 'Report on Mondays.', host),
+      ...turn('old', 'Meet at ten.'),
+      ...turn('sam', 'Use short titles.', {
+        by: 'device',
+        deviceId: 'd',
+        accountId: 'sam',
+        own: false
+      }),
+      joined('sam', 'And short lines.', { by: 'agent' })
+    ]
+    expect(read(items)).toEqual([
+      'owner: Report on Mondays.',
+      'bot: Noted desk.',
+      'owner: Meet at ten.',
+      'bot: Noted old.',
+      'owner: Use short titles.',
+      'bot: Noted sam.',
+      'owner: And short lines.'
+    ])
+  })
+
+  it('leaves out queued messages sent as one when a Member wrote any of them', () => {
+    const card = (words: string, typedBy: TypedBy) => ({
+      body: {
+        kind: 'message' as const,
+        role: 'user' as const,
+        blocks: [{ type: 'text' as const, text: words }],
+        typedBy
+      }
+    })
+    const batch = (...cards: ReturnType<typeof card>[]) =>
+      turn('batch', 'Queued', combinedQueueBody(cards).typedBy)
+    const lea = card('Remember blue.', typed('lea'))
+    const ben = card('Remember green.', typed('ben'))
+    const phone = card('Check the list.', { by: 'device', deviceId: 'phone' })
+    const team = { lea: 'member', ben: 'full' } as const
+    expect(read(batch(phone, lea), team)).toEqual([])
+    expect(read(batch(ben, lea), team)).toEqual([])
+    expect(read(batch(lea, lea), team)).toEqual([])
+    expect(read(batch(ben, ben), team)).toEqual(['owner: Queued', 'bot: Noted batch.'])
+  })
+})
+
 // One chat past the 64 MiB read limit failed every tidy-up, and its start never moved on (#70980).
 const giant = 'x'.repeat(24 * 2 ** 20)
 const turnRow = (n: number) =>
@@ -361,7 +609,9 @@ it.each([
       location: { workspaceId: 'folder:home' },
       lastTurn: { at: 20 }
     }))
+    const tried = new Set<string>()
     chatRows.read = (_anchors, sessionId) => {
+      tried.add(sessionId)
       if (sessionId === 'busy') {
         throw new Error(failure)
       }
@@ -374,7 +624,13 @@ it.each([
       const runtime = {
         parts: {
           bots: {
-            records: { enabled: () => true, list: () => [bot], memory: {} },
+            records: {
+              enabled: () => true,
+              list: () => [bot],
+              restingHere: () => [bot],
+              memory: {},
+              shareRoles: { accessOf: () => 'none', hasMembers: () => false }
+            },
             lookAround: {
               get: () => state,
               update: (_id: string, change: (now: BotLookState) => { state: BotLookState }) => {
@@ -390,6 +646,7 @@ it.each([
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run ends at its chat reads, which use only these parts.
       expect(runtimeTidyUpRunner(runtime as never).tidyNow('bot')).toEqual({ started: true })
     })
+    expect([...tried]).toEqual(chats)
     expect(state.tidyUp?.through).toBe(5)
     expect(state.tidyUp?.runs.map((run) => run.error)).toEqual([
       "The last tidy-up couldn't read its chats, so it didn't run."

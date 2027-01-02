@@ -4,11 +4,7 @@ import { X } from 'lucide-react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
-import {
-  NavBarButton,
-  NavBarButtonGroup,
-  NavBarButtonOnSheetContext
-} from '../../components/nav-bar/NavBarButton'
+import { NavBarButton, NavBarButtonOnSheetContext } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { launcherStylesSheet } from './launcher-styles'
@@ -99,13 +95,11 @@ function SearchSheetBody({ placeholder, onClose, onSearch, children }: SearchShe
           style={styles.searchField}
         />
         <NavBarButtonOnSheetContext value>
-          <NavBarButtonGroup>
-            <NavBarButton
-              icon={X}
-              accessibilityLabel={t('common.close', 'Close')}
-              onPress={onClose}
-            />
-          </NavBarButtonGroup>
+          <NavBarButton
+            icon={X}
+            accessibilityLabel={t('common.close', 'Close')}
+            onPress={onClose}
+          />
         </NavBarButtonOnSheetContext>
       </View>
       <View style={styles.results}>

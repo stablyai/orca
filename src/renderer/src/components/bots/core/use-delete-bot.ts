@@ -2,6 +2,7 @@
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspace-actions/deletion/folder-workspace-delete'
+import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { deleteBot, readBotDeletePlan } from '@/lib/bot-catalog'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -37,6 +38,14 @@ export async function deleteConfirmedBot({
   let answer: BotDeleted = { deleted: false }
   const remove = async () => {
     answer = await deleteBot(bot, plan ? { confirmed: plan } : {})
+    if (answer.deleted && answer.googleSetupCleanupUnconfirmed) {
+      toast.warning(
+        translate(
+          'bots.google.cleanupUnconfirmed',
+          'Bot deleted. Some Google setup details may still be saved on the host.'
+        )
+      )
+    }
     return !answer.changed
   }
   const home = homeOf(bot)
@@ -87,7 +96,7 @@ export function deleteQuestionText(
   { bot, plan, again }: BotToDelete
 ): string {
   if (plan) {
-    return botDeleteText(t, bot.name, plan, botAgentNames, again)
+    return botDeleteText(t, bot.name, plan, (names) => botAgentNames(names, bot.hostId), again)
   }
   const path =
     homeOf(bot)?.folderPath ??

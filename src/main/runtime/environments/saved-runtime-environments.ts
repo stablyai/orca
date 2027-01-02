@@ -42,6 +42,7 @@ import { resetDesktopBrowserBridgeEnvironment } from '../desktop-browser-bridge/
 
 type DesktopRetirement = {
   retireMobileDesktopRelayEnvironment(id: string): void
+  heldBrowserEnvironments?(): Iterable<string>
   retireBrowserClientHost?(id: string): Promise<void>
 }
 let desktop: DesktopRetirement | undefined
@@ -116,7 +117,8 @@ function listHeldEnvironmentIds(): Set<string> {
   for (const subscription of remoteRuntimeSubscriptions.values()) {
     held.add(subscription.environmentId)
   }
-  for (const environmentId of clientHostRouteIdentities.keys()) {
+  for (const environmentId of desktop?.heldBrowserEnvironments?.() ??
+    clientHostRouteIdentities.keys()) {
     held.add(environmentId)
   }
   for (const environmentId of held) {

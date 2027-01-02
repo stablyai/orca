@@ -65,6 +65,68 @@ describe('Orca journal session scanner & search indexing', () => {
     expect(nativePathsCoverSession(indexByAgent.get('opencode'), 'ses_7')).toBe(false)
   })
 
+  it('matches Codex rollouts and Claude stems by exact id without basename fallback scans', () => {
+    const liveId = '01973c02-abcd-7123-8901-abcdef012345'
+    const archivedId = '01973c02-abcd-7123-8901-abcdef012346'
+    const revertedThreadId = '01973c02-abcd-7123-8901-abcdef012347'
+    const revertedRolloutId = '11111111-2222-3333-4444-555555555555'
+    const upperId = 'ABCDEF01-2345-6789-ABCD-EF0123456789'
+    const claudeId = 'a64d2cab-6f5a-491d-ab1a-72fec74064ae'
+    const claudeWinId = 'b74d2cab-6f5a-491d-ab1a-72fec74064af'
+    const file = (path: string) => ({ path, mtimeMs: 1_775_000_000_000, modifiedAt: '' })
+
+    const codexPaths = [
+      `/Users/a/.codex/sessions/2026/07/04/rollout-2026-07-04T12-34-56-${liveId}.jsonl`,
+      `/Users/a/.codex/archived_sessions/rollout-2026-07-04T12-34-56-${archivedId}.jsonl.zst`,
+      `C:\\Users\\a\\.codex\\sessions\\2026\\07\\04\\rollout-2026-07-04T12-34-56-${revertedThreadId}_${revertedRolloutId}.jsonl`,
+      `/Users/a/.codex/sessions/2026/07/04/rollout-2026-07-04T12-34-56-${upperId}.JSONL`,
+      '/Users/a/.codex/sessions/legacy-custom-session-99.jsonl'
+    ]
+    const claudePaths = [
+      `/Users/a/.claude/projects/-ws/${claudeId}.jsonl`,
+      `C:\\Users\\a\\.claude\\projects\\-ws\\${claudeWinId}.jsonl`
+    ]
+
+    const cases = [
+      nativeSearchableCoverage(
+        [
+          { agent: 'codex', rootDir: '/Users/a/.codex/sessions', files: codexPaths.map(file) },
+          { agent: 'claude', rootDir: '/Users/a/.claude/projects', files: claudePaths.map(file) }
+        ],
+        Infinity
+      ),
+      nativeSearchableCoverage(
+        [],
+        Infinity,
+        new Map([
+          ['codex', codexPaths],
+          ['claude', claudePaths]
+        ])
+      )
+    ]
+
+    for (const { indexByAgent } of cases) {
+      const codex = indexByAgent.get('codex')
+      expect(nativePathsCoverSession(codex, liveId)).toBe(true)
+      expect(nativePathsCoverSession(codex, archivedId)).toBe(true)
+      expect(nativePathsCoverSession(codex, revertedThreadId)).toBe(true)
+      expect(nativePathsCoverSession(codex, `${revertedThreadId}_${revertedRolloutId}`)).toBe(true)
+      expect(nativePathsCoverSession(codex, revertedRolloutId)).toBe(true)
+      expect(nativePathsCoverSession(codex, upperId)).toBe(true)
+      expect(nativePathsCoverSession(codex, upperId.toLowerCase())).toBe(true)
+      expect(nativePathsCoverSession(codex, 'custom-session-99')).toBe(true)
+      expect(nativePathsCoverSession(codex, 'rollout')).toBe(false)
+      expect(nativePathsCoverSession(codex, liveId.slice(0, 8))).toBe(false)
+      expect(nativePathsCoverSession(codex, '99999999-9999-9999-9999-999999999999')).toBe(false)
+
+      const claude = indexByAgent.get('claude')
+      expect(nativePathsCoverSession(claude, claudeId)).toBe(true)
+      expect(nativePathsCoverSession(claude, claudeWinId)).toBe(true)
+      expect(nativePathsCoverSession(claude, claudeId.slice(0, 8))).toBe(false)
+      expect(nativePathsCoverSession(claude, 'missing-claude-id')).toBe(false)
+    }
+  })
+
   it('suppresses unowned and unprojected Orca journal hits before relay redaction strips filePath', async () => {
     const dbPath = '/tmp/agent-sessions.sqlite'
     const journalPath = `${dbPath}#orca-journal:orca-mobile-deleted`

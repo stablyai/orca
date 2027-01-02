@@ -3,7 +3,7 @@ import { rowHoldsOtherCodexThread } from '#shared/agent-hook-listener/providers/
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import { isStaleGrokTurnEnd } from './stale-grok-turn-end'
 
-// A restarted relay may forward a Codex /side thread without its lost SessionStart; protect only a running main turn.
+// A restarted relay can lose a /side start or a hidden recap prompt while the desktop retains the pane.
 // SessionStart passes because the relay already filters it to new conversations.
 function isRelayedCodexSideThreadHook(
   previous: EnrichedAgentHookEventPayload,
@@ -17,8 +17,8 @@ function isRelayedCodexSideThreadHook(
     incoming.hookEventName !== 'SessionStart' &&
     sessionId &&
     !incoming.providerSession?.transcriptPath &&
-    previous.payload.state !== 'done' &&
-    rowHoldsOtherCodexThread(previous, sessionId)
+    (previous.payload.state !== 'done' || incoming.unboundCodexStop) &&
+    rowHoldsOtherCodexThread(previous, sessionId, incoming.unboundCodexStop)
   )
 }
 

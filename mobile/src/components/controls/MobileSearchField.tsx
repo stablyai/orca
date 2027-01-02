@@ -35,6 +35,7 @@ type MobileSearchFieldProps = {
   onBlur?: TextInputProps['onBlur']
   onFocus?: TextInputProps['onFocus']
   editable?: boolean
+  maxLength?: TextInputProps['maxLength']
   accessibilityLabel?: string
   style?: StyleProp<ViewStyle>
   inputRef?: RefObject<TextInputInstance | null>
@@ -54,6 +55,7 @@ export function MobileSearchField({
   onBlur,
   onFocus,
   editable = true,
+  maxLength,
   accessibilityLabel,
   style,
   inputRef: inputRefProp
@@ -102,7 +104,7 @@ export function MobileSearchField({
   return (
     <TextField
       inputRef={inputRef}
-      leading={<Search size={18} color={colors.textPrimary} strokeWidth={2.2} />}
+      leading={<Search size={16} color={colors.textMuted} />}
       trailing={
         clearVisible ? (
           <Pressable
@@ -130,11 +132,12 @@ export function MobileSearchField({
       autoFocus={autoFocus}
       showSoftInputOnFocus
       editable={editable}
+      maxLength={maxLength}
       returnKeyType={returnKeyType}
       onSubmitEditing={onSubmitEditing}
       onBlur={onBlur}
       onFocus={onFocus}
-      style={[composerInputStyles.filledField, styles.capsule, style]}
+      style={[composerInputStyles.filledField, style]}
       clearButtonMode="never"
       accessibilityLabel={accessibilityLabel ?? placeholder}
     />
@@ -142,7 +145,6 @@ export function MobileSearchField({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  capsule: { borderRadius: radii.button },
   clearButton: {
     // Pull the 36pt target into the field's end padding so the chip sits near the edge.
     marginRight: -spacing.sm,

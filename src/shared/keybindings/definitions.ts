@@ -1,3 +1,4 @@
+import { platformBindings } from './definitions-support'
 import {
   ALL_TUI_AGENTS,
   TUI_AGENT_DISPLAY_NAMES
@@ -45,6 +46,24 @@ export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] = [
   ...KEYBINDING_DEFINITION_CORE_3,
   ...KEYBINDING_DEFINITION_CORE_4,
   ...KEYBINDING_DEFINITION_CORE_5,
+  {
+    id: 'chat.moveEarlier',
+    title: 'Move chat before previous pane',
+    group: 'Chat',
+    scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'chat', 'terminal'],
+    searchKeywords: ['chat', 'split', 'move', 'pane'],
+    defaultBindings: platformBindings(['Mod+Alt+Shift+BracketLeft'])
+  },
+  {
+    id: 'chat.moveLater',
+    title: 'Move chat after next pane',
+    group: 'Chat',
+    scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'chat', 'terminal'],
+    searchKeywords: ['chat', 'split', 'move', 'pane'],
+    defaultBindings: platformBindings(['Mod+Alt+Shift+BracketRight'])
+  },
   ...buildAgentTabKeybindingDefinitions()
 ]
 

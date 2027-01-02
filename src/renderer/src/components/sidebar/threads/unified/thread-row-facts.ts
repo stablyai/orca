@@ -1,9 +1,14 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { agentSessionShownName } from '#shared/agent-session/conversation-naming/agent-session-fork-name'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { threadAgentStateLabel } from '../../../activity/threads/activity-thread-presentation'
 import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-card-title-display'
+import { useAgentElsewhereLabel } from '../../use-agent-elsewhere-label'
 import type { SidebarThread } from '../thread-record'
 import { threadRowTitle } from './thread-list-title'
 import { threadMark, threadStarted, type ThreadMark } from './thread-mark'
@@ -64,9 +69,19 @@ export function useThreadRowFacts(
 ) {
   const t = useTranslate()
   const { worktree, repo } = thread
+  const executionHostId = getWorktreeExecutionHostId(worktree, repo ?? undefined)
+  const { revision, statuses } = useHostAgentCatalogRevision(
+    executionHostId,
+    thread.plainTerminal ? null : thread.agentType
+  )
   const workspace = isThreadHomeWorktree(worktree)
     ? t('startPage.noProject', 'No project')
     : sidebarWorkspaceName(worktree, t).trim() || worktree.branch?.trim()
+  const elsewhere = useAgentElsewhereLabel(
+    archived || thread.saved ? null : (thread.currentAgentEntry ?? thread.paneEntry),
+    worktree.id,
+    worktree.hostId
+  )
   const host = useThreadHostName(worktree, repo, namesHomeHosts)
   const ownMark = archived || snooze === 'snoozed' ? undefined : threadMark(thread)
   const chatHitLimit = useChatHitUsageLimit(thread, ownMark === 'failed')
@@ -90,18 +105,26 @@ export function useThreadRowFacts(
     : title
   const agent = thread.plainTerminal
     ? t('threads.terminal', 'Terminal')
-    : formatAgentTypeLabel(thread.agentType)
+    : recomputeOn([revision, statuses], () =>
+        thread.agentType
+          ? getAgentLabel(thread.agentType, executionHostId, statuses)
+          : formatAgentTypeLabel(thread.agentType)
+      )
   const status = threadStatus(thread, archived, snooze, mark, t)
   const statusLabel =
     !archived && snooze !== 'snoozed' && thread.unread
       ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status })
       : status
   // A folder's own workspace goes by the project's name.
-  const fullPlace = [...new Set([repo?.displayName, workspace, host])].filter(Boolean).join(' · ')
+  const fullPlace = [...new Set([repo?.displayName, workspace, elsewhere, host])]
+    .filter(Boolean)
+    .join(' · ')
   return {
     title,
+    spokenTitle,
     forked,
     workspace,
+    elsewhere,
     host,
     mark,
     agent,

@@ -4,6 +4,7 @@ import { AGENT_SESSION_AGENTS_METHOD } from '#shared/agent-session/agent-discove
 import { AGENT_SESSION_AVAILABILITY_METHOD } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
 import { prefixRpcMethodGroup as group, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
+import { ensureSshStarted } from '../../../ssh/application/ssh-application-context'
 import { LAZY_BROWSER_RPC_METHOD_GROUPS } from './lazy-browser-rpc-method-groups'
 import { LAZY_HOST_RPC_METHOD_GROUPS } from './lazy-host-rpc-method-groups'
 import {
@@ -13,8 +14,12 @@ import {
 import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-groups'
 
 const SERVICE_GROUPS = [
+  group(['botMove.'], async () => (await import('./bot-move')).BOT_MOVE_METHODS),
   group(['chatMove.'], async () => (await import('./chat-move')).CHAT_MOVE_METHODS),
-  group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
+  group(['ssh.'], async () => {
+    await ensureSshStarted()
+    return (await import('./ssh/ssh')).SSH_METHODS
+  }),
   group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {
     exactNames: ['plugins.list']
   }),
@@ -120,6 +125,7 @@ const SESSION_GROUPS = [
     exactNames: [
       'agent.launch',
       'agent.launchReplay',
+      'customAgent.list',
       'customCliAgent.launch',
       'customAcpAgent.launch'
     ]
