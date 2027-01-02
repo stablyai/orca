@@ -200,11 +200,11 @@ describe('a team Member', () => {
     'sees only their own chats, wherever chats are listed, watched or opened: %s',
     async (app) => {
       const r = await rig()
-      const reads: [string, unknown][] = [
+      const reads: (readonly [string, unknown])[] = [
         ['bots.chats', { botId: TEAMMATE.botId, all: true }],
         ['bots.chatTree', { botId: TEAMMATE.botId }],
         ['bots.chats.search', { botId: TEAMMATE.botId, query: 'e' }],
-        ...(app === 'desktop' ? [['folderWorkspace.list', null] as [string, unknown]] : [])
+        ...(app === 'desktop' ? ([['folderWorkspace.list', null]] as const) : [])
       ]
       const slack = { source: 'slack', agent: 'claude', paneKey: 'x', createdAt: 1 } as const
       const links = [O, B].map((sessionId) => ({ ...slack, externalId: 'x', sessionId }))
