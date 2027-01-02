@@ -10,6 +10,7 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/native-chat/transcript-history/mistral-vibe/vibe-history-worker-owner.test.ts',
   'src/main/codex/history/bridges/codex-session-bridge.performance.test.ts',
   'src/main/ssh/config/ssh-config-include-expander.performance.test.ts',
+  'src/main/ai-vault/discovery/session-discovery-layout-cache.performance.test.ts',
   // The parse cache persists through node:sqlite.
   'src/main/ai-vault/parse-cache/session-parse-cache-persistence.test.ts',
   // The relay's backpressure rides on Node's fetch; Bun's fetch reads a body ahead of its reader.

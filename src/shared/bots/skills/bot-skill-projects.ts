@@ -6,7 +6,7 @@ export type BotSkillProjectView = {
   name: string
   /** local: scanned on this computer; remote: on another host, which a bot can't load yet; missing: no longer a project. */
   status: 'local' | 'remote' | 'missing'
-  /** The skills folder the bot loads; null when the project has none. */
+  /** The skills folder the bot loads, by its name alone for a teammate; null when the project has none. */
   skillsDir: string | null
   skills: { name: string; description: string | null }[]
   /** Its skills are unknown, not absent: reading them would start `distro`, or it is offline. */
@@ -16,7 +16,7 @@ export type BotSkillProjectView = {
 /** A bot's own skills as Settings shows them: skills/ in its home (every agent loads them), then any
  *  that only one agent's folder holds. */
 export type BotOwnSkillsView = {
-  /** What Open folder shows: skills/, or for an older bot with none there, the agent folder its skills are in. */
+  /** By its name alone for a teammate. What Open folder shows: skills/, or for an older bot with none there, the agent folder its skills are in. */
   skillsDir: string
   /** `skillsDir` isn't there yet: the bot's first chat makes it. */
   skillsDirMissing?: true

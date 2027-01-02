@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import {
+  wslGatedLstat,
+  wslGatedStat
+} from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import type {
   SessionSidecarObservation,
   SessionSidecarStat
@@ -18,6 +21,34 @@ export type SessionContentRevision = (
   path: string,
   signal?: AbortSignal
 ) => Promise<SessionSidecarStat | undefined>
+
+export type DirectoryIdentity = {
+  readonly dev: number
+  readonly ino: number
+  readonly mtimeMs: number
+  readonly ctimeMs: number
+  readonly mode: number
+}
+
+export async function directoryIdentity(
+  path: string,
+  followSymlinks: boolean,
+  signal?: AbortSignal
+): Promise<DirectoryIdentity | 'not-directory' | null> {
+  try {
+    const info = followSymlinks
+      ? await wslGatedStat(path, 'scan', signal)
+      : await wslGatedLstat(path, 'scan', signal)
+    if (!info.isDirectory()) {
+      return 'not-directory'
+    }
+    const { dev, ino, mtimeMs, ctimeMs, mode } = info
+    return { dev, ino, mtimeMs, ctimeMs, mode }
+  } catch {
+    throwIfAiVaultScanCancelled(signal)
+    return null
+  }
+}
 
 export async function directoryMtime(path: string, signal?: AbortSignal): Promise<number | null> {
   try {

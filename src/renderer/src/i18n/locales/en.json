@@ -490,8 +490,7 @@
         "backTitle": "Switch back anytime",
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
-        "failed": "Could not save the new sidebar. Try again.",
-        "laterTitle": "Try Threads view anytime"
+        "failed": "Could not save the new sidebar. Try again."
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -6670,7 +6669,6 @@
         "48565a32bc": "Retry Download",
         "933c6fdf5b": "Enable & Restart",
         "1339b82cee": "HTTP/2 Download Blocked",
-        "7274ef6e59": "Dismiss tip",
         "a726967bd3": "Dismiss",
         "e944c2de43": "Update Verification Blocked",
         "5b309b19f3": "Update Wasn't Installed",
@@ -28029,6 +28027,7 @@
       "cta": "Enable session search"
     },
     "eyebrowNew": "New",
+    "showMe": "Show me",
     "eyebrowTip": "Tip",
     "orcaCli": {
       "title": "Let agents drive Orca with the Orca CLI",
@@ -28559,6 +28558,10 @@
     "stalledDetail": "Orca reloaded the window after a crash, but it never finished loading.",
     "crashLoopDetail": "Orca tried to recover {{recoveryCount}} times in a row without success.",
     "driverFallback": "If that does not help, the cause is usually a graphics driver.",
+    "childrenEndedDetail": "Security software or the app that opened Orca may be closing Orca's processes.",
+    "childrenEndedRestart": "Restart Orca. If that does not help, quit Orca and open it from the Start menu. Restarting closes all Orca windows.",
+    "childrenEndedRestartFailed": "Orca could not restart. Quit Orca, then open it from the Start menu.",
+    "childrenEndedReopen": "Quit Orca, then open it from the Start menu.",
     "genericDetail": "This is often a graphics-driver or installation problem. Reload to try again, or quit and relaunch Orca.",
     "title": "Orca keeps failing to load",
     "stalledMessage": "The app window stopped responding while reloading after a crash.",
