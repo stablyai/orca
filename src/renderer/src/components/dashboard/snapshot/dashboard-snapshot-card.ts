@@ -4,11 +4,10 @@ import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/life
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from '../../native-chat/prompts/native-chat-interactive-prompt'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import {
-  dashboardStatusOrder,
-  type DashboardCard,
-  type DashboardCardSubagent
-} from '#shared/agent-status/presentation/dashboard-snapshot'
+import type {
+  DashboardCard,
+  DashboardCardSubagent
+} from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { dashboardCardParentPaneKey } from '@/lib/agent-status/presentation/agent-row-lineage'
 import { lastEnteredDoneAt } from '../rows/agent-finished-timestamp'
@@ -139,7 +138,6 @@ export function buildDashboardSnapshotCard(args: {
     finishedAt,
     stateChangedAt: row.entry.stateStartedAt || row.startedAt,
     statusUpdatedAt: row.entry.updatedAt,
-    statusOrder: dashboardStatusOrder(row.entry.observation),
     statusDecaysAt: agentRowStateDecaysAfter(row.entry),
     unseen,
     askSummary:

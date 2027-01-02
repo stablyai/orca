@@ -5,10 +5,7 @@ import {
   type DashboardCard,
   type DashboardSnapshot
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import {
-  DashboardStatusUpdates,
-  patchDashboardSnapshotFromAgentStatus
-} from './dashboard-agent-status-patch'
+import { patchDashboardSnapshotFromAgentStatus } from './dashboard-agent-status-patch'
 import { dashboardCardChangesSince } from '../../dashboard/snapshot/dashboard-card-changes'
 import { KeyedDeadlines } from '../../../../../shared/collections/keyed-deadlines'
 
@@ -66,7 +63,6 @@ export function useDashboardSnapshot(): DashboardSnapshot {
     let staleRefreshTimer: ReturnType<typeof setTimeout> | null = null
     let deadlines = new KeyedDeadlines()
     const transientClearWatermarks = new Map<string, number>()
-    const liveStatuses = new DashboardStatusUpdates()
 
     const requestTopologyRefresh = (): void => {
       if (topologyRefreshTimer) {
@@ -146,7 +142,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       }
       const transition = startViewTransition(() => {
         // Commit the new layout before the browser captures the next frame.
-        flushSync(() => setSnapshot(snapshotRef.current))
+        flushSync(() => setSnapshot(next))
       })
       // Starting a new transition can reject the previous one's ready promise.
       const generation = transitionGeneration + 1
@@ -163,9 +159,43 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       })
     }
 
-    const unsubscribe = window.api.dashboard.onSnapshot((snapshot) =>
-      apply(liveStatuses.reconcile(snapshot, Date.now()))
-    )
+    // A cached board can arrive after a live terminal update. Keep its layout but compare each row's own clock.
+    const unsubscribe = window.api.dashboard.onSnapshot((incoming) => {
+      const shown = new Map(snapshotRef.current.cards.map((card) => [card.paneKey, card]))
+      const now = Date.now()
+      const cards = incoming.cards.map((card) => {
+        const live = shown.get(card.paneKey)
+        if (
+          !live?.ptyId ||
+          live.ptyId !== card.ptyId ||
+          live.worktreeId !== card.worktreeId ||
+          live.executionHostId !== card.executionHostId ||
+          live.agentType !== card.agentType ||
+          (live.statusUpdatedAt ?? 0) <= (card.statusUpdatedAt ?? 0) ||
+          (cardDeadline(live) ?? Infinity) < now
+        ) {
+          return card
+        }
+        return {
+          ...card,
+          bucket: live.bucket,
+          dotState: live.dotState,
+          workingMode: live.workingMode,
+          verdict: live.verdict,
+          unseen: live.unseen,
+          task: live.task,
+          lastUserMessage: live.lastUserMessage,
+          lastAgentMessage: live.lastAgentMessage,
+          askSummary: live.askSummary,
+          subagents: live.subagents,
+          finishedAt: live.finishedAt,
+          stateChangedAt: live.stateChangedAt,
+          statusUpdatedAt: live.statusUpdatedAt,
+          statusDecaysAt: live.statusDecaysAt
+        }
+      })
+      apply({ ...incoming, cards })
+    })
     const unsubscribeStatus = window.api.agentStatus.onSet((event) => {
       if (
         typeof event.connectionId === 'string' &&
@@ -173,7 +203,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       ) {
         return
       }
-      const result = patchDashboardSnapshotFromAgentStatus(snapshotRef.current, event, liveStatuses)
+      const result = patchDashboardSnapshotFromAgentStatus(snapshotRef.current, event)
       if (!result.matched) {
         if (snapshotRef.current.generatedAt !== 0) {
           requestTopologyRefresh()
@@ -185,7 +215,6 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       }
     })
     const unsubscribeClear = window.api.agentStatus.onClear((event) => {
-      liveStatuses.clear(event)
       if ('transient' in event && event.transient) {
         transientClearWatermarks.set(
           event.connectionId,
