@@ -9,24 +9,42 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { getGitHubPRCacheKey } from '#shared/github/cache/github-cache-key'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import type { Repo } from '#shared/repository/repo-types'
+import type { DetectedWorktree, Worktree } from '#shared/worktree/types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 
 export const CHECK_RUN_DETAILS_FIX_STATE_FIELDS = [
   'worktreesByRepo',
   'repos',
   'settings',
   'prCache',
-  'hostedReviewCache'
+  'hostedReviewCache',
+  'detectedWorktreesByRepo',
+  'folderWorkspaces',
+  'projectGroups',
+  'restoredRuntimeHostIdByWorkspaceSessionKey',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId',
+  'floatingWorkspacePath',
+  'runtimeEnvironments',
+  'runtimeEnvironmentCatalogHydrated',
+  'removedRuntimeEnvironmentIds',
+  'wslMovedProjects'
 ] as const
 
-type CheckRunDetailsFixState = Pick<AppState, (typeof CHECK_RUN_DETAILS_FIX_STATE_FIELDS)[number]>
+type CheckRunDetailsFixState = Pick<
+  AppState,
+  (typeof CHECK_RUN_DETAILS_FIX_STATE_FIELDS)[number]
+> & {
+  getKnownWorktreeById?: AppState['getKnownWorktreeById']
+}
 
 export function resolveCheckRunDetailsFixCheck(
   check: PRCheckDetail,
@@ -49,15 +67,33 @@ export function isCheckRunDetailsFixCandidate(
   return getBrokenChecks([resolveCheckRunDetailsFixCheck(check, details)]).length > 0
 }
 
+export function resolveCheckRunDetailsFixWorktree(
+  worktreeId: string | null,
+  store: CheckRunDetailsFixState = useAppStore.getState()
+): Worktree | DetectedWorktree | null {
+  if (!worktreeId) {
+    return null
+  }
+  const hostId = getResolvedExecutionHostIdForWorktree(store, worktreeId)
+  if (!hostId) {
+    return null
+  }
+  // Field pickers omit store methods; the pure lookup reads the same subscribed fields.
+  const worktree = store.getKnownWorktreeById
+    ? store.getKnownWorktreeById(worktreeId, hostId)
+    : findKnownWorktreeById(store, worktreeId, hostId)
+  return worktree ?? null
+}
+
 export function resolveHostedReviewForCheckRunDetailsFix(
   worktreeId: string,
   store: CheckRunDetailsFixState = useAppStore.getState()
 ): HostedReviewInfo | null {
-  const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
+  const worktree = resolveCheckRunDetailsFixWorktree(worktreeId, store)
   if (!worktree) {
     return null
   }
-  const repo = store.repos.find((candidate) => candidate.id === worktree.repoId) ?? null
+  const repo = findRepoOfTwinSafeWorktree(store.repos, worktree) ?? null
   if (!repo) {
     return null
   }
@@ -140,14 +176,14 @@ export function getCheckRunDetailsFixDisabledReason(
       'Select a workspace before launching an AI action.'
     )
   }
-  const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
+  const worktree = resolveCheckRunDetailsFixWorktree(worktreeId, store)
   if (!worktree) {
     return t(
       'auto.components.editor.check.run.details.fix.with.ai.1a8c4e2b90',
       'Select a workspace before launching an AI action.'
     )
   }
-  const repo = store.repos.find((candidate) => candidate.id === worktree.repoId) ?? null
+  const repo = findRepoOfTwinSafeWorktree(store.repos, worktree) ?? null
   if (!repo) {
     return t(
       'auto.components.editor.check.run.details.fix.with.ai.4f2d9a8c17',
@@ -170,9 +206,9 @@ export function resolveCheckRunDetailsFixRepo(
   if (!worktreeId) {
     return null
   }
-  const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(store), worktreeId)
+  const worktree = resolveCheckRunDetailsFixWorktree(worktreeId, store)
   if (!worktree) {
     return null
   }
-  return store.repos.find((candidate) => candidate.id === worktree.repoId) ?? null
+  return findRepoOfTwinSafeWorktree(store.repos, worktree) ?? null
 }

@@ -11,6 +11,7 @@ import { uncertainCreateMessage } from '../creation/runtime/new-workspace-create
 import { WORKTREE_CREATE_TIMEOUT_MS } from '../creation/workspace-create-timeout'
 import type { ComposerSourceState } from '../source-selection/use-composer-source-state'
 import { isLauncherSourceInUse, restoreLauncherSource } from './launcher-restored-source'
+import { forgetEarlierLauncherStart, releaseLauncherStartId } from './launcher-start-id'
 
 type DraftRow = { key: string; hostId: string | undefined }
 export type LauncherDraftText = { prompt: string; note: string; attachments: string }
@@ -35,7 +36,13 @@ export type LauncherSend = {
   ask: () => Promise<void>
   /** Puts back what the workspace didn't get, with what to say when the launcher next shows.
    *  `from` names the workspace it was for, said when the text can't take it back there. */
-  finish: (result: { restore?: 'all' | 'prompt'; notice?: string; from?: string }) => Promise<void>
+  finish: (result: {
+    restore?: 'all' | 'prompt'
+    notice?: string
+    from?: string
+    /** The saved start id this answer used up. */
+    spentStartId?: string
+  }) => Promise<void>
 }
 
 /** Sends this process is still waiting on; any other old one was cut off with its app or page. */
@@ -151,6 +158,9 @@ export function sendLauncherDraft(
       )
     }
   }
+  if (text.prompt.trim()) {
+    forgetEarlierLauncherStart(key)
+  }
   // A project picked after this point belongs to the next draft, even before typing.
   if (sent.project && !hasDraftContent(readDurableDraftFields(key))) {
     updateDurableDraftField(key, 'project', '', hostId)
@@ -172,7 +182,7 @@ export function sendLauncherDraft(
       )
       await persistDurableDraftFields(key)
     },
-    finish: async ({ restore, notice, from }) => {
+    finish: async ({ restore, notice, from, spentStartId }) => {
       if (finished) {
         return
       }
@@ -185,6 +195,9 @@ export function sendLauncherDraft(
           (current) => savedSent(readSent(current).filter(({ id }) => id !== sent.id)),
           hostId
         )
+        if (spentStartId) {
+          releaseLauncherStartId(key, spentStartId)
+        }
         let said = notice
         if (restore) {
           const { placed } = putBack(row, sent, restore, restore === 'all' ? source : null)

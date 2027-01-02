@@ -23,7 +23,16 @@ export function MarkdownPreviewSearchBar({
   const { moveToMatch, closeSearch } = viewport
 
   return (
-    <div className="markdown-preview-search" onKeyDown={(event) => event.stopPropagation()}>
+    <div
+      className="markdown-preview-search"
+      onKeyDown={(event) => {
+        event.stopPropagation()
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          closeSearch()
+        }
+      }}
+    >
       <div className="markdown-preview-search-field">
         <Input
           ref={setSearchInputElement}
@@ -38,11 +47,6 @@ export function MarkdownPreviewSearchBar({
             if (event.key === 'Enter') {
               event.preventDefault()
               moveToMatch(1)
-              return
-            }
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              closeSearch()
             }
           }}
           placeholder={t('auto.components.editor.MarkdownPreview.517aea303b', 'Find in preview')}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotChatTreeRead } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   buildBotChatTree,
@@ -10,8 +10,13 @@ import {
 } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { botChatTreeForViewer } from './bot-chat-tree-viewer'
-import { searchBotChats } from '../chats/bot-chat-search-host'
+import { runtimeBotChatSearchHost, searchBotChats } from '../chats/bot-chat-search-host'
+import { rig, settleTeammateRig, TEAMMATE } from '../team-share/teammate-tabs.test-support'
+import { sessionCreator, stampedDispatch } from '../team-share/home-worker-start.test-support'
+import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
 import { makeTestBot } from '../core/bot.test-fixture'
+
+afterEach(settleTeammateRig)
 
 const ALICE = 'acct-alice'
 const ALICE_TOO = 'acct-alice-2'
@@ -172,4 +177,48 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
   expect(mine.chats[0]).toMatchObject({ unread: true, tab: true })
   expect(shared.chats[0]?.unread).toBe(false)
   expect(shared.chats[0]?.tab).toBeUndefined()
+})
+
+it('lists to a team’s Member, and finds, only their own workers, whoever’s chat those stand under', async () => {
+  const r = await rig()
+  const { accountId, botId } = TEAMMATE
+  const [owners, mates] = [await r.create('owner-desk'), await r.create('mate-desk')]
+  const worker = (chat: string, starter: string) =>
+    stampedDispatch(r, { ...sessionCreator(chat), starter }).id
+  const own = [worker(mates, `account:${accountId}`), worker(owners, `account:${accountId}`)]
+  // The owner also handed the bot a workspace on a paired computer, where an agent works.
+  await r.runtime.parts.bots.records.update(botId, () => ({
+    handedPairedWorkspaces: [{ environmentId: 'env-1', worktreeId: 'wt-paired' }]
+  }))
+  const paired = {
+    worktreeId: 'wt-paired',
+    crossStoreParent: { parent: { workspaceKey: r.home } },
+    agents: [
+      {
+        paneKey: 'pane-paired',
+        state: 'working',
+        stateStartedAt: 1,
+        prompt: '',
+        taskTitle: 'work-paired'
+      }
+    ]
+  }
+  vi.spyOn(r.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockResolvedValue({
+    worktrees: [paired]
+  })
+  const others = [worker(mates, 'owner'), worker(owners, 'owner'), 'wt-paired']
+  const seen = async (member?: { accountId: string }) => {
+    const tree = await readSharedBotChatTreeParts(r.runtime, { botId }, member)
+    const host = runtimeBotChatSearchHost(r.runtime, member)
+    const found = await searchBotChats(host, { botId, query: 'work-' })
+    const texts = [tree.tree, found].map((read) => JSON.stringify(read))
+    const has = (id: string) => texts.map((text) => text.includes(id))
+    return { own: own.map(has), others: [...others, owners].map(has) }
+  }
+  const [yes, no] = [
+    [true, true],
+    [false, false]
+  ]
+  expect(await seen()).toEqual({ own: [yes, yes], others: [yes, yes, yes, yes] })
+  expect(await seen({ accountId })).toEqual({ own: [yes, yes], others: [no, no, no, no] })
 })

@@ -12,7 +12,7 @@ import { connectorThreadNote } from '#shared/connector-asker-prompt'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { placeLaunchTarget } from './connector-places'
-import { UNKNOWN_SHARE_REFUSAL } from '#shared/connector-share-contract'
+import { UNKNOWN_SHARE_REFUSAL } from '#shared/connectors/connector-share-contract'
 import type { ConnectorMachine } from './connector-machine'
 import { mutedDeliveryResult } from './connector-thread-mute'
 import type { Delivery } from '../external-conversations/external-conversation-types'
@@ -62,6 +62,7 @@ export type DispatchMachine = Pick<
   | 'webhookNotice'
   | 'turnAutomations'
   | 'prEvent'
+  | 'fileWanted'
   | 'threadMute'
   | 'shareResolved'
   | 'shareAccept'
@@ -119,6 +120,8 @@ export function dispatchDelivery(
       )
     case 'webhook_notice':
       return doneOnly(deliveryId, machine.webhookNotice, delivery, 'webhook_not_found')
+    case 'file_wanted':
+      return doneOnly(deliveryId, machine.fileWanted, delivery, 'file_gone')
     case 'share_resolved':
       return doneOnly(deliveryId, shares.shareResolved, delivery, UNKNOWN_SHARE_REFUSAL)
     case 'share_accept':

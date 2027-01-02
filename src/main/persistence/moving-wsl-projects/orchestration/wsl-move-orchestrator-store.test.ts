@@ -135,6 +135,24 @@ describe('WSL move orchestrator sidecar', () => {
     expect(distrosOnDisk(path)[wslMoveJournalKey('Ubuntu-A')].state).toEqual({ kind: 'pending' })
   })
 
+  it('reads a decision whose terminal names it cannot read, without the names', () => {
+    const park = { kind: 'parked', reason: 'attempts-exhausted' }
+    const given = (openTerminals: unknown) => ({
+      ...declined('Ubuntu-A'),
+      state: { ...park, openTerminals }
+    })
+    const loaded = (openTerminals: unknown) => {
+      const distros = { [wslMoveJournalKey('Ubuntu-A')]: given(openTerminals) }
+      writeFileSync(path, JSON.stringify({ version: 1, distros }))
+      const load = createWslMoveOrchestratorStore(userDataPath).load()
+      return load.kind === 'readable'
+        ? load.records.get(wslMoveJournalKey('Ubuntu-A'))?.state
+        : undefined
+    }
+    expect(loaded(['Notes'])).toEqual({ ...park, openTerminals: ['Notes'] })
+    expect(loaded({ names: ['Notes'] })).toEqual(park)
+  })
+
   it('keeps why a host did not connect, and the move it was lost during, across a restart', () => {
     const state = {
       kind: 'backoff',

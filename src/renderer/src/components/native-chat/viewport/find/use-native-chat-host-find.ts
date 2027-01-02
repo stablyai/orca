@@ -23,6 +23,7 @@ import {
   NATIVE_CHAT_BOT_FIND_UNFOLDED_ATTRIBUTE,
   NATIVE_CHAT_FIND_FOLD_ATTRIBUTE
 } from './native-chat-find-query'
+import { useLiveJournalItems } from '../../session/structured/read/streamed-reply-hold'
 import type { NativeChatFind } from './use-native-chat-find'
 import {
   useNativeChatFindMatches,
@@ -145,6 +146,7 @@ export function useNativeChatHostFind({
   'matchCount' | 'activeIndex' | 'step'
 > & {
   incomplete: boolean
+  searching: boolean
 } {
   const { query, isVisible, rootRef, restoredQuery } = drawnArgs
   // A hidden window asks the host nothing, as a hidden pane doesn't.
@@ -172,7 +174,7 @@ export function useNativeChatHostFind({
   const searchedQueryRef = useRef<string | null>(restoredQuery ?? null)
   const items = host?.items
   const itemOf = useMemo(() => new Map((items ?? []).map((item) => [item.itemId, item])), [items])
-  const liveItems = host?.liveItems
+  const liveItems = useLiveJournalItems(host?.liveRead) ?? host?.liveItems
   const windowEnd = host?.windowEnd
   const extendableEnd = host?.windowEndIsFixed ? undefined : windowEnd
   const settled = useMemo(() => (liveItems ? nativeChatFindSettledKey(liveItems) : ''), [liveItems])
@@ -363,6 +365,8 @@ export function useNativeChatHostFind({
     }
   }, [current, setHostAvailable])
   const incomplete = current?.result === null
+  // No answer yet for this query: the host count is still on its way.
+  const searching = active && current === null
   const result = host?.localFallback ? null : current?.result
   const hit = current?.landed
   const landed = hit && inRange(hit.sequence, range) ? hit : undefined
@@ -452,13 +456,14 @@ export function useNativeChatHostFind({
   )
 
   if (!merge) {
-    return { ...drawn, incomplete }
+    return { ...drawn, incomplete, searching }
   }
   // Drawn-only hits keep the preceding message number, unless they're the only matches.
   return {
     matchCount: hostCount || merge.total,
     activeIndex: hostCount ? nativeChatFindHostIndexAt(merge, activePlace + 1) - 1 : activePlace,
     step,
-    incomplete
+    incomplete,
+    searching
   }
 }

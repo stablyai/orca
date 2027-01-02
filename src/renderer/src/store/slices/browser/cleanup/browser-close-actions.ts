@@ -1,5 +1,5 @@
 import { forgetPendingBrowserMute } from '../audio/browser-audio-actions'
-import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import { discardKagiPrivateInitialNavigation } from '@/lib/browser/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
 import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'

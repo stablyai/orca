@@ -50,6 +50,8 @@ export type BotShareAccess = 'full' | 'member' | 'paused' | 'none'
 export const BotShareViewerRoleFields = {
   /** Absent for a bot shared by hand. Only `member` limits what the app offers. */
   role: lazyZodSchema(() => z.enum(TEAM_ROLES).optional().catch(undefined)),
+  /** This viewer leaves Telegram, Lark and plugin apps to the owner; absent on the owner's own views. */
+  ownerConnects: lazyZodSchema(() => z.literal(true).optional().catch(undefined)),
   /** Who can change the bot, by name; sent to a Member. */
   admins: lazyZodSchema(() => z.array(z.string()).optional().catch(undefined))
 }
@@ -76,7 +78,21 @@ export function botMemberRefusalText(admins: readonly string[]): string {
 export const BOT_TEAM_PAUSED = 'bot_team_paused'
 export const BOT_TEAM_PAUSED_TEXT =
   "This agent's computer can't check your team right now. You can use it again once it can."
-const BotTeamPausedSchema = lazyZodSchema(() => z.object({ reason: z.literal(BOT_TEAM_PAUSED) }))
-export function isBotTeamPausedRefusal(data: unknown): boolean {
-  return BotTeamPausedSchema.safeParse(data).success
+/** Why, once the team has said its owner isn't on it: by name, for the words an app says. */
+export const BotOwnerLeft = lazyZodSchema(() =>
+  z.object({ owner: z.string().min(1), team: z.string().min(1), bot: z.string().min(1) })
+)
+export type BotOwnerLeft = z.infer<typeof BotOwnerLeft>
+const BotTeamPausedSchema = lazyZodSchema(() =>
+  z.object({
+    reason: z.literal(BOT_TEAM_PAUSED),
+    // `endsInMs`: when the sharing ends for it, unless the owner is back on the team by then.
+    ownerLeft: BotOwnerLeft.extend({ endsInMs: z.number().nonnegative() })
+      .optional()
+      .catch(undefined)
+  })
+)
+export type BotTeamPausedRefusal = z.infer<typeof BotTeamPausedSchema>
+export function readBotTeamPausedRefusal(data: unknown): BotTeamPausedRefusal | null {
+  return BotTeamPausedSchema.safeParse(data).data ?? null
 }

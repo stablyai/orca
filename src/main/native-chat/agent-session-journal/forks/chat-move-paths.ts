@@ -10,6 +10,7 @@ import {
   type AgentSessionAttachmentReferrer
 } from '../../agent-session-attachments/agent-session-attachment-references'
 import { attachmentContentUploadId } from '../../agent-session-attachments/agent-session-attachment-content-id'
+import { isNativeChatAgentProse } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 
 export type MoveReferences = { uploads: Set<string>; visuals: Set<string> }
@@ -32,7 +33,7 @@ const WITHOUT_FILES: Record<Exclude<Body['kind'], FileRow['kind']>, string> = {
 const namesFiles = (body: Body): body is FileRow => !(body.kind in WITHOUT_FILES)
 
 export function collectMoveReferences(root: string, body: Body, refs: MoveReferences) {
-  if (body.kind === 'message' && body.role === 'assistant') {
+  if (body.kind === 'message' && isNativeChatAgentProse(body)) {
     collectNativeChatVisualFiles(
       body.blocks
         .filter((b) => b.type === 'text')

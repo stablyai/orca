@@ -72,7 +72,7 @@ export function RemoteFileBrowserEntryList({
           <div className="flex items-center justify-center h-full">
             <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
           </div>
-        ) : error ? (
+        ) : !isPreviewActive && error ? (
           <div className="flex items-center-safe justify-center h-full px-4">
             <p className="text-xs text-destructive text-center wrap-anywhere">{error}</p>
           </div>

@@ -34,9 +34,9 @@ export function useMobileDiffReviewNoteDraft({ draftKey, openSheet }: NoteDraftI
     [openSheet]
   )
 
-  // The user may have moved on while a note was saving; drop only the text that was saved.
+  // The user may have moved on while a note was saving; compare the exact draft, including code indentation.
   const clearSavedNote = useCallback(
-    (saved: string) => setNewNote((current) => (current.trim() === saved.trim() ? '' : current)),
+    (saved: string) => setNewNote((current) => (current === saved ? '' : current)),
     [setNewNote]
   )
 

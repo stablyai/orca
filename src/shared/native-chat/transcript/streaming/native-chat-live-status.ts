@@ -114,7 +114,7 @@ export function nativeChatHookHasWorkingSubagents(
 }
 
 /** blocked/waiting needs human input; a transcript terminal marker can clear waits whose interrupt emitted no hook. */
-export function nativeChatHookAwaitsInput(
+function nativeChatHookAwaitsInput(
   hookState: AgentStatusState | null,
   stateStartedAt: number | null | undefined,
   transcriptLifecycle: NativeChatTurnLifecycle | undefined

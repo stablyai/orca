@@ -116,7 +116,8 @@ function useStartPageInputs({
   // Clearing the name keeps its row, which still has the cursor.
   const [nameOpen, setNameOpen] = useState(hasName)
   // A name typed in the options waits for them to close: its row would move them mid-word.
-  if (hasName && !nameOpen && !cardProps.advancedOpen) {
+  // A question about it can't wait: Create has stopped, and only the row asks it.
+  if (hasName && !nameOpen && (!cardProps.advancedOpen || cardProps.githubNumberChoice)) {
     setNameOpen(true)
   }
   const project = cardProps.projectOptions.find(({ id }) => id === cardProps.selectedProjectId)

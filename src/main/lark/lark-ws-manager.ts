@@ -1,5 +1,6 @@
 // Manages 1 outbound WebSocket Long Connection per Feishu/Lark Custom App via LarkWsClient.
 import {
+  larkAppOfKey,
   larkEndpoints,
   type LarkRegion,
   type LarkWsFailureReason
@@ -108,7 +109,8 @@ export class LarkWsManager {
     if (!this.isEnabled()) {
       return false
     }
-    if (!LARK_APP_ID_PATTERN.test(config.appId)) {
+    const { appId: wireAppId, serverAddress } = larkAppOfKey(config.appId)
+    if (!LARK_APP_ID_PATTERN.test(wireAppId)) {
       console.warn('[lark-ws] refusing to connect: malformed app id')
       return false
     }
@@ -130,10 +132,10 @@ export class LarkWsManager {
     const history = this.historyByApp.get(config.appId) ?? []
     this.historyByApp.set(config.appId, history)
 
-    const domain = resolveLarkEndpoints(
-      larkEndpoints(config.region).openApiBaseUrl,
-      config.domainOverride
-    ).wsBaseUrl
+    const domain = serverAddress
+      ? `https://${serverAddress}`
+      : resolveLarkEndpoints(larkEndpoints(config.region).openApiBaseUrl, config.domainOverride)
+          .wsBaseUrl
     this.configFailures.delete(config.appId)
 
     const recordState = (
@@ -156,9 +158,10 @@ export class LarkWsManager {
     }
 
     const client = new LarkWsClient({
-      appId: config.appId,
+      appId: wireAppId,
       appSecret: config.appSecret,
       domain,
+      serverAddress,
       onReady: () => recordState('connected'),
       onReconnecting: () => {
         // An auto-retry after failure hitting a transient error must keep showing failed until connected.
