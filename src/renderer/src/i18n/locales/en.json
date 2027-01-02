@@ -493,6 +493,11 @@
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
         "failed": "Could not save the new sidebar. Try again."
+      },
+      "statusTip": {
+        "title": "Group threads by status",
+        "body": "See at a glance what needs you and what’s done. Change it anytime in Thread options.",
+        "accept": "Group by status"
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -26719,7 +26724,11 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "promptHistoryTitle": "Prompt history",
+        "promptHistoryCopy": "Keep your last 50 new-chat prompts on this device. Turning it off deletes them.",
+        "promptHistorySearchRecent": "recent prompts",
+        "promptHistorySearchPrivacy": "privacy"
       },
       "voice": {
         "setupFailed": "Could not set up dictation.",
@@ -38261,7 +38270,23 @@
       "notSent": "Orca on {{host}} is updated, but your task wasn't sent. Check the choices under it, then send it."
     },
     "alwaysStartNew": "Always start in a new workspace?",
-    "alwaysStartLast": "Always start in your last workspace?"
+    "alwaysStartLast": "Always start in your last workspace?",
+    "promptHistory": {
+      "clear": "Clear prompt history",
+      "turnOff": "Turn off prompt history",
+      "label": "Recent prompts",
+      "search": "Search recent prompts",
+      "noMatches": "No matching prompts",
+      "copy": "Copy prompt",
+      "remove": "Remove from history",
+      "cleared": "Prompt history cleared",
+      "undo": "Undo",
+      "turnedOff": "Prompt history is off",
+      "turnedOffDetail": "Saved prompts were deleted. Turn it back on in Settings > Chat & voice > Chat UI.",
+      "options": "Prompt history options",
+      "changeFailed": "Couldn't change your prompt history",
+      "removed": "Prompt removed from history"
+    }
   },
   "tabMove": {
     "busy": "This tab is still starting. Try again in a moment.",

@@ -1301,7 +1301,9 @@
     },
     "selectionQuote": {
       "action": "Citer",
-      "hint": "Ajoute le texte sélectionné au message sous forme de citation"
+      "hint": "Ajoute le texte sélectionné au message sous forme de citation",
+      "reply": "Répondre",
+      "replyHint": "Cite le texte sélectionné dans le message et ouvre le clavier"
     },
     "botCards": {
       "step": {
