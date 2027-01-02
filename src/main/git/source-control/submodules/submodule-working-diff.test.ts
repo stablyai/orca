@@ -115,6 +115,7 @@ async function askAsPhone(path: string, submodulePath: string): Promise<GitStatu
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read uses only these members.
   const runtime = new RuntimeGitStatusCommands({
     resolveRuntimeGitTarget: async () => ({ worktree: { path }, executionHostId: 'local' }),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: path checks read only the catalog.
     authorizePath: (target: string) => resolveAuthorizedPath(target, store as never)
   } as never)
   const method = GIT_STATUS_METHODS.find(({ name }) => name === 'git.submoduleStatus')
