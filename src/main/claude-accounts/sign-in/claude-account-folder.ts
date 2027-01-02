@@ -12,6 +12,7 @@ import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
 import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain-mutations'
+import { deleteClaudeWindowsEntry } from '../runtime-auth/claude-windows-entry-removal'
 import { readClaudeStateObjectAsync } from './claude-state-login'
 
 export { isSameClaudeLogin } from './claude-state-login'
@@ -275,11 +276,18 @@ export async function removeClaudeAccountFolder(
   const failed = (error: unknown) => {
     failure ??= error
   }
+  // An entry Windows won't delete belongs to a folder no account will ever use again.
+  const deleteWindowsEntry = (dir: string) =>
+    deleteClaudeWindowsEntry(dir).catch(() =>
+      console.warn('[claude-accounts] Could not remove an account’s login from Credential Manager.')
+    )
   await deleteClaudeKeychainCredentials(home, homedir()).catch(failed)
+  await deleteWindowsEntry(home)
 
   async function removeSecrets(dir: string): Promise<void> {
     if (dir !== home) {
       await deleteClaudeKeychainCredentials(dir, homedir()).catch(failed)
+      await deleteWindowsEntry(dir)
     }
     const entry = await lstat(dir).catch((error: unknown) => {
       if (!isDefinitiveAbsence(error)) {

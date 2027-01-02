@@ -601,7 +601,7 @@ function loadNativeModule(moduleName) {
   }
   if (moduleName === '@orca/windows-security') {
     const security = projectRequire(moduleName)
-    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync') || !security.hasNativeExport('driveConnectionsAsync') || !security.hasNativeExport('processResourcesAsync') || !security.hasNativeExport('compareAndWriteGenericCredential') || !security.hasNativeExport('dpapiUnprotectData')) throw new Error('stale build without the newest export; rebuild it')
+    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync') || !security.hasNativeExport('driveConnectionsAsync') || !security.hasNativeExport('processResourcesAsync') || !security.hasNativeExport('compareAndWriteGenericCredential') || !security.hasNativeExport('deleteGenericCredentialAsync') || !security.hasNativeExport('dpapiUnprotectData')) throw new Error('stale build without the newest export; rebuild it')
     return
   }
   if (moduleName === 'node-pty') {

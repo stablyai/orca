@@ -104,6 +104,8 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
       fake.calls.filter((call) => call.op === op && (path === undefined || call.path === path)),
     currentUserSid: () => FAKE_USER_SID,
     readGenericCredential: (target) => credentials.get(target) ?? null,
+    readGenericCredentialAsync: async (target) => fake.readGenericCredential(target),
+    deleteGenericCredentialAsync: async (target) => credentials.delete(target),
     writeGenericCredential: (target, _user, bytes) => {
       credentials.set(target, Buffer.from(bytes))
     },

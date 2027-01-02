@@ -15,6 +15,8 @@ export type RawWindowsSecurityBinding = Omit<
   WindowsSecurityAddon,
   | 'hasNativeExport'
   | 'compareAndWriteGenericCredential'
+  | 'readGenericCredentialAsync'
+  | 'deleteGenericCredentialAsync'
   | 'driveConnectionsAsync'
   | 'processResourcesAsync'
   | 'dpapiUnprotectData'
@@ -25,6 +27,8 @@ export type RawWindowsSecurityBinding = Omit<
       WindowsSecurityAddon,
       | 'hasNativeExport'
       | 'compareAndWriteGenericCredential'
+      | 'readGenericCredentialAsync'
+      | 'deleteGenericCredentialAsync'
       | 'driveConnectionsAsync'
       | 'processResourcesAsync'
       | 'dpapiUnprotectData'
@@ -210,6 +214,17 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
         raw.createFileWithDacl(toNamespacedPath(path), sddl, data, strict),
       readFileWithDacl: (path, maxBytes) => raw.readFileWithDacl(toNamespacedPath(path), maxBytes),
       readGenericCredential: (target) => raw.readGenericCredential(target),
+      readGenericCredentialAsync: async (target) =>
+        typeof raw.readGenericCredentialAsync === 'function' &&
+        raw.hasNativeExport?.('readGenericCredentialAsync') !== false
+          ? raw.readGenericCredentialAsync(target)
+          : raw.readGenericCredential(target),
+      deleteGenericCredentialAsync: async (target) => {
+        if (typeof raw.deleteGenericCredentialAsync !== 'function') {
+          throw new Error('deleteGenericCredentialAsync is unavailable in windows-security')
+        }
+        return raw.deleteGenericCredentialAsync(target)
+      },
       writeGenericCredential: (target, user, data) =>
         raw.writeGenericCredential(target, user, data),
       compareAndWriteGenericCredential: (target, user, data, expected) => {
