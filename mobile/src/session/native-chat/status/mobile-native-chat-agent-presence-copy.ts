@@ -18,6 +18,8 @@ import type { MobileChatAgentWatchdog } from '../../../terminal/host-operations/
 import { holdMobileNativeChatSendFirst } from '../composer/delivery/mobile-native-chat-offline-sends'
 
 export type MobileNativeChatAgentNoticeAction = {
+  /** Untranslated identity for keys; the label is display text. */
+  id: string
   label: string
   onPress: () => void
   primary?: boolean
@@ -58,6 +60,7 @@ export function mobileNativeChatAgentNotice(args: {
     const showTerminal = args.onShowTerminal
       ? [
           {
+            id: 'show-terminal',
             label: t('session.nativeChatToggleAction.switchToTerminalView', 'Switch to terminal'),
             onPress: args.onShowTerminal
           }
@@ -118,6 +121,7 @@ export function mobileNativeChatAgentNotice(args: {
       ...(newConversation && restart?.canResume
         ? [
             {
+              id: 'resume-previous',
               label: t('chat.agentPresence.resumePreviousSession', 'Resume previous session'),
               onPress: () => restart.restart('resume'),
               disabled: restarting
@@ -125,7 +129,12 @@ export function mobileNativeChatAgentNotice(args: {
           ]
         : []),
       // Dismissing mid-restart would hide a later failure and its retry.
-      { label: t('common.ok', 'OK'), onPress: args.onDismissRestart, disabled: restarting }
+      {
+        id: 'dismiss',
+        label: t('common.ok', 'OK'),
+        onPress: args.onDismissRestart,
+        disabled: restarting
+      }
     ]
   }
 }
