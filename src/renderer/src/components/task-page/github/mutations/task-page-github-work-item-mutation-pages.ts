@@ -15,7 +15,6 @@ import {
   resolveItemSourceScope
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { repoIssueKey } from '@/lib/work-items/github/github-task-target'
-import { version } from '@/store/github/task-records/task-record-model'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { PendingCreatedIssueEntry } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 import type { TaskPageGitHubPatchWorkItem } from './task-page-github-work-item-mutation-types'
@@ -54,7 +53,7 @@ export function patchTaskPageGitHubWorkItemPages(
   return nextPages ?? (pages as (GitHubWorkItem[] | null)[])
 }
 
-/** A created issue has one row, on its creating computer: the newest copy's facts, its own on a tie. */
+/** A created issue has one row, on its creating computer; another copy stands in only when its own is missing. */
 function keepCreatedIssuesOnTheirComputer(
   items: readonly GitHubWorkItem[]
 ): readonly GitHubWorkItem[] {
@@ -66,9 +65,7 @@ function keepCreatedIssuesOnTheirComputer(
   for (const item of items) {
     const creator = cache.creatorHost(item)
     const key = creator ? repoIssueKey(item) : item
-    const shown = rows.get(key)
-    const newer = shown ? version(item) - version(shown) : 1
-    if (newer > 0 || (newer === 0 && item.repoHostId === creator)) {
+    if (!rows.has(key) || item.repoHostId === creator) {
       rows.set(key, creator ? { ...item, repoHostId: creator } : item)
     }
   }

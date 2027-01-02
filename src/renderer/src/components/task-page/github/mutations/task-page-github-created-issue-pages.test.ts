@@ -16,6 +16,7 @@ import {
   overlayPendingOnTaskPagePages,
   pruneTaskPagePagesAfterCreatedRelease
 } from './task-page-github-work-item-mutation-pages'
+import { reconcileTaskPagePagesWithWorkItemsCache } from '../../task-page-cache-selectors'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { repoIssueKey } from '@/lib/work-items/github/github-task-target'
 import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
@@ -288,15 +289,39 @@ describe('materializeTaskPageItemList with a created issue', () => {
       }
     })
 
-    it('shows one row, with the newest facts and its own copy on a tie', () => {
+    it("shows its own copy even when the other computer's is newer, in either order", () => {
       const created = createIssue(51)
       const own = { ...created, title: 'own' }
-      const theirs = { ...onOther(created), title: 'theirs' }
+      const theirs = { ...onOther(created), title: 'theirs', updatedAt: '2026-01-04T00:00:00Z' }
       const overlay = (items: GitHubWorkItem[]) => shown(overlayPendingOnTaskPagePages([items])[0])
+      expect(overlay([own, theirs])).toEqual([['local', 'open', 'own']])
       expect(overlay([theirs, own])).toEqual([['local', 'open', 'own']])
-      expect(overlay([own, { ...theirs, updatedAt: '2026-01-04T00:00:00Z' }])).toEqual([
-        ['local', 'open', 'theirs']
-      ])
+      expect(overlay([theirs])).toEqual([['local', 'open', 'theirs']])
+    })
+
+    it('shows the same row after the page is redrawn from the cached lists', () => {
+      const created = createIssue(54)
+      const own = { ...created, title: 'old', updatedAt: '2026-01-01T00:00:00Z' }
+      const theirs: GitHubWorkItem = {
+        ...onOther(created),
+        title: 'new',
+        state: 'closed',
+        updatedAt: '2026-01-02T00:00:00Z'
+      }
+      for (const copies of [
+        [own, theirs],
+        [theirs, own]
+      ]) {
+        const built = pageOne(copies, [created])
+        const redrawn = reconcileTaskPagePagesWithWorkItemsCache(
+          [built],
+          copies.map((copy) => ({ data: [copy], fetchedAt: 0 }))
+        )
+        expect([built, redrawn[0] ?? []].map(shown)).toEqual([
+          [['local', 'open', 'old']],
+          [['local', 'open', 'old']]
+        ])
+      }
     })
 
     it("leaves another repository's issue with the same number alone", () => {
