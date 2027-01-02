@@ -1,0 +1,135 @@
+// What a change to who has a team's bot reads as in that team's audit log: ids, levels and counts alone.
+import { randomUUID } from 'node:crypto'
+import {
+  botShareOwnLevel,
+  type BotShareLevel,
+  type BotTeam
+} from '#shared/bots/sharing/bot-share-role'
+import type { BotAccountShare, BotShare } from '#shared/bots/sharing/bot-team-shares'
+
+export type TeamBotEvent = {
+  id: string
+  at: number
+  action:
+    | 'shared_with_team'
+    | 'unshared_with_team'
+    | 'access_given'
+    | 'access_accepted'
+    | 'access_declined'
+    | 'access_removed'
+    | 'access_ended'
+    | 'level_changed'
+    | 'entries_lost'
+  /** The account that did it; absent where only Orca did. */
+  actor?: string
+  person?: string
+  byEmail?: true
+  level?: BotShareLevel
+  count?: number
+}
+
+type Change = Omit<TeamBotEvent, 'id' | 'at'>
+
+export function teamBotEvent(change: Change, at: number): TeamBotEvent {
+  return { id: randomUUID(), at, ...change }
+}
+
+const levelOf = (share: BotShare): BotShareLevel => botShareOwnLevel(share) ?? 'member'
+
+/** `actor`: whose call saved the list; undefined for what Orca saved by itself. */
+export function shareListChanges(
+  before: readonly BotShare[],
+  after: readonly BotShare[],
+  actor: string | undefined
+): Change[] {
+  const by = actor === undefined ? {} : { actor }
+  const accountIn = (shares: readonly BotShare[], accountId: string) =>
+    shares.some((share) => share.kind === 'account' && share.accountId === accountId)
+  const changes: Change[] = []
+  for (const share of after) {
+    const had = before.find(({ shareId }) => shareId === share.shareId)
+    const level = levelOf(share)
+    if (!had) {
+      if (share.kind === 'invite') {
+        changes.push({ action: 'access_given', ...by, byEmail: true, level })
+      } else if (actor && (botShareOwnLevel(share) || accountIn(before, share.accountId))) {
+        // Any other is a person's own answer to their team's offer, which is saved next.
+        changes.push({ action: 'access_given', ...by, person: share.accountId, level })
+      }
+    } else {
+      changes.push(...answers(had, share))
+      if (levelOf(had) !== level) {
+        const whom =
+          share.kind === 'account' ? { person: share.accountId } : { byEmail: true as const }
+        changes.push({ action: 'level_changed', ...by, ...whom, level })
+      }
+    }
+  }
+  for (const share of before) {
+    if (after.some(({ shareId }) => shareId === share.shareId)) {
+      continue
+    }
+    if (share.kind === 'invite') {
+      // Gone without a call, it became the share of somebody who is on the list already.
+      if (actor) {
+        changes.push({ action: 'access_removed', ...by, byEmail: true })
+      }
+    } else if (share.declinedAt === undefined && !accountIn(after, share.accountId)) {
+      // Nobody takes away what the team gives: that ends as the person leaves the team.
+      changes.push(
+        botShareOwnLevel(share)
+          ? { action: 'access_removed', ...by, person: share.accountId }
+          : { action: 'access_ended', actor: share.accountId }
+      )
+    }
+  }
+  return changes
+}
+
+function answers(had: BotShare, share: BotShare): Change[] {
+  const answered = (field: keyof Pick<BotAccountShare, 'acceptedAt' | 'declinedAt'>) =>
+    share.kind === 'account' &&
+    share[field] !== undefined &&
+    (had.kind === 'invite' || had[field] === undefined)
+      ? share.accountId
+      : undefined
+  const accepted = answered('acceptedAt')
+  const declined = answered('declinedAt')
+  return [
+    ...(accepted ? [{ action: 'access_accepted' as const, actor: accepted }] : []),
+    ...(declined ? [{ action: 'access_declined' as const, actor: declined }] : [])
+  ]
+}
+
+/** The team switched on, off or to another one, each side told to the team it is about. */
+export function teamSwitchChanges(
+  before: BotTeam | undefined,
+  after: BotTeam | null,
+  shares: readonly BotShare[],
+  actor: string | undefined
+): { team: BotTeam; change: Change }[] {
+  const by = actor === undefined ? {} : { actor }
+  const had = shares.filter((share) => share.kind === 'account' && share.declinedAt === undefined)
+  return [
+    ...(before
+      ? [
+          {
+            team: before,
+            change: {
+              action: 'unshared_with_team' as const,
+              // It ends by itself once its owner has left the team.
+              ...(before.notOnItSince === undefined ? by : { actor: before.ownerId })
+            }
+          }
+        ]
+      : []),
+    ...(after
+      ? [
+          {
+            team: after,
+            change: { action: 'shared_with_team' as const, ...by, count: had.length }
+          }
+        ]
+      : [])
+  ]
+}

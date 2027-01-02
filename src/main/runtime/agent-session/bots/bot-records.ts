@@ -17,6 +17,7 @@ export function createBotRecords(
     forget: (botId: string) => Promise<void>
     forgetLogins: (botId: string) => Promise<void>
     servedProfileId: () => string | null
+    teamBotReports: BotControllerDependencies['teamBotReports']
   }
 ): BotController {
   const listAutomations = () => host.store?.listAutomations() ?? []
@@ -59,6 +60,7 @@ export function createBotRecords(
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
     shareRolesFile: () => join(getProfileUserDataPath(), 'bot-share-roles.json'),
+    teamBotReports: parts.teamBotReports,
     filesystem: localBotHomeFilesystem,
     accountUserId: () => {
       const profileId = parts.servedProfileId()

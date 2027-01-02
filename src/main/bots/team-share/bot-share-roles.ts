@@ -20,6 +20,9 @@ import {
   type BotAccountShare,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
+import { getActiveRpcPerson } from '../../runtime/rpc/callers/active-call'
+import { shareListChanges, teamBotEvent, teamSwitchChanges } from '../team-audit/team-bot-changes'
+import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import { nameForBot } from './name-for-bot'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -29,7 +32,7 @@ const TeamsFile = lazyZodSchema(() =>
   z.object({ v: z.literal(1), teams: z.record(z.string(), BotTeamSchema) })
 )
 
-type SharedBots = readonly Pick<Bot, 'id' | 'shares'>[]
+type SharedBots = readonly (Pick<Bot, 'id' | 'shares'> & Partial<Pick<Bot, 'name'>>)[]
 type Person = { botId: string; accountId: string }
 /** `isOpen`: this attempt itself still waits, not a newer one that took its place. `id`: for one a
  *  repeated start answers again, so it is kept once. `ownerConnects`: of an app `onlyOwnerConnects` is
@@ -61,6 +64,12 @@ const shareStands = (share: BotShare): boolean => share.kind === 'invite' || bot
 
 type TeamChanges = ReadonlyMap<string, BotTeam | null>
 
+/** The account whose call this is; undefined for what Orca does by itself. */
+function actorOf(team: BotTeam): string | undefined {
+  const person = getActiveRpcPerson()
+  return person && (person.teammate ?? team.ownerId)
+}
+
 export class BotShareRoles {
   private loaded: ReadonlyMap<string, BotTeam> | null = null
   /** The file is there but can't be read: whoever has a bot through a team waits. */
@@ -81,6 +90,8 @@ export class BotShareRoles {
       account?: () => string | null
       /** After people or roles changed: the shared bots read differently. */
       changed: () => void
+      /** Who got or lost a team's bot, for that team's audit log; absent where none is kept. */
+      reports?: Pick<TeamBotReports, 'isOn' | 'add'>
     }
   ) {}
 
@@ -243,8 +254,11 @@ export class BotShareRoles {
 
   /** Turns "Everyone on the team" on for bots, updates it, or with null turns it off. A switch counts
    *  once it is on the disk; a newer list of the same team counts whatever the disk does. What builds
-   *  on the saved teams comes as a function, called in its turn. */
-  async saveTeams(asked: TeamChanges | (() => TeamChanges)): Promise<void> {
+   *  on the saved teams comes as a function, called in its turn. `deleted`: a bot that is off the list. */
+  async saveTeams(
+    asked: TeamChanges | (() => TeamChanges),
+    deleted?: Pick<Bot, 'id' | 'name'>
+  ): Promise<void> {
     // Decided in its turn: what it changes is known only once the saves before it have ended.
     const write = this.writing.then(async () => {
       const teams = this.teams()
@@ -267,7 +281,11 @@ export class BotShareRoles {
       await writeSecureFileAsync(this.deps.file(), contents, {
         durable: true,
         // In place, even if the folder's sync then fails: a restart reads it.
-        onPublished: () => this.count(switched)
+        onPublished: () => {
+          const before = this.teams()
+          this.count(switched)
+          this.reportSwitched(before, switched, deleted)
+        }
       })
     })
     this.writing = write.catch(() => {})
@@ -294,6 +312,7 @@ export class BotShareRoles {
           share.kind === 'account' ? [[share.accountId, botShareOwnLevel(share)] as const] : []
         )
       )
+    this.reportShares(botId, before, after)
     const had = levelsOf(before)
     const people = [...levelsOf(after)].flatMap(([accountId, level]) =>
       had.has(accountId) && had.get(accountId) !== level ? [{ botId, accountId }] : []
@@ -301,6 +320,49 @@ export class BotShareRoles {
     if (people.length > 0) {
       this.endWhatTheyHaveOpen(people)
     }
+  }
+
+  private reportShares(botId: string, before: Bot['shares'], after: Bot['shares']): void {
+    const team = this.deps.reports?.isOn() ? this.teamOf(botId) : undefined
+    if (team) {
+      const changes = shareListChanges(before ?? [], after ?? [], actorOf(team))
+      this.report(
+        botId,
+        undefined,
+        changes.map((change) => ({ team, change }))
+      )
+    }
+  }
+
+  private reportSwitched(
+    before: ReadonlyMap<string, BotTeam>,
+    switched: TeamChanges,
+    deleted: Pick<Bot, 'id' | 'name'> | undefined
+  ): void {
+    for (const [botId, team] of this.deps.reports?.isOn() ? switched : []) {
+      const had = before.get(botId)
+      const owned = team ?? had
+      if (owned) {
+        const changes = teamSwitchChanges(had, team, this.sharesOf(botId), actorOf(owned))
+        this.report(botId, deleted, changes)
+      }
+    }
+  }
+
+  private report(
+    botId: string,
+    deleted: Pick<Bot, 'id' | 'name'> | undefined,
+    changes: ReturnType<typeof teamSwitchChanges>
+  ): void {
+    const bot = this.deps.bots().find(({ id }) => id === botId) ?? deleted
+    this.deps.reports?.add(
+      changes.map(({ team, change }) => ({
+        account: team.ownerId,
+        orgId: team.orgId,
+        bot: { id: botId, name: bot?.name ?? '' },
+        event: teamBotEvent(change, this.now())
+      }))
+    )
   }
 
   /** Told whose access changed, so what they have open starts again with the new one. */

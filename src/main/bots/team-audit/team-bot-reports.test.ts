@@ -1,0 +1,187 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Bot } from '#shared/bot-types'
+import type { BotTeam } from '#shared/bots/sharing/bot-share-role'
+import type { BotAccountShare, BotShare } from '#shared/bots/sharing/bot-team-shares'
+import { UNREADABLE_ANSWER } from '../../connector-cloud/connector-cloud-request'
+import { runWithActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
+import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { BotShareRoles } from '../team-share/bot-share-roles'
+import { TeamBotReports } from './team-bot-reports'
+
+const OWNER = 'usr_maya'
+const TEAM: BotTeam = {
+  key: 'k1',
+  orgId: 'org_acme',
+  teamName: 'Acme',
+  ownerId: OWNER,
+  readAt: Date.now(),
+  people: [{ accountId: 'usr_cleo', role: 'member' }]
+}
+const cleo: BotAccountShare = {
+  kind: 'account',
+  shareId: 'by-hand',
+  accountId: 'usr_cleo',
+  email: 'cleo@example.test',
+  level: 'member',
+  addedAt: 1
+}
+const joined: BotAccountShare = { ...cleo, acceptedAt: 2 }
+const invite: BotShare = {
+  kind: 'invite',
+  shareId: 'by-hand',
+  email: 'cleo@example.test',
+  level: 'member',
+  addedAt: 1
+}
+const fromTeam: BotAccountShare = { ...cleo, shareId: 'team-k1-usr_cleo', level: undefined }
+
+const as = <T>(teammate: string | undefined, run: () => T): T =>
+  runWithActiveRpcCaller(DESKTOP_RPC_CALLER, run, undefined, undefined, false, undefined, teammate)
+
+let dir: string
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'team-bot-reports-'))
+})
+afterEach(() => {
+  vi.useRealTimers()
+  rmSync(dir, { recursive: true, force: true })
+})
+
+type Sent = { orgId: string; bot: { id: string; name: string }; events: Record<string, unknown>[] }
+
+function serve(options: { on?: boolean; answer?: object } = {}) {
+  const sent: Sent[] = []
+  const state = { account: OWNER as string | null, answer: options.answer ?? { ok: true } }
+  const reports = new TeamBotReports({
+    file: () => join(dir, 'team-bot-reports.json'),
+    on: () => options.on ?? true,
+    cloud: () => ({
+      signedInAccount: () => state.account,
+      call: async (_path: string, body: unknown) => {
+        sent.push(structuredClone(body) as Sent)
+        return state.answer as never
+      }
+    })
+  })
+  let bots: Pick<Bot, 'id' | 'name' | 'shares'>[] = [{ id: 'bot-1', name: 'Scout', shares: [] }]
+  const roles = new BotShareRoles({
+    file: () => join(dir, 'bot-share-roles.json'),
+    bots: () => bots,
+    changed: () => {},
+    reports
+  })
+  const save = (before: BotShare[], after: BotShare[]) => roles.sharesSaved('bot-1', before, after)
+  const lines = async () => {
+    await new Promise((done) => setTimeout(done, 20))
+    return sent
+      .splice(0)
+      .flatMap(({ events }) => events)
+      .map(({ id: _id, at: _at, ...line }) => line)
+  }
+  return {
+    reports,
+    roles,
+    sent,
+    state,
+    save,
+    lines,
+    shared: (shares: BotShare[]) => (bots = [{ id: 'bot-1', name: 'Scout', shares }]),
+    gone: () => (bots = [])
+  }
+}
+
+const on = () => new Map([['bot-1', TEAM]])
+const off = () => new Map([['bot-1', null]])
+
+describe('what a team’s audit log is told of its bots', () => {
+  it('names who made each change, and never the owner for what another person did', async () => {
+    const host = serve()
+    await as(undefined, () => host.roles.saveTeams(on()))
+    await host.lines()
+
+    as('usr_admin', () => host.save([], [invite]))
+    host.save([invite], [cleo])
+    host.save([cleo], [joined])
+    as(undefined, () => host.save([joined], [{ ...joined, level: 'admin' }]))
+    as('usr_admin', () => host.save([joined], []))
+    host.save([cleo], [{ ...cleo, declinedAt: 2 }])
+    expect(await host.lines()).toEqual([
+      { action: 'access_given', actor: 'usr_admin', byEmail: true, level: 'member' },
+      { action: 'access_accepted', actor: 'usr_cleo' },
+      { action: 'level_changed', actor: OWNER, person: 'usr_cleo', level: 'admin' },
+      { action: 'access_removed', actor: 'usr_admin', person: 'usr_cleo' },
+      { action: 'access_declined', actor: 'usr_cleo' }
+    ])
+
+    // Also where a call once started what now runs by itself.
+    as(undefined, () => host.save([], [fromTeam]))
+    as(undefined, () => host.save([{ ...fromTeam, acceptedAt: 2 }], []))
+    expect(await host.lines()).toEqual([{ action: 'access_ended', actor: 'usr_cleo' }])
+  })
+
+  it('tells of nothing but a team’s bot, and last that it is the team’s no more', async () => {
+    const host = serve()
+    as(undefined, () => host.save([], [cleo]))
+    host.shared([joined, { ...cleo, shareId: 'other', accountId: 'usr_ben', declinedAt: 1 }])
+    await as(undefined, () => host.roles.saveTeams(on()))
+    host.gone()
+    await as(undefined, () => host.roles.saveTeams(off(), { id: 'bot-1', name: 'Scout' }))
+    as(undefined, () => host.save([cleo], []))
+    await new Promise((done) => setTimeout(done, 20))
+    expect(host.sent.map(({ orgId, bot }) => [orgId, bot])).toEqual(
+      host.sent.map(() => ['org_acme', { id: 'bot-1', name: 'Scout' }])
+    )
+    expect(await host.lines()).toEqual([
+      { action: 'shared_with_team', actor: OWNER, count: 1 },
+      { action: 'unshared_with_team', actor: OWNER }
+    ])
+  })
+
+  it('names the owner who left, where the sharing ended by itself', async () => {
+    const host = serve()
+    await host.roles.saveTeams(new Map([['bot-1', { ...TEAM, notOnItSince: 1 }]]))
+    await host.lines()
+    await host.roles.saveTeams(off())
+    expect(await host.lines()).toEqual([{ action: 'unshared_with_team', actor: OWNER }])
+  })
+
+  it('keeps a line over a restart until the server has it, as the same line', async () => {
+    const offline = serve({ answer: UNREADABLE_ANSWER })
+    await as(undefined, () => offline.roles.saveTeams(on()))
+    await new Promise((done) => setTimeout(done, 50))
+    offline.reports.stop()
+    const again = serve()
+    again.state.account = 'usr_other'
+    again.reports.send()
+    expect(await again.lines()).toEqual([])
+    again.state.account = OWNER
+    again.reports.send()
+    await new Promise((done) => setTimeout(done, 20))
+    expect(again.sent[0]?.events).toEqual(offline.sent[0]?.events)
+    again.reports.send()
+    await new Promise((done) => setTimeout(done, 20))
+    expect(again.sent).toHaveLength(1)
+  })
+
+  it('gives up after 30 days, and says how many lines were lost', async () => {
+    const host = serve({ answer: UNREADABLE_ANSWER })
+    await as(undefined, () => host.roles.saveTeams(on()))
+    as(undefined, () => host.save([], [invite]))
+    await host.lines()
+    host.state.answer = { ok: true }
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 24 * 60 * 60 * 1000)
+    host.reports.send()
+    expect(await host.lines()).toEqual([{ action: 'entries_lost', count: 2 }])
+    vi.restoreAllMocks()
+  })
+
+  it('makes nothing while team bots are off', async () => {
+    const host = serve({ on: false })
+    await as(undefined, () => host.roles.saveTeams(on()))
+    as(undefined, () => host.save([], [cleo]))
+    expect(await host.lines()).toEqual([])
+  })
+})
