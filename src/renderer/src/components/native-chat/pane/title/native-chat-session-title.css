@@ -1,0 +1,16 @@
+/* In a narrow pane the title hangs under the header, so the top of the conversation starts below it. */
+@container native-chat-scroll (width < 512px) {
+  .pane-title-bar:has(> [data-native-chat-title]) ~ [data-native-chat-dock-transcript] {
+    [data-native-chat-older-history] {
+      top: calc(var(--spacing) * 13);
+    }
+
+    .native-chat-transcript-inset {
+      padding-top: calc(var(--spacing) * 14);
+    }
+
+    [data-native-chat-older-history] + .native-chat-transcript-inset {
+      padding-top: calc(var(--spacing) * 23);
+    }
+  }
+}
