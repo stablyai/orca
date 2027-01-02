@@ -338,7 +338,14 @@ function loadNativeModule(moduleName) {
     return
   }
   if (moduleName === '@orca/windows-notifications') {
-    require(moduleName).getFocusAssistState()
+    const notifications = require(moduleName)
+    notifications.getFocusAssistState()
+    if (
+      typeof notifications.hasNativeExport !== 'function' ||
+      !notifications.hasNativeExport('isScreenReaderRunning')
+    ) {
+      throw new Error('stale build without the newest export; rebuild it')
+    }
     return
   }
   if (moduleName === '@orca/windows-power') {

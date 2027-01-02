@@ -1,13 +1,30 @@
+import { createRequire } from 'node:module'
 import { app, ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import type * as WindowsNotifications from '@orca/windows-notifications'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
 import { sendToAllFullWindows } from './app-window-routing'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
 import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
 
+const requireFromMain = createRequire(__filename)
 let installed = false
 let openSettingsHandler: (() => void) | null = null
 const mainCloseRequestHandlers = new Map<number, () => void>()
+
+// Chromium 156 may not re-run DiscoverAssistiveTech when a screen reader starts after Grammarly
+// already enabled kAXModeComplete; SPI_GETSCREENREADER reflects Narrator/NVDA/JAWS directly.
+function isWindowsSystemScreenReaderRunning(): boolean {
+  if (process.platform !== 'win32') {
+    return false
+  }
+  try {
+    const native: typeof WindowsNotifications = requireFromMain('@orca/windows-notifications')
+    return native.isScreenReaderRunning()
+  } catch {
+    return false
+  }
+}
 
 export function setAppWindowOpenSettingsHandler(handler: (() => void) | null): void {
   openSettingsHandler = handler
@@ -128,6 +145,7 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     'ui:isScreenReaderAccessibilityActive',
     (event): boolean =>
       fullSenderWindow(event) !== null &&
-      app.getAccessibilitySupportFeatures().includes('screenReader')
+      (app.getAccessibilitySupportFeatures().includes('screenReader') ||
+        isWindowsSystemScreenReaderRunning())
   )
 }

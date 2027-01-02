@@ -94,6 +94,10 @@ describe('isUiaBulkTextSuppressed', () => {
     expect(state.isChromiumAccessibilityActive()).toBe(true)
     expect(state.isUiaBulkTextSuppressed()).toBe(true)
 
+    // Drain both 400 ms and 1,200 ms settle timers while screenReader is still false so this asserts the recurring poll.
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(state.isUiaBulkTextSuppressed()).toBe(true)
+
     screenReader = true
     await vi.advanceTimersByTimeAsync(2_000)
     await vi.advanceTimersByTimeAsync(0)

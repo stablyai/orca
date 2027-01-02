@@ -9,6 +9,7 @@
         "VCCLCompilerTool": { "ExceptionHandling": 0 }
       },
       "conditions": [
+        ["OS=='win'", { "libraries": ["user32.lib"] }],
         ["OS!='win'", { "sources": [], "type": "none" }]
       ]
     }
