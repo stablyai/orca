@@ -79,11 +79,8 @@ export function handOverSignIns(ctx: RpcContext, step: LocalStep): Promise<void>
   running ??= (async () => {
     for (let wait = AGAIN_MS; ; wait = Math.min(wait * 2, LONGEST_MS)) {
       for (const row of handOversOf(ctx).all()) {
-        if (Date.now() - row.at > GIVEN_UP_MS) {
-          await handOversOf(ctx).save(row.move.moveId)
-        } else {
-          await tryOnce(ctx, row, step, ONE_MS)
-        }
+        const isGivenUp = Date.now() - row.at > GIVEN_UP_MS
+        await (isGivenUp ? handOversOf(ctx).save(row.move.moveId) : tryOnce(ctx, row, step, ONE_MS))
       }
       if (handOversOf(ctx).all().length === 0) {
         return

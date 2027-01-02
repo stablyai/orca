@@ -37,7 +37,6 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
 import { botDepartures } from '../move/bot-departure'
-import type { BotHandOver } from '#shared/bots/move/bot-move'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import {
   assertBotOwnsHome,
@@ -61,7 +60,7 @@ import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { BotMoveIdentity, BotMoveLeft } from '#shared/bots/move/bot-move'
+import type { BotHandOver, BotMoveIdentity, BotMoveLeft } from '#shared/bots/move/bot-move'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Where a new bot came from, kept on its record. */
