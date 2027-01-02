@@ -142,11 +142,7 @@ function checksGate(
     }
   }
   // Manual jobs read neutral; the pipeline verdict from the same reply says whether one is still required.
-  if (
-    gitlabPipelineCheckStatus === 'pending' &&
-    summary.neutral > 0 &&
-    (pr.state === 'open' || pr.state === 'draft')
-  ) {
+  if (gitlabPipelineCheckStatus === 'pending' && (pr.state === 'open' || pr.state === 'draft')) {
     return {
       ...base,
       tone: 'waiting',
