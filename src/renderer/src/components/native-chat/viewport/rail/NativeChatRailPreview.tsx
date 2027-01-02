@@ -1,4 +1,4 @@
-import { useState, type Ref } from 'react'
+import { Fragment, useState, type Ref } from 'react'
 import { Presence } from 'radix-ui/internal'
 import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -249,20 +249,23 @@ function PreviewReel({
   const label = (row: NativeChatRailItem, rowIndex: number): React.ReactNode => {
     const text = nativeChatRailItemLabel(row, t)
     const result = matches?.[rowIndex]
-    if (!result?.matches.length || result.item.id !== row.id) {
+    if (!result || result.item.id !== row.id) {
       return text
     }
     const display = nativeChatRailRowDisplay(text, result.matches, rowIndex === index ? 42 : 24)
-    if (!display.marks.length) {
-      return text
-    }
-    return display.marks.flatMap((mark, markIndex) => [
-      display.text.slice(markIndex === 0 ? 0 : display.marks[markIndex - 1]!.end, mark.start),
-      <mark key={mark.start} className="bg-transparent p-0 font-semibold text-theme-accent">
-        {display.text.slice(mark.start, mark.end)}
-      </mark>,
-      ...(markIndex === display.marks.length - 1 ? [display.text.slice(mark.end)] : [])
-    ])
+    return (
+      <>
+        {display.marks.map((mark, markIndex) => (
+          <Fragment key={mark.start}>
+            {display.text.slice(display.marks[markIndex - 1]?.end ?? 0, mark.start)}
+            <mark className="bg-transparent p-0 font-semibold text-theme-accent">
+              {display.text.slice(mark.start, mark.end)}
+            </mark>
+          </Fragment>
+        ))}
+        {display.text.slice(display.marks.at(-1)?.end)}
+      </>
+    )
   }
   const position = current.position
   const transform = `translateY(${-position * 100}%)`

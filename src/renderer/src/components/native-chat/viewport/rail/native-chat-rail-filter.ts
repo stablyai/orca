@@ -33,50 +33,26 @@ function searchIndexOf(item: NativeChatRailItem): LocaleLowercaseIndex {
   return index
 }
 
-function mergeMatches(matches: readonly NativeChatRailMatch[]): NativeChatRailMatch[] {
-  const sorted = [...matches].sort((a, b) => a.start - b.start || a.end - b.end)
-  const merged: NativeChatRailMatch[] = []
-  for (const next of sorted) {
-    const last = merged.at(-1)
-    if (last && next.start <= last.end) {
-      last.end = Math.max(last.end, next.end)
-    } else {
-      merged.push({ ...next })
-    }
-  }
-  return merged
-}
-
 export function filterNativeChatRailItems(
   items: readonly NativeChatRailItem[],
   query: string
 ): readonly NativeChatRailResult[] {
-  const needle = buildLocaleLowercaseIndex(query.trim()).text
-  if (needle.length === 0) {
-    return items.map((item) => ({ item, matches: [] }))
-  }
-  const words = [...new Set(needle.split(/\s+/))].filter(Boolean)
+  const words = buildLocaleLowercaseIndex(query).text.split(/\s+/).filter(Boolean)
   const results: NativeChatRailResult[] = []
   for (const item of items) {
     const index = searchIndexOf(item)
-    const exact = index.text.indexOf(needle)
-    const hits =
-      exact !== -1
-        ? [[exact, needle.length] as const]
-        : words.length > 1
-          ? words.map((word) => [index.text.indexOf(word), word.length] as const)
-          : []
-    if (hits.length === 0 || hits.some(([at]) => at === -1)) {
+    const hits = words.map((word) => ({ at: index.text.indexOf(word), length: word.length }))
+    if (hits.some(({ at }) => at === -1)) {
       continue
     }
-    const found = hits.map(([at, length]) => {
+    const matches = hits.map(({ at, length }) => {
       const last = at + length - 1
       return {
         start: index.originalStartByNormalizedOffset?.[at] ?? at,
         end: index.originalEndByNormalizedOffset?.[last] ?? last + 1
       }
     })
-    results.push({ item, matches: mergeMatches(found) })
+    results.push({ item, matches })
   }
   return results
 }
@@ -116,12 +92,18 @@ export function nativeChatRailRowDisplay(
   matches: readonly NativeChatRailMatch[],
   maxPrefix = 0
 ): NativeChatRailRowDisplay {
-  if (matches.length === 0) {
-    return { text: label, marks: [] }
+  const marks: NativeChatRailMatch[] = []
+  const ranges = matches.map((match) => graphemeRange(label, match))
+  for (const range of ranges.sort((a, b) => a.start - b.start)) {
+    const last = marks.at(-1)
+    if (last && range.start <= last.end) {
+      last.end = Math.max(last.end, range.end)
+    } else {
+      marks.push(range)
+    }
   }
-  const marks = mergeMatches(matches.map((match) => graphemeRange(label, match)))
-  const mark = marks[0]!
-  if (mark.start <= maxPrefix) {
+  const mark = marks[0]
+  if (!mark || mark.start <= maxPrefix) {
     return { text: label, marks }
   }
   const space = label.indexOf(' ', mark.start - maxPrefix)
