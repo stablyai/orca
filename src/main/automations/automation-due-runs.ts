@@ -226,7 +226,7 @@ export async function runOnceDue(
     if (
       refusal &&
       (sameOnceRefusalSkip(runs, refusal.error, trigger, scheduledFor, event?.key) ||
-        (await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event)))
+        (await ctx.runs.repeatSkip(automation, refusal.error, scheduledFor, event)))
     ) {
       return null
     }

@@ -186,10 +186,15 @@ function readTokenCount(
 /** Reads one rollout line: a token count is an event, the other records only update `context`. */
 export function parseCodexUsageRecord(
   line: string,
-  context: CodexUsageParseContext
+  context: CodexUsageParseContext,
+  // Optional replay observer. Task boundaries must not change deduplication keys on old scans.
+  receiptTurn?: (id: string | null) => void
 ): CodexUsageParsedEvent | null {
   // Skip large tool results, but keep escaped spellings of any ASCII record type.
-  if (!/"(?:session_meta|turn_context|thread_settings_applied|token_count)"|\\u00/.test(line)) {
+  if (
+    !/"(?:session_meta|turn_context|thread_settings_applied|token_count)"|\\u00/.test(line) &&
+    (!receiptTurn || !/"(?:task_started|task_complete|turn_aborted)"/.test(line))
+  ) {
     return null
   }
   let parsed: CodexUsageRawRecord
@@ -204,8 +209,20 @@ export function parseCodexUsageRecord(
   }
   if (type === 'session_meta') {
     applySessionMeta(payload, context)
+    receiptTurn?.(null)
   } else if (type === 'turn_context') {
     applyTurnContext(payload, context)
+    receiptTurn?.(context.currentTurnId ?? null)
+  } else if (
+    receiptTurn &&
+    type === 'event_msg' &&
+    (payload.type === 'task_complete' ||
+      payload.type === 'turn_aborted' ||
+      payload.type === 'task_started')
+  ) {
+    if (payload.type !== 'task_started' || payload.turn_id !== context.currentTurnId) {
+      receiptTurn(null)
+    }
   } else if (type === 'event_msg' && payload.type === 'thread_settings_applied') {
     // A fork writes its own snapshot after the copied history, so the latest one always applies.
     context.currentServiceTier = extractServiceTier(payload.thread_settings)

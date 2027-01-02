@@ -1,3 +1,4 @@
+import { claudeSourceBlockId } from '#shared/agent-session/journal/claude-source-block-id'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import { ownRetainedString } from '#shared/text/own-retained-string'
@@ -59,11 +60,6 @@ export type ClaudeStreamedBlockRegistry = {
   /** Forget one stream's blocks; other streams keep theirs. */
   clearScope: (sessionId: string, parentToolUseId: string | null) => void
   clear: () => void
-}
-
-/** A content block's transcript-stable id: what a streamed row and its saved transcript row share. */
-export function claudeSourceBlockId(messageId: string, index: number): string {
-  return `block:${messageId}:${index}`
 }
 
 // Only the whitespace just before the text can indent it, so a short tail is enough.

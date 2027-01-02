@@ -1,3 +1,4 @@
+import type { BotRequestUsage } from '../../agent-usage/analytics/bot-request-usage'
 import type { HostLoad } from '../../diagnostics/host-load'
 import type { MemorySnapshot, StatsSummary } from '../../diagnostics/process-stats-types'
 import type { ServerUnsavedFilesResult } from '../../remote-runtime/host-catalog/server-unsaved-files'
@@ -17,4 +18,5 @@ export type HostRpcResults = {
   'runtimeEnvironment.unsavedFiles': ServerUnsavedFilesResult
   /** `{}` from a host that collects no stats. */
   'stats.summary': StatsSummary | Record<string, never>
+  'usage.botRequests': BotRequestUsage
 }

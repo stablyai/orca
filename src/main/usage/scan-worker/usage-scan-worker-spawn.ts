@@ -1,3 +1,4 @@
+import type { TurnMeasurementQuery, MeasuredUsage } from '../bot-requests/turn-measurements'
 import { access } from 'node:fs/promises'
 import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
@@ -61,6 +62,7 @@ export function scanClaudeUsageFilesViaWorker(
   sourceCache: UsageSourceCacheRef,
   profileDirs: string[]
 ): Promise<{
+  sourceGeneration?: string
   sessions: ClaudeUsageSession[]
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
@@ -72,6 +74,13 @@ export function scanClaudeUsageFilesViaWorker(
     worktrees,
     sourceCache
   )
+}
+
+export async function readTurnUsageViaWorker(
+  query: TurnMeasurementQuery,
+  sourceCache: UsageSourceCacheRef
+): Promise<MeasuredUsage> {
+  return (await getSharedClient()).readTurnUsage({ operation: 'turnUsage', sourceCache, ...query })
 }
 
 export async function readClaudeChatTurnUsageViaWorker(
@@ -90,6 +99,7 @@ export function scanCodexUsageFilesViaWorker(
   worktrees: UsageScanWorktreeRef[],
   sourceCache: UsageSourceCacheRef
 ): Promise<{
+  sourceGeneration?: string
   sessions: CodexUsageSession[]
   dailyAggregates: CodexUsageDailyAggregate[]
 }> {

@@ -17,6 +17,8 @@ type UsageProviderScanState = {
 export type UsageProviderStoreState<SourceKey extends string> = {
   schemaVersion: number
   worktreeFingerprint: string | null
+  /** Identifies the source records actually published with this projection. */
+  sourceGeneration?: string
   sessions: unknown[]
   dailyAggregates: unknown[]
   scanState: UsageProviderScanState
@@ -48,7 +50,7 @@ export type UsageProviderStoreLifecycleConfig<
   scan: (
     worktrees: UsageScanWorktreeRef[],
     sourceCache: UsageSourceCacheRef
-  ) => Promise<Pick<State, 'sessions' | 'dailyAggregates'>>
+  ) => Promise<Pick<State, 'sessions' | 'dailyAggregates'> & { sourceGeneration?: string }>
   splitCacheFile: (request: UsageCacheSplitRequest) => Promise<UsageCacheSplitResult>
 }
 

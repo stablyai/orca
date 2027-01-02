@@ -9,6 +9,10 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isRecord } from '#shared/validation/record'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { comesToNewOwner } from './bot-new-owner'
+import {
+  type StoredAutomationRun,
+  withoutLocalBotId
+} from '../../automations/run-history/automation-run-bot'
 import { linksOf } from '../../external-conversations/external-conversation-link-parser'
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -23,7 +27,9 @@ const isAutomation = (value: unknown): boolean =>
   [value.id, value.name, value.rrule].every((each) => typeof each === 'string') &&
   [value.dtstart, value.nextRunAt, value.createdAt].every((each) => typeof each === 'number')
 const isRun = (value: unknown): boolean =>
-  isRecord(value) && [value.id, value.automationId].every((each) => typeof each === 'string')
+  isRecord(value) &&
+  !('botIdAtAdmission' in value) &&
+  [value.id, value.automationId].every((each) => typeof each === 'string')
 
 export const MovedWork = lazyZodSchema(() =>
   z.strictObject({
@@ -31,6 +37,8 @@ export const MovedWork = lazyZodSchema(() =>
     workspace: z.string(),
     automations: z.array(z.custom<Automation>(isAutomation)),
     runs: z.array(z.custom<AutomationRun>(isRun)),
+    // On the strict envelope, so an older host can't pass an ownership flag on to another bot.
+    admittedRunIds: z.array(z.string()).optional(),
     /** By automation, how far its next run's hour was from UTC on the clock the old computer read it on, in minutes. */
     clocks: z.record(z.string(), z.number()),
     links: z.unknown().transform(linksOf),
@@ -72,13 +80,15 @@ export function movingWork(
   const ids = new Set(automations.map(({ id }) => id))
   const comes = (from: { source: string } | undefined) =>
     !toNewOwner || !from || comesToNewOwner(from)
+  const runs: StoredAutomationRun[] = store
+    .getAutomationRunsSnapshot()
+    .filter((run) => ids.has(run.automationId) && comes(run.event))
+  const admittedRunIds = runs.filter((run) => run.botIdAtAdmission === bot.id).map((run) => run.id)
   return {
     workspace: bot.folderWorkspaceId,
     automations,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only read, to be written to a file
-    runs: store
-      .getAutomationRunsSnapshot()
-      .filter((run) => ids.has(run.automationId) && comes(run.event)) as AutomationRun[],
+    runs: runs.map(withoutLocalBotId),
+    ...(admittedRunIds.length ? { admittedRunIds } : {}),
     clocks: store.parts.automations.automationClocks(automations),
     links: linksOf(home?.externalConversations).filter(
       (link) => known.has(link.sessionId) && comes(link)
@@ -91,7 +101,7 @@ export function movingWork(
 export function takesWork(
   { store }: WorkStores,
   botId: string,
-  { automations, runs, links, actsFor }: MovedWork,
+  { automations, runs, admittedRunIds = [], links, actsFor }: MovedWork,
   chats: Readonly<Record<string, string>>
 ): boolean {
   const known = new Set(Object.entries(chats).flat())
@@ -105,7 +115,9 @@ export function takesWork(
     .filter(({ bot }) => bot && bot.botId !== botId)
   return (
     automations.every(({ bot }) => bot?.botId === botId) &&
+    runIds.size === runs.length &&
     runs.every(({ automationId }) => ids.has(automationId)) &&
+    admittedRunIds.every((id) => runIds.has(id)) &&
     links.every(({ bot, sessionId }) => (bot?.botId ?? botId) === botId && known.has(sessionId)) &&
     !others.some((link) => keys.has(keyOf(link))) &&
     Object.keys(actsFor).every((root) => known.has(root)) &&
@@ -166,7 +178,11 @@ export function workHere(
       .filter((run) => old.some(({ id }) => id === run.automationId))
     old.forEach(({ id }) => store.deleteAutomation(id))
     store.updateFolderWorkspace(workspace, { externalConversations: work.links })
-    store.parts.automations.putMovedAutomations(work.automations, work.runs, work.clocks)
+    const admitted = new Set(work.admittedRunIds)
+    const runs = work.runs.map((run) =>
+      admitted.has(run.id) ? { ...run, botIdAtAdmission: botId } : run
+    )
+    store.parts.automations.putMovedAutomations(work.automations, runs, work.clocks)
     return () => {
       store.updateFolderWorkspace(workspace, { externalConversations: [] })
       work.automations.forEach(({ id }) => store.deleteAutomation(id))

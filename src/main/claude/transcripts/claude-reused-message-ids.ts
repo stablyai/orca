@@ -14,7 +14,7 @@ import {
   claudeThinkingText,
   type ClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
-import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
+import { claudeSourceBlockId } from '#shared/agent-session/journal/claude-source-block-id'
 
 export type ClaudeReusedMessageIds = { has: (messageId: string) => boolean }
 

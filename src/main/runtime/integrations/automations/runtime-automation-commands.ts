@@ -1,3 +1,4 @@
+import { withoutLocalBotId } from '../../../automations/run-history/automation-run-bot'
 import type { BeforeManualRun } from '../../../automations/dispatch/automation-run-place'
 import type { AutomationsChangedPayload } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type {
@@ -241,7 +242,9 @@ export class RuntimeAutomationCommands {
   ): Promise<AutomationRun> {
     return this.withProbePriority(async () => {
       await this.loadDeferredScheduler()
-      return this.host.controller.runNow(id, expectedOwner, startedBy, beforeRun)
+      return withoutLocalBotId(
+        await this.host.controller.runNow(id, expectedOwner, startedBy, beforeRun)
+      )
     })
   }
 
@@ -258,7 +261,7 @@ export class RuntimeAutomationCommands {
       }
       // Unlike Run now, a removed target adds no row: that would be a run for today.
       this.host.controller.assertOwner(id, expectedOwner, 'execute')
-      return service.runNow(id, undefined, runId)
+      return withoutLocalBotId(await service.runNow(id, undefined, runId))
     })
   }
 
@@ -287,7 +290,7 @@ export class RuntimeAutomationCommands {
       }
       // A cancel starts nothing, so a run whose host was removed can still be cancelled.
       this.host.controller.assertOwner(id, expectedOwner, 'mutate')
-      return cancelAutomationRun(service, id, runId)
+      return withoutLocalBotId(await cancelAutomationRun(service, id, runId))
     })
   }
 

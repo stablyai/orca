@@ -3,7 +3,7 @@ import { AgentConversationNotCopiedError } from '../../native-chat/conversation-
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { decodeClaudeTranscriptLine } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { isLocalCommandCaveatRow } from './claude-local-command-caveat'
-import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
+import { claudeSourceBlockId } from '#shared/agent-session/journal/claude-source-block-id'
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import {
   claudeRecord,

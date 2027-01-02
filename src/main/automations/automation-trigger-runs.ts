@@ -113,7 +113,7 @@ export async function runScheduledOccurrence(
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
-  if (refusal && (await ctx.runs.repeatSkip(automation.id, refusal.error, scheduledFor))) {
+  if (refusal && (await ctx.runs.repeatSkip(automation, refusal.error, scheduledFor))) {
     await ctx.runs.advanceNextRun(automation.id, now)
     return
   }
@@ -190,7 +190,7 @@ async function recordQueuedSkip(
   automation: Automation,
   scheduledFor: number
 ): Promise<void> {
-  if (await runs.repeatSkip(automation.id, EARLIER_RUN_QUEUED.error, scheduledFor)) {
+  if (await runs.repeatSkip(automation, EARLIER_RUN_QUEUED.error, scheduledFor)) {
     return
   }
   const skipped = await runs.createRun(automation, scheduledFor)
@@ -305,7 +305,7 @@ async function admitEvent(
   const target = ctx.resolveTarget(automation)
   const refusal = await ctx.describeRefusal(target, automation, 'event')
   const repeated = refusal
-    ? await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event)
+    ? await ctx.runs.repeatSkip(automation, refusal.error, scheduledFor, event)
     : null
   if (repeated) {
     return { run: repeated }

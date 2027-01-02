@@ -135,15 +135,10 @@ export function createAutomationRunWriter(
       await folded(automationId, store.parts.automations.moveAutomationRunChat(runId, from, to))
     },
     commitRun,
-    repeatSkip: (automationId, error, scheduledFor, event) =>
+    repeatSkip: (automation, ...args) =>
       folded(
-        automationId,
-        store.parts.automations.recordRepeatedAutomationSkip(
-          automationId,
-          error,
-          scheduledFor,
-          event
-        )
+        automation.id,
+        store.parts.automations.recordRepeatedAutomationSkip(automation, ...args)
       ),
     foldEvent: (automationId, runId, event) =>
       folded(automationId, store.parts.automations.foldAutomationEvent(runId, event))

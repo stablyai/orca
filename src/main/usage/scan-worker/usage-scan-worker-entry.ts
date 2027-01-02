@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { readTurnMeasurements } from '../bot-requests/read-turn-measurements'
 import { parentPort } from 'node:worker_threads'
 import { readClaudeReusedChatWindowUsage } from '../../claude-usage/claude-reused-chat-window-usage'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
@@ -81,6 +83,9 @@ async function runRequest(
     }
   }
   request.sourceCache.timeZone = getUsageTimeZoneKey()
+  if (request.operation === 'turnUsage') {
+    return { operation: 'turnUsage', ...(await readTurnMeasurements(request, onFilesScanned)) }
+  }
   return runScan(request, onFilesScanned)
 }
 
@@ -98,17 +103,28 @@ async function runScan(
         onFilesScanned,
         request.profileDirs,
         previous.verifiedSources,
-        (files) =>
-          checkpointSourceCache(() => writeClaudeUsageSourceCache(request.sourceCache, files))
+        (files) => {
+          // A checkpoint replaces the tagged file even if all surviving sources are unchanged.
+          previous.unchangedSourceCache = undefined
+          return checkpointSourceCache(() =>
+            writeClaudeUsageSourceCache(request.sourceCache, files)
+          )
+        }
       )
+      let sourceGeneration: string | undefined
       try {
-        await persistClaudeUsageSourceCache(request.sourceCache, result.processedFiles, previous)
+        sourceGeneration = await persistClaudeUsageSourceCache(
+          request.sourceCache,
+          result.processedFiles,
+          previous
+        )
       } catch (error) {
         console.warn('[usage-scan] Could not persist the per-source usage cache:', error)
       }
       return {
         operation: 'scan',
         providerId: 'claude',
+        sourceGeneration,
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }
@@ -124,14 +140,22 @@ async function runScan(
         onFilesScanned,
         (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
+      // Checkpoints and failed writes must never pair old ownership with new totals.
+      let sourceGeneration = previous.sourceGeneration
       if (
+        !sourceGeneration ||
         !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
       ) {
-        await persistSourceCache(request.sourceCache, result.processedFiles)
+        sourceGeneration = await persistSourceCache(
+          request.sourceCache,
+          result.processedFiles,
+          randomUUID()
+        )
       }
       return {
         operation: 'scan',
         providerId: 'codex',
+        sourceGeneration,
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }
@@ -190,12 +214,15 @@ async function checkpointSourceCache(write: () => Promise<void>): Promise<void> 
 // Cache persistence failure must not fail a successful scan; next time it starts colder.
 async function persistSourceCache(
   sourceCache: UsageSourceCacheRef,
-  sources: readonly unknown[]
-): Promise<void> {
+  sources: readonly unknown[],
+  sourceGeneration?: string
+): Promise<string | undefined> {
   try {
-    await writeUsageSourceCache(sourceCache, sources)
+    await writeUsageSourceCache(sourceCache, sources, sourceGeneration)
+    return sourceGeneration
   } catch (error) {
     console.warn('[usage-scan] Could not persist the per-source usage cache:', error)
+    return undefined
   }
 }
 

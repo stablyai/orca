@@ -68,7 +68,8 @@ export function installOrcadUsageService(
   })
   provideHostUsageAnalytics(
     async (call) => (await start()).invoke(call.method, call.params, false),
-    () => userDataPath
+    () => userDataPath,
+    async (method, query) => (await start()).invoke(method, query, true)
   )
   const automationClient = (provider: keyof OrcadUsageClients): AutomationUsageClient => ({
     getAutomationRunUsage: async (input) => {

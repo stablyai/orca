@@ -23,6 +23,8 @@ export type OrchestrationSessionCaller = OrchestrationCallerIdentity &
     sessionId: OrcaSessionId
     /** Where the session runs, from its record; `worker-start --worktree current` places here. */
     workspaceId: string
+    /** Snapshot at local worker-start admission. Used for attribution only. */
+    workerStartTurn?: { turnId: string; turnItemId: string }
   }>
 
 /** A paired Orca acting as the coordinator of its Run here, as its authenticated frame names it.

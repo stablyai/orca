@@ -47,7 +47,14 @@ import {
   readJournalDomainUsageLimitedWorkflows,
   type JournalUsageLimitedWorkflow
 } from './journal-domain-usage-limited-workflows'
+import {
+  readJournalUsageTurns,
+  type UsageTurnQuery,
+  type JournalUsageTurns
+} from './journal-domain-usage-turns'
+
 export type JournalConsumerRead =
+  | { kind: 'usage-turns'; query: UsageTurnQuery }
   | { kind: 'naming-prompt'; hostStartedAt?: number }
   | { kind: 'automation-run'; messageId: string; inputIds: readonly string[] }
   /** Where a bot chat's person messages after `after` came from; all of them when null. */
@@ -71,6 +78,7 @@ export type JournalConsumerRead =
   | { kind: 'turn-continuation'; turnItemIds: readonly string[] }
 
 export type JournalConsumerReadResult =
+  | { kind: 'usage-turns'; usage: JournalUsageTurns }
   | { kind: 'naming-prompt'; prompt: string }
   | { kind: 'automation-run'; snapshot: AgentJournalSnapshot }
   | { kind: 'bot-memory-sources'; sources: BotMemorySources }
@@ -105,6 +113,9 @@ export function readJournalDomainConsumer(
   scope: JournalSqlScope,
   operation: JournalConsumerRead
 ): JournalConsumerReadResult {
+  if (operation.kind === 'usage-turns') {
+    return { kind: operation.kind, usage: readJournalUsageTurns(scope, operation.query) }
+  }
   if (operation.kind === 'turn-attribution') {
     return {
       kind: operation.kind,

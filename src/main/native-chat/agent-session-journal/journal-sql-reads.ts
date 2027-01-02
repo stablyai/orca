@@ -85,6 +85,7 @@ export function journalSqlReads(
       (await read({ kind: 'operation-window', anchors }, options)).window,
     turnAttribution: async (turnId, through) => (await turnAttributions([turnId], through))[0]!,
     turnAttributions,
+    usageTurns: async (query) => (await read({ kind: 'usage-turns', query })).usage,
     turnAnswersConversation: async (turnId, conversation) =>
       (await read({ kind: 'turn-answers-conversation', turnId, conversation })).answered,
     promptItem: async (end) => (await read({ kind: 'prompt-item', end })).item,

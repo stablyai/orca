@@ -8,6 +8,7 @@ import {
   withFoldedEvent,
   type AutomationRunEvent
 } from '#shared/automation-event-triggers'
+import type { StoredAutomationRun } from '../../automations/run-history/automation-run-bot'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 import type { AutomationRunOperations } from './automation-run-operations'
 
@@ -36,14 +37,21 @@ export function foldAutomationEvent(
 // A repeat is the same occurrence, or for events the same source event.
 export function foldOccurrence(
   operations: AutomationRunOperations,
-  run: AutomationRun,
+  run: StoredAutomationRun,
   occurredAt: number,
-  event: AutomationRunEvent | undefined
-): AutomationRun {
+  event: AutomationRunEvent | undefined,
+  skipBotId?: string | null
+): AutomationRun | null {
   if (
-    event ? runHasEvent(run, event.key) : (run.lastOccurrenceAt ?? run.scheduledFor) === occurredAt
+    event
+      ? runHasEvent(run, event.key)
+      : run.scheduledFor === occurredAt || run.lastOccurrenceAt === occurredAt
   ) {
     return markAutomationRunResultIgnored(run)
+  }
+  // Existing slots stay idempotent after an upgrade or retarget. Only new skips need a known match.
+  if (skipBotId !== undefined && run.botIdAtAdmission !== skipBotId) {
+    return null
   }
   const counted: AutomationRun = {
     ...run,

@@ -89,11 +89,13 @@ export async function startWorker(
       ? undefined
       : snapshotCoordinatorChatPermission(orchestrationCaller)
   // Waiting mail goes on with the worker for whom it worked, not for whom the coordinator's chat is now.
+  const creator = sessionCallerOf(orchestrationCaller)
+  const creatorSessionId = creator?.sessionId
   const startedFor = startFollowUp?.takesMailOf
     ? runtime.parts.orchestration
         .getOrchestrationDb()
         .dispatchBriefs.workersActedFor(startFollowUp.takesMailOf, startFollowUp.of)
-    : await startedWorkIsFor(runtime, sessionCallerOf(orchestrationCaller)?.sessionId, true)
+    : await startedWorkIsFor(runtime, creatorSessionId, true)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
@@ -112,11 +114,12 @@ export async function startWorker(
     coordinator,
     followUp?.of
   )
-  const handoffMessageId =
+  const { handoffMessageId, creatorTurn } =
     followUp || params.retryOf
-      ? undefined
-      : await handoffOfWorkerStart(runtime, db, sessionCallerOf(orchestrationCaller)?.sessionId, {
+      ? {}
+      : await handoffOfWorkerStart(runtime, db, creatorSessionId, {
           item: checked?.itemHandoff,
+          issued: creator?.workerStartTurn,
           named: startParams.origin !== undefined || startParams.forQuestion !== undefined
         })
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
@@ -160,6 +163,7 @@ export async function startWorker(
     helperCreator,
     itemWaitEvent: checked?.itemWaitEvent,
     handoffMessageId,
+    creatorTurn,
     followUp
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)

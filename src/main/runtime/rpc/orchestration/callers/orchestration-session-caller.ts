@@ -108,6 +108,29 @@ function declaredSessionAddress(
   return typeof declared === 'string' && parseOrcaSessionAddress(declared) ? declared : undefined
 }
 
+/** Capture before loading the DB or validating the session. A later turn in the same chat
+ * must never receive credit for this start. This is retained only for an accepted caller. */
+function workerTurnAtAdmission(request: RpcRequest, route: OrchestrationRequestRoute | undefined) {
+  const evidence = request.orchestrationCompatibilityEvidence
+  const id = evidence?.agentSessionId
+  if (
+    request.method !== 'orchestration.workerStart' ||
+    route?.pairedDeviceId !== undefined ||
+    evidence?.host ||
+    typeof id !== 'string' ||
+    !isOrcaSessionId(id)
+  ) {
+    return undefined
+  }
+  try {
+    const turn = getStructuredAgentSessionHost()?.publishedWork(id)?.activeTurn
+    return turn ? { turnId: turn.turnId, turnItemId: turn.item.itemId } : undefined
+  } catch {
+    // Background starts and hosts without a published turn still go through normal admission.
+    return undefined
+  }
+}
+
 /** Only for a request `needsOrchestrationCallerResolution` accepts. Throws the refusal, if any. */
 export async function resolveOrchestrationSessionCaller(
   runtime: OrcaRuntimeService,
@@ -116,6 +139,7 @@ export async function resolveOrchestrationSessionCaller(
   /** The method's declared caller field (its access declaration), if it reads one. */
   callerField: OrchestrationCallerField | undefined
 ): Promise<ResolvedOrchestrationRequest> {
+  const workerStartTurn = workerTurnAtAdmission(request, route)
   // Automation and bot writes resolve their session here, even before orchestration was ever used.
   const loading = orchestrationDbClassLoading()
   if (loading) {
@@ -147,7 +171,8 @@ export async function resolveOrchestrationSessionCaller(
   const caller: OrchestrationSessionCaller = Object.freeze({
     ...resolveOrcaSessionParty(sessionId, db),
     sessionId,
-    workspaceId: record.location.workspaceId
+    workspaceId: record.location.workspaceId,
+    ...(workerStartTurn && sessionId === record.sessionId ? { workerStartTurn } : {})
   })
   return {
     request: {

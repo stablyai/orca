@@ -31,6 +31,7 @@ export const MAX_CONSECUTIVE_DEATHS = 3
 export class UsageScanWorkerUnavailableError extends Error {}
 
 type ProviderScanResult<TSession, TDaily> = {
+  sourceGeneration?: string
   sessions: TSession[]
   dailyAggregates: TDaily[]
 }
@@ -62,6 +63,15 @@ export class UsageScanWorkerClient {
   /** sourceCache identifies provider records that stay on the worker. */
   scan(body: UsageScanWorkerScanBody): Promise<UsageScanWorkerValue> {
     return this.dispatch(body)
+  }
+
+  async readTurnUsage(request: Extract<UsageScanWorkerRequestBody, { operation: 'turnUsage' }>) {
+    const value = await this.dispatch(request)
+    if (value.operation !== 'turnUsage') {
+      throw new Error('Usage scan worker did not return turn measurements')
+    }
+    const { rows, truncated, incompleteSessions } = value
+    return { rows, truncated, incompleteSessions }
   }
 
   async readClaudeChatTurn(
@@ -113,7 +123,11 @@ export async function scanClaudeUsageOnWorker(
   if (value.operation !== 'scan' || value.providerId !== 'claude') {
     throw wrongProvider('claude', value)
   }
-  return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
+  return {
+    sessions: value.sessions,
+    dailyAggregates: value.dailyAggregates,
+    sourceGeneration: value.sourceGeneration
+  }
 }
 
 export async function scanCodexUsageOnWorker(
@@ -125,7 +139,11 @@ export async function scanCodexUsageOnWorker(
   if (value.operation !== 'scan' || value.providerId !== 'codex') {
     throw wrongProvider('codex', value)
   }
-  return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
+  return {
+    sessions: value.sessions,
+    dailyAggregates: value.dailyAggregates,
+    sourceGeneration: value.sourceGeneration
+  }
 }
 
 export async function scanOpenCodeUsageOnWorker(

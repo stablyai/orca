@@ -10,6 +10,7 @@ import type { CodexHistoryRead } from './provider-history/journal-domain-codex-h
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import type { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import type { UsageTurnQuery, JournalUsageTurns } from './chat-reads/journal-domain-usage-turns'
 import type { JournalTurnAttribution } from './chat-reads/journal-domain-turn-attribution'
 import type { JournalUsageLimitedWorkflow } from './chat-reads/journal-domain-usage-limited-workflows'
 import type {
@@ -95,6 +96,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     anchors: JournalOperationWindowAnchors,
     options?: { signal?: AbortSignal }
   ): Promise<JournalOperationWindow>
+  usageTurns(query: UsageTurnQuery): Promise<JournalUsageTurns>
   /** Whom a turn acts for, by index over the turn's own rows (never the chat's send history). */
   turnAttribution(turnId: string, through: number): Promise<JournalTurnAttribution>
   /** The same for several turns in one read, in their order. */

@@ -48,6 +48,18 @@ export type CodexRolloutParseOptions = {
   resume?: { state: CodexUsageParseResumeState; previous: CodexUsagePersistedFile }
 }
 
+/** Only a full-file parse can produce a resume checkpoint. Old plain files without one
+ * must be rescanned because a copied suffix can have the same event keys but different deltas. */
+export function codexRolloutReplayStart(file: CodexUsagePersistedFile): number | null {
+  const offset = file.legacySourceSkipBytes
+  if (file.parseResumeState || isZstdTranscriptPath(file.path)) {
+    return offset === undefined || offset === 0 ? 0 : null
+  }
+  return offset !== undefined && Number.isSafeInteger(offset) && offset >= 0 && offset <= file.size
+    ? offset
+    : null
+}
+
 export async function getProcessedFileInfo(filePath: string): Promise<CodexUsageProcessedFile> {
   const fileStat = await readJsonlFileSnapshot(filePath)
   return processedFileInfo(filePath, fileStat)
@@ -141,7 +153,7 @@ function mergeRolloutProjections(
   }
 }
 
-function createParseContext(
+export function createCodexUsageParseContext(
   filePath: string,
   options: CodexRolloutParseOptions
 ): CodexUsageParseContext {
@@ -178,7 +190,7 @@ async function parseCompressedCodexUsageFile(
 ): Promise<CodexUsagePersistedFile> {
   for (;;) {
     const initialStats = await readJsonlFileSnapshot(filePath)
-    const context = createParseContext(filePath, options)
+    const context = createCodexUsageParseContext(filePath, options)
     const collector = new CodexRolloutEventCollector(resolveWorktree, options)
     let corrupt = false
     const raw = createReadStream(filePath)
@@ -234,7 +246,7 @@ export async function parseCodexUsageFile(
 
       const legacySourceSkipBytes = parseOptions.legacySourceSkipBytes ?? 0
       const startOffset = parseOptions.resume?.state.parsedBytes ?? legacySourceSkipBytes
-      const context = createParseContext(filePath, parseOptions)
+      const context = createCodexUsageParseContext(filePath, parseOptions)
       const collector = new CodexRolloutEventCollector(resolveWorktree, parseOptions)
       let parsedBytes = startOffset
       let resumeContext = context
@@ -288,6 +300,7 @@ export async function parseCodexUsageFile(
       return {
         ...processedFileInfo(filePath, reader.stats),
         ...(previous ? mergeRolloutProjections(previous, appended) : appended),
+        legacySourceSkipBytes,
         parseResumeState
       }
     } finally {

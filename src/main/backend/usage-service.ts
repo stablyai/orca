@@ -10,7 +10,15 @@ import {
   type UsageCalendarRange
 } from '../usage/reporting/range-query/usage-calendar-range'
 import type { UsageStoreHost } from '../usage/usage-store-host'
-import { stopUsageScanWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
+import { totalClaudeTokens } from '../claude-usage/claude-billable-tokens'
+import {
+  MAX_USAGE_SESSIONS,
+  type ProviderMeasurements
+} from '../usage/bot-requests/turn-measurements'
+import {
+  readTurnUsageViaWorker,
+  stopUsageScanWorker
+} from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { UsageProviderKey } from '../../shared/backend/backend-service-contract'
 import type { ProviderApiSpend } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -20,6 +28,16 @@ const rangeSchema = lazyZodSchema(() =>
     range: z.string().max(128),
     limit: z.number().int().nonnegative().optional()
   })
+)
+const turnUsageSchema = lazyZodSchema(() =>
+  z
+    .object({
+      providerId: z.enum(['claude', 'codex']),
+      sessionIds: z.array(z.string().min(1).max(512)).max(MAX_USAGE_SESSIONS),
+      from: z.iso.date(),
+      through: z.iso.date()
+    })
+    .strict()
 )
 const automationSchema = lazyZodSchema(() =>
   z.object({
@@ -140,6 +158,69 @@ export function createUsageService(host: UsageStoreHost) {
   }
   const all = Object.values(stores)
   const handlers = new Map<string, Handler>()
+  const inFlight = new Map<string, ReturnType<typeof readTurnUsageViaWorker>>()
+  async function turnUsage(raw: unknown): Promise<ProviderMeasurements> {
+    const query = turnUsageSchema.parse(raw)
+    const store = query.providerId === 'codex' ? stores.codexUsage : stores.claudeUsage
+    await store.whenLoaded()
+    const points = store.getScanState().enabled ? await store.getDaily('all', 'all') : []
+    const { enabled, lastScanCompletedAt: scannedAt, lastScanError } = store.getScanState()
+    const empty = {
+      enabled,
+      scannedAt,
+      observed: 0,
+      rows: [],
+      truncated: enabled && !!lastScanError
+    }
+    if (!enabled || !scannedAt) {
+      return empty
+    }
+    const daily: [string, number][] = points
+      .filter((row) => row.day >= query.from && row.day <= query.through)
+      .map((row) => [row.day, 'totalTokens' in row ? row.totalTokens : totalClaudeTokens(row)])
+    const observed = daily.reduce((sum, [, total]) => sum + total, 0)
+    if (!observed || query.sessionIds.length === 0) {
+      return { ...empty, observed }
+    }
+    const { sourceGeneration } = store
+    if (!sourceGeneration) {
+      return { ...empty, observed, truncated: true }
+    }
+    const key = JSON.stringify([scannedAt, sourceGeneration, query])
+    let read = inFlight.get(key)
+    if (!read) {
+      read = readTurnUsageViaWorker(
+        { ...query, daily, sourceGeneration },
+        store.sourceCacheRef()
+      ).finally(() => {
+        inFlight.delete(key)
+      })
+      inFlight.set(key, read)
+    }
+    const result = await read.catch(() => ({ rows: [], truncated: true }))
+    const after = store.getScanState()
+    // A report and its source sidecar publish separately. Never combine two different scans.
+    if (
+      !after.enabled ||
+      after.lastScanCompletedAt !== scannedAt ||
+      store.sourceGeneration !== sourceGeneration ||
+      result.rows.reduce((sum, row) => sum + row.total, 0) > observed
+    ) {
+      return {
+        ...empty,
+        enabled: after.enabled,
+        observed: after.enabled ? observed : 0,
+        truncated: true
+      }
+    }
+    return {
+      enabled,
+      scannedAt,
+      observed,
+      ...result,
+      truncated: result.truncated || empty.truncated || !!after.lastScanError
+    }
+  }
   registerUsageQueries(handlers, 'claudeUsage', stores.claudeUsage, async () => {
     const t = await stores.claudeUsage.getTodayTotals()
     return (
@@ -211,6 +292,9 @@ export function createUsageService(host: UsageStoreHost) {
   ): Promise<unknown> => {
     if (!accepting) {
       throw new Error('Usage service is stopping. Try again after Orca reconnects.')
+    }
+    if (privileged && method === 'usage:getTurnUsage') {
+      return turnUsage(params)
     }
     if (privileged && method === 'claudeUsage:getAutomationRunUsage') {
       return stores.claudeUsage.getAutomationRunUsage(automationSchema.parse(params))
