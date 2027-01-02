@@ -7,6 +7,7 @@ import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import type { AcpDialect, AcpDialectNotification, AcpRequestPresentation } from './acp-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 
 const SHELL_FAILURE = /^(?:([\s\S]*)\n)?Command failed with exit code: (-?\d+)\.$/u
 const SHELL_SILENT_SUCCESS = 'Command executed successfully.'
@@ -133,6 +134,8 @@ function approvalRequest(method: string, params: unknown): AcpRequestPresentatio
 }
 
 export const KIMI_ACP_DIALECT: AcpDialect = {
+  // Kimi 2.11+ advertises steering, but only session/prompt runs slash commands.
+  sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true, injectsCommandsAsText: true },
   // Kimi reports thought_level only for the running model; probe the others when picked.
   probesModelEfforts: 'on-demand',
   // Without forms, Kimi drops every question after the first and offers no free-text answer.
