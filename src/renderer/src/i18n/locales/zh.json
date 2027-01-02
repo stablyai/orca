@@ -24755,6 +24755,19 @@
           "submodule": "无法移动：请先提交并推送子模块的更改",
           "unknown": "无法移动到 {{computer}}",
           "updating": "无法移动：{{computer}} 正在更新"
+        },
+        "computer": {
+          "needsUpdate": "需要更新 Orca",
+          "notInstalled": "未安装 {{agent}}",
+          "offline": "未连接",
+          "oldGit": "需要更新版本的 Git",
+          "projectAmbiguous": "项目位于多个文件夹中",
+          "projectMissing": "未找到项目",
+          "signedOut": "{{agent}} 已退出登录",
+          "thisFirst": "请先移动到 {{computer}}",
+          "unknown": "无法检查",
+          "updating": "正在更新 Orca…",
+          "wsl": "项目位于 WSL 中"
         }
       },
       "terminalInstall": {

@@ -27151,6 +27151,19 @@
           "submodule": "Не удалось перенести: сначала закоммитьте и отправьте изменения подмодуля.",
           "unknown": "Не удалось перенести на {{computer}}.",
           "updating": "Не удалось перенести: {{computer}} обновляется."
+        },
+        "computer": {
+          "needsUpdate": "Требуется обновление Orca.",
+          "notInstalled": "{{agent}} не установлен.",
+          "offline": "Не подключён.",
+          "oldGit": "Требуется более новый Git.",
+          "projectAmbiguous": "Проект в нескольких папках.",
+          "projectMissing": "Проект не найден.",
+          "signedOut": "{{agent}} — вход не выполнен.",
+          "thisFirst": "Сначала перенесите на {{computer}}.",
+          "unknown": "Не удалось проверить.",
+          "updating": "Обновление Orca…",
+          "wsl": "Проект находится в WSL."
         }
       },
       "terminalInstall": {

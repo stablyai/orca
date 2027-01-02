@@ -26211,6 +26211,19 @@
           "submodule": "無法移動：請先提交並推送子模組的變更。",
           "unknown": "無法移動到 {{computer}}。",
           "updating": "無法移動：{{computer}} 正在更新。"
+        },
+        "computer": {
+          "needsUpdate": "需要更新 Orca。",
+          "notInstalled": "未安裝 {{agent}}。",
+          "offline": "未連線。",
+          "oldGit": "需要較新版本的 Git。",
+          "projectAmbiguous": "專案位於多個資料夾中。",
+          "projectMissing": "找不到專案。",
+          "signedOut": "{{agent}} 已登出。",
+          "thisFirst": "請先移動到 {{computer}}。",
+          "unknown": "無法檢查。",
+          "updating": "正在更新 Orca…",
+          "wsl": "專案位於 WSL 中。"
         }
       },
       "groupMember": {

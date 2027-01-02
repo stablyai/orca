@@ -26217,6 +26217,19 @@
           "submodule": "Taşınamadı: önce alt modül değişikliklerini commit edip push edin.",
           "unknown": "{{computer}} bilgisayarına taşınamadı.",
           "updating": "Taşınamadı: {{computer}} güncelleniyor."
+        },
+        "computer": {
+          "needsUpdate": "Orca güncellemesi gerekiyor.",
+          "notInstalled": "{{agent}} yüklü değil.",
+          "offline": "Bağlı değil.",
+          "oldGit": "Daha yeni bir Git gerekiyor.",
+          "projectAmbiguous": "Proje birden çok klasörde.",
+          "projectMissing": "Proje bulunamadı.",
+          "signedOut": "{{agent}} oturumu kapalı.",
+          "thisFirst": "Önce {{computer}} bilgisayarına taşıyın.",
+          "unknown": "Denetlenemedi.",
+          "updating": "Orca güncelleniyor…",
+          "wsl": "Proje WSL içinde."
         }
       },
       "terminalInstall": {

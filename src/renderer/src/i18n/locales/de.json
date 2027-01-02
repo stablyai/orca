@@ -26217,6 +26217,19 @@
           "submodule": "Verschieben nicht möglich: Zuerst die Submodul-Änderungen committen und pushen.",
           "unknown": "Verschieben nach {{computer}} nicht möglich.",
           "updating": "Verschieben nicht möglich: {{computer}} wird aktualisiert."
+        },
+        "computer": {
+          "needsUpdate": "Benötigt ein Orca-Update.",
+          "notInstalled": "{{agent}} nicht installiert.",
+          "offline": "Nicht verbunden.",
+          "oldGit": "Benötigt ein neueres Git.",
+          "projectAmbiguous": "Projekt in mehreren Ordnern.",
+          "projectMissing": "Projekt nicht gefunden.",
+          "signedOut": "{{agent}} abgemeldet.",
+          "thisFirst": "Zuerst nach {{computer}} verschieben.",
+          "unknown": "Prüfung nicht möglich.",
+          "updating": "Orca wird aktualisiert…",
+          "wsl": "Projekt ist in WSL."
         }
       },
       "terminalInstall": {

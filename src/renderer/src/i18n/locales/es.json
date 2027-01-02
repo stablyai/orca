@@ -25154,6 +25154,19 @@
           "submodule": "No se pudo mover: primero haz commit y push de los cambios del submódulo.",
           "unknown": "No se pudo mover a {{computer}}.",
           "updating": "No se pudo mover: {{computer}} se está actualizando."
+        },
+        "computer": {
+          "needsUpdate": "Necesita una actualización de Orca.",
+          "notInstalled": "{{agent}} no está instalado.",
+          "offline": "Sin conexión.",
+          "oldGit": "Necesita un Git más reciente.",
+          "projectAmbiguous": "Proyecto en varias carpetas.",
+          "projectMissing": "Proyecto no encontrado.",
+          "signedOut": "{{agent}} sin sesión iniciada.",
+          "thisFirst": "Mover primero a {{computer}}.",
+          "unknown": "No se pudo comprobar.",
+          "updating": "Actualizando Orca…",
+          "wsl": "El proyecto está en WSL."
         }
       },
       "terminalInstall": {

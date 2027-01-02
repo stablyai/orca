@@ -24858,6 +24858,19 @@
           "submodule": "이동할 수 없습니다: 먼저 서브모듈 변경 사항을 커밋하고 푸시하세요.",
           "unknown": "{{computer}}(으)로 이동할 수 없습니다.",
           "updating": "이동할 수 없습니다: {{computer}}이(가) 업데이트 중입니다."
+        },
+        "computer": {
+          "needsUpdate": "Orca 업데이트가 필요합니다.",
+          "notInstalled": "{{agent}}이(가) 설치되지 않았습니다.",
+          "offline": "연결되지 않았습니다.",
+          "oldGit": "더 최신 버전의 Git이 필요합니다.",
+          "projectAmbiguous": "프로젝트가 여러 폴더에 있습니다.",
+          "projectMissing": "프로젝트를 찾을 수 없습니다.",
+          "signedOut": "{{agent}}에서 로그아웃되었습니다.",
+          "thisFirst": "먼저 {{computer}}(으)로 이동하세요.",
+          "unknown": "확인할 수 없습니다.",
+          "updating": "Orca 업데이트 중…",
+          "wsl": "프로젝트가 WSL에 있습니다."
         }
       },
       "piGoal": {

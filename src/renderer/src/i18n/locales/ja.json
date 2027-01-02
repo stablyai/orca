@@ -24872,6 +24872,19 @@
           "submodule": "移動できませんでした：先にサブモジュールの変更をコミットしてプッシュしてください。",
           "unknown": "{{computer}} に移動できませんでした。",
           "updating": "移動できませんでした：{{computer}} は更新中です。"
+        },
+        "computer": {
+          "needsUpdate": "Orca の更新が必要です。",
+          "notInstalled": "{{agent}} がインストールされていません。",
+          "offline": "接続されていません。",
+          "oldGit": "新しい Git が必要です。",
+          "projectAmbiguous": "プロジェクトが複数のフォルダーにあります。",
+          "projectMissing": "プロジェクトが見つかりません。",
+          "signedOut": "{{agent}} はサインアウトしています。",
+          "thisFirst": "先に {{computer}} へ移動してください。",
+          "unknown": "確認できませんでした。",
+          "updating": "Orca を更新中…",
+          "wsl": "プロジェクトは WSL にあります。"
         }
       },
       "terminalInstall": {

@@ -25938,6 +25938,19 @@
           "submodule": "Déplacement impossible : commitez et poussez d’abord les modifications du sous-module.",
           "unknown": "Impossible de déplacer vers {{computer}}.",
           "updating": "Déplacement impossible : {{computer}} est en cours de mise à jour."
+        },
+        "computer": {
+          "needsUpdate": "Nécessite une mise à jour d’Orca.",
+          "notInstalled": "{{agent}} non installé.",
+          "offline": "Non connecté.",
+          "oldGit": "Nécessite une version plus récente de Git.",
+          "projectAmbiguous": "Projet dans plusieurs dossiers.",
+          "projectMissing": "Projet introuvable.",
+          "signedOut": "{{agent}} déconnecté.",
+          "thisFirst": "Déplacez d’abord vers {{computer}}.",
+          "unknown": "Vérification impossible.",
+          "updating": "Mise à jour d’Orca…",
+          "wsl": "Le projet est dans WSL."
         }
       },
       "terminalInstall": {

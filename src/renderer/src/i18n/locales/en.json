@@ -26234,6 +26234,19 @@
           "submodule": "Couldn’t move: commit and push the submodule changes first.",
           "unknown": "Couldn’t move to {{computer}}.",
           "updating": "Couldn’t move: {{computer}} is updating."
+        },
+        "computer": {
+          "needsUpdate": "Needs an Orca update.",
+          "notInstalled": "{{agent}} not installed.",
+          "offline": "Not connected.",
+          "oldGit": "Needs a newer Git.",
+          "projectAmbiguous": "Project in several folders.",
+          "projectMissing": "Project not found.",
+          "signedOut": "{{agent}} signed out.",
+          "thisFirst": "Move to {{computer}} first.",
+          "unknown": "Couldn’t check.",
+          "updating": "Updating Orca…",
+          "wsl": "Project is in WSL."
         }
       },
       "loadingLatestMessages": "Loading latest messages…",
