@@ -42,6 +42,8 @@ export async function catchUpCodexThread(input: {
   threadId: string
   returnedTurns?: readonly unknown[]
   paginate?: boolean
+  /** Never publish a partial read while another client may be writing the rollout. */
+  singleBatch?: boolean
   /** The server kept running since the chat last saw it: its running turns are still running. */
   liveTurns?: boolean
   /** A helper's thread, rebuilt as the chat's own is: its rows carry its producer linkage. */
@@ -226,7 +228,7 @@ export async function catchUpCodexThread(input: {
         liveTurns: input.liveTurns === true,
         helper: input.helper && { ...input.helper, order, replySlots: view.replySlots },
         ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),
-        onSplit: helper ? undefined : read.onSplit,
+        onSplit: input.singleBatch ? rejectSplit : helper ? undefined : read.onSplit,
         check: read.check
       })
       try {
@@ -269,6 +271,9 @@ export async function catchUpCodexThread(input: {
         }
         return await staging.finish(expectedCursor, input.assertCurrent)
       } catch (error) {
+        if (input.singleBatch) {
+          throw error
+        }
         if (limit) {
           return limit.recover(error)
         }
@@ -282,6 +287,10 @@ export async function catchUpCodexThread(input: {
     input.assertCurrent?.()
   }
   return outcome !== 'skipped' && !limit?.limited
+}
+
+function rejectSplit(): never {
+  throw new Error('history-import-full')
 }
 
 type CodexCatchUpInput = Parameters<typeof catchUpCodexThread>[0]
