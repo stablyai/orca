@@ -109,7 +109,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
   ...AUTOMATION_RUN_CANCEL_HANDLERS,
   'automations list': async ({ client, json }) => {
-    const listed = await client.call('automation.list')
+    const listed = await client.call('automation.list', json ? { includeWeeklyUsage: true } : {})
     printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
   },
   'automations show': async ({ flags, client, json }) => {

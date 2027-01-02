@@ -50,6 +50,10 @@ export function deleteAutomation(
     }
   }
   operations.state.automationRuns = keptRuns
+  const archives = operations.state.automationRunArchives
+  if (archives?.some((entry) => entry.automationId === id)) {
+    operations.state.automationRunArchives = archives.filter((entry) => entry.automationId !== id)
+  }
   const sharedWithKept =
     removedIds.length > 0 &&
     !duplicateRemovedId &&

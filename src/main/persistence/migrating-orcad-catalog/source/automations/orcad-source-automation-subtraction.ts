@@ -31,4 +31,9 @@ export function subtractOrcadMigrationSourceAutomationState(
   state.automationRuns = state.automationRuns.filter(
     (run) => !runIds.has(run.id) && !automationIds.has(run.automationId)
   )
+  if (state.automationRunArchives) {
+    state.automationRunArchives = state.automationRunArchives.filter(
+      (entry) => !automationIds.has(entry.automationId)
+    )
+  }
 }

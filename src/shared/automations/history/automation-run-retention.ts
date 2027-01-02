@@ -11,7 +11,8 @@ function isNewerOrEqualRun(a: AutomationRun, b: AutomationRun): boolean {
 // Bound runs because every save serializes the whole blob (28.5MB once blocked flush for 210ms).
 export function pruneAutomationRuns(
   runs: readonly AutomationRun[],
-  maxPerAutomation: number = MAX_AUTOMATION_RUNS_PER_AUTOMATION
+  maxPerAutomation: number = MAX_AUTOMATION_RUNS_PER_AUTOMATION,
+  onEvict?: (run: AutomationRun) => void
 ): AutomationRun[] {
   const kept = new Set<string>()
   const limit = Math.max(0, maxPerAutomation)
@@ -69,7 +70,13 @@ export function pruneAutomationRuns(
   }
 
   // Survivors keep their original append order — callers index by position.
-  return runs.filter((run) => kept.has(run.id))
+  return runs.filter((run) => {
+    if (kept.has(run.id)) {
+      return true
+    }
+    onEvict?.(run)
+    return false
+  })
 }
 
 /** Number legacy runs before pruning. Continue above retained maximums, never append positions: pre-runNumber downgrades can append blanks after pruned 101+ survivors and would reissue titles. */

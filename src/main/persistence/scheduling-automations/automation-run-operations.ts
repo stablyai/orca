@@ -23,10 +23,8 @@ import { invalidateLocalWorktreeMetadataPruneInputsForOwners } from '../../works
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { runHasEvent, type AutomationRunEvent } from '../../../shared/automation-event-triggers'
-import {
-  nextAutomationRunNumber,
-  pruneAutomationRuns
-} from '../../../shared/automations/history/automation-run-retention'
+import { nextAutomationRunNumber } from '#shared/automations/history/automation-run-retention'
+import { pruneAutomationHistory } from '#shared/automations/history/automation-weekly-usage'
 import {
   compareAutomationRunsNewestFirst,
   paginateAutomationRuns
@@ -184,7 +182,14 @@ export function createAutomationRun(
     ...(startedBy ? { startedBy } : {})
   } satisfies SentAutomationRun
   const prev = operations.state.automationRuns
-  const next = pruneAutomationRuns([...(prev ?? []), run])
+  const { automationRuns: next, automationRunArchives } = pruneAutomationHistory(
+    [...(prev ?? []), run],
+    operations.state.automationRunArchives,
+    now
+  )
+  if (automationRunArchives) {
+    operations.state.automationRunArchives = automationRunArchives
+  }
   operations.state.automationRuns = next
   operations.recordAutomationRunsDelta?.(
     runTracker.computeCreatedAutomationRunDelta(prev, next, run),

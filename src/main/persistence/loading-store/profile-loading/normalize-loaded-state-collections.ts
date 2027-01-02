@@ -10,10 +10,11 @@ import {
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { parseWorkspaceSessionSalvaging } from '#shared/workspace-session/workspace-session-salvage'
 import { dedupeWorkspaceSessionBrowserWorkspaces } from '#shared/workspace-session/workspace-session-browser-dedupe'
+import { backfillAutomationRunNumbers } from '#shared/automations/history/automation-run-retention'
 import {
-  backfillAutomationRunNumbers,
-  pruneAutomationRuns
-} from '#shared/automations/history/automation-run-retention'
+  pruneAutomationHistory,
+  type AutomationRunArchive
+} from '#shared/automations/history/automation-weekly-usage'
 import {
   markLoadedAutomationRunsMalformed,
   markLoadedAutomationRunsUnchanged
@@ -72,10 +73,31 @@ export function normalizeLoadedHostSessions(
   return partitions
 }
 
+function validArchive(row: AutomationRunArchive): boolean {
+  return (
+    typeof row?.automationId === 'string' &&
+    Number.isSafeInteger(row.lastRunNumberBeforeWindow) &&
+    row.lastRunNumberBeforeWindow >= 0 &&
+    Array.isArray(row.days) &&
+    row.days.length <= 7 &&
+    row.days.every((day) =>
+      [
+        day?.start,
+        day?.lastRunNumber,
+        day?.runs,
+        day?.modelStarts,
+        day?.unknownModelStarts,
+        day?.totalTokens,
+        day?.unknownTokenRuns
+      ].every((n) => Number.isSafeInteger(n) && n >= 0)
+    )
+  )
+}
+
 export function normalizeLoadedAutomationRuns(
   parsed: PersistedState,
   markNeedsSave: () => void
-): PersistedState['automationRuns'] {
+): Pick<PersistedState, 'automationRuns' | 'automationRunArchives'> {
   const automationsMalformed =
     parsed.automations !== undefined && !Array.isArray(parsed.automations)
   if (!Array.isArray(parsed.automationRuns)) {
@@ -83,9 +105,18 @@ export function normalizeLoadedAutomationRuns(
     if (parsed.automationRuns !== undefined || automationsMalformed) {
       markLoadedAutomationRunsMalformed(empty)
     }
-    return empty
+    return { automationRuns: empty }
   }
-  const runs = pruneAutomationRuns(backfillAutomationRunNumbers(parsed.automationRuns))
+  const saved = parsed.automationRunArchives
+  const archives = Array.isArray(saved) ? saved.filter(validArchive) : undefined
+  if (saved !== undefined && (!archives || archives.length !== saved.length)) {
+    markNeedsSave()
+  }
+  const { automationRuns: runs, automationRunArchives } = pruneAutomationHistory(
+    backfillAutomationRunNumbers(parsed.automationRuns),
+    archives,
+    Date.now()
+  )
   let changed = runs.length !== parsed.automationRuns.length
   if (!changed) {
     for (let i = 0; i < runs.length; i++) {
@@ -112,7 +143,7 @@ export function normalizeLoadedAutomationRuns(
   } else {
     markLoadedAutomationRunsUnchanged(result)
   }
-  return result
+  return { automationRuns: result, ...(automationRunArchives ? { automationRunArchives } : {}) }
 }
 
 /** Repair untrusted catalog fields and persist them before republishing to paired clients. */

@@ -147,6 +147,7 @@ export function normalizeLoadedProfileState(
     botsUnreadable: _parsedBotsUnreadable,
     botOrder: _parsedBotOrder,
     botShares: _parsedBotShares,
+    automationRunArchives: _parsedAutomationRunArchives,
     ...restParsed
   } = parsed
 
@@ -221,7 +222,7 @@ export function normalizeLoadedProfileState(
       allBots ?? [],
       markNeedsSave
     ),
-    automationRuns: normalizeLoadedAutomationRuns(parsed, markNeedsSave),
+    ...normalizeLoadedAutomationRuns(parsed, markNeedsSave),
     ...(botShares !== undefined ? { botShares } : {}),
     ...(unreadable.length > 0 ? { botsUnreadable: unreadable } : {}),
     ...savedBotLists,

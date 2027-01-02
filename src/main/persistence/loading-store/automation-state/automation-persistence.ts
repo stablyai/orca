@@ -1,4 +1,5 @@
 import type { Repo } from '#shared/repository/repo-types'
+import { summarizeAutomationWeek } from '#shared/automations/history/automation-weekly-usage'
 import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type {
   Automation,
@@ -92,7 +93,7 @@ export class AutomationPersistence {
 
   listAutomationsForScope(params?: AutomationListParams | null): AutomationListResult {
     const { runtime } = this
-    return runtime.automationList.read((cache) =>
+    const listed = runtime.automationList.read((cache) =>
       listAutomationsForScopeOperation({
         state: runtime.state,
         storageAuthority: runtime.storageAuthority,
@@ -101,6 +102,26 @@ export class AutomationPersistence {
         cache
       })
     )
+    // The week changes even when the cached list has not been invalidated by a write.
+    if (!params?.includeWeeklyUsage) {
+      return listed
+    }
+    const now = Date.now()
+    const runs = Map.groupBy(runtime.state.automationRuns, (run) => run.automationId)
+    const archives = new Map(
+      runtime.state.automationRunArchives?.map((row) => [row.automationId, row])
+    )
+    return {
+      ...listed,
+      items: listed.items.map((item) => ({
+        ...item,
+        weeklyUsage: summarizeAutomationWeek(
+          runs.get(item.automationId) ?? [],
+          archives.get(item.automationId),
+          now
+        )
+      }))
+    }
   }
 
   automationOwnerPrecondition(id: string): AutomationOwnerPrecondition | null {
@@ -258,10 +279,16 @@ export class AutomationPersistence {
 
   private getAutomationDefinitionOperations(): AutomationDefinitionOperations {
     const { runtime, preferences } = this
+    const archives = runtime.state.automationRunArchives
     return {
       state: runtime.state,
       storageAuthority: runtime.storageAuthority,
-      flush: () => this.flushDefinitions(),
+      flush: () => {
+        if (runtime.state.automationRunArchives !== archives) {
+          runtime.changes.markDomains('automationRunArchives')
+        }
+        this.flushDefinitions()
+      },
       recordCreated: () => preferences.recordFeatureInteraction('automation-created'),
       recordAutomationRunsDelta: (delta, prev, next) =>
         runtime.automationRunsChanges.recordDeltaOrReplace(delta, prev, next, () =>
@@ -272,9 +299,13 @@ export class AutomationPersistence {
 
   private getAutomationRunOperations(): AutomationRunOperations {
     const { runtime, flushBarriers, preferences } = this
+    const archives = runtime.state.automationRunArchives
     return {
       state: runtime.state,
       flush: (options) => {
+        if (runtime.state.automationRunArchives !== archives) {
+          runtime.changes.markDomains('automationRunArchives')
+        }
         this.markAutomationDomains(options?.touchedAutomations !== false)
         flushBarriers.flushTracked()
       },
