@@ -1,9 +1,10 @@
-// A bot's home as one file: the files' bytes, then an index of them, then the index's length. Nothing is
-// read or written through a link, so nothing outside the home comes along or is touched. The bot rests by
-// then; a file somebody else adds in the seconds it takes to pack may stay behind unnamed.
+// A bot's home as one file: the files' bytes, then an index of them with the bot's records, then the
+// index's length. Nothing is read or written through a link, so nothing outside the home comes along or is
+// touched. The bot rests by then; a file somebody else adds in the seconds it takes to pack may stay behind
+// unnamed.
 import { createHash } from 'node:crypto'
 import type { Stats } from 'node:fs'
-import { mkdir, readlink, realpath, symlink } from 'node:fs/promises'
+import { mkdir, readlink, realpath, symlink, writeFile } from 'node:fs/promises'
 import { basename, join, posix } from 'node:path'
 import { z } from 'zod'
 import { CHAT_MOVE_LIMIT, type ChatMoveFile } from '#shared/rpc-contract/chat-move/chat-move-params'
@@ -25,7 +26,8 @@ const Index = lazyZodSchema(() => {
   return z.strictObject({
     folders: z.array(z.strictObject({ path: z.string(), mode })),
     files: z.array(z.strictObject({ path: z.string(), mode, size, mtime: size })),
-    links: z.array(z.strictObject({ path: z.string(), to: z.string() }))
+    links: z.array(z.strictObject({ path: z.string(), to: z.string() })),
+    records: z.unknown()
   })
 })
 type Index = z.infer<typeof Index>
@@ -34,7 +36,7 @@ type Index = z.infer<typeof Index>
 export class BotFolderRefused extends Error {
   constructor(
     /** changed: it can be tried again. */
-    readonly reason: 'size' | 'invalid' | 'changed',
+    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update',
     /** The largest folder in the home, or what can't be read there, is a link, or changed. */
     readonly path: string
   ) {
@@ -92,7 +94,7 @@ const isSameFile = (a: Stats, b: Stats): boolean =>
   a.ino === b.ino && a.size === b.size && a.ctimeMs === b.ctimeMs
 
 async function listHome(home: string, leave: (path: string) => void) {
-  const index: Index = { folders: [], files: [], links: [] }
+  const index: Omit<Index, 'records'> = { folders: [], files: [], links: [] }
   const listed = new Map<string, Stats>()
   const walk = async (folder: string): Promise<void> => {
     const names = await readdir(join(home, folder)).catch(unreadable)
@@ -135,7 +137,7 @@ async function listHome(home: string, leave: (path: string) => void) {
   return { index, listed }
 }
 
-function refuseTooLarge({ files }: Index): void {
+function refuseTooLarge({ files }: Pick<Index, 'files'>): void {
   const sizes = new Map<string, number>()
   let total = 0
   for (const file of files) {
@@ -149,10 +151,11 @@ function refuseTooLarge({ files }: Index): void {
   }
 }
 
-/** Packs the home into the new file `to`. */
+/** Packs the home into the new file `to`, with the bot's records (bot-move-records.ts). */
 export async function packBotFolder(
   home: string,
-  to: string
+  to: string,
+  records: unknown
 ): Promise<Omit<ChatMoveFile, 'id'> & { leftOut: string[] }> {
   const { paths: leftOut, leave } = leftOutOf()
   const { index, listed } = await listHome(home, leave)
@@ -194,7 +197,7 @@ export async function packBotFolder(
       }
       files.push(file)
     }
-    const text = Buffer.from(JSON.stringify({ ...index, files }))
+    const text = Buffer.from(JSON.stringify({ ...index, files, records }))
     const length = Buffer.alloc(4)
     length.writeUInt32LE(text.length)
     await append(text)
@@ -212,12 +215,14 @@ function check(value: unknown): asserts value {
   }
 }
 
-/** Unpacks a received home, whose sum its last piece checked, into the new folder `to`. Returns what this
- *  computer can't have: names of another system, a second one that is the same here, and links on Windows. */
+/** Unpacks a received home, whose sum its last piece checked, into the new folder `to`, and its records into
+ *  the file `records`. Returns what this computer can't have: names of another system, a second one that is
+ *  the same here, and links on Windows. */
 export async function unpackBotFolder(
   from: string,
   { byteLength }: ChatMoveFile,
-  to: string
+  to: string,
+  records: string
 ): Promise<string[]> {
   const { paths: leftOut, leave } = leftOutOf()
   const input = await open(from, 'r')
@@ -291,6 +296,7 @@ export async function unpackBotFolder(
         leave(path)
       }
     }
+    await writeFile(records, JSON.stringify(index.records ?? null), { flag: 'wx', mode: 0o600 })
     return leftOut
   } finally {
     await input.close()

@@ -46,7 +46,8 @@ const ID = '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01'
 
 const sumOf = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
 const packedAt = () => join(root, 'packed')
-const pack = () => packBotFolder(home, packedAt())
+const pack = () => packBotFolder(home, packedAt(), { items: 'of Scout' })
+const records = () => join(root, 'records')
 
 async function move() {
   const { leftOut, ...file } = await pack()
@@ -55,19 +56,21 @@ async function move() {
     byteLength: bytes.length,
     sha256: sumOf(bytes)
   })
-  const notHere = await unpackBotFolder(packedAt(), { id: ID, ...file }, there)
+  const notHere = await unpackBotFolder(packedAt(), { id: ID, ...file }, there, records())
   return { leftOut, notHere }
 }
 
 /** A package as another computer could have made it. */
 async function unpack(index: Record<string, unknown>, bytes = '') {
-  const text = Buffer.from(JSON.stringify({ folders: [], files: [], links: [], ...index }))
+  const text = Buffer.from(
+    JSON.stringify({ folders: [], files: [], links: [], records: null, ...index })
+  )
   const length = Buffer.alloc(4)
   length.writeUInt32LE(text.length)
   const all = Buffer.concat([Buffer.from(bytes), text, length])
   writeFileSync(packedAt(), all)
   const file = { id: ID, byteLength: all.length, sha256: sumOf(all) }
-  return unpackBotFolder(packedAt(), file, there)
+  return unpackBotFolder(packedAt(), file, there, records())
 }
 const fileOf = (path: string, size = 1) => ({ path, size, mtime: 0, mode: 0o644 })
 
@@ -85,6 +88,7 @@ describe("a bot's folder on its way to another computer", () => {
     utimesSync(join(home, 'memory', 'places.md'), 1_700_000_000, 1_700_000_000)
 
     expect(await move()).toEqual({ leftOut: [], notHere: [] })
+    expect(JSON.parse(readFileSync(records(), 'utf8'))).toEqual({ items: 'of Scout' })
     const all = (path: string) => readdirSync(path, { recursive: true }).map(String).sort()
     expect(all(there)).toEqual(all(home))
     expect(readFileSync(join(there, 'files', 'large.bin')).equals(large)).toBe(true)

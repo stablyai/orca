@@ -1,6 +1,6 @@
 import { dispatchItemUid } from '../../../../../bots/items/bot-item-dispatch-facts'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
-import { findItem, resolveItem } from '../../bots/items/write-support'
+import { callerBotId, findItem, resolveItem } from '../../bots/items/write-support'
 import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { parseWorkerTerminalPriorOwnerIds } from '../../../../orchestration/db/pane-key-match'
@@ -129,7 +129,7 @@ export async function workingWorkerIsOnItem(args: {
     return false
   }
   const store = await ctx.runtime.parts.bots.botItems.existingStore(false)
-  const item = store ? await findItem(store, forItem) : null
+  const item = store ? await findItem(store, forItem, callerBotId(ctx)) : null
   if (store && item) {
     const lineage = resolveWorkerLineage(db, targetId)
     const starts = lineage
@@ -159,7 +159,7 @@ export async function assertSameItem(
   forItem: string
 ): Promise<void> {
   const store = ctx.runtime.parts.bots.botItems.store()
-  const item = await resolveItem(store, forItem)
+  const item = await resolveItem(store, forItem, callerBotId(ctx))
   const { elsewhere, unchecked } = await inspectWorkerLineageForItem(
     store,
     db,

@@ -4,6 +4,10 @@ const timing = { duration: 210, easing: 'cubic-bezier(0.22, 0.7, 0.25, 1)' }
 const active = new WeakMap<HTMLElement, () => void>()
 export type PaneFrame = [HTMLElement, Keyframe, Keyframe]
 
+export function isPaneMotionActive(root: HTMLElement): boolean {
+  return active.has(root)
+}
+
 export function cancelPaneMotion(root: HTMLElement): void {
   active.get(root)?.()
 }

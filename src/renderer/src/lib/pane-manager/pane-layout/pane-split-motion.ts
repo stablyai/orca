@@ -31,36 +31,6 @@ export function preparePaneMotion(
     if (change === 'split' && !root.contains(source)) {
       return []
     }
-    // Keep a simple split on the compositor while the shell and WebGL renderer start up.
-    const split = source.parentElement
-    if (
-      change === 'split' &&
-      split?.classList.contains('pane-split') &&
-      split.firstElementChild === source &&
-      Math.abs(split.getBoundingClientRect()[axis] - size) < 1 &&
-      // Equalizing can move a neighboring divider even when the new split keeps its size.
-      Array.from(before).every(
-        ([box, previous]) =>
-          split.contains(box) || Math.abs(box.getBoundingClientRect()[axis] - previous) < 0.5
-      )
-    ) {
-      const incoming = findPaneChildren(split).find(
-        (child) => child !== source && !before.has(child)
-      )
-      const divider = split.querySelector<HTMLElement>(':scope > .pane-divider')
-      // Translucent panes must paint the shared surface only once.
-      if (incoming && divider && getComputedStyle(incoming).backgroundColor.startsWith('rgb(')) {
-        const distance = incoming.getBoundingClientRect()[axis]
-        const start = { translate: vertical ? `${distance}px 0` : `0 ${distance}px` }
-        const end = { translate: '0px 0px' }
-        const backdrop = { overflow: 'hidden', backgroundColor: 'var(--orca-pane-surface)' }
-        return [
-          [split, backdrop, backdrop],
-          [divider, start, end],
-          [incoming, start, end]
-        ]
-      }
-    }
     const frames: PaneFrame[] = []
     const splits = new Set<HTMLElement>()
     for (const el of boxes()) {
@@ -97,10 +67,14 @@ export function preparePaneMotion(
     // Fix both halves together so a fractional flex-grow can't claim the free space mid-frame.
     for (const split of splits) {
       for (const child of findPaneChildren(split)) {
+        const from = before.get(child)
+        // Keep focus from scrolling the clipped grid or the divider's grab area into view.
+        const fixed = from === undefined ? { flexGrow: 0, overflow: 'clip' } : { flexGrow: 0 }
+        const start = from === undefined ? 'var(--divider-grab-reach, 7px)' : `${from}px`
         frames.push([
           child,
-          { flexBasis: `${before.get(child) ?? 0}px`, flexGrow: 0 },
-          { flexBasis: `${child.getBoundingClientRect()[axis]}px`, flexGrow: 0 }
+          { ...fixed, flexBasis: start },
+          { ...fixed, flexBasis: `${child.getBoundingClientRect()[axis]}px` }
         ])
       }
     }

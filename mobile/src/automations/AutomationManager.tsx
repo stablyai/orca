@@ -57,6 +57,7 @@ import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
 import { LoadedContent } from '../components/motion/LoadedContent'
+import { MobileAgentHostContext, mobileAgentHostKey } from '../agents/mobile-agent-host-context'
 
 const ACTION_OPTIONS = { failWhenDisconnected: true }
 
@@ -485,8 +486,9 @@ export function AutomationManager(props: {
       />
     </View>
   ) : null
+  const agentHost = mobileAgentHostKey(props.hostId, props.executionHost)
   return (
-    <>
+    <MobileAgentHostContext.Provider value={agentHost}>
       <AutomationPages
         stack={stack}
         onNew={disabled || !catalog.loaded ? null : create}
@@ -519,6 +521,6 @@ export function AutomationManager(props: {
       >
         <OrcaHookTrustDrawer {...setupConsent.drawer} />
       </AutomationEditorSheet>
-    </>
+    </MobileAgentHostContext.Provider>
   )
 }
