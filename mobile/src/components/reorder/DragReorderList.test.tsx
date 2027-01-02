@@ -142,13 +142,15 @@ vi.mock('react-native-reanimated', () => ({
     react: (current: unknown, previous: unknown) => void,
     deps: unknown[]
   ) => {
+    // Like Reanimated, a rebuilt reaction still gets the value it last saw.
+    const last = useRef<unknown>(null)
     useEffect(() => {
-      const entry: ReactionEntry = { prepare, react, prev: null }
-      activeReactions.add(entry)
       const initial = prepare()
-      entry.prev = initial
-      react(initial, null)
+      const entry: ReactionEntry = { prepare, react, prev: initial }
+      activeReactions.add(entry)
+      react(initial, last.current)
       return () => {
+        last.current = entry.prev
         activeReactions.delete(entry)
       }
     }, deps)

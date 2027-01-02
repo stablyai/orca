@@ -125,7 +125,7 @@ export function DragReorderRow({
   const restingBackground = colors.sheetGroup
   const plainActiveBackground = colors.answerCardSurface
   const plainRestingBackground = transparentRgbOf(plainActiveBackground)
-  const isWeb = Platform.OS === 'web'
+  const webShadow = Platform.OS === 'web' && presentation === 'plain'
   // Reduce Motion: no lift scale, and neighbours step into place instead of sliding.
   const reduceMotion = useReduceMotion()
 
@@ -206,8 +206,7 @@ export function DragReorderRow({
       top: activeKey.value === rowKey ? activeTop.value : (layout.value.tops[rowKey] ?? 0)
     }),
     (current, previous) => {
-      // A rebuilt reaction has no previous; a row whose drag was cancelled then is still lifted.
-      if (current.active !== (previous?.active ?? lift.value > 0)) {
+      if (current.active !== (previous?.active ?? false)) {
         lift.value = liftTo(current.active ? 1 : 0)
       }
       const placement =
@@ -235,7 +234,7 @@ export function DragReorderRow({
       zIndex: active || lift.value > 0 ? 2 : 0,
       elevation: 4 * raised,
       shadowOpacity: shadowAlpha,
-      ...(isWeb
+      ...(webShadow
         ? {
             boxShadow:
               shadowAlpha > 0 ? `0px 2px 8px rgba(0, 0, 0, ${shadowAlpha.toFixed(3)})` : 'none'
@@ -264,7 +263,7 @@ export function DragReorderRow({
     restingBackground,
     plainActiveBackground,
     plainRestingBackground,
-    isWeb
+    webShadow
   ])
   // The last slot's row draws no hairline: the group's edge ends it. The layout's ordered keys
   // name it in one read, so a drag costs each row O(1).
