@@ -10,7 +10,7 @@ import type { AppState } from '@/store/types'
 import { worktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
 import { getExecutionHostLabel, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
+import { createWorktreeAgentHostKeysSelector } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows-projection'
 import { BranchPicker } from './BranchPicker'
 import { useWorkspaceCopyStatus } from './use-workspace-copy-status'
 
@@ -76,9 +76,20 @@ export function WorkspaceBranchPicker({
     [environmentId]
   )
   const environmentName = useAppStoreKey('runtimeEnvironments', selectEnvironmentName)
-  const workspaceAgentWorking = useAppStateValue(
-    (state) => selectWorktreeAgentActivitySummary(state, worktreeId).hasLiveWorking
+  const selectHostKeys = useMemo(
+    () => createWorktreeAgentHostKeysSelector(worktreeId, hostId),
+    [worktreeId, hostId]
   )
+  const workspaceAgentWorking = useAppStateValue((state) => {
+    const projection = state.agentStatusByPaneKey.projection
+    if (!open || !projection.summary(worktreeId).hasLiveWorking) {
+      return false
+    }
+    return projection.hasLiveWorkingIn(
+      worktreeId,
+      selectHostKeys(state, projection.keys(worktreeId))
+    )
+  })
   const agentWorking = workspaceAgentWorking || agentNotice !== undefined
   const showDirtyBlocker =
     statusKnown && !statusReadError && conflictOperation === 'unknown' && entries.length > 0
