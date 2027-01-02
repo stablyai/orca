@@ -1,5 +1,9 @@
 import { readNativeNotificationData } from '../payload-identity/native-notification-data'
 import * as Notifications from 'expo-notifications'
+import { isAgentSessionQuestionAttentionKey } from '#shared/agent-session/view/agent-session-attention'
+import { botAccessRequestIdOfNotice } from '#shared/bots/access/bot-access-request'
+import { isAgentNeedsInputAlert } from '#shared/notifications/mobile-push-alert'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import { readOrcaPushPayload, type OrcaPushPayload } from '../payload-identity/push-payload'
 import {
   redactedPushNotificationId,
@@ -8,16 +12,77 @@ import {
 } from './push-dismissal-watermarks'
 
 async function dismissMatchingPresentedPushes(
-  matches: (payload: OrcaPushPayload) => boolean | Promise<boolean>
+  matches: (
+    payload: OrcaPushPayload,
+    notification: Notifications.Notification
+  ) => boolean | Promise<boolean>
 ): Promise<void> {
   const presented = await Notifications.getPresentedNotificationsAsync()
   await Promise.all(
     presented.map(async (notification) => {
       const payload = readOrcaPushPayload(readNativeNotificationData(notification.request))
-      if (payload && (await matches(payload))) {
+      if (payload && (await matches(payload, notification))) {
         await Notifications.dismissNotificationAsync(notification.request.identifier)
       }
     })
+  )
+}
+
+function isValidNotificationDate(date: number): boolean {
+  return Number.isFinite(date) && date > 0
+}
+
+function isAtOrBeforeTappedNotification(
+  candidate: OrcaPushPayload,
+  candidateDate: number,
+  target: OrcaPushPayload,
+  tappedDate: number
+): boolean {
+  if (
+    target.notificationEpoch !== undefined &&
+    candidate.notificationEpoch === target.notificationEpoch &&
+    target.notificationSeq !== undefined &&
+    candidate.notificationSeq !== undefined
+  ) {
+    return candidate.notificationSeq <= target.notificationSeq
+  }
+  return (
+    isValidNotificationDate(candidateDate) &&
+    isValidNotificationDate(tappedDate) &&
+    candidateDate <= tappedDate
+  )
+}
+
+/** Clear older alerts for the tapped thread locally without recording a cross-device read. */
+export async function dismissPresentedThreadPushNotifications(
+  tapped: Pick<Notifications.Notification, 'request' | 'date'>
+): Promise<void> {
+  const target = readOrcaPushPayload(readNativeNotificationData(tapped.request))
+  if (
+    !target ||
+    target.kind === 'dismiss' ||
+    !target.paneKey ||
+    botAccessRequestIdOfNotice(target.notificationId) !== null
+  ) {
+    return
+  }
+  const hasSeqBoundary =
+    target.notificationEpoch !== undefined && target.notificationSeq !== undefined
+  if (!hasSeqBoundary && !isValidNotificationDate(tapped.date)) {
+    return
+  }
+  const targetPaneKey = toHostSessionPaneKey(target.paneKey)
+  await dismissMatchingPresentedPushes(
+    (candidate, notification) =>
+      candidate.kind !== 'dismiss' &&
+      candidate.hostFingerprint === target.hostFingerprint &&
+      candidate.executionHost === target.executionHost &&
+      candidate.paneKey !== undefined &&
+      toHostSessionPaneKey(candidate.paneKey) === targetPaneKey &&
+      botAccessRequestIdOfNotice(candidate.notificationId) === null &&
+      !isAgentNeedsInputAlert(candidate.source, candidate.agentState) &&
+      !isAgentSessionQuestionAttentionKey(candidate.notificationId) &&
+      isAtOrBeforeTappedNotification(candidate, notification.date, target, tapped.date)
   )
 }
 
