@@ -1,25 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { projectSessionTabFileHosts } from '../../../../../shared/remote-runtime/session-graph/session-tab-file-host-projection'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { projectSessionTabFileHosts } from '#shared/remote-runtime/session-graph/session-tab-file-host-projection'
 import {
   UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH,
   type RuntimeMobileSessionTabsResult
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '@/store/index'
-import { createWorkspaceAsleepCheck } from '@/components/sidebar/worktree-list/listing/sleeping-sweep-visibility'
+import { createWorkspaceAsleepCheck } from '@/lib/workspace/sidebar-visibility/sleeping-sweep-visibility'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { buildWorkspaceSessionKeyedWrite } from '@/lib/workspace/persistence/workspace-session-keyed-write'
 import { createUnifiedTabSessionCache } from '@/lib/workspace/persistence/workspace-session-unified-tabs'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { browserPageNote } from '#shared/browser/annotations/browser-page-note.test-fixture'
 import { buildMobileSessionTabSnapshots } from '../../sync-runtime-graph/mobile-session-snapshots'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { applyFreshWebSessionTabsSnapshots } from '../../web-session-tabs-sync/snapshots/snapshot-api'
 import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 import { resetWebSessionTabsSnapshotFreshnessForTests } from '../../web-session-tabs-sync/tracking/tracking-lifecycle'
-import { applyMovedInSessionRehydration } from '../../window-ownership/window-ownership-move-in-apply'
+import { applyMovedInSessionRehydration } from '@/app-shell/window-ownership/window-ownership-move-in-apply'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
   CAPABLE,
@@ -343,6 +344,17 @@ describe("a paired desktop's browser tab in a workspace a server's frames draw",
     store.setState({ removedRuntimeEnvironmentIds: new Set([DESKTOP]) })
     await send({ [WT]: serverLayout([serverTerminalTab('host-tab-2', LEAF_ID, 'pty')]) })
     expect(rows().pages).toEqual([])
+  })
+
+  it('keeps the note on a tab the server runs, which main does not hold, until the tab is back', async () => {
+    const { store, send, rows } = open()
+    await send({ [WT]: withServerRunTab(serverLayout([]), 'srv') })
+    store.getState().addBrowserPageAnnotation(browserPageNote('srv', 'fix the header'))
+
+    await send({ [WT]: serverLayout([]) })
+    expect(rows().pages).toEqual([])
+    await send({ [WT]: withServerRunTab(serverLayout([]), 'srv') })
+    expect(store.getState().browserAnnotationsByPageId.srv).toHaveLength(1)
   })
 
   it('publishes to other desktops only its own tab, never one the server runs', async () => {

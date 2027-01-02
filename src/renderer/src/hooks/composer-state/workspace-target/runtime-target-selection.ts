@@ -1,31 +1,32 @@
 import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-host-visibility'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  useComposerProjectHostSetupOptions,
-  useNewWorkspaceCreateTargetOptions
-} from './use-composer-project-options'
-import { useEffect, useMemo, useRef } from 'react'
-import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
+import { useComposerProjectHostSetupOptions } from './use-composer-project-options'
+import { useMemo } from 'react'
+import { currentTarget, openedTarget, useRestoredTarget } from './use-is-restored-target'
+import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
-import { parseExecutionHostId, getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getSelectedRepoSshGate } from '@/lib/workspace/creation/new-workspace-ssh-gate'
 import { selectRepoSshGateInput } from '@/lib/workspace/catalog/repo-ssh-connection'
-import { useFolderWorkspaceComposerPathStatus } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-path-status'
+import { useFolderWorkspaceComposerPathStatus } from '@/lib/workspace/creation/folder/folder-workspace-composer-path-status'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
+import { resolveNewTabWindowsShell } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 // oxfmt-ignore
 import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { repoIsRemote } from '../../../../../shared/agent-launch/startup/agent-launch-remote'
+import { repoIsRemote } from '#shared/agent-launch/startup/agent-launch-remote'
 import { getRuntimeEnvironmentIdForRepo } from '@/lib/workspace/ownership/repo-runtime-owner'
 import { useEphemeralVmRecipeOptions } from '@/hooks/composer-state/workspace-target/useEphemeralVmRecipeOptions'
+import { sameExecutionHostId } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
+import { getSharedIdGroupHostId } from './composer-picker-repos'
 import { selectProjectFirstReason } from './runtime-target-selection-copy'
 import type { ComposerGroups } from '../composer-groups'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 
 export function useComposerRuntimeTargetSelection(
@@ -33,23 +34,24 @@ export function useComposerRuntimeTargetSelection(
 ) {
   const {
     actionableHostIds,
-    activeRepoId,
     defaultWorktreeHostId,
     eligibleRepos,
     hostOptions,
     initialEphemeralVmRecipeId,
     projectGroups,
+    projectPicker,
     projectHostSetups,
     projects,
     repos,
     settings,
     sshConnectionStates,
-    workspaceHostScope,
-    worktreesByRepo
+    workspaceHostScope
   } = groups.composerTargetStore
   const {
     pendingInitialWorkspaceTarget,
+    skipDefaultRepo,
     requestedRepoId,
+    requestedRepoHostId,
     selectedProjectGroup,
     selectedProjectHostSetupOverrideId,
     selectedProjectHostSetupOverrideHostId
@@ -108,63 +110,91 @@ export function useComposerRuntimeTargetSelection(
     [folderDetectedIds]
   )
 
+  const groupHostId = getSharedIdGroupHostId(selectedProjectGroup, eligibleRepos, requestedRepoId)
+  const targetRepos = groupHostId ? folderSourceRepos : eligibleRepos
+  const setupOverrideId = groupHostId ? null : selectedProjectHostSetupOverrideId
+
   const selectedWorkspaceTarget = useMemo(
     () =>
       resolveWorkspaceCreationTarget({
-        eligibleRepos,
+        eligibleRepos: skipDefaultRepo ? [] : targetRepos,
         projects,
-        projectHostSetups,
+        projectHostSetups: groupHostId
+          ? projectHostSetups.filter((setup) => sameExecutionHostId(setup.hostId, groupHostId))
+          : projectHostSetups,
         draftRepoId: requestedRepoId,
         projectId: pendingInitialWorkspaceTarget?.projectId,
         hostId: pendingInitialWorkspaceTarget?.hostId,
-        projectHostSetupId:
-          pendingInitialWorkspaceTarget?.projectHostSetupId ?? selectedProjectHostSetupOverrideId,
+        projectHostSetupId: pendingInitialWorkspaceTarget?.projectHostSetupId ?? setupOverrideId,
         projectHostSetupHostId:
           pendingInitialWorkspaceTarget?.hostId ??
-          (selectedProjectHostSetupOverrideId ? selectedProjectHostSetupOverrideHostId : null),
+          (setupOverrideId ? selectedProjectHostSetupOverrideHostId : null),
         focusedHostScope: workspaceHostScope,
         // Retarget to default host only while unseeded; an already-chosen repo/override stays stable.
-        preferredHostId: requestedRepoId ? null : defaultWorktreeHostId,
+        preferredHostId: requestedRepoId ? requestedRepoHostId : defaultWorktreeHostId,
         actionableHostIds
       }),
     [
       actionableHostIds,
       defaultWorktreeHostId,
-      eligibleRepos,
+      targetRepos,
       pendingInitialWorkspaceTarget,
+      skipDefaultRepo,
       projectHostSetups,
       projects,
       requestedRepoId,
-      selectedProjectHostSetupOverrideId,
+      requestedRepoHostId,
+      groupHostId,
+      setupOverrideId,
       selectedProjectHostSetupOverrideHostId,
       workspaceHostScope
     ]
   )
 
-  const resolvedRepoId =
-    !isProjectGroupTarget &&
-    pendingInitialWorkspaceTarget &&
-    selectedWorkspaceTarget.status === 'ready'
+  // The host picked before a group still leads the next project.
+  const keptHostId = groupHostId ? selectedProjectHostSetupOverrideHostId : null
+
+  const resolvedRepoId = skipDefaultRepo
+    ? ''
+    : !isProjectGroupTarget &&
+        pendingInitialWorkspaceTarget &&
+        selectedWorkspaceTarget.status === 'ready'
       ? selectedWorkspaceTarget.target.repoId
       : requestedRepoId
 
   const selectedRepo = isProjectGroupTarget
-    ? eligibleRepos.find((repo) => repo.id === resolvedRepoId)
+    ? targetRepos.find((repo) => repo.id === resolvedRepoId)
     : selectedWorkspaceTarget.status === 'ready' &&
         selectedWorkspaceTarget.target.repoId === resolvedRepoId
       ? selectedWorkspaceTarget.target.repo
       : undefined
 
+  const { isRestoredTarget, isRestoredStartPoint, moveStartPoint } = useRestoredTarget(
+    openedTarget(groups),
+    currentTarget(selectedProjectGroup, resolvedRepoId, selectedRepo, selectedWorkspaceTarget),
+    groups.composerTargetStore.initialChoices === undefined
+  )
+
   const selectedRepoIsGit = selectedRepo ? isGitRepoKind(selectedRepo) : false
 
   const selectedRepoExecutionHostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
 
-  const selectedRepoHookContextKey = selectedRepo
-    ? JSON.stringify([selectedRepoExecutionHostId ?? 'local', resolvedRepoId])
-    : null
-
   const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
-  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const runtimeStatusByEnvironmentId = useRuntimeStatusesView()
+  const selectedRepoProjectRuntime = useMemo(
+    () =>
+      getLocalRepoProjectExecutionRuntimeContext(
+        { projects, repos, settings },
+        selectedRepo?.id,
+        CLIENT_PLATFORM
+      ),
+    [projects, repos, selectedRepo?.id, settings]
+  )
+  const selectedRepoTabWindowsShell = resolveNewTabWindowsShell(
+    settings?.terminalWindowsShell,
+    selectedRepo?.path,
+    selectedRepoProjectRuntime
+  )
   // Quote for the repo execution host’s OS, not the client’s (#22204).
   const selectedRepoAgentLaunchFact = useMemo((): ExecutionHostPlatformFact => {
     if (!selectedRepo) {
@@ -174,30 +204,14 @@ export function useComposerRuntimeTargetSelection(
       { sshConnectionStates, sshStateByEnvironment },
       runtimeStatusByEnvironmentId,
       selectedRepo,
-      () =>
-        getLocalRepoProjectExecutionRuntimeContext(
-          {
-            activeRepoId,
-            activeWorktreeId: null,
-            projects,
-            repos,
-            settings,
-            worktreesByRepo
-          },
-          selectedRepo.id,
-          CLIENT_PLATFORM
-        )
+      () => selectedRepoProjectRuntime
     )
   }, [
-    activeRepoId,
-    projects,
-    repos,
     runtimeStatusByEnvironmentId,
     selectedRepo,
-    settings,
+    selectedRepoProjectRuntime,
     sshConnectionStates,
-    sshStateByEnvironment,
-    worktreesByRepo
+    sshStateByEnvironment
   ])
 
   // SSH deploys the shim as orca; Linux’s local orca-ide rename must not affect remote commands.
@@ -225,15 +239,10 @@ export function useComposerRuntimeTargetSelection(
     settings
   })
 
-  const projectOptions = useNewWorkspaceCreateTargetOptions({
-    projects,
-    projectHostSetups,
-    eligibleRepos,
-    projectGroups,
-    hosts: hostOptions,
-    selectedRepoId: selectedRepo?.id,
-    settings
-  })
+  const projectOptions = useMemo(
+    () => projectPicker.forSelection(selectedRepo?.id),
+    [projectPicker, selectedRepo?.id]
+  )
 
   // Why: probes and attachment uploads inspect the selected repo, even though creation defaults still follow host scope.
   const selectedRepoRuntimeEnvironmentId = settings
@@ -260,15 +269,22 @@ export function useComposerRuntimeTargetSelection(
     recipes: ephemeralVmRecipes,
     selectedRecipeId: selectedEphemeralVmRecipeId,
     setSelectedRecipeId: setSelectedEphemeralVmRecipeId,
+    unlistedRecipeId: unlistedEphemeralVmRecipeId,
+    restoringRecipe: restoringEphemeralVmRecipe,
     error: ephemeralVmRecipeError
   } = useEphemeralVmRecipeOptions({
+    // Placement must not gate this: turning it off drops the user's pick.
     enabled: ephemeralVmsEnabled,
     repoId: selectedRecipeRepoId,
     repoIsGit: selectedRepoIsGit,
     repoConnectionId: selectedRecipeRepoConnectionId,
     repoExecutionHostId: selectedRepo ? getRepoExecutionHostId(selectedRepo) : null,
     projectGroupTarget: isProjectGroupTarget,
-    initialRecipeId: initialEphemeralVmRecipeId
+    initialRecipeId: initialEphemeralVmRecipeId,
+    isRestoredTarget,
+    restoresInitialRecipeOnce:
+      groups.composerTargetStore.keepsSetupChoice ||
+      groups.composerTargetStore.initialChoices !== undefined
   })
 
   // Why the shared gate: a paired server's own SSH target is read from that server (#25887).
@@ -287,12 +303,6 @@ export function useComposerRuntimeTargetSelection(
       status: selectedRepoSshGateInput?.status ?? null
     })
 
-  const repoIdRef = useRef(resolvedRepoId)
-
-  useEffect(() => {
-    repoIdRef.current = resolvedRepoId
-  }, [resolvedRepoId])
-
   // Keep the active project selected; Create waits for a visible host (#38669).
   const selectedTargetNeedsVisibleHost =
     !isProjectGroupTarget &&
@@ -300,6 +310,11 @@ export function useComposerRuntimeTargetSelection(
 
   return {
     isProjectGroupTarget,
+    /** A repo is picked, but its project or host is missing right now. */
+    isTargetMissing: !isProjectGroupTarget && resolvedRepoId !== '' && !selectedRepo,
+    isRestoredTarget,
+    isRestoredStartPoint,
+    moveStartPoint,
     folderSourceRepos,
     folderTargetRuntimeEnvironmentId,
     folderTargetConnectionId,
@@ -312,12 +327,13 @@ export function useComposerRuntimeTargetSelection(
     pathStatusProjectError,
     folderDetectedAgentIds,
     selectedWorkspaceTarget,
+    keptHostId,
     repoId: resolvedRepoId,
     selectedRepo,
     selectedRepoIsGit,
     selectedRepoExecutionHostId,
-    selectedRepoHookContextKey,
     selectedRepoAgentLaunchFact,
+    selectedRepoTabWindowsShell,
     selectedRepoIsRemote,
     selectedRepoProjectId,
     selectedProjectId,
@@ -329,13 +345,14 @@ export function useComposerRuntimeTargetSelection(
     ephemeralVmsEnabled,
     ephemeralVmRecipes,
     selectedEphemeralVmRecipeId,
+    unlistedEphemeralVmRecipeId,
+    restoringEphemeralVmRecipe,
     setSelectedEphemeralVmRecipeId,
     ephemeralVmRecipeError,
     selectedRepoConnectionId,
     selectedRepoSshStatus,
     selectedRepoRequiresConnection,
     selectedTargetNeedsVisibleHost,
-    selectedRepoConnectInProgress,
-    repoIdRef
+    selectedRepoConnectInProgress
   }
 }

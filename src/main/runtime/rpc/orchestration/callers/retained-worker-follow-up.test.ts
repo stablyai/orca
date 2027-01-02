@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readAgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { syncCustomAcpAgents } from '../../../../acp/launch/custom-acp-launch-registry'
+import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
+import { readAnswerSenderRelayReport } from '../../../orchestration/mailbox/senders/answer-sender-relay-report'
+import { workerStartOptionsAgent } from '../../../orchestration/workers/launch/worker-launch-observation'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { dispatchReportMailbox } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
 import {
@@ -69,7 +74,10 @@ describe('follow-up custody for retained worker chats', () => {
   let observedCustody: unknown[]
   let observedStages: unknown[]
   let deliveredTo: { sessionId: string; expectedRuntimeFence: number | null }[]
-  let surfaces: Pick<StructuredAgentSessionHost, 'isSessionTabVisible' | 'revealSession' | 'send'>
+  let surfaces: Pick<StructuredAgentSessionHost, 'send'> & {
+    tabs: Pick<StructuredAgentSessionHost['tabs'], 'isSessionTabVisible'>
+    reads: Pick<StructuredAgentSessionHost['reads'], 'revealSession'>
+  }
 
   function custodyRows(): unknown[] {
     return h.db.db
@@ -99,7 +107,7 @@ describe('follow-up custody for retained worker chats', () => {
       creator: { kind: 'session', orcaSessionId: SESSION_X },
       maxDepth: 3,
       startOptions: { agent: 'claude' },
-      runtimeEpoch: h.runtime.getRuntimeId()
+      runtimeEpoch: h.runtime.parts.host.getRuntimeId()
     })
     if (withCustody) {
       h.db.workerAuthority.prepareStartingWorkerAuthority({
@@ -149,13 +157,15 @@ describe('follow-up custody for retained worker chats', () => {
       })
     )
     surfaces = {
-      isSessionTabVisible: (sessionId) => visible.has(sessionId),
-      revealSession: async (sessionId) => ({
-        sessionId,
-        workspaceId: WORKSPACE_X,
-        agent: 'claude',
-        readable: true
-      }),
+      tabs: { isSessionTabVisible: (sessionId) => visible.has(sessionId) },
+      reads: {
+        revealSession: async (sessionId) => ({
+          sessionId,
+          workspaceId: WORKSPACE_X,
+          agent: 'claude',
+          readable: true
+        })
+      },
       send: async (_caller, request) => {
         const { sessionId, expectedRuntimeFence, clientOperationId } = request.envelope
         deliveredTo.push({ sessionId, expectedRuntimeFence })
@@ -172,16 +182,23 @@ describe('follow-up custody for retained worker chats', () => {
         }
       }
     }
-    Object.assign(hostRef.current!, { captureAgentStartDestination: () => null }, surfaces)
-    vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
-    vi.spyOn(h.runtime, 'validateOrchestrationAgentLauncher').mockReturnValue()
-    vi.spyOn(h.runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), surfaces.reads)
+    Object.assign(hostRef.current!, {
+      captureAgentStartDestination: () => null,
+      tabs: surfaces.tabs,
+      send: surfaces.send
+    })
+    vi.spyOn(h.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
+    vi.spyOn(h.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockReturnValue()
+    vi.spyOn(h.runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
       supported: true
     })
-    vi.spyOn(h.runtime, 'publishStructuredAgentSessionTab').mockImplementation(async (input) => {
-      recordCustody()
-      visible.add(input.sessionId)
-    })
+    vi.spyOn(h.runtime.parts.chats, 'publishStructuredAgentSessionTab').mockImplementation(
+      async (input) => {
+        recordCustody()
+        visible.add(input.sessionId)
+      }
+    )
     runId = idOf(
       resultOf(
         await h.dispatch(
@@ -200,6 +217,7 @@ describe('follow-up custody for retained worker chats', () => {
   afterEach(async () => {
     // The bot observer reads committed Dispatch rows in a microtask.
     await Promise.resolve()
+    syncCustomAcpAgents([])
     h.close()
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -252,7 +270,7 @@ describe('follow-up custody for retained worker chats', () => {
   it('stores a competing send on the follow-up that published the tab first', async () => {
     const entered = Promise.withResolvers<void>()
     const workspace = Promise.withResolvers<typeof worktree>()
-    vi.mocked(h.runtime.showManagedTerminalWorkspace)
+    vi.mocked(h.runtime.parts.catalog.showManagedTerminalWorkspace)
       .mockResolvedValueOnce(worktree)
       .mockImplementationOnce(() => {
         entered.resolve()
@@ -307,8 +325,8 @@ describe('follow-up custody for retained worker chats', () => {
       if (stage === 'dispatch_input') {
         h.db.workerStages.recordWorkerStage({ dispatchId: dispatch.id, stage })
       }
-      await h.runtime.reportUnconfirmedWorkerStart(dispatch.id)
-      await h.runtime.reportUnconfirmedWorkerStart(dispatch.id)
+      await h.runtime.parts.workers.reportUnconfirmedWorkerStart(dispatch.id)
+      await h.runtime.parts.workers.reportUnconfirmedWorkerStart(dispatch.id)
       expect(h.db.workerDispatches.getWorkerDispatch(dispatch.id)).toMatchObject({
         state: workerState,
         stage
@@ -327,4 +345,72 @@ describe('follow-up custody for retained worker chats', () => {
       expect(deliveredTo).toEqual([])
     }
   )
+
+  it('reopens a closed custom ACP worker whose agent id reaches the 64-character limit', async () => {
+    vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue(partialRuntimeStore())
+    const longAcpId = 'custom-acp-agent-identifier-at-the-sixty-four-character-boundary'
+    const overLimitId = `${longAcpId}x`
+    syncCustomAcpAgents([
+      {
+        id: longAcpId,
+        name: 'Long Custom ACP',
+        command: process.execPath,
+        args: []
+      }
+    ])
+    h.records.get(SESSION_Y)!.provider = longAcpId
+    surfaces.reads.revealSession = async (sessionId) => ({
+      sessionId,
+      workspaceId: WORKSPACE_X,
+      agent: longAcpId,
+      readable: true
+    })
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), surfaces.reads)
+    h.db.db.prepare('UPDATE worker_dispatches SET start_options = ? WHERE dispatch_id = ?').run(
+      JSON.stringify({
+        agent: longAcpId,
+        launch: {
+          requested: { agent: longAcpId, model: null, effort: null },
+          effective: { agent: longAcpId, model: null, effort: null }
+        }
+      }),
+      owner.id
+    )
+
+    const receipt = resultOf(await send('Continue custom ACP work'))
+    expect(receipt).toMatchObject({ runId, delivery: 'reopened', followUpOf: owner.id })
+    const followUpWorker = h.db.workerDispatches.getWorkerDispatch(String(receipt.dispatchId))
+    expect(workerStartOptionsAgent(followUpWorker!.start_options)).toBe(longAcpId)
+    expect(JSON.parse(followUpWorker!.start_options).launch.requested.agent).toBe(longAcpId)
+    expect(
+      readAnswerSenderRelayReport({ version: 1, name: 'Long Custom ACP', agent: longAcpId })?.agent
+    ).toBe(longAcpId)
+    expect(
+      readAnswerSenderRelayReport({ version: 1, name: 'Long Custom ACP', agent: overLimitId })
+    ).toBeUndefined()
+    expect(
+      readAgentMessageSource({
+        kind: 'agent',
+        senders: [
+          {
+            party: { address: handle, terminalHandle: handle, orcaSessionId: SESSION_Y },
+            agent: longAcpId,
+            name: 'Long Custom ACP'
+          }
+        ]
+      })?.senders[0]?.agent
+    ).toBe(longAcpId)
+    expect(
+      readAgentMessageSource({
+        kind: 'agent',
+        senders: [
+          {
+            party: { address: handle, terminalHandle: handle, orcaSessionId: SESSION_Y },
+            agent: overLimitId,
+            name: 'Long Custom ACP'
+          }
+        ]
+      })?.senders[0]?.agent
+    ).toBeUndefined()
+  })
 })

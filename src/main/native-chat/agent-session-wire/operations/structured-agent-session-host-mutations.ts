@@ -1,6 +1,8 @@
 // Share mutation admission/planning/publication. Conversation writes need no child lease;
 // provider-only effects start their child before admission, sends start through delivery.
 
+import { claudeUpdatePresses } from '../recovery/structured-agent-session-claude-update'
+import { moving } from '../host/structured-agent-session-account-move-transition'
 import { rememberNativeChatPrompt } from '../../../telemetry/native-chat-prompt-submissions'
 import type {
   AgentSessionCancelResult,
@@ -28,10 +30,12 @@ import {
   openForWrite,
   sendPreparation,
   beforeSend,
-  forgetUnadmittedSend
+  finishHostSend,
+  type HostAccountOptions
 } from './structured-agent-session-send-preparation'
 import {
   cancelPlan,
+  type CancelRequest,
   sendPlan,
   setOptionPlan,
   type MutationPlan
@@ -41,8 +45,7 @@ import { noteBackgroundStopRequested } from '../termination/background-stop-requ
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
 import {
   admitStructuredAgentSessionCommandSend,
-  admitStructuredAgentSessionSend,
-  type StructuredSendHostParams
+  admitStructuredAgentSessionSend
 } from '../delivery/structured-agent-session-send-admission'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
 import { mutateWithChatStop, type ChatStopSurface } from './structured-agent-session-chat-stop'
@@ -53,7 +56,6 @@ import {
 
 import { openWithReadyStructuredAgentSessionChild } from './structured-agent-session-operation-child'
 
-import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import '../options/structured-agent-session-options-read'
 import { recordStructuredAgentSessionOptionIntent } from '../options/structured-agent-session-option-intent'
@@ -69,6 +71,7 @@ export function sendStructuredAgentSessionTurn(
     body: AgentJournalMessageItem
     retryUnknown?: true
     delivery?: 'queue-if-active'
+    writtenBehindTurn?: true
     queuedImageCards?: boolean
     options?: Readonly<Record<string, string>>
     selection?: Readonly<Record<string, string>>
@@ -76,12 +79,10 @@ export function sendStructuredAgentSessionTurn(
     userSend?: true
     /** Host-origin personal text, including launch prompts; other agents carry from instead. */
     personsMessage?: true
-    restartAccount?: RestartAccountCheck
+
     beforeRun?: () => void | Promise<void>
-    /** The journal has the message: called as soon as its admission commits. */
-    admitted?: () => void | Promise<void>
-  } & Parameters<typeof sendTellingAdmitted>[2] &
-    StructuredSendHostParams,
+  } & HostAccountOptions &
+    Parameters<typeof sendTellingAdmitted>[2],
   arrival?: Parameters<typeof sendPreparation>[2]
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const plan = sendPlan(params)
@@ -108,27 +109,13 @@ export function sendStructuredAgentSessionTurn(
             )
           }
           const admission = { ...params, readsAgent: caller.readsAgent }
-          try {
-            const sent = await sendTellingAdmitted(context.deps, record, params, ctx, () =>
+          return finishHostSend(context, ctx, params, () =>
+            sendTellingAdmitted(context.deps, record, params, ctx, () =>
               params.body.command
                 ? admitStructuredAgentSessionCommandSend(context, ctx, admission)
                 : admitStructuredAgentSessionSend(context, ctx, admission)
             )
-            if (sent.ok) {
-              await params.admitted?.()
-            } else {
-              forgetUnadmittedSend(context, ctx, params.envelope.clientOperationId)
-            }
-            return sent
-          } catch (error) {
-            const id = params.envelope.clientOperationId
-            const submission = await ctx.journal.reads.submission(id)
-            const queued = await ctx.journal.queuedMessages.get(id)
-            if (!submission && !queued) {
-              forgetUnadmittedSend(context, ctx, id)
-            }
-            throw error
-          }
+          )
         }
       },
       sendPreparation(context, params.envelope, arrival, selection)
@@ -139,13 +126,7 @@ export function sendStructuredAgentSessionTurn(
 export function cancelStructuredAgentSessionTurn(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: {
-    envelope: AgentSessionMutationEnvelope
-    turnId?: string
-    scope?: 'background-tasks'
-    taskId?: string
-    prompt?: { itemId: string; expectedRevision: number }
-  },
+  params: CancelRequest,
   surface: ChatStopSurface = {}
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
@@ -167,21 +148,20 @@ export function cancelStructuredAgentSessionTurn(
             targets.map((target) => target.providerId)
           ),
         // At rest, Stop all can end unlisted work with its agent.
-        ...(params.taskId === undefined
-          ? {
-              unlisted: { present: () => context.childWorkIncomplete(sessionId), stop: stopAll }
-            }
-          : {})
+        ...(params.commandsOnly
+          ? { commandContext: context }
+          : params.taskId === undefined
+            ? {
+                unlisted: { present: () => context.childWorkIncomplete(sessionId), stop: stopAll }
+              }
+            : {})
       }),
       openForProviderWrite(context, params.envelope)
     )
   }
   const plan = cancelPlan(params)
   const { prompt } = params
-  const stoppedPrePrompt =
-    !prompt && params.turnId === undefined
-      ? abortProviderWaitForStop(context, caller, params.envelope, plan)
-      : null
+  const stoppedPrePrompt = abortProviderWaitForStop(context, caller, params, plan)
   // Only live-turn prompt Cancel reaches chat Stop; it shares the untargeted Stop path.
   const stopped = prompt
     ? { envelope: params.envelope }
@@ -205,11 +185,16 @@ export function cancelStructuredAgentSessionTurn(
 function abortProviderWaitForStop(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  envelope: AgentSessionMutationEnvelope,
+  { envelope, turnId, prompt }: Parameters<typeof cancelStructuredAgentSessionTurn>[2],
   plan: MutationPlan<AgentSessionCancelResult>
 ): { reached: boolean; handedOver: boolean } | null {
   const { store } = context.deps
+  const journal = context.sessions.get(envelope.sessionId)?.journal
+  const move = journal && moving.get(journal)
   if (
+    (!move?.chatMove &&
+      ((turnId !== undefined && move?.turn?.turnId !== turnId) ||
+        (prompt && move?.turn?.promptRevisions.get(prompt.itemId) !== prompt.expectedRevision))) ||
     !agentSessionMutationAdmitsNow({
       store,
       callerKey: caller.callerKey,
@@ -220,7 +205,18 @@ function abortProviderWaitForStop(
   ) {
     return null
   }
-  return context.acquireAborts.abort(envelope.sessionId, 'stopped while starting')
+  if (journal && turnId === undefined && !prompt) {
+    claudeUpdatePresses.delete(journal)
+  }
+  move?.cancel.abort()
+  if (prompt) {
+    // The move can settle this exact card before Cancel gets the lane.
+    plan.conversationWrite = true
+    return null
+  }
+  return turnId === undefined
+    ? context.acquireAborts.abort(envelope.sessionId, 'stopped while starting')
+    : null
 }
 
 export function respondToStructuredAgentSessionPrompt(
@@ -253,7 +249,7 @@ export async function setStructuredAgentSessionOption(
       ...plan,
       conversationWrite: true,
       run: async (ctx) => {
-        const picked = await recordStructuredAgentSessionOptionIntent(context.deps, ctx, params, {
+        const picked = await recordStructuredAgentSessionOptionIntent(context, ctx, params, {
           readsWithoutModel: caller.readsOptionsWithoutModel !== false
         })
         if (picked.ok && params.key === 'model' && params.value) {
@@ -262,6 +258,7 @@ export async function setStructuredAgentSessionOption(
         if (picked.ok && params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
           applyStructuredAgentSessionPermissionPick(context, ctx)
           context.deps.onPermissionPicked?.(ctx.sessionId, caller.callerKey)
+          context.wakeDelivery(ctx.sessionId)
         } else if (picked.ok) {
           const confirming = confirmIdleStructuredAgentSessionOption(context, ctx, params)
           context.trackProviderOperation?.(confirming)
@@ -305,7 +302,14 @@ export async function changeStructuredAgentSessionThreadGoal(
         context,
         caller,
         params.envelope,
-        threadGoalPlan({ ...params, signal: selection.signal }),
+        {
+          ...plan,
+          run: (ctx) => {
+            // Asked again: a pause can land while the agent starts.
+            prepareThreadGoalAgent(context, params, ctx.agent)
+            return threadGoalPlan({ ...params, signal: selection.signal }).run(ctx)
+          }
+        },
         openWithReadyStructuredAgentSessionChild(context, params.envelope, selection)
       ),
     {

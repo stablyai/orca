@@ -1,13 +1,13 @@
 import { joinPath } from '@/lib/path'
-import { getExternalFileChangeRelativePath } from '@/components/right-sidebar/file-explorer/watching/file-explorer-watch-path'
+import { getExternalFileChangeRelativePath } from '@/lib/files/explorer/file-explorer-watch-path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { FsChangedPayload } from '../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import {
   isCaseInsensitiveRuntimeRoot,
   normalizeRuntimePathForComparison
-} from '../../../../../shared/file-access/cross-platform-path'
-import type { LocalWindowsWslPathIdentity } from '../../../../../shared/file-access/wsl-path-aliases'
+} from '#shared/file-access/cross-platform-path'
+import type { LocalWindowsWslPathIdentity } from '#shared/file-access/wsl-path-aliases'
 import {
   IndexedPathLookup,
   pathBelowFolderIn,
@@ -35,7 +35,7 @@ type IndexedOpenFile = {
   identity: LocalWindowsWslPathIdentity | null
 }
 
-export type IndexedExternalWatchChange = IndexedPath & {
+type IndexedExternalWatchChange = IndexedPath & {
   relativePath: string
 }
 

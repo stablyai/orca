@@ -1,29 +1,211 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
-import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
-import { ORCA_EDITOR_FILE_SAVED_EVENT } from '../../autosave/editor-autosave'
+import {
+  notifyPendingEditorAutosaveChange,
+  registerPendingEditorFlush
+} from '@/store/slices/editor/buffers/editor-pending-flush'
+import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { isEditorSavedEventFor } from '../../save/commands/editor-saved-event-view'
-import type { CsvTextDocument } from '../document/csv-text-document'
-import { editCsvTextCells } from '../document/csv-text-cell-edits'
+import {
+  mutateCsvTextDocument,
+  parseCsvTextDocument,
+  type CsvCellEdit,
+  type CsvTableMutation,
+  type CsvTextDocument
+} from '@/lib/editor/csv/csv-text-document'
+import { editCsvTextCells } from '@/lib/editor/csv/csv-text-cell-edits'
+import { useAppStore } from '@/store'
+import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { CsvCellEditSession } from '../grid/csv-grid-interaction'
+import type { CsvRowChange } from './csv-inspection'
+
+export function isCsvSessionAlignedToDocument(
+  draft: CsvCellEditSession,
+  documentSource: string | undefined
+): boolean {
+  return (
+    documentSource !== undefined &&
+    (draft.source === documentSource || draft.stagedFromSource === documentSource)
+  )
+}
+
+export function pendingCsvCellEdit(
+  document: CsvTextDocument | null,
+  draft: CsvCellEditSession | null
+): CsvCellEdit | null {
+  if (!draft) {
+    return null
+  }
+  const { sourceRow: row, value } = draft
+  const { column } = draft.position
+  // While a staged source awaits React's re-render, `draft.baseValue` already reflects `draft.source`.
+  const currentValue =
+    document && document.source === draft.source
+      ? (document.rows[row]?.[column] ?? '')
+      : draft.source === draft.originSource
+        ? (document?.rows[row]?.[column] ?? '')
+        : draft.baseValue
+  // A short row shows blank cells without storing the extra separators.
+  return value === currentValue ? null : { row, column, value }
+}
+
+export function cancelCsvCellEdit({
+  previous,
+  documentSource,
+  onContentChange,
+  onRowsRestore,
+  onSelectionSource,
+  onDirtyStateHint
+}: {
+  previous: CsvCellEditSession | null
+  documentSource: string | undefined
+  onContentChange: (content: string) => void
+  onRowsRestore: (change: CsvRowChange, restoredSource: string) => void
+  onSelectionSource: (source: string) => void
+  onDirtyStateHint?: (dirty: boolean) => void
+}): void {
+  if (!previous || !isCsvSessionAlignedToDocument(previous, documentSource)) {
+    return
+  }
+  if (previous.originSource !== previous.source) {
+    onSelectionSource(previous.originSource)
+    onContentChange(previous.originSource)
+    onRowsRestore({ kind: 'edit', rows: [previous.sourceRow] }, previous.originSource)
+  } else {
+    onDirtyStateHint?.(previous.wasDirty)
+  }
+}
+
+/** Publish the open cell's typed text to drafts without closing the editor or recording history yet. */
+export function stageCsvCellEdit({
+  document,
+  currentSource,
+  draft,
+  onContentChange,
+  onStructureChange,
+  onSelectionSource,
+  onSessionChange,
+  isFileDirty
+}: {
+  document: CsvTextDocument | null
+  currentSource: string | undefined
+  draft: CsvCellEditSession | null
+  onContentChange?: (content: string) => void
+  onStructureChange: (mutation: CsvTableMutation, changedSource: string) => unknown
+  onSelectionSource: (source: string) => void
+  onSessionChange: (session: CsvCellEditSession) => void
+  isFileDirty: () => boolean
+}): 'staged' | 'skipped' | 'failed' {
+  if (!document || !onContentChange || currentSource !== document.source) {
+    return 'skipped'
+  }
+  if (!draft || draft.source !== document.source) {
+    return 'skipped'
+  }
+  const edit = pendingCsvCellEdit(document, draft)
+  if (!edit) {
+    return 'skipped'
+  }
+  try {
+    const cellMutation: CsvTableMutation = { kind: 'cells', edits: [edit] }
+    const source = mutateCsvTextDocument(document, cellMutation)
+    if (source === document.source) {
+      return 'skipped'
+    }
+    const nextSession: CsvCellEditSession = {
+      ...draft,
+      source,
+      stagedFromSource: document.source,
+      baseValue: draft.value,
+      wasDirty: true
+    }
+    onSelectionSource(source)
+    // Advance session before onContentChange so the synchronous autosave scan does not re-arm for the same cell.
+    onSessionChange(nextSession)
+    onContentChange(source)
+    onStructureChange(cellMutation, source)
+    if (!isFileDirty()) {
+      onSessionChange({ ...nextSession, wasDirty: false })
+    }
+    return 'staged'
+  } catch {
+    return 'failed'
+  }
+}
 
 export function useCsvPendingCell({
   fileId,
   commit,
   document,
+  currentSourceRef,
   onContentChange,
+  onPreserveContentChange,
+  onStructureChange,
+  onSelectionSource,
+  onHistoryRecord,
   editingRef,
   onSessionChange
 }: {
   fileId?: string
   commit: () => boolean
   document: CsvTextDocument | null
+  currentSourceRef: RefObject<CsvTextDocument | null>
   onContentChange?: (content: string) => void
+  onPreserveContentChange?: (content: string, originSource?: string) => void
+  onStructureChange: (mutation: CsvTableMutation, changedSource: string) => unknown
+  onSelectionSource: (source: string) => void
+  onHistoryRecord?: (before: string, after: string) => void
   editingRef: RefObject<CsvCellEditSession | null>
   onSessionChange: (session: CsvCellEditSession) => void
 }) {
-  const latest = useRef({ commit, document, onContentChange, onSessionChange })
+  const appSwitchedRef = useRef(false)
+  const retryAutosaveRef = useRef(false)
+  const clearAppSwitch = useCallback((): void => {
+    retryAutosaveRef.current = false
+    if (appSwitchedRef.current) {
+      appSwitchedRef.current = false
+      notifyPendingEditorAutosaveChange()
+    }
+  }, [])
+  const onAppSwitch = useCallback((): (() => void) => {
+    appSwitchedRef.current = true
+    notifyPendingEditorAutosaveChange()
+    return clearAppSwitch
+  }, [clearAppSwitch])
+  const latest = useRef({
+    commit,
+    document,
+    onContentChange,
+    onPreserveContentChange,
+    onStructureChange,
+    onSelectionSource,
+    onHistoryRecord,
+    onSessionChange
+  })
   useLayoutEffect(() => {
-    latest.current = { commit, document, onContentChange, onSessionChange }
+    latest.current = {
+      commit,
+      document,
+      onContentChange,
+      onPreserveContentChange,
+      onStructureChange,
+      onSelectionSource,
+      onHistoryRecord,
+      onSessionChange
+    }
+    // Once React commits the staged document, drop the pre-stage bridge so later external reloads are not masked.
+    const draft = editingRef.current
+    if (draft && draft.stagedFromSource !== undefined && document?.source === draft.source) {
+      editingRef.current = { ...draft, stagedFromSource: undefined }
+    }
+    if (
+      retryAutosaveRef.current &&
+      appSwitchedRef.current &&
+      document &&
+      currentSourceRef.current?.source === document.source
+    ) {
+      retryAutosaveRef.current = false
+      notifyPendingEditorAutosaveChange()
+    }
   })
   useEffect(() => {
     if (!fileId) {
@@ -36,15 +218,39 @@ export function useCsvPendingCell({
           throw new Error('Resolve the pending CSV cell edit before saving.')
         }
       },
-      () => {
-        const draft = editingRef.current
-        return Boolean(
-          draft &&
-          draft.value !==
-            (latest.current.document?.rows[draft.sourceRow]?.[draft.position.column] ?? '')
-        )
-      },
-      () => preservePendingCell(editingRef, latest.current)
+      () => pendingCsvCellEdit(latest.current.document, editingRef.current) !== null,
+      () => preservePendingCell(editingRef, latest.current),
+      {
+        flush: () => {
+          if (!appSwitchedRef.current) {
+            return
+          }
+          const outcome = stageCsvCellEdit({
+            document: latest.current.document,
+            currentSource: currentSourceRef.current?.source,
+            draft: editingRef.current,
+            onContentChange: latest.current.onContentChange,
+            onStructureChange: latest.current.onStructureChange,
+            onSelectionSource: latest.current.onSelectionSource,
+            onSessionChange: latest.current.onSessionChange,
+            isFileDirty: () =>
+              Boolean(firstOpenFileById(useAppStore.getState().openFiles, fileId)?.isDirty)
+          })
+          if (outcome === 'failed') {
+            retryAutosaveRef.current = false
+            appSwitchedRef.current = false
+          } else if (
+            outcome === 'skipped' &&
+            currentSourceRef.current?.source !== latest.current.document?.source &&
+            pendingCsvCellEdit(latest.current.document, editingRef.current) !== null
+          ) {
+            retryAutosaveRef.current = true
+          }
+        },
+        hasChange: () =>
+          appSwitchedRef.current &&
+          pendingCsvCellEdit(latest.current.document, editingRef.current) !== null
+      }
     )
     const saved = (event: Event): void => {
       if (!(event instanceof CustomEvent)) {
@@ -69,8 +275,8 @@ export function useCsvPendingCell({
       unregister()
       window.removeEventListener(ORCA_EDITOR_FILE_SAVED_EVENT, saved)
     }
-  }, [fileId, editingRef])
-  return useCallback(
+  }, [fileId, editingRef, currentSourceRef])
+  const setRootRef = useCallback(
     (node: HTMLDivElement | null): void => {
       if (!node) {
         preservePendingCell(editingRef, latest.current)
@@ -78,23 +284,38 @@ export function useCsvPendingCell({
     },
     [editingRef]
   )
+  return { setRootRef, onAppSwitch, clearAppSwitch }
 }
 
 /** Preserve active cell text as a draft even when normal commit refuses preview limits. */
 function preservePendingCell(
   editingRef: RefObject<CsvCellEditSession | null>,
-  snapshot: { document: CsvTextDocument | null; onContentChange?: (content: string) => void }
+  snapshot: {
+    document: CsvTextDocument | null
+    onPreserveContentChange?: (content: string, originSource?: string) => void
+    onHistoryRecord?: (before: string, after: string) => void
+  }
 ): void {
   const draft = editingRef.current
-  if (!draft || !snapshot.document || draft.source !== snapshot.document.source) {
+  if (
+    !draft ||
+    !snapshot.document ||
+    !isCsvSessionAlignedToDocument(draft, snapshot.document.source)
+  ) {
     return
   }
-  snapshot.onContentChange?.(
-    editCsvTextCells(
-      snapshot.document,
-      [{ row: draft.sourceRow, column: draft.position.column, value: draft.value }],
-      true
+  const baseDocument =
+    draft.source !== snapshot.document.source
+      ? parseCsvTextDocument(draft.source, snapshot.document.delimiter, snapshot.document.filePath)
+      : snapshot.document
+  const edit = pendingCsvCellEdit(baseDocument, draft)
+  if (edit) {
+    snapshot.onPreserveContentChange?.(
+      editCsvTextCells(baseDocument, [edit], true),
+      draft.originSource
     )
-  )
+  } else if (draft.originSource !== draft.source) {
+    snapshot.onHistoryRecord?.(draft.originSource, draft.source)
+  }
   editingRef.current = null
 }

@@ -25,7 +25,9 @@ import {
   listsAccountModels,
   resolveThinkingLevel,
   resolveUnchosenWorkspaceAgent,
-  selectPersistedModelId
+  savedThinkingLevel,
+  selectPersistedModelId,
+  withSavedPlainModel
 } from './settings/source-control-ai-model-selection'
 import {
   resolveActionRecipeForTextOperation,
@@ -47,6 +49,8 @@ export type ResolvedSourceControlAiGenerationParams = {
   /** Orca passed its own default (spec.defaultModelId) because no available model was picked. */
   usesOrcaDefaultModel?: boolean
   thinkingLevel?: string
+  /** `thinkingLevel` is Orca's own default because no effort was picked. */
+  usesOrcaDefaultEffort?: boolean
   customPrompt?: string
   commandInputTemplate?: string
   agentArgs?: string
@@ -54,7 +58,7 @@ export type ResolvedSourceControlAiGenerationParams = {
   agentCommandOverride?: string
 }
 
-export type ResolvedSourceControlAiOperation = {
+type ResolvedSourceControlAiOperation = {
   enabled: boolean
   params: ResolvedSourceControlAiGenerationParams
   prCreationDefaults: Required<SourceControlAiPrCreationDefaults>
@@ -241,8 +245,9 @@ export function resolveSourceControlAiForOperation(
     // Only an account listing skips a pick; elsewhere the nearest pick stands, as before.
     isAvailable: (modelId) => !listing || listing.some((candidate) => candidate.id === modelId)
   })
+  const listedModels = withSavedPlainModel(models, resolvedAgent, persistedModelId)
   const pickedModel =
-    models.find((candidate) => candidate.id === persistedModelId) ??
+    listedModels.find((candidate) => candidate.id === persistedModelId) ??
     (runsUnlistedPicks && persistedModelId
       ? getCommitMessageModel(resolvedAgent, persistedModelId)
       : undefined)
@@ -256,14 +261,15 @@ export function resolveSourceControlAiForOperation(
   if (!model) {
     return resolveFailure(textGenerationFailure('noModelForAgent', { label: spec.label }))
   }
-  const thinkingLevel = resolveThinkingLevel({
+  const effortArgs = {
     model,
     source,
     legacy,
     repoOverrides,
     operation: input.operation,
     agentId: resolvedAgent
-  })
+  }
+  const thinkingLevel = resolveThinkingLevel(effortArgs)
   const agentCommandOverride = input.settings.agentCmdOverrides?.[resolvedAgent]?.trim()
   return {
     ok: true,
@@ -274,6 +280,9 @@ export function resolveSourceControlAiForOperation(
         model: model.id,
         ...(pickedModel ? {} : { usesOrcaDefaultModel: true }),
         thinkingLevel,
+        ...(thinkingLevel && !savedThinkingLevel(effortArgs)
+          ? { usesOrcaDefaultEffort: true }
+          : {}),
         ...commonParams,
         ...(customAgentCommand ? { customAgentCommand } : {}),
         ...(agentCommandOverride ? { agentCommandOverride } : {})

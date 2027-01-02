@@ -1,7 +1,8 @@
-import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { codexCollabRowAgentIds } from '../../../../../shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { codexCollabRowAgentIds } from '#shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
+import { AWAKE_CLOCK_SLEEP_GAP_MS, awakeNow } from '../../../../power/awake-clock'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
@@ -19,6 +20,8 @@ type RunningTool = { name: string; waitingFor?: string[] }
 type Watch = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
+  /** When the silence began, by the wall clock and by the awake clock. */
+  silentSince: number
   activityAt: number
   tools: Map<string, RunningTool>
   paused: Set<string>
@@ -50,7 +53,8 @@ export class ChatWorkerModelWait {
     private readonly deps: ChatWorkerModelWaitDeps,
     private readonly journal: ChatModelWaitJournal = hostJournal,
     private readonly setTimer: Timer = unrefTimer,
-    private readonly now: () => number = Date.now
+    /** Silence counts only while the computer is awake: no agent shows activity while it sleeps. */
+    private readonly now: () => number = awakeNow
   ) {}
 
   /** A chat's working edge starts its watch, if a worker Dispatch is open on it; an idle edge ends
@@ -88,6 +92,7 @@ export class ChatWorkerModelWait {
     const watch: Watch = {
       turnKey: `${sessionId}:${startedAt}`,
       activityAt: startedAt,
+      silentSince: Date.now(),
       tools: new Map(),
       paused: new Set(),
       attention: false,
@@ -142,8 +147,14 @@ export class ChatWorkerModelWait {
     }
   }
 
+  /** Starts the silence at a wall-clock time the computer has been awake since. */
+  private silentFrom(watch: Watch, wallAt: number): void {
+    watch.silentSince = wallAt
+    watch.activityAt = this.now() - (Date.now() - wallAt)
+  }
+
   private recordActivity(watch: Watch, workContinued = false): void {
-    watch.activityAt = this.now()
+    this.silentFrom(watch, Date.now())
     watch.lastRetry = undefined
     watch.earlyWaitingReported = false
     watch.quietReported = false
@@ -177,6 +188,7 @@ export class ChatWorkerModelWait {
         if (!turn || !isRootAgentJournalItem(item)) {
           continue
         }
+        const endsTurn = item.itemId === watch.turnItemId || (watch.seeding && !watch.turnItemId)
         if (turn.state === 'running' && item.itemId !== watch.turnItemId) {
           watch.turnItemId = item.itemId
           watch.turnKey = `${sessionId}:${item.itemId}`
@@ -185,7 +197,7 @@ export class ChatWorkerModelWait {
           watch.stopSuppressed = false
           watch.endInferred = false
           this.recordActivity(watch)
-        } else if (turn.state !== 'running' && item.itemId === watch.turnItemId) {
+        } else if (turn.state !== 'running' && endsTurn) {
           watch.turnItemId = undefined
           watch.tools.clear()
           watch.endInferred = turn.endInferred === true
@@ -279,7 +291,7 @@ export class ChatWorkerModelWait {
     if (watch.attention || watch.paused.size > 0) {
       watch.pausedAt ??= this.now()
     } else if (watch.pausedAt !== undefined) {
-      watch.activityAt += this.now() - Math.max(watch.pausedAt, watch.activityAt)
+      this.silentFrom(watch, Date.now() - Math.max(0, watch.pausedAt - watch.activityAt))
       watch.pausedAt = undefined
     }
     if (watch.seeding || watch.pausedAt !== undefined) {
@@ -306,6 +318,15 @@ export class ChatWorkerModelWait {
   private elapsed(sessionId: string, watch: Watch): void {
     if (this.watches.get(sessionId) !== watch) {
       return
+    }
+    const sleepEnd = this.deps.chatSleepingUntil?.(sessionId) ?? 0
+    if (sleepEnd > watch.silentSince) {
+      const now = Date.now()
+      const computerSlept = now - watch.silentSince - (this.now() - watch.activityAt)
+      // The agent's own sleep stood still with the computer, so its planned end is too early then.
+      const plannedEnd = computerSlept > AWAKE_CLOCK_SLEEP_GAP_MS ? now : sleepEnd
+      this.silentFrom(watch, Math.min(plannedEnd, now))
+      clearChatWorkerModelWaitStalls(watch)
     }
     const waited = this.now() - watch.activityAt
     const remaining = this.waitLimit(watch) - waited

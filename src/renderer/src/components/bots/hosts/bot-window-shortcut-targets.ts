@@ -1,39 +1,36 @@
-import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
+import { selectIsSleepingWorktree } from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import { selectWorktreeActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { VisibleWorktreeShortcutTarget } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { readBots } from '@/lib/bot-catalog'
 import { readBotHostIds } from '@/lib/bot-catalog-snapshot'
-import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
+import { withKeptBotHomes } from '@/lib/bots/hosts/bot-host-kept-homes'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import type { AppState } from '@/store/types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getBotWorkerWorktrees } from '../../../../../shared/bots/workspaces/bot-homes'
-import { walkVisibleBotLines } from '../../../../../shared/bots/work/bot-line-lanes'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import type { HostSectionRow } from '../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getBotWorkerWorktrees } from '#shared/bots/workspaces/bot-homes'
+import { walkVisibleBotLines } from '#shared/bots/work/bot-line-lanes'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import {
   BOTS_GROUP_KEY,
   getLineageGroupKey,
   getWorktreeLineageGroupKey
-} from '../../../../../shared/sidebar-list/sections/group-keys'
-import { isActiveSidebarWorkspace } from '../../../../../shared/sidebar-list/selection/active-workspace'
-import { rankWorktreesForSort } from '../../../../../shared/sidebar-list/sorting/smart-sort'
-import type { BotWindowClaim } from '../../../../../shared/window-ownership/window-claims'
+} from '#shared/sidebar-list/sections/group-keys'
+import { isActiveSidebarWorkspace } from '#shared/sidebar-list/selection/active-workspace'
+import { rankWorktreesForSort } from '#shared/sidebar-list/sorting/smart-sort'
+import type { BotWindowClaim } from '#shared/window-ownership/window-claims'
 import {
   folderWorkspaceKey,
   getActiveSidebarWorkspaceId,
   parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/workspace/identity/workspace-scope'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import { botSmartSortSources } from '../sidebar/ordering/bot-smart-sort-sources'
 import { findBotForWindowClaim, findBotHomeForHost } from './use-current-window-bot'
 import {

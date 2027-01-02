@@ -21,18 +21,18 @@ import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { BotShareDevices } from './bot-share-access'
 import { teammateTabListKey, type TabListPerson } from './teammate-rules'
-import { createSessionTabsTabDeltaDecoder } from '../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
+import { createSessionTabsTabDeltaDecoder } from '#shared/remote-runtime/session-graph/session-tabs-tab-delta'
 import { botShareAsker } from './bot-share-chats'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { createChatAs } from './teammate-chat-create.test-support'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { teammateOwnWorkspaceReads } from './teammate-own-workspace-reads.test-support'
-import { botHome } from '../../../shared/bots/chats/bot-home-of'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { botHome } from '#shared/bots/chats/bot-home-of'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
 import { teammateHomeFirstSettled } from './teammate-home-first'
 import { loadTeammateRigModules } from './teammate-rig-modules.test-support'
 
@@ -95,7 +95,8 @@ export const SHARED = {
   shares: [share(TEAMMATE.accountId, 'Mate'), share(OTHER.accountId, 'Other')]
 }
 
-/** Devices: the owner's `owner-*` computers and phone; Mate's desk and phone; Other's desk. */
+/** Devices: the owner's `owner-*` computers and phone; Mate's desk and phone, and `mate-member`, their
+ *  desk while the team has them as a Member; Other's desk. */
 function shareDevices(): BotShareDevices {
   return {
     teammateOfDevice: (deviceId) =>
@@ -159,7 +160,13 @@ export async function rig(
       makeTestBot({
         id: TEAMMATE.botId,
         folderWorkspaceId: homeFolder,
-        ...SHARED
+        ...SHARED,
+        // An existing teammate has had a Home.
+        shares: SHARED.shares.map((share) =>
+          share.accountId === TEAMMATE.accountId && !options.firstOpen
+            ? { ...share, homeStartedAt: 1 }
+            : share
+        )
       })
     )
     if (!options.firstOpen) {
@@ -172,13 +179,14 @@ export async function rig(
         TEAMMATE_HOMES_SESSION_PARTITION
       )
     }
-    const { botConversationActsFor: store } = opened.runtime.getOrchestrationDb()
+    const { botConversationActsFor: store } =
+      opened.runtime.parts.orchestration.getOrchestrationDb()
     for (const sessionId of [B, C, ...Object.keys(chats)]) {
       store.recordBotConversationActsFor(sessionId, { actsFor: [botShareAsker(SHARED, SCOPE)] })
     }
   }
   profile = opened.profile
-  opened.runtime.botShareDevices = shareDevices()
+  opened.runtime.parts.host.botShareDevices = shareDevices()
   const dispatcher = new RpcDispatcher({ runtime: opened.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   /** `clientKind`: a desktop's by default; `mobile` as a phone's app calls. */
   const context = (deviceId: string, clientKind: 'runtime' | 'mobile' = 'runtime') => ({
@@ -190,7 +198,7 @@ export async function rig(
       ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
     ),
     callerScope: deviceId.startsWith('mate-')
-      ? SCOPE
+      ? { ...SCOPE, ...(deviceId === 'mate-member' ? { member: true as const } : {}) }
       : deviceId.startsWith('other-')
         ? { ...SCOPE, ...OTHER }
         : { kind: 'runtime-paired' as const, grants: [] }
@@ -292,13 +300,13 @@ export async function rig(
     ...teammateOwnWorkspaceReads(opened, homeFolder, TEAMMATE),
     /** A teammate's Home Chat, once opened. */
     homeOf: (teammate: { botId: string; accountId: string } = TEAMMATE) => {
-      const bot = opened.runtime['store']?.getBots?.().find((entry) => entry.id === teammate.botId)
+      const bot = opened.profile.getBots().find((entry) => entry.id === teammate.botId)
       return bot ? botHome(bot, { accountId: teammate.accountId }) : null
     },
     /** A teammate's close of their chat's tab, at the runtime's close entry (`session.tabs.close`
      *  past its read of the caller's list). */
     closeMine: (sessionId: string, options: { expectedTerminalHandle?: string } = {}) =>
-      opened.runtime.closeMobileSessionTab(worktree, `agent-session:${sessionId}`, {
+      opened.runtime.parts.tabClose.closeMobileSessionTab(worktree, `agent-session:${sessionId}`, {
         person: teammateTabListKey(TEAMMATE),
         reason: 'user',
         clientNavigationId: 'mate-desk',
@@ -312,17 +320,17 @@ export async function rig(
     create,
     /** The host's list in the rig's workspace, as the owner's window holds it. */
     hostChats: async () =>
-      (await opened.runtime.listMobileSessionTabs(opened.workspace)).tabs.flatMap((tab) =>
-        tab.type === 'agent-session' ? [tab.sessionId] : []
+      (await opened.runtime.parts.tabs.listMobileSessionTabs(opened.workspace)).tabs.flatMap(
+        (tab) => (tab.type === 'agent-session' ? [tab.sessionId] : [])
       ),
     /** Everything the owner sees of the rig's workspace, byte for byte. */
     ownerView: async () =>
       JSON.stringify({
         desk: await list('owner-desk'),
         phone: await list('owner-phone'),
-        host: await opened.runtime.listMobileSessionTabs(opened.workspace),
+        host: await opened.runtime.parts.tabs.listMobileSessionTabs(opened.workspace),
         saved: savedIds(opened),
-        visible: [B, C, O].filter((id) => opened.host.isSessionTabVisible(id))
+        visible: [B, C, O].filter((id) => opened.host.tabs.isSessionTabVisible(id))
       }),
     reveal: async (deviceId: string, sessionId: string) =>
       expect(

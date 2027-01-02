@@ -1,11 +1,8 @@
-import type { BotGroupJournalLookup } from '../../../../../shared/bots/groups/bot-group'
-import {
-  MAX_EARLIER_OPERATIONS_QUERY,
-  type EarlierOperationsResult
-} from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isBotGroupWokenOperation, type BotGroupJournalLookup } from '#shared/bots/groups/bot-group'
+import { MAX_EARLIER_OPERATIONS_QUERY } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { StructuredAgentSessionLoadOlder } from '../../native-chat/session/structured/read/structured-agent-session-read-owner-contract'
+import type { StructuredAgentSessionLoadOlder } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 
 export type BotGroupHistoryPagingOptions = {
   target: RuntimeClientTarget
@@ -25,7 +22,7 @@ export type BotGroupHistoryPagingOptions = {
   trimHistory: () => void
 }
 
-export type BotGroupMissingOperations = {
+type BotGroupMissingOperations = {
   missingKey: string
   admittedOnPage: boolean
 }
@@ -88,6 +85,10 @@ export function classifyMissingBotGroupOperations(
   const seen = new Set<string>()
   let admittedOnPage = false
   for (const id of operationIds) {
+    // No chat has a send of this id to page to; its saved reply shows until its rows are read.
+    if (isBotGroupWokenOperation(id)) {
+      continue
+    }
     const { submission, prompt, turnId } = journal.readOperation(id)
     if (turnId !== undefined && journal.hasTurnRecord(turnId)) {
       continue
@@ -133,7 +134,7 @@ export async function queryEarliestEarlierOperation(params: {
     if (!params.isCurrent()) {
       return null
     }
-    const result = await callStructuredAgentSession<EarlierOperationsResult>(
+    const result = await callStructuredAgentSession(
       params.target,
       'agentSession.earlierOperations',
       {

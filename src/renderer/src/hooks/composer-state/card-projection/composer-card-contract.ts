@@ -21,47 +21,36 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'selectedRepoRequiresConnection'
     | 'selectedRepoConnectInProgress'
   > &
-  Pick<
-    ComposerGroups['sourceContextState'],
-    'name' | 'attachmentPaths' | 'linkedWorkItem' | 'note'
-  > &
+  Pick<ComposerGroups['sourceContextState'], 'name' | 'linkedWorkItem' | 'note'> &
   Pick<
     ComposerGroups['workspaceIdentityState'],
     | 'branchNameOverride'
     | 'parentWorktreeId'
     | 'smartNameMode'
     | 'reuseSelectedBranch'
-    | 'detectedAgentIds'
     | 'baseBranch'
     | 'startFromResetHint'
     | 'forkPushWarning'
   > &
   Pick<
     ComposerGroups['asyncComposerState'],
-    | 'createMultiple'
-    | 'advancedOpen'
-    | 'setupChoiceRevealRequest'
-    | 'creating'
-    | 'setupDecision'
-    | 'setupAgentStartupPolicy'
-    | 'createError'
-    | 'sparseSelectedPresetId'
+    'createMultiple' | 'advancedOpen' | 'setupChoiceRevealRequest' | 'creating' | 'createError'
   > &
   Pick<
-    ComposerGroups['derivedComposerState'],
+    ComposerGroups['setupScript'],
     | 'setupConfig'
     | 'requiresExplicitSetupChoice'
     | 'shouldWaitForSetupCheck'
     | 'resolvedSetupDecision'
-    | 'sparsePresets'
   > &
-  Pick<ComposerGroups['hostRuntimeEffects'], 'onConnectSelectedRepo'> &
+  Pick<ComposerGroups, 'detectedAgentIds'> &
+  Pick<ComposerGroups['sshConnectActions'], 'onConnectSelectedRepo'> &
   Pick<ComposerGroups['issueSourceActions'], 'smartNameSelection'>
 
 export type ComposerCardActionProps = {
   agentRows?: ComposerAgentRows | null
   selectedRepo?: ComposerGroups['runtimeTargetSelection']['selectedRepo'] | null
-  onRepoChange: ComposerGroups['targetChangeActions']['handleRepoChange']
+  onRepoChange: ComposerGroups['targetChangeActions']['handleHostRepoChange']
   onProjectChange: ComposerGroups['projectTargetActions']['handleProjectChange']
   onProjectHostSetupChange: ComposerGroups['targetChangeActions']['handleProjectHostSetupChange']
   onEphemeralVmRecipeChange: ComposerGroups['runtimeTargetSelection']['setSelectedEphemeralVmRecipeId']
@@ -80,6 +69,7 @@ export type ComposerCardActionProps = {
   onSmartJiraIssueSelect: ComposerGroups['issueSourceActions']['handleSmartJiraIssueSelect']
   onOpenJiraSettings: ComposerGroups['composerNavigationActions']['handleOpenJiraSettings']
   smartNameGitHubSourceContext?: ComposerGroups['sourceContextState']['selectedRepoGitHubSourceContext']
+  githubNumberChoice?: ComposerGroups['githubSubmitResolution']['numberChoice']
   smartNameJiraSourceContext?: ComposerGroups['sourceContextState']['smartNameJiraSourceContext']
   onClearSmartNameSelection: ComposerGroups['issueSourceActions']['handleClearSmartNameSelection']
   reuseEligibleBranch?: ComposerGroups['workspaceIdentityState']['reuseEligibleBranch']
@@ -88,10 +78,6 @@ export type ComposerCardActionProps = {
   onReuseSelectedBranchChange: ComposerGroups['workItemSourceActions']['handleReuseSelectedBranchChange']
   showCreateMultiple: boolean
   onCreateMultipleChange: ComposerGroups['asyncComposerState']['setCreateMultiple']
-  getAttachmentLabel: (pathValue: string) => string
-  onNativeFileDrop?: ComposerGroups['attachmentDropState']['applyNativeDrop']
-  onAddAttachment: () => void
-  onRemoveAttachment: (pathValue: string) => void
   onToggleAdvanced: () => void
   onSetupChoiceRevealed: () => void
   createDisabled: boolean
@@ -99,11 +85,15 @@ export type ComposerCardActionProps = {
   onBaseBranchChange: ComposerGroups['branchStartPointActions']['handleBaseBranchChange']
   branchesEnabled?: boolean
   setupControlsEnabled?: boolean
-  defaultSetupDecision?: 'run' | 'skip' | null
-  onSetupDecisionChange: ComposerGroups['asyncComposerState']['setSetupDecision']
-  onSetupAgentStartupPolicyChange: ComposerGroups['providerRuntimeSync']['handleSetupAgentStartupPolicyChange']
+  setupDecision: ComposerGroups['setupScript']['decision']
+  defaultSetupDecision?: ComposerGroups['setupScript']['defaultDecision']
+  onSetupDecisionChange: ComposerGroups['setupScript']['setDecision']
+  setupAgentStartupPolicy: ComposerGroups['setupAgentStartupPolicy']['policy']
+  onSetupAgentStartupPolicyChange: ComposerGroups['setupAgentStartupPolicy']['changePolicy']
   canUseSparseCheckout: boolean
-  selectedRepoPath: string | null
-  onSparseSelectPreset: ComposerGroups['branchStartPointActions']['handleSparseSelectPreset']
+  sparsePresets: ComposerGroups['sparseCheckout']['presets']
+  sparseSelectedPresetId: ComposerGroups['sparseCheckout']['selectedPresetId']
+  sparseSelectedPresetName: ComposerGroups['sparseCheckout']['selectedPresetName']
+  onSparseSelectPreset: ComposerGroups['sparseCheckout']['select']
   sparseControlsEnabled?: boolean
 }

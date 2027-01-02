@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/webview-drag-passthrough'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
+import { holdPtyResizesForPanelDrag } from '@/lib/pane-manager/pane-layout/pty-resize-hold-for-drag'
 import { useTranslate } from '@/i18n/use-translate'
+import { createSplitDragFrameState } from './pane-split-drag-frame'
 import {
-  getDraggedSplitRatio,
   getSecondPaneMinRatioCap,
   MAX_SPLIT_RATIO,
   measureSplitRatio,
@@ -145,6 +146,15 @@ export function PanelDragHandleBand(): React.JSX.Element {
   return <span className="panel-drag-handle-band" aria-hidden="true" />
 }
 
+/** Outside the component: the React compiler cannot compile try/finally. */
+function runThenRelease(run: () => void, release: () => void): void {
+  try {
+    run()
+  } finally {
+    release()
+  }
+}
+
 export function ResizeHandle({
   direction,
   ratio,
@@ -169,13 +179,15 @@ export function ResizeHandle({
   layoutKey?: unknown
   onResizeStart: () => void
   onResizeEnd?: () => void
-  onRatioChange: (ratio: number) => void
+  /** Returning false discards the drag, and the panes repaint at the rendered ratio. */
+  onRatioChange: (ratio: number) => boolean | void
 }): React.JSX.Element {
   const t = useTranslate()
   const isHorizontal = direction === 'horizontal'
   const [dragging, setDragging] = useState(false)
   const handleRef = useRef<HTMLDivElement>(null)
   const activeResizeCleanupRef = useRef<((updateDragging?: boolean) => void) | null>(null)
+  const renderedRef = useRef({ ratio, valueNow: Math.round(ratio * 100) })
 
   useEffect(
     () => () => {
@@ -210,6 +222,7 @@ export function ResizeHandle({
       handle.setPointerCapture(event.pointerId)
       // Why: a guest page under the first move takes the gesture before capture activates; keep guests click-through.
       const releaseWebviewDragPassthrough = acquireWebviewsDragPassthrough()
+      const releasePtyResizes = holdPtyResizesForPanelDrag()
       const startRect = container.getBoundingClientRect()
       const handleRect = handle.getBoundingClientRect()
       const handleSize = isHorizontal ? handleRect.width : handleRect.height
@@ -218,36 +231,18 @@ export function ResizeHandle({
       const startRatio =
         (secondPaneMinWidth === undefined ? readSplitRatio(firstPane, secondPane) : null) ??
         measureSplitRatio(firstPane, secondPane, isHorizontal)
-      let draggedRatio: number | null = null
-
-      const followPointer = (pointerEvent: PointerEvent): void => {
-        // Why: read the container each event so a mid-drag move or resize (sidebar, window, dock) keeps the seam under the pointer.
-        const rect = container.getBoundingClientRect()
-        const availablePx = (isHorizontal ? rect.width : rect.height) - handleSize
-        const dragged = getDraggedSplitRatio({
-          startRatio,
-          startPos,
-          pos: isHorizontal ? pointerEvent.clientX : pointerEvent.clientY,
-          startContainerPos: isHorizontal ? startRect.left : startRect.top,
-          containerPos: isHorizontal ? rect.left : rect.top,
-          startAvailablePx: (isHorizontal ? startRect.width : startRect.height) - handleSize,
-          availablePx
-        })
-        if (dragged === null) {
-          return
-        }
-        const clamped =
-          secondPaneMinWidth === undefined
-            ? dragged
-            : Math.min(dragged, getSecondPaneMinRatioCap(secondPaneMinWidth, availablePx))
-        draggedRatio = clamped
-        // The read-out follows the drag; the store commits once on release.
-        handle.setAttribute('aria-valuenow', String(Math.round(clamped * 100)))
-        handle.setAttribute('aria-valuetext', `${Math.round(clamped * 100)}%`)
-        // Write pane styles during drag to avoid 60–120 global store updates per second; commit once on release.
-        firstPane.style.flex = `${clamped} 1 0%`
-        secondPane.style.flex = `${1 - clamped} 1 0%`
-      }
+      const dragFrame = createSplitDragFrameState({
+        handle,
+        container,
+        firstPane,
+        secondPane,
+        isHorizontal,
+        secondPaneMinWidth,
+        startRect,
+        handleSize,
+        startPos,
+        startRatio
+      })
 
       const onPointerMove = (moveEvent: PointerEvent): void => {
         // Why: Linux Chromium delivers pointermove while hasPointerCapture() reports false; own by pointerId only.
@@ -259,7 +254,7 @@ export function ResizeHandle({
           cleanup()
           return
         }
-        followPointer(moveEvent)
+        dragFrame.scheduleMove(isHorizontal ? moveEvent.clientX : moveEvent.clientY)
       }
 
       let cleaned = false
@@ -268,11 +263,23 @@ export function ResizeHandle({
           return
         }
         cleaned = true
+        const draggedRatio = dragFrame.finish(updateDragging)
         releaseWebviewDragPassthrough()
-        onResizeEnd?.()
-        if (draggedRatio !== null) {
-          onRatioChange(draggedRatio)
+        const commitRatio = (): void => {
+          if (draggedRatio !== null && onRatioChange(draggedRatio) === false) {
+            // React skips unchanged props, so undo the drag's direct writes itself.
+            const rendered = renderedRef.current
+            firstPane.style.flex = `${rendered.ratio} 1 0%`
+            secondPane.style.flex = `${1 - rendered.ratio} 1 0%`
+            handle.setAttribute('aria-valuenow', String(rendered.valueNow))
+            handle.setAttribute('aria-valuetext', `${rendered.valueNow}%`)
+          }
         }
+        // The release fits terminals to the painted panes, so a refused ratio must be undone first.
+        runThenRelease(commitRatio, () => {
+          releasePtyResizes()
+          onResizeEnd?.()
+        })
         if (updateDragging) {
           setDragging(false)
         }
@@ -300,9 +307,7 @@ export function ResizeHandle({
           return
         }
         // Why: the layout may have shifted since the last move; commit where the pointer actually released.
-        if (draggedRatio !== null) {
-          followPointer(upEvent)
-        }
+        dragFrame.flushRelease(isHorizontal ? upEvent.clientX : upEvent.clientY)
         cleanup()
       }
 
@@ -406,6 +411,9 @@ export function ResizeHandle({
   )
   const percentCap = useSecondPaneMinPercentCap(handleRef, secondPaneMinWidth, isHorizontal)
   const valueNow = Math.min(Math.round(ratio * 100), percentCap ?? 100)
+  useLayoutEffect(() => {
+    renderedRef.current = { ratio, valueNow }
+  }, [ratio, valueNow])
   // Horizontal seams reach up, away from the tab strip below, so they need no gaps.
   const grabSegments = gutter ? (tabRowSegments ?? WHOLE_SEAM) : null
 

@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_CONTRACT_VERSION,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -22,6 +23,10 @@ import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { OrchestrationError } from '../../orchestration-error'
 import { startRemoteOwnedWorker } from './remote-owned-start'
+import { gitHubOfRemoteStart } from '../../../../bots/github/worker-without-github'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { RpcDispatcher } from '../../../rpc/dispatcher'
+import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -63,12 +68,18 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
   const home = createWorkerReleaseFixture()
   const server = createWorkerReleaseFixture()
   try {
-    vi.spyOn(home.runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
-    vi.spyOn(home.runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue(SERVER)
+    vi.spyOn(
+      home.runtime.parts.orchestration,
+      'ensureOrchestrationFederationRelay'
+    ).mockImplementation(() => {})
+    vi.spyOn(
+      home.runtime.parts.orchestration,
+      'resolveOrchestrationWorkerServer'
+    ).mockResolvedValue(SERVER)
     let refuseNext = false
     let answerHook: ((conversationId: string) => void) | undefined
     let forged: ((sent: { adoptTaskId: string }) => unknown) | undefined
-    vi.spyOn(home.runtime, 'callOrchestrationWorkerServer').mockImplementation(
+    vi.spyOn(home.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
       async (_env, method, payload, _timeout, meta) => {
         if (method === 'status.get') {
           return {
@@ -177,7 +188,7 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
 
 function lastServerStartPayload(home: WorkerReleaseFixture): unknown {
   return vi
-    .mocked(home.runtime.callOrchestrationWorkerServer)
+    .mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
     .mock.calls.findLast(([, method]) => method === 'orchestration.workerStart')?.[2]
 }
 
@@ -186,7 +197,7 @@ async function failOnServer(
   { server, startOnServer }: PairedServer,
   requestId: string
 ): Promise<{ taskId: string; dispatchId: string }> {
-  vi.mocked(server.runtime.createTerminal).mockRejectedValueOnce(
+  vi.mocked(server.runtime.parts.launches.createTerminal).mockRejectedValueOnce(
     new Error('ENOSPC: no space left on device')
   )
   const failed = await startOnServer({ spec: 'fails there', agent: 'codex' }, requestId)
@@ -312,7 +323,9 @@ it.each([
       const before = getRemoteDispatch(home.db, live.dispatchId)
       expect(before).toMatchObject({ status: 'dispatched', worker_state: 'starting' })
 
-      vi.mocked(home.runtime.resolveOrchestrationWorkerServer).mockImplementation(async (name) =>
+      vi.mocked(
+        home.runtime.parts.orchestration.resolveOrchestrationWorkerServer
+      ).mockImplementation(async (name) =>
         name === SERVER.name || name === SERVER.environmentId ? SERVER : answering
       )
       paired.forgeNextAnswer((sent) => ({
@@ -352,3 +365,169 @@ it.each([
     })
   }
 )
+
+it('says no worker started only while no send of that start may have reached the server', async () => {
+  await withPairedServer(async ({ home }) => {
+    const call = vi.mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
+    const answer = call.getMockImplementation()!
+    let failures: {
+      method: string
+      stage: 'connect' | 'runtime'
+      code?: string
+      data?: object
+    }[] = []
+    call.mockImplementation(async (...args) => {
+      if (args[1] === failures[0]?.method) {
+        const { code = 'remote_runtime_unavailable', stage, data } = failures.shift()!
+        throw new RemoteRuntimeClientError(code, 'Could not connect.', {
+          pairingStage: stage,
+          data
+        })
+      }
+      return answer(...args)
+    })
+    const dispatcher = new RpcDispatcher({ runtime: home.runtime, methods: ORCHESTRATION_METHODS })
+    const startMethod = 'orchestration.workerStart'
+    const start = (requestId: string) =>
+      dispatcher.dispatch({
+        id: 'start',
+        authToken: 'fixture',
+        method: startMethod,
+        params: {
+          from: 'term_coord',
+          on: 'server',
+          worktree: 'id:repo::worktree',
+          spec: 'Fix the login page',
+          agent: 'codex'
+        },
+        orchestrationRequestId: requestId,
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+      })
+    const noWorker = {
+      ok: false,
+      error: {
+        code: 'remote_runtime_unavailable',
+        message: 'Could not connect.',
+        data: { startSent: false }
+      }
+    }
+
+    failures = [{ method: 'status.get', stage: 'connect' }]
+    expect(await start('req_check_failed')).toMatchObject(noWorker)
+
+    failures = [{ method: startMethod, stage: 'connect' }]
+    expect(await start('req_unsent')).toMatchObject(noWorker)
+
+    // Sent, then its connection dropped: neither it nor its offline retry may claim no worker.
+    failures = [
+      // The server's own claim about a start proves nothing here.
+      { method: startMethod, stage: 'runtime', data: { startSent: false } },
+      // Refused before the server reads the resend, which ends the resending.
+      { method: startMethod, stage: 'runtime', code: 'unauthorized' }
+    ]
+    const lost = await start('req_lost')
+    failures = [{ method: startMethod, stage: 'connect' }]
+    for (const maybeSent of [lost, await start('req_lost')]) {
+      expect(maybeSent).toMatchObject({ ok: false, error: { message: 'Could not connect.' } })
+      expect(maybeSent).not.toHaveProperty('error.data.startSent')
+    }
+  })
+})
+
+it('frees a Task for a retry when its abandon proves the worker failed, and still takes a result that comes home later', async () => {
+  await withPairedServer(async (paired) => {
+    const { home, server } = paired
+    const live = await paired.startOnServer({ spec: 'runs there', agent: 'codex' }, 'req_live')
+    if (!isStartReceipt(live) || !('taskId' in live) || typeof live.taskId !== 'string') {
+      throw new Error('expected a start receipt from the server')
+    }
+    const { taskId, dispatchId } = live
+    const conversationId = getRemoteDispatch(home.db, dispatchId)!.conversation_id
+    paired.deliver(conversationId)
+    const dispatcher = new RpcDispatcher({ runtime: home.runtime, methods: ORCHESTRATION_METHODS })
+    const abandon = async (dispatch: string, state: string) => {
+      paired.forgeNextAnswer(() => ({ dispatchId: dispatch, state, alreadySettled: true }))
+      const answer = await dispatcher.dispatch({
+        id: 'abandon',
+        authToken: 'fixture',
+        method: 'orchestration.workerAbandon',
+        params: { dispatch },
+        orchestrationRequestId: `req_abandon_${dispatch}_${state}`,
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+      })
+      expect(answer).toMatchObject({ ok: true, result: { state } })
+    }
+
+    await abandon(dispatchId, 'succeeded')
+    expect(home.db.tasks.getTask(taskId)?.status).toBe('dispatched')
+
+    // The worker ends there, but its queue item has not come home.
+    server.db.workerStops.beginWorkerStop(dispatchId, 'epoch')
+    server.db.workerStops.settleWorkerStop(dispatchId)
+    await abandon(dispatchId, 'failed')
+    expect(home.db.tasks.getTask(taskId)?.status).toBe('blocked')
+
+    const retried = await paired.startOnServer({ task: taskId, retryOf: dispatchId }, 'req_retry')
+    expect(retried).toMatchObject({ state: 'ready', taskId })
+    if (!isStartReceipt(retried)) {
+      throw new Error('expected a start receipt from the server')
+    }
+    paired.deliver(conversationId)
+    expect(home.db.tasks.getTask(taskId)?.status).toBe('dispatched')
+
+    server.db.workerReports.settleWorkerReport({
+      taskId: server.db.dispatches.getDispatchContextById(retried.dispatchId)!.task_id,
+      dispatchId: retried.dispatchId,
+      outcome: 'failed',
+      result: 'missing credentials'
+    })
+    await abandon(retried.dispatchId, 'failed')
+    expect(home.db.tasks.getTask(taskId)?.status).toBe('blocked')
+    paired.deliver(conversationId)
+    expect(home.db.tasks.getTask(taskId)).toMatchObject({
+      status: 'failed',
+      result: 'missing credentials'
+    })
+  })
+})
+
+it("starts a worker ordered without GitHub in no terminal, which has the server's sign-in", async () => {
+  await withPairedServer(async (paired) => {
+    const { home, server } = paired
+    const order = { from: 'term_coord', on: 'server', worktree: 'id:repo::worktree' }
+    const create = vi.mocked(server.runtime.parts.launches.createTerminal)
+    await expect(
+      startRemoteOwnedWorker(
+        home.runtime,
+        WorkerStartParams.parse({ ...order, spec: 'work there', agent: 'amp' }),
+        { runtime: home.runtime },
+        'req_without',
+        { withoutGitHub: true }
+      )
+    ).rejects.toThrow("apart from the computer's own GitHub sign-in")
+    expect(create).not.toHaveBeenCalled()
+    await paired.startOnServer({ spec: 'a person ordered this', agent: 'codex' }, 'req_plain')
+    expect(create).toHaveBeenCalledOnce()
+  })
+})
+
+it('orders such a worker, and the workers under it, from no server too old to keep to it', async () => {
+  await withPairedServer(async (paired) => {
+    const { home, server } = paired
+    const started = await paired.startOnServer({ spec: 'its helper', agent: 'codex' }, 'req_one')
+    if (!isStartReceipt(started)) {
+      throw new Error('expected a start receipt from the server')
+    }
+    const worker = server.db.workerDispatches.getWorkerDispatch(started.dispatchId)!
+    vi.spyOn(home.db.dispatchDepth, 'liveDispatchOf').mockReturnValue(
+      server.db.dispatches.getDispatchContextById(started.dispatchId)
+    )
+    vi.spyOn(home.db.workerDispatches, 'getWorkerDispatch').mockReturnValue({
+      ...worker,
+      start_options: JSON.stringify({ withoutGitHub: true })
+    })
+    await expect(
+      gitHubOfRemoteStart(home.runtime, SERVER, 'term_coord', { orchestrationCaller: undefined })
+    ).rejects.toThrow('Update Orca on server first')
+  })
+})

@@ -1,6 +1,7 @@
 // Run the real stop and liveness scripts in /bin/sh against an incumbent that died before readiness (#52171).
-import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,13 +17,27 @@ import {
   restoreAfterRejectedCandidate,
   stopTransactionIncumbent
 } from './orcad-transaction-incumbent'
-import { slotProvenStopped, stopOrcadSlot, type OrcadSlotOptions } from './orcad-recovery-slot'
+import {
+  quiesceInterruptedOrcadSlot,
+  slotProvenStopped,
+  type OrcadSlotOptions
+} from './orcad-recovery-slot'
+import { stopOrcadSlot } from './orcad-slot-stop'
 import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { readWslOrcadIncumbent } from '../../wsl/orcad/wsl-orcad-incumbent'
 import { emptyOrcadActivationRecord } from './orcad-activation-record'
+import { ORCAD_LAUNCHER_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import {
+  orcadSlotProcessCommand,
+  parseOrcadSlotProcess,
+  stopNeverReadyOrcadCommand,
+  type OrcadSlotProcess
+} from '../install/launch/orcad-never-ready-process'
+import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
+import { ORCAD_FENCE_OWNER_FILENAME, runWithOrcadFence } from './orcad-activation-fence-scope'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 let root = ''
@@ -184,3 +199,101 @@ describeOnPosix('rolling back past an incumbent that could not start', () => {
     expect(lock.recovered).toHaveBeenCalled()
   })
 })
+
+// The app quit while a Bun server hung in its start, so nothing but its PID file names it.
+describe.skipIf(process.platform !== 'linux')('recovering from an interrupted Bun start', () => {
+  it('stops the hung server, and never a Node one', async () => {
+    const executable = join(remoteDir, 'orcad')
+    const server = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      argv0: `${executable} --json`
+    })
+    try {
+      writeFileSync(join(remoteDir, ORCAD_PID_FILENAME), String(server.pid))
+      const recover = () => quiesceInterruptedOrcadSlot(options(), '0.1.0+old', null)
+      await expect(recover()).rejects.toThrow('could not be confirmed stopped (unknown)')
+      writeFileSync(executable, '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+      await expect(recover()).resolves.toBe('exited')
+    } finally {
+      server.kill('SIGKILL')
+    }
+  })
+})
+
+describe.skipIf(process.platform !== 'linux')(
+  'stopping a Node server that never became ready',
+  () => {
+    let server: ChildProcess
+    let target: OrcadSlotProcess
+    const slot = () => ({
+      host: options().host,
+      remoteInstallDir: remoteDir,
+      nodePath: process.execPath
+    })
+    const send = (signal: 'TERM' | 'KILL', named = target) =>
+      execOrcadRemote(options(), stopNeverReadyOrcadCommand(slot(), named, signal, 1)).then((out) =>
+        out.trim().split('\n').at(-1)
+      )
+    const start = async (script: string): Promise<OrcadSlotProcess> => {
+      writeFileSync(
+        script,
+        "process.on('SIGTERM', () => {}); console.log('up'); setInterval(() => {}, 1000)"
+      )
+      server = spawn(process.execPath, [script, '--json'], { stdio: ['ignore', 'pipe', 'ignore'] })
+      await once(server.stdout!, 'data')
+      writeFileSync(join(remoteDir, ORCAD_PID_FILENAME), String(server.pid))
+      const found = parseOrcadSlotProcess(
+        await execOrcadRemote(options(), orcadSlotProcessCommand(slot()))
+      )
+      return found?.process ?? { pid: Number(server.pid), startedAt: 'none' }
+    }
+    const alive = () => server.exitCode === null && server.signalCode === null
+
+    beforeEach(async () => {
+      target = await start(join(remoteDir, ORCAD_LAUNCHER_FILENAME))
+    })
+    afterEach(() => {
+      server.kill('SIGKILL')
+    })
+
+    it('ends one that ignores SIGTERM', async () => {
+      expect(await send('TERM')).toBe('STILL_RUNNING')
+      expect(await send('KILL')).toBe('KILLED')
+    })
+
+    it.each(['TERM', 'KILL'] as const)(
+      'sends no %s to a server it must not stop',
+      async (signal) => {
+        const readiness = join(remoteDir, ORCAD_READINESS_FILENAME)
+        writeFileSync(readiness, `log line\n${JSON.stringify({ type: 'orca_server_ready' })}\n`)
+        expect(await send(signal)).toBe('UNKNOWN')
+        writeFileSync(readiness, '')
+
+        expect(await send(signal, { ...target, startedAt: '1' })).toBe('UNKNOWN')
+
+        server.kill('SIGSTOP')
+        await expect.poll(() => readFileSync(`/proc/${server.pid}/stat`, 'utf8')).toContain(') T ')
+        expect(await send(signal)).toBe('UNKNOWN')
+        server.kill('SIGCONT')
+
+        const lockDir = join(root, 'fence')
+        mkdirSync(lockDir)
+        writeFileSync(join(lockDir, ORCAD_FENCE_OWNER_FILENAME), 'another desktop')
+        await expect(
+          runWithOrcadFence({ lockDir, token: 'ours' }, () => send(signal))
+        ).rejects.toThrow()
+        expect(alive()).toBe(true)
+      }
+    )
+
+    it('leaves a process with another command line alone', async () => {
+      server.kill('SIGKILL')
+      const named = await start(join(root, 'other.js'))
+      expect(named.startedAt).toBe('none')
+      const startedAt = readFileSync(`/proc/${server.pid}/stat`, 'utf8')
+        .split(') ')[1]
+        .split(' ')[19]
+      expect(await send('KILL', { pid: named.pid, startedAt })).toBe('UNKNOWN')
+      expect(alive()).toBe(true)
+    })
+  }
+)

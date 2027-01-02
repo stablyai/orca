@@ -1,26 +1,27 @@
 import { useEffect, useId, useState } from 'react'
 import { ArrowUpRight, LoaderCircle, RefreshCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { Bot } from '../../../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   lookedDay,
   suggestionLinkLabel,
   type BotUpNext,
   type Suggestion,
   type UpNextState
-} from '../../../../../shared/bots/look-around/bot-look-around'
+} from '#shared/bots/look-around/bot-look-around'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
 import { BotPanelSection } from '../panel/BotPanelSection'
 import { BotRowHoverCard } from '../panel/BotPanelRow'
-import { useBotPanelFold } from '../panel/use-bot-panel-fold'
+import { useBotPanelFold } from '@/lib/bots/panel/use-bot-panel-fold'
 import { dismissSuggestion, lookNow, startSuggestion } from './bot-up-next-actions'
 import { BotLookSteps } from '../look-around/BotLookSteps'
 import { markBotUpNextSeen } from '@/lib/bot-up-next-unseen'
@@ -33,7 +34,7 @@ const LOOKED_TIME = { hour: 'numeric', minute: '2-digit' } as const
 const LOOKED_DATE = { month: 'short', day: 'numeric' } as const
 
 /** "Looked 4:12 PM" today, "Looked yesterday 4:12 PM", then "Looked Oct 29". */
-export function lookedText(at: number, now = Date.now()): string {
+function lookedText(at: number, now = Date.now()): string {
   const day = lookedDay(at, now)
   if (day === 'earlier') {
     return translate('bots.upNext.looked', 'Looked {{time}}', {
@@ -46,22 +47,24 @@ export function lookedText(at: number, now = Date.now()): string {
     : translate('bots.upNext.lookedYesterday', 'Looked yesterday {{time}}', { time })
 }
 
-/** Looking from the click on, before the host's next Activity says the look is running. */
+/** Looking from the click on, before the host's next Activity says the look is running. A teammate's
+ *  Activity never says, so for them only until the host answers the click. */
 export function useLooking(
   bot: Bot,
-  state: UpNextState
+  state: UpNextState | undefined
 ): { looking: boolean; lookNowClicked: () => void } {
   const [askedAt, setAskedAt] = useState<number | null>(null)
-  if (askedAt !== null && state.running) {
+  if (askedAt !== null && state?.running) {
     setAskedAt(null)
   }
-  const starting = askedAt !== null && !state.running && (state.lastLookedAt ?? 0) < askedAt
+  const running = state?.running === true
+  const starting = askedAt !== null && !running && (state?.lastLookedAt ?? 0) < askedAt
   return {
-    looking: state.running || starting,
+    looking: running || starting,
     lookNowClicked: () => {
       setAskedAt(Date.now())
       void lookNow(bot).then((started) => {
-        if (!started) {
+        if (!started || !state) {
           setAskedAt(null)
         }
       })
@@ -116,7 +119,7 @@ function UpNextLookButton({
         aria-disabled={onToggleSteps ? undefined : true}
         onClick={onToggleSteps ?? undefined}
       >
-        <LoaderCircle className="animate-spin" />
+        <AgentWorkingSpinner size={12} classic={<LoaderCircle className="animate-spin" />} />
       </Button>
     )
   }

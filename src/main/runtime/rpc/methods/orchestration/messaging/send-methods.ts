@@ -5,10 +5,11 @@ import {
   dispatchReportMailbox,
   isDispatchReportType
 } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { SendParams } from './send-params'
-import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { isDispatchMutationMessageType } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
-import { resolveMessageRun } from '../routing'
+import { resolveMessageRun, type MessageRouting } from '../routing'
 import {
   assertDispatchMailboxDeliverable,
   resolveBareOrchestrationRecipient
@@ -22,6 +23,8 @@ import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
 import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
+import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
 import { withSendDispatchQuestion } from './send-question-link'
@@ -40,6 +43,20 @@ import { sentSessionRequestRouting } from './sent-session-request-journal'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { withRecipientWarnings, type SendRecipientWarning } from './send-recipient-warning'
 
+function nestedQuestionSender(
+  params: { from?: string; to?: string; type?: string },
+  dispatch: MessageRouting['dispatch'],
+  senderPaneKey: string | undefined
+): MessageRouting['dispatch'] {
+  return !params.to &&
+    params.type === 'question' &&
+    params.from &&
+    dispatch?.creator_dispatch_id &&
+    isDispatchAssignee(dispatch, params.from, senderPaneKey)
+    ? dispatch
+    : undefined
+}
+
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.send',
@@ -52,9 +69,9 @@ export const ORCHESTRATION_SEND_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SendParams,
-    replay: (params, { runtime, replayedMutationReceipt, orchestrationMutation }) =>
-      replayAcceptedSend(runtime, params, replayedMutationReceipt, orchestrationMutation),
+    replay: replayAcceptedSend,
     handler: withPeerMailSend(async (params, context) => {
       const {
         runtime,
@@ -64,7 +81,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         orchestrationCaller,
         orchestrationCompatibilityEvidence
       } = context
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
@@ -140,10 +157,14 @@ export const ORCHESTRATION_SEND_METHODS = [
       if ('receipt' in botRoute) {
         return botRoute.receipt
       }
-      to = botRoute.to
+      const askingWorker = nestedQuestionSender(params, routing.dispatch, senderPaneKey)
+      const resolveMailbox = () =>
+        askingWorker ? dispatchReportMailbox(db, askingWorker) : botRoute.to
+      to = resolveMailbox()
       params = botRoute.body === undefined ? params : { ...params, body: botRoute.body }
 
       const sendWarnings: SendRecipientWarning[] = []
+      let redirectedDispatchId: string | undefined
       let messageRunId = routing.run?.id
       const { capture, planFollowUp } = sentSessionRequestRouting(
         runtime,
@@ -152,7 +173,17 @@ export const ORCHESTRATION_SEND_METHODS = [
         params
       )
       const sentSessionRequest = capture && (await capture)
-      if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
+      // A worker's own report is no work it hands on.
+      const joining = isDispatchMutationMessageType(params.type)
+        ? undefined
+        : joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
+      const joinWorker = joining && (await joining)
+      // The parent can finish during the waits above.
+      to = resolveMailbox()
+      // Resolve bare mailboxes after the room turn lookup, so no chat can move before storage.
+      const bare = !isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')
+      const binding = bare ? await prepareGroupMailBinding(runtime, orchestrationCaller) : undefined
+      if (bare) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
           db,
@@ -176,8 +207,7 @@ export const ORCHESTRATION_SEND_METHODS = [
             { effectsApplied: false }
           )
         }
-        to = recipient.to
-        messageRunId = recipient.runId
+        ;({ to, runId: messageRunId, redirectedDispatchId } = recipient)
         if (recipient.warning) {
           sendWarnings.push(recipient.warning)
         }
@@ -223,10 +253,19 @@ export const ORCHESTRATION_SEND_METHODS = [
             sender,
             params.run
           )
-          addressedDispatchId = resolved.dispatchId
-          to = deliverable.to
-          messageRunId = deliverable.runId ?? messageRunId
-          sendWarnings.push(...deliverable.warnings)
+          if (askingWorker && deliverable.runId !== askingWorker.run_id) {
+            // The parent reads another Run, which cannot hand the question back to this one.
+            addressedDispatchId = undefined
+            to = `run:${askingWorker.run_id}`
+          } else {
+            addressedDispatchId = resolved.dispatchId
+            to = deliverable.to
+            // Only an implicit helper question should follow its parent back to the Run.
+            redirectedDispatchId =
+              askingWorker || to.startsWith('run:') ? addressedDispatchId : undefined
+            messageRunId = deliverable.runId
+            sendWarnings.push(...deliverable.warnings)
+          }
         }
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
@@ -261,8 +300,9 @@ export const ORCHESTRATION_SEND_METHODS = [
         )
         const fed = Boolean(federatedTarget)
         // A Dispatch's worker reply already roots through that Dispatch.
-        const groupMailCaller = addressedDispatchId ? undefined : orchestrationCaller
-        const bindGroupMail = await prepareGroupMailBinding(runtime, groupMailCaller)
+        const bindGroupMail = addressedDispatchId
+          ? () => undefined
+          : (binding ?? (await prepareGroupMailBinding(runtime, orchestrationCaller)))
         const admit = admitPointToPointDelivery(context, to, params, fed, addressedDispatchId)
         const takenByWaiter = admit instanceof Promise ? await admit : admit
         if (admit instanceof Promise && addressedDispatchId) {
@@ -275,6 +315,7 @@ export const ORCHESTRATION_SEND_METHODS = [
           from,
           to,
           dispatchId: routing.dispatchId,
+          redirectedDispatchId,
           messageRunId,
           senderPaneKey,
           legacyCoordinatorRunId: context.legacyCoordinatorRunId,
@@ -286,7 +327,8 @@ export const ORCHESTRATION_SEND_METHODS = [
           sentSessionRequest: federatedTarget ? null : sentSessionRequest,
           mutationReceiptKey: context.orchestrationMutation,
           withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s),
-          bindGroupMail
+          bindGroupMail,
+          joinWorker
         })
         return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, params.type)
       }
@@ -303,7 +345,8 @@ export const ORCHESTRATION_SEND_METHODS = [
         legacyCoordinatorRunId: context.legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
         recordMutationReceipt,
-        withSendWarnings
+        withSendWarnings,
+        joinWorker
       })
     })
   })

@@ -1,3 +1,4 @@
+import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
 import { withLineageProvenance } from '../lineage/runtime-worktree-lineage-resolution'
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from '../lineage/runtime-lineage-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -7,9 +8,10 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { ExecutionHostNotDispatchableError } from '../../../providers/execution-host-provider-dispatch'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import type { PreparationRearmHolder } from '../../../workspaces/creation/preparation/worktree-create-preparation'
-import { invalidateAuthorizedRootsCacheForRepo } from '../../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
+import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import type { RuntimeWorkspaceCreateEvents } from '../../../workspaces/creation/workspace-create-telemetry'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { assertWorkspaceCreateNotInOfflineWsl } from '../../../wsl/host-lifecycle/wsl-offline-project-admission'
 import type { WorkspaceCreationHandle } from '../lifecycle/workspace-lifecycle-creations'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -17,6 +19,7 @@ import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree
 import { extendOrcaWorktreeSettle } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 
+import { refuseWindowsOnlyCreateAgent } from './worktree-create-agent-refusal'
 import type { ManagedWorktreeCreationHost } from './managed-worktree-creation-host'
 import type { WorktreeStartupPlans } from '../startup/worktree-startup-plans'
 import type { CreatedWorktreeTerminals } from '../startup/created-worktree-terminals'
@@ -52,7 +55,7 @@ export class ManagedWorktreeCreation {
     rearm: PreparationRearmHolder,
     events: RuntimeWorkspaceCreateEvents
   ): Promise<CreateWorktreeResult> {
-    this.host.requireStore()
+    const store = this.host.requireStore()
 
     const { assertOpenCodeModelLaunchPreferencesAbsent } =
       await import('../../../opencode/model-launch/opencode-model-startup-plan')
@@ -62,6 +65,9 @@ export class ManagedWorktreeCreation {
     )
 
     const repo = await this.host.resolveRepo(args.repoSelector)
+    // Before the plugin hook, the first thing a create runs.
+    assertWslMoveRepoWritable(store, repo)
+    assertWorkspaceCreateNotInOfflineWsl(repo, store.getSettings())
     return withProjectWorktreeCreate(repo, async () => {
       const { applyWorkspaceCreatePluginHook } =
         await import('../../../plugins/hooks/workspace-create-plugin-hook')
@@ -101,10 +107,11 @@ export class ManagedWorktreeCreation {
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const startup = await resolveManagedWorktreeCreateStartup(args, createSettings, {
+    const planned = resolveManagedWorktreeCreateStartup(args, createSettings, {
       agent: (...inputs) => this.startupPlans.forAgent(repo, ...inputs),
       draft: (...inputs) => this.startupPlans.forDraft(repo, ...inputs)
     })
+    const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.navigation.activate.bind(this.navigation),
       args.navigation,
@@ -177,7 +184,7 @@ export class ManagedWorktreeCreation {
       { createRuntimeLocalManagedWorktree },
       { buildRuntimeSetupReceipt, prepareRuntimeLocalWorktreeSetup },
       { notifyLineageRepos },
-      { startRuntimeLocalWorktreeTerminals }
+      { observeSetupForCallersAgent, startRuntimeLocalWorktreeTerminals }
     ] = await Promise.all([
       import('./runtime-local-worktree-create'),
       import('./runtime-local-worktree-setup'),
@@ -194,10 +201,10 @@ export class ManagedWorktreeCreation {
         this.remoteFetches.resolveRemoteTrackingBase(path, base, ...options),
       hasRemoteTrackingRef: (path, base, ...options) =>
         this.remoteFetches.hasRemoteTrackingRef(path, base, ...options),
-      refreshRemoteTrackingBase: (path, base, ...options) =>
+      getOrStartRemoteTrackingBaseRefresh: (path, base, ...options) =>
         this.remoteFetches.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
-      fetchRemote: (path, remote, ...options) =>
-        this.remoteFetches.fetchRemoteWithCache(path, remote, ...options),
+      fetchMissingBase: (base, options) =>
+        fetchMissingCreateBase(repo, base, this.remoteFetches, options),
       onWorktreeMetadataPersisted: (persistedWorktree) => {
         onWorkspaceCreated(persistedWorktree.id)
         return this.host.lineage.record(persistedWorktree, lineageResolution)
@@ -240,8 +247,13 @@ export class ManagedWorktreeCreation {
       repo.id,
       lineage?.parentWorktreeId
     )
+    const request = observeSetupForCallersAgent(args, {
+      setup,
+      startup: startup.effectiveStartup,
+      createdWithAgent: startup.effectiveCreatedWithAgent
+    })
     const terminalResult = await startRuntimeLocalWorktreeTerminals({
-      request: args,
+      request,
       repo,
       worktree,
       setup,
@@ -262,6 +274,10 @@ export class ManagedWorktreeCreation {
       branch: worktree.branch,
       ...createdWorktreeLifecycleIdentity(worktree)
     })
+    // Last, because a phone cuts a long text at its end.
+    const warning = [terminalResult.warning, localCreate.companionSetupWarning]
+      .filter(Boolean)
+      .join(' ')
     return {
       worktree: {
         ...worktree,
@@ -273,7 +289,7 @@ export class ManagedWorktreeCreation {
       },
       ...(lineageInput ? metadataResult : {}),
       ...(terminalResult.returnedSetup ? { setup: terminalResult.returnedSetup } : {}),
-      ...(args.awaitTerminalProvisioning
+      ...(request.awaitTerminalProvisioning
         ? {
             setupReceipt: buildRuntimeSetupReceipt(
               preparedSetup,
@@ -284,7 +300,8 @@ export class ManagedWorktreeCreation {
         : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
-      ...(terminalResult.warning ? { warning: terminalResult.warning } : {}),
+      ...(warning ? { warning } : {}),
+      ...(localCreate.staleBase ? { staleBase: localCreate.staleBase } : {}),
       ...(localCreate.baseFallback ? { baseFallback: localCreate.baseFallback } : {}),
       ...(addResult.localBaseRefRefresh
         ? { localBaseRefRefresh: addResult.localBaseRefRefresh }

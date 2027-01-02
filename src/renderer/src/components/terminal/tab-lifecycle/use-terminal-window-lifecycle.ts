@@ -4,9 +4,9 @@ import { isIntentionalAppRestartInProgress } from '@/app-shell/updates/updater-b
 import { preventUnloadAndScheduleShutdownCheckpointReset } from '@/app-shell/shutdown/shutdown-checkpoint-guard'
 import { setWindowCloseRequestHandler } from '../../../app-shell/shutdown/window-close-request-coordinator'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
-import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { filesToAskAboutOnClose } from '@/store/slices/editor/closing/files-to-ask-about-on-close'
 import type { PendingWindowClose } from '../workspace-files/use-terminal-editor-close-foundation'
-import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
   collectBrowserWebviewIds,
   destroyWebviewsRemovedFromStore
@@ -43,7 +43,7 @@ export function useTerminalWindowLifecycle(
       if (isIntentionalAppRestartInProgress()) {
         return
       }
-      if (filesWithUnsavedEdits(useAppStore.getState()).length > 0) {
+      if (filesToAskAboutOnClose(useAppStore.getState()).length > 0) {
         preventUnloadAndScheduleShutdownCheckpointReset(event, window)
       }
     }

@@ -4,7 +4,7 @@ import { readLastUserPromptFromTranscriptAsync } from '../../transcript-lines'
 
 export type AntigravityTranscriptOrigin = 'root' | 'child' | 'unknown'
 
-export type AntigravityTranscriptPromptCacheEntry = {
+type AntigravityTranscriptPromptCacheEntry = {
   ino: number
   size: number
   mtimeMs: number
@@ -30,9 +30,7 @@ function setBoundedCacheEntry<V>(map: Map<string, V>, key: string, value: V): vo
   map.set(key, value)
 }
 
-export function classifyAntigravityTranscriptOrigin(
-  firstRecord: unknown
-): AntigravityTranscriptOrigin {
+function classifyAntigravityTranscriptOrigin(firstRecord: unknown): AntigravityTranscriptOrigin {
   if (typeof firstRecord !== 'object' || firstRecord === null) {
     return 'unknown'
   }
@@ -55,7 +53,7 @@ export function classifyAntigravityTranscriptOrigin(
   return 'unknown'
 }
 
-export function rememberAntigravityTranscriptOrigin(
+function rememberAntigravityTranscriptOrigin(
   state: HookListenerState,
   transcriptPath: string,
   origin: AntigravityTranscriptOrigin
@@ -76,7 +74,7 @@ export function classifyAndCacheAntigravityTranscriptOrigin(
   return origin
 }
 
-export function rememberAntigravityTranscriptPrompt(
+function rememberAntigravityTranscriptPrompt(
   state: HookListenerState,
   transcriptPath: string,
   entry: AntigravityTranscriptPromptCacheEntry

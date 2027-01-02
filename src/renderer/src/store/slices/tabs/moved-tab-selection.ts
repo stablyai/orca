@@ -1,4 +1,4 @@
-import { retireRemovedNativeChatTabs } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
+import { retireRemovedNativeChatTabs } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-retirement'
 // Select moved and newly created tabs with the frame showing them; a later reply may already be superseded.
 
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
@@ -69,7 +69,7 @@ function movedTabSelectionPatch(state: AppState, intent: MovedTabSelection): Par
 }
 
 /** `patch` plus the selection of each moved tab it shows out of its old group, and those moves. */
-export function withMovedTabSelections(
+function withMovedTabSelections(
   before: AppState,
   patch: Partial<AppState>
 ): { patch: Partial<AppState>; taken: MovedTabSelection[] } {
@@ -95,10 +95,7 @@ export function withMovedTabSelections(
 }
 
 /** `state` with each of `taken`'s moved tabs selected, as the frame that took them selects it. */
-export function withMovedTabsSelected(
-  state: AppState,
-  taken: readonly MovedTabSelection[]
-): AppState {
+function withMovedTabsSelected(state: AppState, taken: readonly MovedTabSelection[]): AppState {
   return taken.reduce<AppState>(
     (next, intent) => ({ ...next, ...movedTabSelectionPatch(next, intent) }),
     state
@@ -131,7 +128,7 @@ function createdTabSelectionPatch(state: AppState, intent: CreatedTabSelection):
 }
 
 /** `patch` plus the selection of each created terminal tab it first draws, and those creates. */
-export function withCreatedTabSelections(
+function withCreatedTabSelections(
   before: AppState,
   patch: Partial<AppState>
 ): { patch: Partial<AppState>; taken: CreatedTabSelection[] } {
@@ -154,10 +151,7 @@ export function withCreatedTabSelections(
 }
 
 /** `state` with each of `taken`'s newly created tabs selected, as the frame that took them selects it. */
-export function withCreatedTabsSelected(
-  state: AppState,
-  taken: readonly CreatedTabSelection[]
-): AppState {
+function withCreatedTabsSelected(state: AppState, taken: readonly CreatedTabSelection[]): AppState {
   return taken.reduce<AppState>(
     (next, intent) => ({ ...next, ...createdTabSelectionPatch(next, intent) }),
     state

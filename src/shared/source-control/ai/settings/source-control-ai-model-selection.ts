@@ -10,6 +10,11 @@ import {
   resolveWorkspaceTextAgent,
   type CommitMessageAgentChoice
 } from '../generation/commit-message-agent-spec'
+import {
+  hasWindowSuffix,
+  unlistedModelLabel,
+  withoutWindowSuffix
+} from '../../../agent-session/options/model-catalog/model-id-label'
 import type { GlobalSettings } from '../../../settings/global-settings-types'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 import type {
@@ -184,6 +189,25 @@ export function getTextGenerationModels<T extends CommitMessageAiModelCapability
   return [...specModels, ...discovered.filter((model) => !specIds.has(model.id))]
 }
 
+/** Keeps a saved plain Claude id whose listing names only its `[1m]` row: a pick never moves to another window. */
+export function withSavedPlainModel(
+  models: CommitMessageAiModelCapability[],
+  agentId: TuiAgent,
+  savedId: string | undefined
+): CommitMessageAiModelCapability[] {
+  if (agentId !== 'claude' || !savedId || models.some((model) => model.id === savedId)) {
+    return models
+  }
+  const windowRow = models.find(
+    (model) => hasWindowSuffix(model.id) && withoutWindowSuffix(model.id) === savedId
+  )
+  if (!windowRow) {
+    return models
+  }
+  const { isDefault: _isDefault, ...capability } = windowRow
+  return [...models, { ...capability, id: savedId, label: unlistedModelLabel(agentId, savedId) }]
+}
+
 // The settings picker re-lists on open, so a day bounds how long a login switch can hide a model.
 const ACCOUNT_LISTING_FRESH_MS = 24 * 60 * 60 * 1000
 
@@ -245,18 +269,18 @@ export function selectPersistedModelId(args: {
   return picks.find((pick) => pick !== undefined && args.isAvailable(pick))
 }
 
-export function resolveThinkingLevel(args: {
+type ThinkingLevelArgs = {
   model: CommitMessageAiModelCapability
   source: SourceControlAiSettings
   legacy: CommitMessageAiSettings | null | undefined
   repoOverrides: RepoSourceControlAiOverrides | null | undefined
   operation: AiTextOperation
   agentId: TuiAgent
-}): string | undefined {
+}
+
+/** The effort saved for this model, when the model still offers it. */
+export function savedThinkingLevel(args: ThinkingLevelArgs): string | undefined {
   const { model, source, legacy, repoOverrides, operation, agentId } = args
-  if (!model.thinkingLevels?.length) {
-    return undefined
-  }
   const operationLevel =
     (isGlobalAiTextAction(operation)
       ? undefined
@@ -270,7 +294,11 @@ export function resolveThinkingLevel(args: {
       : (operationLevel ??
         source.selectedThinkingByModel[model.id] ??
         legacy?.selectedThinkingByModel?.[model.id])
-  return model.thinkingLevels.some((level) => level.id === persisted)
-    ? persisted
-    : model.defaultThinkingLevel
+  return model.thinkingLevels?.find((level) => level.id === persisted)?.id
+}
+
+export function resolveThinkingLevel(args: ThinkingLevelArgs): string | undefined {
+  return args.model.thinkingLevels?.length
+    ? (savedThinkingLevel(args) ?? args.model.defaultThinkingLevel)
+    : undefined
 }

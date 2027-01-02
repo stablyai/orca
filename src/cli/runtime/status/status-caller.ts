@@ -1,9 +1,6 @@
-import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type {
-  CliStatusCaller,
-  OrchestrationCallerShowResult
-} from '../../../shared/orchestration/orchestration-caller-status'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../../shared/orchestration/orchestration-session-caller-codes'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { CliStatusCaller } from '#shared/orchestration/orchestration-caller-status'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import type { RuntimeClient } from '../client'
 import { RuntimeClientError } from '../connection/types'
 
@@ -23,11 +20,9 @@ export async function resolveCliStatusCaller(
     return undefined
   }
   try {
-    const response = await client.call<OrchestrationCallerShowResult>(
-      'orchestration.callerShow',
-      undefined,
-      { timeoutMs: CALLER_SHOW_TIMEOUT_MS }
-    )
+    const response = await client.call('orchestration.callerShow', undefined, {
+      timeoutMs: CALLER_SHOW_TIMEOUT_MS
+    })
     return response.result.caller ?? undefined
   } catch (error) {
     if (error instanceof RuntimeClientError && SESSION_REFUSAL_CODES.has(error.code)) {

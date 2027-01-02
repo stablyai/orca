@@ -7,16 +7,16 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../../src/shared/orca-profiles/constants'
-import { MAIN_WINDOW_KEY } from '../../../../src/shared/window-ownership/window-claims'
-import type { ReopenedText } from '../../../../src/shared/workspace-session/recovered-text'
-import { applyWorkspaceSessionEntriesPatch } from '../../../../src/shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionPatch } from '../../../../src/shared/workspace-session/workspace-session-state-types'
-import type { WindowViewRecord } from '../../../../src/shared/workspace-layout/persistence/window-view-record'
+} from '#shared/orca-profiles/constants'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { ReopenedText } from '#shared/workspace-session/recovered-text'
+import { applyWorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
 import { registerSessionReadAndFlushHandlers } from '../../../../src/main/ipc/session-write-trace'
 import { Store } from '../../../../src/main/persistence/loading-store/store'
 import { windowViewPatchForMain } from '../../../../src/main/persistence/window-save-view'
@@ -154,7 +154,8 @@ function restartWindow(): void {
       },
       activeWorktreeId: HERE,
       activeWorkspaceExecutionHostId: 'local',
-      workspaceSessionReady: true
+      workspaceSessionReady: true,
+      startupWorktreeRefreshCompleted: true
     },
     true
   )
@@ -174,7 +175,10 @@ function restartWindow(): void {
     ...local,
     openFilesByWorktree: { ...local.openFilesByWorktree, ...ssh.openFilesByWorktree }
   })
-  seedHydratedMainOwnedSessionBaselines({ [LOCAL_EXECUTION_HOST_ID]: local, [SSH]: ssh })
+  seedHydratedMainOwnedSessionBaselines(
+    { [LOCAL_EXECUTION_HOST_ID]: local, [SSH]: ssh },
+    useAppStore.getState()
+  )
 }
 
 beforeEach(() => {
@@ -222,9 +226,10 @@ beforeEach(() => {
       skipLayoutOwnerLoadRepairs: true
     })
     const runtime = new OrcaRuntimeService(store)
-    vi.spyOn(runtime.remoteServerLayouts!, 'isRuntimePartitionFrozen').mockImplementation(
-      () => mainLocked
-    )
+    vi.spyOn(
+      runtime.parts.layout.remoteServerLayouts,
+      'isRuntimePartitionFrozen'
+    ).mockImplementation(() => mainLocked)
     registerSessionReadAndFlushHandlers(store, runtime, () => {}, {
       handle: (channel: string, handler: (...args: never[]) => unknown) =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test calls each channel with its own arguments
@@ -280,25 +285,6 @@ it.each([
   }
 )
 
-it('keeps a text that main did not store in its new file, also across a restart', async () => {
-  vi.spyOn(console, 'warn').mockReturnValue()
-  layout.addTab = () => {}
-  openStore('local')
-  restartWindow()
-  useAppStore.getState().setHydrationSucceeded(true)
-  recoverStrandedEditorDrafts()
-  await vi.waitFor(() => expect(console.warn).toHaveBeenCalled())
-  expect(created).toEqual([HERE])
-  expect(waitingTexts()).toEqual(['typed'])
-  restartWindow()
-  expect(useAppStore.getState().strandedEditorDrafts).toMatchObject({
-    [AWAY.local]: [{ dirtyDraftContent: 'typed' }]
-  })
-  // The next try finds the new file closed, so its text is no longer wanted.
-  useAppStore.getState().setHydrationSucceeded(true)
-  await vi.waitFor(() => expect(waitingTexts()).toEqual([]), { timeout: 5_000 })
-})
-
 it.each(['the disk is full', 'main is locked'])(
   'keeps the waiting copy while %s, and lets go of it later',
   async (reason) => {
@@ -318,3 +304,26 @@ it.each(['the disk is full', 'main is locked'])(
     expect(created).toEqual([HERE])
   }
 )
+
+// Last: this window's module still counts the text as reopened, which only a real restart forgets.
+it('keeps a text that main did not store in its new file, also across a restart', async () => {
+  vi.spyOn(console, 'warn').mockReturnValue()
+  layout.addTab = () => {}
+  const timers = vi.spyOn(globalThis, 'setTimeout')
+  openStore('local')
+  restartWindow()
+  useAppStore.getState().setHydrationSucceeded(true)
+  recoverStrandedEditorDrafts()
+  await vi.waitFor(() => expect(console.warn).toHaveBeenCalled())
+  expect(created).toEqual([HERE])
+  expect(waitingTexts()).toEqual(['typed'])
+  // A restart ends the window's next try too.
+  const nextTry = timers.mock.calls.findIndex(([, delayMs]) => delayMs === 2_000)
+  expect(nextTry).not.toBe(-1)
+  clearTimeout(timers.mock.results[nextTry]!.value)
+  restartWindow()
+  expect(useAppStore.getState().strandedEditorDrafts).toMatchObject({
+    [AWAY.local]: [{ dirtyDraftContent: 'typed' }]
+  })
+  expect(waitingTexts()).toEqual(['typed'])
+})

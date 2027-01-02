@@ -2,7 +2,7 @@ import type { FocusTerminalPaneDetail } from '@/constants/terminal'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { resolveLeafIdForManager } from '@/lib/pane-manager/pane-key-resolution'
 import { useAppStore } from '@/store/index'
-import { flashFocusedPaneRim } from './focused-pane-rim-flash'
+import { flashFocusedPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 
 type FocusTerminalPaneManager = {
   getNumericIdForLeaf(leafId: string): number | null
@@ -54,9 +54,9 @@ export function handleFocusTerminalPaneDetail(
     }
     return
   }
-  const expandedPaneId = detail.collapseExpandedPane ? expandedPaneIdRef.current : null
-  if (expandedPaneId !== null && expandedPaneId !== resolution.numericPaneId) {
-    // Toggling the expanded pane collapses it, as moving to another pane does.
+  const expandedPaneId = expandedPaneIdRef.current
+  const otherExpanded = expandedPaneId !== null && expandedPaneId !== resolution.numericPaneId
+  if (otherExpanded && detail.collapseExpandedPane) {
     toggleExpandPane(expandedPaneId)
   }
   manager.setActivePane(resolution.numericPaneId, { focus: true })
@@ -73,7 +73,10 @@ export function handleFocusTerminalPaneDetail(
   if (detail.flashFocusedPane) {
     const pane = manager.getPanes().find((candidate) => candidate.id === resolution.numericPaneId)
     if (pane) {
-      flashFocusedPaneRim(pane.container)
+      flashFocusedPaneRim(
+        pane.container,
+        detail.flashFocusedPane === 'preview' ? 'preview' : 'default'
+      )
     }
   }
   if (detail.ackPaneKeyOnSuccess) {

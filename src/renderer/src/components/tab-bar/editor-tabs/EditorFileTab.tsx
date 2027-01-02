@@ -1,12 +1,14 @@
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useSortable } from '@dnd-kit/sortable'
 import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
-import { getEditorDisplayLabel } from '@/components/editor/panel/header/editor-labels'
+import { cn } from '@/lib/class-names'
+import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
@@ -23,6 +25,7 @@ import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { canOpenMarkdownPreview } from '@/components/editor/view-mode/markdown-preview-controls'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-lazy'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
@@ -35,6 +38,7 @@ import { useTabCustomEditor } from '@/store/plugins/file-editors/plugin-custom-e
 import { EditorFileTabIcon, TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
 import type { EditorFileTabProps } from './editor-file-tab-props'
 import { appStoreActions } from '@/store/actions'
+import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 
 export default function EditorFileTab({
   file,
@@ -102,39 +106,56 @@ export default function EditorFileTab({
   const [isRenaming, setIsRenaming] = useState(false)
   const renameInputRef = useRef<HTMLInputElement>(null)
   const renameFocusFrameRef = useRef<number | null>(null)
+  const restoreFocusFrameRef = useRef(0)
   const skipMenuFocusRestoreRef = useRef(false)
   // Escape unmounts the input and triggers focusout; suppress that trailing blur so cancel cannot commit.
   const renameCancelledRef = useRef(false)
   // Rename only concrete editable files; virtual/diff/conflict views and agent-owned read-only artifacts cannot safely move.
   const canRename = file.mode === 'edit' && !file.diffSource && !file.conflict && !file.readOnly
+  const restoreEditorFocus = async (rename?: Promise<void> | null): Promise<void> => {
+    const { activeWorktreeId } = useAppStore.getState()
+    cancelAnimationFrame(restoreFocusFrameRef.current)
+    // Typing into the old editor during a rename can be lost when it remounts.
+    await rename
+    // The focused rename input must unmount before focus counts as unclaimed.
+    restoreFocusFrameRef.current = requestAnimationFrame(() => {
+      if (useAppStore.getState().activeWorktreeId === activeWorktreeId) {
+        // A renamed file loads again under its new path.
+        focusFrontPane(dragData.worktreeId, null, { waitForContent: Boolean(rename) })
+      }
+    })
+  }
+  useEffect(() => () => cancelAnimationFrame(restoreFocusFrameRef.current), [])
 
   const openRenameInput = (): void => {
     if (!canRename) {
       return
     }
+    cancelAnimationFrame(restoreFocusFrameRef.current)
     renameCancelledRef.current = false
     setIsRenaming(true)
   }
 
-  const commitRename = (): void => {
+  /** Returns the rename it started, if any. */
+  const commitRename = (): Promise<void> | null => {
     if (renameCancelledRef.current) {
       setIsRenaming(false)
-      return
+      return null
     }
     const input = renameInputRef.current
     if (!input) {
       setIsRenaming(false)
-      return
+      return null
     }
     const newName = renamedFileName(input.value, basename(file.filePath))
     // Consume Enter’s trailing blur so one action cannot rename twice against the old path.
     renameCancelledRef.current = true
     setIsRenaming(false)
     if (!newName) {
-      return
+      return null
     }
     const worktreePath = getUntitledFileRoot(file, worktree?.path ?? null)
-    void renameFileOnDisk({
+    return renameFileOnDisk({
       oldPath: file.filePath,
       newName,
       worktreeId: file.worktreeId,
@@ -200,11 +221,26 @@ export default function EditorFileTab({
 
   const middleClickCloses = !isPinned && !isRenaming
   const dragListeners = isRenaming ? undefined : listeners
+  const activate = (by: 'press' | 'key'): void => {
+    onActivate()
+    // A file takes the keyboard as it mounts, and this one is on screen already. After a key press the
+    // tab keeps it: a held Enter would be typed into the file.
+    if (isActive && by === 'press') {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
+      void restoreEditorFocus()
+    }
+  }
   const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
-    onActivate,
+    onActivate: activate,
     disabled: isRenaming
   })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const slotProps = useTabStripSlotProps(file.tabId ?? file.id, isActive)
 
   const tabRoot = (
@@ -247,7 +283,13 @@ export default function EditorFileTab({
       }}
     >
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
+      <span
+        className={cn(
+          'mr-1 flex min-w-0 flex-1 items-baseline gap-1',
+          // In a crowded strip the file name keeps its room and the "deleted" note drops out of sight.
+          isMissingFileMutation && !isRenaming && 'h-4 flex-wrap overflow-hidden'
+        )}
+      >
         {isRenaming ? (
           <TabRenameInput
             ref={setRenameInputElement}
@@ -269,19 +311,25 @@ export default function EditorFileTab({
               if (e.key === 'Enter') {
                 e.preventDefault()
                 e.stopPropagation()
-                commitRename()
+                void restoreEditorFocus(commitRename())
               } else if (e.key === 'Escape') {
                 e.preventDefault()
                 e.stopPropagation()
                 renameCancelledRef.current = true
                 setIsRenaming(false)
+                void restoreEditorFocus()
               }
             }}
-            onBlur={commitRename}
+            onBlur={(event) => runOnFieldLeave(event.currentTarget, () => void commitRename())}
           />
         ) : (
           <span
-            className={`${TAB_LABEL_WIDTH_CLASSES}${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`}
+            className={cn(
+              TAB_LABEL_WIDTH_CLASSES,
+              isPreviewTab && 'italic',
+              isMissingFileMutation &&
+                'min-w-[calc-size(max-content,min(size,1.75rem))] line-through'
+            )}
             style={tabStatusStyle}
             onDoubleClick={(e) => {
               if (isPreviewTab && onMakePermanent) {
@@ -356,8 +404,13 @@ export default function EditorFileTab({
       </ContextMenuTrigger>
 
       {hasOpenedMenu ? (
-        <React.Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="tab.editor-context-menu"
+          openKey={menuOpen}
+          onFail={() => setMenuOpen(false)}
+        >
           <LazyEditorFileTabContextMenu
+            fallback={null}
             file={file}
             unifiedTabId={dragData.unifiedTabId}
             groupId={dragData.groupId}
@@ -382,7 +435,7 @@ export default function EditorFileTab({
             onCloseSplitPane={onCloseSplitPane}
             onOpenMarkdownPreview={openMarkdownPreview}
           />
-        </React.Suspense>
+        </LazyOverlayBoundary>
       ) : null}
     </ContextMenu>
   )

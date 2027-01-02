@@ -1,3 +1,4 @@
+import { pendingWindowOwnershipResume } from '../runtime/window-ownership/window-ownership-resume'
 import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
 import { readAutomationRunReceipt } from './launch/automation-run-receipt'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
@@ -15,6 +16,7 @@ import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
+import { readRunAgentShellReturn } from './observation/run-agent-shell-return'
 import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/automations/bot-could-not-finish'
@@ -44,6 +46,7 @@ export function createRuntimeAutomationService(input: {
   /** Only server processes execute remote_host_service schedules. */
   allowRemoteHostScheduling: boolean
   isHostQuitting?: () => boolean
+  onTelemetryTick?: () => unknown
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
   // Launch handles remain usable before pane-key lookup resolves.
@@ -134,16 +137,30 @@ export function createRuntimeAutomationService(input: {
   const observer = createRuntimeAutomationRunTerminalObserver(
     runtime,
     {
-      getAgentStatusRowsForPane: (paneKey) => runtime.getAgentStatusRowsForPane(paneKey),
+      getAgentStatusRowsForPane: (paneKey) =>
+        runtime.parts.agents.getAgentStatusRowsForPane(paneKey),
       getAcceptedReply: (paneKey, leadTurnKey) =>
-        runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
-      subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
+        runtime.parts.host.getAcceptedAgentReply(paneKey, leadTurnKey),
+      subscribeStatusChanges: (listener) =>
+        runtime.parts.host.subscribeAgentStatusRowChanges(listener),
       awaitLimitSwitch: (paneKey, turnEndedAt) =>
-        runtime.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
+        runtime.parts.usageLimits.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
       agentCommandsForRun: (run) =>
         automationAgentCommands(
           store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
+        ),
+      readShellReturn: (run, handle) => {
+        const agent = store
+          .listAutomations()
+          .find((entry) => entry.id === run.automationId)?.agentId
+        return readRunAgentShellReturn(
+          runtime,
+          run,
+          handle,
+          isTuiAgent(agent) ? agent : null,
+          store.getSettings()
         )
+      }
     },
     createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
   )
@@ -152,12 +169,12 @@ export function createRuntimeAutomationService(input: {
     codexUsage,
     terminalObserver: {
       ...observer,
-      resolveRunTerminal: (run) => {
+      resolveRunTerminal: (run, resuming) => {
         if (run.sessionKind === 'chat') {
           return `automation:${run.id}`
         }
         if (run.status === 'dispatching') {
-          const records = runtime.openedAgentSessionRecordStore()
+          const records = runtime.parts.host.openedAgentSessionRecordStore()
           const automation = store.listAutomations().find((entry) => entry.id === run.automationId)
           // A run that sends its own prompt (a chat, or any run of an agent identity) is settled, and
           // its owner told, by observeCompletion, not stranded silently.
@@ -169,7 +186,7 @@ export function createRuntimeAutomationService(input: {
             return `automation:${run.id}`
           }
           if (!records) {
-            void runtime.openAgentSessionRecordStore().catch((error: unknown) => {
+            void runtime.parts.host.openAgentSessionRecordStore().catch((error: unknown) => {
               console.warn('[automations] could not read accepted Chat operation:', error)
             })
           }
@@ -177,15 +194,16 @@ export function createRuntimeAutomationService(input: {
           return null
         }
         return (
-          (run.terminalPaneKey ? launchedHandles.get(run.terminalPaneKey) : undefined) ??
-          observer.resolveRunTerminal(run)
+          (!resuming && run.terminalPaneKey
+            ? launchedHandles.get(run.terminalPaneKey)
+            : undefined) ?? observer.resolveRunTerminal(run)
         )
       },
       observeCompletion: async (handle, options) => {
         let run = options.run
         if (run && handle.startsWith('automation:')) {
           if (!run.chatSessionId) {
-            const records = await runtime.openAgentSessionRecordStore()
+            const records = await runtime.parts.host.openAgentSessionRecordStore()
             const automation = store
               .listAutomations()
               .find((entry) => entry.id === run?.automationId)
@@ -267,19 +285,30 @@ export function createRuntimeAutomationService(input: {
       }
     },
     isHostQuitting: input.isHostQuitting,
-    onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
+    pendingQuitResume: () => pendingWindowOwnershipResume(runtime),
+    onAutomationsChanged: (payload) => runtime.parts.events.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
     ...botAutomationServiceOptions(runtime),
     chatDispatcher,
     terminalLauncher: {
       launch: launchTerminal,
-      available: () => runtime.canOpenRunTerminals()
+      available: () => runtime.parts.window.canOpenRunTerminals()
     },
     runTerminalRetention: (owner) => createRuntimeRunTerminalRetention(owner, store, runtime)
   })
   service.wakeGate.settled = () => automationSystemSettled()
-  runtime.setAutomationService(service)
+  runtime.parts.commands.automations.setService(service)
   bindBotAutomations(service, store, runtime)
+  if (input.onTelemetryTick) {
+    const withTelemetry = (action: (() => void) | null) => () => {
+      action?.()
+      void Promise.resolve()
+        .then(input.onTelemetryTick)
+        .catch(() => {})
+    }
+    service.onTick = withTelemetry(service.onTick)
+    service.start = withTelemetry(service.start.bind(service))
+  }
   return service
 }
 

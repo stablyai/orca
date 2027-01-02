@@ -5,15 +5,15 @@ import { isQuietGitControlFlowExit } from '../command-runner/host-routing/git-co
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { WorktreePushTargetRow } from '../../persistence/loading-store/worktree-metadata/worktree-host-meta-projection'
 import type { Store } from '../../persistence/loading-store/store'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
-import { githubRepoIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { iterateProcessOutputLines } from '../../../shared/process-observation/process-output-field-scanner'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { iterateProcessOutputLines } from '#shared/process-observation/process-output-field-scanner'
 
 export type GitRemoteExec = (
   args: string[],
@@ -197,14 +197,14 @@ function isBranchConfigSeparator(code: number): boolean {
 }
 
 // Deferred materialization may omit store flags; read the repo-local Orca-created marker too.
-async function remoteHasOrcaProvenance(
+export async function remoteHasOrcaProvenance(
   execGit: GitRemoteExec,
   repoPath: string,
   remoteName: string
 ): Promise<boolean> {
   try {
     const { stdout } = await execGit(
-      ['config', '--get', `remote.${remoteName}.orca-created`],
+      ['config', '--local', '--get', `remote.${remoteName}.orca-created`],
       repoPath
     )
     return stdout.trim() === 'true'
@@ -220,6 +220,13 @@ export async function removeUnusedRemote(
   unused: () => boolean
 ): Promise<boolean> {
   if (!unused()) {
+    return false
+  }
+  const { stdout } = await execGit(
+    ['config', '--get', '--default', '', 'remote.pushDefault'],
+    repoPath
+  )
+  if (stdout.trim() === name) {
     return false
   }
   try {

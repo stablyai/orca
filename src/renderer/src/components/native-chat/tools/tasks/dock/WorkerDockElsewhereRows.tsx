@@ -1,33 +1,39 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockElsewhereEntry } from '#shared/orchestration/dock/worker-dock'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { WorkerDockRowLine } from './WorkerDockRowLine'
 import { workerDockWorkerCount } from './worker-dock-labels'
 import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
-import { useBotForChat } from '@/components/bots/workspaces/bot-workspace'
-import { useNativeChatVisualOwner } from '../../../media/visuals/native-chat-visual-owner'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { useChatOpensAgentAt } from '@/lib/bots/use-bot-member-limit'
 import { cn } from '@/lib/class-names'
 
-/** Whether a row can open its chat: only one whose workspace is known. */
-export function workerDockElsewhereOpenable(entry: { workspaceId?: string }): boolean {
-  return Boolean(entry.workspaceId)
+/** Whether a row can open its chat: its workspace is known, and this person can open it there. */
+function useWorkerDockElsewhereOpenable(): (entry: WorkerDockElsewhereEntry) => boolean {
+  const opensAt = useChatOpensAgentAt()
+  return useCallback(
+    ({ workspaceId, sessionId }) =>
+      Boolean(workspaceId) && opensAt({ worktreeId: workspaceId, sessionId }),
+    [opensAt]
+  )
 }
 
 /** A row's id in the card's keyboard order and focus tracking, apart from any worker's. */
-export function workerDockElsewhereRowId(entry: { source: string }): string {
+function workerDockElsewhereRowId(entry: { source: string }): string {
   return `elsewhere:${entry.source}`
 }
 
-export function workerDockElsewhereTitle(t: Translate, entry: { title?: string }): string {
+function workerDockElsewhereTitle(t: Translate, entry: { title?: string }): string {
   return entry.title?.trim() || t('components.native-chat.workerDock.untitledChat', 'Untitled chat')
 }
 
 const NO_ELSEWHERE: readonly WorkerDockElsewhereEntry[] = []
 
 /** How many run in delegated chats, all together. */
-export function workerDockElsewhereRunning(entries: readonly WorkerDockElsewhereEntry[]): number {
+function workerDockElsewhereRunning(entries: readonly WorkerDockElsewhereEntry[]): number {
   return entries.reduce((sum, entry) => sum + entry.running, 0)
 }
 
@@ -36,12 +42,13 @@ export function workerDockElsewhereRunning(entries: readonly WorkerDockElsewhere
 export function useWorkerDockElsewhere(
   entries: readonly WorkerDockElsewhereEntry[] = NO_ELSEWHERE
 ) {
+  const openable = useWorkerDockElsewhereOpenable()
   const order = useMemo(
     () => entries.map((entry) => ({ id: workerDockElsewhereRowId(entry), entry })),
     [entries]
   )
   // Only rows that can open their chat take focus; the rest are read-only text.
-  const ids = useMemo(() => order.filter((row) => workerDockElsewhereOpenable(row.entry)), [order])
+  const ids = useMemo(() => order.filter((row) => openable(row.entry)), [order, openable])
   return {
     order,
     ids,
@@ -105,7 +112,7 @@ export function WorkerDockElsewhereRow({
   const chat = workerDockElsewhereTitle(t, entry)
   const botName = useElsewhereBotName(entry)
   const title = botName ? `${botName} · ${chat}` : chat
-  const openable = workerDockElsewhereOpenable(entry)
+  const openable = useWorkerDockElsewhereOpenable()(entry)
   const workers = workerDockWorkerCount(t, entry.running)
   return (
     <div
@@ -115,7 +122,7 @@ export function WorkerDockElsewhereRow({
         openable && 'group/worker hover:bg-accent has-focus-visible:bg-accent'
       )}
     >
-      {/* Its chat's place unknown here, a row that can't be opened is shown, not offered. */}
+      {/* A row that can't be opened is shown, not offered. */}
       <ActivityRowButton
         data-worker-dock-open={openable ? id : undefined}
         disabled={!openable}

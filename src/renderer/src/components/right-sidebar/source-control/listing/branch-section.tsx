@@ -4,15 +4,15 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import type { SourceControlTreeNode } from '../../../../../../shared/source-control/listing/source-control-tree'
+} from '#shared/git/diff/git-diff-compare-types'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
+import type { SourceControlTreeNode } from '#shared/source-control/listing/source-control-tree'
 import type { SourceControlRowOpenEvent } from './split-open'
 import { BranchEntryRow } from './branch-entry-row'
 import { SectionHeader } from './section-header'
 import { formatSourceControlRefLabel } from '../panel/branch-context-stats'
 import { SourceControlBranchTreeDirectoryRow } from './tree-directory-rows'
-import { VirtualizedList } from '../../../ui/virtualized-list'
+import { SourceControlFileList } from './file-list'
 
 const getTreeRowKey = (node: SourceControlTreeNode<GitBranchChangeEntry, 'branch'>): string =>
   node.key
@@ -122,7 +122,9 @@ export function SourceControlBranchSection({
       {!collapsed &&
         (children ??
           (sourceControlViewMode === 'tree' ? (
-            <VirtualizedList
+            <SourceControlFileList
+              worktreeId={currentWorktreeId}
+              connectionId={activeConnectionId}
               rows={visibleBranchTreeRows}
               scrollElement={fileListScrollElement}
               fixedRowHeight
@@ -147,7 +149,6 @@ export function SourceControlBranchSection({
                     depth={node.depth}
                     isOpenFile={activeOpenRowKeys.has(node.key)}
                     onRevealInExplorer={revealInExplorer}
-                    connectionId={activeConnectionId}
                     onOpen={openEntry}
                     commentCount={getDiffCommentCount(node.entry.path)}
                     workingFileAbsent={workingTreeAbsentPaths.has(node.entry.path)}
@@ -157,7 +158,9 @@ export function SourceControlBranchSection({
               }}
             />
           ) : (
-            <VirtualizedList
+            <SourceControlFileList
+              worktreeId={currentWorktreeId}
+              connectionId={activeConnectionId}
               rows={filteredBranchEntries}
               scrollElement={fileListScrollElement}
               fixedRowHeight
@@ -170,7 +173,6 @@ export function SourceControlBranchSection({
                   currentWorktreeId={currentWorktreeId}
                   worktreePath={worktreePath}
                   onRevealInExplorer={revealInExplorer}
-                  connectionId={activeConnectionId}
                   onOpen={openEntry}
                   commentCount={getDiffCommentCount(entry.path)}
                   workingFileAbsent={workingTreeAbsentPaths.has(entry.path)}

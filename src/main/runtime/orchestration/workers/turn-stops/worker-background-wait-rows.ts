@@ -1,8 +1,8 @@
-import { acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { agentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentBackgroundWait } from '#shared/agent-status/lifecycle/agent-background-wait'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import {
   backgroundStopRequestedSince,
@@ -17,7 +17,7 @@ type ChildWorkRows = {
 }
 
 /** A chat whose turn its own background tasks (or a pending self-wake fallback) hold open. */
-export function chatWaitsOnBackground(
+function chatWaitsOnBackground(
   rows: StatusRows,
   sessionId: string,
   hasPendingFallback?: (paneKey: string) => boolean

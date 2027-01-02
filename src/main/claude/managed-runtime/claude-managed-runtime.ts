@@ -7,9 +7,10 @@ import { z } from 'zod'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/concurrency/abort-signal-reason'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { httpStatusError } from '../../network/transient-download-error'
 import { getMainHttpClient } from '../../network/http-client'
 import type { ManagedRuntime, ManagedRuntimePin } from '../../node-runtime/managed-runtime-release'
 import { followLatestRelease } from '../../node-runtime/managed-runtime-latest-release'
@@ -56,6 +57,9 @@ const channelSettingsSchema = lazyZodSchema(() =>
 
 type ClaudeUpdateChannel = 'latest' | 'stable'
 const channelReads = new Map<string, Promise<ClaudeUpdateChannel>>()
+const pinChannels = new WeakMap<ManagedRuntimePin, ClaudeUpdateChannel>()
+
+export const claudePinChannel = (pin: ManagedRuntimePin) => pinChannels.get(pin)
 
 /** Claude's own `autoUpdatesChannel`; managed settings win over the user's, and Claude defaults to latest. */
 export function claudeUpdateChannel(
@@ -97,21 +101,23 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
   const { fetch } = getMainHttpClient()
   const versionResponse = await fetch(`${RELEASES}/${channel}`, { signal })
   if (!versionResponse.ok) {
-    throw new Error(`Claude release lookup failed (${versionResponse.status})`)
+    const { status } = versionResponse
+    throw httpStatusError(`Claude release lookup failed (${status})`, status)
   }
   const version = (await versionResponse.text()).trim()
   const manifestResponse = await fetch(`${RELEASES}/${encodeURIComponent(version)}/manifest.json`, {
     signal
   })
   if (!manifestResponse.ok) {
-    throw new Error(`Claude ${version} manifest lookup failed (${manifestResponse.status})`)
+    const { status } = manifestResponse
+    throw httpStatusError(`Claude ${version} manifest lookup failed (${status})`, status)
   }
   const manifest = manifestSchema.parse(await manifestResponse.json())
   const build = manifest.platforms[platform]
   if (manifest.version !== version || !build) {
     return null
   }
-  return {
+  const pin: ManagedRuntimePin = {
     version,
     url: `${RELEASES}/${version}/${platform}/${build.binary}`,
     archiveSha256: build.checksum,
@@ -119,6 +125,8 @@ async function fetchLatestPin(signal?: AbortSignal): Promise<ManagedRuntimePin |
     format: 'file',
     members: [{ path: build.binary, sha256: build.checksum, bytes: build.size }]
   }
+  pinChannels.set(pin, channel)
+  return pin
 }
 
 async function validateClaudeRelease(

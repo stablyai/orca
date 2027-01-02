@@ -1,11 +1,11 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { peekRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import {
   GITHUB_PREVIEW_REFUSED,
   type GitHubPreviewRefused
-} from '../../../../../shared/github/work-items/work-item-preview-refusal'
-import { GITHUB_IDLE_PREVIEW_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/github/work-items/work-item-preview-refusal'
+import { GITHUB_IDLE_PREVIEW_CAPABILITY } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 
 /** Rejects a prefetch that never reached GitHub, so an opened card knows to ask for itself. */
 export const GITHUB_PREFETCH_NOT_STARTED = new Error('GitHub prefetch not started')

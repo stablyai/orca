@@ -1,4 +1,4 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import {
   isMailboxTerminalTakingInput,
   type OrchestrationMailboxTerminal
@@ -13,10 +13,16 @@ import {
   type AntigravityMailAnnouncementDismissDeps
 } from './antigravity-mail-announcement-dismiss'
 import {
+  isClaudeRestingAtEmptyComposer,
+  readClaudeHookTurn,
+  runsClaude
+} from './claude-mail-composer'
+import {
   isCommandCodeScreenSettled,
   isScreenIdleAgent,
   showsQuietCommandCodeComposer
 } from './command-code-mail-composer'
+import { hasKimiEndedTurn, isKimiAtEmptyComposer } from './kimi-mail-turn-end'
 import type { RuledScreen } from './screen-input-veto'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { hasQuietReadyScreen } from './tui-idle-evidence'
@@ -25,16 +31,23 @@ import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evide
 const MAX_DISCOVERY_ATTEMPTS = 3
 const MAX_SCREEN_IDLE_REFUSALS = 3
 
-// agy and Command Code omit status titles; Codex reports OSC 7501 only on change, so it is silent at rest after a reattach.
+/** Agents whose idle a shell they exit to can inherit, so mail needs a fresh foreground read naming them. */
+function needsNamedForeground(
+  agent: TerminalAgent | null
+): agent is 'claude' | 'claude-agent-teams' | 'command-code' | 'kimi' {
+  return isScreenIdleAgent(agent) || agent === 'kimi' || runsClaude(agent)
+}
+
+// agy and Command Code omit status titles, Claude's can be turned off, and Kimi's prompt marks end its own status; Codex reports OSC 7501 only on change, so it is silent at rest after a reattach.
 function isStatuslessAtRestAgent(
   ptyId: string,
   agent: TerminalAgent | null,
   deps: Pick<QuietComposerDeps, 'hostReadsForeground'>
-): agent is 'antigravity' | 'codex' | 'command-code' {
+): agent is 'antigravity' | 'claude' | 'claude-agent-teams' | 'codex' | 'command-code' | 'kimi' {
   return (
     agent === 'antigravity' ||
     agent === 'codex' ||
-    (isScreenIdleAgent(agent) && deps.hostReadsForeground(ptyId))
+    (needsNamedForeground(agent) && deps.hostReadsForeground(ptyId))
   )
 }
 
@@ -139,13 +152,14 @@ export type StatuslessMailAdmissionDeps = QuietComposerDeps & {
   discoveryRetries: StatuslessAgentDiscoveryRetries
 }
 
-export function isStatuslessPty(
+function isStatuslessPty(
   pty: Pick<RuntimePtyWorktreeRecord, 'lastAgentStatusObservedLive' | 'lastAgentStatus'>
 ): boolean {
   return !pty.lastAgentStatusObservedLive || pty.lastAgentStatus === null
 }
 
-/** Whether a statusless agy, Codex or Command Code pane shows its own quiet, caught-up ready composer. */
+/** Whether a statusless agy, Codex or Command Code pane shows its own quiet, caught-up ready composer,
+ *  or Claude or Kimi ended its turn at its empty one. */
 function hasQuietStatuslessComposer(
   pty: RuntimePtyWorktreeRecord,
   deps: QuietComposerDeps
@@ -156,6 +170,12 @@ function hasQuietStatuslessComposer(
     !deps.readCaughtUpRuledScreen(pty.ptyId)
   ) {
     return false
+  }
+  if (runsClaude(agent)) {
+    return isClaudeRestingAtEmptyComposer(pty, deps.tuiIdleEvidenceSource)
+  }
+  if (agent === 'kimi') {
+    return isKimiAtEmptyComposer(pty, deps.tuiIdleEvidenceSource)
   }
   if (isScreenIdleAgent(agent)) {
     return showsQuietCommandCodeComposer(pty, deps.tuiIdleEvidenceSource)
@@ -181,7 +201,7 @@ export function isPaneTakingMail(
   if (!pty || (!pty.screenIdleAgent && !isStatuslessPty(pty))) {
     return isMailboxTerminalTakingInput(terminal)
   }
-  if (pty.screenIdleUnnamed && isScreenIdleAgent(deps.getPaneTerminalAgent(pty.ptyId))) {
+  if (pty.screenIdleUnnamed && needsNamedForeground(deps.getPaneTerminalAgent(pty.ptyId))) {
     return false
   }
   return Boolean(pty.screenIdleAgent) || hasQuietStatuslessComposer(pty, deps)
@@ -193,9 +213,9 @@ type StatuslessMailPreparationOptions = {
   onIdentified: (reservedByMailbox?: DeferredReservedTypesByMailbox) => void
 }
 
-/** Admit a statusless agy, Codex or Command Code terminal with deliverable mail once its quiet composer settles,
+/** Admit a statusless agy, Claude, Codex, Command Code or Kimi terminal with deliverable mail once its quiet composer settles,
  *  or arm a recheck / bounded foreground discovery when it is not ready or not yet identified. */
-export function prepareUnverifiedStatuslessMail(
+function prepareUnverifiedStatuslessMail(
   ptyId: string,
   deps: StatuslessMailAdmissionDeps,
   options: StatuslessMailPreparationOptions
@@ -251,6 +271,14 @@ export function prepareUnverifiedStatuslessMail(
   if (isScreenIdleRefused(pty)) {
     return
   }
+  // Mid-turn, its turn-end hook offers the mail again.
+  if (
+    (agent === 'kimi' && !hasKimiEndedTurn(pty, deps.tuiIdleEvidenceSource)) ||
+    (runsClaude(agent) &&
+      readClaudeHookTurn(ptyId, deps.tuiIdleEvidenceSource)?.state === 'working')
+  ) {
+    return
+  }
   // Read first: a screen that settles between the two reads must be read again.
   const readsScreenIdle = isScreenIdleAgent(agent)
   const screenSettled =
@@ -259,11 +287,12 @@ export function prepareUnverifiedStatuslessMail(
   if (composerReady && deps.isAgentSettledForDelivery(ptyId)) {
     // With no live status, the agent's own ready paint must also authorize the notice's Enter.
     deps.markLiveIdleWithoutDelivering(ptyId, pty.lastOscTitle ?? '')
-    pty.screenIdleAgent = readsScreenIdle ? agent : null
+    // Agent Teams runs Claude itself, so Claude is who the foreground names.
+    pty.screenIdleAgent = runsClaude(agent) ? 'claude' : needsNamedForeground(agent) ? agent : null
   } else if (readsScreenIdle && !composerReady) {
     deps.armDeliveryRecheckOnQuietText(ptyId, screenSettled, options.reservedByMailbox)
   } else {
-    // Neither agy nor Codex reports its draft or dialog clearing, so poll the held pane until it reads ready.
+    // None of agy, Claude, Codex and Kimi reports its draft or dialog clearing, so poll the held pane until it reads ready.
     deps.armDeliveryRecheck(ptyId, options.reservedByMailbox)
   }
 }

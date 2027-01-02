@@ -3,12 +3,16 @@
 // Cloud's stream to disk. Neither passes through the host as bytes, and Orca sets no size cap.
 import { randomUUID } from 'node:crypto'
 import { createReadStream, openAsBlob } from 'node:fs'
-import { open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { lstat, open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
-import { isCommittedAgentSessionAttachmentPath } from '../../shared/agent-session/agent-session-attachments'
-import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { slackHtmlUploadBytes } from '../../shared/connectors/slack-html-upload'
+import { isCommittedAgentSessionAttachmentPath } from '#shared/agent-session/agent-session-attachments'
+import {
+  downloadFilenameLimit,
+  normalizeIncomingDownloadFilename
+} from '#shared/browser/downloads/browser-download-filename'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { slackHtmlUploadBytes } from '#shared/connectors/slack-html-upload'
+import { insertBoundedFilenameSuffix } from '#shared/file-names/bounded-filename-suffix'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -18,7 +22,7 @@ export type LocalFile = { path: string; name: string; size: number }
 
 /** A downloaded file: where to stream its bytes from and the ticket to show (`slack read
  *  --download`), or its bytes inline as base64 (Google's, which ride inside one host request). */
-export type DownloadedFile = {
+type DownloadedFile = {
   id: string
   name: string
   size?: number
@@ -37,6 +41,13 @@ export function refuseForwardedShell(): void {
       'invalid_environment',
       "This shell forwards orca to another machine, whose files this command can't reach. Run it from a shell on the machine that has them."
     )
+  }
+}
+
+/** A read without --download saves nothing, so its --out must fail rather than be ignored. */
+export function refuseOutWithoutDownload(flags: ReadonlyMap<string, string | boolean>): void {
+  if (flags.has('out') && !flags.get('download')) {
+    throw new RuntimeClientError('invalid_argument', 'Missing required --download')
   }
 }
 
@@ -65,7 +76,7 @@ export const uploadArgs = (file: LocalFile): Pick<ConnectorActionArgs, 'upload' 
 const UPLOAD_FAILED = (name: string) =>
   new RuntimeClientError(
     'upload_failed',
-    `Slack didn't take ${name}; nothing was posted. Try again in a moment.`
+    `${name} couldn't be sent; nothing was posted. Try again in a moment.`
   )
 
 // Unlike an image's, a page's bytes don't say what they are, so the upload names its type.
@@ -121,17 +132,16 @@ async function openDownload(
     const path = resolveCallerFilePath(out, cwd)
     return { path, handle: await open(path, 'wx').catch(refuseExisting(path)) }
   }
-  // The last segment of either separator, with no control characters or any Windows refuses in a
-  // name, and no trailing dots or spaces, which Windows drops (so the printed path is the real one).
-  const safe = [...(file.name.split(/[/\\]/).pop() ?? '')]
-    .map((char) => (char < ' ' || '<>:"|?*'.includes(char) ? '_' : char))
-    .join('')
-    .replace(/[. ]+$/, '')
-  const name = escapeWindowsDeviceName(safe || file.id, process.platform)
-  const ext = extname(name)
-  const stem = name.slice(0, name.length - ext.length)
+  // A name of only dots, spaces or folders says nothing, so the file goes by its id.
+  const named = /[^/\\.\s][^/\\]*$/.test(file.name)
+  const name = normalizeIncomingDownloadFilename(named ? file.name : file.id, process.platform)
+  const stemEnd = name.length - extname(name).length
+  const limit = downloadFilenameLimit(process.platform)
   for (let n = 1; ; n++) {
-    const path = resolve(cwd, n === 1 ? name : `${stem}-${n}${ext}`)
+    const path = resolve(
+      cwd,
+      n === 1 ? name : insertBoundedFilenameSuffix(name, stemEnd, `-${n}`, limit)
+    )
     try {
       return { path, handle: await open(path, 'wx') }
     } catch (error) {
@@ -151,7 +161,14 @@ const DownloadErrorSchema = (body: unknown): { error: string; message?: string }
       }
     : null
 
-async function downloadRefusal(response: Response, name: string): Promise<RuntimeClientError> {
+type DownloadSource = { command: string; label: string }
+const DEFAULT_DOWNLOAD_SOURCE: DownloadSource = { command: 'slack', label: 'Slack' }
+
+async function downloadRefusal(
+  response: Response,
+  name: string,
+  source: DownloadSource = DEFAULT_DOWNLOAD_SOURCE
+): Promise<RuntimeClientError> {
   const body = DownloadErrorSchema(await response.json().catch(() => null))
   if (body?.message) {
     return new RuntimeClientError(body.error, body.message)
@@ -159,12 +176,19 @@ async function downloadRefusal(response: Response, name: string): Promise<Runtim
   return response.status === 401 || response.status === 403
     ? new RuntimeClientError(
         'download_expired',
-        `The link to ${name} expired; run the same \`orca slack read --download\` again.`
+        `The link to ${name} expired; run the same \`orca ${source.command} read --download\` again.`
       )
     : new RuntimeClientError(
         'unavailable',
-        `Slack didn't send ${name}; nothing was saved. Try again in a moment.`
+        `${source.label} didn't send ${name}; nothing was saved. Try again in a moment.`
       )
+}
+
+// The open handle keeps its inode from being reused by a replacement.
+async function stillOwnsDownload(path: string, handle: FileHandle): Promise<boolean> {
+  const opened = await handle.stat({ bigint: true })
+  const current = await lstat(path, { bigint: true })
+  return current.dev === opened.dev && current.ino === opened.ino
 }
 
 /** A downloaded file, streamed from Orca Cloud to where the bot asked or beside it under its own
@@ -175,7 +199,8 @@ export async function saveDownload(
   cwd: string,
   out: string | undefined,
   file: DownloadedFile,
-  request: Fetch = (input, init) => fetch(input, init)
+  request: Fetch = (input, init) => fetch(input, init),
+  source: DownloadSource = DEFAULT_DOWNLOAD_SOURCE
 ): Promise<string> {
   let storedPath: string | undefined
   if (file.filePath !== undefined) {
@@ -205,15 +230,15 @@ export async function saveDownload(
         await handle.writeFile(chunk)
       }
     } else if (link) {
-      await streamDownload(handle, file, link, request)
+      await streamDownload(handle, file, link, request, source)
     }
     saved = true
     return toWslCallerPath(path)
   } finally {
-    await handle.close()
-    if (!saved) {
+    if (!saved && (await stillOwnsDownload(path, handle).catch(() => false))) {
       await unlink(path).catch(() => {})
     }
+    await handle.close()
   }
 }
 
@@ -221,7 +246,8 @@ async function streamDownload(
   handle: FileHandle,
   file: DownloadedFile,
   link: { url: string; ticket: string },
-  request: Fetch
+  request: Fetch,
+  source: DownloadSource
 ): Promise<void> {
   let written = 0
   let expected: number | undefined = file.size
@@ -242,7 +268,7 @@ async function streamDownload(
       )
     }
     if (!response.ok || !response.body) {
-      throw await downloadRefusal(response, file.name)
+      throw await downloadRefusal(response, file.name, source)
     }
     // A resumed try must start where the last stopped; a whole file again can't be appended.
     if (written > 0 && response.status !== 206) {

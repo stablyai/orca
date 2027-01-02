@@ -13,8 +13,8 @@ import { reportWorkerApprovalClosed } from '../turn-stops/worker-turn-stop-repor
 import type {
   WorkerApprovalAnswerDecision,
   WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import type { RuntimeTerminalRowMetadata } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/orchestration/approvals/worker-approval-payload'
+import type { RuntimeTerminalRowMetadata } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { firstWithin } from './first-within'
 import {
   terminalOptionMissing,
@@ -28,7 +28,7 @@ import { antigravityApprovalPayload as holdPayload } from './worker-approval'
 const DIALOG_POLL_MS = 500
 const WORKER_ENDED: TerminalWorkerApprovalCloseHow = { by: 'worker-ended', decision: null }
 
-export type AntigravityRuledScreen = {
+type AntigravityRuledScreen = {
   lines: readonly string[]
   tailRows?: readonly RuntimeTerminalRowMetadata[]
 }

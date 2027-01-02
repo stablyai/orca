@@ -3,14 +3,17 @@ import {
   NativeChatReplyQuoteChip,
   nativeChatReplySummaryOmits
 } from '../composer/reply/NativeChatReplyQuoteChip'
-import { nativeChatReplyQuoteOf } from '../composer/reply/native-chat-reply-quote'
+import { nativeChatReplyQuoteOf } from '@/store/native-chat/replies/native-chat-reply-quote'
 import type { QueuedMessageDragPresentation } from '@/components/native-chat/queue/NativeChatQueuedMessageRows'
 import { useId, useState } from 'react'
 import { AlertCircle, ListEnd } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   queuedMessageCardLine,
@@ -19,9 +22,13 @@ import {
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { ORCA_SENDER } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { useOtherPersonTypist } from '@/components/native-chat/NativeChatTypedByTag'
 import { QueuedMessageSender } from '@/components/native-chat/queue/NativeChatQueuedMessageSender'
-import { QueuedMessageSwitchBadge } from '@/components/native-chat/queue/NativeChatQueuedMessageSwitchBadge'
+import {
+  QueuedMessageStopCommands,
+  QueuedMessageSwitchBadge
+} from '@/components/native-chat/queue/NativeChatQueuedMessageSwitchBadge'
 import { queuedMessageCardSendNow } from '@/components/native-chat/queue/NativeChatQueuedMessageSendNow'
 import { QueuedMessageSendButton } from '@/components/native-chat/queue/NativeChatQueuedMessageSendButton'
 import type { QueuedMessagesPendingAction } from '@/components/native-chat/queue/use-structured-agent-session-queued-messages'
@@ -48,11 +55,18 @@ export function queuedMessageCardCaption(
   agentName?: string,
   statedFailures: readonly AgentSessionFailureFact[] = [],
   t: Translate = translate,
-  agentWorking = false
+  agentWorking = false,
+  executionHostId?: string
 ): string | null {
   switch (card.hold) {
     case 'returned': {
-      const notice = queuedMessageReturnedNotice(card, agentName, statedFailures)
+      const notice = queuedMessageReturnedNotice(
+        card,
+        card.returnedRejection?.kind === 'attachmentInvalid' && card.switchesTo
+          ? structuredAgentLabel(card.switchesTo, executionHostId)
+          : agentName,
+        statedFailures
+      )
       if (notice === null) {
         return null
       }
@@ -89,6 +103,7 @@ export function queuedMessageCardCaption(
 export function NativeChatQueuedMessageCard({
   card,
   chatWorktreeId,
+  executionHostId,
   agentName,
   statedFailures,
   showsSteerShortcut,
@@ -97,6 +112,7 @@ export function NativeChatQueuedMessageCard({
   steerHeld = false,
   hideSwitchBadge = false,
   pending = null,
+  stopCommands,
   onSteer,
   onDelete,
   onEdit,
@@ -108,6 +124,7 @@ export function NativeChatQueuedMessageCard({
   card: QueuedMessageCard
   /** The chat's worktree, whose host its sender is found on; null shows the sender unlinked. */
   chatWorktreeId: string | null
+  executionHostId?: string
   agentName?: string
   statedFailures?: readonly AgentSessionFailureFact[]
   /** Only the head card answers Cmd/Ctrl+Shift+Enter; only it may show the chord. */
@@ -122,6 +139,8 @@ export function NativeChatQueuedMessageCard({
   hideSwitchBadge?: boolean
   /** Disable the card during its own action or Clear all; spin only the pressed action. */
   pending?: QueuedMessagesPendingAction | null
+  /** Set on the switch that only this chat's background commands hold. */
+  stopCommands?: React.ComponentProps<typeof QueuedMessageStopCommands>
   onSteer: () => void
   onDelete: () => void
   /** Absent when the host cannot edit in place: the card then offers no Edit at all. */
@@ -135,8 +154,21 @@ export function NativeChatQueuedMessageCard({
   drag?: QueuedMessageDragPresentation
 }): React.JSX.Element {
   const t = useTranslate()
-  const caption = queuedMessageCardCaption(card, agentName, statedFailures, t, agentWorking)
-  const cardText = queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const caption = recomputeOn([agentsVersion], () =>
+    queuedMessageCardCaption(card, agentName, statedFailures, t, agentWorking, executionHostId)
+  )
+  const words =
+    card.orca === 'bot-created'
+      ? t('components.native-chat.botCreated.unnamed', 'Bot created')
+      : card.orca === 'took-over' && card.text
+        ? t('components.native-chat.tookOver', 'Took over {{workspace}}', { workspace: card.text })
+        : queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
+  const unnamed =
+    card.automationRun && !words
+      ? t('components.native-chat.queuedMessages.automationSender', 'Automation')
+      : ORCA_SENDER
+  const cardText = card.orca ? words || unnamed : words
   // A reply's card leads with the user's own words; its quote sits under them, muted, and opens
   // in full so the user can check what the agent will read.
   const replyQuote = nativeChatReplyQuoteOf(cardText)
@@ -155,8 +187,10 @@ export function NativeChatQueuedMessageCard({
   const textId = useId()
   const typist = useOtherPersonTypist(card.typist)
   const sender =
-    card.from || card.automationRun || card.itemOwner || typist ? (
+    card.from || (card.orca ? words && card.automationRun : card.itemOwner || typist) ? (
       <QueuedMessageSender card={card} typist={typist} chatWorktreeId={chatWorktreeId} />
+    ) : card.orca && words ? (
+      <div className="text-xs text-chat-foreground-faint">{ORCA_SENDER}</div>
     ) : null
   if (editor) {
     return (
@@ -175,6 +209,7 @@ export function NativeChatQueuedMessageCard({
     !caption && card.switchesTo && !hideSwitchBadge ? (
       <QueuedMessageSwitchBadge
         agent={card.switchesTo}
+        executionHostId={executionHostId}
         waitsForBackgroundTasks={card.waitsForBackgroundTasks === true}
       />
     ) : null
@@ -321,6 +356,9 @@ export function NativeChatQueuedMessageCard({
         </div>
       </div>
       {card.waitsForBackgroundTasks ? switchBadge : null}
+      {stopCommands && switchBadge && !steerHeld ? (
+        <QueuedMessageStopCommands key={stopCommands.stop.key} {...stopCommands} />
+      ) : null}
     </li>
   )
 }

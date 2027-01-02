@@ -7,21 +7,38 @@ import {
   type BotPrWatchSyncScope
 } from '../automations/bot-pr-watch-tables'
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
-import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
+import {
+  registerWaitingAskReader,
+  hasKeptWaitingAsks,
+  keepWaitingAsksQuietly,
+  type PendingWaitingAsk
+} from './bot-item-waiting-ask-keep'
 import { BotItemsReads, type BotItemListQuery } from './bot-items-reads'
 import { BotItemMailOutbox } from './bot-item-mail-outbox'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import { BotItemOrcaWrites } from './bot-item-orca-writes'
-import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import { BotItemSlackIntentQueue } from './bot-item-slack-intent-queue'
 import { BotItemSteps } from './bot-item-steps'
 import { BotItemTransactions } from './bot-item-transactions'
 import { BotItemsEdits } from './bot-items-edits'
-import { openBotItemsFile } from './bot-items-file'
+import { openBotItemsFile, openBotItemsFileReadOnly } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
+import { siblingChatOfAsk } from './bot-item-chat-questions'
+import type { BotItemRecord } from './bot-items-schema'
+import {
+  movedItemIds,
+  openMovedCards,
+  readMovingItems,
+  takesMovedItems,
+  writeMovedItems,
+  type MovedUploads
+} from './bot-items-move'
+import type { MovedItems } from './bot-moved-items'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import { BotItemsWrites } from './bot-items-writes'
+
+type AnswerChats = { chatId: string; sibling: string | null }
 
 /** The items file's calls, each answered by the part that owns it; `BOT_ITEMS_OPS` names those a worker runs. */
 export class BotItemsStore {
@@ -37,13 +54,18 @@ export class BotItemsStore {
   private readonly prWatches: BotPrWatchTables
   private readonly slackIntents: BotItemSlackIntentQueue
 
+  private readonly readerAsks?: Map<string, PendingWaitingAsk>
+
   constructor(
     private readonly db: SyncDatabase,
-    /** A newer Orca changed this file in a way this one can't follow: reads only. */
+    /** A newer Orca changed this file in a way this one can't follow, or a WAL reader handle: reads only. */
     readonly readOnly: boolean,
     private readonly canMutateSchema = !readOnly,
-    slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+    readonly readerReady = false
   ) {
+    if (readOnly && canMutateSchema) {
+      this.readerAsks = registerWaitingAskReader(db)
+    }
     const tables = new BotItemsTables(db, canMutateSchema)
     const transactions = new BotItemTransactions(db, readOnly, (actionId) =>
       this.slackIntents.planForAction(actionId)
@@ -59,17 +81,33 @@ export class BotItemsStore {
     this.mail = new BotItemMailOutbox(db, canMutateSchema, tables, transactions)
     this.needsYouCounts = new BotItemNeedsYouCounts(db)
     this.prWatches = new BotPrWatchTables(db, readOnly, (write) => transactions.run(write))
-    this.slackIntents = new BotItemSlackIntentQueue(db, readOnly, slackIntentsEnabled, transactions)
+    this.slackIntents = new BotItemSlackIntentQueue(db, readOnly, transactions)
   }
 
-  static open(path: string, options?: { slackIntentsEnabled?: boolean }): BotItemsStore {
-    const { db, access } = openBotItemsFile(path)
-    return new BotItemsStore(
-      db,
-      access === 'read-only',
-      access === 'current',
-      options?.slackIntentsEnabled
-    )
+  static open(path: string): BotItemsStore {
+    const { db, access, readerReady } = openBotItemsFile(path)
+    return new BotItemsStore(db, access === 'read-only', access === 'current', readerReady)
+  }
+
+  /** Opens a read-only WAL handle on an already-migrated file; null tells the caller to use the writer. */
+  static openReadOnly(path: string): BotItemsStore | null {
+    const opened = openBotItemsFileReadOnly(path)
+    if (opened.fallbackToWriter) {
+      return null
+    }
+    return new BotItemsStore(opened.db, true, true)
+  }
+
+  takePendingWaitingAsks(): PendingWaitingAsk[] {
+    const pending = Array.from(this.readerAsks?.values() ?? [])
+    this.readerAsks?.clear()
+    return pending
+  }
+
+  keepWaitingAsks(entries: readonly PendingWaitingAsk[]): void {
+    if (!this.readOnly && entries.length > 0 && hasKeptWaitingAsks(this.db)) {
+      keepWaitingAsksQuietly(this.db, entries)
+    }
   }
 
   dispose(): void {
@@ -87,7 +125,24 @@ export class BotItemsStore {
   }
 
   // One item
-  get: BotItemsTables['get'] = (...args) => this.tables.get(...args)
+  /** Resolve the current question and its sibling in one worker read only for explicit opens. */
+  get(uid: string, answerForBot: string): AnswerChats | null
+  get(uid: string): BotItemRecord | null
+  get(uid: string, answerForBot?: string): BotItemRecord | AnswerChats | null {
+    const item = this.tables.get(uid)
+    if (!item || answerForBot === undefined) {
+      return item
+    }
+    if (
+      item.ownerBotId !== answerForBot ||
+      item.status !== 'needs_you' ||
+      item.source.kind === 'automation'
+    ) {
+      return null
+    }
+    return { chatId: item.chatId, sibling: siblingChatOfAsk(this.db, item.questionEvent, item) }
+  }
+
   getStatus: BotItemsTables['getStatus'] = (...args) => this.tables.getStatus(...args)
   byNumber: BotItemsTables['byNumber'] = (...args) => this.tables.byNumber(...args)
   newestNumber: BotItemsTables['newestNumber'] = (...args) => this.tables.newestNumber(...args)
@@ -103,6 +158,7 @@ export class BotItemsStore {
     this.reads.nextWaitingCheckBackAt(...args)
   itemsLinking: BotItemsReads['itemsLinking'] = (...args) => this.reads.itemsLinking(...args)
   reportFact: BotItemsReads['reportFact'] = (...args) => this.reads.reportFact(...args)
+  titleWhen: BotItemsReads['titleWhen'] = (...args) => this.reads.titleWhen(...args)
   itemSlackOrigin: BotItemsReads['itemSlackOrigin'] = (...args) =>
     this.reads.itemSlackOrigin(...args)
   madeActsFor: BotItemsReads['madeActsFor'] = (...args) => this.reads.madeActsFor(...args)
@@ -110,14 +166,32 @@ export class BotItemsStore {
     this.reads.linkedDispatchRefs(...args)
   workingDispatchItemUids: BotItemsReads['workingDispatchItemUids'] = (...args) =>
     this.reads.workingDispatchItemUids(...args)
-  list: BotItemsReads['list'] = (...args) => this.reads.list(...args)
+  private readSnapshot<T>(read: () => T): T {
+    if (!this.readOnly || this.db.isTransaction) {
+      return read()
+    }
+    this.db.exec('BEGIN')
+    try {
+      return read()
+    } finally {
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
+    }
+  }
+
+  list: BotItemsReads['list'] = (...args) => this.readSnapshot(() => this.reads.list(...args))
   chatsHoldingItems: BotItemsReads['chatsHoldingItems'] = (...args) =>
     this.reads.chatsHoldingItems(...args)
   openInChats: BotItemsReads['openInChats'] = (...args) => this.reads.openInChats(...args)
+  chatsWithWork: BotItemsReads['chatsWithWork'] = (...args) => this.reads.chatsWithWork(...args)
+  stopped: BotItemsReads['stopped'] = (...args) => this.reads.stopped(...args)
   markFacts: BotItemsReads['markFacts'] = (...args) => this.reads.markFacts(...args)
   closes: BotItemsReads['closes'] = (...args) => this.reads.closes(...args)
-  viewRows: BotItemsReads['viewRows'] = (...args) => this.reads.viewRows(...args)
+  viewRows: BotItemsReads['viewRows'] = (...args) =>
+    this.readSnapshot(() => this.reads.viewRows(...args))
   showRows: BotItemsReads['showRows'] = (...args) => this.reads.showRows(...args)
+  ownerShowRows: BotItemsReads['ownerShowRows'] = (...args) => this.reads.ownerShowRows(...args)
   latestEventId: BotItemsReads['latestEventId'] = (...args) => this.reads.latestEventId(...args)
 
   /** Resolves owner-status targets in one worker call without reading descriptions or events. */
@@ -167,6 +241,10 @@ export class BotItemsStore {
   markMailSent: BotItemMailOutbox['markMailSent'] = (...args) => this.mail.markMailSent(...args)
   owedCommentAttachmentUploads: BotItemMailOutbox['owedCommentAttachmentUploads'] = (...args) =>
     this.mail.owedCommentAttachmentUploads(...args)
+  commentAttachmentUploads: BotItemMailOutbox['commentAttachmentUploads'] = (...args) =>
+    this.mail.commentAttachmentUploads(...args)
+  botCommentUploads: BotItemMailOutbox['botCommentUploads'] = (...args) =>
+    this.mail.botCommentUploads(...args)
 
   // Pull requests bots watch
   prWatchByPr = (prSubject: string) => this.prWatches.byPr(prSubject)
@@ -183,10 +261,6 @@ export class BotItemsStore {
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
 
   // Slack posts for questions
-  setSlackIntentsEnabled(enabled: boolean): void {
-    this.slackIntents.setEnabled(enabled)
-  }
-
   slackIntentsDirty: BotItemSlackIntentQueue['dirty'] = (...args) =>
     this.slackIntents.dirty(...args)
   slackIntentsDirtyPage: BotItemSlackIntentQueue['dirtyPage'] = (...args) =>
@@ -195,10 +269,29 @@ export class BotItemsStore {
   slackIntentsForItem: BotItemSlackIntentQueue['forItem'] = (...args) =>
     this.slackIntents.forItem(...args)
   ackSlackIntent: BotItemSlackIntentQueue['ack'] = (...args) => this.slackIntents.ack(...args)
+  setSlackIntentCard: BotItemSlackIntentQueue['setCard'] = (...args) =>
+    this.slackIntents.setCard(...args)
   retireSlackIntents: BotItemSlackIntentQueue['retire'] = (...args) =>
     this.slackIntents.retire(...args)
   reconcileSlackIntents: BotItemSlackIntentQueue['reconcile'] = (...args) =>
     this.slackIntents.reconcile(...args)
+
+  // A bot that moves between two computers
+  readMovingItems = (botId: string, homes: string[]) => {
+    // A question an older Orca wrote has no card planned yet.
+    this.slackIntents.reconcile()
+    return readMovingItems(this.db, botId, homes)
+  }
+  takesMovedItems = (moved: MovedItems) => !this.readOnly && takesMovedItems(this.db, moved)
+  writeMovedItems = (
+    move: { moveId: string; botId: string },
+    moved: MovedItems,
+    ids: Readonly<Record<string, string>>,
+    uploads?: MovedUploads
+  ) => this.transactions.run(() => writeMovedItems(this.db, move, moved, ids, uploads))
+  movedItemIds = (moveId: string) => movedItemIds(this.db, moveId)
+  openMovedCards = (botId: string, hostId: string) =>
+    this.transactions.run(() => openMovedCards(this.db, botId, hostId))
 
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(

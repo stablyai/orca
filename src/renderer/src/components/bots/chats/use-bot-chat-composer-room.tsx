@@ -5,8 +5,8 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
 import {
@@ -14,7 +14,7 @@ import {
   crossHostBotMentionToken,
   deriveBotMentionHostBadge,
   orderActiveHostMentionBots
-} from '../../../../../shared/bots/chats/bot-mention-targets'
+} from '#shared/bots/chats/bot-mention-targets'
 import { usePairedServerClientHosts } from '../hosts/use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,
@@ -22,7 +22,7 @@ import {
   NativeChatMentionNamesContext
 } from '../../native-chat/native-chat-markdown-mentions'
 import { useBotChatMentionTitle } from './BotChatMentionTitle'
-import { useNativeChatTabOwnerWorktreeId } from '../../native-chat/pane/ownership/use-native-chat-tab-owner'
+import { useNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/use-native-chat-tab-owner'
 import {
   NativeChatBotChatPickerContext,
   NativeChatBotChatRoomContext,
@@ -30,8 +30,8 @@ import {
   type NativeChatBotChatRoom
 } from '../../native-chat/native-chat-room-context'
 import { useBotChatPicker } from './use-bot-chat-picker'
-import { NativeChatVisualOwnerContext } from '../../native-chat/media/visuals/native-chat-visual-owner'
-import { useBotForWorkspace } from '../workspaces/bot-workspace'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { refreshBotPurposes, useKnownBotPurposes } from '../create/use-bot-purposes'
 import { useBotMentionTargets } from './use-bot-mention-targets'
@@ -48,15 +48,18 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
  *  `--on`; a server that is down dims its bots in place. A chat on a server lists that server's, then
  *  those of each host here paired to it (this computer, WSL, other servers), named for that host.
  *  Paused bots, and bots this computer can't message, show but can't be picked. */
-export function useBotChatComposerRoom(
+function useBotChatComposerRoomState(
   workspaceId: string | undefined,
   hostId: ExecutionHostId | null,
-  /** Where the chat's host reads chat picks, its bot's own chats list under it. */
   selfChats = false
-): NativeChatBotChatRoom | undefined {
+): {
+  room: NativeChatBotChatRoom | undefined
+  hostLabels: ReadonlyMap<ExecutionHostId, string>
+  localLabel: string
+} {
   const t = useTranslate()
   const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
-  const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null, 'roster')
+  const bots = useBots(useBotsEnabled() && hostId !== null, 'roster')
   // On a paired server: the bots of every host here its agents can message list after its own.
   const clientHosts = usePairedServerClientHosts(hostId)
   const listed = useMemo(() => {
@@ -82,7 +85,7 @@ export function useBotChatComposerRoom(
   )
   // What each is for is read once for every chat, and only when someone opens `@`.
   const purposes = useKnownBotPurposes()
-  return useMemo(() => {
+  const room = useMemo<NativeChatBotChatRoom | undefined>(() => {
     if (listed.length === 0) {
       return undefined
     }
@@ -146,6 +149,7 @@ export function useBotChatComposerRoom(
       placeholder: t('bots.chat.mentionPlaceholder', 'Ask anything, @ or /')
     }
   }, [listed, purposes, self, hostId, live, hostLabels, localLabel, t, clientHosts])
+  return { room, hostLabels, localLabel }
 }
 
 const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null
@@ -176,8 +180,7 @@ export function BotChatRoom({
   )
 }
 
-/** A bot's chat's `@` room for what writes to that chat from outside it, such as an item's comment
- *  box: the bot's workspace and host stand in for the chat tab's. */
+/** The host supplies the bot roster even before a new chat has a workspace or session. */
 export function BotWorkspaceChatRoom({
   workspaceId,
   hostId,
@@ -197,9 +200,13 @@ export function BotWorkspaceChatRoom({
   )
   const ownBot = (self && hostBots.find((bot) => isSameBot(bot, self))) || null
   const picker = useBotChatPicker(hostId, hostBots, ownBot, sessionId)
-  const room = useBotChatComposerRoom(workspaceId ?? undefined, hostId, picker.selfId !== null)
+  const { room, hostLabels, localLabel } = useBotChatComposerRoomState(
+    workspaceId ?? undefined,
+    hostId,
+    picker.selfId !== null
+  )
   // Bots a draft names show as they are now, room or not: deleted, paused or renamed.
-  const mentionTargets = useBotMentionTargets(hostId)
+  const mentionTargets = useBotMentionTargets(hostId, { hostLabels, localLabel })
   const chatTitle = useBotChatMentionTitle(hostId)
   // Keyed by the names so transcript markdown keeps its extension across polls.
   const key = room?.mentions.map((mention) => mention.name).join('\n') ?? ''

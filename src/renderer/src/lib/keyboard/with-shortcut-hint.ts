@@ -1,4 +1,4 @@
-import type { KeybindingActionId } from '../../../../shared/keybindings/types'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { useOptionalShortcutLabel } from './useShortcutLabel'

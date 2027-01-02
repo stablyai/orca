@@ -1,12 +1,13 @@
-import { resetHiddenRendererPtyDeliveryDebugCounters } from './pty-hidden-delivery-gate'
+import { resetHiddenRendererPtyDeliveryDebugCounters } from '../../../pty/delivery/pty-hidden-delivery-gate'
 import {
   setReadPtyRendererDeliveryDebugSnapshot,
   setResetPtyRendererDeliveryDebugSnapshot
-} from './debug'
+} from '../../../pty/delivery/debug'
 import {
   setInvalidatePendingPtyDrainPolicy,
-  setInvalidatePendingPtyDrainPriority
-} from './visibility-state'
+  setInvalidatePendingPtyDrainPriority,
+  setRenumberUnsentPtyOutput
+} from '../../../pty/delivery/visibility-state'
 import { setClearBackgroundedDeliverySyncForPty } from '../provider/listener-lifecycle'
 import {
   applyCumulativeAck,
@@ -48,8 +49,8 @@ import {
   transitionHiddenRendererPtyDeliveryState,
   transitionSpawnHiddenRendererPtyDeliveryState
 } from './hidden-transition'
-import { requestSerializedBuffer } from '../ipc/serialize-buffer'
-import { createPtyWriteInput } from '../ipc/write-input'
+import { requestSerializedBuffer } from './serialize-requests'
+import { createPtyWriteInput } from './write-input'
 import { shutdownProviderAndDetectExit } from '../provider/shutdown-detect'
 import {
   handleWindowSlotDestroyed,
@@ -139,7 +140,7 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     session.pendingDataDropWarnedPtys.delete(id)
   })
   if (session.runtime) {
-    session.runtime.onRemoteTerminalViewPresenceChanged = (id) =>
+    session.runtime.parts.views.onRemoteTerminalViewPresenceChanged = (id) =>
       session.syncPtyBackgroundedDelivery(id, 'remote-view')
   }
 
@@ -153,6 +154,17 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     session.pendingDroppedChars = 0
     resetHiddenRendererPtyDeliveryDebugCounters()
     seedPtyRendererDeliveryPeaksFromCurrentState(session)
+  })
+  setRenumberUnsentPtyOutput((id, shift, printedThrough) => {
+    const unsent = session.pendingData.get(id)
+    if (!unsent) {
+      return printedThrough
+    }
+    const sentThrough = unsent.startSeq
+    if (sentThrough !== undefined) {
+      unsent.startSeq = sentThrough + shift
+    }
+    return sentThrough
   })
   setInvalidatePendingPtyDrainPriority((id, schedule) =>
     invalidatePendingPtyDrainClassification(session, id, schedule)

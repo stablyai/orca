@@ -1,7 +1,7 @@
 // Reverse index for desktop-only browser tabs and lazy per-workspace group lookup on RemoteServerLayoutCache.
 
-import { ReverseIndexedMap } from '../../../shared/collections/reverse-indexed-map'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 
 const NO_DESKTOP_ONLY_TABS: readonly string[] = []
 

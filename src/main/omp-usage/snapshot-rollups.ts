@@ -7,7 +7,7 @@ import type {
   OmpUsageRange,
   OmpUsageScope,
   OmpUsageSummary
-} from '../../shared/agent-usage/analytics/omp-usage-types'
+} from '#shared/agent-usage/analytics/omp-usage-types'
 import { addOmpCost } from './omp-usage-cost'
 import type { OmpUsageDailyAggregate, OmpUsageSession } from './types'
 

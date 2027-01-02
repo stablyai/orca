@@ -2,7 +2,8 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
-import { openBotConnectorPage } from './bot-connector-page'
+import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
+import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import {
   base,
   botsChanged,
@@ -200,6 +201,45 @@ export const ghSignedOutGitHubPage = defineFixture({
   render: () => <Panel bot={base} />,
   interact: () => openRow('GitHub · stablyai')
 })
+
+/** The same line under the GitHub page's header. */
+const gitHubWorksAs = (as: ConnectorWorksAs, width = 420) =>
+  defineFixture({
+    width,
+    setup: () =>
+      fresh({
+        linearLinked: true,
+        composio: false,
+        gitHubWorksAs: as,
+        ghSignedOut: as.kind === 'bot' && as.canSignIn
+      }),
+    render: () => <Panel bot={base} />,
+    interact: () => openRow('GitHub · stablyai')
+  })
+export const gitHubWorksAsAccount = gitHubWorksAs({ kind: 'account', name: 'maya-dev' })
+export const gitHubWorksAsApp = gitHubWorksAs({ kind: 'bot', canSignIn: true })
+export const gitHubWorksAsAppNarrow = gitHubWorksAs({ kind: 'bot', canSignIn: true }, 300)
+export const gitHubWorksAsAppNoGh = gitHubWorksAs({ kind: 'bot', canSignIn: false })
+export const gitHubWorksAsAppTeam = gitHubWorksAs({ kind: 'bot', canSignIn: false, onTeam: true })
+
+/** Whose name the bot works under: one line under the Linear page's header. */
+const linearWorksAs = (as: ConnectorWorksAs, bot = base, width = 420) =>
+  defineFixture({
+    width,
+    setup: () =>
+      fresh({ linearLinked: true, composio: false, linearWorksAs: as, bots: [{ ...bot }] }),
+    render: () => <Panel bot={bot} />,
+    interact: () => openRow('Linear · Globex')
+  })
+export const linearWorksAsAccount = linearWorksAs({ kind: 'account', name: 'Maya Chen' })
+export const linearWorksAsBotSignIn = linearWorksAs({ kind: 'bot', canSignIn: true })
+export const linearWorksAsBot = linearWorksAs({ kind: 'bot', canSignIn: false })
+export const linearWorksAsStopped = linearWorksAs({ kind: 'stopped', name: 'Maya Chen' })
+export const linearWorksAsNarrow = linearWorksAs(
+  { kind: 'bot', canSignIn: true },
+  { ...base, name: 'Release notes & <i>changelog</i> keeper' },
+  300
+)
 
 /** A connector's own page, opened from its row. */
 export const slackPage = defineFixture({

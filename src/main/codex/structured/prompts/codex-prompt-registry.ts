@@ -13,6 +13,7 @@ import {
   codexJournalPromptIdPart,
   codexMcpElicitationItemId,
   codexMcpElicitationRelayFence,
+  codexPromptFormBytes,
   codexPromptMatchesTurn,
   codexPromptRegistryEntryBytes,
   codexPromptTurnIdentity,
@@ -45,7 +46,8 @@ export type CodexPendingPrompt = {
   answers: Map<string, string>
   /** Set when the request limits the decisions, so an unoffered one is refused. */
   offeredDecisions?: readonly CodexMcpToolApprovalDecision[]
-  /** Set for an MCP server's form: turns the card's answers into Codex's reply. */
+  /** Set for an MCP server's form: its card kind and reply builder. */
+  formKind?: AcpRequestPresentation['body']['kind']
   formReply?: AcpRequestPresentation['reply']
   formBytes?: number
 }
@@ -62,7 +64,7 @@ function readString(params: unknown, key: string): string | null {
   return readRecordString(readRecord(params), key)
 }
 
-export function isCodexPromptMethod(method: string): boolean {
+function isCodexPromptMethod(method: string): boolean {
   return (
     method === CODEX_COMMAND_APPROVAL_METHOD ||
     method === CODEX_FILE_CHANGE_APPROVAL_METHOD ||
@@ -144,11 +146,9 @@ export class CodexPromptRegistry {
         : (readString(request.params, 'approvalId') ?? codexItemId),
       ...(form
         ? {
+            formKind: form.body.kind,
             formReply: form.reply,
-            formBytes: Buffer.byteLength(
-              JSON.stringify(readRecord(request.params).requestedSchema),
-              'utf8'
-            )
+            formBytes: codexPromptFormBytes(request.params)
           }
         : isMcpElicitation
           ? { offeredDecisions: codexMcpToolApprovalDecisions(request.params) }
@@ -217,6 +217,13 @@ export class CodexPromptRegistry {
       (prompt) => prompt.promptKey === journalItemId
     )
     return matches.length === 1 ? (matches[0] ?? null) : null
+  }
+
+  /** Whether Codex waits on an answer for this item, under any approval ID. */
+  awaitsAnswer(threadId: string, codexItemId: string): boolean {
+    return [...this.byAddress.values()].some(
+      (prompt) => prompt.threadId === threadId && prompt.codexItemId === codexItemId
+    )
   }
 
   claim(journalItemId: string, kind?: 'approval' | 'question'): CodexPromptClaim | null {
@@ -303,7 +310,7 @@ export class CodexPromptRegistry {
   }
 
   private kind(prompt: CodexPendingPrompt): 'approval' | 'question' {
-    return prompt.method === CODEX_USER_INPUT_METHOD || prompt.formReply ? 'question' : 'approval'
+    return prompt.formKind ?? (prompt.method === CODEX_USER_INPUT_METHOD ? 'question' : 'approval')
   }
 
   private retainedPromptBytes(): number {

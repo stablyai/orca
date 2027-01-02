@@ -1,83 +1,56 @@
-import { useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store/index'
+import { useCallback } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
   selectEphemeralVmWorkspaceRuntime,
   selectEphemeralVmWorkspaceWaking
 } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import type { AppState } from '@/store/types'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { subscribeAppStoreEntry } from '@/store/use-app-store-keys'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import {
   selectIsSleepingWorktree,
-  WORKTREE_SLEEP_FIELDS
-} from '../../workspace-actions/sleep/use-worktree-sleep-state'
-import {
-  selectWorktreeActivityStatus,
-  subscribeWorktreeActivity
-} from '../activity/use-worktree-activity-status'
-
-const sleepAndVmFields = [
-  ...WORKTREE_SLEEP_FIELDS,
-  'ephemeralVmRuntimesByWorkspaceId',
-  'wakingEphemeralVmWorkspaceIds'
-] as const
-type SleepAndVmInputs = Pick<AppState, (typeof sleepAndVmFields)[number]>
-
-type Listener = () => void
-type Subscribe = (listener: Listener) => () => void
-
-// Virtualized cards turn over together. Keep the field subscriptions until the last card leaves.
-function shareCardSubscription(subscribe: Subscribe): Subscribe {
-  const cards = new Set<Listener>()
-  let stop: (() => void) | undefined
-
-  function notify(): void {
-    for (const card of Array.from(cards)) {
-      if (!cards.has(card)) {
-        continue
-      }
-      try {
-        card()
-      } catch (error) {
-        console.error('Worktree status observer failed', error)
-      }
-    }
-  }
-
-  return (listener) => {
-    const card = () => listener()
-    cards.add(card)
-    stop ??= subscribe(notify)
-    return () => {
-      if (cards.delete(card) && cards.size === 0) {
-        stop?.()
-        stop = undefined
-      }
-    }
-  }
-}
-
-const subscribeActivity = shareCardSubscription(subscribeWorktreeActivity)
-const subscribeSleepAndVm = shareCardSubscription((update) =>
-  subscribeAppStoreKeys(sleepAndVmFields, update)
-)
+  subscribeWorktreeSleepFor
+} from '@/lib/workspace/sleep/use-worktree-sleep-state'
+import { selectWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
+import { subscribeWorktreeActivityFor } from '../activity/worktree-activity-router'
 
 export function useWorktreeCardSlotState(worktreeId: string) {
-  // The sidebar follows live activity even while the workspace view retains a snapshot.
-  const activity = useSyncExternalStore(
-    subscribeActivity,
-    () => selectWorktreeActivityStatus(useAppStore.getState(), worktreeId),
-    () => selectWorktreeActivityStatus(useAppStore.getInitialState(), worktreeId)
+  const view = useAppStateView()
+  const subscribeActivity = useCallback(
+    (listener: () => void) => subscribeWorktreeActivityFor(worktreeId, listener),
+    [worktreeId]
   )
-  const readSleepAndVm = useShallow((state: SleepAndVmInputs) => ({
+  const activity = useAppViewExternalStore(subscribeActivity, () =>
+    selectWorktreeActivityStatus(view.getState(), worktreeId)
+  )
+  const readSleepAndVm = useShallow((state: AppState) => ({
     isSleeping: selectIsSleepingWorktree(state, worktreeId),
     vmRuntime: selectEphemeralVmWorkspaceRuntime(state, worktreeId),
     vmWaking: selectEphemeralVmWorkspaceWaking(state, worktreeId)
   }))
-  const { isSleeping, vmRuntime, vmWaking } = useSyncExternalStore(
-    subscribeSleepAndVm,
-    () => readSleepAndVm(useAppStore.getState()),
-    () => readSleepAndVm(useAppStore.getInitialState())
+  const subscribeSleepAndVm = useCallback(
+    (listener: () => void) => {
+      const stopSleep = subscribeWorktreeSleepFor(worktreeId, listener)
+      const stopRuntime = subscribeAppStoreEntry(
+        'ephemeralVmRuntimesByWorkspaceId',
+        worktreeId,
+        listener
+      )
+      const stopWaking = subscribeAppStoreEntry(
+        'wakingEphemeralVmWorkspaceIds',
+        worktreeId,
+        listener
+      )
+      return () => {
+        stopSleep()
+        stopRuntime()
+        stopWaking()
+      }
+    },
+    [worktreeId]
+  )
+  const { isSleeping, vmRuntime, vmWaking } = useAppViewExternalStore(subscribeSleepAndVm, () =>
+    readSleepAndVm(view.getState())
   )
   return { activity, isSleeping, vmRuntime, vmWaking }
 }

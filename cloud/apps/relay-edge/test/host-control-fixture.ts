@@ -42,7 +42,7 @@ function hostKey() {
   return { relayHostId, publicKeyB64: Buffer.from(keys.publicKey).toString('base64') }
 }
 
-export function setup() {
+export function setup(vars: Record<string, string> = {}) {
   const key = hostKey()
   const state = fakeObjectState()
   const sockets: ObjectSocket[] = []
@@ -71,7 +71,7 @@ export function setup() {
       }
     }
   )
-  const env: Record<string, unknown> = { ...baseEnv('{"keys":[]}') }
+  const env: Record<string, unknown> = { ...baseEnv('{"keys":[]}'), ...vars }
   let relay = new HostRelay(ctx as never, env as never)
   const claims = {
     userId: USER,
@@ -82,13 +82,13 @@ export function setup() {
   }
 
   // `caps`: the x-orca-host-capabilities header (e.g. 'client-keepalive-v1').
-  const open = async (caps = ''): Promise<ObjectSocket> => {
+  const open = async (caps = '', userId = USER): Promise<ObjectSocket> => {
     await relay.fetch(
       new Request('https://edge.internal/', {
         headers: {
           'x-edge-kind': 'control',
           'x-edge-origin': EDGE_URL,
-          'x-edge-claims': JSON.stringify(claims),
+          'x-edge-claims': JSON.stringify({ ...claims, userId }),
           'x-orca-host-capabilities': caps
         }
       })
@@ -119,8 +119,8 @@ export function setup() {
       })
     )
   }
-  const activate = async (epoch: number, caps = ''): Promise<ObjectSocket> => {
-    const ws = await open(caps)
+  const activate = async (epoch: number, caps = '', userId = USER): Promise<ObjectSocket> => {
+    const ws = await open(caps, userId)
     await hello(ws, epoch)
     await prove(ws)
     return ws

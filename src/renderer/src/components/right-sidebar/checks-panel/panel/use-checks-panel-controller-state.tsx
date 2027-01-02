@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
+import { useStateByKey } from '@/hooks/use-state-by-key'
 import { useWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
 import { useWorktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
 import { useAppStore } from '@/store/index'
@@ -12,21 +13,21 @@ import { selectReviewRepositoryForWorkspace } from '@/store/slices/hosted-review
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { normalizeGlobalWindowsRuntimeDefault } from '../../../../../../shared/execution-host/project-runtime-preference'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import { normalizeGlobalWindowsRuntimeDefault } from '#shared/execution-host/project-runtime-preference'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { saveSourceControlAiActionRecipeForTarget } from '../../source-control/ai/recipe-persistence'
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
-import type { PRRefreshErrorType } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { PRRefreshErrorType } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import type { PRCommentsListSelectionClearRequest } from '../comments/pr-comments-list-selection'
 import {
   buildChecksPanelGitStatusContextKey,
@@ -42,9 +43,17 @@ export type { ChecksPanelHostTarget }
 
 export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const { isPanelVisible, activeWorktree, activeWorktreeId } = target
-  const repo = useAppStore((s) => selectReviewRepositoryForWorkspace(s, activeWorktree))
+  // One copy for every Git call: the sidebar may have a same-id twin on another host selected.
+  const ownerCopyHostId = useWorktreeGitCopyHostId(activeWorktreeId, activeWorktree)
+  const repo = useAppStore(
+    (s) =>
+      // A local row may name no host, which alone matches any host's repository.
+      (activeWorktree && !activeWorktree.hostId && ownerCopyHostId
+        ? selectReviewRepositoryForWorkspace(s, { ...activeWorktree, hostId: ownerCopyHostId })
+        : null) ?? selectReviewRepositoryForWorkspace(s, activeWorktree)
+  )
   const activeConnectionId = activeWorktreeId
-    ? (getConnectionId(activeWorktreeId) ?? repo?.connectionId ?? null)
+    ? (getConnectionId(activeWorktreeId, ownerCopyHostId) ?? repo?.connectionId ?? null)
     : null
   const settings = useAppStoreKey('settings')
   const statusWorktreeId = activeWorktreeId || null
@@ -84,25 +93,26 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const setComments = useCallback((next: SetStateAction<PRComment[]> | null | undefined) => {
     setCommentsRead((current) => {
       if (typeof next !== 'function') {
-        return { data: next, error: null }
+        return current.data === next && current.error === null
+          ? current
+          : { data: next, error: null }
       }
       const data = next(current.data ?? EMPTY_COMMENTS)
       return current.data == null && data.length === 0 ? current : { data, error: null }
     })
   }, [])
   const [commentsLoading, setCommentsLoading] = useState(false)
+  const commentsLoadingGenerationRef = useRef(0)
   const commentsRef = useRef<PRComment[]>([])
   const [commentsSelectionClearRequest, setCommentsSelectionClearRequest] =
     useState<PRCommentsListSelectionClearRequest | null>(null)
   const commentsSelectionClearTokenRef = useRef(0)
-  const [emptyRefreshing, setEmptyRefreshing] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const refreshInFlightRef = useRef(false)
   const [conflictDetailsRefreshing, setConflictDetailsRefreshing] = useState(false)
   const createPrInFlightRef = useRef<string | null>(null)
   const [isCreatingPr, setIsCreatingPr] = useState(false)
   const [createPrError, setCreatePrError] = useState<string | null>(null)
-  const [isPublishingBranch, setIsPublishingBranch] = useState(false)
   const [agentComposerState, setAgentComposerState] = useState<ChecksAgentComposerState | null>(
     null
   )
@@ -192,7 +202,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
         )
       : undefined
   const runtimeEnvironmentId = useAppStore((s) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
+    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId, ownerCopyHostId)
   )
   const ownerSettings = useMemo<AppState['settings']>(
     () =>
@@ -204,8 +214,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
     [runtimeEnvironmentId, settings]
   )
   // Route Git by workspace ownership rather than focused server.
-  const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId)
-  const ownerCopyHostId = useWorktreeGitCopyHostId(activeWorktreeId)
+  const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId, ownerCopyHostId ?? undefined)
   // Read-only view of Source Control's record for this copy; Source Control owns marker retirement.
   const operationStore = getWorktreeOperationStore(
     activeWorktreeId,
@@ -242,6 +251,13 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   })
   const panelContextKeyRef = useRef(panelContextKey)
   panelContextKeyRef.current = panelContextKey
+  // Not panelContextKey: a background link or push-target write would drop an action still in flight.
+  const worktreeActionKey = `${ownerCopyHostId ?? ''}::${activeWorktreeId ?? ''}`
+  const [emptyRefreshing, setEmptyRefreshing] = useStateByKey<boolean>(panelContextKey, false)
+  const [isPublishingBranch, setIsPublishingBranch] = useStateByKey<boolean>(
+    worktreeActionKey,
+    false
+  )
   return {
     workspace: {
       activeWorktree,
@@ -268,6 +284,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       isPanelVisible,
       panelContextKey,
       panelContextKeyRef,
+      worktreeActionKey,
       mountedRef,
       confirm
     },
@@ -290,6 +307,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       setCommentsError,
       commentsLoading,
       setCommentsLoading,
+      commentsLoadingGenerationRef,
       commentsRef,
       commentsSelectionClearRequest,
       setCommentsSelectionClearRequest,

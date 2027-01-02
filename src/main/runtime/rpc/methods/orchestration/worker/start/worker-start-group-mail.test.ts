@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
 import { runtimeBotGroups } from '../../../../../../bots/groups/bot-group-runtime'
-import type { BotGroupTurn } from '../../../../../../../shared/bots/groups/bot-group'
-import type { AgentMessageSource } from '../../../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { BotGroupTurn } from '#shared/bots/groups/bot-group'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   groupPeerScope,
   narrowGroupMailBatch
@@ -22,13 +22,13 @@ import {
 } from '../../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readTestHostJournal } from '../../../../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
-import { testOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import type { OrchestrationSessionCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
-} from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 const COORD = testOrcaSessionId('bot-group-member-lead')
 const WORKER = testOrcaSessionId('engineer-home')
@@ -130,9 +130,9 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
   rig = current
   setStructuredAgentSessionHost(current.host)
   const { db, runtime, ctx } = h.setup(false)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([])
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'showManagedTerminalWorkspace').mockResolvedValue(
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([])
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse reads only these workspace identifiers.
     { id: HOST_TEST_LOCATION.workspaceId, repoId: 'repo' } as never
   )
@@ -238,7 +238,7 @@ async function roomTurnThenContinue({ person = false } = {}) {
   rig = current
   setStructuredAgentSessionHost(current.host)
   const { runtime } = h.setup(false)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   const groups = runtimeBotGroups(runtime)
   const roomId = await current.workingSend({ internal: true, personsMessage: true })
   expect(await current.submission(roomId)).toMatchObject({

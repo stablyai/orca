@@ -36,6 +36,8 @@ export const AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY =
 // Older find schemas reject the field, and their counts must match the client's highlights.
 export const AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY =
   'agent-session.find-search-variants.v1' as const
+export const AGENT_SESSION_FIND_TURKISH_I_RUNTIME_CAPABILITY =
+  'agent-session.find-turkish-i.v1' as const
 export const AGENT_SESSION_OMP_RESUME_PATH_RUNTIME_CAPABILITY =
   'agent-session.omp-resume-path.v1' as const
 // Gate journal/lifecycle/destructive tab mutations by client capability. Mobile may receive metadata-only placeholders for these non-PTY sessions.
@@ -104,6 +106,9 @@ export const AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY = 'agent-session.item-
 // Probe before asking whether a send is recorded; older hosts answer only through the history pages a client loaded.
 export const AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY =
   'agent-session.send-recorded.v1' as const
+// Strict older hosts reject `closeIfAbsent` on agentSession.sendRecorded.
+export const AGENT_SESSION_CLOSE_LOST_SEND_RUNTIME_CAPABILITY =
+  'agent-session.close-lost-send.v1' as const
 // The RPC is registered unconditionally; per-session rewind support is a separate check.
 export const AGENT_SESSION_REWIND_RUNTIME_CAPABILITY = 'agent-session.rewind.v1' as const
 // Why: the rewind UI relies on the next send settling an in-doubt rewind, even with the agent up.
@@ -195,8 +200,15 @@ export const AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY = 'agent-session.switch-pr
 export const AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY =
   'agent-session.staged-target-selection.v1' as const
 
+// Older hosts reject confirmation metadata on agentSession.setTargetSelection.
+export const AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY =
+  'agent-session.confirmed-home-switch.v1' as const
+
 export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
   'agent-session.picked-agent-commands.v1' as const
+
+// Older runtimes accept chat.move.v1 without chatMove.step action: 'copy'.
+export const CHAT_MOVE_COPY_RUNTIME_CAPABILITY = 'chat.move.copy.v1' as const
 
 // Individual client flags must not retain the unused host capability aggregate.
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
@@ -210,6 +222,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_CREATE_OPTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_OMP_RESUME_PATH_RUNTIME_CAPABILITY,
     AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_FIND_TURKISH_I_RUNTIME_CAPABILITY,
     AGENT_SESSION_KEYBOARD_RUNTIME_CAPABILITY,
     AGENT_SESSION_THEME_PARAMS_RUNTIME_CAPABILITY,
     AGENT_SESSION_TRUST_WORKTREE_RUNTIME_CAPABILITY,
@@ -247,6 +260,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_CONTINUATION_CONTEXT_RUNTIME_CAPABILITY,
     AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY,
     AGENT_SESSION_SEND_RECORDED_RUNTIME_CAPABILITY,
+    AGENT_SESSION_CLOSE_LOST_SEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY,
@@ -271,10 +285,12 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
     AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+    CHAT_MOVE_COPY_RUNTIME_CAPABILITY,
     ...(isAgentSessionProviderSwitchReleased()
       ? [
           AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
           AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
+          AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY,
           AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY
         ]
       : []),

@@ -18,7 +18,7 @@ import type {
   UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
 import { createUsageScanWorkerTransport } from './usage-scan-worker-cache-cleanup'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Provider-local ordering shares one worker; LazyWorkerThreadHost owns its lifetime.
 
@@ -63,6 +63,16 @@ export class UsageScanWorkerClient {
   /** sourceCache identifies provider records that stay on the worker. */
   scan(body: UsageScanWorkerScanBody): Promise<UsageScanWorkerValue> {
     return this.dispatch(body)
+  }
+
+  async readClaudeChatTurn(
+    request: Extract<UsageScanWorkerRequestBody, { operation: 'claudeChatTurn' }>
+  ): Promise<ClaudeUsageSession | null> {
+    const value = await this.dispatch(request)
+    if (value.operation !== 'claudeChatTurn') {
+      throw new Error('Usage scan worker did not return Claude chat turn usage')
+    }
+    return value.session
   }
 
   /** Split a cache that still carries its per-source records, so main parses only the report. */

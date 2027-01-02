@@ -1,7 +1,8 @@
 /** Own per-tab park clocks, deadlines, and watcher reconciliation so the overlay consumes only the final render verdict. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { setsEqual } from '#shared/collections/sets-equal'
 import { useAppStore } from '../../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -17,19 +18,17 @@ import {
 import {
   TERMINAL_TAB_COLD_PARK_DELAY_MS,
   selectColdParkedTerminalTabs
-} from '../retention/terminal-hidden-view-parking'
+} from '@/store/terminals/parking/terminal-hidden-view-parking'
 import { usePairedRuntimeParkingEnvironmentIds } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { ParkVerdictFlipRecord } from '../verdict/terminal-park-verdict-flip-telemetry'
-import {
-  haveSameTerminalTabIds,
-  useTerminalParkVerdictPin
-} from '../verdict/use-terminal-park-verdict-pin'
+import { useTerminalParkVerdictPin } from '../verdict/use-terminal-park-verdict-pin'
 import { withholdUnparkableTerminalTabs } from '../retention/terminal-cold-park-withheld-tabs'
 import { getTerminalParkingPolicyOverrides } from '../instrumentation/terminal-parking-e2e-overrides'
 import { selectEvictionExemptTerminalTabIds } from '../retention/terminal-eviction-exempt-tabs'
 import { selectSleepingRecordParkExemptTabIds } from '../retention/sleeping-record-park-exemption'
 import { usePendingStartupParkPresence } from '../retention/terminal-pending-startup-park-presence'
 import { canWatcherCoverParkedTerminalTab } from '../output-watchers/parked-terminal-tab-coverage'
+import { OrdinaryParkCaptureEpisodes } from '../capture/ordinary-park-capture-episodes'
 import { captureNewlyParkedTerminalTabs } from '../capture/parked-terminal-tab-capture-episodes'
 import { createTerminalTabActivationOrder } from '../retention/terminal-tab-activation-order'
 import { buildTerminalTabColdParkCandidates } from '../retention/terminal-tab-park-candidates'
@@ -117,6 +116,13 @@ export function useTerminalTabColdParking(args: {
   const parkVerdictRecordsRef = useRef(new Map<string, ParkVerdictFlipRecord>())
   const parkedTabCaptureDoneRef = useRef(new Set<string>())
   const [terminalTabParkingRevision, setTerminalTabParkingRevision] = useState(0)
+  const ordinaryCapturesRef = useRef<OrdinaryParkCaptureEpisodes>(undefined!)
+  ordinaryCapturesRef.current ??= new OrdinaryParkCaptureEpisodes((_tabId, othersRunning) => {
+    // Tabs hidden together park in one commit rather than one re-render each.
+    if (!othersRunning) {
+      setTerminalTabParkingRevision((revision) => revision + 1)
+    }
+  })
   const [coldParkedTerminalTabIds, setColdParkedTerminalTabIds] = useState<ReadonlySet<string>>(
     () => new Set()
   )
@@ -188,17 +194,24 @@ export function useTerminalTabColdParking(args: {
       },
       ...overrides
     })
-    const { parkedTabIds, parkVerdictPinUntilMsByTabId } = withholdUnparkableTerminalTabs({
-      worktreeId,
-      terminalTabs,
-      coldParkedTabIds: nextColdParkedTerminalTabIds,
-      parkVerdictRecords: parkVerdictRecordsRef.current,
-      nowMs
-    })
+    const { parkedTabIds: parkableTabIds, parkVerdictPinUntilMsByTabId } =
+      withholdUnparkableTerminalTabs({
+        worktreeId,
+        terminalTabs,
+        coldParkedTabIds: nextColdParkedTerminalTabIds,
+        parkVerdictRecords: parkVerdictRecordsRef.current,
+        nowMs
+      })
     // Capture scrollback while panes are still mounted, before committing the park unmount.
-    captureNewlyParkedTerminalTabs(worktreeId, parkedTabIds, parkedTabCaptureDoneRef.current)
+    const parkedTabIds = captureNewlyParkedTerminalTabs({
+      worktreeId,
+      parkableTabIds,
+      committedTabIds: coldParkedTerminalTabIdsRef.current,
+      capturedTabIds: parkedTabCaptureDoneRef.current,
+      captures: ordinaryCapturesRef.current
+    })
     // Compare via ref before dispatch: no-op updater dispatches can still hit React’s global nested-update limit inside a commit cascade.
-    if (!haveSameTerminalTabIds(coldParkedTerminalTabIdsRef.current, parkedTabIds)) {
+    if (!setsEqual(coldParkedTerminalTabIdsRef.current, parkedTabIds)) {
       coldParkedTerminalTabIdsRef.current = parkedTabIds
       setColdParkedTerminalTabIds(parkedTabIds)
     }

@@ -1,17 +1,17 @@
-import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { TerminalLayoutSnapshot } from '../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { collectLayoutLeafIdsInOrder } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
   readCanonicalPtyOwners,
   resolveCanonicalPtyClaim
-} from '../../../shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
+} from '#shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
 import {
   liveAtShutdown,
   sweepUnattachedTerminalRows
-} from '../../../shared/workspace-layout/terminal-topology/unattached-terminal-row-sweep'
+} from '#shared/workspace-layout/terminal-topology/unattached-terminal-row-sweep'
 
 /** Removed leaves cannot claim terminal ownership. */
 function mountedPtyIds(layout: TerminalLayoutSnapshot): string[] {
@@ -26,7 +26,7 @@ function soleUnboundLeafId(layout: TerminalLayoutSnapshot | undefined): string |
 }
 
 /** Recover unbound single-pane tabs only in live-at-shutdown workspaces; SSH rows require relay session IDs. */
-export function bindTabTerminalPanesInSession(
+function bindTabTerminalPanesInSession(
   session: WorkspaceSessionState,
   isSshWorkspace: (key: string) => boolean
 ): WorkspaceSessionState {
@@ -102,12 +102,12 @@ export function repairRestoredSessions(
 }
 
 /** Load-time binding lets main retain terminals before panes mount. */
-export function bindPersistedTabTerminalPanes(state: PersistedState): PersistedState {
+function bindPersistedTabTerminalPanes(state: PersistedState): PersistedState {
   return repairRestoredSessions(state, bindTabTerminalPanesInSession)
 }
 
 /** Sweep before main draws empty tabs the renderer's startup would discard. */
-export function sweepPersistedUnattachedTerminalRows(state: PersistedState): PersistedState {
+function sweepPersistedUnattachedTerminalRows(state: PersistedState): PersistedState {
   // Any partition can keep a workspace live in the renderer's merged reconnect plan.
   const listedAnywhere = new Set(
     [state.workspaceSession, ...Object.values(state.workspaceSessionsByHostId ?? {})].flatMap(

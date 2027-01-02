@@ -1,4 +1,7 @@
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import {
+  isCaseInsensitiveRuntimeRoot,
+  isWindowsAbsolutePathLike
+} from '#shared/file-access/cross-platform-path'
 
 /** Compares two file paths across POSIX/Windows slash styles and Windows drive-letter casing. */
 export function areSameFilePaths(a: string, b: string, worktreePath?: string): boolean {
@@ -14,6 +17,8 @@ export function areSameFilePaths(a: string, b: string, worktreePath?: string): b
     return true
   }
   const caseInsensitive =
-    /^[a-zA-Z]:/.test(worktreePath ?? '') || /^[a-zA-Z]:/.test(normA) || /^[a-zA-Z]:/.test(normB)
+    isCaseInsensitiveRuntimeRoot(worktreePath ?? '') ||
+    isCaseInsensitiveRuntimeRoot(normA) ||
+    isCaseInsensitiveRuntimeRoot(normB)
   return caseInsensitive && normA.toLowerCase() === normB.toLowerCase()
 }

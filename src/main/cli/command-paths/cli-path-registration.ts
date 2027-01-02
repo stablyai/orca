@@ -1,4 +1,8 @@
-import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
+import { stat } from 'node:fs/promises'
+import { isAbsolute, join, win32 } from 'node:path'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
+import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { isUninstallerStagingDirectory } from '../../windows/windows-uninstaller-staging'
 import {
   isWindowsPackagedBundledCommand,
   type CliInstallEnvironment
@@ -6,7 +10,7 @@ import {
 import { isWindowsUserPathPermissionError } from '../installation/cli-install-errors'
 import type { CliInstallerOptions } from '../installation/cli-installer-contracts'
 import { writeWindowsUserPath } from '../installation/cli-privileged-processes'
-import { samePathEntry, splitPathEntries } from './cli-install-path-format'
+import { normalizeWindowsPath, samePathEntry, splitPathEntries } from './cli-install-path-format'
 import {
   invalidateWindowsUserPathRegistryCache,
   readFreshWindowsUserPathRegistry,
@@ -121,21 +125,46 @@ export class CliPathRegistration {
 
   async ensureWindowsPathEntry(pathDirectory: string): Promise<void> {
     const current = await this.readWindowsUserPathForMutation()
-    const entries = splitPathEntries('win32', current.value)
+    const previousEntries = splitPathEntries('win32', current.value)
+    // Older builds could register a failed update's temporary copy, which would still run first.
+    const entries: string[] = []
+    for (const entry of previousEntries) {
+      if (!(await this.isFailedUpdateCommandDirectory(entry))) {
+        entries.push(entry)
+      }
+    }
     if (
-      entries.some((entry) =>
+      !entries.some((entry) =>
         samePathEntry('win32', entry, pathDirectory, this.windowsEnvironment, current.expandable)
       )
     ) {
+      entries.push(pathDirectory)
+    } else if (entries.length === previousEntries.length) {
       return
     }
-    entries.push(pathDirectory)
     await this.writeWindowsUserPathEntry(
       entries.join(';'),
       current.expandable,
       pathDirectory,
       'add'
     )
+  }
+
+  // A %VAR% can hold several folders, and Orca only ever wrote literal paths.
+  private async isFailedUpdateCommandDirectory(entry: string): Promise<boolean> {
+    const directory = normalizePathEntry('win32', entry)
+    if (
+      directory.includes('%') ||
+      !isAbsolute(directory) ||
+      !normalizeWindowsPath(directory).endsWith('\\resources\\bin') ||
+      !isUninstallerStagingDirectory(win32.resolve(directory, '..', '..'))
+    ) {
+      return false
+    }
+    // Other NSIS applications use the same staging layout.
+    return stat(join(directory, 'orca.exe'))
+      .then((file) => file.isFile())
+      .catch(() => false)
   }
 
   async removeWindowsPathEntry(pathDirectory: string): Promise<void> {

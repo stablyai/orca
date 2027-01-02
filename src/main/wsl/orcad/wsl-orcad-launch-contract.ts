@@ -1,13 +1,15 @@
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { WslConnectStepReporter } from './connection/wsl-orcad-connect-step-times'
+import type { RuntimeDownload } from '../../node-runtime/pinned-runtime-materializer'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
   WslHostAddStage,
   WslHostDeferredUpdate,
   WslHostPastLiveTerminals
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
-import type { InstallLockWait } from '../../managed-server/install/remote-install-lock'
-import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/orcad-managed-update-decision'
+import type { InstallLockWait } from '../../managed-server/install/install-lock/remote-install-lock'
+import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/updates/orcad-managed-update-decision'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import type { readWslOrcadIncumbent } from './wsl-orcad-incumbent'
@@ -39,8 +41,10 @@ export type WslOrcadLaunch =
   | ({
       outcome: 'deferred'
       distro: string
-      /** The incumbent could not start because the slot guard refused it; the deferral follows from that. */
+      /** The slot guard refused to start the new server or the incumbent; the deferral follows from that. */
       launchBlocked?: OrcadLaunchBlockedError
+      /** `reason` quotes this error. */
+      quotedError?: Error
     } & WslHostDeferredUpdate)
 
 export type WslOrcadDeployOptions = {
@@ -58,6 +62,8 @@ export type WslOrcadDeployOptions = {
   holder?: WslDistroHolder
   createTransport?: (target: WslOrcadHostTarget) => OrcadHostTransport & { dispose?(): void }
   readRegistryId?: (distro: string) => Promise<string | null>
+  /** The registry id the host was paired under; null when the user's Connect accepts another. */
+  recordedDistroId?: string | null
   readIncumbent?: typeof readWslOrcadIncumbent
   /** This desktop's enrolled pairing, which the incumbent's terminal count authenticates with. */
   pairedOffer?: PairingOffer | null
@@ -68,8 +74,11 @@ export type WslOrcadDeployOptions = {
   /** A no-boot connect's running check, re-read before any further wake. */
   requireRunning?: () => Promise<boolean>
   onInstallLockWait?: (wait: InstallLockWait | null) => void
+  onNodeDownload?: (download: RuntimeDownload | null) => void
   /** Each step of the launch as it starts, for an Add's progress. */
   onStage?: (stage: WslHostAddStage) => void
+  /** Each step as it starts, for the connect's trace line. */
+  onStep?: WslConnectStepReporter
 }
 
 /** What a bridge connect passes straight through to its deploy. */

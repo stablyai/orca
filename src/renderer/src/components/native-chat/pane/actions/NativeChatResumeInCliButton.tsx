@@ -1,6 +1,7 @@
 import { useContext, useMemo } from 'react'
 import { SquareTerminal } from 'lucide-react'
-import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -10,7 +11,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useTranslate } from '@/i18n/use-translate'
-import { AI_VAULT_AGENTS } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { AI_VAULT_AGENTS } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   runNativeChatCliFork,
   useNativeChatCliForkPending
@@ -57,10 +58,12 @@ function createExecutionHostSelector(
 }
 
 export function NativeChatResumeInCliButton({
+  menu,
   tabId,
   worktreeId,
   nativeChat
 }: {
+  menu: boolean
   tabId: string
   worktreeId: string
   nativeChat: NativeChatTabSession
@@ -83,7 +86,29 @@ export function NativeChatResumeInCliButton({
     'Open a copy in terminal'
   )
   if (!executionHostScope || !agent) {
-    return null
+    return menu ? (
+      <DropdownMenuItem disabled>
+        <SquareTerminal />
+        {label}
+      </DropdownMenuItem>
+    ) : null
+  }
+  const run = () => {
+    const subject = resolveTabSessionHistorySubject(useAppStore.getState(), {
+      tab,
+      nativeChat
+    })
+    if (subject?.kind === 'chat') {
+      void runNativeChatCliFork({ subject, tab, agent, confirm })
+    }
+  }
+  if (menu) {
+    return (
+      <DropdownMenuItem disabled={pending} aria-busy={pending || undefined} onSelect={run}>
+        <SquareTerminal />
+        {label}
+      </DropdownMenuItem>
+    )
   }
   return (
     <Tooltip>
@@ -97,13 +122,7 @@ export function NativeChatResumeInCliButton({
           aria-busy={pending || undefined}
           onClick={(event) => {
             event.stopPropagation()
-            const subject = resolveTabSessionHistorySubject(useAppStore.getState(), {
-              tab,
-              nativeChat
-            })
-            if (subject?.kind === 'chat') {
-              void runNativeChatCliFork({ subject, tab, agent, confirm })
-            }
+            run()
           }}
         >
           <SquareTerminal className="size-3" />

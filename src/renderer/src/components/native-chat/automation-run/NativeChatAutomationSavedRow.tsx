@@ -1,24 +1,25 @@
+import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useRef } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
 import { botAutomationWhen } from '@/components/bots/automations/bot-automation-when'
-import { useBotForChat } from '@/components/bots/workspaces/bot-workspace'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { webhookResultsTo, webhookUnknownBotName } from '@/components/bots/webhooks/webhook-copy'
-import { automationHookId } from '../../../../../shared/automation-event-triggers'
+import { automationHookId } from '#shared/automation-event-triggers'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { automationRowMark } from '../../../../../shared/automations/automation-chat-row'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { automationRowMark } from '#shared/automations/automation-chat-row'
 import { useAutomationRunWording } from './automation-run-wording'
 import {
   useNativeChatVisualOwner,
   type NativeChatVisualOwner
-} from '../media/visuals/native-chat-visual-owner'
+} from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatAutomationCardDetails } from '../NativeChatAutomationCardDetails'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { NativeChatAutomationRowFrame, ROW_NOTE } from './NativeChatAutomationRowFrame'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
@@ -82,7 +83,9 @@ export function NativeChatAutomationSavedRow({
   )
   const toggle = useRef<HTMLButtonElement>(null)
   const wording = useAutomationRunWording(automation)
-  const hookId = automationHookId(automation)
+  const memberReason = useChatMemberReason()
+  // A Member never gets its address.
+  const hookId = memberReason ? null : automationHookId(automation)
   const botName = useBotForChat(owner)?.name ?? webhookUnknownBotName()
   const when = botAutomationWhen(automation)
   const facts = [

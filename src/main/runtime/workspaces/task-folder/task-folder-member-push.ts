@@ -3,13 +3,15 @@ import path from 'node:path'
 import { PUSH_TRACKING_FAILURE_PREFIX } from '../../../../shared/git/remotes/git-remote-error'
 import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { prepareWorktreePushTarget } from '../../../ipc/worktrees/worktree-remote'
+import { prepareWorktreePushTarget } from '../../../git/remotes/worktree-push-target-materialization'
 import { readOperationInProgress } from '../../../git/source-control/mutations/git-conflict-operation'
 import type { GitPushLease, GitPushTarget } from '../../../../shared/worktree/types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
+import { assertBranchOwnsPushTarget } from '../../../git/remotes/worktree-push-target-ownership'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import {
+  extractDestinationBranch,
   LOCAL_PUSH_DESTINATION_MESSAGE,
   resolveConfiguredGitPushTarget
 } from '../../../../shared/git/remotes/git-push-target-resolution'
@@ -57,18 +59,6 @@ async function hasConfiguredUpstream(checkoutPath: string, branch: string): Prom
     readGitConfigValue(checkoutPath, `branch.${branch}.merge`)
   ])
   return Boolean(remote && merge)
-}
-
-function extractDestinationBranch(refspec: string, fallbackBranch: string): string {
-  const colonIdx = refspec.indexOf(':')
-  if (colonIdx === -1) {
-    return fallbackBranch
-  }
-  const dest = refspec
-    .slice(colonIdx + 1)
-    .trim()
-    .replace(/^refs\/heads\//, '')
-  return dest || fallbackBranch
 }
 
 async function matchesConfiguredUpstream(
@@ -232,6 +222,9 @@ export async function pushFoundCompanionMember(
     await assertMemberIdentity(member)
     if ((await readOperationInProgress(member.checkoutPath, gitOptions)) === 'git am') {
       throw new Error('Finish or abort the git am in progress before pushing.')
+    }
+    if (pushTarget) {
+      await assertBranchOwnsPushTarget(member.checkoutPath, pushTarget, gitOptions)
     }
     return headOid
   }

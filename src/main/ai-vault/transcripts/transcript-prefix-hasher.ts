@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** The slice of node:crypto's Hash the transcript reader uses; both implementations satisfy it. */
 export type PrefixHasher = {
@@ -7,7 +7,7 @@ export type PrefixHasher = {
   digest(encoding: 'hex'): string
 }
 
-export type ResumableSha256State = { h: number[]; length: number; tail: string }
+type ResumableSha256State = { h: number[]; length: number; tail: string }
 
 // prettier-ignore
 const K = new Int32Array([

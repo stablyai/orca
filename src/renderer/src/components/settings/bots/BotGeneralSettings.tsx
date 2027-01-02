@@ -23,7 +23,7 @@ import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
-} from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+} from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import {
   SettingsControlsOffContext,
   SettingsInsetGroup
@@ -37,6 +37,7 @@ import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { botAgentPermissionSupport } from '@/components/bots/bot-agent-permission-support'
 import {
   agentChatPermissionModes,
   chatAsksNoApprovals,
@@ -79,7 +80,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           <p className="text-xs leading-4 text-muted-foreground">
             {t(
               'settings.bots.agentModelDescription',
-              'Applies to bot chats and automations. Existing Home Chats update on the next message.'
+              'Applies to bot chats and automations. Existing Home Chats and groups update on the next message.'
             )}
           </p>
         </div>
@@ -165,7 +166,7 @@ export function BotPermissionSettings({
   const computer = computerLabel ?? fallbackComputer
   const defaultPermission = useBotDefaultPermission(bot, { readWhenPinned: true })
   const openAgents = openAgentSettingsAction(botTarget(bot), t).onClick
-  const support = agentChatPermissionModes(bot.agent)
+  const support = botAgentPermissionSupport(bot.agent, bot.hostId)
   const asksNoApprovals = chatAsksNoApprovals(bot.agent)
   const saved =
     support && bot.permissionMode
@@ -192,20 +193,21 @@ export function BotPermissionSettings({
       hostLabel,
       t
     })
-  const agentsLink =
-    controlsOff || offline ? (
-      <span className="whitespace-nowrap">
-        {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
-      </span>
-    ) : (
-      <button
-        type="button"
-        onClick={openAgents}
-        className="whitespace-nowrap text-foreground underline decoration-ring underline-offset-2 hover:decoration-foreground"
-      >
-        {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
-      </button>
-    )
+  // The owner's own setting: a teammate has no page of it.
+  const agentsPageOff = controlsOff || offline || bot.shareViewer !== undefined
+  const agentsLink = agentsPageOff ? (
+    <span className="whitespace-nowrap">
+      {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
+    </span>
+  ) : (
+    <button
+      type="button"
+      onClick={openAgents}
+      className="whitespace-nowrap text-foreground underline decoration-ring underline-offset-2 hover:decoration-foreground"
+    >
+      {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
+    </button>
+  )
 
   type ChoiceSpec = {
     key: string
@@ -332,7 +334,7 @@ export function BotPermissionSettings({
                   label={defaultShort}
                   tooltip={item.tooltip}
                   size="md"
-                  disabled={rowDisabled}
+                  disabled={rowDisabled || agentsPageOff}
                   onClick={openAgents}
                 />
               ) : null}

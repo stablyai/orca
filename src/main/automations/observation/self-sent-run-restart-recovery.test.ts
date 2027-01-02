@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { botMessageBody } from '../../bots/runs/bot-run-message-body'
 import {
   HOST_TEST_NOW as NOW,
@@ -9,9 +10,11 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { appendUsageLimitedTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { agentSessionMessagePayload } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { earlierRunWaitsInChat } from '../dispatch/earlier-run-waits'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import { selfSentRunReceipt, sendRunPromptKeptAtRestart } from './self-sent-run-restart-recovery'
 
@@ -82,8 +85,12 @@ async function quitBeforeTheAgentGotIt(): Promise<QueuedMessageTestRig> {
 function runtimeOf(chat: QueuedMessageTestRig): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the runtime calls recovery makes
   return {
-    ensureStructuredAgentSessionHost: async () => {},
-    openAgentSessionRecordStore: async () => chat.store
+    parts: {
+      host: {
+        openAgentSessionRecordStore: async () => chat.store
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
 }
 
@@ -141,4 +148,53 @@ it('never sends a kept prompt while a Stop of a later turn holds the queue', asy
   // Teardown waits for a held start.
   releaseStart()
   expect(sends).toEqual([])
+})
+
+/** Whether the next slot is skipped for the run already sent to this chat. */
+async function nextSlotSkipped(): Promise<boolean> {
+  const runs = [{ ...run, trigger: 'scheduled', status: 'dispatched' }]
+  const automation = { id: 'daily', bot: { runsIn: 'chat', chat: { sessionId: SESSION } } }
+  const input = [{ listAutomationRuns: () => runs }, automation, { ok: true }]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holds every field the check reads
+  return earlierRunWaitsInChat(...(input as Parameters<typeof earlierRunWaitsInChat>))
+}
+
+const hitLimit = (chat: QueuedMessageTestRig, sendId: string) =>
+  appendUsageLimitedTurn(chat.journal(), {
+    fence: 1,
+    name: `limited-${sendId}`,
+    userItemId: agentJournalSubmissionKey(sendId),
+    resetsAt: NOW + 60_000
+  })
+
+// Skipping behind a held queue would end the automation for good: only its next run gets it going.
+it.each(['failed turn', 'Stop'])('never counts a run a %s holds as waiting', async (end) => {
+  rig = await createQueuedMessageTestRig()
+  setStructuredAgentSessionHost(rig.host)
+  const ahead = await rig.workingSend()
+  await sendRunPrompt(rig)
+  expect(await nextSlotSkipped()).toBe(true)
+  if (end === 'Stop') {
+    await rig.stop()
+  } else {
+    await hitLimit(rig, ahead)
+    await rig.settleAccepted(ahead, 'failed')
+  }
+  expect(await rig.drafts()).toMatchObject([{ messageId, state: 'waiting' }])
+  expect(await nextSlotSkipped()).toBe(false)
+})
+
+// Another turn's limit taken for the run's own would lose a daily job.
+it("skips a slot for the run's own usage limit, never for a later message's", async () => {
+  rig = await createQueuedMessageTestRig()
+  setStructuredAgentSessionHost(rig.host)
+  await sendRunPrompt(rig)
+  await hitLimit(rig, messageId)
+  await rig.settleAccepted(messageId, 'limited')
+  expect(await nextSlotSkipped()).toBe(true)
+  await hitLimit(rig, 'later')
+  expect(await rig.host.readUsageLimitContinue(SESSION)).toMatchObject({
+    turnItemId: expect.stringContaining('later')
+  })
+  expect(await nextSlotSkipped()).toBe(false)
 })

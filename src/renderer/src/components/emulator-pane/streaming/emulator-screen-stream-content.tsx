@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useEmulatorFrameStream } from './use-emulator-frame-stream'
 import { useEmulatorVideoStream } from './use-emulator-video-stream'
-import { scrcpyDeviceIdFromStreamUrl } from './emulator-scrcpy-stream-url'
+import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-scrcpy-stream-url'
 import { useTranslate } from '@/i18n/use-translate'
 import type { VisualStreamGeometry } from '../frame/emulator-device-frame-layout'
 
@@ -93,7 +93,8 @@ export function EmulatorScreenStreamContent({
     )
   }
 
-  if (showStream && frameStream.frameUrl) {
+  // The next JPEG must mount while the parent's streamError is still set so onLoad can clear it.
+  if (showStream && frameStream.frameUrl && !frameStream.error) {
     return (
       <img
         key={`${previewUrl}::${streamKey ?? ''}`}
@@ -121,7 +122,8 @@ export function EmulatorScreenStreamContent({
   const displayError = streamError || Boolean(mediaError)
 
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-3 bg-muted/20 text-muted-foreground">
+    // The screen behind is black in every theme.
+    <div className="dark flex h-full w-full flex-col items-center justify-center gap-3 bg-muted/20 text-muted-foreground">
       {loading || waitingForFrame ? (
         <>
           <Loader2 className="size-6 animate-spin text-primary" />

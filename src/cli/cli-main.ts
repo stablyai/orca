@@ -1,6 +1,15 @@
 // General Orca CLI dispatcher, lazy-loaded by `src/cli/index.ts` so lightweight subcommands like
 // `orca mcp stdio-bridge` never import command specs, host selectors, or environment stores.
 import {
+  BOT_GH_COMMAND,
+  BOT_GIT_CREDENTIAL_COMMAND
+} from '#shared/bots/connectors/bot-github-stand-in-env'
+import {
+  readInjectedAgentSessionId,
+  readInjectedBotToken
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { AskSignIn } from './bot-github/bot-gh'
+import {
   findCommandSpec,
   isCommandGroup,
   normalizeCommandPositionals,
@@ -21,14 +30,18 @@ import {
   environmentFlag,
   followUpServerFlag
 } from './hosts/remote-server-selection'
+// Loaded up front: an app update can replace these files before a waiting command fails.
 import { cliErrorCode, reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
 import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
 import { refuseConflictingSessionCallerFlags } from './orchestration/identity/session-caller-flags'
+import { dropBorrowedPaneIdentity } from './runtime/claude-background-caller'
 import {
   adoptSessionToolCaller,
   isInertAntigravityMcpConnect,
@@ -40,16 +53,22 @@ import {
   LOCAL_ENVIRONMENT,
   refuseLocalManagementSelector
 } from './hosts/local-environment-selector'
+import { CLI_GLOBAL_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '#shared/cli/cli-argument-boundary'
 import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
-} from '../shared/remote-runtime/host-store/runtime-environment-store-execution'
+} from '#shared/remote-runtime/host-store/runtime-environment-store-execution'
 
 const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
 
 // Defer the runtime graph until after help and validation; await it to keep ctx.client synchronous.
 async function loadRuntimeClientClass(): Promise<typeof RuntimeClient> {
   return (await import('./runtime/client.js')).RuntimeClient
+}
+
+/** This host's own Orca, whichever server the command names. */
+async function loadLocalRuntimeClient(): Promise<RuntimeClient> {
+  return new (await loadRuntimeClientClass())(undefined, undefined, null, null)
 }
 
 export async function runCliMain(
@@ -73,6 +92,10 @@ export async function runCliMain(
     await runAgentTeamsTmuxShim(argv.slice(1))
     return
   }
+  if (argv[0] === BOT_GH_COMMAND || argv[0] === BOT_GIT_CREDENTIAL_COMMAND) {
+    await runBotGitHub(argv)
+    return
+  }
   if (argv[0] === 'claude-teams') {
     if (argv.length === 2 && (argv[1] === '--help' || argv[1] === '-h')) {
       printHelp(COMMAND_SPECS, ['claude-teams'])
@@ -88,20 +111,21 @@ export async function runCliMain(
     COMMAND_SPECS,
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
   )
-  const helpPath = resolveHelpPath(parsed)
+  const helpPath = resolveHelpPath(parsed) ?? (parsed.commandPath.length === 0 ? [] : null)
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)
-    if (
-      helpPath.length > 0 &&
-      !findCommandSpec(COMMAND_SPECS, helpPath) &&
-      !isCommandGroup(COMMAND_SPECS, helpPath)
-    ) {
+    const invalid =
+      helpPath.length === 0
+        ? [...parsed.flags.entries()].some(
+            ([flag, value]) =>
+              !CLI_GLOBAL_FLAGS.includes(flag) ||
+              (CLI_GLOBAL_VALUE_FLAGS.includes(flag) &&
+                (typeof value !== 'string' || value.length === 0))
+          )
+        : !findCommandSpec(COMMAND_SPECS, helpPath) && !isCommandGroup(COMMAND_SPECS, helpPath)
+    if (invalid) {
       process.exitCode = 1
     }
-    return
-  }
-  if (parsed.commandPath.length === 0) {
-    printHelp(COMMAND_SPECS, [])
     return
   }
   if (
@@ -130,16 +154,14 @@ export async function runCliMain(
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     // A local client only: the token names a session on this host.
     await adoptSessionToolCaller(process.env, async (token) =>
-      tradeSessionToolToken(
-        new (await loadRuntimeClientClass())(undefined, undefined, null, null),
-        token
-      )
+      tradeSessionToolToken(await loadLocalRuntimeClient(), token)
     )
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {
       const fence = await import('./runtime/connection/runtime-source-fence.js')
       fence.dropForeignTerminalHandle(process.env)
     }
+    await dropBorrowedPaneIdentity(process.env, loadLocalRuntimeClient)
     refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
     await refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
     const RuntimeClientClass = await loadRuntimeClientClass()
@@ -180,12 +202,10 @@ export async function runCliMain(
       : await resolveHostFlagEnvironmentId(parsed.flags, {
           // SSH targets belong to this machine, even when the missing name was a paired server.
           listSshTargets: listSshTargetsForSuggestion,
-          verifySshTargets: async () =>
-            (
-              await fetchSshTargetSummaries<{ id: string; label: string }>(
-                new RuntimeClientClass(undefined, undefined, null, null)
-              )
-            ).targets,
+          verifySshTargets: async () => {
+            const client = await loadLocalRuntimeClient()
+            return (await fetchSshTargetSummaries(client)).targets
+          },
           pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
           environmentSelector:
             typeof environmentSelector === 'string'
@@ -289,7 +309,7 @@ function runsOnCallersOrca(
 async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   try {
     // Forward Claude Code arguments verbatim so new flags work without Orca changes.
-    const client = new (await loadRuntimeClientClass())(undefined, undefined, null, null)
+    const client = await loadLocalRuntimeClient()
     await dispatch(['claude-teams'], {
       flags: new Map(),
       client,
@@ -303,15 +323,35 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   }
 }
 
+/** `gh` and git's credential helper in the chats of a bot and its workers; their arguments are gh's and git's own. */
+async function runBotGitHub(argv: string[]): Promise<void> {
+  try {
+    const client = await loadLocalRuntimeClient()
+    const botToken = readInjectedBotToken()
+    const ask: AskSignIn = async (repository) =>
+      botToken || readInjectedAgentSessionId()
+        ? (await client.call('bots.github.signIn', { botToken, repository })).result
+        : { as: 'computer' }
+    if (argv[0] === BOT_GH_COMMAND) {
+      const { runBotGh } = await import('./bot-github/bot-gh.js')
+      process.exitCode = await runBotGh(argv.slice(1), ask)
+    } else {
+      const { runBotGitCredential } = await import('./bot-github/bot-git-credential.js')
+      await runBotGitCredential(argv[1] ?? '', ask)
+    }
+  } catch (error) {
+    reportCliError(error, false, { commandPath: [argv[0] ?? ''] })
+    process.exitCode = 1
+  }
+}
+
 // Serialized parallel teammate splits/respawns share a per-team queue, so leave headroom past one split.
 const AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS = 30_000
 
 async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
   try {
     const client = new (await loadRuntimeClientClass())(undefined, AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS)
-    const response = await client.call<{
-      tmux: { stdout: string; stderr: string; exitCode: number }
-    }>(
+    const response = await client.call<RpcResultByMethod['agentTeams.tmuxCompat']>(
       'agentTeams.tmuxCompat',
       {
         teamId: process.env.ORCA_AGENT_TEAMS_TEAM_ID,
@@ -319,7 +359,7 @@ async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
         envPane: process.env.TMUX_PANE,
         cwd: process.cwd(),
         argv
-      },
+      } satisfies RpcSendParamsExcept<'agentTeams.tmuxCompat', 'teamId' | 'token' | 'envPane'>,
       { timeoutMs: AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS }
     )
     process.stdout.write(response.result.tmux.stdout)

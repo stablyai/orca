@@ -1,8 +1,8 @@
-import type { AutomationBotTarget } from '../../../shared/automations/automation-definition'
-import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { Bot } from '../../../shared/bot-types'
-import { botHome, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
-import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
+import type { AutomationBotTarget } from '#shared/automations/automation-definition'
+import { ORCA_AGENT_SESSION_ID_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { Bot } from '#shared/bot-types'
+import { botHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** Whose Home a precheck may act from; null when that person is not on record. */
@@ -10,6 +10,12 @@ export type BotPrecheckHomeOf = (
   bot: Pick<Bot, 'shares'>,
   target: Pick<AutomationBotTarget, 'chat' | 'home'>
 ) => BotHomeOf | null
+
+/** Why the person an automation is for may have no command run for it, if so. */
+export type BotPrecheckRefusal = (
+  bot: Pick<Bot, 'id' | 'shares'>,
+  target: Pick<AutomationBotTarget, 'home'>
+) => string | null
 
 type PrecheckBot = Pick<Bot, 'chatSessionId' | 'shares' | 'shareViewer' | 'folderWorkspaceId'>
 

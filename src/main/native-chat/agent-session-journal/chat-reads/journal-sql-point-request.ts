@@ -1,5 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
-import type { JournalOutlineCache } from '../outline/journal-domain-outline'
+import type { JournalOutlineCache } from '../outline/journal-outline-checkpoint'
 import type { JournalSqlOwner } from '../journal-sql-owner'
 import type { JournalSqlPointRead } from '../journal-sql-point-read'
 import type { JournalSqlReaderReply } from '../journal-sql-reader-protocol'

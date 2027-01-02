@@ -1,7 +1,9 @@
+import type { CodexResumeLaunch } from '../../../pty/host-env/codex-resume'
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
-import type { PtySpawnSizeSeed } from '../spawn/spawn-size-seed'
+import type { PtySpawnSizeSeed } from '../../../pty/delivery/spawn-size-seed'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
@@ -13,15 +15,19 @@ import type {
   PtySpawnOptions
 } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
+import type {
+  CodexPaneAccountRecord,
+  CodexPaneHomeRoute
+} from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
-import type { AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneResult } from '../spawn/spawn-types'
 import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
-import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
+import type { ResumeSpawnAdmission } from '../../../pty/host-env/saved-resume-admission'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
@@ -47,6 +53,7 @@ export type RuntimePtySpawnState = {
   codexHomeLaunchStartedSequence: number | undefined
   spawnRequestedAt: number
   preAdoptedStablePane: AdoptStablePaneResult | null
+  savedCodexAccountId?: string
   reattachedCodexHomeRoutes: Map<string, CodexPaneHomeRoute | null>
   cwd: string | undefined
   requestedCwd: string | undefined
@@ -68,6 +75,7 @@ export type RuntimePtySpawnState = {
   wslHoldReadAnchor: number | undefined
   /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
   resumeAdmission: ResumeSpawnAdmission | null
+  startAdmission?: PtyStartAdmission
   codexSelectionTarget: CodexAccountSelectionTarget
   antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   antigravityLaunchAccountId?: string
@@ -90,13 +98,16 @@ export type RuntimePtySpawnState = {
   env: Record<string, string> | undefined
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
+  codexLaunchAccount: CodexPaneAccountRecord | null
   codexResumeHomeSelected: boolean
+  codexResumeLaunch?: CodexResumeLaunch
   agentResumeUnavailable: boolean
   codexResumeArgvDropped: boolean
   /** The dropped resume owes the user a notice: the pane runs a fresh session. */
   codexResumeUnavailable: boolean
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
+  dataAccountAttachOnly?: boolean
   validateCodexResumeDispatch?: () => void
   spawnOptions: PtySpawnOptions
   applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
@@ -120,6 +131,7 @@ export type RuntimePtySpawnState = {
   pendingRegistrationPtyId: string | null
   pendingRegistrationClaim?: PtyRegistrationClaim
   provedSnapshotSeq: number | undefined
+  earlyOutput: EarlyAttachOutput | undefined
   preparedProvisionalExecutionContext: boolean
   releaseWorktreeSpawn: (() => void) | undefined
   reportPtySpawnCommitted: () => void
@@ -142,6 +154,7 @@ export type RuntimePtySpawnArgs = {
   launchToken?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery
+  userWroteCommand?: true
   telemetry?: {
     agent_kind?: unknown
     launch_source?: unknown
@@ -176,6 +189,8 @@ export type RuntimePtySpawnArgs = {
   launcherColorQueryReplies?: { foreground?: string; background?: string }
   /** That launcher's palette and cursor, so its PTY's OSC 4/12 agree with its OSC 10/11. */
   launcherViewAttributes?: TerminalViewAttributes
+  /** The launcher's paired device id, whose current theme the PTY's owner answers with. */
+  launcherColorKey?: string
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
     surface: AgentSessionSurfaceBinding
@@ -205,6 +220,12 @@ export type RuntimePtySpawnArgs = {
     materialized?: true
   }
 }
+
+const runtimeWindowsFallbackSpawns = new WeakSet<RuntimePtySpawnState>()
+export const markRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): void =>
+  void runtimeWindowsFallbackSpawns.add(ctx)
+export const takeRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): boolean =>
+  runtimeWindowsFallbackSpawns.delete(ctx)
 
 export function createRuntimePtySpawnState(
   deps: PtyRuntimeControllerDeps,
@@ -244,6 +265,7 @@ export function createRuntimePtySpawnState(
     env: undefined,
     requestedAgentTeamsPath: undefined,
     selectedCodexHomePath: null,
+    codexLaunchAccount: null,
     codexResumeHomeSelected: false,
     agentResumeUnavailable: false,
     codexResumeArgvDropped: false,
@@ -265,6 +287,7 @@ export function createRuntimePtySpawnState(
     rejectedRegistrationCandidate: null,
     pendingRegistrationPtyId: null,
     provedSnapshotSeq: undefined,
+    earlyOutput: undefined,
     preparedProvisionalExecutionContext: false,
     releaseWorktreeSpawn: undefined,
     reportPtySpawnCommitted: () => {},

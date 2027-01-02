@@ -11,6 +11,14 @@ it('keeps reference-looking inline code literal while expanding adjacent prose r
   )
 })
 
+it('protects a route parameter only inside a matched link destination', () => {
+  const source =
+    'Open [Page](app/users/[id]/page.tsx). Use ](path "[id]") and [id].\n\n[id]: /guide/ids\n'
+  expect(encodeRawMarkdownHtmlForRichEditor(source, createRichMarkdownEditorCodec())).toBe(
+    'Open [Page](app/users/[id]/page.tsx). Use ](path "[id](/guide/ids)") and [id](/guide/ids).\n\n'
+  )
+})
+
 it('does not pair the tail of an unmatched backtick run with a later code span', () => {
   const source = '`` a ` [docs] ` [docs]\n\n[docs]: https://example.com/docs\n'
   expect(encodeRawMarkdownHtmlForRichEditor(source, createRichMarkdownEditorCodec())).toBe(
@@ -24,6 +32,7 @@ it.each([
   '[y](https://a.co/u`v) then [docs] and `x`.',
   '[y](https://a.co "it`s") then [docs] and `x`.',
   '[y](https://a.co/u_(v)`w) then [docs] and `x`.',
+  '[y](https://a.co/u_(v(w))`x) then [docs] and `x`.',
   '[y](https://a.co (it`s)) then [docs] and `x`.',
   'call [cmd](`npm run`) then [docs] and `x`.',
   '<https://a.co/`x> then [docs] and `y`.'

@@ -6,8 +6,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SecuritySurface } from '@/components/ui/security-surface'
+import { useReadBeforePress } from '../prompts/use-read-before-press'
 import { useApprovalCardFrameClasses } from '../prompts/native-chat-approval-card-frame'
-import { useNativeChatPromptCardFocus } from '../prompts/use-native-chat-prompt-card-focus'
+import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { PairedServerAskDecision } from './use-paired-server-ask-decisions'
 
 /** One prompt for a whole paired server, raised off the pane, with nothing the server wrote. */
@@ -22,8 +23,10 @@ export function NativeChatPairedServerAccessCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const cardRef = useRef<HTMLDivElement>(null)
+  const answersRef = useRef<HTMLDivElement>(null)
   // Never takes focus; keeps a held Enter or Space from answering.
   useNativeChatPromptCardFocus(cardRef, false)
+  const wasRead = useReadBeforePress(answersRef)
   const frame = useApprovalCardFrameClasses({ stacked: true, joined: false, quiet: true })
   const server = serverName || t('bots.needs.pairedAskThisServer', 'this server')
   const titleFor = (name: string): string =>
@@ -90,14 +93,14 @@ export function NativeChatPairedServerAccessCard({
                         </Button>
                       </PopoverTrigger>
                     </p>
-                    <div className="flex flex-wrap gap-1.5">
+                    <div ref={answersRef} className="flex flex-wrap gap-1.5">
                       {choices.map(({ decision, label }) => (
                         <Button
                           key={decision}
                           variant={decision === 'once' ? 'default' : 'quiet-fill'}
                           size="toolbar"
                           disabled={submitting !== undefined}
-                          onClick={() => onDecide(decision)}
+                          onClick={(event) => wasRead(event) && onDecide(decision)}
                         >
                           {submitting === decision ? (
                             <Loader2 className="size-3.5 animate-spin" aria-hidden />

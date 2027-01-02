@@ -1,13 +1,16 @@
+import { canWriteFileExplorerNode } from '@/lib/files/explorer/file-explorer-types'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
+import { selectRightSidebarAwaitsWorkspace } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import type React from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
+import { useMovedSelectionIndex } from './use-moved-selection-index'
 import { formatFileExplorerPathsForClipboard } from './file-explorer-selection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
@@ -15,10 +18,11 @@ import {
   createFileExplorerRowFocusController,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
+import { tryHandleEditorCopyPathShortcut } from './file-explorer-editor-copy-path'
 import {
   tryHandleFileExplorerUndoShortcut,
   tryHandleUndoAfterFileOperation
@@ -29,6 +33,18 @@ import {
   type OpenExplorerSearchOptions
 } from './file-explorer-search-shortcut'
 
+// The native toolbar menu owns bare ArrowDown, not any Explorer row shortcut.
+function shouldYieldToolbarMenuArrowDown(event: KeyboardEvent): boolean {
+  return (
+    event.key === 'ArrowDown' &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    Boolean(document.activeElement?.closest('[data-explorer-toolbar] [aria-haspopup="menu"]'))
+  )
+}
+
 export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
   return (
     isEditableTarget(target) ||
@@ -37,7 +53,7 @@ export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): b
   )
 }
 
-/** Scope all explorer shortcuts to its focused container so editor/terminal input remains untouched. */
+/** Only Copy Path also works in the selected file's editor; the rest need explorer focus so typing stays untouched. */
 export function useFileExplorerKeys(opts: {
   containerRef: React.RefObject<HTMLDivElement | null>
   rowProjection: FileExplorerRowProjection
@@ -74,6 +90,7 @@ export function useFileExplorerKeys(opts: {
   selectedPathsRef.current = opts.selectedPaths
   const selectedNodeRef = useRef(opts.selectedNode)
   selectedNodeRef.current = opts.selectedNode
+  const findMovedSelectionIndex = useMovedSelectionIndex(opts)
   const pathOwnerRef = useRef(opts.pathOwner)
   const onOpenSearchRef = useRef(opts.onOpenSearch)
   useLayoutEffect(() => {
@@ -145,6 +162,13 @@ export function useFileExplorerKeys(opts: {
       if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
         return
       }
+      // The panel stays mounted behind the start page's placeholder.
+      if (selectRightSidebarAwaitsWorkspace(useAppStore.getState(), 'explorer')) {
+        return
+      }
+      if (shouldYieldToolbarMenuArrowDown(e)) {
+        return
+      }
       const platform = getShortcutPlatform()
       if (
         tryHandleFileExplorerFindShortcut({
@@ -160,6 +184,13 @@ export function useFileExplorerKeys(opts: {
       if (
         rightSidebarExplorerView !== 'files' ||
         tryHandleUndoAfterFileOperation({ event: e, platform, keybindings }) ||
+        tryHandleEditorCopyPathShortcut({
+          event: e,
+          platform,
+          keybindings,
+          activeWorktreeId: activeWorktreeIdRef.current,
+          selectedPaths: selectedPathsRef.current
+        }) ||
         shouldIgnoreFileExplorerKeyTarget(e.target)
       ) {
         return
@@ -193,6 +224,7 @@ export function useFileExplorerKeys(opts: {
             rowProjection: rowProjectionRef.current,
             activeWorktreeId: activeWorktreeIdRef.current,
             selectedNode: selectedNodeRef.current,
+            findMovedSelectionIndex,
             isExpanded: isDirExpanded,
             canToggleDirectories: canToggleDirectoriesRef.current,
             findFocusedIndex,
@@ -227,20 +259,18 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
-      // Rows listed through an outside folder link are browse-only; main refuses their writes.
-      if (
-        node &&
-        !node.outsideProject &&
-        !inToolbar &&
-        e.key === 'Enter' &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !e.shiftKey
-      ) {
-        e.preventDefault()
-        startRenameRef.current(node)
-        return
+      if (!inToolbar && e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        // Why: Ctrl-click can deselect the focused row; rename the active selection, not the row it left.
+        const renameNode =
+          node && !selectedPathsRef.current.has(node.path)
+            ? (selectedNodeRef.current ?? node)
+            : node
+        // Rows listed through an outside folder link are browse-only; main refuses their writes.
+        if (renameNode && canWriteFileExplorerNode(renameNode)) {
+          e.preventDefault()
+          startRenameRef.current(renameNode)
+          return
+        }
       }
 
       const wantsDelete = keybindingMatchesAction('fileExplorer.delete', e, platform, keybindings)
@@ -264,10 +294,13 @@ export function useFileExplorerKeys(opts: {
       const selectedNodes = rowProjectionRef.current.getRowsByPaths(selectedPathsRef.current)
       const targetNodes = selectedNodes.length > 0 ? selectedNodes : node ? [node] : []
       if (wantsDelete) {
-        const deletableNodes = targetNodes.filter((target) => !target.outsideProject)
+        const deletableNodes = targetNodes.filter(canWriteFileExplorerNode)
         if (deletableNodes.length > 0) {
           e.preventDefault()
-          requestDeleteAllRef.current(deletableNodes)
+          // Focus goes on to the next row, so a held key would delete file after file.
+          if (!e.repeat) {
+            requestDeleteAllRef.current(deletableNodes)
+          }
         }
         return
       }
@@ -294,5 +327,12 @@ export function useFileExplorerKeys(opts: {
       rowFocus.cancel()
       removeAppKeyListener('keydown', onKeyDown)
     }
-  }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
+  }, [
+    keybindings,
+    rightSidebarExplorerView,
+    rightSidebarOpen,
+    rightSidebarTab,
+    opts.containerRef,
+    findMovedSelectionIndex
+  ])
 }

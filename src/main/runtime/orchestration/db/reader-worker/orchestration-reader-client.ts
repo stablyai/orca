@@ -19,7 +19,7 @@ import { readConnectorWorkerCandidates } from '../connector-workers/connector-wo
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
-import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries'
 import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
 import {
@@ -75,12 +75,21 @@ const IN_PLACE: {
   dispatchesCreatedByAny: (connection, args) =>
     listDispatchesCreatedByAny(connection, args.creators, args.recentLimit),
   dispatchWorkerListing: (connection, args) => readDispatchWorkerListing(connection, args),
+  localConnectorWorkerCandidates: () => {
+    throw new Error('localConnectorWorkerCandidates needs an orchestration database file')
+  },
   dispatchWorkerRows: (connection, args) =>
     batchReadDispatchWorkerRows(connection, args.dispatchIds, {
       structuredHandlesToFetch: args.structuredHandles,
       compactTasks: true
     }),
   workerLineageRows: (connection, args) => readWorkerLineageRows(connection, args.dispatchIds),
+  followUpLineageIds: () => {
+    throw new Error('followUpLineageIds needs an orchestration database file')
+  },
+  unsettledDispatchChains: () => {
+    throw new Error('unsettledDispatchChains needs an orchestration database file')
+  },
   serverOwnedWorkerRows: (connection, args) =>
     readServerOwnedWorkerRows(connection, args.dispatchIds),
   workerAttentionInputs: (connection, args) =>
@@ -90,7 +99,29 @@ const IN_PLACE: {
     reports: batchDispatchReports(connection, args.reportDispatchIds),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
-  inboxReply: readInboxReply
+  botItemCommentMail: () => {
+    throw new Error('botItemCommentMail needs an orchestration database file')
+  },
+  unreadReportDispatches: () => {
+    throw new Error('unreadReportDispatches needs an orchestration database file')
+  },
+  inboxReply: readInboxReply,
+  // Why: importing this query here would load it on main; only the thread runs it.
+  workerHandoffs: () => {
+    throw new Error('workerHandoffs needs an orchestration database file')
+  },
+  remoteWorkPending: () => {
+    throw new Error('remoteWorkPending needs an orchestration database file')
+  },
+  mailboxesHoldingMail: () => {
+    throw new Error('mailboxesHoldingMail needs an orchestration database file')
+  },
+  orchestrationDailyOutcomes: () => {
+    throw new Error('orchestrationDailyOutcomes must run on the reader worker thread')
+  },
+  automationRunsDailyOutcomes: () => {
+    throw new Error('automationRunsDailyOutcomes must run on the reader worker thread')
+  }
 }
 
 /** The file a connection reads; empty for an in-memory database. */
@@ -145,7 +176,21 @@ export class OrchestrationReaderClient {
       this.files.set(connection, path)
     }
     if (!path) {
+      signal?.throwIfAborted()
       return IN_PLACE[read](connection, args)
+    }
+    return this.readFile(path, read, args, signal)
+  }
+
+  /** Dispatches a read-only query against an explicit database file path, never in-place. */
+  async readFile<K extends OrchestrationReadName>(
+    path: string,
+    read: K,
+    args: OrchestrationReads[K]['args'],
+    signal?: AbortSignal
+  ): Promise<OrchestrationReads[K]['value']> {
+    if (!path) {
+      throw new Error(`orchestration read failed: ${read} requires a database file path`)
     }
     const response = await this.queue.dispatch(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.
@@ -179,6 +224,16 @@ let shared: OrchestrationReaderClient | null = null
 export function orchestrationReader(): OrchestrationReaderClient {
   shared ??= new OrchestrationReaderClient()
   return shared
+}
+
+/** Stops waiting for a read once its signal aborts; one already running still finishes. */
+export function readUntilAborted<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
+  return Promise.race([
+    read,
+    new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+  ])
 }
 
 /** At quit, before the file is replaced: the thread's idle connection would otherwise keep it open. */

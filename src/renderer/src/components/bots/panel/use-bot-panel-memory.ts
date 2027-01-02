@@ -5,11 +5,11 @@ import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { selectRightSidebarOwnerWorktreeId } from '@/lib/workspace/creation/worktree-creation-surface'
-import { useBotForWorkspace } from '../workspaces/bot-workspace'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
 
-import { useResetOtherBotConnectorPage } from '../connectors/bot-connector-page'
+import { useResetOtherBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 
 const CLOSED_KEY = 'orca.bots.panelClosed'
 
@@ -38,14 +38,14 @@ function rememberClosed(botId: string, closed: boolean): void {
 }
 
 /** What the panel showed at one commit: the bot page (if any), open or closed, its tab, and the sidebar's last route request. */
-export type BotPanelFrame = {
+type BotPanelFrame = {
   botId: string | null
   open: boolean
   tab: ActiveRightSidebarTab
   routeRequestId: number
 }
 
-export type BotPanelStep = {
+type BotPanelStep = {
   /** Open or close the panel. */
   open?: boolean
   /** Remember the owner opened or closed this bot's panel. */
@@ -58,7 +58,7 @@ export type BotPanelStep = {
  * Entering a bot's page applies its remembered panel; leaving bots puts back the panel from before.
  * A sidebar request made with the navigation (an Up next reveal, say) wins over both.
  */
-export function botPanelStep(
+function botPanelStep(
   previous: BotPanelFrame,
   current: BotPanelFrame,
   beforeBots: boolean | null,
@@ -85,7 +85,7 @@ export function botPanelStep(
     : { beforeBots }
 }
 
-export type BotTabStep = {
+type BotTabStep = {
   /** Put this tab back. */
   tab?: ActiveRightSidebarTab
   /** The workspace tab a bot page's tabs stand in for; null outside bots. */
@@ -93,7 +93,7 @@ export type BotTabStep = {
 }
 
 /** A bot page's tabs never become the workspace tab: leaving bots puts back the tab from before, unless the navigation routed the sidebar. */
-export function botTabStep(
+function botTabStep(
   previous: BotPanelFrame,
   current: BotPanelFrame,
   tabBeforeBots: ActiveRightSidebarTab | null
@@ -109,7 +109,12 @@ export function botTabStep(
 
 export function useBotPanelMemory(): void {
   // Creation is no bot's page: the panel from before bots shows there, and a cancel re-enters the bot's page.
-  const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
+  // The start page still counts as the bot's page, since the user can go back to it.
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const workspaceId = useAppStore((s) =>
+    selectPendingCreationShown(s) ? null : s.activeWorktreeId
+  )
+  const bot = useBotForWorkspace(workspaceId, hostId)
   useResetOtherBotConnectorPage(bot)
   // Popped-out single-tab windows own their right sidebar per window without bot-panel auto-open.
   const botId = isTabWindow() ? null : (bot?.id ?? null)

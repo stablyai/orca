@@ -4,16 +4,14 @@ import React, { useRef, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { basename } from '@/lib/path'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
-import type { BotToolInput } from '../../../../../shared/bot-tools'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  mcpMoveRemovesFrom,
-  type DiscoveredMcpServer
-} from '../../../../../shared/mcp-servers/mcp-servers'
+import type { BotToolInput } from '#shared/bot-tools'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { mcpMoveRemovesFrom, type DiscoveredMcpServer } from '#shared/mcp-servers/mcp-servers'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   addMcpServer,
@@ -73,7 +71,7 @@ export function McpServersPane({
   const { list, discovered, problems, error, refreshing, checkingProblems, refresh } =
     useMcpServers(target, true)
   const agents = useMcpServerAgents(target)
-  const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
+  const { workspaces } = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const [adding, setAdding] = useState(false)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
@@ -268,6 +266,18 @@ export function McpServersPane({
     locale
   )
   const canOpenLocalFile = target.kind === 'local' && !isPairedWebClientWindow()
+  const openLocalFile = async (path: string): Promise<void> => {
+    const opened = await window.api.shell.openFilePath(path, getRuntimeTargetHostId(target))
+    if (opened === false) {
+      toast.error(
+        t(
+          'auto.components.terminal.pane.TerminalLinkActionPopover.openFailed',
+          "Failed to open '{{value0}}'.",
+          { value0: basename(path) }
+        )
+      )
+    }
+  }
   const firstRun = own.length === 0 && discovered.length > 0
   const isBusyRefreshing = refreshing || checkingProblems
   const refreshButton = (
@@ -311,12 +321,7 @@ export function McpServersPane({
               busy={moving.has(server.key)}
               onMove={() => void move([server])}
               onCopy={() => runImport([server], 'copy')}
-              onOpenFile={
-                canOpenLocalFile
-                  ? (path) =>
-                      void window.api.shell.openFilePath(path, getRuntimeTargetHostId(target))
-                  : undefined
-              }
+              onOpenFile={canOpenLocalFile ? (path) => void openLocalFile(path) : undefined}
             />
           ))}
         </SettingsGroupScrollRows>

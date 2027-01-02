@@ -32,8 +32,8 @@ export type DirectSocketSource = {
   offComputer?: boolean
   hasUpgradeOrigin?: boolean
 }
-// Allow many remote-desktop streams so stale ones cannot starve control RPCs.
-const WEBSOCKET_TRANSPORT_MAX_CONNECTIONS = 128
+// Each remote CLI wait holds a connection, so leave room for other clients beside a waiting fleet.
+const WEBSOCKET_TRANSPORT_MAX_CONNECTIONS = 512
 // Bound pre-upgrade descriptors independently above the WS cap.
 const WEBSOCKET_TRANSPORT_MAX_TCP_CONNECTIONS = WEBSOCKET_TRANSPORT_MAX_CONNECTIONS * 2
 
@@ -85,6 +85,8 @@ export class WebSocketTransport implements RpcTransport {
   // Track authenticated device ids so close can attribute disconnects.
   private wsClientIds = new Map<WebSocket, string>()
   private heartbeatConnections = new Set<WebSocket>()
+  private acceptedHello?: (ws: WebSocket) => boolean
+  private readonly extendedHandshakes = new Set<WebSocket>()
   private preAuthTimers = new WeakMap<WebSocket, ReturnType<typeof setTimeout>>()
   private readonly sourceCap = new UnauthenticatedSourceCap()
   // Captured at upgrade: a closed socket no longer reports its peer.
@@ -133,8 +135,13 @@ export class WebSocketTransport implements RpcTransport {
     this.connectionCloseHandler = handler
   }
 
+  setPreAuthProgressCheck(acceptedHello: (ws: WebSocket) => boolean): void {
+    this.acceptedHello = acceptedHello
+  }
+
   setClientId(ws: WebSocket, clientId: string): void {
     this.wsClientIds.set(ws, clientId)
+    this.extendedHandshakes.delete(ws)
     clearNodeWebSocketPreAuthTimer(ws, this.preAuthTimers)
     const peer = this.peers.get(ws)
     if (peer) {
@@ -257,6 +264,10 @@ export class WebSocketTransport implements RpcTransport {
       server: httpServer,
       maxPayload: WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES
     })
+    // ws re-emits server errors here; without a listener, a failed accept (EMFILE) would crash the runtime.
+    wss.on('error', (error) => {
+      console.warn('[ws-transport] accept failed:', error)
+    })
 
     wss.on('connection', (ws, request) => {
       const { localAddress, remoteAddress } = request.socket
@@ -311,6 +322,8 @@ export class WebSocketTransport implements RpcTransport {
       heartbeat: this.heartbeat,
       preAuthTimeoutMs: this.preAuthTimeoutMs,
       preAuthTimers: this.preAuthTimers,
+      extendedHandshakes: this.extendedHandshakes,
+      acceptedHello: (socket) => this.acceptedHello?.(socket) ?? false,
       clientIds: this.wsClientIds,
       heartbeatConnections: this.heartbeatConnections,
       getMessageHandler: () => this.messageHandler,

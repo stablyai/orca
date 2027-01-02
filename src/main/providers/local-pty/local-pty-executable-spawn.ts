@@ -1,22 +1,20 @@
-import { basename, isAbsolute, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { existsSync, accessSync, statSync, chmodSync, constants as fsConstants } from 'node:fs'
 import type * as pty from 'node-pty'
-import {
-  nodePtyNativeBuildEntryDir,
-  usesNodePtySpawnHelper
-} from '../../orcad/native-runtime/node-pty-spawn-helper'
-import { TERMINAL_SPAWN_ISSUE_REQUEST } from '../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { nodePtyNativeBuildEntryDir, usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
+import { TERMINAL_SPAWN_ISSUE_REQUEST } from '#shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+import { errorMessage } from '#shared/errors/error-message'
+import { resolveExecutableCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
 } from '../shell-launch/macos/tcc-login-shell'
+import { windowsAttemptEnv } from '../shell-launch/windows/shell-fallback-chain'
+import { createFallbackShellPreparation, UNIX_SHELL_FALLBACKS } from './local-pty-fallback-shell'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 
 let didEnsureSpawnHelperExecutable = false
-
-const UNIX_SHELL_FALLBACKS = ['/bin/zsh', '/bin/bash', '/bin/sh'] as const
 
 function toUnpackedAsarPath(candidate: string): string {
   return candidate
@@ -24,7 +22,12 @@ function toUnpackedAsarPath(candidate: string): string {
     .replace(/node_modules\.asar([/\\])/, 'node_modules.asar.unpacked$1')
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export function getNodePtySpawnHelperCandidates(): string[] {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('node-pty is not part of Bun AOT builds')
+  }
   const unixTerminalPath = require.resolve('node-pty/lib/unixTerminal.js')
   const packageRoot =
     basename(unixTerminalPath) === 'unixTerminal.js'
@@ -54,18 +57,22 @@ export function getShellValidationError(shellPath: string): string | null {
   return null
 }
 
-/** Resolve absolute Unix paths before fork; leave bare/relative commands to execvp PATH/cwd lookup. */
-export function resolveUnixShellPath(shellPath: string): string {
-  if (!isAbsolute(shellPath)) {
-    return shellPath
+/** Finds the shell a path, a `~/` path or a name stands for, or else another one. It happens before the fork,
+ *  since the child can only exit. */
+export function resolveUnixShell(
+  shellPath: string,
+  pathEnv = process.env.PATH
+): { path: string; isFallback: boolean } {
+  // Only execvp knows the folder that another relative path starts from.
+  if (shellPath.includes('/') && !/^~?\//.test(shellPath)) {
+    return { path: shellPath, isFallback: false }
   }
-  const candidates = [
-    shellPath,
-    ...UNIX_SHELL_FALLBACKS.filter((candidate) => candidate !== shellPath)
-  ]
-  const resolved = candidates.find((candidate) => getShellValidationError(candidate) === null)
-  if (resolved) {
-    return resolved
+  const candidates = [shellPath, ...UNIX_SHELL_FALLBACKS]
+  for (const candidate of candidates) {
+    const path = resolveExecutableCommand(candidate, { pathEnv })
+    if (path) {
+      return { path, isFallback: candidate !== shellPath }
+    }
   }
   throw new Error(`No executable Unix shell found (tried: ${candidates.join(', ')})`)
 }
@@ -103,6 +110,8 @@ export type WindowsShellSpawnAttempt = {
   effectiveCwd: string
   validationCwd: string
   startupCommandDeliveredInShellArgs: boolean
+  /** Extra variables shellArgs reads; add them to this shell's spawn only. */
+  spawnEnv?: Record<string, string>
 }
 
 export type ShellSpawnParams = {
@@ -166,7 +175,7 @@ function spawnWindowsFallbackChain(
         cols,
         rows,
         cwd: attempt.effectiveCwd,
-        env
+        env: windowsAttemptEnv(env, attempt)
       })
       console.warn(
         `[pty] Primary shell "${params.shellPath}" failed (${primaryError}), fell back to "${attempt.shellPath}"`
@@ -209,9 +218,7 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
     rows,
     cwd,
     env,
-    ptySpawn,
-    getShellReadyConfig,
-    onBeforeFallbackSpawn
+    ptySpawn
   } = params
   let primaryError: string | null = null
 
@@ -230,7 +237,7 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
           cols,
           rows,
           cwd,
-          env,
+          env: windowsAttemptEnv(env, params.windowsFallbackAttempts?.[0]),
           ptySpawn
         }),
         shellPath,
@@ -250,31 +257,14 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
 
   if (process.platform !== 'win32') {
     const fallbackShells = UNIX_SHELL_FALLBACKS.filter((candidate) => candidate !== shellPath)
-    // Restore the previous attempt env before each fallback so wrapper ZDOTDIR/features cannot leak to another shell.
-    let preLaunchEnv = params.preLaunchEnv ?? {}
+    const prepareFallback = createFallbackShellPreparation(params)
     for (const fallback of fallbackShells) {
       if (getShellValidationError(fallback)) {
         continue
       }
       try {
-        const fallbackReady = getShellReadyConfig?.(fallback)
-        env.SHELL = fallback
-        onBeforeFallbackSpawn?.(env, fallback)
-        for (const [key, value] of Object.entries(preLaunchEnv)) {
-          if (value === undefined) {
-            delete env[key]
-          } else {
-            env[key] = value
-          }
-        }
-        const fallbackEnv = fallbackReady?.env ?? {}
-        preLaunchEnv = Object.fromEntries(Object.keys(fallbackEnv).map((key) => [key, env[key]]))
-        Object.assign(env, fallbackEnv)
-        const wrapped = wrapShellSpawnForMacosTccAttribution(
-          fallback,
-          fallbackReady?.args ?? ['-l'],
-          env
-        )
+        const args = prepareFallback(fallback)
+        const wrapped = wrapShellSpawnForMacosTccAttribution(fallback, args, env)
         const proc = ptySpawn(wrapped.file, wrapped.args, {
           name: termName,
           cols,

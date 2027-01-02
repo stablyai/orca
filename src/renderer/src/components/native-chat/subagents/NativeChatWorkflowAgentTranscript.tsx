@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   workflowAgentEntries,
   workflowAgentMessages,
   workflowAgentTask,
   workflowAgentViewId
-} from '../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
+} from '#shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import { useStructuredSessionChildRowContext } from '../tools/tasks/use-structured-session-child-row-context'
-import type { NativeChatSubagentView } from './native-chat-open-subagent'
+import type { NativeChatSubagentView } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { useNativeChatWorkflowAgentTranscript } from './use-native-chat-workflow-agent-transcript'
 
 /** Where a structured chat's workflow agents are read from. */
@@ -33,7 +33,7 @@ export function NativeChatWorkflowAgentTranscript({
   ...list
 }: Pick<
   React.ComponentProps<typeof NativeChatMessageList>,
-  'session' | 'expandSignal' | 'structuredAttachments' | 'runtimeContext'
+  'session' | 'expandSignal' | 'structuredAttachments' | 'runtimeContext' | 'executionHostId'
 > & {
   agentId: string
   paneKey: string
@@ -58,6 +58,11 @@ export function NativeChatWorkflowAgentTranscript({
     isVisible
   })
   const slow = useSlowRead(read.status === 'loading')
+  // A working agent is re-read every poll, so only a finished one offers it.
+  const retryRead =
+    !working && (read.stale || read.status === 'error' || read.status === 'missing')
+      ? read.retry
+      : undefined
   const note =
     read.status === 'loading'
       ? !slow
@@ -69,7 +74,9 @@ export function NativeChatWorkflowAgentTranscript({
           : null
         : working && read.status === 'missing'
           ? t('components.native-chat.subagents.noSteps', 'No steps yet')
-          : t('components.native-chat.subagents.stepsUnread', 'Its steps couldn’t be read')
+          : retryRead
+            ? null
+            : t('components.native-chat.subagents.stepsUnread', 'Its steps couldn’t be read')
   const said = useMemo(
     () => workflowAgentTask(read.messages, read.hasMore),
     [read.hasMore, read.messages]
@@ -100,10 +107,11 @@ export function NativeChatWorkflowAgentTranscript({
     () => ({
       ...view,
       ...(unread ? { unread: true as const } : {}),
+      ...(retryRead ? { retryRead } : {}),
       ...(prompt ? { prompt } : {}),
       ...(view.sheet && run ? { sheet: { ...view.sheet, run } } : {})
     }),
-    [prompt, run, unread, view]
+    [prompt, retryRead, run, unread, view]
   )
   return (
     <NativeChatMessageList

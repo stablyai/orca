@@ -158,6 +158,9 @@ export function nativeChatSessionOptionDisabledReason(
   reason: SessionOptionDisabledReason | undefined,
   say: NativeChatSessionOptionSay
 ): string | null {
+  if (typeof reason === 'object') {
+    return reason.said
+  }
   switch (reason) {
     case 'set-when-session-starts':
       return say('setWhenSessionStarts')

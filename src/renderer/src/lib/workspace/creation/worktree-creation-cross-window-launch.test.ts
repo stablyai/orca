@@ -1,17 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { deleteNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import {
   getNativeChatStagedFilePaths,
   holdNativeChatStagedInput,
   stageNativeChatDraftFile
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   holdBrowserAttachmentFiles,
   readBrowserAttachmentFile,
@@ -20,15 +20,16 @@ import {
 import type {
   OwnershipWorktreeCreationLaunchPayload,
   OwnershipWorktreeCreationPreparePayload
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/window-ownership/window-ownership-contracts'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation,
   type WorktreeCreationRequest
 } from './pending-worktree-creation'
 import { crossWindowHandoffStagingScopeKey } from './worktree-creation-cross-window-input-sync'
+import { executeWorktreeCreation } from './worktree-creation-flow-execute'
 import { dispatchWorktreeCreationInOwnerWindow } from './worktree-creation-cross-window-launch'
 import { launchCreatedWorktreeFromCrossWindowPayload } from './worktree-creation-flow-launch'
 
@@ -44,26 +45,16 @@ type CapturedPlan = {
 
 const mocks = vi.hoisted(() => ({
   dispatch: vi.fn(),
-  provisionalLaunch: vi.fn(),
-  sendQueued: vi.fn(),
-  hostSupports: vi.fn(async () => true)
+  provisionalLaunch: vi.fn()
 }))
 
 vi.mock('@/runtime/window-ownership/window-ownership-created-elsewhere-toast', () => ({
-  dispatchCreatedWorkspaceAgentLaunch: mocks.dispatch
+  dispatchCreatedWorkspaceAgentLaunch: mocks.dispatch,
+  resolveCreatedWorkspaceOtherOwner: () => TARGET
 }))
 
 vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
   beginStructuredAgentSessionProvisionalLaunch: mocks.provisionalLaunch
-}))
-
-vi.mock(
-  '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender',
-  () => ({ sendStructuredAgentSessionMessage: mocks.sendQueued })
-)
-
-vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-support', () => ({
-  structuredAgentSessionHostSupports: mocks.hostSupports
 }))
 
 const REPO_ID = 'repo-1'
@@ -195,11 +186,68 @@ afterEach(() => {
   scopesToClean.clear()
   mocks.dispatch.mockReset()
   mocks.provisionalLaunch.mockReset()
-  mocks.sendQueued.mockReset()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
 describe('cross-window worktree creation native chat handoff', () => {
+  it.each([
+    { outcome: 'hands the chat over without Setup', launches: 1 },
+    { outcome: 'starts no chat and keeps the VM once cancelled', cancelled: true, launches: 0 },
+    { outcome: 'starts no chat in a deleted workspace', deletion: 'done', launches: 0 },
+    { outcome: 'keeps the chat of a refused delete', deletion: 'refused', launches: 1 }
+  ])('waits for Setup to end, then $outcome', async ({ cancelled, deletion, launches }) => {
+    const creationId = 'cw-waits-for-setup'
+    const request = makeRequest({
+      executionHostId: 'local',
+      quickPrompt: 'Read the config',
+      ephemeralVmRuntimeId: 'vm-1'
+    })
+    const payloads: OwnershipWorktreeCreationLaunchPayload[] = []
+    const setupEnd = Promise.withResolvers<{ started: boolean }>()
+    const runSetupBeforeChat = vi.fn(() => setupEnd.promise)
+    const destroyVm = vi.fn(async () => undefined)
+    vi.stubGlobal('window', {
+      api: {
+        worktrees: { runSetupBeforeChat },
+        ephemeralVm: { attachWorkspace: async () => undefined, cleanup: destroyVm }
+      }
+    })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    seedWorktreeStore(makePending(creationId, request))
+    useAppStore.setState({
+      createWorktree: async () => ({
+        worktree: makeWorktree({ id: WT_ID, repoId: REPO_ID, path: '/repo/feature' }),
+        setup: { runnerScriptPath: '/repo/setup.sh', envVars: {}, waitForAgentStartup: true }
+      })
+    })
+    installTwoWindowDispatchMock({ onLaunchPayload: (payload) => payloads.push(payload) })
+    installOwnerWindowTabStub({ sessionId: 'session-1', tabId: 'chat-1', onPlan: () => {} })
+
+    const creation = executeWorktreeCreation(creationId, request)
+    await vi.waitFor(() => expect(runSetupBeforeChat).toHaveBeenCalledOnce())
+    expect(mocks.dispatch).not.toHaveBeenCalled()
+    if (cancelled) {
+      useAppStore.getState().removePendingWorktreeCreation(creationId)
+    }
+    if (deletion) {
+      useAppStore.getState().markWorktreesDeleting([{ id: WT_ID, hostId: 'local' }])
+    }
+    setupEnd.resolve({ started: true })
+    if (deletion) {
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(mocks.dispatch).not.toHaveBeenCalled()
+      useAppStore.setState({
+        deleteStateByWorktreeId: {},
+        ...(deletion === 'done' ? { worktreesByRepo: { [REPO_ID]: [] } } : {})
+      })
+    }
+    await creation
+
+    expect(payloads.map(({ setup }) => setup)).toEqual(Array(launches).fill(undefined))
+    expect(useAppStore.getState().pendingWorktreeCreations).toEqual({})
+    expect(destroyVm).not.toHaveBeenCalled()
+  })
+
   it('detaches owner-private staged files on failure without touching creator drafts or browser files', async () => {
     const creationId = 'cw-failed-cleanup'
     const sourceScope = pendingCreationChatDraftScopeKey(creationId)
@@ -235,7 +283,7 @@ describe('cross-window worktree creation native chat handoff', () => {
     }
   })
 
-  it('delivers late queued text and image follow-ups once in order after the opening turn', async () => {
+  it('delivers late queued text and image follow-ups together in the opening turn', async () => {
     const creationId = 'cw-late-queued-followup'
     const sessionId = 'session-late-queued-followup'
     const sourceScope = pendingCreationChatDraftScopeKey(creationId)
@@ -263,10 +311,6 @@ describe('cross-window worktree creation native chat handoff', () => {
       },
       firstMessageDelivered: firstDelivered.promise
     })
-    mocks.sendQueued.mockImplementation(() => ({
-      clientMessageId: 'queued-msg',
-      outcome: Promise.resolve('recorded')
-    }))
     installTwoWindowDispatchMock({
       beforeOwnerReady: () => ownerReady.promise
     })
@@ -312,29 +356,18 @@ describe('cross-window worktree creation native chat handoff', () => {
     ownerReady.resolve()
     await pendingDispatch
 
-    expect(capturedPlan?.prompt).toBe('First message')
-    expect(mocks.sendQueued).not.toHaveBeenCalled()
+    expect(capturedPlan?.prompt).toBe(
+      'First message\n\nEarly queued follow-up\n\nQueued after handoff'
+    )
+    expect(capturedPlan?.promptAttachments?.map(({ path }) => path)).toEqual([
+      '/tmp/q2.png',
+      '/tmp/q3-only.png'
+    ])
     expect(readNativeChatComposerDraft(destScope).text).toBe('Trailing after q3')
-    expect(getNativeChatStagedFilePaths(destScope)).toEqual(['/tmp/q2.png', '/tmp/q3-only.png'])
-
+    const scope = crossWindowHandoffStagingScopeKey(creationId)
+    expect(getNativeChatStagedFilePaths(scope)).toEqual(['/tmp/q2.png', '/tmp/q3-only.png'])
     firstDelivered.resolve({ delivered: true })
-    await vi.waitFor(() => expect(mocks.sendQueued).toHaveBeenCalledTimes(3))
-    expect(mocks.sendQueued.mock.calls[0][0]).toMatchObject({
-      sessionId,
-      text: 'Early queued follow-up',
-      attachments: []
-    })
-    expect(mocks.sendQueued.mock.calls[1][0]).toMatchObject({
-      sessionId,
-      text: 'Queued after handoff',
-      attachments: [{ path: '/tmp/q2.png', previewUri: '' }]
-    })
-    expect(mocks.sendQueued.mock.calls[2][0]).toMatchObject({
-      sessionId,
-      text: '',
-      attachments: [{ path: '/tmp/q3-only.png', previewUri: '' }]
-    })
-    await vi.waitFor(() => expect(getNativeChatStagedFilePaths(destScope)).toEqual([]))
-    expect(readNativeChatComposerDraft(destScope).text).toBe('Trailing after q3')
+    await firstDelivered.promise
+    expect(getNativeChatStagedFilePaths(scope)).toEqual([])
   })
 })

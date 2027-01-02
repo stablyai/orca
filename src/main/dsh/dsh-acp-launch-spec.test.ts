@@ -3,14 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { AgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-agent-permissions'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { YOLO_TUI_AGENT_ENV } from '#shared/agent-launch/permissions/tui-agent-permissions'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   isValidEnvironmentVariableName,
   overlayLaunchEnvironment
-} from '../../shared/shell/launch/environment-overlay'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/shell/launch/environment-overlay'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
 import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
@@ -391,7 +391,7 @@ function resolveDshLaunch(input: {
     },
     acpStructuredLaunchPart(DSH_LAUNCH_SPEC, {
       savedSession: { hasProviderTurn: async () => false },
-      resolveCommand: () => '/usr/local/bin/dsh',
+      resolveCommand: () => join(root, 'bin', 'dsh'),
       resolveLaunchArgs: () => [],
       probeVersion: async () => ({ version: '0.2.2' }),
       inheritedEnv,

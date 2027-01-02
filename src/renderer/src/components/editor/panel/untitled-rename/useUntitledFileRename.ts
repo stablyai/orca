@@ -8,7 +8,10 @@ import { createRuntimePath } from '@/runtime/files/mutations/runtime-file-mutati
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-open-editor-path-move'
 import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
-import { requestEditorFileSave, requestEditorSaveQuiesce } from '../../autosave/editor-autosave'
+import {
+  requestEditorFileSave,
+  requestEditorSaveQuiesce
+} from '@/lib/editor/autosave/editor-autosave'
 import { getUntitledFileRoot } from './untitled-file-rename-path'
 
 type UseUntitledFileRenameParams = {
@@ -21,6 +24,7 @@ type UseUntitledFileRenameResult = {
   renameDialogFile: OpenFile | null
   renameError: string | null
   requestRenameForFile: (fileId: string) => void
+  clearRenameError: () => void
   closeRenameDialog: () => void
   handleRenameConfirm: (newRelPath: string) => Promise<void>
 }
@@ -35,6 +39,7 @@ export function useUntitledFileRename({
     ? (openFiles.find((f) => f.id === renameDialogFileId) ?? null)
     : null
 
+  const clearRenameError = useCallback((): void => setRenameError(null), [])
   const closeRenameDialog = useCallback((): void => {
     setRenameDialogFileId(null)
     setRenameError(null)
@@ -118,6 +123,7 @@ export function useUntitledFileRename({
     renameDialogFile,
     renameError,
     requestRenameForFile: setRenameDialogFileId,
+    clearRenameError,
     closeRenameDialog,
     handleRenameConfirm
   }

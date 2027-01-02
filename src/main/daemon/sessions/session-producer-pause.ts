@@ -2,25 +2,25 @@ import type { SubprocessHandle } from './session-subprocess-handle'
 import {
   isUntypedTerminalInput,
   isTerminalPointerReportOnly
-} from '../../../shared/terminal/input/terminal-untyped-input'
+} from '#shared/terminal/input/terminal-untyped-input'
 
 /** 'input': typed input waited 2 s behind the pause; 'timeout': the 60 s no-progress deadline passed;
  *  'released': a detach, an attach or a failed termination, so the owner may pause afresh;
  *  'terminating': termination began, so the owner stops asking until 'released' or 'exited';
  *  'exited': exit or teardown dropped it, and this incarnation will never produce again. */
-export type StreamStallReason = 'input' | 'timeout' | 'released' | 'terminating' | 'exited'
-export type ProducerLifecycleReason = 'released' | 'terminating' | 'exited'
+type StreamStallReason = 'input' | 'timeout' | 'released' | 'terminating' | 'exited'
+type ProducerLifecycleReason = 'released' | 'terminating' | 'exited'
 /** Why a stream pause was not taken: the producer is going away, gone, or has no viewer until an attach reports 'released'. */
 export type ProducerAnswer = 'terminating' | 'exited' | 'detached'
 export type StreamStallHandler = (reason: StreamStallReason) => void
 
 // A dropped resume notification must not wedge a shell; a still-flooded client can pause it again.
-export const PRODUCER_PAUSE_FAILSAFE_MS = 5_000
+const PRODUCER_PAUSE_FAILSAFE_MS = 5_000
 
 // Bound half-open consumer stalls; shed backlog before resuming the live producer.
-export const STREAM_BACKPRESSURE_STALL_WATCHDOG_MS = 60_000
+const STREAM_BACKPRESSURE_STALL_WATCHDOG_MS = 60_000
 // Typed input behind a paused stream asks the stall owner to resume within 2 s; it never moves the 60 s deadline.
-export const STREAM_STALL_WITH_INPUT_WATCHDOG_MS = 2_000
+const STREAM_STALL_WITH_INPUT_WATCHDOG_MS = 2_000
 
 export class SessionProducerPause {
   private paused = false

@@ -18,6 +18,7 @@ export function proveRelayHostChallenge(
     assignmentEpoch: options.assignmentEpoch,
     previousGeneration: options.previousGeneration,
     resumeRequested: Boolean(options.controlResumeSecret),
+    serverClock: options.serverClock,
     onInvalid: (reason, error) => {
       invalid.reason = error ?? reason
     }

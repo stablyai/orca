@@ -1,18 +1,18 @@
-import type { ResolveProjectRefArgs } from '../../../shared/github/projects/project-request-types'
+import type { ResolveProjectRefArgs } from '#shared/github/projects/project-request-types'
 import {
   GITHUB_OWNER_NUMBER_SHORTHAND_RE,
   isGitHubOwnerSlug as isValidOwnerSlug
-} from '../../../shared/github/repositories/owner-slug'
+} from '#shared/github/repositories/owner-slug'
 import type {
   GitHubProjectViewError,
   ResolveProjectRefResult
-} from '../../../shared/github/projects/project-result-types'
-import type { GitHubProjectOwnerType } from '../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-result-types'
+import type { GitHubProjectOwnerType } from '#shared/github/projects/project-types'
 import {
   GITHUB_PROJECT_REF_INPUT_TOO_LARGE_ERROR,
   isGitHubProjectRefInputTooLarge
-} from '../../../shared/github/projects/project-ref-input'
-import { githubProjectHost } from '../../../shared/github/projects/project-identity'
+} from '#shared/github/projects/project-ref-input'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
 
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql, type GraphqlVars } from './project-graphql'
@@ -24,7 +24,7 @@ type ParsedPaste =
   | { kind: 'user'; owner: string; number: number; host: string; viewNumber?: number }
   | { kind: 'bare'; owner: string; number: number }
 
-export function parseProjectPaste(input: string, host?: string): ParsedPaste | null {
+function parseProjectPaste(input: string, host?: string): ParsedPaste | null {
   const trimmed = input.trim()
   if (!trimmed) {
     return null
@@ -35,6 +35,8 @@ export function parseProjectPaste(input: string, host?: string): ParsedPaste | n
   // Parse exact project URLs and reject credentials; prefix matching could accept projects/1evil.
   try {
     const url = new URL(trimmed)
+    const rawHost = url.host.toLowerCase()
+    const urlHost = rawHost === 'www.github.com' ? 'github.com' : rawHost
     const allowedHosts = new Set(['github.com', ...(host ? [host.trim().toLowerCase()] : [])])
     const parts = url.pathname.split('/').filter(Boolean)
     const hasView = parts.length === 6 && parts[4] === 'views'
@@ -42,7 +44,7 @@ export function parseProjectPaste(input: string, host?: string): ParsedPaste | n
       (url.protocol !== 'https:' && url.protocol !== 'http:') ||
       url.username ||
       url.password ||
-      !allowedHosts.has(url.host.toLowerCase()) ||
+      !allowedHosts.has(urlHost) ||
       (parts[0] !== 'orgs' && parts[0] !== 'users') ||
       !isValidOwnerSlug(parts[1]) ||
       parts[2] !== 'projects' ||
@@ -63,7 +65,7 @@ export function parseProjectPaste(input: string, host?: string): ParsedPaste | n
       kind: parts[0] === 'orgs' ? 'org' : 'user',
       owner: parts[1],
       number,
-      host: url.host.toLowerCase(),
+      host: urlHost,
       ...(viewNumber !== undefined ? { viewNumber } : {})
     }
   } catch {

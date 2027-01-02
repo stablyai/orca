@@ -22,7 +22,7 @@ const CHIP_FLOOR = '--native-chat-worker-chip-floor'
 export const WORKER_DOCK_SURFACE_CLASS =
   'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))] text-foreground'
 
-/** The chip's text. Short of room, what needs you or runs ("2 needs you") stays whole and the
+/** The chip's text. Short of room, what needs you or runs ("2 need you") stays whole and the
  *  worker count after it ("· 5 workers") drops out whole, onto a hidden second line, rather than
  *  being cut to a dangling "·…". */
 function WorkerDockChipLabel({ label }: { label: string }) {
@@ -120,7 +120,7 @@ export function WorkerDockPill({
 
 // A dialog, menu or toast a row opened is portalled out of the card but still belongs to it.
 const KEEPS_CARD_OPEN =
-  '[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper],[data-sonner-toaster],[data-native-chat-subagent-scrim]'
+  '[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper],[data-sonner-toaster]'
 
 /** While the card is open, a press anywhere outside the pill and the card folds it, as Escape does. */
 export function useWorkerDockOutsidePress(

@@ -4,13 +4,10 @@ import {
   type ClientRequest,
   type OutgoingHttpHeaders
 } from 'node:http'
-import {
-  Agent as HttpsAgent,
-  request as httpsRequest,
-  type RequestOptions as HttpsRequestOptions
-} from 'node:https'
+import { request as httpsRequest, type RequestOptions as HttpsRequestOptions } from 'node:https'
 import { isIP } from 'node:net'
 import type { Duplex } from 'node:stream'
+import { SystemTrustHttpsAgent } from '#shared/network/system-trust-fallback'
 import {
   buildProxyAuthorizationHeader,
   invokeConnectError,
@@ -18,7 +15,7 @@ import {
   parseExplicitPort,
   unbracketHost,
   type ConnectRequestOptions
-} from '../../shared/network/websocket/http-connect-tunnel'
+} from '#shared/network/websocket/http-connect-tunnel'
 
 const DEFAULT_USER_AGENT = 'node'
 const MAX_POOLED_AGENTS = 16
@@ -55,7 +52,7 @@ function getHttpsAgentNameWithCompactCa(
   return `${baseName({ ...options, ca: undefined })}:ca#${id}`
 }
 
-class CompactCaHttpsAgent extends HttpsAgent {
+class CompactCaHttpsAgent extends SystemTrustHttpsAgent {
   override getName(options: HttpsRequestOptions = {}): string {
     return getHttpsAgentNameWithCompactCa((opts) => super.getName(opts), options)
   }
@@ -266,6 +263,7 @@ export function openProxiedRequest(
     method,
     path: absoluteTarget.href,
     headers: outgoingHeaders,
+    connectSignal,
     agent: getPooledHttpProxyAgent(proxyUrl)
   }
   return proxyUrl.protocol === 'https:'

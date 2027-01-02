@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { join, posix, win32 } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   resolveGitMetadataPath,
   resolveWorktreeHostPath,
   type GitMetadataPathOptions
-} from '../../../../shared/git/metadata/git-metadata-path'
+} from '#shared/git/metadata/git-metadata-path'
 import {
   parseWorktreePreparationMarkerFilename,
   WORKTREE_CREATE_PREPARATION_DIRECTORY
-} from '../../../../shared/worktree/creation/create-preparation'
+} from '#shared/worktree/creation/create-preparation'
 import {
   lstatBigInt,
   readdir,
@@ -25,7 +25,7 @@ import {
   parsePreparationCheckoutIdentity,
   parsePreparationOwnershipMarker
 } from '../../../git/worktrees/creation/worktree-preparation-ownership-marker'
-import { buildWorktreeAdminOptions } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
+import { buildWorktreeAdminOptions } from '../../../git/worktrees/catalog/worktree-admin-options'
 import {
   gitExecOptions,
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,

@@ -1,8 +1,8 @@
 import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, extname, join, resolve } from 'node:path'
-import { isFileMissing } from '../../shared/errors/errno-code'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import {
   ompProfileSessionsDirs,
   resolveOmpSessionsDir

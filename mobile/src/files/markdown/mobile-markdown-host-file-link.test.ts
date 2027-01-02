@@ -9,6 +9,7 @@ import {
   type MobileFilePreviewRouteParams
 } from '../preview/mobile-file-preview-route'
 import { previewSourceFromRoute } from '../preview/mobile-file-preview-source'
+import { mobileMarkdownFileLink } from './mobile-markdown-file-link'
 import {
   buildMobileMarkdownHostPathRequest,
   parentDirectoryOfAbsolutePath,
@@ -77,6 +78,20 @@ describe('Mobile Markdown host file link path normalization', () => {
         splitFilePathLineSuffix('/home/user/a\0b.md')
       )
     ).toBeNull()
+  })
+
+  it('reads a root-relative link from the repository root without leaving it', () => {
+    const fromRoot = (pathText: string) =>
+      buildMobileMarkdownHostPathRequest(worktreeParams, {
+        ...splitFilePathLineSuffix(pathText),
+        rootRelative: true
+      })
+    expect(fromRoot('/docs/setup.md:3')).toEqual({
+      requestPath: 'docs/setup.md',
+      line: 3,
+      column: null
+    })
+    expect(fromRoot('/docs/../../outside.md')).toBeNull()
   })
 
   it('preserves explicit relativity when normalization exposes host-special syntax and keeps genuine tilde links', () => {
@@ -259,7 +274,8 @@ describe('Mobile Markdown host file link resolution', () => {
         params: {
           worktree: 'id:wt-docs',
           pathText: '/home/user/orca/workspaces/repo-a/docs/README.md',
-          crossWorkspace: true
+          crossWorkspace: true,
+          forSave: false
         }
       },
       {
@@ -268,7 +284,8 @@ describe('Mobile Markdown host file link resolution', () => {
           worktree: 'id:wt-docs',
           pathText: './report.md',
           cwd: '/home/user/notes',
-          crossWorkspace: true
+          crossWorkspace: true,
+          forSave: false
         }
       }
     ])
@@ -362,6 +379,18 @@ describe('Mobile Markdown host file link resolution', () => {
 })
 
 describe('Mobile rich markdown editor link classification security boundary', () => {
+  it('preserves the heading anchor when opening a relative Markdown file in preview', () => {
+    const action = classifyRichMarkdownEditorLink('guide.md#install')
+    if (action.kind !== 'file') {
+      throw new Error('Expected file link')
+    }
+    const href = mobileMarkdownFileLink(worktreeParams, action.pathText, action.anchor)
+    expect(href?.params).toMatchObject({
+      relativePath: 'docs/sub/guide.md',
+      anchor: 'install'
+    })
+  })
+
   it('routes file:// and host paths to file opener, web links externally, and blocks unsafe schemes', () => {
     expect(
       classifyRichMarkdownEditorLink('file:///home/user/orca/workspaces/repo-a/docs/README.md#L10')

@@ -33,14 +33,16 @@ import { getWorkspaceAttachments } from '../../../../../../shared/workspace-atta
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { WorktreeDisplayNameField } from './WorktreeDisplayNameField'
 import { WorktreeLinkedItemsField } from './WorktreeLinkedItemsField'
-import { buildWorkspaceAttachmentEdits } from './worktree-attachment-editing'
+import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
 import { resizeCommentTextarea } from './worktree-comment-textarea-sizing'
 import {
   isImeOwnedKeyboardEvent,
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
+import { readUnnamedThreadName } from '../../threads/unified/shown-thread-name'
 
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const t = useTranslate()
@@ -87,10 +89,12 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     undefined
   )
   const [initial] = useState(() => ({
+    // The field says it is what the sidebar shows, and saving it unchanged still sets no name.
     displayName:
-      typeof modalData.currentDisplayName === 'string'
+      (worktree && readUnnamedThreadName(worktree, t)) ??
+      (typeof modalData.currentDisplayName === 'string'
         ? modalData.currentDisplayName
-        : (worktree?.displayName ?? ''),
+        : (worktree?.displayName ?? '')),
     comment:
       typeof modalData.currentComment === 'string'
         ? modalData.currentComment
@@ -117,6 +121,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const mountedRef = useMountedRef()
   const commentIme = useImeEnterGestureOwnership()
 
+  const attachmentEdits = buildWorkspaceAttachmentEdits({ initial: initial.items, draft: items })
   const handleSave = async (): Promise<void> => {
     if (!worktreeId || !worktree || saving) {
       return
@@ -135,10 +140,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
         const updates = {
           ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
-          ...buildWorkspaceAttachmentEdits({
-            initial: initial.items,
-            draft: items
-          })
+          ...attachmentEdits
         }
         const result =
           executionHostId || suppressHostedReviewRefresh
@@ -190,6 +192,11 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     [isOpen]
   )
 
+  const hasUnsavedEdits =
+    displayNameInput !== initial.displayName ||
+    commentInput !== initial.comment ||
+    attachmentEdits.linkedItems !== undefined
+
   return (
     <Dialog
       open={isOpen}
@@ -201,10 +208,14 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     >
       <DialogContent
         ref={setDialogElement}
+        data-unsaved-draft={hasUnsavedEdits || undefined}
         className="max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-[640px]"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedEdits)}
         onEscapeKeyDown={(event) => {
           const search = linkInputRef.current
+          // Esc in the link search clears it first; a held key must not close the dialog after it clears.
           if (
+            event.repeat ||
             isImeOwnedKeyboardEvent(event) ||
             textareaRef.current?.dataset.imeComposing === 'true' ||
             search?.dataset.imeComposing === 'true' ||

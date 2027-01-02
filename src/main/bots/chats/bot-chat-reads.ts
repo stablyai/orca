@@ -1,31 +1,38 @@
 // What bot background work reads from a bot's chats: bounded journal windows, never a whole chat.
-import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { refusedBeforeWrite } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import { refusedBeforeWrite } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   indexBotGroupTurnStretches,
   indexedSubmissionOf
-} from '../../../shared/bots/groups/bot-group-journal'
-import type {
-  BotGroupTakesOver,
-  BotGroupTurnStretch
-} from '../../../shared/bots/groups/bot-group-turn-takeovers'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { requireStructuredHost } from './bot-chat-session'
+} from '#shared/bots/groups/bot-group-journal'
+import {
+  rowsOfTurn,
+  type BotGroupTakesOver,
+  type BotGroupTurnStretch
+} from '#shared/bots/groups/bot-group-turn-takeovers'
+import { botGroupWokenOperation } from '#shared/bots/groups/bot-group'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
+import { requireStructuredHost } from '../hosts/bot-structured-host'
 import type { JournalOperationWindowAnchors } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  readStructuredJournal
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from '../turns/bot-turn-rows'
+import { isJournalReaderReplyLimitFailure } from '../../native-chat/agent-session-journal/sql-reader/journal-sql-reader-reply-limit'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import type { JournalSqlReaderPool } from '../../native-chat/agent-session-journal/journal-sql-reader-pool'
-import { gatherBotMemorySources } from '../../../shared/bots/turns/bot-memory-source'
+import { gatherBotMemorySources } from '#shared/bots/turns/bot-memory-source'
 
-export type BotChatReads = {
+type BotChatReads = {
   /** At least every user and assistant message observed at or after `since`, with the rows and
-   *  submissions that say who opened each turn and which sends it took; callers still filter by time. */
+   *  submissions that say who opened each turn and which sends it took; callers still filter by time.
+   *  Of a chat with more than one read may return, its newest turns; null when even one is too much. */
   messagesSince: (
     sessionId: string,
     since: number
-  ) => Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>>
-  /** The items of the turns these group operations opened, keyed by operation. */
+  ) => Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'> | null>
+  /** The items of the turns these group operations opened or name, keyed by operation. */
   turnItems: (
     sessionId: string,
     turns: readonly { operationId: string; workerDispatchIds?: readonly string[] }[],
@@ -50,6 +57,19 @@ export function botChatJournal(
     reads ??
     (async (sessionId: string) =>
       (await getStructuredAgentSessionHost()?.journalReads(sessionId)) ?? null)
+  const readWith = async <T>(
+    sessionId: string,
+    run: (
+      journal: Pick<JournalSqlReads, 'botMemorySources' | 'turnRanSince' | 'operationWindow'>
+    ) => Promise<T>
+  ): Promise<T | null> => {
+    if (reads) {
+      const journal = await reads(sessionId)
+      return journal ? run(journal) : null
+    }
+    const host = getStructuredAgentSessionHost()
+    return host ? readStructuredJournal(host, sessionId, run) : null
+  }
   const readDatabase =
     database ??
     (reads
@@ -78,7 +98,8 @@ export function botChatJournal(
   }
   return {
     sourcesAfter: async (sessionId, after) =>
-      (await (await readSession(sessionId))?.botMemorySources(after)) ?? NO_BOT_MEMORY_SOURCES,
+      (await readWith(sessionId, (journal) => journal.botMemorySources(after))) ??
+      NO_BOT_MEMORY_SOURCES,
     sourcesAfterMany: async (sessions) => {
       if (sessions.length === 0) {
         return NO_BOT_MEMORY_SOURCES
@@ -120,22 +141,20 @@ export function botChatJournal(
       list.forEach(gathered.sources)
       return gathered.read()
     },
-    latestTurn: async (sessionId) => {
-      const journal = await readSession(sessionId)
-      if (!journal) {
-        return null
-      }
-      const { snapshot } = await journal.operationWindow({
-        latestTurns: 1,
-        anchorsOnly: true,
-        indexedOnly: true,
-        withoutSends: true,
-        withoutTurnAhead: true,
-        withoutToolOutput: true,
-        withoutReasoning: true
-      })
-      return snapshot.items
-    },
+    latestTurn: (sessionId) =>
+      readWith(sessionId, async (journal) => {
+        const { snapshot } = await journal.operationWindow({
+          caller: 'bot-chat-reads',
+          latestTurns: 1,
+          anchorsOnly: true,
+          indexedOnly: true,
+          withoutSends: true,
+          withoutTurnAhead: true,
+          withoutToolOutput: true,
+          withoutReasoning: true
+        })
+        return snapshot.items
+      }),
     turnsRanSince: async (sessionIds, opened, limit) => {
       if (sessionIds.length === 0 || limit <= 0) {
         return []
@@ -162,7 +181,7 @@ export function botChatJournal(
   }
 }
 
-export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
+export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
   // Tidy-up and group replies read messages and turns, never tool output.
   const window = async (
     sessionId: string,
@@ -170,23 +189,62 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
     signal?: AbortSignal
   ) => {
     signal?.throwIfAborted()
-    const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
-    signal?.throwIfAborted()
-    return (await reads.operationWindow({ ...anchors, withoutToolOutput: true }, { signal }))
-      .snapshot
+    const host = await requireStructuredHost(runtime)
+    return readStructuredJournal(host, sessionId, (reads) => {
+      signal?.throwIfAborted()
+      return reads.operationWindow(
+        { caller: 'bot-chat-reads', ...anchors, withoutToolOutput: true },
+        { signal }
+      )
+    })
   }
   return {
     // Tool calls and reasoning are nearly all of a long chat, and can pass the reader's reply limit.
-    messagesSince: (sessionId, since) =>
-      window(sessionId, { observedSince: since, turnShape: true, withoutReasoning: true }),
+    messagesSince: async (sessionId, since) => {
+      const read = (from: JournalOperationWindowAnchors) =>
+        window(sessionId, { ...from, turnShape: true, withoutReasoning: true }).catch(
+          (error: unknown) => {
+            if (!isJournalReaderReplyLimitFailure(error)) {
+              throw error
+            }
+            return null
+          }
+        )
+      const all = await read({ observedSince: since })
+      if (all) {
+        return all.snapshot
+      }
+      // Too much for one read: its newest turns, twice as many while they fit.
+      let newest: AgentJournalSnapshot | null = null
+      for (let turns = 1; ; turns *= 2) {
+        const more = await read({ latestTurns: turns })
+        newest = more?.snapshot ?? newest
+        if (more?.complete) {
+          return newest
+        }
+        if (!more) {
+          break
+        }
+      }
+      // The turn ahead comes along above, and may be the large one.
+      newest ??= (await read({ latestTurns: 1, withoutTurnAhead: true }))?.snapshot ?? null
+      if (newest) {
+        console.warn('[bots] read only the newest turns of a large chat', sessionId)
+      }
+      return newest
+    },
     turnItems: async (sessionId, turns, signal, takesOver, neverReached) => {
       if (turns.length === 0) {
         return new Map()
       }
-      const snapshot = await window(
+      const wokenPrefix = botGroupWokenOperation(sessionId, '')
+      const wokenItemId = ({ operationId }: { operationId: string }) =>
+        operationId.startsWith(wokenPrefix) ? operationId.slice(wokenPrefix.length) : undefined
+      const { snapshot } = await window(
         sessionId,
         {
           operationIds: turns.map((turn) => turn.operationId),
+          itemIds: turns.flatMap((turn) => wokenItemId(turn) ?? []),
           throughAnchoredTurns: true,
           anchorsOnly: true
         },
@@ -202,7 +260,15 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
         }
       }
       return new Map(
-        turns.map((turn) => [turn.operationId, read(turn.operationId, turn.workerDispatchIds)])
+        turns.map((turn) => {
+          const itemId = wokenItemId(turn)
+          return [
+            turn.operationId,
+            itemId
+              ? { items: rowsOfTurn(snapshot, itemId) }
+              : read(turn.operationId, turn.workerDispatchIds)
+          ]
+        })
       )
     }
   }

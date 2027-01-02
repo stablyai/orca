@@ -8,7 +8,7 @@ import type {
   OmpUsageSessionRow,
   OmpUsageSnapshot,
   OmpUsageSummary
-} from '../../shared/agent-usage/analytics/omp-usage-types'
+} from '#shared/agent-usage/analytics/omp-usage-types'
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
 import { splitUsageCacheFileViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'

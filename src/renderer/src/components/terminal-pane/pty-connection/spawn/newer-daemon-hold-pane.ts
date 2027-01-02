@@ -1,22 +1,13 @@
 import {
   holdPaneForNewerDaemon,
   type HeldPaneReopenOutcome
-} from '../../session-restore/newer-daemon/newer-daemon-hold-state'
+} from '@/store/terminals/ownership/newer-daemon-hold-state'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { PaneSessionBase } from '../pane-session-field-groups'
+import { holdPaneScreen, type HeldPaneSession } from './held-pane-screen'
 
-// Clears the saved screen the hold painted so the restore below paints it once.
-const CLEAR_HELD_SCREEN = '\x1b[0m\x1b[2J\x1b[3J\x1b[H'
-
-export type NewerDaemonHoldPaneSession = PaneSessionBase &
-  Pick<
-    ConnectPanePtySession,
-    | 'transportStreamGeneration'
-    | 'buildColdRestoreAgentResumeStartup'
-    | 'writeReplayData'
-    | 'waitTeardowns'
-  >
+export type NewerDaemonHoldPaneSession = HeldPaneSession &
+  Pick<ConnectPanePtySession, 'buildColdRestoreAgentResumeStartup'>
 
 /** Hold refused local restores read-only with saved output while a newer daemon may own the session; release reconnects. */
 export function holdForNewerDaemon(
@@ -25,39 +16,14 @@ export function holdForNewerDaemon(
   reconnect: () => Promise<HeldPaneReopenOutcome>
 ): void {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> HELD FOR NEWER DAEMON ${sessionId}`)
-  const generation = session.transportStreamGeneration
-  const terminal = session.pane.terminal
-  const isCurrent = (): boolean =>
-    !session.disposed &&
-    generation === session.transportStreamGeneration &&
-    session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport
-  let held = true
-  let paintedScreen = false
-  // Why: nothing backs this pane, so keystrokes have nowhere to go.
-  terminal.options.disableStdin = true
+  const screen = holdPaneScreen(session)
   const forget = holdPaneForNewerDaemon(session.cacheKey, {
     resumable: Boolean(session.buildColdRestoreAgentResumeStartup()),
     release: async () => {
-      held = false
       forget()
-      if (!isCurrent()) {
-        return { reopened: false, agentResumed: false }
-      }
-      terminal.options.disableStdin = false
-      if (paintedScreen) {
-        session.writeReplayData(CLEAR_HELD_SCREEN)
-      }
-      return reconnect()
+      return screen.release() ? reconnect() : { reopened: false, agentResumed: false }
     }
   })
   session.waitTeardowns.push(forget)
-  void window.api.pty
-    .readNewerDaemonHeldScreen(sessionId)
-    .catch(() => null)
-    .then((screen) => {
-      if (screen && held && isCurrent()) {
-        paintedScreen = true
-        session.writeReplayData(screen.scrollback)
-      }
-    })
+  screen.paintSavedScreen(sessionId)
 }

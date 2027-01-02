@@ -1,9 +1,10 @@
+import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
-import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
@@ -36,6 +37,7 @@ import {
   routeWorkspaceSelectionToOwner
 } from './workspace/ownership/window-ownership-client'
 import {
+  isBotHomeOnlyHere,
   isBotHomeTabOwnedLocally,
   isFromOwnerRouting,
   routeBotHomeTabToOwner
@@ -46,12 +48,7 @@ const importSharedBotOpener = () => import('./agent-session/open/shared-bot-chat
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
 export async function openBotChat(bot: BotRef, rpc?: BotHomeOpenOptions['rpc']): Promise<string> {
-  const { sessionId } = await callBotRpc<{ sessionId: string }>(
-    bot,
-    'bots.chat.open',
-    { botId: bot.id },
-    rpc
-  )
+  const { sessionId } = await callBotRpc(bot, 'bots.chat.open', { botId: bot.id }, rpc)
   await refreshBotHost(bot.hostId)
   return sessionId
 }
@@ -66,8 +63,15 @@ const activateBotHome = (bot: Bot): WorkspaceActivationOutcome =>
     ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
   })
 
-/** False when the home is not in the catalog (or not reachable) yet. */
-export const openBotHome = (bot: Bot): boolean => 'opened' in activateBotHome(bot)
+/** False when the home is not in the catalog (or not reachable) yet. `onNotified`: the activation has
+ *  already told the person why. */
+export function openBotHome(bot: Bot, onNotified?: () => void): boolean {
+  const outcome = activateBotHome(bot)
+  if ('refused' in outcome && outcome.refused.failureNotified) {
+    onNotified?.()
+  }
+  return 'opened' in outcome
+}
 
 /** The activation already said why, and trying the same folder again would only say it twice. */
 const isPathBlocked = (outcome: WorkspaceActivationOutcome): boolean =>
@@ -93,6 +97,18 @@ function selectLocalActiveTabForWorktree(
     }
   }
   return null
+}
+
+/** The chat `openBotWorkspace` would show, as Cmd+K names it; null where another window decides. */
+export function chatOpenedByBot(bot: Bot): string | null {
+  const state = useAppStore.getState()
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  if (!isBotHomeOnlyHere(bot) || !state.getKnownWorktreeById(home, bot.hostId)) {
+    return null
+  }
+  const tab = selectLocalActiveTabForWorktree(state, home, bot.hostId)
+  const chat = tab ? tab.entityId : bot.chatSessionId
+  return chat && paletteChatId(bot.hostId, chat)
 }
 
 /**

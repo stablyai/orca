@@ -154,6 +154,16 @@ describe('SerializeAddon', () => {
       });
     });
 
+    it('keeps the column of a zero-width character that follows an escape', async () => {
+      const cells = (t: Terminal): string[][] => [0, 1, 2, 3].map(y => [0, 1, 2, 3, 4].map(x => t.buffer.active.getLine(y)!.getCell(x)!.getChars()));
+      // The second line is how `git diff` prints an added line that starts with a zero-width space.
+      await writeP(terminal, '\u200bab\r\n' + sgr('32') + '+' + sgr('32') + '\u200bab\r\na' + sgr('5') + '\u0301b\r\n漢b');
+      const restored = new Terminal({ cols: terminal.cols, rows: terminal.rows, allowProposedApi: true });
+      await writeP(restored, serializeAddon.serialize());
+      assert.deepEqual(cells(terminal), [['\u200b', 'a', 'b', '', ''], ['+', '\u200b', 'a', 'b', ''], ['a', '\u0301', 'b', '', ''], ['漢', '', 'b', '', '']]);
+      assert.deepEqual(cells(restored), cells(terminal));
+    });
+
     describe('scroll region', () => {
       let scrollTerminal: Terminal;
       let scrollAddon: SerializeAddon;

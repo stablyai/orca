@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
@@ -12,7 +13,7 @@ import {
   processlessLeavesById
 } from './incremental-window-graph-leaves'
 
-export type SleptLeafHandlesHost = {
+type SleptLeafHandlesHost = {
   readonly identity: TerminalIdentitySource
   readonly runtimeId: string
   /** The hook status rows of one pane. */
@@ -120,7 +121,7 @@ export class SleptLeafHandles {
    *  to it), or when Agent Sleep stopped the previous one: the handle stays on the stopped process
    *  (its output and identity still answer for the idle agent) until the resume takes it over. */
   retain(
-    leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId' | 'tailLinesTotal'>,
+    leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId' | 'tailLinesTotal' | 'tailCutLineNumbers'>,
     previousPtyId: string | null,
     ptyId: string | null,
     ptyGeneration: number
@@ -134,25 +135,43 @@ export class SleptLeafHandles {
     const adopted = previousPtyId === null && this.host.adoptFirstPty(leafKey, ptyId, ptyGeneration)
     if (adopted && ptyId) {
       leaf.tailLinesTotal = this.host.lineCursors.continueSavedPane(ptyId, leaf.tabId, leaf.leafId)
+      leaf.tailCutLineNumbers =
+        this.identity.ptys.get(ptyId)?.tailCutLineNumbers ?? leaf.tailCutLineNumbers
     }
     return adopted
   }
 
-  /** The disconnected process Agent Sleep stopped that this pane's handle still names. A handle
-   *  stays on a stopped process under a processless pane only because it slept, so the resume's own
-   *  status row, which can supersede the sleep's before the graph shows the resume, keeps it slept. */
+  /** The disconnected process Agent Sleep stopped that this pane's handle still names. A finished
+   *  command also leaves a processless pane, so the resume race keeps the old processless shortcut
+   *  only when a sleep row, saved pane, or wake attempt still names that stopped process. */
   private sleptBoundPtyId(
     leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId'>,
     handle: string,
     leafPtyId: string | null
   ) {
     const ptyId = this.identity.handles.get(handle)?.ptyId
-    return ptyId &&
-      isTerminalLeafId(leaf.leafId) &&
-      this.identity.ptys.get(ptyId)?.connected !== true &&
-      (leafPtyId === null || this.isAgentSleepStop(makePaneKey(leaf.tabId, leaf.leafId), ptyId))
-      ? ptyId
-      : null
+    if (
+      !ptyId ||
+      !isTerminalLeafId(leaf.leafId) ||
+      this.identity.ptys.get(ptyId)?.connected === true
+    ) {
+      return null
+    }
+    const paneKey = makePaneKey(leaf.tabId, leaf.leafId)
+    if (this.isAgentSleepStop(paneKey, ptyId)) {
+      return ptyId
+    }
+    // Resume can publish a newer status row before the graph shows the new process.
+    if (leafPtyId === null && this.hasSleepResumeEvidence(paneKey, ptyId)) {
+      return ptyId
+    }
+    return null
+  }
+
+  private hasSleepResumeEvidence(paneKey: string, ptyId: string): boolean {
+    return (
+      this.host.savedPaneOf(paneKey)?.ptyId === ptyId || this.host.sleepRecordOf(paneKey) !== null
+    )
   }
 
   /** A slept pane's handle names its stopped process while the pane shows none: the pane's own, not stale. */
@@ -166,7 +185,7 @@ export class SleptLeafHandles {
 
   /** The resume takes over the slept handle: the stopped process's aliases go, the name moves on. */
   private rebind(
-    leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId' | 'tailLinesTotal'>,
+    leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId' | 'tailLinesTotal' | 'tailCutLineNumbers'>,
     ptyId: string,
     ptyGeneration: number
   ): boolean {
@@ -178,7 +197,9 @@ export class SleptLeafHandles {
     }
     // Usually counted when the spawn took the handle; the graph's copy follows the resumed count.
     this.host.lineCursors.continueHandle(handle, ptyId)
-    leaf.tailLinesTotal = this.identity.ptys.get(ptyId)?.tailLinesTotal ?? leaf.tailLinesTotal
+    const pty = this.identity.ptys.get(ptyId)
+    leaf.tailLinesTotal = pty?.tailLinesTotal ?? leaf.tailLinesTotal
+    leaf.tailCutLineNumbers = pty?.tailCutLineNumbers ?? leaf.tailCutLineNumbers
     if (this.identity.reverse.get(record.ptyId) === handle) {
       this.identity.unbindPty(record.ptyId)
     }
@@ -255,12 +276,13 @@ export class SleptLeafHandles {
   /** The handle saved on the pane's sleep record, only for the conversation the sleep row stopped. */
   private recordedHandle(
     paneKey: string,
-    row: Pick<AgentStatusIpcPayload, 'agentType' | 'providerSession'>
+    row: Pick<AgentStatusIpcPayload, 'agentType' | 'harness' | 'providerSession'>
   ): string | undefined {
     const record = this.host.sleepRecordOf(paneKey)
     const sameConversation =
       !!record &&
-      (row.agentType === undefined || row.agentType === record.agent) &&
+      (row.agentType === undefined ||
+        conversationAgentOf(row.agentType, row.harness) === record.agent) &&
       (!row.providerSession ||
         agentProviderSessionsEqual(record.agent, row.providerSession, record.providerSession))
     return sameConversation ? record.terminalHandle : undefined

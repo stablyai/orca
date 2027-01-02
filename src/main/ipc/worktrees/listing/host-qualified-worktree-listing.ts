@@ -2,14 +2,14 @@ import {
   getRepoDialableSshTargetId,
   parseExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../../persistence/loading-store/store'
-import { PROVIDER_REQUEST_ID_MAX_UTF8_BYTES } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import { PROVIDER_REQUEST_ID_MAX_UTF8_BYTES } from '#shared/worktree/catalog/detected-worktree-provider-contract'
 import type {
   ListDetectedWorktreesArgs,
   HostQualifiedDetectedWorktreeResult,
   DirectSshDetectedWorktreeRequest
-} from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+} from '#shared/worktree/catalog/detected-worktree-provider-contract'
 import { isCurrentSshProviderAuthority } from '../../../ssh/connection/authority/ssh-provider-authority'
 import {
   hasValidDirectSshAuthority,
@@ -19,7 +19,7 @@ import {
   findExactRepoOwner,
   isCapturedRepoCurrent,
   resolveRepoOwnershipEvidence
-} from './worktree-host-ownership'
+} from '../../../workspaces/catalog/worktree-host-ownership'
 import { withAbsenceReasons } from '../../../workspaces/removal/listing-absence-reasons'
 import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 

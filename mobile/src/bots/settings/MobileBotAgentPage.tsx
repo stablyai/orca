@@ -3,20 +3,22 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { RotateCcw } from 'lucide-react-native'
-import { isBotAgent, type BotAgent } from '../../../../src/shared/bot-types'
+import { isBotAgent, type BotAgent } from '#shared/bot-types'
 import {
   botLaunchFromChoices,
   botLaunchWithPicks,
   type BotLaunch
-} from '../../../../src/shared/bots/chats/bot-launch'
-import { modelPickerSections } from '../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
+} from '#shared/bots/chats/bot-launch'
+import { modelPickerSections } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
 import {
   CheckRow,
   ChoiceRows,
-  DrillRow
+  DrillRow,
+  SwitchRow
 } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -27,7 +29,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SheetBot } from '../core/bot-sheet-operations'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabel, useBotAgentLabels } from '../core/mobile-bot-sheet-copy'
 import { useNewBotAgentChoices } from '../create/MobileNewBotPickers'
 import { useBotModelChoices } from './use-bot-model-choices'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
@@ -47,7 +49,11 @@ export function MobileBotAgentPage(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot } = props
-  const choices = useNewBotAgentChoices(props.client)?.agents ?? null
+  const read = useNewBotAgentChoices(props.client)
+  // The host's `agents` also has ones it would install first; as on desktop, those show only when none is ready.
+  const ready = read?.agents.filter((agent) => read.unavailable?.[agent] === undefined)
+  const choices = ready?.length ? ready : (read?.agents ?? null)
+  const agentLabel = useBotAgentLabels()
   const [switching, setSwitching] = useState<BotAgent | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
   const [legacyToggled, setLegacyToggled] = useState<boolean | null>(null)
@@ -65,19 +71,22 @@ export function MobileBotAgentPage(props: {
         }
       : null
   )
-  const { model, modelId, effort } = modelChoices ?? {}
+  const { model, modelId, effort, ultracode } = modelChoices ?? {}
   const selectedModelId = model?.id ?? modelId ?? ''
   const currentModelIsLegacy = Boolean(
     modelChoices?.models.some((choice) => choice.id === selectedModelId && choice.isLegacy)
   )
   const legacyExpanded = legacyToggled ?? currentModelIsLegacy
-  const pick = (optionId: 'model' | 'effort', value: string) => {
+  const pick = (optionId: 'model' | 'effort' | 'ultracode', value: string | boolean) => {
     closePicking()
-    const pickedModel = optionId === 'model' ? value : modelId
+    const pickedModel = optionId === 'model' ? String(value) : modelId
     // With no model known, an effort is kept on its own rather than adopting a model.
-    const launch = pickedModel
-      ? botLaunchWithPicks(bot.agent, bot.launch, [{ modelId: pickedModel, optionId, value }])
-      : botLaunchFromChoices({ options: { ...bot.launch?.options, [optionId]: value } })
+    // Switching Ultracode alone never gives the bot a model of its own.
+    const adopts = optionId !== 'ultracode' || bot.launch?.model !== undefined
+    const launch =
+      pickedModel && adopts
+        ? botLaunchWithPicks(bot.agent, bot.launch, [{ modelId: pickedModel, optionId, value }])
+        : botLaunchFromChoices({ options: { ...bot.launch?.options, [optionId]: String(value) } })
     if (launch && JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
       props.onLaunch(launch)
     }
@@ -110,6 +119,7 @@ export function MobileBotAgentPage(props: {
                 <CheckRow
                   key={choice.id}
                   label={choice.label}
+                  wrapTitle
                   detail={choice.description}
                   radio
                   checked={choice.id === selectedModelId}
@@ -150,7 +160,7 @@ export function MobileBotAgentPage(props: {
       )
     }
     if (switching) {
-      const agent = botAgentLabel(switching)
+      const agent = agentLabel(switching)
       return (
         <ConfirmContent
           title={t('bots.agentSwitch.title', 'Switch {{name}} to {{agent}}?', {
@@ -181,7 +191,7 @@ export function MobileBotAgentPage(props: {
           {agents.map((agent) => (
             <CheckRow
               key={agent}
-              label={botAgentLabel(agent)}
+              label={agentLabel(agent)}
               radio
               checked={agent === bot.agent}
               disabled={props.disabled}
@@ -195,7 +205,7 @@ export function MobileBotAgentPage(props: {
         </SettingsSection>
         {modelChoices && modelChoices.models.length > 0 ? (
           <SettingsSection
-            title={botAgentLabel(bot.agent)}
+            title={agentLabel(bot.agent)}
             footer={
               bot.launch
                 ? undefined
@@ -204,7 +214,13 @@ export function MobileBotAgentPage(props: {
           >
             <DrillRow
               label={t('bots.settings.model', 'Model')}
-              value={model?.label ?? modelId ?? t('bots.settings.modelDefault', 'Default')}
+              value={
+                model?.label ??
+                (modelId
+                  ? savedModelLabel(bot.agent, modelId)
+                  : t('bots.settings.modelDefault', 'Default'))
+              }
+              valueLines={3}
               disabled={props.disabled}
               onPress={() => setPicking('model')}
             />
@@ -217,6 +233,14 @@ export function MobileBotAgentPage(props: {
                 }
                 disabled={props.disabled}
                 onPress={() => setPicking('effort')}
+              />
+            ) : null}
+            {ultracode !== undefined ? (
+              <SwitchRow
+                label={t('chat.sessionOptionCopy.ultracode', 'Ultracode')}
+                value={ultracode}
+                disabled={props.disabled}
+                onChange={(on) => pick('ultracode', on)}
               />
             ) : null}
           </SettingsSection>
@@ -250,7 +274,7 @@ const AGENT_SLOT = '\uFFFC'
 function AgentSwitchDetails({ agent }: { agent: BotAgent }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const label = botAgentLabel(agent)
+  const label = useBotAgentLabel(agent)
   const [before, after] = t(
     'bots.agentSwitch.homeChatContinuesOn',
     'Home Chat continues on {{agent}}',
@@ -282,6 +306,7 @@ function AgentSwitchDetails({ agent }: { agent: BotAgent }) {
             agent: label
           })
         )}
+        {bullet(t('bots.agentSwitch.groupsSwitchToo', 'Groups switch too'))}
       </View>
       <View>
         <Text style={styles.label}>{t('bots.agentSwitch.staysSameHeading', 'Stays the same')}</Text>

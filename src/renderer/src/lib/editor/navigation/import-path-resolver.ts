@@ -2,6 +2,7 @@ import type { LanguageFamilyId } from './language-grammar-registry'
 import {
   buildRelativeImportCandidates,
   isRelativeSpecifier,
+  normalizePosixUnderRoot,
   resolveFirstExistingCandidatePaths,
   resolveLiteralThenStrippedPath
 } from './import-candidate-paths'
@@ -11,14 +12,21 @@ import {
 } from './package-subpath-imports-resolver'
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
-import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
+import {
+  ES_ALIAS_PATTERN,
+  ES_IDENTIFIER_PATTERN,
+  stripInlineTypeModifier
+} from './named-reexport-specifiers'
+import { resolveTsconfigAliasTarget } from './tsconfig-paths-resolver'
+import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
 export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
-export type ImportSpecifierAtCursor = {
+type SpecifierMode = PackageSubpathMode | 'url'
+
+type ImportSpecifierAtCursor = {
   specifier: string
-  packageMode?: PackageSubpathMode
+  packageMode?: SpecifierMode
   /** 1-based start column of the specifier text inside the line. */
   startColumn: number
   /** 1-based end column (exclusive) of the specifier text inside the line. */
@@ -40,18 +48,41 @@ const MAX_IMPORT_LINE_SCAN_CHARS = 4096
 // Plain hover existence batches stay within this many paths.
 export const MAX_PASSIVE_PROBES = 16
 const CPP_INCLUDE_LINE = /^\s*#\s*include\s*"([^"\n]+)"/
-const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
-const ES_NAMED_IMPORT_STATEMENT =
-  /^[^\S\r\n]*import\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s+as\s+[$\w]+)|[$\w]+)\s+from\s+['"]([^'"\n]{1,512})['"]/gm
-const PYTHON_FROM_IMPORT_STATEMENT =
-  /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
+// Python identifiers are not ASCII-only: `计数`, `café`, and `变量2` are all valid names.
+export const PYTHON_IDENTIFIER_PATTERN = String.raw`[_\p{XID_Start}]\p{XID_Continue}*`
+export const PYTHON_DOTTED_NAME_PATTERN = String.raw`${PYTHON_IDENTIFIER_PATTERN}(?:\.${PYTHON_IDENTIFIER_PATTERN})*`
+export const PYTHON_MODULE_SPECIFIER_PATTERN = String.raw`(?:\.+(?:${PYTHON_DOTTED_NAME_PATTERN})?|${PYTHON_DOTTED_NAME_PATTERN})`
+const PYTHON_RELATIVE_FROM_LINE = new RegExp(
+  String.raw`^\s*from\s+(\.+(?:${PYTHON_DOTTED_NAME_PATTERN})?)\s+import\s+`,
+  'u'
+)
+// Spaces may disappear next to braces, stars and quotes, but two names still need a separator.
+const ES_NAMED_IMPORT_STATEMENT = new RegExp(
+  String.raw`^[^\S\r\n]*import(?:\s+|(?=[{*]))(?:type(?:\s+|(?=[{*])))?((?:${ES_IDENTIFIER_PATTERN}\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s*as\s+${ES_IDENTIFIER_PATTERN})|${ES_IDENTIFIER_PATTERN})(?:\s+|(?<=\}))from\s*['"]([^'"\n]{1,512})['"]`,
+  'gmu'
+)
+const ES_NAMESPACE_BINDING = new RegExp(
+  `(?:^|,)\\s*\\*\\s*as\\s+(${ES_IDENTIFIER_PATTERN})\\s*$`,
+  'u'
+)
+const PYTHON_FROM_IMPORT_STATEMENT = new RegExp(
+  String.raw`^[^\S\r\n]*from\s+(\.+(?:${PYTHON_DOTTED_NAME_PATTERN})?)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))`,
+  'gmu'
+)
+const PYTHON_ALIAS_PATTERN = new RegExp(
+  `^(${PYTHON_IDENTIFIER_PATTERN})\\s+as\\s+(${PYTHON_IDENTIFIER_PATTERN})$`,
+  'u'
+)
+
+const PYTHON_NON_CODE =
+  /"(?:\\(?:\r\n|[\s\S])|[^"\\\r\n])*"?|'(?:\\(?:\r\n|[\s\S])|[^'\\\r\n])*'?|#[^\r\n]*|\\\r?\n/g
 
 /** True when the cursor line itself is an import or `export ... from` statement (not an `export function/const` declaration). */
 export function isImportOrExportLine(lineText: string, family: LanguageFamilyId): boolean {
   if (family === 'ecmascript') {
     return (
       /^\s*import\b/.test(lineText) ||
-      /^\s*export\s+(?:type\s+)?(?:\*|\{)[^'"\n]*\bfrom\s*['"]/.test(lineText)
+      /^\s*export(?:\s+type)?\s*(?:\*|\{)[^'"\n]*\bfrom\s*['"]/.test(lineText)
     )
   }
   if (family === 'python') {
@@ -107,6 +138,8 @@ function extractEsImportSpecifierAtColumn(
   column: number,
   allowNonRelative: boolean
 ): ImportSpecifierAtCursor | null {
+  let codeBefore = ''
+  let segmentStart = 0
   let i = 0
   while (i < lineText.length) {
     const ch = lineText[i]
@@ -119,7 +152,9 @@ function extractEsImportSpecifierAtColumn(
       if (endComment === -1) {
         return null
       }
+      codeBefore += `${lineText.slice(segmentStart, i)} `
       i = endComment + 2
+      segmentStart = i
       continue
     }
     if (ch !== "'" && ch !== '"') {
@@ -148,7 +183,14 @@ function extractEsImportSpecifierAtColumn(
       if (!specifier || (!allowNonRelative && !isRelativeSpecifier(specifier))) {
         return null
       }
-      const beforeQuote = lineText.slice(0, openQuoteIdx).trimEnd()
+      const beforeQuote = (codeBefore + lineText.slice(segmentStart, openQuoteIdx)).trimEnd()
+      if (
+        /\bnew\s+URL\s*\($/.test(beforeQuote) &&
+        /^\s*,\s*import\.meta\.url\s*,?\s*\)/.test(lineText.slice(closeQuoteIdx + 1)) &&
+        /^\.{1,2}\//.test(specifier)
+      ) {
+        return { specifier, startColumn, endColumn, packageMode: 'url' }
+      }
       const isRequire = /\brequire\s*\($/.test(beforeQuote)
       const isImportContext =
         isRequire ||
@@ -162,6 +204,11 @@ function extractEsImportSpecifierAtColumn(
     i = closeQuoteIdx + 1
   }
   return null
+}
+
+/** Blanks strings and `#` comments and joins `\` continuations; expects triple-quoted strings already removed. */
+export function normalizePythonImportText(importText: string): string {
+  return importText.replace(PYTHON_NON_CODE, ' ')
 }
 
 /** Finds an import in `sourceText` that binds `symbolName` locally (relative or tsconfig alias). */
@@ -193,19 +240,19 @@ export function findLocalSymbolImport(
     return null
   }
   if (family === 'python') {
-    for (const match of sourceText.matchAll(PYTHON_FROM_IMPORT_STATEMENT)) {
+    const code = normalizePythonImportText(sourceText)
+    for (const match of code.matchAll(PYTHON_FROM_IMPORT_STATEMENT)) {
       const specifier = match[1]
       const rawNames = match[2] ?? match[3]
       if (!specifier || !rawNames) {
         continue
       }
-      const cleaned = rawNames.replace(/#[^\n]*/g, '')
-      for (const part of cleaned.split(',')) {
+      for (const part of rawNames.split(',')) {
         const trimmed = part.trim()
         if (!trimmed) {
           continue
         }
-        const aliasMatch = /^(\w+)\s+as\s+(\w+)$/.exec(trimmed)
+        const aliasMatch = PYTHON_ALIAS_PATTERN.exec(trimmed)
         if (aliasMatch) {
           if (aliasMatch[2] === symbolName) {
             return { specifier, importedName: aliasMatch[1] }
@@ -224,7 +271,7 @@ function matchEsImportClause(
   clause: string,
   symbolName: string
 ): Omit<LocalSymbolImport, 'specifier'> | null {
-  const namespaceMatch = /(?:^|,)\s*\*\s+as\s+([$\w]+)\s*$/.exec(clause)
+  const namespaceMatch = ES_NAMESPACE_BINDING.exec(clause)
   if (namespaceMatch?.[1] === symbolName) {
     return { importedName: symbolName, isNamespace: true }
   }
@@ -234,11 +281,11 @@ function matchEsImportClause(
   if (braceStart !== -1 && braceEnd > braceStart) {
     const inside = bindings.slice(braceStart + 1, braceEnd)
     for (const rawItem of inside.split(',')) {
-      const item = rawItem.replace(/^\s*type\s+/, '').trim()
+      const item = stripInlineTypeModifier(rawItem)
       if (!item) {
         continue
       }
-      const aliasMatch = /^([$\w]+)\s+as\s+([$\w]+)$/.exec(item)
+      const aliasMatch = ES_ALIAS_PATTERN.exec(item)
       if (aliasMatch) {
         if (aliasMatch[2] === symbolName) {
           return { importedName: aliasMatch[1] }
@@ -260,18 +307,55 @@ export async function resolveImportTargetPath(
   currentRelativePath: string,
   specifier: string,
   family: LanguageFamilyId,
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  pathsExist: (filePaths: string[], options?: { codedAbsenceOnly?: boolean }) => Promise<boolean[]>,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   signal?: AbortSignal,
   cacheScopeKey = 'local',
-  packageMode: PackageSubpathMode = 'import',
+  packageMode: SpecifierMode = 'import',
   passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
+  const findExisting = (relCandidates: string[]) => {
+    // Plain hover skips extensionless candidates, whose directory check costs an extra read.
+    const candidates = passive
+      ? relCandidates
+          .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
+          .slice(0, MAX_PASSIVE_PROBES)
+      : relCandidates
+    return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+  }
+  if (packageMode === 'url') {
+    // A worker URL names an exact file. Never substitute a sibling .ts file for .js.
+    const directory = currentRelativePath.replace(/\\/g, '/').split('/').slice(0, -1)
+    const path = normalizePosixUnderRoot([...directory, specifier.split(/[?#]/, 1)[0]].join('/'))
+    return path && !signal?.aborted ? findExisting([path]) : null
+  }
+  const findTsconfigAliasTarget = (targetPath: string) =>
+    resolveTsconfigAliasTarget(
+      targetPath,
+      { worktreePath, relativePath: currentRelativePath, cacheScopeKey },
+      pathsExist,
+      readFile,
+      findExisting,
+      signal
+    )
   const resolvePath = async (targetPath: string) => {
     let relCandidates: string[] = []
     if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {
-      relCandidates = buildRelativeImportCandidates(currentRelativePath, targetPath, family)
+      relCandidates = buildRelativeImportCandidates(
+        currentRelativePath,
+        targetPath,
+        family,
+        passive
+      )
     } else if (family === 'ecmascript') {
+      // TypeScript tries `paths` before package imports, whose `#/` target may be unbuilt or null.
+      const isSlashSubpath = targetPath.startsWith('#/')
+      if (isSlashSubpath) {
+        const aliasTarget = await findTsconfigAliasTarget(targetPath)
+        if (aliasTarget || signal?.aborted) {
+          return aliasTarget
+        }
+      }
       if (targetPath.startsWith('#')) {
         const pkgConfig = await loadNearestPackageSubpathImports(
           worktreePath,
@@ -284,7 +368,8 @@ export async function resolveImportTargetPath(
         if (signal?.aborted) {
           return null
         }
-        const pkgMatch = pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig)
+        const pkgMatch =
+          pkgConfig && resolvePackageSubpathCandidates(targetPath, pkgConfig, currentRelativePath)
         if (pkgMatch?.matched) {
           relCandidates = pkgMatch.candidates
           if (relCandidates.length === 0) {
@@ -292,21 +377,11 @@ export async function resolveImportTargetPath(
           }
         }
       }
-      if (relCandidates.length === 0) {
-        const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
-        relCandidates = buildTsconfigAliasCandidates(targetPath, config)
+      if (relCandidates.length === 0 && !isSlashSubpath) {
+        return findTsconfigAliasTarget(targetPath)
       }
     }
-    if (signal?.aborted || relCandidates.length === 0) {
-      return null
-    }
-    // Plain hover skips extensionless candidates, whose directory check costs an extra read.
-    const candidates = passive
-      ? relCandidates
-          .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
-          .slice(0, MAX_PASSIVE_PROBES)
-      : relCandidates
-    return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+    return signal?.aborted ? null : findExisting(relCandidates)
   }
   return resolveLiteralThenStrippedPath(specifier, family, packageMode, resolvePath, signal)
 }

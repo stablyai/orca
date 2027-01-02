@@ -1,10 +1,16 @@
 // Route supported layout intents to paired main under its IDs only when frames draw the workspace and layout.intents.v1 is supported. Close/start/name RPCs retain server terminal-side effects. Editor opens preserve window-proposed IDs.
 
-import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import {
+  canonicalExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { translateDrawnGroupRatios } from '../commands/layout-apply-group-ratios'
 
-import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { AppState } from '@/store/types'
 import type { LayoutApplyHandlers, WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
@@ -13,7 +19,7 @@ import {
   ownedEditorFileId,
   parseOwnedEditorFileId,
   reownedDiffEditorFileId
-} from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/workspace-session/workspace-session-pane-ownership'
 import { areDesktopOwnBrowserEntries, isDesktopOwnBrowserTab } from './desktop-own-browser-tab'
 import { closesOnServerLayout } from './server-rowless-tab-close'
 import {
@@ -93,15 +99,16 @@ function isServerRouted(
 type ServerLayoutApply = {
   route: ServerLayoutApplyRoute
   command: WindowLayoutCommand
-  /** When true, desktop main runs ownership routing (claim joining/quiesce) before forwarding to the server. */
-  viaDesktopMain?: true
+  /** Set when desktop main runs ownership routing (claim joining/quiesce) before forwarding to the server:
+   *  the workspace named with its host, since a bare id reads as local there. */
+  desktopMainWorkspace?: string
 }
 
 /** The window's drawn tabs, which place a routed move among the server's tabs. */
 export type ServerMoveDrawnTabs = Partial<Pick<AppState, 'groupsByWorktree'>> &
   ServerRemoteClientDrawn
 
-/** Null when the intent keeps today's path: off the list, a workspace no server frames draw, or a
+/** Null when the change is not sent to the paired server, e.g. a command it does not take, a workspace no server frames draw, or a
  *  tab the server's frames do not hold. */
 export function serverLayoutApplyFor(
   environmentId: string,
@@ -120,11 +127,12 @@ export function serverLayoutApplyFor(
   }
   if (!route.holdsEmptyGroups && namesWindowEmptyGroup(command, drawn, worktreeId)) {
     // An older server holds none of the window's empty groups and would refuse, redrawing the pane
-    // away: they stay the window's, as today.
+    // away: they stay the window's.
     return null
   }
   if (routesSplitCommandThroughDesktopMain(environmentId, worktreeId, command)) {
-    return { route, command, viaDesktopMain: true }
+    const hostId = toRuntimeExecutionHostId(environmentId)
+    return { route, command, desktopMainWorkspace: composeWorktreeHostIdentity(hostId, worktreeId) }
   }
   if (remoteClientRouted) {
     const translated = translateRemoteClientLayoutCommand(command, worktreeId, route, drawn)
@@ -202,6 +210,18 @@ export function serverLayoutApplyFor(
     return {
       route,
       command: order ? serverMove(command, tabId, route, order) : anchored(command, tabId, route)
+    }
+  }
+  if (command.type === 'renameTab' && command.kind !== 'aiVault' && command.expected) {
+    // Paired servers store their own workspaces under 'local'; mismatched hosts fail closed to ''.
+    const routedHostId = toRuntimeExecutionHostId(environmentId)
+    const executionHostId =
+      canonicalExecutionHostId(command.expected.executionHostId) === routedHostId
+        ? LOCAL_EXECUTION_HOST_ID
+        : ''
+    return {
+      route,
+      command: { ...command, tabId, expected: { ...command.expected, executionHostId } }
     }
   }
   // The desktop's terminal id is not the server's; that main names the moved terminal itself.
@@ -316,7 +336,7 @@ export function handleServerLayoutReply(
   handlers: LayoutApplyHandlers
 ): void {
   if (reply?.ok) {
-    const result = server.viaDesktopMain
+    const result = server.desktopMainWorkspace
       ? reply.result
       : desktopResultForServerCommand(reply.result, server.route, server.command)
     handlers.apply(result, {

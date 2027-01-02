@@ -28,7 +28,17 @@ const automationSchema = lazyZodSchema(() =>
     terminalSessionId: z.string().nullable(),
     providerSessionId: z.string().nullable().optional(),
     startedAt: z.number().nullable(),
-    completedAt: z.number().nullable()
+    completedAt: z.number().nullable(),
+    claudeChatTurn: z
+      .object({
+        sessionId: z.string().min(1),
+        promptUuid: z.string().min(1),
+        replyUuid: z.string().min(1),
+        startedAt: z.number().positive(),
+        completedAt: z.number().positive()
+      })
+      .nullable()
+      .optional()
   })
 )
 type Handler = (params: unknown) => unknown

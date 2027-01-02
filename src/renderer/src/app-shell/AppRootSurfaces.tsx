@@ -2,7 +2,8 @@ import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface
 import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
-import { memo, Suspense } from 'react'
+import { memo, Suspense, useCallback, useEffect, useState } from 'react'
+import { listenForDictationSetup } from '../components/dictation/dictation-control-events'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -15,19 +16,20 @@ import {
   StarNagAgentValueMomentObserver
 } from '../components/star-nag/StarNagAgentValueMomentObserver'
 import { McpStaleTerminalsStartupOffer } from '../components/settings/mcp-servers/McpStaleTerminalsStartupOffer'
-import { LanguagePackDiscoveryHost } from '../components/languages/LanguagePackDiscoveryHost'
 import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/PluginInstallTrustDialogHost'
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
+import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
-import { WindowDropHighlightOverlay } from './chrome/WindowDropHighlightOverlay'
+import { WindowDropSurfaces } from './WindowDropSurfaces'
 import { WslHostSetAsideDialogHost } from '../components/wsl-host-set-aside/WslHostSetAsideDialogHost'
 import { SidebarModalHost } from '../components/sidebar/SidebarModalHost'
-import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
+import { WslMoveDialogHost } from '../components/wsl-move/move-dialog/WslMoveDialog'
 import { WslMoveTypingLockDialog } from '../components/wsl-move/WslMoveTypingLockDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { AgentHookNotices } from '../components/agent-hooks/AgentHookNotices'
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
+import { HookQuestionOverComposer } from '../components/sidebar/workspace-creation/hook-trust/HookQuestionOverComposer'
 import { MacosUpdateRequirementHost } from '../components/macos-update-requirement/MacosUpdateRequirementHost'
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
 import {
@@ -36,6 +38,8 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getTitlebarSidebarToggle } from '@/components/app-rail/titlebar-sidebar-toggle-ref'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notification-visibility'
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
@@ -79,6 +83,9 @@ import {
   WorkspaceCleanupSetupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
 
+const isLeftColumnOpener = (opener: HTMLElement | null): boolean =>
+  opener?.closest('[data-app-left-column]') != null
+
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces({
   floatingWorkspace,
@@ -94,10 +101,23 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   useLocalAgentCliUpdateCheck()
   const activeView = useAppStoreKey('activeView')
   const activeModal = useAppStoreKey('activeModal')
+  const returnSetupGuideFocus = useDialogFocusReturn(activeModal === 'setup-guide', {
+    fallback: getTitlebarSidebarToggle,
+    fallbackFor: isLeftColumnOpener,
+    matchLabel: false
+  })
   // Subscribe only to consumed settings so unrelated preferences cannot rerender every overlay.
   const shouldMountDictation = useAppStore(
     (s) => surfaceSettings.selectAppRootSurfaceVoiceEnabled(s) || s.dictationState !== 'idle'
   )
+  const [firstRun, setFirstRun] = useState(false)
+  const finishFirstRun = useCallback(() => setFirstRun(false), [])
+  useEffect(() => {
+    if (!shouldMountDictation && !firstRun && !isPairedWebClientWindow()) {
+      return listenForDictationSetup(() => setFirstRun(true))
+    }
+    return undefined
+  }, [shouldMountDictation, firstRun])
   const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
@@ -156,7 +176,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       <Suspense fallback={null}>
         {shouldMountAddRepoDialog ? (
           <ModalBoundary boundaryId="modal.add-repo" resetKey={activeModal === 'add-repo'}>
-            <AddRepoDialog />
+            <AddRepoDialog fallback={null} recoveryEnabled={activeModal === 'add-repo'} />
           </ModalBoundary>
         ) : null}
         {/* Settings can add projects without Sidebar; host its handoff dialogs here too. */}
@@ -229,7 +249,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         ) : null}
         {mountedLazyModalIds.has('setup-guide') ? (
           <ModalBoundary boundaryId="modal.setup-guide" resetKey={activeModal === 'setup-guide'}>
-            <SetupGuideModal />
+            <SetupGuideModal onCloseAutoFocus={returnSetupGuideFocus} />
           </ModalBoundary>
         ) : null}
         {mountedLazyModalIds.has('feature-wall') ? (
@@ -275,8 +295,8 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       <AppNotificationCards
         activeView={activeView}
         shouldMountUpdateCard={shouldMountUpdateCard}
-        chatUiHereCornerCardOpen={onboardingGate.chatUiHereCornerCardOpen}
-        onChatUiHereCornerCardClose={() => onboardingGate.setChatUiHereCornerCardOpen(false)}
+        nudgesAllowed={onboardingGate.nudgesAllowed}
+        dueFeatureTipIds={onboardingGate.dueFeatureTipIds}
         onboardingClosedAt={onboardingGate.onboarding?.closedAt}
       />
       <OverlayBoundary boundaryId="overlay.native-chat-resume-on-restart" resetKey={activeView}>
@@ -293,10 +313,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       ) : (
         <StarNagAgentValueMomentObserver />
       )}
-      <LanguagePackDiscoveryHost
-        onboardingKnown={onboardingGate.onboarding !== null}
-        onboardingVisible={onboardingGate.shouldRender}
-      />
       <PluginInstallTrustDialogHost />
       <WslMoveTypingLockDialog />
       {/* Mount once per session; the internal gate selects pre-telemetry users. */}
@@ -310,7 +326,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         <HistorySwipeIndicator />
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.window-drop-highlight" resetKey>
-        <WindowDropHighlightOverlay />
+        <WindowDropSurfaces />
       </OverlayBoundary>
       <Suspense fallback={null}>
         {activeModal === 'delete-old-orca-chats' ? (
@@ -329,6 +345,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </ModalBoundary>
         ) : null}
         <OrcaYamlTrustDialogHost />
+        <HookQuestionOverComposer />
       </Suspense>
       {hasSshCredentialRequest ? (
         <Suspense fallback={null}>
@@ -378,10 +395,10 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             document.body
           )
         : null}
-      {shouldMountDictation && (
+      {(shouldMountDictation || firstRun) && (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>
-            <DictationController />
+            <DictationController onFirstRunEnd={firstRun ? finishFirstRun : undefined} />
           </OverlayBoundary>
         </Suspense>
       )}

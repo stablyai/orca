@@ -1,12 +1,15 @@
 /** Replays the bytes main dropped while a still-mounted pane was hidden when xterm can continue them exactly; any doubt leaves the reveal to the snapshot restore. */
-import type { PtyHiddenOutputTail } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { PtyHiddenOutputTail } from '#shared/terminal/replay/pty-model-restore-marker'
 import { queuedByTerminal } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { isXtermInstanceDisposed } from '@/lib/pane-manager/terminal-output/xterm-instance-disposed'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
 import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
-import { isPaneReplaying, waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
+import {
+  isPaneReplaying,
+  waitForTerminalReplayWritesParsed
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from '../output/hidden-graphics-delivery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -40,7 +43,7 @@ export type HiddenOutputTailReplaySession = PaneSessionBase &
     | 'isForegroundRestoreBackpressureContext'
     | 'hiddenRendererStateDirty'
     | 'hiddenStartupRendererQueryPending'
-    | 'deferredReattachLiveData'
+    | 'reattachDeferral'
     | 'pendingReplayData'
     | 'shouldProtectNativeWindowsSynchronizedOutput'
     | 'synchronizedForegroundOutputActive'
@@ -66,7 +69,7 @@ function canContinueFromHiddenTail(
     session.hiddenRendererStateDirty ||
     session.hiddenStartupRendererQueryPending ||
     hasHiddenGraphicsOutputGap(session.transport, ptyId) ||
-    session.deferredReattachLiveData !== null ||
+    session.reattachDeferral.active ||
     session.pendingReplayData !== null ||
     isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) ||
     isTerminalWritePipelineCertifiedDead(terminal) ||
@@ -122,7 +125,7 @@ export function replayHiddenOutputTail(
     // callback until async APC handlers settle, so Kitty image replies are suppressed too.
     session.writeReplayData(data)
     recordTerminalOutput(terminal)
-    session.recordRendererOrderedSeq({ seq: tail.endSeq })
+    session.rendererSequence.record({ seq: tail.endSeq })
     // Advance the continuity point so the next live chunk is not misread as following a gap.
     if (session.restoredSnapshot.belongsTo(ptyId)) {
       session.restoredSnapshot.advanceTo(tail.endSeq)

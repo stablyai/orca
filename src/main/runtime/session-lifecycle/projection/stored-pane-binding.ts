@@ -1,4 +1,4 @@
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { collectPersistedTerminalLeafIds } from '../../terminal/surface/mobile-session-layout-projection'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
 

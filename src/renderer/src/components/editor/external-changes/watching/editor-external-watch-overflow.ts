@@ -5,7 +5,7 @@ import type { EditorExternalWatchBatchPathIndex } from '@/components/editor/exte
 import {
   canAutoSaveOpenFile,
   isExternalReloadableEditorTab
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { forgetCombinedDiffViewBodiesForWorktree } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { isActiveMoveSourcePath } from '@/lib/editor/file-operations/editor-path-move-inflight'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
@@ -13,12 +13,12 @@ import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existen
 import {
   PATH_EXISTENCE_BATCH_MAX,
   type PathExistenceResult
-} from '../../../../../../shared/file-access/path-existence-batch'
+} from '#shared/file-access/path-existence-batch'
 import {
   getLocalWindowsWslAliasOption,
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
-} from './editor-external-watch-targets'
+} from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 import {
   scheduleDebouncedEditorExternalReload,
   scheduleEditorChangedOnDiskMark,
@@ -101,6 +101,7 @@ function notificationFor(target: OverflowTarget, file: OpenFile): EditorExternal
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
     relativePath: file.relativePath,
+    connectionId: target.connectionId,
     runtimeEnvironmentId: target.runtimeEnvironmentId ?? null,
     ...getLocalWindowsWslAliasOption(target)
   }

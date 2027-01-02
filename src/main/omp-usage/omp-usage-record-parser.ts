@@ -1,9 +1,9 @@
 import {
   type JsonRecord,
   record
-} from '../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
+} from '#shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import { ensureNumber } from '../usage/source-input/usage-record-coercion'
-import { extractString } from '../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { isOmpWrittenRecord } from '../ai-vault/scanners/omp/session-scanner-omp-written-record'
 import type { OmpUsageParsedEvent } from './types'
 

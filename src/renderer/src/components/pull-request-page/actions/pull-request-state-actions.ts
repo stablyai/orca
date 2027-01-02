@@ -1,7 +1,7 @@
 import { useGitHubOperationOwner } from '@/lib/work-items/github/useGitHubOperationScope'
 import { useCallback, useState } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
@@ -10,6 +10,7 @@ import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositor
 import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { FailedDetailsReread } from '@/components/github-item-dialog/load-item-details/failed-details-reread'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { changePullRequestState, mergePullRequest, setPullRequestAutoMerge } from './merge-actions'
 import { markPullRequestReadyForReview } from './ready-for-review'
@@ -23,10 +24,13 @@ export type PullRequestStateActions = {
   canMutateState: boolean
   /** Merge and ready-for-review need a registered repo or a runtime environment. */
   canMergeWithRepoContext: boolean
+  /** The last re-read failed, so the PR may be merged or closed by now. */
+  mergeUnverified: boolean
   statePending: boolean
   mergePending: boolean
   readyPending: boolean
   reviewPending: boolean
+  reviewHeadSha: string | undefined
   verdictReady: boolean
   mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
   changeState: (nextState: 'open' | 'closed') => void
@@ -41,6 +45,7 @@ export type PullRequestStateActions = {
 export function usePullRequestStateActions({
   item,
   headSha,
+  reread,
   verdictReady,
   repoPath,
   repoId,
@@ -53,6 +58,7 @@ export function usePullRequestStateActions({
 }: {
   item: GitHubWorkItem
   headSha: string | undefined
+  reread: FailedDetailsReread
   verdictReady: boolean
   repoPath: string | null
   repoId: string | null
@@ -112,10 +118,12 @@ export function usePullRequestStateActions({
   return {
     canMutateState,
     canMergeWithRepoContext,
+    mergeUnverified: reread.failed,
     statePending,
     mergePending,
     readyPending,
     reviewPending,
+    reviewHeadSha: headSha,
     verdictReady,
     mergeMethods,
     changeState: (nextState) =>
@@ -139,6 +147,7 @@ export function usePullRequestStateActions({
     merge: (method, mergeDisabled) =>
       void mergePullRequest({
         mergeDisabled,
+        rereadFailed: reread.failedNow,
         method,
         item,
         expectedHeadSha: headSha ?? item.headSha ?? null,
@@ -156,6 +165,7 @@ export function usePullRequestStateActions({
     setAutoMerge: (mergePresentation) =>
       void setPullRequestAutoMerge({
         canMergeWithRepoContext,
+        rereadFailed: reread.failedNow,
         mergePresentation,
         item,
         repoPath,

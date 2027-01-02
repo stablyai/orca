@@ -3,7 +3,10 @@ import { translate } from '@/i18n/i18n'
 import { useCallback, useEffect, useInsertionEffect, useRef, useState, type RefObject } from 'react'
 import { isDictationUnderway, type DictationSession } from './dictation-session-machine'
 import { dispatchDictationControl } from './dictation-control-events'
-import { followDictationDraft, getDictationComposerTarget } from './dictation-composer-registry'
+import {
+  followDictationDraft,
+  getDictationComposerTarget
+} from '@/store/slices/dictation/dictation-composer-registry'
 import {
   type DictationInsertionTarget,
   pressDictationTerminalEnter
@@ -68,7 +71,7 @@ export function useSendAfterDictation<Intent>(
     },
     []
   )
-  // Why insertion: a chat hidden by Activity still commits this render but runs no other effects until shown; use-dictation-queued-send.test.tsx guards this across React upgrades.
+  // Why insertion: a chat hidden by Activity still commits this render but runs no other effects until shown.
   useInsertionEffect(() => {
     if (pending && released.current !== pending) {
       released.current = pending

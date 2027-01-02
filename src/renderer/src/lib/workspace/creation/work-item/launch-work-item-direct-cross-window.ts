@@ -18,16 +18,16 @@ import {
   type CreatedWorkspaceOtherOwner
 } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { useAppStore } from '@/store/index'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { OwnershipWorkItemDirectLaunchPayload } from '../../../../../../shared/window-ownership/window-ownership-contracts'
-import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OwnershipWorkItemDirectLaunchPayload } from '#shared/window-ownership/window-ownership-contracts'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch
-} from '../../../../../../shared/worktree/creation/launch-types'
+} from '#shared/worktree/creation/launch-types'
 
-export type DirectWorkItemWindowLaunchOutcome = {
+type DirectWorkItemWindowLaunchOutcome = {
   readonly ok: boolean
   readonly message?: string
 }
@@ -154,6 +154,7 @@ export function launchPreparedDirectWorkItemInWindow(args: {
     return { ok: false, message: workspaceActivationErrorMessage() }
   }
   const ok = routing.finishDirectWorkItemPrompt({
+    worktreeId: args.worktreeId,
     primaryTabId: activation.primaryTabId,
     effectiveAgent: args.effectiveAgent,
     promptDelivery: args.promptDelivery,

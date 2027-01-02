@@ -1,20 +1,22 @@
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewGuard
 } from '../pane/ownership/native-chat-view-memory'
-import { ExternalLink } from 'lucide-react'
+import { Check, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
-import { useBotForChat } from '@/components/bots/workspaces/bot-workspace'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { botErrorMessage, botRefusalText } from '@/components/bots/core/bot-presentation'
 import { structuredAgentSessionTargetPlace } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import type { AgentSessionRefusalReference } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AutomationRunMessage } from '../../../../../shared/automations/automation-run-message'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
 import {
   automationRunAccess,
   automationRunEventCopyText,
@@ -23,30 +25,42 @@ import {
   type AutomationRunResend,
   type AutomationRunRowState,
   type AutomationRunWording
-} from '../../../../../shared/automations/automation-run-row-words'
-import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
+} from '#shared/automations/automation-run-row-words'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import { NativeChatAutomationRunInstructions } from './NativeChatAutomationRunInstructions'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
 import { ROW_HEADING, ROW_NOTE } from './NativeChatAutomationRowFrame'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
-import type { MergedRunFailure } from '../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
+import type { MergedRunFailure } from '#shared/native-chat/transcript/events/native-chat-event-plan'
 
 const HEADING = ROW_HEADING
 const NOTE = ROW_NOTE
 
 /** Copies its text and says so briefly, like the row's copy button. */
 function CopyTextButton({ text, label }: { text: string; label: string }): React.JSX.Element {
+  const t = useTranslate()
+  const { copyText, status, feedbackId } = useClipboardTextCopyFeedback(text)
+  const copied = status === 'copied'
   return (
-    <button
-      type="button"
-      className={RUN_LINK_BUTTON}
-      onClick={() => {
-        void window.api.ui.writeClipboardText(text).catch(() => undefined)
-      }}
-    >
-      {label}
-    </button>
+    <>
+      <button
+        type="button"
+        className={cn(RUN_LINK_BUTTON, 'relative')}
+        onClick={() => void copyText()}
+      >
+        {label}
+        {copied && (
+          // Drawn in the gap after the link, so showing it moves nothing.
+          <Check className="absolute start-full ms-0.5 size-2.5 text-status-success" aria-hidden />
+        )}
+      </button>
+      <span role="status" className="sr-only">
+        {copied && (
+          <span key={feedbackId}>{t('components.native-chat.copyMessage.copied', 'Copied')}</span>
+        )}
+      </span>
+    </>
   )
 }
 
@@ -73,7 +87,7 @@ export function NativeChatAutomationSendAgain({
     KEPT_PROMPT_VIEWS
   )
   const sending = busy ? 'busy' : sent ? 'sent' : 'idle'
-  if (resend === 'none' || run.wait === undefined || !bot || !owner) {
+  if (resend === 'none' || run.wait === undefined || !bot || !owner || botMemberReason(bot)) {
     return null
   }
   if (sending === 'sent' || resend === 'sent') {
@@ -120,12 +134,14 @@ function RunActions({
   const exists = useBotActivity(bot).automations.some(
     (row) => row.automation.id === run.automation.id
   )
-  const openOn = state === 'not-started' && exists ? bot?.hostId : undefined
+  const openOn =
+    state === 'not-started' && exists && !botMemberReason(bot) ? bot?.hostId : undefined
   if (!openOn && !instructions && !copyEvent) {
     return null
   }
   return (
-    <div className="mt-2 flex flex-wrap gap-3.5">
+    // The end padding keeps a check after the last link inside the card.
+    <div className="mt-2 flex flex-wrap gap-x-5 gap-y-3.5 pe-1">
       {openOn ? (
         <button
           type="button"

@@ -40,6 +40,8 @@ describe('director assign epoch rules', () => {
     planDirectorAssign({
       current: null,
       handedUrl: undefined,
+      servedUrls: [EDGE_URL, FRONT_DOOR_URL],
+      connected: false,
       frozen: false,
       cellId: CELL,
       ask: ask(),
@@ -49,10 +51,41 @@ describe('director assign epoch rules', () => {
       ...input
     })
 
-  it('another account on the same machine gets a newer epoch and none of the earlier data', () => {
+  it('another account may only claim a held host, and is not told its epoch', () => {
     expect(plan({ current: stored(4), handedUrl: EDGE_URL, ask: ask(EDGE_URL, 'user-2') })).toEqual(
-      { outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } }
+      { outcome: 'claim', cellUrl: EDGE_URL }
     )
+  })
+
+  it('keeps the URL and epoch of a connected host whose ask may not switch it, whatever its country', () => {
+    const sticky = {
+      current: stored(4),
+      handedUrl: EDGE_URL,
+      connected: true,
+      ask: { ...ask(FRONT_DOOR_URL), switchable: false }
+    }
+    expect(plan(sticky)).toEqual({
+      outcome: 'assign',
+      cellUrl: EDGE_URL,
+      assignmentEpoch: 4,
+      write: null
+    })
+    const switched = {
+      outcome: 'assign',
+      cellUrl: FRONT_DOOR_URL,
+      assignmentEpoch: 5,
+      write: { wipe: false }
+    }
+    // A real reconnect, a host with no live control, a URL no longer served, an older Worker's ask.
+    expect(plan({ ...sticky, ask: { ...ask(FRONT_DOOR_URL), switchable: true } })).toEqual(switched)
+    expect(plan({ ...sticky, connected: false })).toEqual(switched)
+    expect(plan({ ...sticky, servedUrls: [FRONT_DOOR_URL] })).toEqual(switched)
+    expect(plan({ ...sticky, ask: ask(FRONT_DOOR_URL) })).toEqual(switched)
+    // Another account is never answered the earlier one's placement.
+    expect(
+      plan({ ...sticky, ask: { ...ask(FRONT_DOOR_URL, 'user-2'), switchable: false } })
+    ).toEqual({ outcome: 'claim', cellUrl: FRONT_DOOR_URL })
+    expect(plan({ ...sticky, frozen: true })).toEqual({ outcome: 'frozen' })
   })
 
   it('takes back a host left on another cell only when enabled and the row has settled, with none of its devices', () => {
@@ -66,12 +99,14 @@ describe('director assign epoch rules', () => {
     expect(
       plan({ current: away, takeBack: true, updatedAt: null, now: TAKE_BACK_AFTER_MS })
     ).toEqual({ outcome: 'elsewhere' })
-    expect(plan({ current: away, takeBack: true, updatedAt: 0, now: TAKE_BACK_AFTER_MS })).toEqual({
+    expect(
+      plan({ current: away, takeBack: true, updatedAt: 0, now: TAKE_BACK_AFTER_MS })
+    ).toMatchObject({
       outcome: 'assign',
       assignmentEpoch: 5,
       write: { wipe: true }
     })
-    // Another account's leftover row: taken back the same way.
+    // Another account's leftover row: claimed, under the same conditions.
     expect(
       plan({
         current: stored(4, { cellId: 'us-c1', userId: 'user-2' }),
@@ -79,7 +114,7 @@ describe('director assign epoch rules', () => {
         updatedAt: 0,
         now: TAKE_BACK_AFTER_MS
       })
-    ).toEqual({ outcome: 'assign', assignmentEpoch: 5, write: { wipe: true } })
+    ).toEqual({ outcome: 'claim', cellUrl: EDGE_URL })
   })
 })
 
