@@ -25,7 +25,8 @@ import {
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { requestTerminalLinkAction } from '../terminal-link-action-request'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
-import { findPathFromTerminalCwd } from '@/lib/files/open/terminal-host-workspace-file'
+import { statHostTerminalPath } from '@/lib/files/open/terminal-host-workspace-file'
+import { openInTerminalLinkAction } from './terminal-link-open-in-terminal'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { translate } from '@/i18n/i18n'
 import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
@@ -116,15 +117,16 @@ async function lookUpLiveCwdPath(deps: LiveCwdLink, paneCwdPath: string): Promis
   )
   try {
     // Why a deadline here: the call's own timeout skips time spent queued or joining a slow host check.
-    const liveCwdPath = await waitForPromiseWithSignal(
-      findPathFromTerminalCwd(context, deps.relativeLinkPath, {
+    const live = await waitForPromiseWithSignal(
+      statHostTerminalPath(context, deps.relativeLinkPath, {
+        background: true,
         terminalHandle: deps.terminalHandle,
         cwd: deps.relativeLinkCwd,
         timeoutMs: LIVE_CWD_LOOKUP_MS
       }),
       AbortSignal.timeout(LIVE_CWD_LOOKUP_MS)
     )
-    return liveCwdPath ? matchPanePathForm(liveCwdPath, paneCwdPath) : paneCwdPath
+    return live ? matchPanePathForm(live.absolutePath, paneCwdPath) : paneCwdPath
   } catch {
     // Why: an unreachable, slow or older host can't name it; the pane's cwd is still the best guess.
     return paneCwdPath
@@ -266,7 +268,10 @@ export function buildFileLinkActions(
             })
         }
       : null
-  const secondaryActions = [downloadRow, openInGroupRow, revealRow].filter((row) => row !== null)
+  const terminalRow = openInTerminalLinkAction(mappedPath, fileContext, deps, t)
+  const secondaryActions = [downloadRow, openInGroupRow, terminalRow, revealRow].filter(
+    (row) => row !== null
+  )
   const canPreviewRemoteHtml =
     !worktreeRoot &&
     !canOpenWithSystemDefault &&

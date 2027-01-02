@@ -191,12 +191,17 @@ export function revealHostWorkspaceRoot(file: HostWorkspaceFile): void {
   }
 }
 
-/** Where the terminal's live cwd puts a relative path, or null when its host has nothing there. Stat only. */
-export async function findPathFromTerminalCwd(
+/** Ask the printing host for the path and kind without minting a file grant or trying the client. */
+export async function statHostTerminalPath(
   context: RuntimeFileOperationArgs,
-  relativePath: string,
-  source: { terminalHandle: string; cwd?: string | null; timeoutMs: number }
-): Promise<string | null> {
+  pathText: string,
+  source: {
+    terminalHandle?: string | null
+    cwd?: string | null
+    timeoutMs: number
+    background?: boolean
+  }
+): Promise<{ absolutePath: string; isDirectory: boolean } | null> {
   const environmentId = runtimeTargetEnvironmentId(context.target)
   if (!environmentId || !context.worktreeId) {
     return null
@@ -206,15 +211,17 @@ export async function findPathFromTerminalCwd(
     'files.resolveTerminalPath',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      pathText: relativePath,
+      pathText,
       ...(source.cwd ? { cwd: source.cwd } : {}),
       crossWorkspace: true,
       existenceOnly: true,
-      terminal: source.terminalHandle
+      ...(source.terminalHandle ? { terminal: source.terminalHandle } : {})
     },
-    { timeoutMs: source.timeoutMs, background: true }
+    { timeoutMs: source.timeoutMs, background: source.background }
   )
-  return resolved.exists ? resolved.absolutePath : null
+  return resolved.exists && resolved.absolutePath
+    ? { absolutePath: resolved.absolutePath, isDirectory: resolved.isDirectory }
+    : null
 }
 
 /** For paired paths outside the source workspace, ask the server for an owning workspace or a file grant; only paths the host lacks fall to this computer. Null when inapplicable; rejects when neither can open. */

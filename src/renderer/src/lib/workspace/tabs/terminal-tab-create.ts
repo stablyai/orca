@@ -1,5 +1,7 @@
 import { useAppStore } from '@/store'
 import { createWebRuntimeSessionTerminal } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
+import type { CreateWebRuntimeSessionTerminalArgs } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
@@ -10,6 +12,8 @@ export function createNewTerminalTab(
   shellOverride?: string,
   options?: {
     startupCwd?: string
+    /** A path verified on one computer must not follow a workspace to another. */
+    cwdPairing?: CreateWebRuntimeSessionTerminalArgs['cwdPairing']
     command?: string
     /** Reports whether the tab was created; a caller that passes it reports failure itself. */
     onSettled?: (started: boolean) => void
@@ -21,7 +25,13 @@ export function createNewTerminalTab(
   }
   const state = useAppStore.getState()
   const worktreeRoute = resolveTerminalWorktreeRoute(state, activeWorktreeId)
-  if (!worktreeRoute) {
+  const cwdPairing = options?.cwdPairing
+  if (
+    !worktreeRoute ||
+    (cwdPairing &&
+      (!cwdPairing.isCurrent() ||
+        runtimeTargetEnvironmentId(cwdPairing.target) !== worktreeRoute.runtimeEnvironmentId))
+  ) {
     options?.onSettled?.(false)
     return
   }
@@ -35,6 +45,7 @@ export function createNewTerminalTab(
         environmentId: runtimeEnvironmentId,
         shell: shellOverride,
         ...(options?.startupCwd ? { cwd: options.startupCwd } : {}),
+        ...(cwdPairing ? { cwdPairing } : {}),
         ...(options?.command ? { command: options.command } : {}),
         activate: true
       },
