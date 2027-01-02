@@ -64,10 +64,12 @@ export function useNativeChatComposerHandle(
     [focusInput, attachmentScopeKey]
   )
 
+  const readComposerInput = useCallback(() => textareaRef.current, [textareaRef])
   const insertPastedTextOrFile = useNativeChatPastedTextFile({
     scopeKey: args.attachmentScopeKey ?? '',
     // Without a draft scope there is no draft for a pending paste to settle in.
     scopeEditor: args.attachmentScopeKey ? args.pastedTextEditor : null,
+    composerInput: readComposerInput,
     resolveAttachmentOwner: args.resolveAttachmentOwner,
     insertTypedText: insertPastedText,
     setNotice: args.setNotice,

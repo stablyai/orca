@@ -67,6 +67,8 @@ export type NativeChatComposerInput = Pick<
   insertFileReferences?: (paths: string[], staged?: boolean) => void
   /** One user paste transaction; ordinary history retains the replaced rich selection. */
   stagePastedText?: (token: string) => void
+  /** Inserts a medium-length paste as an editable collapsed card at the selection in one undo step. */
+  insertCollapsedPaste?: (text: string) => void
   /** One undo step; false, changing nothing, when a range would cut into a pill. */
   applyTextEdit?: (edit: MarkdownTextEdit) => boolean
   /** True only for collapsed carets at the first/last visual line, including wraps. */

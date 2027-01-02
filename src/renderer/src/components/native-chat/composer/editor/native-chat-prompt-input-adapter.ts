@@ -23,6 +23,7 @@ import {
   applyPromptTextChanges,
   fileReferenceContent,
   insertPromptMention,
+  NativeChatCollapsedPaste,
   NativeChatFileReference,
   pastePromptContent,
   promptMentionContent,
@@ -297,6 +298,17 @@ export function createNativeChatPromptInput({
       editor.view.dispatch(closeHistory(editor.state.tr))
       editor.view.dispatch(
         editor.state.tr.replaceSelectionWith(editor.schema.nodeFromJSON(pill), false)
+      )
+      editor.view.dispatch(closeHistory(editor.state.tr))
+    }),
+    insertCollapsedPaste: whenLive((text) => {
+      const node = { type: NativeChatCollapsedPaste.name, attrs: { text } }
+      editor.view.dispatch(closeHistory(editor.state.tr))
+      editor.view.dispatch(
+        editor.state.tr
+          .replaceSelectionWith(editor.schema.nodeFromJSON(node), false)
+          .scrollIntoView()
+          .setMeta('uiEvent', 'paste')
       )
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),

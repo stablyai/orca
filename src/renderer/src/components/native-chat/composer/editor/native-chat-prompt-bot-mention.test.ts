@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { Node } from '@tiptap/core'
+import { DOMParser, DOMSerializer } from '@tiptap/pm/model'
 import { Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { afterEach, expect, it } from 'vitest'
@@ -10,7 +11,13 @@ import {
 } from '#shared/native-chat/input/composer/dom/bot-mention'
 import { createPromptTextMapping } from '#shared/native-chat/input/composer/dom/prompt-text'
 import { nativeChatPromptPillKey } from './native-chat-prompt-pill-keys'
-import { BOT_MENTION_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import { NativeChatCollapsedPaste, promptText } from './native-chat-prompt-document'
+import { withTokenPillsAsText } from './native-chat-token-pills'
+import {
+  BOT_MENTION_NODE,
+  COLLAPSED_PASTE_NODE,
+  openingPromptContent
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 let editor: Editor | undefined
 afterEach(() => editor?.destroy())
@@ -58,4 +65,48 @@ it('round-trips raw UTF-16 offsets and edits each mention as a single atom', () 
   editor.commands.setTextSelection(4)
   expect(nativeChatPromptPillKey(editor.view, 'Delete')).toBe(true)
   expect(promptText(editor.state.doc)).toBe(`😀  @Name\n${rest}`)
+})
+
+it('preserves collapsed paste text across cross-editor HTML drag and older-schema draft restore', () => {
+  const pasted = Array.from({ length: 12 }, (_, i) =>
+    i === 1 ? '    indented line 2' : `line ${i + 1}`
+  ).join('\n')
+  const sourceDoc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'before ' },
+          { type: COLLAPSED_PASTE_NODE, attrs: { text: pasted } },
+          { type: 'text', text: ' after' }
+        ]
+      }
+    ]
+  }
+  editor = new Editor({
+    extensions: [StarterKit, NativeChatCollapsedPaste],
+    content: sourceDoc
+  })
+  expect(promptText(editor.state.doc)).toBe(`before ${pasted} after`)
+
+  // Cross-editor HTML drag/drop: DOMSerializer -> DOMParser on another editor without local drag state
+  const target = new Editor({ extensions: [StarterKit] })
+  try {
+    const fragment = DOMSerializer.fromSchema(editor.schema).serializeFragment(
+      editor.state.doc.content
+    )
+    const wrapper = document.createElement('div')
+    wrapper.appendChild(fragment)
+    const parsed = DOMParser.fromSchema(target.schema).parse(wrapper)
+    expect(promptText(parsed)).toBe(`before ${pasted} after`)
+
+    // Older build restore: saved JSON (withTokenPillsAsText) opens cleanly without COLLAPSED_PASTE_NODE
+    const saved = withTokenPillsAsText(editor.getJSON())
+    expect(JSON.stringify(saved)).not.toContain(COLLAPSED_PASTE_NODE)
+    target.commands.setContent(openingPromptContent(saved, `before ${pasted} after`))
+    expect(promptText(target.state.doc)).toBe(`before ${pasted} after`)
+  } finally {
+    target.destroy()
+  }
 })

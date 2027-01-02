@@ -16,6 +16,7 @@ import {
 export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
 export const FILE_REFERENCE_NODE = 'nativeChatFileReference'
+export const COLLAPSED_PASTE_NODE = 'nativeChatCollapsedPaste'
 export const SIDE_CHAT_NODE = 'nativeChatSideChat'
 export const SOURCE_NODE = 'nativeChatSource'
 export { BOT_MENTION_NODE }
@@ -37,6 +38,9 @@ export function promptLeafString(
   }
   if (type === BOT_MENTION_NODE) {
     return botMentionText(attrs)
+  }
+  if (type === COLLAPSED_PASTE_NODE) {
+    return String(attrs?.text ?? '')
   }
   return type === 'hardBreak' ? '\n' : (text ?? String(attrs?.token ?? ''))
 }
@@ -248,13 +252,14 @@ export function slicePromptDocument(document: JSONContent, from: number, to: num
       const value = promptLeafString(node.type, node.attrs, node.text)
       const end = offset + value.length
       if (end > from && offset < to) {
+        const sliceStart = Math.max(0, from - offset)
+        const sliceEnd = Math.min(value.length, to - offset)
         content.push(
           node.type === 'text'
-            ? {
-                ...node,
-                text: value.slice(Math.max(0, from - offset), Math.min(value.length, to - offset))
-              }
-            : node
+            ? { ...node, text: value.slice(sliceStart, sliceEnd) }
+            : node.type === COLLAPSED_PASTE_NODE && (sliceStart > 0 || sliceEnd < value.length)
+              ? { type: 'text', text: value.slice(sliceStart, sliceEnd) }
+              : node
         )
       }
       offset = end
