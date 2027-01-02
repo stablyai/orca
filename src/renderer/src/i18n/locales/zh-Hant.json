@@ -23094,6 +23094,7 @@
       "ZoomOverlay": {
         "uiZoom": "介面縮放",
         "editorZoom": "編輯器縮放",
+        "chatZoom": "聊天縮放",
         "terminalZoom": "終端機縮放"
       },
       "issueCopy": {
@@ -36641,7 +36642,8 @@
       "everyone": "所有擁有 {{name}} 的人",
       "note": "他們可以閱讀全部內容並在其中發言。",
       "share": "分享聊天",
-      "failed": "無法變更此聊天的分享對象"
+      "failed": "無法變更此聊天的分享對象",
+      "ended": "「{{title}}」已不再與你分享。"
     }
   },
   "plugins": {

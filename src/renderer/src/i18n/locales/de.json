@@ -23097,6 +23097,7 @@
       "ZoomOverlay": {
         "uiZoom": "Oberflächenzoom",
         "editorZoom": "Editorzoom",
+        "chatZoom": "Chatzoom",
         "terminalZoom": "Terminalzoom"
       },
       "issueCopy": {
@@ -36647,7 +36648,8 @@
       "everyone": "Alle, die {{name}} haben",
       "note": "Sie können alles lesen und mitschreiben.",
       "share": "Chat teilen",
-      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden"
+      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden",
+      "ended": "„{{title}}“ wird nicht mehr mit dir geteilt."
     }
   },
   "plugins": {

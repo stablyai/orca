@@ -23097,6 +23097,7 @@
       "ZoomOverlay": {
         "uiZoom": "Arayüz Yakınlaştırması",
         "editorZoom": "Düzenleyici Yakınlaştırması",
+        "chatZoom": "Sohbet Yakınlaştırması",
         "terminalZoom": "Terminal Yakınlaştırması"
       },
       "issueCopy": {
@@ -36538,7 +36539,8 @@
       "everyone": "{{name}} kullanan herkes",
       "note": "Tamamını okuyabilir ve yazabilirler.",
       "share": "Sohbeti paylaş",
-      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi"
+      "failed": "Bu sohbetin kimlerle paylaşıldığı değiştirilemedi",
+      "ended": "“{{title}}” artık sizinle paylaşılmıyor."
     }
   },
   "plugins": {

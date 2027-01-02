@@ -21767,6 +21767,7 @@
       "ZoomOverlay": {
         "uiZoom": "UI ズーム",
         "editorZoom": "エディターのズーム",
+        "chatZoom": "チャットのズーム",
         "terminalZoom": "ターミナルのズーム"
       },
       "issueCopy": {
@@ -36828,7 +36829,8 @@
       "everyone": "{{name}} を使える全員",
       "note": "共有相手はすべてを読み、書き込めます。",
       "share": "チャットを共有",
-      "failed": "このチャットの共有相手を変更できませんでした"
+      "failed": "このチャットの共有相手を変更できませんでした",
+      "ended": "「{{title}}」はあなたと共有されなくなりました。"
     }
   },
   "speechModelUpdate": {

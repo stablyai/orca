@@ -22879,6 +22879,7 @@
       "ZoomOverlay": {
         "uiZoom": "Zoom de l’interface",
         "editorZoom": "Zoom de l’éditeur",
+        "chatZoom": "Zoom du chat",
         "terminalZoom": "Zoom du terminal"
       },
       "issueCopy": {
@@ -37462,7 +37463,8 @@
       "everyone": "Tous ceux qui ont {{name}}",
       "note": "Ils peuvent tout lire et y écrire.",
       "share": "Partager le chat",
-      "failed": "Impossible de modifier le partage de ce chat"
+      "failed": "Impossible de modifier le partage de ce chat",
+      "ended": "« {{title}} » n’est plus partagé avec vous."
     }
   },
   "plugins": {
