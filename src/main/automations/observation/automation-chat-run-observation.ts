@@ -9,14 +9,18 @@ import {
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launch'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   automationRunFailure,
   automationRunProviderDetail,
   type AutomationRunFailure
 } from '#shared/automations/history/automation-run-failure-copy'
+import { automationRunAgentAuthErrorText } from '#shared/automations/history/automation-run-auth-failure'
 import {
   structuredAgentSessionFailureDetail,
-  structuredAgentSessionTurnFailureDetail
+  structuredAgentSessionTurnFailure,
+  structuredAgentSessionTurnFailureDetail,
+  structuredAgentSessionTurnFailureEvidence
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 
 export function resolveChatAutomationRun(
@@ -117,6 +121,45 @@ function observationForResolvedRun(
   }
 }
 
+/** The sign-in steps for a run whose own failure proves `agent` is signed out; null for any other. */
+function chatRunSignInFailure(failure: unknown, agent: string | null): AutomationRunFailure | null {
+  const fact = readAgentSessionFailureFact(failure)
+  if (fact?.kind !== 'notSignedIn' || !agent) {
+    return null
+  }
+  const errorParams = { agent, ...(fact.account ? { account: fact.account } : {}) }
+  const error = automationRunAgentAuthErrorText(errorParams)
+  return error ? { error, errorCode: 'agentAuthFailed', errorParams } : null
+}
+
+/** Sign-in failure for a returned queued card or rejected send before a turn started. */
+export function chatRunSendSignInFailure(
+  input: {
+    snapshot: AgentJournalSnapshot
+    messageId: string
+    queued: AgentSessionSendResult | null
+    returnedCard: { consumedAs?: string | null; returnedRejection?: unknown } | undefined
+    submission: AgentJournalSnapshot['submissions'][number] | undefined
+    turnItem: AgentJournalSnapshot['items'][number] | undefined
+  },
+  signInAgent: (fence?: number) => string | null
+): AutomationRunFailure | null {
+  const { snapshot, messageId, queued, returnedCard, submission, turnItem } = input
+  const rejected = returnedCard
+    ? snapshot.submissions.find(
+        (entry) =>
+          entry.clientMessageId === (returnedCard.consumedAs ?? messageId) &&
+          entry.dispatchState === 'rejected'
+      )
+    : !(queued && 'queued' in queued) && submission?.dispatchState === 'rejected' && !turnItem
+      ? submission
+      : undefined
+  return chatRunSignInFailure(
+    returnedCard ? returnedCard.returnedRejection : rejected?.rejection,
+    signInAgent(rejected?.fence)
+  )
+}
+
 /** A failed turn's provider words added for the run's Details. The run's snapshot holds only
  *  assistant messages, so its status rows are read once, and only for a failed turn. */
 export async function withProviderDetail(
@@ -127,7 +170,8 @@ export async function withProviderDetail(
       requestFailure(kind: 'turn', id: string): Promise<AgentJournalSnapshot>
     }>
   },
-  sessionId: string
+  sessionId: string,
+  signInAgent: () => string | null
 ): Promise<AutomationRunCompletionObservation> {
   const turn = turnItem ? readAgentJournalTurn(turnItem.body) : null
   if (
@@ -143,8 +187,16 @@ export async function withProviderDetail(
     const { items } = await (
       await host.journalReads(sessionId)
     ).requestFailure('turn', turnItem.itemId)
+    // Judged on the newest row, so a later provider error is never called a sign-in problem.
+    const cause = structuredAgentSessionTurnFailureEvidence(items, turnItem.itemId)?.failureCause
     return {
       ...observation,
+      ...(cause === 'notSignedIn'
+        ? chatRunSignInFailure(
+            structuredAgentSessionTurnFailure(items, turnItem.itemId),
+            signInAgent()
+          )
+        : null),
       ...automationRunProviderDetail(
         structuredAgentSessionTurnFailureDetail(items, turnItem.itemId),
         [observation.error, observation.outputSnapshot?.content]

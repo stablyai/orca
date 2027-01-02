@@ -3,6 +3,7 @@ import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-se
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   automationRunResultNotRecorded,
+  chatRunSendSignInFailure,
   resolveChatAutomationRun,
   withProviderDetail
 } from './automation-chat-run-observation'
@@ -47,6 +48,39 @@ export function resolveAutomationChatRunMessageId(
   return receipt?.kind === 'chat' && receipt.sessionId === run.chatSessionId && receipt.accepted
     ? receipt.messageId
     : null
+}
+
+type ConversationStore = Awaited<
+  ReturnType<OrcaRuntimeService['parts']['host']['openAgentSessionRecordStore']>
+>
+type SessionHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+
+// Only a failure at or after the latest agent switch belongs to the chat's current agent.
+function chatSignInAgent(
+  store: ConversationStore,
+  sessionId: string,
+  fence?: number
+): string | null {
+  const chat = store.getConversation(sessionId)
+  return chat && fence !== undefined && fence >= (chat.providerSwitchedAtFence ?? 1)
+    ? (tuiAgentDisplayName(chat.provider) ?? null)
+    : null
+}
+
+async function readReturnedCard(
+  host: SessionHost,
+  sessionId: string,
+  messageId: string,
+  signal: AbortSignal
+) {
+  try {
+    const read = await (
+      await host.journalReads(sessionId)
+    ).queue({ kind: 'get', messageId, facts: { reopenFloor: null } }, { signal })
+    return read.kind === 'get' && read.card?.state === 'returned' ? read.card : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** `sentByRun`: the run sent its prompt into an existing or new chat itself, under its run-derived
@@ -160,6 +194,8 @@ export async function observeAutomationChatRun(
     armDeadline()
     const reread = createChatRunReader({
       host,
+      store,
+      signal,
       sessionId,
       originalId,
       agent,
@@ -245,6 +281,8 @@ async function isSoleInput(
 
 function createChatRunReader({
   host,
+  store,
+  signal,
   sessionId,
   originalId,
   agent,
@@ -255,7 +293,9 @@ function createChatRunReader({
   noticeWatcher,
   armDeadline
 }: {
-  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+  host: SessionHost
+  store: ConversationStore
+  signal: AbortSignal
   sessionId: string
   originalId: string
   agent: string
@@ -287,6 +327,13 @@ function createChatRunReader({
           continue
         }
         const queued = await host.reads.queuedSendAnswer(sessionId, messageId)
+        if (!current()) {
+          continue
+        }
+        const returnedCard =
+          queued && 'queued' in queued && queued.queued.state === 'returned'
+            ? await readReturnedCard(host, sessionId, messageId, signal)
+            : undefined
         if (!current()) {
           continue
         }
@@ -362,12 +409,15 @@ function createChatRunReader({
           armDeadline(chatRunDeadlineSince(limit.followed, submission))
           continue
         }
-        const { claudeChatTurn, ...ended } = await withProviderDetail(
-          observation,
-          turnItem,
-          host,
-          sessionId
+        const signIn = chatRunSendSignInFailure(
+          { snapshot, messageId, queued, returnedCard, submission, turnItem },
+          (fence) => chatSignInAgent(store, sessionId, fence)
         )
+        const { claudeChatTurn, ...ended } = signIn
+          ? { ...observation, ...signIn }
+          : await withProviderDetail(observation, turnItem, host, sessionId, () =>
+              chatSignInAgent(store, sessionId, submission?.fence)
+            )
         const ownsUsage =
           claudeChatTurn &&
           !limit.followed &&
