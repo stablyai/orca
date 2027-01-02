@@ -233,9 +233,9 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
-  if (sameFile?.localBindingTarget) {
+  if (sameFile?.localBindingTargets.length) {
     // Hover has no declaration line to show for a parameter or loop variable.
-    const localResult = request.passive ? [] : [sameFile.localBindingTarget]
+    const localResult = request.passive ? [] : sameFile.localBindingTargets
     resolutionCache.set(cacheKey, localResult)
     return localResult
   }

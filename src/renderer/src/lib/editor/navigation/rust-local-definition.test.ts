@@ -7,7 +7,7 @@ import {
 // Rust reuses names all the time (`let x = x.trim()`), and a scope mistake gives no error: F12 just opens the wrong line.
 it('opens the Rust declaration in scope, not a same-named one elsewhere', async () => {
   const other = 'pub fn opts() {}\npub struct Opts;\n'
-  // `|` marks the click and `^` the expected target; without `^` the other file is right. `¦` is the `|` of a closure.
+  // `|` marks the click and `^` each expected target; without `^` the other file is right. `¦` is the `|` of a closure.
   const cases = [
     'fn run(^opts: Opts) {\n    |opts.x();\n}',
     'fn run(opts: &str) {\n    let ^opts = opts.trim();\n    use_it(|opts);\n}',
@@ -44,17 +44,19 @@ it('opens the Rust declaration in scope, not a same-named one elsewhere', async 
     'fn run(opts: u8) {\n    check!(¦x: Map<u8, Vec<u8>>, ^opts: u8¦ |opts + x);\n}',
     'async fn run(^opts: u8) {\n    check!(value.await ¦ opts ¦ |opts);\n}',
     'trait Other { type Item; }\ntrait Store {\n    type ^Item: Clone;\n    fn get(&self) -> Self::|Item;\n}',
+    'trait Store {\n    #[cfg(any())]\n    type ^Item: Clone;\n    #[cfg(all())]\n    type ^Item: Copy;\n    fn get(&self) -> Self::|Item;\n}',
     'trait Store { type Opts; fn get<T: Other>(&self) -> T::|Opts; }'
   ]
-  const positionOf = (text: string, mark: string) => {
-    const lines = text.slice(0, text.indexOf(mark)).split('\n')
+  const endOf = (text: string) => {
+    const lines = text.split('\n')
     return { line: lines.length, column: lines.at(-1)!.length + 1 }
   }
   const actual: string[] = []
   const expected: string[] = []
   for (const marked of cases) {
-    const click = positionOf(marked.replace('^', ''), '|')
-    const target = positionOf(marked.replace('|', ''), '^')
+    const click = endOf(marked.replaceAll('^', '').split('|')[0])
+    const beforeTargets = marked.replace('|', '').split('^').slice(0, -1)
+    const wanted = beforeTargets.map((_, i) => endOf(beforeTargets.slice(0, i + 1).join('')))
     const sourceText = marked.replace(/[|^]/g, '').replaceAll('¦', '|')
     const lineText = sourceText.split('\n')[click.line - 1]
     clearDefinitionResolutionCache()
@@ -85,7 +87,7 @@ it('opens the Rust declaration in scope, not a same-named one elsewhere', async 
     )
     actual.push(`${marked}\n=> ${opened.join()}`)
     expected.push(
-      `${marked}\n=> ${marked.includes('^') ? `${target.line}:${target.column}` : 'other.rs'}`
+      `${marked}\n=> ${wanted.map((t) => `${t.line}:${t.column}`).join() || 'other.rs'}`
     )
   }
   expect(actual).toEqual(expected)
