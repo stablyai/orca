@@ -26,7 +26,10 @@ import type {
 import type { TerminalPaneSplitSource } from '../../../../shared/feature-education/feature-education-telemetry'
 import type { RendererTerminalSplitRequest } from '../../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import type { TerminalRevealIdentity } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
-import type { TerminalRevealTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import type {
+  TerminalPaneRevealOptions,
+  TerminalRevealTarget
+} from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type {
   TerminalLeafMoveResult,
   TerminalPaneMoveToNewTabRequest
@@ -177,7 +180,7 @@ export type RuntimeNotifier = {
   /** Raises the window onto a pane it shows; resolves false when the window does not know the worktree. */
   revealTerminalPane(
     target: TerminalRevealTarget,
-    options?: { signal?: AbortSignal }
+    options?: TerminalPaneRevealOptions
   ): Promise<boolean>
   /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
    *  worktree without showing that worktree. */
