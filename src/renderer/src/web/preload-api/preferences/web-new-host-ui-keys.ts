@@ -5,9 +5,9 @@ export type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
 /** Only panel widths that differ from the write baseline: a paired web client has no live UI updates,
  *  so sending its whole cached record would revert panels another client resized meanwhile. */
 export function changedRightSidebarPanelWidths(
-  widths: NonNullable<UIUpdates['rightSidebarWidthByPanel']>,
+  widths: Readonly<Record<string, number>>,
   baseline: Readonly<Record<string, number>> | undefined
-): UIUpdates['rightSidebarWidthByPanel'] | undefined {
+): Record<string, number> | undefined {
   const changed: Record<string, number> = {}
   for (const [panel, width] of Object.entries(widths)) {
     if (baseline?.[panel] !== width) {
@@ -15,6 +15,24 @@ export function changedRightSidebarPanelWidths(
     }
   }
   return Object.keys(changed).length > 0 ? changed : undefined
+}
+
+/** Reduces wire updates to the panel widths this write changed against its baseline. Other keys pass
+ *  through as they are; without a changed panel width the key is dropped, so another client's newer
+ *  widths for panels this write did not touch stay in place. */
+export function panelWidthsChangedSinceBaseline<
+  T extends { rightSidebarWidthByPanel?: Readonly<Record<string, number>> }
+>(updates: T, baseline: Readonly<Record<string, number>> | undefined): T {
+  const widths = updates.rightSidebarWidthByPanel
+  if (baseline === undefined || widths === undefined) {
+    return updates
+  }
+  const changed = changedRightSidebarPanelWidths(widths, baseline)
+  if (changed === undefined) {
+    const { rightSidebarWidthByPanel: _dropped, ...rest } = updates
+    return rest as T
+  }
+  return { ...updates, rightSidebarWidthByPanel: changed } as T
 }
 
 /** Sends each newest key in its own write: an older host rejects a whole write that has a key it does not know. */

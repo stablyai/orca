@@ -3,7 +3,10 @@ import {
   parseRightSidebarWidthByPanel,
   parseWindowChromeUIState
 } from '#shared/ui-chrome/window-chrome-ui-state-parse'
-import { changedRightSidebarPanelWidths } from '@/web/preload-api/preferences/web-new-host-ui-keys'
+import {
+  changedRightSidebarPanelWidths,
+  panelWidthsChangedSinceBaseline
+} from '@/web/preload-api/preferences/web-new-host-ui-keys'
 import { clampRightSidebarPanelWidth, selectRightSidebarPanelWidth } from './right-sidebar-width'
 
 describe('selectRightSidebarPanelWidth', () => {
@@ -75,5 +78,26 @@ describe('changedRightSidebarPanelWidths', () => {
     ).toEqual({ 'bot-activity': 500 })
     expect(changedRightSidebarPanelWidths({ explorer: 300 }, { explorer: 300 })).toBeUndefined()
     expect(changedRightSidebarPanelWidths({ explorer: 300 }, undefined)).toEqual({ explorer: 300 })
+  })
+})
+
+describe('panelWidthsChangedSinceBaseline', () => {
+  it('drops cached widths a resize-only write did not change', () => {
+    // Web loads Explorer=300, Bot=400; desktop saves Explorer=600; web resizes Bot to 500.
+    const cached = { explorer: 300, 'bot-activity': 400 }
+    const baseline = { explorer: 300, 'bot-activity': 400 }
+    const wire = { rightSidebarWidthByPanel: { ...cached, 'bot-activity': 500 }, uiZoomLevel: 1 }
+    const filtered = panelWidthsChangedSinceBaseline(wire, baseline)
+    expect(filtered.rightSidebarWidthByPanel).toEqual({ 'bot-activity': 500 })
+    expect(filtered.uiZoomLevel).toBe(1)
+  })
+
+  it('drops the key when no panel width changed and keeps other fields', () => {
+    const filtered = panelWidthsChangedSinceBaseline(
+      { rightSidebarWidthByPanel: { explorer: 300 }, uiZoomLevel: 1 },
+      { explorer: 300 }
+    )
+    expect(filtered).toEqual({ uiZoomLevel: 1 })
+    expect('rightSidebarWidthByPanel' in filtered).toBe(false)
   })
 })

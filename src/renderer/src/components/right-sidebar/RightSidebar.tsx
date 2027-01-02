@@ -107,9 +107,11 @@ function RightSidebarInner(): React.JSX.Element {
   const { visibleItems: availableItems, botBadgeSource, groupMembers, showsHomeTab } = items
   const { effectiveTab, awaitsWorkspace, panelTab, selectActivityTab } =
     useRightSidebarTabRouting(items)
+  // A pending shared-agent open shows Chats instead of the routed tab; the width belongs to what is shown.
+  const widthPanel = pendingBot ? 'bot-chats' : effectiveTab
   const setPanelWidth = useCallback(
-    (width: number) => setRightSidebarWidth(width, effectiveTab),
-    [setRightSidebarWidth, effectiveTab]
+    (width: number) => setRightSidebarWidth(width, widthPanel),
+    [setRightSidebarWidth, widthPanel]
   )
 
   const { order, botOrder, hidden } = useAppStoreFields(
@@ -171,7 +173,7 @@ function RightSidebarInner(): React.JSX.Element {
 
   const activityBarSideWidth = selectRightSidebarActivityBarWidth({ activityBarPosition })
   const { maxWidth, renderedWidth: renderedRightSidebarWidth } =
-    useRightSidebarPanelWidth(effectiveTab)
+    useRightSidebarPanelWidth(widthPanel)
   const resizeHandleRef = useRef<HTMLDivElement | null>(null)
   const announceDraftWidth = useWidthReadout(resizeHandleRef)
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
@@ -182,7 +184,7 @@ function RightSidebarInner(): React.JSX.Element {
     deltaSign: -1,
     renderedExtraWidth: activityBarSideWidth,
     setWidth: setPanelWidth,
-    cancelKey: effectiveTab,
+    cancelKey: widthPanel,
     onDraftWidthChange: announceDraftWidth
   })
   const topActivityStripRef = useMeasuredWidth(setTopActivityStripWidth)

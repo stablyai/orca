@@ -134,10 +134,11 @@ export function useSidebarResize<T extends HTMLElement>({
   )
 
   useLayoutEffect(() => {
-    if (dragRef.current && dragCancelKeyRef.current !== cancelKey) {
+    const cancelled = dragRef.current !== null && dragCancelKeyRef.current !== cancelKey
+    if (cancelled) {
       // The resized panel changed mid-drag (for example a keyboard shortcut): drop the gesture
       // instead of saving its draft width to the new panel, then draw that panel's own width.
-      dragRef.current.abort()
+      dragRef.current?.abort()
       dragRef.current = null
       setIsResizing(false)
       if (frameRef.current !== null) {
@@ -145,8 +146,6 @@ export function useSidebarResize<T extends HTMLElement>({
         frameRef.current = null
       }
       resetDocumentStyles()
-      releasePtyResizes()
-      onResizeEnd?.(null)
     }
     dragCancelKeyRef.current = cancelKey
     if (dragRef.current) {
@@ -154,8 +153,15 @@ export function useSidebarResize<T extends HTMLElement>({
     }
 
     draftWidthRef.current = width
+    // Draw the restored panel width before releasing the hold, so terminal observers fit the final layout.
     applyRenderedWidth(width)
+    if (cancelled) {
+      releasePtyResizes()
+    }
     onDraftWidthChange?.(width)
+    if (cancelled) {
+      onResizeEnd?.(null)
+    }
   }, [
     applyRenderedWidth,
     cancelKey,

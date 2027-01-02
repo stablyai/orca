@@ -5,7 +5,7 @@ import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
 import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-compat'
 import {
-  changedRightSidebarPanelWidths,
+  panelWidthsChangedSinceBaseline,
   sendNewHostUiKeysApart,
   type UIUpdates
 } from './web-new-host-ui-keys'
@@ -74,19 +74,9 @@ export function createWebUiApi(): WebUiApi {
     baseline?: WebChatReadMarks & { rightSidebarWidthByPanel?: Readonly<Record<string, number>> }
   ): Promise<void> => {
     const { environmentId, hostKey, hostUpdates: prepared } = prepareHostUpdates(updates)
-    let hostUpdates = prepared
-    if (baseline && prepared.rightSidebarWidthByPanel !== undefined) {
-      const changed = changedRightSidebarPanelWidths(
-        prepared.rightSidebarWidthByPanel,
-        baseline.rightSidebarWidthByPanel
-      )
-      hostUpdates = { ...prepared }
-      if (changed === undefined) {
-        delete hostUpdates.rightSidebarWidthByPanel
-      } else {
-        hostUpdates.rightSidebarWidthByPanel = changed
-      }
-    }
+    const hostUpdates = baseline
+      ? panelWidthsChangedSinceBaseline(prepared, baseline.rightSidebarWidthByPanel)
+      : prepared
     await sendHostUiSet(hostKey, hostUpdates)
     explorerRoots.acknowledge(environmentId, hostUpdates)
     if (
