@@ -29,7 +29,10 @@ import {
   waitForRemoteRuntimeRequestReady,
   type RemoteRuntimeRequestReadyWaiter
 } from './remote-runtime-request-ready-waiters'
-import { openRemoteRuntimeWebSocket } from './remote-runtime-request-websocket'
+import {
+  openRemoteRuntimeWebSocket,
+  type RemoteRuntimeWebSocket
+} from './remote-runtime-request-websocket'
 import * as sealedFrame from '../remote-runtime-sealed-frame'
 import { sendRemoteRuntimeTokenAuth } from '../remote-runtime-client-handshake'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
@@ -40,9 +43,7 @@ const IDLE_CLOSE_MS = 60_000
 
 export class RemoteRuntimeRequestConnection {
   private state: ConnectionState = 'closed'
-  private ws: WebSocket | null = null
-  private handshake: PairedE2EEClientHandshake | null = null
-  private socketCleanup: (() => void) | null = null
+  private socket: RemoteRuntimeWebSocket | null = null
   private readonly pendingRequests = new Map<string, RemoteRuntimePendingRequest<unknown>>()
   private readonly readyWaiters: RemoteRuntimeRequestReadyWaiter[] = []
   private idleCloseTimer: ReturnType<typeof setTimeout> | null = null
@@ -52,6 +53,14 @@ export class RemoteRuntimeRequestConnection {
     private readonly additionalClientCapabilities: readonly RuntimeCapability[] = [],
     private readonly onReady?: () => void
   ) {}
+
+  private get ws(): WebSocket | null {
+    return this.socket?.ws ?? null
+  }
+
+  private get handshake(): PairedE2EEClientHandshake | null {
+    return this.socket?.handshake ?? null
+  }
 
   isReady(): boolean {
     return this.state === 'ready' && this.ws?.readyState === WebSocket.OPEN && !!this.handshake
@@ -131,10 +140,8 @@ export class RemoteRuntimeRequestConnection {
   }
 
   close(error?: Error): void {
-    const ws = this.ws
-    const cleanup = this.socketCleanup
-    this.ws = this.handshake = null
-    this.socketCleanup = null
+    const socket = this.socket
+    this.socket = null
     this.state = 'closed'
     this.clearIdleCloseTimer()
 
@@ -145,8 +152,8 @@ export class RemoteRuntimeRequestConnection {
     }
 
     try {
-      cleanup?.()
-      ws?.close()
+      socket?.cleanup()
+      socket?.ws.close()
     } catch {
       // Best-effort shutdown for a cached remote control connection.
     }
@@ -193,9 +200,7 @@ export class RemoteRuntimeRequestConnection {
       this.close(opened.error)
       return
     }
-    this.ws = opened.socket.ws
-    this.handshake = opened.socket.handshake
-    this.socketCleanup = opened.socket.cleanup
+    this.socket = opened.socket
     this.state = 'awaiting_ready'
   }
 

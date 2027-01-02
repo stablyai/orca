@@ -108,23 +108,23 @@ export function openSharedControlSocket(
     return opened
   }
 
-  const { ws, handshake, cleanup } = opened.socket
+  const { socket } = opened
   const liveness = callbacks.liveness
   const monitor = startRemoteRuntimeSocketLiveness({
     ping: () => {
-      if (ws.readyState !== 1) {
+      if (socket.ws.readyState !== 1) {
         return false
       }
-      ws.ping()
+      socket.ws.ping()
       return true
     },
     onDead: (cause) => {
-      if (callbacks.getCurrentSocket() !== ws) {
+      if (callbacks.getCurrentSocket() !== socket.ws) {
         return
       }
       try {
         // Why: close() on a half-open socket can hang for the OS TCP timeout.
-        ws.terminate()
+        socket.ws.terminate()
       } catch {
         // Best-effort terminate; the dead callback resets connection state.
       }
@@ -141,17 +141,12 @@ export function openSharedControlSocket(
   noteLiveness = monitor.noteActivity
   notePong = monitor.notePong
 
-  return {
-    ok: true,
-    socket: {
-      ws,
-      handshake,
-      cleanup: () => {
-        monitor.stop()
-        cleanup()
-      }
-    }
+  const cleanupSocket = socket.cleanup
+  socket.cleanup = () => {
+    monitor.stop()
+    cleanupSocket()
   }
+  return opened
 }
 
 async function prepareSharedControlTransport(

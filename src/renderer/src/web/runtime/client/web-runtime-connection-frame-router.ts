@@ -86,6 +86,11 @@ export async function routeWebRuntimeConnectionFrame(
       ;(sourceWs ?? context.getSocket())?.close()
       return
     }
+    if (readyVerdict === 'downgrade_refused') {
+      // Another socket proved v2 meanwhile; reconnecting picks it, waiting here would only time out.
+      ;(sourceWs ?? context.getSocket())?.close()
+      return
+    }
     const plaintext = handshake.channel.openText(raw)
     if (plaintext === null) {
       return
