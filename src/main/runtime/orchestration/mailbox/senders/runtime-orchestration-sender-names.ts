@@ -171,7 +171,8 @@ export class RuntimeOrchestrationSenderNames {
             source.agentType,
             generatedTitlesEnabled,
             pane.paneTitle,
-            source.providerSessionId
+            source.providerSessionId,
+            pane.splitPaneTitle
           )
         : null
     }
@@ -319,7 +320,7 @@ export class RuntimeOrchestrationSenderNames {
     sessionOf: SessionLookup = this.deps.getWorkspaceSession,
     readTab?: MirroredPaneTabReader,
     readLayout?: (tabId: string) => SenderNamingLayout | undefined
-  ): Pick<TerminalSenderNaming, 'tab' | 'paneTitle'> {
+  ): Pick<TerminalSenderNaming, 'tab' | 'paneTitle' | 'splitPaneTitle'> {
     const trackedTitle = record.ptyId ? this.deps.getTrackedTitle(record.ptyId) : null
     return mirroredPaneNaming(record, paneKey, sessionOf(record.worktreeId), trackedTitle, {
       readTab,

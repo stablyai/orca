@@ -120,8 +120,32 @@ export function getAgentRowConversationName(
   generatedTitlesEnabled: boolean,
   // Tab live title names the focused pane; split callers supply their own title/null. Undefined retains single-pane behavior; tab-owned names still apply.
   paneLiveTitle?: string | null,
-  providerSessionId?: string
+  providerSessionId?: string,
+  /** The name a person gave this pane, or null; undefined when the tab isn't split. */
+  splitPaneTitle?: string | null
 ): string | null {
+  const tabName = tab.customTitle?.trim()
+  const givenPaneName = splitPaneTitle?.trim()
+  // Every pane shares the tab's name, so a split pane adds its own to stay distinguishable.
+  if (givenPaneName || (tabName && splitPaneTitle !== undefined)) {
+    const paneName =
+      givenPaneName ||
+      getAgentRowConversationName(
+        {
+          title: tab.title,
+          defaultTitle: tab.defaultTitle,
+          aiVaultTitle: tab.aiVaultTitle,
+          customTitle: null
+        },
+        agentType,
+        false,
+        paneLiveTitle,
+        providerSessionId
+      )
+    if (paneName) {
+      return tabName && tabName !== paneName ? `${tabName} / ${paneName}` : paneName
+    }
+  }
   const liveTitle =
     paneLiveTitle === undefined ? (tab.title?.trim() ?? '') : (paneLiveTitle?.trim() ?? '')
   const named = resolveTabNameSource(
