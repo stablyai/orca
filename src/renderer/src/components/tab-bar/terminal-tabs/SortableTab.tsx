@@ -27,6 +27,8 @@ import { useSortableTabDrag } from './use-sortable-tab-drag'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
+import { TabIconArea } from '../strip/TabIconArea'
+import { useTabCollapse } from '../strip/collapsed-tabs'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon'
@@ -211,7 +213,8 @@ export default function SortableTab({
     setMenuOpen,
     retirePendingActivation
   )
-  const slotProps = useTabStripSlotProps(tab.id, isActive)
+  const { collapsed, toggleOnDoubleClick } = useTabCollapse(unifiedTabId, closable && !isEditing)
+  const slotProps = useTabStripSlotProps(tab.id, isActive, collapsed)
   const tabTitle = tab.customTitle ?? tab.title
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
   const tabRoot = (
@@ -236,7 +239,9 @@ export default function SortableTab({
           return
         }
         e.stopPropagation()
-        handleRenameOpen()
+        if (!toggleOnDoubleClick(e)) {
+          handleRenameOpen()
+        }
       }}
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
@@ -269,7 +274,9 @@ export default function SortableTab({
           className="pointer-events-none absolute inset-0 rounded-[calc(var(--radius-md)-1px)] bg-annotation-highlight/10"
         />
       )}
-      <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
+      <TabIconArea collapsed={collapsed} isPinned={isPinned}>
+        <TabLeadingIcon spec={leadingIcon} isActive={isActive} collapsed={collapsed} />
+      </TabIconArea>
       {isEditing ? (
         <TabRenameInput
           ref={setRenameInputElement}
@@ -292,11 +299,17 @@ export default function SortableTab({
           onAuxClick={(event) => event.stopPropagation()}
         />
       ) : (
-        <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1 ${isBotHome ? 'font-semibold' : ''}`}>
+        <span
+          className={
+            collapsed
+              ? 'sr-only'
+              : `${TAB_LABEL_WIDTH_CLASSES} mr-1 ${isBotHome ? 'font-semibold' : ''}`
+          }
+        >
           {titleNode}
         </span>
       )}
-      {nativeChat ? (
+      {nativeChat && !collapsed ? (
         <BotChatTabShareMark
           workspaceId={tab.worktreeId}
           hostId={executionHostId}
@@ -306,19 +319,23 @@ export default function SortableTab({
       {tab.color && !isEditing && (
         <span
           data-tab-color-dot=""
-          className="mr-1.5 size-2 rounded-full shrink-0"
+          className={
+            collapsed
+              ? 'pointer-events-none absolute inset-x-2 bottom-0.5 h-0.5 rounded-full'
+              : 'mr-1.5 size-2 rounded-full shrink-0'
+          }
           style={{ backgroundColor: tab.color }}
         />
       )}
       <span className="flex w-0 shrink-0 overflow-clip not-empty:w-5 motion-safe:transition-[width] motion-safe:duration-150 motion-safe:ease-out">
-        {isExpanded && !isEditing && (
+        {isExpanded && !isEditing && !collapsed && (
           <PaneRestoreButton
             className="tab-pane-restore flex size-4 shrink-0 items-center justify-center rounded-sm"
             onRestore={() => onToggleExpand(tab.id)}
           />
         )}
       </span>
-      {!isEditing && closable && (
+      {!isEditing && !collapsed && closable && (
         <SortableTabCloseButton
           tabTitle={fork ? forkMarkedNameText(t, displayTitle) : tabTitle}
           isActive={isActive}

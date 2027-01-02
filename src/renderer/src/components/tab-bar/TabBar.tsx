@@ -31,6 +31,7 @@ import { buildTabDropIndicators } from './model/tab-bar-item-model'
 import { findPinnedHomeTabId, stripSortableIdsWithoutPinnedHome } from './model/pinned-home-tab'
 import { withPinnedHomeFirst } from '@/lib/workspace/tabs/order/pinned-home-order'
 import { resolveRenderedTabStrip } from './strip/rendered-tab-strip'
+import { useTabStripSlotOffsets } from './strip/tab-strip-window'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
 const EMPTY_ROWS: readonly ClientHostedBrowserRow[] = []
@@ -148,6 +149,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () => [...stripSortableIds, ...clientHostedBrowserRows.map((row) => row.browserPageId)],
     [clientHostedBrowserRows, stripSortableIds]
   )
+  const stripSlotOffsets = useTabStripSlotOffsets(orderedItems, pinnedSortableIds.length)
   // Why memoized: the key spans every tab, and a windowed strip re-renders as it scrolls.
   const stripLayoutKey = useMemo(
     () =>
@@ -163,6 +165,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     isFocused: props.isFocused,
     layoutKey: stripLayoutKey,
     slotIds,
+    slotOffsets: stripSlotOffsets,
     worktreeId
   })
   useTabStripScrollMemory(
@@ -191,6 +194,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
         stripSortableIds,
         clientHostedBrowserRows
       }),
+      stripSlotOffsets,
       tabStripNavigation,
       tabStripDragScroll,
       activeClientHostedBrowserRowId,

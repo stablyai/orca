@@ -17,7 +17,7 @@ import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
 import type { TabBarItemActions } from '../model/use-tab-bar-item-actions'
 import { renderTabBarItems } from '../model/tab-bar-item-surface'
 import { WindowedTabStrip } from './WindowedTabStrip'
-import type { TabStripSegment } from './tab-strip-window'
+import type { TabStripSegment, TabStripSlotOffsets } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
 import type { ChatTabBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import type { Bot } from '#shared/bot-types'
@@ -55,6 +55,7 @@ export function renderTabBarSurface(
     createMenu,
     itemProjection,
     strip,
+    stripSlotOffsets,
     tabStripNavigation,
     tabStripDragScroll,
     activeClientHostedBrowserRowId,
@@ -72,6 +73,7 @@ export function renderTabBarSurface(
     itemProjection: TabBarItemProjection
     /** What renders: a pinned bot Home in its own slot, then the scrolling strip's tabs. */
     strip: RenderedTabStrip
+    stripSlotOffsets: TabStripSlotOffsets | null
     tabStripNavigation: ReturnType<typeof useTabStripOverflowNavigation>
     tabStripDragScroll: ReturnType<typeof useTabStripDragScrollHandlers>
     activeClientHostedBrowserRowId: string | null
@@ -157,6 +159,7 @@ export function renderTabBarSurface(
         stripRef={tabStripRef}
         subscribeToStripResize={subscribeToStripResize}
         sortableIds={sortableIds}
+        slotOffsets={stripSlotOffsets}
         activeVisibleTabId={activeVisibleTabId}
         renderStrip={(segments) => (
           <div

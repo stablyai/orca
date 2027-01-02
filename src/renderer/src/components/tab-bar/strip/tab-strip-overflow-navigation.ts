@@ -24,6 +24,7 @@ import { useTabDragActive } from '../../tab-group/drag/tab-drag-context'
 import {
   notifyTabStripListeners,
   revealFirstUnmountedTabStripSlot,
+  type TabStripSlotOffsets,
   useNotifyTabStripScrollAfterCommit,
   useTabStripCommitStartScroll,
   useTabStripListenerSubscribe
@@ -41,6 +42,7 @@ export function useTabStripOverflowNavigation({
   isFocused,
   layoutKey,
   slotIds,
+  slotOffsets,
   worktreeId
 }: {
   activeVisibleTabId: string | null
@@ -51,6 +53,7 @@ export function useTabStripOverflowNavigation({
   layoutKey: string
   /** Every slot in strip order, mounted or not: a windowed strip's DOM holds only part of it. */
   slotIds: readonly string[]
+  slotOffsets: TabStripSlotOffsets | null
   worktreeId: string
 }): {
   tabStripRef: RefObject<HTMLDivElement | null>
@@ -70,6 +73,7 @@ export function useTabStripOverflowNavigation({
   const tabCloseGenerationRef = useRef(0)
   const activeTabIdRef = useRef<string | null>(null)
   const slotIdsRef = useRef<readonly string[]>(slotIds)
+  const slotOffsetsRef = useRef(slotOffsets)
   const hoverDeferredRevealIdsRef = useRef<Set<string>>(new Set())
   const scrollAnchorRef = useRef<{
     activeTabId: string | null
@@ -173,7 +177,9 @@ export function useTabStripOverflowNavigation({
       const offscreenOpened = findOffscreenOpenedTabStripSlot(el, knownIds)
       if (offscreenOpened) {
         revealTabStripSlot(el, offscreenOpened)
-      } else if (!revealFirstUnmountedTabStripSlot(el, slotIdsRef.current, deferred)) {
+      } else if (
+        !revealFirstUnmountedTabStripSlot(el, slotIdsRef.current, slotOffsetsRef.current, deferred)
+      ) {
         return
       }
       stickToEndRef.current = isTabStripScrolledToEnd(el)
@@ -192,7 +198,8 @@ export function useTabStripOverflowNavigation({
   }, [activeVisibleTabId])
   useLayoutEffect(() => {
     slotIdsRef.current = slotIds
-  }, [slotIds])
+    slotOffsetsRef.current = slotOffsets
+  }, [slotIds, slotOffsets])
 
   useLayoutEffect(() => {
     const strip = tabStripRef.current
@@ -249,7 +256,12 @@ export function useTabStripOverflowNavigation({
             revealTabStripSlot(strip, offscreenOpened)
           } else {
             const opened = [...tabIds].filter((id) => !prev.tabIds.has(id))
-            revealFirstUnmountedTabStripSlot(strip, slotIdsRef.current, opened)
+            revealFirstUnmountedTabStripSlot(
+              strip,
+              slotIdsRef.current,
+              slotOffsetsRef.current,
+              opened
+            )
           }
         }
         stickToEndRef.current = isTabStripScrolledToEnd(strip)

@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
+import { CollapseTabMenuItem } from '../pane-actions/CollapseTabMenuItem'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { useRegenerateTabTitle } from './use-regenerate-tab-title'
@@ -151,6 +152,7 @@ export function SortableTabContextMenu({
             : t('auto.components.tab.bar.SortableTabContextMenu.60f958ec75', 'Pin Tab')}
         </ContextMenuItem>
       ) : null}
+      {closable ? <CollapseTabMenuItem unifiedTabId={unifiedTabId} /> : null}
       {open && nativeChat ? (
         <BotChatTabShareMenu
           workspaceId={tab.worktreeId}

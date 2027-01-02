@@ -21,6 +21,9 @@ import '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
+import { BROWSER_TAB_AUDIO_FIELDS, browserTabShowsAudio } from './browser-tab-audio'
+import { TabIconArea } from '../strip/TabIconArea'
+import { useTabCollapse } from '../strip/collapsed-tabs'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
 import { useTabContextMenuOpening } from '../strip/tab-context-menu-opening'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
@@ -78,14 +81,12 @@ export default function BrowserTab({
 
   const tabLabel = getBrowserTabLabel(tab, t)
   const preview = browserTabPreview(tab, tabLabel, t)
-  const audible = useAppStoreFields(['browserPagesByWorkspace', 'browserAudiblePageIds'], (s) =>
-    (s.browserPagesByWorkspace[tab.id] ?? []).some((page) => s.browserAudiblePageIds[page.id])
+  const showAudioControl = useAppStoreFields(BROWSER_TAB_AUDIO_FIELDS, (s) =>
+    browserTabShowsAudio(s, tab.id)
   )
   const audioMuted = useAppStoreKey('browserAudioMutedTabIds', (browserAudioMutedTabIds) =>
     Boolean(browserAudioMutedTabIds[tab.id])
   )
-  // Why: a muted tab keeps its icon after sound stops, so it can be unmuted from the strip.
-  const showAudioControl = audible || audioMuted
   const setBrowserTabAudioMuted = appStoreActions.setBrowserTabAudioMuted
   const toggleAudioMutedLabel = audioMuted
     ? t('components.tab.bar.BrowserTab.unmuteTab', 'Unmute')
@@ -137,7 +138,8 @@ export default function BrowserTab({
     setMenuOpen,
     retirePendingActivation
   )
-  const slotProps = useTabStripSlotProps(tab.id, isActive)
+  const { collapsed, toggleOnDoubleClick } = useTabCollapse(dragData.unifiedTabId)
+  const slotProps = useTabStripSlotProps(tab.id, isActive, collapsed)
 
   const tabRoot = (
     <div
@@ -149,6 +151,7 @@ export default function BrowserTab({
       {...attributes}
       {...listeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive, { agentDriving })}`}
+      onDoubleClick={toggleOnDoubleClick}
       onKeyDown={onTabKeyDown}
       onPointerDown={(e) => {
         onTabPointerDown(
@@ -174,11 +177,25 @@ export default function BrowserTab({
       }}
     >
       {/* Keep browser identity distinct on inactive tabs too; muted icons look disabled. */}
-      <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
+      <TabIconArea
+        collapsed={collapsed}
+        isPinned={isPinned}
+        badge={hasPendingPrompt ? <span className="size-1.5 rounded-full bg-unread" /> : null}
+      >
+        <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
+      </TabIconArea>
       {/* Let the full title size the tab. Only its visible text gives way to the speaker. */}
-      <span className="relative mr-1 flex min-w-0 flex-1 items-center">
+      <span
+        className={
+          collapsed ? 'flex items-center' : 'relative mr-1 flex min-w-0 flex-1 items-center'
+        }
+      >
         <span
-          className={`${TAB_LABEL_WIDTH_CLASSES} ${showAudioControl ? 'max-w-[calc(100%-1rem)]' : ''}`}
+          className={
+            collapsed
+              ? 'sr-only'
+              : `${TAB_LABEL_WIDTH_CLASSES} ${showAudioControl ? 'max-w-[calc(100%-1rem)]' : ''}`
+          }
         >
           {tabLabel}
         </span>
@@ -186,7 +203,8 @@ export default function BrowserTab({
           <button
             type="button"
             aria-label={toggleAudioMutedLabel}
-            className="absolute right-0 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
+            className={`${collapsed ? 'ml-1' : 'absolute right-0'} flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted`}
+            onDoubleClick={(e) => e.stopPropagation()}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation()
@@ -202,27 +220,29 @@ export default function BrowserTab({
           data-browser-tab-prompt-badge=""
           role="img"
           aria-label={pendingPromptLabel}
-          className="mr-1 size-1.5 shrink-0 rounded-full bg-unread"
+          className={collapsed ? 'sr-only' : 'mr-1 size-1.5 shrink-0 rounded-full bg-unread'}
         />
       )}
-      <button
-        type="button"
-        aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
-        className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
-          isActive || isPinned
-            ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-            : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
-        }`}
-        data-tab-close-button="true"
-        {...keepFocusPressProps}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose()
-        }}
-      >
-        <TabCloseGlyph isPinned={isPinned} />
-      </button>
+      {!collapsed && (
+        <button
+          type="button"
+          aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
+          className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
+            isActive || isPinned
+              ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
+              : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
+          }`}
+          data-tab-close-button="true"
+          {...keepFocusPressProps}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onClose()
+          }}
+        >
+          <TabCloseGlyph isPinned={isPinned} />
+        </button>
+      )}
     </div>
   )
 
