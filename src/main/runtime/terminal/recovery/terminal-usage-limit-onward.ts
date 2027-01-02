@@ -296,9 +296,11 @@ export async function moveLimitedTerminalPane(args: {
         ? hold
         : key
       : (hold ?? restartHolds[key])
+    const lost = (key === 'create_failed' || key === 'kept_old_account') && hold !== 'new_input'
     return {
       outcome: 'unmoved',
       reason,
+      ...(lost && { lost: true as const }),
       ...(reason === UNSENT_INPUT && {
         reasonText: 'It stayed on this account because its prompt has unsent text.'
       })
@@ -313,15 +315,20 @@ export async function moveLimitedTerminalPane(args: {
   const accepted = moveResult.followupAccepted
     ? await withTimeoutResult(moveResult.followupAccepted, remaining)
     : null
-  const sameSession =
-    adapter.provider !== 'antigravity' ||
-    !terminal.paneForKey ||
-    terminal.paneForKey(pane.paneKey)?.session?.id === pane.session?.id
+  const successor =
+    adapter.provider === 'antigravity' && terminal.paneForKey
+      ? terminal.paneForKey(pane.paneKey)?.session?.id
+      : pane.session?.id
+  const sameSession = successor === pane.session?.id
   const continued = accepted?.ok === true && accepted.value
   finish?.(sameSession && continued)
   finish = null
   if (!sameSession) {
-    return { outcome: 'unmoved', reason: 'superseded' }
+    return {
+      outcome: 'unmoved',
+      reason: 'superseded',
+      ...(!successor && !continued && hold !== 'new_input' && { lost: true as const })
+    }
   }
   if (continued) {
     return { outcome: 'moved', continued: true, reason: recovered }
@@ -331,7 +338,12 @@ export async function moveLimitedTerminalPane(args: {
     : !accepted.ok
       ? 'followup_timeout'
       : (hold ?? 'send_failed')
-  return { outcome: 'moved', continued: false, reason }
+  return {
+    outcome: 'moved',
+    continued: false,
+    reason,
+    ...(reason !== 'new_input' && { lost: true as const })
+  }
 }
 
 export async function runTerminalSwitch(args: {

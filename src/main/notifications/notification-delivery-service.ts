@@ -74,6 +74,32 @@ export function createNotificationDeliveryService(
 ): NotificationDeliveryService {
   const recentDesktopNotifications = new Map<string, number>()
   const mobileFanout = new PhoneAlertFanout()
+  const toldDesktopFailures = new Set<string>()
+  const toldPhoneFailures = new Set<string>()
+  const terminalFailureKey = (request: NotificationDispatchRequest): string | null => {
+    if (
+      request.source !== 'agent-task-complete' ||
+      request.surface === 'agent-session' ||
+      request.agentTurnOutcome !== 'failure' ||
+      !request.paneKey
+    ) {
+      return null
+    }
+    const stamp = request.thread?.faultAt ?? request.agentAttentionAt
+    return stamp === undefined
+      ? null
+      : `${request.executionHost ?? ''}\0${toHostSessionPaneKey(request.paneKey)}\0${stamp}`
+  }
+  const rememberTerminalFailure = (told: Set<string>, key: string | null): void => {
+    if (!key) {
+      return
+    }
+    told.delete(key)
+    told.add(key)
+    if (told.size > 128) {
+      told.delete(told.values().next().value!)
+    }
+  }
 
   // Keyed news is announced once by its producer, so only its own repeat may collapse it.
   const dedupeKeyFor = (request: NotificationDispatchRequest): string =>
@@ -149,8 +175,14 @@ export function createNotificationDeliveryService(
       if (isQuietBotReply(request, isBotSession)) {
         return { delivered: false, reason: 'quiet-bot-reply' }
       }
+      const failureKey = terminalFailureKey(request)
+      const desktopTold = failureKey !== null && toldDesktopFailures.has(failureKey)
+      const phoneTold = failureKey !== null && toldPhoneFailures.has(failureKey)
       // Desktop gates must not suppress tray attention.
-      if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
+      if (
+        !desktopTold &&
+        (request.source === 'agent-task-complete' || request.source === 'terminal-bell')
+      ) {
         // Linux reports a window on another virtual desktop as visible, so focus decides there.
         const awayFromApp = deps.platform === 'linux' && !deps.isAppFocused()
         if (awayFromApp || !deps.isWindowVisible(deps.findActiveWindow(request))) {
@@ -195,6 +227,7 @@ export function createNotificationDeliveryService(
       // Desktop focus need not silence phones; execution hosts retire their own delivered alerts.
       // A viewed prompt the user already read alerts only this desktop, never phones.
       const mobile =
+        !phoneTold &&
         !request.mobileDeliveredByHost &&
         !alreadyRead &&
         deps.dispatchMobileNotification &&
@@ -239,6 +272,11 @@ export function createNotificationDeliveryService(
           ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
         })
         deps.recordAnnounced?.(request)
+        rememberTerminalFailure(toldPhoneFailures, failureKey)
+      }
+
+      if (desktopTold) {
+        return { delivered: false, reason: 'cooldown' }
       }
 
       if (!desktopAllowed || hostMuted) {
@@ -271,6 +309,7 @@ export function createNotificationDeliveryService(
       }
 
       const reservation = deps.reserveNative?.(request)
+      rememberTerminalFailure(toldDesktopFailures, failureKey)
       const deliverNative = () =>
         deliverNativeAndRecord(request, readNotificationOptions(), settings, reservation)
       try {

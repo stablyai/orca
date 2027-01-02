@@ -23,6 +23,7 @@ import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic
 import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
 import { createClaudeHookGate, startOnwardMove } from './terminal-usage-limit-gate.test-fixture'
+import * as lostCases from './terminal-usage-limit-lost-move-cases.test-fixture'
 import {
   observeLimitAlerts,
   endHeldCommand,
@@ -86,6 +87,9 @@ function makeClaudeHarness(options?: {
   followup?: { deliver: (handle: string) => Promise<boolean>; adopted?: boolean }
   replacementRow?: () => AgentStatusIpcPayload | null
   laterPaneRestart?: Promise<void>
+  dispatchId?: string | null
+  isWorkspaceAsleep?: (worktreeId: string) => boolean
+  tellMoveFailed?: (row: AgentStatusIpcPayload) => void
   switchImpl?: (
     cuts: readonly AutomaticAccountSwitchCut[]
   ) => Promise<AutomaticAccountSwitchResult | undefined>
@@ -133,6 +137,8 @@ function makeClaudeHarness(options?: {
 
   const restarted: { ptyId: string; followupPrompt?: string }[] = []
   const paneMover = new AutomaticPaneMover({
+    paneRestartDispatchId:
+      options && 'dispatchId' in options ? () => options.dispatchId : undefined,
     isSwitchingEnabled: () => options?.switchingEnabled ?? true,
     continuesAfterUsageLimit: () => options?.continuesAfterLimit ?? true,
     phaseOf: () => (row?.state === 'working' ? 'working' : 'done'),
@@ -213,6 +219,8 @@ function makeClaudeHarness(options?: {
       currentPane.pty.ptyId === PTY_ID ? (row ?? null) : (options?.replacementRow?.() ?? null),
     phaseOf: () => (row?.state === 'working' ? 'working' : 'done'),
     readCooldowns: () => cooldowns,
+    isWorkspaceAsleep: options?.isWorkspaceAsleep,
+    tellMoveFailed: options?.tellMoveFailed,
     now: options?.now ?? (() => NOW)
   })
   return {
@@ -467,6 +475,33 @@ describe('TerminalUsageLimit', () => {
     })
     expect(manualFloor.switchSpy).not.toHaveBeenCalled()
     expect(manualFloor.restarted).toEqual([])
+  })
+
+  it('tells once on lost moves and stays quiet on success, disable, replacing restart, sleep, newer turn, worker and agy', async () => {
+    for (const [want, opts] of lostCases.LOST_MOVE_CASES) {
+      const told = await lostCases.withRealTellMoveFailed(
+        Boolean(opts.replacing),
+        async (tell, claim) => {
+          const h = makeClaudeHarness({
+            ...opts,
+            row: makeRow({ worktreeId: 'wt-1' }),
+            tellMoveFailed: tell,
+            followup: {
+              deliver: async () => (
+                opts.off && h.trigger.clearPendingOnward('claude'),
+                opts.picked && h.setHostAccount(opts.picked),
+                claim(),
+                Boolean(opts.ok)
+              )
+            }
+          })
+          h.trigger.observe(movedToDone())
+          await h.trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
+        }
+      )
+      expect(told.map((r) => !!r.mainAgent?.limitSwitchRegistered)).toEqual(want ? [true] : [])
+    }
+    expect(await lostCases.runProviderLostMoves()).toEqual([1, 0, 1])
   })
 })
 

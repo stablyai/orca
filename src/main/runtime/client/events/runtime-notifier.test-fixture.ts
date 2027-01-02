@@ -41,6 +41,7 @@ export function quietRuntimeNotifier(given: Partial<RuntimeNotifier> = {}): Runt
     browserRemoteViewersChanged: quiet,
     clientHostedBrowserRowsChanged: quiet,
     agentHeldForUnsentText: quiet,
+    terminalMoveFailed: quiet,
     accountSelectedElsewhere: quiet,
     revealTerminalSession: quiet,
     publishAgentLaunchTab: unreachable,

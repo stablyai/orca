@@ -1,4 +1,5 @@
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { ClaudeHostSelectionChange } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
   ClaudeAccountSelectionChange,
@@ -46,6 +47,20 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       phaseOf: (paneKey) => agents.agentTransitions.phaseOf(paneKey),
       readCooldowns: (provider, now) =>
         this.getAutomaticSwitchRuntime().readCooldowns(provider, now),
+      isWorkspaceAsleep: (worktreeId) => deps.ptyHost.terminalLeases.isSleepHeld(worktreeId),
+      tellMoveFailed: (row) => {
+        const pane = parsePaneKey(row.paneKey)
+        const tabId = row.tabId ?? pane?.tabId
+        const worktreeId =
+          row.worktreeId ?? deps.records.getTerminalWorktreeIdForPaneKey(row.paneKey)
+        if (
+          worktreeId &&
+          tabId &&
+          !(pane && deps.restarts.isPaneReplacing(worktreeId, tabId, pane.leafId))
+        ) {
+          deps.window.notifier?.terminalMoveFailed({ worktreeId, tabId, row })
+        }
+      },
       now: Date.now
     })
   }

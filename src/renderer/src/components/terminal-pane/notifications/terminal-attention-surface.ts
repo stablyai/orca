@@ -55,15 +55,17 @@ function isViewedTerminalPane(state: StoreSnapshot, workspaceId: string, paneKey
 
 export function createTerminalAttentionSurface(
   state: StoreSnapshot,
-  options?: { ownerWindowClosed?: boolean }
+  options?: { ownerWindowClosed?: boolean; settledMoveFailure?: boolean }
 ): AgentAttentionSurface {
   const ownerWindowClosed = options?.ownerWindowClosed === true
   return {
     // Shutdown clears PTY IDs before async kills; checking liveness here rejects every late timer/closure source.
     hasLiveSession: (subject: AgentAttentionSubject) =>
-      ownerWindowClosed
-        ? Boolean(subject.surfaceKey && state.agentStatusByPaneKey.has(subject.surfaceKey))
-        : hasLivePtyForNotification(state, subject.workspaceId, subject.surfaceKey),
+      options?.settledMoveFailure === true
+        ? false
+        : ownerWindowClosed
+          ? Boolean(subject.surfaceKey && state.agentStatusByPaneKey.has(subject.surfaceKey))
+          : hasLivePtyForNotification(state, subject.workspaceId, subject.surfaceKey),
     admitSurface: (subject, liveness) => {
       if (ownerWindowClosed) {
         // Delegated closed-main workspaces hold no local tabs here; main already verified the hook.

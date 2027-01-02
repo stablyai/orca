@@ -1,4 +1,7 @@
-import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts/usage-limited-switch'
+import type {
+  AgentHeldForUnsentTextEvent,
+  TerminalMoveFailedEvent
+} from '../../../shared/agent-accounts/usage-limited-switch'
 import type { StartupDraftNotPastedEvent } from '../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type {
   RuntimeEditorTabReveal,
@@ -154,6 +157,11 @@ export const uiTerminalAndSessionTabsApi = {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentHeldForUnsentTextEvent) =>
       callback(data)
     return subscribeToIpc('ui:agentHeldForUnsentText', listener)
+  },
+  onTerminalMoveFailed: (callback: (data: TerminalMoveFailedEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: TerminalMoveFailedEvent) =>
+      callback(data)
+    return subscribeToIpc('ui:terminalMoveFailed', listener)
   },
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: PaneLaunchRecipe) => callback(data)

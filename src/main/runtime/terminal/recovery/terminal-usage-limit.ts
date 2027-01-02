@@ -244,17 +244,18 @@ export class TerminalUsageLimit {
               : this.deps.paneMover().paneRestartDispatchId?.(change.paneKey)
           const generation = this.generations.get(adapter.provider)
           const deliveries = this.pendingOnwardByPane
-          return handleTerminalLimit(
+          const current = () =>
+            this.outcomeByPane.get(change.paneKey) === next &&
+            !next.superseded &&
+            deliveries === this.pendingOnwardByPane &&
+            this.generations.get(adapter.provider) === generation
+          const outcome = await handleTerminalLimit(
             {
               deps: this.deps,
               inFlightMap: this.inFlightSwitchByProvider,
               pendingOnwardByPane: deliveries,
               limitReached: this.limitReached,
-              current: () =>
-                this.outcomeByPane.get(change.paneKey) === next &&
-                !next.superseded &&
-                deliveries === this.pendingOnwardByPane &&
-                this.generations.get(adapter.provider) === generation
+              current
             },
             eligibleRow,
             adapter,
@@ -264,6 +265,30 @@ export class TerminalUsageLimit {
             next,
             warmRetry
           )
+          if ('lost' in outcome && outcome.lost) {
+            delete outcome.lost
+            const latest = this.deps.readHookRow(change.paneKey)
+            const worktreeId = eligibleRow.worktreeId ?? change.workspace?.worktreeId
+            if (
+              next.liveFailureAt !== undefined &&
+              current() &&
+              this.deps.isSwitchingEnabled(adapter.provider) &&
+              !isHostShuttingDown() &&
+              !next.dispatchId &&
+              !(worktreeId && this.deps.isWorkspaceAsleep?.(worktreeId)) &&
+              (!latest ||
+                latest.sessionBoundary === true ||
+                (latest.state === 'done' &&
+                  outcomes.terminalRowTurnEndedAt(latest) <= next.turnEndedAt))
+            ) {
+              const failed =
+                eligibleRow.state === 'working'
+                  ? { ...eligibleRow, state: 'done' as const, stateStartedAt: next.turnEndedAt }
+                  : eligibleRow
+              this.deps.tellMoveFailed?.(this.withLimitSwitch(failed))
+            }
+          }
+          return outcome
         },
         true
       )

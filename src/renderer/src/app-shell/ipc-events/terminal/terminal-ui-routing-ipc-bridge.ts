@@ -1,6 +1,7 @@
 import type { SplitTerminalPaneDetail } from '@/constants/terminal'
 import type { RendererTerminalSplitRequest } from '#shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
+import { dispatchTerminalNotification } from '@/components/terminal-pane/notifications/dispatch-terminal-notification'
 import { notifyEqualizedTerminalSplit } from '@/components/terminal-pane/layout/split/TerminalSplitNotice'
 import {
   dispatchTerminalPaneSplitRequest,
@@ -211,6 +212,21 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
   }
   if (window.api.ui.onDismissWorkspaceOverlays) {
     unsubs.push(window.api.ui.onDismissWorkspaceOverlays(dismissWorkspaceOverlays))
+  }
+
+  const onMoveFailed = window.api.ui.onTerminalMoveFailed
+  if (onMoveFailed) {
+    unsubs.push(
+      onMoveFailed(({ worktreeId, row }) =>
+        dispatchTerminalNotification(worktreeId, {
+          source: 'agent-task-complete',
+          paneKey: row.paneKey,
+          ...(row.agentType ? { terminalTitle: row.agentType } : {}),
+          agentStatusSnapshot: row,
+          settledMoveFailure: true
+        })
+      )
+    )
   }
 
   unsubs.push(

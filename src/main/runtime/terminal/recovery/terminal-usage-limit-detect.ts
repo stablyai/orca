@@ -26,11 +26,12 @@ import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/auto
 import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 
 export type TerminalLimitSwitchOutcome =
-  | { outcome: 'moved'; continued: boolean }
+  | { outcome: 'moved'; continued: boolean; lost?: true }
   | {
       outcome: 'unmoved'
       reasonText?: string
       mayContinue?: true
+      lost?: true
     }
   | { outcome: 'superseded' }
 
@@ -45,6 +46,8 @@ export type TerminalUsageLimitDeps = {
     provider: AutomaticSwitchProvider,
     now: number
   ) => Readonly<Record<string, number>> | undefined
+  isWorkspaceAsleep?: (worktreeId: string) => boolean
+  tellMoveFailed?: (row: AgentStatusIpcPayload) => void
   attemptTimeoutMs?: number
   now: () => number
 }

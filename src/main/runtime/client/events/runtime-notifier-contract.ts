@@ -13,7 +13,10 @@ import type {
   RuntimeFileOpenPosition
 } from '../../../../shared/file-access/runtime-editor-file-open'
 import type { ClaudeAccountSelectionChange } from '../../../../shared/agent-accounts/managed-account-types'
-import type { AgentHeldForUnsentTextEvent } from '../../../../shared/agent-accounts/usage-limited-switch'
+import type {
+  AgentHeldForUnsentTextEvent,
+  TerminalMoveFailedEvent
+} from '../../../../shared/agent-accounts/usage-limited-switch'
 import type { AntigravityAccountSelectionChange } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AgentLaunchPaneVerdictEvent } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -267,6 +270,8 @@ export type RuntimeNotifier = {
   ): boolean | void
   /** An account switch left this terminal's agent where it was, to keep the text in its prompt. */
   agentHeldForUnsentText(ptyId: string, event: AgentHeldForUnsentTextEvent): void
+  /** A terminal's automatic account move stopped its old agent and did not continue work. */
+  terminalMoveFailed(event: TerminalMoveFailedEvent): void
   /** The CLI, a phone or another client switched an agent's account on this host. */
   accountSelectedElsewhere<A extends keyof AccountSelectedElsewhere>(
     agent: A,

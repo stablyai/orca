@@ -97,6 +97,8 @@ export type TerminalNotificationEvent = TerminalNotificationBinding & {
   agentCompletionSource?: AgentCompletionDispatchMeta['source']
   /** Main delegated this hook to a fallback window while the owning main window is closed. */
   ownerWindowClosed?: boolean
+  /** Host settled an automatic account move whose old agent was stopped without continuing. */
+  settledMoveFailure?: boolean
   /** Main's answer to the delivery request this event sends (null: no answer). */
   onDispatchResult?: (result: NotificationDispatchResult | null) => void
 }
@@ -162,6 +164,7 @@ export function dispatchTerminalNotification(
       : undefined
   // A launch restores the accepted turn; only later agent evidence can finish another one.
   if (
+    !event.settledMoveFailure &&
     event.source === 'agent-task-complete' &&
     storedAgentStatus?.state === 'done' &&
     storedAgentStatus.observation?.origin === 'launch' &&
@@ -197,6 +200,7 @@ export function dispatchTerminalNotification(
           : freshStoredAgentStatus))
       : undefined
   if (
+    !event.settledMoveFailure &&
     event.source === 'agent-task-complete' &&
     (isSupersededAgentCompletionSnapshot(storedAgentStatus, eventAgentStatusSnapshot) ||
       isAutoApprovedAntigravityPermission(
@@ -242,10 +246,10 @@ export function dispatchTerminalNotification(
           readOrchestration
         )
     },
-    createTerminalAttentionSurface(
-      state,
-      event.ownerWindowClosed === true ? { ownerWindowClosed: true } : undefined
-    )
+    createTerminalAttentionSurface(state, {
+      ownerWindowClosed: event.ownerWindowClosed === true,
+      settledMoveFailure: event.settledMoveFailure === true
+    })
   )
   if (!attentionDecision.admitted) {
     if (event.source === 'agent-task-complete') {

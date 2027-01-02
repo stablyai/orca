@@ -1,3 +1,4 @@
+import type { AgentStatusIpcPayload } from '../agent-status/contracts/agent-status-ipc-payload'
 import type { GlobalSettings } from '../settings/global-settings-types'
 import { getProviderDisplayName } from '../agent-usage/display/usage-provider-windows'
 import { folderWorkspaceKey, parseWorkspaceKey } from '../workspace/identity/workspace-scope'
@@ -17,6 +18,11 @@ export type LimitedAgent = {
 }
 
 export type AgentHeldForUnsentTextEvent = { agent: string; worktreeId: string }
+export type TerminalMoveFailedEvent = {
+  worktreeId: string
+  tabId: string
+  row: AgentStatusIpcPayload
+}
 
 export type LimitedAgentSwitch = {
   accountLabel: string

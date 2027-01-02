@@ -47,6 +47,7 @@ export const BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS = [
   'ui:startupDraftNotPasted',
   'ui:launchRecipe',
   'ui:agentHeldForUnsentText',
+  'ui:terminalMoveFailed',
   AGENT_HOOK_NOTICE_CHANNEL,
   'ui:emulatorAutoAttach',
   'emulator:pane-focus',
