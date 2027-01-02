@@ -392,7 +392,8 @@ export class StructuredAgentSessionKeptOpens {
     }
   }
 
-  private release(sessionId: string): void {
+  /** Its agent is attached, or nothing will retry. */
+  release(sessionId: string): void {
     const session = this.input.sessions.get(sessionId)
     if (session) {
       this.opened.delete(session)

@@ -626,6 +626,20 @@ it('delivers waiting mail after a person’s send reached the daemon but could n
   await eventually(() => expect(dispatched('waiting mail')).toHaveLength(1))
 })
 
+it('stops waiting as soon as the agent is attached, not at the next retry', async () => {
+  const { current, daemonState, sendMail, dispatched } = await silentDaemonMailChat('codex', {
+    relayId: 'r-attached'
+  })
+  await sendMail('waiting mail').result
+  const { keptOpens } = current.host.collaboratorsForTests().conversationDelivery
+  expect(keptOpens.awaits(SESSION)).toBe(true)
+  daemonState.mode = 'answer'
+  await providerRelayRunLiveness(current.store.getRecord(SESSION)!, { fresh: true })
+  expect(await current.host.mutations.rebindKeptAgent(SESSION)).toBe('attached')
+  expect(keptOpens.awaits(SESSION)).toBe(false)
+  await eventually(() => expect(dispatched('waiting mail')).toHaveLength(1))
+})
+
 it('delivers waiting mail after the daemon falls silent during a failed reattach', async () => {
   let failing = false
   const { daemonState, sendMail, answers, dispatched } = await silentDaemonMailChat('codex', {
