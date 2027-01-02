@@ -33,6 +33,7 @@ function render(
     <VoiceDictationLanguageSetting
       voiceSettings={{ ...getDefaultVoiceSettings(), enabled: true, dictationLanguage }}
       selectedModel={selectedModel}
+      catalog={selectedModel ? [selectedModel] : []}
       onUpdateVoiceSettings={() => {}}
     />
   )
@@ -53,6 +54,22 @@ export const whisperMenu = defineFixture({
 export const senseVoiceFrench = defineFixture({
   width: 640,
   render: render('fr', model('SenseVoice', 'senseVoice', SENSE_VOICE_DICTATION_LANGUAGES))
+})
+
+export const tinyAsrAuto = defineFixture({
+  width: 640,
+  render: render('auto', {
+    ...model('TinyASR', 'tinyasr', ['en', 'ru', 'uk']),
+    languageSpecific: true
+  })
+})
+
+export const tinyAsrUnsupported = defineFixture({
+  width: 640,
+  render: render('ko', {
+    ...model('TinyASR', 'tinyasr', ['fr', 'de']),
+    languageSpecific: true
+  })
 })
 
 export const parakeetIgnores = defineFixture({

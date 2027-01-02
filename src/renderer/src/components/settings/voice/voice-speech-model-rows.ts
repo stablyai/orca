@@ -1,5 +1,8 @@
 import type { SpeechModelManifest, SpeechModelState } from '#shared/speech/speech-types'
-import { isOfferedSpeechModel } from '#shared/speech/models/speech-model-retirement'
+import {
+  isOfferedSpeechModel,
+  isUnlistedSpeechModel
+} from '#shared/speech/models/speech-model-retirement'
 import {
   speechModelQuality,
   type SpeechModelQuality
@@ -41,7 +44,7 @@ export function voiceSpeechModelRows(
     }
     const state = modelStates.find((s) => s.id === manifest.id)
     if (
-      manifest.hiddenByDefault &&
+      isUnlistedSpeechModel(manifest, language) &&
       manifest.id !== selectedModelId &&
       (!state || (state.status === 'not-downloaded' && !state.needsUpdate))
     ) {

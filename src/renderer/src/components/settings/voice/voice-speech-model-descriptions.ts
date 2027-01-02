@@ -1,10 +1,12 @@
 import type { SpeechModelManifest } from '../../../../../shared/speech/speech-types'
+import { languageDisplayName } from '@/i18n/ui-intl-formatters'
 import type { Translate } from '@/i18n/use-translate'
 
 /** One line on what a model is good at; claims follow the catalog's languages and Orca's speech bench. */
 export function speechModelDescription(
   manifest: SpeechModelManifest,
-  t: Translate
+  t: Translate,
+  intlLocale: string
 ): string | undefined {
   if (manifest.provider === 'openai') {
     return t('components.settings.voice.models.sendsToOpenAi', 'Sends your audio to OpenAI.')
@@ -13,6 +15,12 @@ export function speechModelDescription(
     return t(
       'components.settings.voice.models.sendsToCompatible',
       'Sends your audio to the service you set up.'
+    )
+  }
+  if (manifest.type === 'tinyasr') {
+    // These models share a name, so their languages are what tells them apart.
+    return new Intl.ListFormat(intlLocale, { type: 'unit' }).format(
+      manifest.languages.map((code) => languageDisplayName(code, intlLocale))
     )
   }
   const languages = manifest.languages.length
@@ -41,8 +49,8 @@ export function speechModelDescription(
       )
     case 'whisper-tiny':
       return t(
-        'components.settings.voice.models.about.whisperTiny',
-        'Smallest download. Good for trying dictation out.'
+        'components.settings.voice.models.about.whisperTinyTrial',
+        'Small download. Good for trying dictation out.'
       )
     case 'whisper-large-v3-turbo':
       return t(

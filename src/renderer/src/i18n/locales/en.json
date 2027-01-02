@@ -26741,7 +26741,9 @@
           "auto": "Auto-detect",
           "rated": "The language you speak. Quality is rated for it.",
           "alwaysUses": "The language you speak. {{model}} always uses {{language}}.",
-          "detectsItself": "The language you speak. {{model}} detects it by itself."
+          "detectsItself": "The language you speak. {{model}} detects it by itself.",
+          "cannotDetect": "Choose the language you speak. {{model}} can't detect it.",
+          "unsupportedUsesFallback": "This {{model}} model doesn't support {{language}}, so it uses {{fallback}}. Choose one that does."
         },
         "modelUnload": {
           "cloud": "Cloud models run on the provider’s servers, so nothing stays loaded here."
@@ -26817,12 +26819,13 @@
             "parakeetV2": "Fast. English only, and the most accurate at it.",
             "parakeetUnifiedEn": "English only. Words appear as you speak.",
             "qwen3Asr": "Automatically detects {{languages}} languages, including Cantonese and Hindi.",
-            "whisperTiny": "Smallest download. Good for trying dictation out.",
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
-            "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
+            "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese.",
+            "whisperTinyTrial": "Small download. Good for trying dictation out."
           },
-          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team."
+          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team.",
+          "downloadingLanguages": "{{languages}} · {{percent}}%"
         },
         "vocabulary": {
           "title": "Vocabulary",

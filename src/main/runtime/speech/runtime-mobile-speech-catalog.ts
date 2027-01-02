@@ -1,5 +1,5 @@
 import type { OpenAiSpeechKeyStatus } from '#shared/rpc-contract/speech/speech-rpc-results'
-import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { SpeechModelManifest, VoiceSettings } from '../../../shared/speech/speech-types'
 import { stopAfterSilenceSeconds } from '../../../shared/speech/dictation/dictation-silence-stop'
 import type {
   RuntimeSpeechModelSummary,
@@ -13,8 +13,16 @@ import {
   SPEECH_MODEL_CATALOG,
   suggestHostSpeechModel
 } from '../../speech/model-catalog'
-import { isOfferedSpeechModel } from '../../../shared/speech/models/speech-model-retirement'
-import { getSpeechModelManager, getSpeechSttService } from '../../speech/speech-runtime-service'
+import { speechModelRatingLanguage } from '#shared/speech/models/speech-model-quality'
+import {
+  isOfferedSpeechModel,
+  isUnlistedSpeechModel
+} from '../../../shared/speech/models/speech-model-retirement'
+import {
+  getSpeechHostSystemLocale,
+  getSpeechModelManager,
+  getSpeechSttService
+} from '../../speech/speech-runtime-service'
 import {
   assertTeamAllowsCloudVoice,
   isCloudVoiceBlockedByTeam
@@ -33,6 +41,15 @@ import {
 } from '../../speech/openai-api-key-store'
 import { saveVerifiedOpenAiSpeechApiKey } from '../../speech/openai-api-key-verification'
 
+/** Phones list models by label alone, so models that share a name also name their languages. */
+function mobileSpeechModelLabel(manifest: SpeechModelManifest): string {
+  if (!manifest.languageSpecific) {
+    return manifest.label
+  }
+  const names = new Intl.DisplayNames('en', { type: 'language' })
+  return `${manifest.label} (${manifest.languages.map((code) => names.of(code)).join(', ')})`
+}
+
 export class RuntimeMobileSpeechCatalog {
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
@@ -50,11 +67,17 @@ export class RuntimeMobileSpeechCatalog {
     const stateById = new Map(states.map((state) => [state.id, state]))
     const cloudBlocked = isCloudVoiceBlockedByTeam()
     const modulesDir = getSpeechEngineModulesDir()
+    // This host's locale, not the phone's: it also picks the language this host dictates in.
+    const language = speechModelRatingLanguage(
+      voice.dictationLanguage,
+      getSpeechHostSystemLocale(),
+      settings.uiLanguage
+    )
     // Omit unsupported status variants; older phones could treat them as pickable models.
     const runnable = SPEECH_MODEL_CATALOG.filter(
       (manifest) =>
         isOfferedSpeechModel(manifest) &&
-        (!manifest.hiddenByDefault ||
+        (!isUnlistedSpeechModel(manifest, language) ||
           manifest.id === voice.sttModel ||
           stateById.get(manifest.id)?.status === 'ready') &&
         (isLocalSpeechModel(manifest) ? modulesDir !== null : !cloudBlocked) &&
@@ -75,7 +98,7 @@ export class RuntimeMobileSpeechCatalog {
       const state = stateById.get(manifest.id)
       return {
         id: manifest.id,
-        label: manifest.label,
+        label: mobileSpeechModelLabel(manifest),
         // Older phones know only these two; both cloud providers transcribe on this host.
         provider: isLocalSpeechModel(manifest) ? 'local' : 'openai',
         sizeBytes: manifest.sizeBytes ?? null,

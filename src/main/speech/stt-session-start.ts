@@ -206,8 +206,9 @@ export function spawnSttEngine(
   if (!speechModulesDir) {
     throw new Error(LOCAL_SPEECH_UNAVAILABLE_ERROR)
   }
-  // A VAD fetched now reloads this engine once it is idle (SttService).
-  const vadModelPath = sileroVadModelPath(state.modelManager)
+  const engineName = manifest.type === 'tinyasr' ? 'tinyasr' : 'transcribe-cpp'
+  // A VAD fetched now reloads this engine once it is idle (SttService). TinyASR downloads its own.
+  const vadModelPath = engineName === 'tinyasr' ? undefined : sileroVadModelPath(state.modelManager)
   clearSttIdleTeardownTimer(state)
   const worker = state.spawnWorker()
   const readyPromise = waitForSttWorkerReady(worker, START_DICTATION_TIMEOUT_MS)
@@ -241,6 +242,7 @@ export function spawnSttEngine(
   engine.ready.catch(() => undefined)
   state.engine = engine
   initializeSttWorker(worker, {
+    engine: engineName,
     speechModulesDir,
     modelDir: state.modelManager.getModelDir(config.modelId),
     sampleRate: manifest.sampleRate,

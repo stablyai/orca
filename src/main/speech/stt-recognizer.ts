@@ -1,4 +1,5 @@
 export type SttRecognizerInit = {
+  engine: 'transcribe-cpp' | 'tinyasr'
   /** The node_modules directory holding transcribe-cpp. */
   speechModulesDir: string
   modelDir: string

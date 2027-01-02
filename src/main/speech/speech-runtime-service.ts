@@ -14,7 +14,7 @@ export type SpeechServiceFactories = {
   createModelManager(customModelsDir: string | undefined): ModelManager
   /** `gpuEnabled` reads the user's Voice setting at each recognizer start. */
   createSttService(models: ModelManager, gpuEnabled: () => boolean): SttService
-  /** The system locale the host's menus use, which decides how Auto-detect writes Chinese. */
+  /** The user's system language, even one Orca's own text isn't translated into. */
   getSystemLocale?: () => string
 }
 

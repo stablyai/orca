@@ -41,6 +41,7 @@ export function suggestSpeechModel(
   const candidates = offered.filter(
     (model) =>
       !model.hiddenByDefault &&
+      !model.languageSpecific &&
       model.id !== 'whisper-tiny' &&
       (model.id !== 'parakeet-unified-en-0.6b' || (gpu && englishOnly))
   )

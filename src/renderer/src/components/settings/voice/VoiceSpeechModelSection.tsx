@@ -171,6 +171,7 @@ export function VoiceSpeechModelSection({
       <VoiceDictationLanguageSetting
         voiceSettings={voiceSettings}
         selectedModel={selectedModel}
+        catalog={catalog}
         onUpdateVoiceSettings={onUpdateVoiceSettings}
       />
     </SettingsGroup>

@@ -1,5 +1,5 @@
 import { Check, Loader2, Trash2 } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
 import { SettingsBadge } from '../form-controls/SettingsFormControls'
@@ -45,6 +45,7 @@ export function VoiceSpeechModelRow({
   onSetUp
 }: VoiceSpeechModelRowProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const modelLabel = speechModelLabel(manifest, t)
   const isCloud = manifest.provider !== 'local'
   const retired = quality === null
@@ -53,7 +54,8 @@ export function VoiceSpeechModelRow({
   const needsUpdate = state?.needsUpdate === true && !downloading
   const totalMb = Math.round((manifest.sizeBytes ?? 0) / 1_000_000)
 
-  let subline: React.ReactNode = speechModelDescription(manifest, t)
+  const description = speechModelDescription(manifest, t, intlLocale)
+  let subline: React.ReactNode = description
   if (retired) {
     subline = t(
       'components.settings.voice.models.retired',
@@ -61,6 +63,12 @@ export function VoiceSpeechModelRow({
     )
   } else if (state?.status === 'extracting') {
     subline = t('auto.components.settings.VoicePane.61a16c8141', 'Extracting...')
+  } else if (downloading && manifest.languageSpecific) {
+    subline = t(
+      'components.settings.voice.models.downloadingLanguages',
+      '{{languages}} · {{percent}}%',
+      { languages: description, percent: Math.round((state?.progress ?? 0) * 100) }
+    )
   } else if (downloading) {
     subline = t(
       'components.settings.voice.models.downloadingProgress',
@@ -189,7 +197,8 @@ export function VoiceSpeechModelRow({
             variant="ghost"
             size="icon-xs"
             aria-label={t('auto.components.settings.VoicePane.6fa734ed95', 'Delete {{value0}}', {
-              value0: modelLabel
+              // TinyASR models share a name.
+              value0: manifest.languageSpecific ? `${modelLabel} (${description})` : modelLabel
             })}
             disabled={deletePending}
             onClick={() => onDelete(manifest.id)}

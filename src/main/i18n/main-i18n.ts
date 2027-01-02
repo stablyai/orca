@@ -39,7 +39,7 @@ mainI18n.on('languageChanged', setMainLanguageTag)
 export const translateMain = orcaI18n.translate
 export const setMainPluginLanguagePacks = orcaI18n.setPluginLanguagePacks
 
-export function getMainSystemLocale(): string {
+function getMainSystemLocale(): string {
   return getSystemLanguageDetection()?.locale ?? DEFAULT_UI_LOCALE
 }
 

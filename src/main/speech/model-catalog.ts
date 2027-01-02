@@ -11,6 +11,7 @@ import {
 import { getSpeechModelDownloadMetadata } from './model-download-catalog'
 import { getGgufSpeechModelDownload } from './speech-model-gguf-downloads'
 import { getSpeechModelErrorRates } from './speech-model-error-rates'
+import { TINYASR_SPEECH_MODELS } from './speech-model-tinyasr-catalog'
 
 const legacy = (id: Parameters<typeof getSpeechModelDownloadMetadata>[0]) => ({
   legacyDownloadFiles: getSpeechModelDownloadMetadata(id).downloadFiles
@@ -214,6 +215,7 @@ export const SPEECH_MODEL_CATALOG: SpeechModelManifest[] = [
     sampleRate: 16000,
     streaming: true
   },
+  ...TINYASR_SPEECH_MODELS,
   {
     id: 'openai-gpt-transcribe',
     label: 'GPT Transcribe',

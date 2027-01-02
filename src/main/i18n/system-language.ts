@@ -3,7 +3,11 @@ import {
   hasAppEnvironment,
   type AppEnvironment
 } from '#shared/app-lifecycle/app-environment'
-import { detectUiLanguage, type UiLanguageDetection } from '#shared/i18n/ui-locale'
+import {
+  DEFAULT_UI_LOCALE,
+  detectUiLanguage,
+  type UiLanguageDetection
+} from '#shared/i18n/ui-locale'
 
 let snapshot: UiLanguageDetection | null | undefined
 
@@ -29,6 +33,11 @@ export function getSystemLanguageDetection(
     snapshot = detectUiLanguage(browserPreferences, 'browser-fallback')
   }
   return snapshot
+}
+
+/** The user's system language, even one Orca's own text isn't translated into. */
+export function getSystemLanguageTag(): string {
+  return getSystemLanguageDetection()?.detectedTag ?? DEFAULT_UI_LOCALE
 }
 
 function readNativeLanguageDetection(env: AppEnvironment): UiLanguageDetection | null {

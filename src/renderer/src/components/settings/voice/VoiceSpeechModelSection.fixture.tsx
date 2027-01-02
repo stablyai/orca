@@ -44,6 +44,12 @@ function local(
   }
 }
 
+const tinyAsr = (name: string, sizeBytes: number): SpeechModelManifest => ({
+  ...local(`tinyasr-${name}`, 'TinyASR', sizeBytes, name.split('-'), []),
+  type: 'tinyasr',
+  languageSpecific: true
+})
+
 const catalog: SpeechModelManifest[] = [
   local(
     'parakeet-tdt-0.6b-v3-int8',
@@ -76,6 +82,9 @@ const catalog: SpeechModelManifest[] = [
     rates({ en: 5.3, ko: 11.8 })
   ),
   local('whisper-tiny', 'Whisper Tiny', 45_981_088, ['en', 'ko'], rates({ en: 13, ko: 24.9 })),
+  tinyAsr('en-es-it-pt', 35_019_903),
+  tinyAsr('en-ru-uk', 36_218_997),
+  tinyAsr('ko', 40_589_708),
   {
     id: 'openai-gpt-transcribe',
     label: 'GPT Transcribe',
@@ -122,7 +131,8 @@ export const english = defineFixture({
       [
         { id: 'parakeet-tdt-0.6b-v3-int8', status: 'ready' },
         { id: 'whisper-tiny', status: 'ready' },
-        { id: 'sense-voice-zh-en-ja-ko-yue', status: 'downloading', progress: 0.42 }
+        { id: 'sense-voice-zh-en-ja-ko-yue', status: 'downloading', progress: 0.42 },
+        { id: 'tinyasr-en-ru-uk', status: 'downloading', progress: 0.34 }
       ],
       'en'
     )

@@ -12,3 +12,14 @@ export function speechModelNotReadyError(state: SpeechModelState): string {
 export function isOfferedSpeechModel(manifest: SpeechModelManifest): boolean {
   return manifest.replacedBy === undefined
 }
+
+/** Left out of model lists until it is chosen or downloaded. */
+export function isUnlistedSpeechModel(
+  manifest: SpeechModelManifest,
+  language: string | undefined
+): boolean {
+  return (
+    manifest.hiddenByDefault === true ||
+    (manifest.languageSpecific === true && !manifest.languages.includes(language ?? 'en'))
+  )
+}

@@ -1,7 +1,7 @@
 import { net, session } from 'electron'
 import { broadcastToFullWindowsOrFallback } from './full-window-broadcast-port'
 import { answerProxyLoginOnce } from '../network/electron-proxy-credentials'
-import { getMainSystemLocale } from '../i18n/main-i18n'
+import { getSystemLanguageTag } from '../i18n/system-language'
 import { ModelManager } from '../speech/model-manager'
 import { SttService } from '../speech/stt-service'
 import { createSttGpuPolicy } from '../speech/stt-gpu-failure-marker'
@@ -31,5 +31,5 @@ export const electronSpeechServiceFactories: SpeechServiceFactories = {
       () => spawnSttUtilityProcess({ cpuOnly: false })
     )
   },
-  getSystemLocale: getMainSystemLocale
+  getSystemLocale: getSystemLanguageTag
 }
