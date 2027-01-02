@@ -34,11 +34,12 @@ export function terminalInputSourceForClient(
   if (!client) {
     return 'legacy'
   }
-  if (caller?.kind === 'local-cli') {
-    return 'programmatic'
-  }
-  // Paired CLI versions already declare this source; authentication and floor remain unchanged.
-  if (caller?.kind === 'paired-device' && client.type === 'desktop' && client.id === 'orca-cli') {
+  // `orca terminal send` is automation; an attached CLI (`cli-attach-*`) is a person typing and waits out the phone.
+  if (
+    (caller?.kind === 'local-cli' || caller?.kind === 'paired-device') &&
+    client.type === 'desktop' &&
+    client.id === 'orca-cli'
+  ) {
     return 'programmatic'
   }
   return 'desktop'
@@ -73,7 +74,7 @@ export function canonicalMobileViewportClient<T extends TerminalViewportClient>(
   return client
 }
 
-/** Validate a mobile terminal query-reply request and return the canonical client id for authority lookup. */
+/** Validate a terminal query-reply request and return the canonical client id for authority lookup. */
 export function validateMobileQueryReplyClientId(
   params: {
     inputKind?: string
@@ -98,9 +99,12 @@ export function validateMobileQueryReplyClientId(
     params.interrupt === true ||
     params.agentPrompt === true ||
     params.requireAgentStatus !== undefined ||
-    params.client?.type !== 'mobile' ||
+    params.client === undefined ||
     !rawId ||
-    (connectionClientId !== undefined && params.client.id !== connectionClientId)
+    // A phone answers only as itself; a desktop view's reply is only ever dropped or written.
+    (params.client.type === 'mobile' &&
+      connectionClientId !== undefined &&
+      params.client.id !== connectionClientId)
   ) {
     throw new InvalidArgumentError('Invalid terminal query reply')
   }

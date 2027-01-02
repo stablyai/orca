@@ -78,7 +78,7 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
 ] as const
 
-function clientCapabilitiesFor(method: string) {
+export function clientCapabilitiesFor(method: string) {
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
     return [
       ...AGENT_READ_CLIENT_CAPABILITIES,

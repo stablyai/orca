@@ -83,7 +83,11 @@ export async function runTerminalJsonSubscription(args: TerminalSubscriptionArgs
     cols: serialized?.cols ?? size?.cols ?? params.viewport?.cols,
     rows: serialized?.rows ?? size?.rows ?? params.viewport?.rows,
     displayMode,
-    seq
+    seq,
+    // An attached terminal restores the keyboard mode the program already set.
+    ...(serialized?.kittyKeyboardFlags !== undefined
+      ? { kittyKeyboardFlags: serialized.kittyKeyboardFlags }
+      : {})
   })
   outputBatcher = createTerminalOutputBatcher((chunk) => {
     emit({ type: 'data', chunk })

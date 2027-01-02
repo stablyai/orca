@@ -122,6 +122,12 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     ],
     load: async () => (await import('../terminals/terminal.js')).TERMINAL_HANDLERS
   },
+  {
+    name: 'terminal-attach',
+    keys: ['terminal attach'],
+    load: async () =>
+      (await import('../terminals/attach/terminal-attach-command.js')).TERMINAL_ATTACH_HANDLERS
+  },
   ...BROWSER_HANDLER_GROUPS,
   {
     name: 'orchestration',

@@ -60,7 +60,8 @@ import { relayedWslRouteFor, type RelayedWslRoute } from './connection/relayed-w
 export class RuntimeClient {
   readonly userDataPath: string
   private remote: Promise<PairedRuntimeConnection | null> | undefined
-  private readonly resolveRemote: () => Promise<PairedRuntimeConnection | null>
+  // Public for streams, which dial the paired host themselves.
+  readonly resolveRemote: () => Promise<PairedRuntimeConnection | null>
   private readonly remoteSelected: boolean
   private readonly relayed: RelayedWslRoute | null
   readonly environmentSelector: string | null
@@ -69,7 +70,8 @@ export class RuntimeClient {
   private orchestrationContractCheck: Promise<OrchestrationContractProbe> | null = null
   // The host records the launched agent in the caller's chat; older hosts ignore the evidence.
   private readonly requestEvidence = new OrchestrationRequestEvidence(process.env)
-  private readonly runtimeSourceFence: RuntimeSourceFence
+  /** Streams opened beside `call` carry the same launching-profile expectation. */
+  readonly runtimeSourceFence: RuntimeSourceFence
   private readonly restartWait: RuntimeRestartWait
 
   // Browser session cold starts can take 15–30 seconds; allow time for initialization.
