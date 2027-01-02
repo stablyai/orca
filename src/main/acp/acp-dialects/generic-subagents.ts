@@ -161,10 +161,24 @@ function extractReplyText(rawOutput: unknown): string | undefined {
 }
 
 function extractContentText(content: ToolCallUpdate['content']): string | undefined {
-  const parts = content?.flatMap((block) =>
-    block.type === 'content' && block.content.type === 'text' ? [block.content.text] : []
-  )
-  const joined = parts?.length ? parts.join('\n').trim() : ''
+  if (!content?.length) {
+    return undefined
+  }
+  const parts: string[] = []
+  let prevWasText = false
+  for (const block of content) {
+    if (block.type === 'content' && block.content.type === 'text') {
+      if (prevWasText) {
+        parts[parts.length - 1] += block.content.text
+      } else {
+        parts.push(block.content.text)
+      }
+      prevWasText = true
+      continue
+    }
+    prevWasText = false
+  }
+  const joined = parts.length ? parts.join('\n').trim() : ''
   return joined.length > 0 ? joined : undefined
 }
 

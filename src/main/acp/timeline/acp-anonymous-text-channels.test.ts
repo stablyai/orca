@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { GENERIC_ACP_DIALECT, type AcpDialect } from '../acp-dialects/acp-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpHistoryJournalOverlay } from '../history/acp-history-journal-overlay'
 import { createProviderTimelineAssembler } from '../../native-chat/agent-session-timeline/provider-timeline-assembler'
@@ -261,6 +261,102 @@ describe('ACP anonymous text channel transitions', () => {
     ])
     expect(items.map(({ body }) => body)).toContainEqual(
       expect.objectContaining({ kind: 'tool-call', output: expect.objectContaining({ head: '' }) })
+    )
+  })
+
+  it('joins adjacent streamed text blocks in subagent tool updates without splitting words', () => {
+    const { items } = runUpdates(
+      [
+        {
+          sessionUpdate: 'tool_call',
+          toolCallId: 't',
+          title: 'Agent',
+          status: 'in_progress',
+          rawInput: { prompt: 'Search papers' }
+        },
+        {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 't',
+          status: 'in_progress',
+          content: [
+            { type: 'content', content: { type: 'text', text: 'Research on Beam' } },
+            { type: 'content', content: { type: 'text', text: '' } },
+            { type: 'content', content: { type: 'text', text: '-F' } },
+            { type: 'content', content: { type: 'text', text: 'iber Cou' } },
+            { type: 'content', content: { type: 'text', text: 'pling\n' } },
+            { type: 'content', content: { type: 'text', text: '1. In' } },
+            { type: 'content', content: { type: 'text', text: '-orbit' } }
+          ]
+        }
+      ],
+      { dialect: GENERIC_ACP_DIALECT }
+    )
+    expect(items.map(({ body }) => body)).toContainEqual(
+      expect.objectContaining({
+        kind: 'tool-call',
+        output: expect.objectContaining({ head: 'Research on Beam-Fiber Coupling\n1. In-orbit' })
+      })
+    )
+  })
+
+  it('keeps newline separators around non-text blocks in subagent tool content', () => {
+    const { items } = runUpdates(
+      [
+        {
+          sessionUpdate: 'tool_call',
+          toolCallId: 't',
+          title: 'Agent',
+          status: 'completed',
+          rawInput: { prompt: 'Inspect' },
+          content: [
+            { type: 'content', content: { type: 'text', text: 'Part ' } },
+            { type: 'content', content: { type: 'text', text: '1' } },
+            { type: 'diff', path: 'a.txt', oldText: 'a', newText: 'b' },
+            { type: 'content', content: { type: 'text', text: 'Part 2' } },
+            { type: 'terminal', terminalId: 'term-1' },
+            { type: 'content', content: { type: 'text', text: 'Part 3' } },
+            { type: 'content', content: { type: 'image', data: 'abc', mimeType: 'image/png' } },
+            { type: 'content', content: { type: 'text', text: 'Part 4' } },
+            {
+              type: 'content',
+              content: { type: 'resource_link', uri: 'file:///a.md', name: 'a.md' }
+            }
+          ]
+        }
+      ],
+      { dialect: GENERIC_ACP_DIALECT }
+    )
+    expect(items.map(({ body }) => body)).toContainEqual(
+      expect.objectContaining({
+        kind: 'tool-call',
+        output: expect.objectContaining({
+          head: 'Part 1\nPart 2\nPart 3\nPart 4\na.md (file:///a.md)'
+        })
+      })
+    )
+  })
+
+  it('keeps newline separators between text blocks for ordinary non-subagent tools', () => {
+    const { items } = runUpdates(
+      [
+        {
+          sessionUpdate: 'tool_call',
+          toolCallId: 't',
+          title: 'Read',
+          status: 'completed',
+          content: [
+            { type: 'content', content: { type: 'text', text: 'Line 1' } },
+            { type: 'content', content: { type: 'text', text: 'Line 2' } }
+          ]
+        }
+      ],
+      { dialect: GENERIC_ACP_DIALECT }
+    )
+    expect(items.map(({ body }) => body)).toContainEqual(
+      expect.objectContaining({
+        kind: 'tool-call',
+        output: expect.objectContaining({ head: 'Line 1\nLine 2' })
+      })
     )
   })
 })
