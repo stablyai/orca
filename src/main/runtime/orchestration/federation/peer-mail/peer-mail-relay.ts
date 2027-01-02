@@ -12,7 +12,10 @@ import { peerMailRelayEnvironments } from './peer-mail-relay-environments'
 import * as listeningPull from './peer-mail-listening-pull'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import * as remoteRunLinks from '../../db/remote-owned/remote-run-links'
-import { resendOwedRemoteActions } from '../remote-owned/remote-owed-actions'
+import {
+  resendOwedRemoteActions,
+  sendOwedRemoteTaskSettlements
+} from '../remote-owned/remote-owed-actions'
 import { remoteServerName } from '../remote-owned/remote-owned-reads'
 import { isRemoteServerUnreachable } from '../remote-owned/remote-server-unreachable'
 import * as asksLoop from '../paired-server-asks/paired-server-asks-loop'
@@ -35,6 +38,9 @@ export type PeerServerAnswerStatus = {
 type Loop = asksLoop.PairedServerAsksHolder & {
   stopped: boolean
   resending: boolean
+  settling: boolean
+  /** Where the next batch of settled Tasks starts. */
+  settleAfter: number
   held: HeldPeerConversations
   /** Asked for while its pull was out: a loop that then retires as unreachable starts again. */
   restart?: boolean
@@ -82,6 +88,8 @@ export class PeerMailRelay {
         db,
         stopped: false,
         resending: false,
+        settling: false,
+        settleAfter: 0,
         held: new HeldPeerConversations(),
         forceOnce: options.forceOnce
       }
@@ -139,6 +147,7 @@ export class PeerMailRelay {
         if (!this.isCurrent(environmentId, loop)) {
           break
         }
+        this.settleTasks(environmentId, loop)
         loop.forceOnce = false
         asksLoop.afterPairedServerPull(this.runtime, loop.asks)
         const { retryRemoteAskNotices } =
@@ -336,6 +345,24 @@ export class PeerMailRelay {
       })
       .finally(() => {
         loop.resending = false
+      })
+  }
+
+  /** Tasks settled here go out after a pull, once what the server said about them is imported. */
+  private settleTasks(environmentId: string, loop: Loop): void {
+    if (loop.settling) {
+      return
+    }
+    loop.settling = true
+    void sendOwedRemoteTaskSettlements(this.runtime, loop.db, environmentId, loop.settleAfter)
+      .then((next) => {
+        loop.settleAfter = next
+      })
+      .catch((error: unknown) => {
+        console.warn(`[orchestration] Settling Tasks on ${environmentId} failed:`, error)
+      })
+      .finally(() => {
+        loop.settling = false
       })
   }
 

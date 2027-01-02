@@ -78,6 +78,7 @@ export function createTables(db: Database.Database): void {
     }
   }
   for (const [table, column] of [
+    ['remote_dispatches', 'settlement_state'],
     ['remote_placements', 'asker_unproven'],
     ['remote_dispatches', 'asker_proven']
   ] as const) {

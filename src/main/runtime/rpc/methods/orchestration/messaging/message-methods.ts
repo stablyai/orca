@@ -226,7 +226,12 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         recordMutationReceipt?.(receipt)
         return receipt
       }
-      const task = db.taskStatus.updateTaskStatus(params.id!, params.status!, params.result)
+      const task = db.taskStatus.updateTaskStatus(
+        params.id!,
+        params.endedAttempt?.status ?? params.status!,
+        params.result,
+        params.endedAttempt?.dispatchId
+      )
       if (!task) {
         throw new Error(`Task not found: ${params.id}`)
       }

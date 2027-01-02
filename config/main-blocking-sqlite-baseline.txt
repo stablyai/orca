@@ -172,7 +172,7 @@
 2 src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-identity.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-progress.ts
-34 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
+38 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts # settling Tasks on a paired server: one short keyed write per batch of up to 20 before its calls, and one per Task after the server's answer, like the stop bookkeeping beside it
 4 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
 20 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
 12 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts

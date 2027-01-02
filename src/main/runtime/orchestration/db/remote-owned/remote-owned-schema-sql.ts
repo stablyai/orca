@@ -83,6 +83,9 @@ CREATE TABLE IF NOT EXISTS remote_dispatches (
   -- 2 once it was abandoned here. The first result stands: later states from the server change
   -- only this record. Abandoned here, the attempt is settled for a retry, as a local abandon is.
   task_settled_here  INTEGER NOT NULL DEFAULT 0,
+  -- For the result this Orca set for the Task of this ended attempt: 1 once it may have reached the
+  -- server, 2 once the server answered. Until then its pull loop sends it again, as an owed stop.
+  settlement_state   INTEGER NOT NULL DEFAULT 0,
   created_at         TEXT NOT NULL DEFAULT (datetime('now')),
   -- When this Orca recorded the server's start answer or, after that, its latest state for the
   -- Dispatch. Reports and this Orca's own stop bookkeeping leave it.

@@ -15,6 +15,10 @@ export const TaskUpdateParams = lazyZodSchema(() =>
         })
         .optional(),
       result: OptionalString,
+      /** Instead of `status`, so an older host refuses the call rather than settling unchecked. */
+      endedAttempt: z
+        .object({ dispatchId: z.string().min(1), status: z.enum(['completed', 'failed']) })
+        .optional(),
       note: z
         .string()
         .trim()
@@ -29,7 +33,7 @@ export const TaskUpdateParams = lazyZodSchema(() =>
       senderPaneKey: OptionalString
     })
     .superRefine((params, ctx) => {
-      const hasStatus = params.status !== undefined
+      const hasStatus = (params.status ?? params.endedAttempt) !== undefined
       const hasNote = params.note !== undefined
       if (hasStatus === hasNote) {
         ctx.addIssue({

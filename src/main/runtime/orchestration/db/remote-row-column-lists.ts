@@ -28,6 +28,7 @@ const DISPATCH_FIELDS = [
   'stop_retry_at',
   'stop_last_error',
   'task_settled_here',
+  'settlement_state',
   'created_at',
   'updated_at',
   'creator_orca_session_id',
@@ -51,7 +52,7 @@ export const REMOTE_OWNED_QUESTION_COLUMNS = everyColumnOf<RemoteOwnedQuestionRo
   'ended'
 ])
 
-export const REMOTE_RUN_LINK_COLUMNS = everyColumnOf<RemoteRunLinkRow>()([
+const LINK_FIELDS = [
   'conversation_id',
   'run_id',
   'environment_id',
@@ -68,7 +69,9 @@ export const REMOTE_RUN_LINK_COLUMNS = everyColumnOf<RemoteRunLinkRow>()([
   'last_imported_sequence',
   'last_error',
   'created_at'
-])
+] as const
+export const REMOTE_RUN_LINK_COLUMNS = everyColumnOf<RemoteRunLinkRow>()(LINK_FIELDS)
+export const REMOTE_RUN_LINK_LINK_COLUMNS = selectColumns(LINK_FIELDS, 'link')
 
 export const PAIRED_SERVER_ASK_COLUMNS = everyColumnOf<PairedServerAskRow>()([
   'message_id',

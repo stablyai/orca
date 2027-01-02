@@ -6,10 +6,16 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   deferRemoteDispatchStop,
   listOwedRemoteStops,
+  markRemoteSettlementsSent,
+  recordRemoteSettlementAnswered,
   remoteResendRetryAt,
   remoteStopKey,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
+import type { OwedRemoteTaskSettlement } from '../../db/remote-owned/remote-task-settlement'
+import { orchestrationReader } from '../../db/reader-worker/orchestration-reader-client'
+import { serverSupports } from './remote-owned-capabilities'
+import { ORCHESTRATION_SETTLE_ENDED_ATTEMPT_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   closeRemoteRunLink,
   getRemoteRunLink,
@@ -26,6 +32,9 @@ export { isRemoteStopProof }
 
 const STOP_TIMEOUT_MS = 60_000
 const CANCEL_TIMEOUT_MS = 120_000
+const TASK_SETTLE_TIMEOUT_MS = 15_000
+// A long backlog goes out over several pulls.
+const TASK_SETTLE_BATCH = 20
 // Enough to keep one slow server from holding every other owed action back.
 const RESEND_CONCURRENCY = 4
 
@@ -40,6 +49,9 @@ const NO_ANSWER_CODES = new Set([
   'server_pairing_changed',
   'remote_link_closed'
 ])
+
+/** Refusals about the Task itself. Any other error, such as a busy database there, is asked again. */
+const FINAL_TASK_REFUSALS = new Set(['task_not_startable', 'task_not_found', 'forbidden'])
 
 /** Whether the server got the call and answered it, rather than this Orca never reaching it. */
 export function serverAnswered(error: unknown): boolean {
@@ -172,6 +184,70 @@ async function sendOwedRemoteRunCancel(
       error: errorMessage(error)
     })
   }
+}
+
+/**
+ * Tells the server the result this Orca, the Run's coordinator, set for a Task whose worker ended
+ * there without one. The server takes it only for its newest attempt and an open Task.
+ */
+async function sendOwedRemoteTaskSettlement(
+  runtime: RemoteOwnedRuntime,
+  db: OrchestrationDb,
+  owed: OwedRemoteTaskSettlement
+): Promise<void> {
+  try {
+    await callRemoteOwnedServer(runtime, owed, {
+      method: 'orchestration.taskUpdate',
+      params: {
+        id: owed.task_id,
+        endedAttempt: { dispatchId: owed.dispatch_id, status: owed.status },
+        result: owed.result ?? undefined
+      },
+      timeoutMs: TASK_SETTLE_TIMEOUT_MS,
+      whileLink: ['open']
+    })
+  } catch (error) {
+    if (await closeOnPairingChange(runtime, owed, error)) {
+      return
+    }
+    if (!(error instanceof OrchestrationError && FINAL_TASK_REFUSALS.has(error.code))) {
+      throw error
+    }
+  }
+  recordRemoteSettlementAnswered(db, owed.dispatch_id)
+}
+
+/** One batch of the Tasks settled here, from `after` on, and where the next one starts: past any the
+ *  server keeps failing, so those never hold newer ones back. An older server, which would settle a
+ *  Task without checking the attempt, gets nothing until it is updated. */
+export async function sendOwedRemoteTaskSettlements(
+  runtime: RemoteOwnedRuntime,
+  db: OrchestrationDb,
+  environmentId: string,
+  after: number
+): Promise<number> {
+  const batch = await orchestrationReader().read(db, 'owedRemoteTaskSettlements', {
+    environmentId,
+    after,
+    limit: TASK_SETTLE_BATCH
+  })
+  if (batch.length === 0) {
+    return 0
+  }
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
+  if (
+    !(await serverSupports(runtime, server, ORCHESTRATION_SETTLE_ENDED_ATTEMPT_RUNTIME_CAPABILITY))
+  ) {
+    return after
+  }
+  // Before the calls: the server's echo can come home ahead of its answer.
+  const sent = markRemoteSettlementsSent(db, batch)
+  await mapWithConcurrency(
+    batch.filter((owed) => sent.has(owed.dispatch_id)),
+    RESEND_CONCURRENCY,
+    (owed) => sendOwedRemoteTaskSettlement(runtime, db, owed).catch(() => undefined)
+  )
+  return batch.length < TASK_SETTLE_BATCH ? 0 : (batch.at(-1)?.position ?? 0)
 }
 
 /** Everything this Orca owes one server, resent from its pull loop until the server answers for it. */

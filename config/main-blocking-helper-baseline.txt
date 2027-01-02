@@ -1160,11 +1160,11 @@
 5 src/main/runtime/orchestration/federation/peer-mail/paired-server-changes.ts # moved unchanged out of peer-mail-relay.ts: closing a removed or re-paired server's Run links
 2 src/main/runtime/orchestration/federation/peer-mail/peer-mail-listening-pull.ts
 1 src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay-environments.ts
-15 src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay.ts
+16 src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay.ts # sendOwedRemoteTaskSettlements: after a pull, one short write per batch of settled Tasks and one per Task; its read runs on the reader thread
 2 src/main/runtime/orchestration/federation/peer-mail/peer-questions-out.ts # one savepoint per asker told on an unpair, around orchestration DB writes that were already synchronous
 3 src/main/runtime/orchestration/federation/peer-mail/peer-reply-store.ts
 1 src/main/runtime/orchestration/federation/remote-owned/remote-forward-caller.ts
-12 src/main/runtime/orchestration/federation/remote-owned/remote-owed-actions.ts
+17 src/main/runtime/orchestration/federation/remote-owned/remote-owed-actions.ts # one short write per batch of settled Tasks before its calls and one per Task after the server answered for it, beside the owed stop and cancel that do the same; the read runs on the reader thread
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-calls.ts
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-item-mail.ts
 3 src/main/runtime/orchestration/federation/remote-owned/remote-owned-reads.ts

@@ -9,6 +9,7 @@ import {
   readPeerWorkerReportPage,
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
+import { readOwedRemoteTaskSettlements } from '../remote-owned/remote-task-settlement'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
@@ -109,6 +110,8 @@ function runRead(
       return readPeerWorkerReportPage(connection, request.args)
     case 'consumedWorkerReports':
       return readConsumedWorkerReports(connection, request.args)
+    case 'owedRemoteTaskSettlements':
+      return readOwedRemoteTaskSettlements(connection, request.args)
     case 'connectorWorkerCandidates':
       return readConnectorWorkerCandidates(connection, request.args.sessionIds, request.args.now)
     case 'workerTerminalListPage':

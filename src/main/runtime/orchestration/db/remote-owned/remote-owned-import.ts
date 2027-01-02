@@ -304,6 +304,10 @@ function importWorkerState(
   if (record.task_settled_here && !(record.task_settled_here === ANSWERED_HERE && correcting)) {
     return undefined
   }
+  // This Orca already set this ended attempt's result: the server's copy of it is only the echo.
+  if (record.settlement_state && !state.removed && !correcting) {
+    return undefined
+  }
   if (state.removed || task.status === 'failed') {
     db.workerReports.settleRemoteAttemptResult({
       taskId: dispatch.taskId,

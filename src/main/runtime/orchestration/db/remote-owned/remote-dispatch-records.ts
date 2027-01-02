@@ -6,6 +6,7 @@ import {
 } from '../remote-row-column-lists'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { RemoteRunLinkRow } from './remote-run-links'
+import { SETTLEMENT_ANSWERED, SETTLEMENT_SENT } from './remote-settlement-state'
 import { REMOTE_DISPATCH_SETTLED_SQL } from '../questions/question-states-read'
 import { currentRunCoordinatorAddressesSql } from '../runs/run-coordinator-orca-session'
 import { writtenRow } from './written-row'
@@ -33,6 +34,7 @@ export type RemoteDispatchRow = {
   stop_retry_at: number | null
   stop_last_error: string | null
   task_settled_here: number
+  settlement_state: number
   created_at: string
   updated_at: string
   asker_proven: number
@@ -167,6 +169,37 @@ export function recordRemoteDispatchState(
       dispatchId
     )
   return writtenRow(getRemoteDispatch(db, dispatchId), `Dispatch ${dispatchId}`)
+}
+
+/** Marks the results about to go out and returns their Dispatches, without any whose Task changed
+ *  since the batch was read. */
+export function markRemoteSettlementsSent(
+  db: OrchestrationDb,
+  batch: readonly { dispatch_id: string; status: string }[]
+): Set<string> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RETURNING names this one column.
+  const sent = db.db
+    .prepare(
+      `UPDATE remote_dispatches SET settlement_state = ${SETTLEMENT_SENT}
+       FROM json_each(?) owed
+       WHERE remote_dispatches.dispatch_id = json_extract(owed.value, '$.dispatch_id')
+         AND settlement_state < ${SETTLEMENT_ANSWERED}
+         AND (SELECT status FROM tasks WHERE id = remote_dispatches.task_id)
+           = json_extract(owed.value, '$.status')
+       RETURNING dispatch_id`
+    )
+    .all(JSON.stringify(batch.map(({ dispatch_id, status }) => ({ dispatch_id, status })))) as {
+    dispatch_id: string
+  }[]
+  return new Set(sent.map((row) => row.dispatch_id))
+}
+
+export function recordRemoteSettlementAnswered(db: OrchestrationDb, dispatchId: string): void {
+  db.db
+    .prepare(
+      `UPDATE remote_dispatches SET settlement_state = ${SETTLEMENT_ANSWERED} WHERE dispatch_id = ?`
+    )
+    .run(dispatchId)
 }
 
 export function recordRemoteDispatchReport(

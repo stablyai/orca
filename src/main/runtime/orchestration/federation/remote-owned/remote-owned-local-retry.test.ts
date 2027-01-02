@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_SETTLE_ENDED_ATTEMPT_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { peerCoordinatorCaller } from '../../addressing/orchestration-caller-identity'
@@ -16,6 +17,8 @@ import {
   getRemoteDispatch,
   listRemoteDispatches
 } from '../../db/remote-owned/remote-dispatch-records'
+import { orchestrationReader } from '../../db/reader-worker/orchestration-reader-client'
+import { readOwedRemoteTaskSettlements } from '../../db/remote-owned/remote-task-settlement'
 import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
 import { getRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
 import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
@@ -23,6 +26,7 @@ import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { OrchestrationError } from '../../orchestration-error'
 import { startRemoteOwnedWorker } from './remote-owned-start'
+import { sendOwedRemoteTaskSettlements } from './remote-owed-actions'
 import { gitHubOfRemoteStart } from '../../../../bots/github/worker-without-github'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { RpcDispatcher } from '../../../rpc/dispatcher'
@@ -86,7 +90,8 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
             runtimeId: 'rt_server',
             capabilities: [
               ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+              ORCHESTRATION_SETTLE_ENDED_ATTEMPT_RUNTIME_CAPABILITY
             ]
           }
         }
@@ -531,3 +536,37 @@ it('orders such a worker, and the workers under it, from no server too old to ke
     ).rejects.toThrow('Update Orca on server first')
   })
 })
+
+it.each(['failed', 'completed'] as const)(
+  "keeps a Task reopened here when the server's echo of its %s result comes home before the answer",
+  async (status) => {
+    await withPairedServer(async (paired) => {
+      const { home, server } = paired
+      const live = await paired.startOnServer({ spec: 'runs there', agent: 'codex' }, 'req_live')
+      if (!isStartReceipt(live) || !('taskId' in live) || typeof live.taskId !== 'string') {
+        throw new Error('expected a start receipt from the server')
+      }
+      const { taskId, dispatchId } = live
+      const conversationId = getRemoteDispatch(home.db, dispatchId)!.conversation_id
+      paired.stopOnServer(dispatchId)
+      expect(home.db.tasks.getTask(taskId)?.status).toBe('blocked')
+      home.db.taskStatus.updateTaskStatus(taskId, status, 'decided here')
+
+      // The in-memory database has no file for the reader thread to open.
+      vi.spyOn(orchestrationReader(), 'read').mockImplementation(async (db, _read, args) =>
+        readOwedRemoteTaskSettlements(db, Object(args))
+      )
+      paired.forgeNextAnswer(() => {
+        server.db.taskStatus.updateTaskStatus(taskId, status, 'decided here', dispatchId)
+        home.db.taskStatus.updateTaskStatus(taskId, 'blocked')
+        expect(paired.undelivered(conversationId)).toBeGreaterThan(0)
+        paired.deliver(conversationId)
+        throw new OrchestrationError('remote_runtime_unavailable', 'Connection lost.')
+      })
+      await sendOwedRemoteTaskSettlements(home.runtime, home.db, SERVER.environmentId, 0)
+
+      expect(server.db.tasks.getTask(taskId)?.status).toBe(status)
+      expect(home.db.tasks.getTask(taskId)?.status).toBe('blocked')
+    })
+  }
+)

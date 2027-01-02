@@ -23,7 +23,7 @@ import { isQuestionLinkInferred } from '../questions/inferred-question-link'
 import type { StartingWorkerDispatchParams } from './starting-worker-dispatch-params'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
 
-/** A Task its paired coordinator reopened gets a new attempt here once its latest attempt settled. */
+/** A Task its paired coordinator reopened or retries gets a new attempt here once its latest attempt settled. */
 function reopenSettledAdoptedTask(
   db: OrchestrationDb,
   task: TaskRow,
@@ -113,7 +113,7 @@ export class WorkerStartStore extends OrchestrationStore {
         const adopted = params.adoptTaskId
           ? this.orchestration.tasks.getTask(params.adoptTaskId)
           : undefined
-        if (adopted && !params.retryOf) {
+        if (adopted) {
           reopenSettledAdoptedTask(this.orchestration, adopted, params.taskRunId)
         }
         const existingTaskId = params.taskId || adopted?.id
