@@ -14,7 +14,7 @@ import {
 import { registerFileChooserFrameCoverage } from './file-chooser-frame-coverage'
 import { endWithFrameSession } from './cross-site-frame-session-end'
 import { assertFrameAnswered } from './cross-site-frame-hit-test'
-import { settle } from './guest-frame-input-sessions'
+import { readRecord, settle } from './guest-frame-input-sessions'
 
 // A click's user activation lasts 5s in Chromium, so its picker cannot open any later.
 const FILE_CHOOSER_OPEN_TIMEOUT_MS = 5_000
@@ -175,7 +175,10 @@ export async function withFileChooserBlocked<T>(
     await chooser.release()
     const opened = chooser.opened ? await chooser.next() : null
     if (viewer && opened) {
-      if (ran.ok && askBrowserFileChooserViewer(wc, viewer, opened)) {
+      if (
+        ran.ok &&
+        askBrowserFileChooserViewer(wc, viewer, opened, await choosesDirectory(wc, opened))
+      ) {
         return ran.value
       }
       // Held for the viewer but not handed over: close it, as a cancelled picker is.
@@ -196,4 +199,22 @@ export async function withFileChooserBlocked<T>(
   } finally {
     debuggerLease.release()
   }
+}
+
+/** Page.fileChooserOpened does not say that its input takes a folder. */
+async function choosesDirectory(
+  wc: WebContents,
+  { backendNodeId, sessionId }: OpenedFileChooser
+): Promise<boolean> {
+  const described = await withTimeout<unknown>(
+    sendGuestCdpCommand(wc, 'DOM.describeNode', { backendNodeId }, sessionId),
+    PAGE_REPLY_TIMEOUT_MS,
+    null
+  )
+  // A flat list: name, value, name, value.
+  const attributes = readRecord(described, 'node')?.attributes
+  return (
+    Array.isArray(attributes) &&
+    attributes.some((name, index) => index % 2 === 0 && name === 'webkitdirectory')
+  )
 }

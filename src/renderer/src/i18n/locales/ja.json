@@ -24326,7 +24326,8 @@
             "issue_closed": "Issue クローズ",
             "deploy_finished": "デプロイ完了",
             "security_alert": "セキュリティアラート",
-            "workflow_finished": "ワークフローの実行完了"
+            "workflow_finished": "ワークフローの実行完了",
+            "release_published": "リリース公開"
           },
           "slack": {
             "mentioned": "メンション",
@@ -33978,6 +33979,7 @@
           "prReview": "PR レビュー",
           "prUpdate": "PR 更新",
           "securityAlert": "セキュリティアラート",
+          "release": "リリース",
           "slackReaction": "Slack の絵文字反応",
           "slackReply": "Slack 返信",
           "webhook": "Webhook"
@@ -34541,6 +34543,7 @@
         "githubDeployFinished": "デプロイが完了したとき",
         "githubSecurityAlert": "セキュリティアラート発生時",
         "githubWorkflowFinished": "ワークフローの実行が完了したとき",
+        "githubReleasePublished": "リリースが公開されたとき",
         "linearAssigned": "Linear でアサインされたとき",
         "linearMentioned": "Linear でメンションされたとき",
         "linearIssueCreated": "Linear の Issue が作成されたとき",
@@ -36807,8 +36810,7 @@
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
-      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
     },
     "wish": {
       "you": "あなた",

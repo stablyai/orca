@@ -5541,8 +5541,12 @@
     },
     "nativeChatText": {
       "heading": "テキスト",
-      "footer": "チャット内でピンチして文字サイズを変更。",
+      "footer": "テキストサイズは各チャットのメニューにもあります。",
       "size": "テキストサイズ",
+      "smaller": "文字を小さく",
+      "larger": "文字を大きく",
+      "sizeReset": "リセット",
+      "sizeEverywhere": "すべてのチャットに適用されます。",
       "sizeDefault": "デフォルト",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} ポイント",
@@ -9387,7 +9391,8 @@
         "issueClosed": "Issue がクローズされたとき",
         "deployFinished": "デプロイが完了したとき",
         "securityAlert": "セキュリティアラート発生時",
-        "workflowFinished": "ワークフローの実行が完了したとき"
+        "workflowFinished": "ワークフローの実行が完了したとき",
+        "releasePublished": "リリースが公開されたとき"
       },
       "linear": {
         "assigned": "Linear でアサインされたとき",

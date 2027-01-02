@@ -24284,7 +24284,8 @@
             "issue_closed": "议题已关闭",
             "deploy_finished": "部署完成",
             "security_alert": "安全警报",
-            "workflow_finished": "工作流运行完成"
+            "workflow_finished": "工作流运行完成",
+            "release_published": "版本已发布"
           },
           "slack": {
             "mentioned": "提及",
@@ -33543,6 +33544,7 @@
           "prReview": "PR 审查",
           "prUpdate": "PR 更新",
           "securityAlert": "安全警报",
+          "release": "版本发布",
           "slackReaction": "Slack 表情回应",
           "slackReply": "Slack 回复",
           "webhook": "Webhook"
@@ -34242,6 +34244,7 @@
         "githubDeployFinished": "部署完成时",
         "githubSecurityAlert": "出现安全警报时",
         "githubWorkflowFinished": "工作流运行完成时",
+        "githubReleasePublished": "发布新版本时",
         "linearAssigned": "在 Linear 中被分配时",
         "linearMentioned": "在 Linear 中被提及时",
         "linearIssueCreated": "Linear 议题创建时",
@@ -36666,8 +36669,7 @@
       "notItsOwn": "它的文件夹会保留，因为它可能还有其他用途",
       "changed": "情况有变，因此 {{name}} 尚未删除",
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
-      "agentCopies_other": "{{agents}} 会保留自己的聊天副本",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中"
+      "agentCopies_other": "{{agents}} 会保留自己的聊天副本"
     },
     "wish": {
       "you": "你",
