@@ -48,27 +48,48 @@ function decodeSubscribeCapabilities(advertised: readonly string[]): HostSubscri
   }
 }
 
-// A chat-only read omits browser setup, so keep its answer out of the full host status.
-const relayedCapabilities = new WeakMap<
-  RpcClient,
-  { epoch: string; value: HostSubscribeCapabilities }
->()
+// The logical client is stable across reconnects and scoped by paired host and execution host.
+// A chat-only read omits browser setup, so never promote these hints to full host status.
+const verified = new WeakMap<RpcClient, { epoch: string; value: HostSubscribeCapabilities }>()
+const refused = new WeakMap<RpcClient, string>()
+const legacy = decodeSubscribeCapabilities([])
+
+export function previousHostSubscribeCapabilities(
+  client: RpcClient
+): HostSubscribeCapabilities | null {
+  return verified.get(client)?.value ?? null
+}
+
+export function refuseHostSubscribeCapabilities(client: RpcClient): void {
+  refused.set(client, hostConnectionEpoch(client))
+  verified.delete(client)
+}
 
 export function cachedHostSubscribeCapabilities(
   client: RpcClient
 ): HostSubscribeCapabilities | null {
+  const epoch = hostConnectionEpoch(client)
+  if (refused.get(client) === epoch) {
+    return legacy
+  }
+  const saved = verified.get(client)
   let status = readRuntimeStatusProbe(client)
-  const shell =
-    status === undefined ? hostStatusSchema.safeParse(client.getShellHostStatus?.()) : null
-  if (shell?.success) {
-    status = shell.data
+  // On reconnect the gate records the new init. A state frame alone can leave the old init in place.
+  if (status === undefined && !saved && client.isShellHostStatusComplete?.()) {
+    const shell = hostStatusSchema.safeParse(client.getShellHostStatus?.())
+    if (shell.success) {
+      status = shell.data
+    }
   }
-  // A recorded null probe means the probe already failed; keep empty caps instead of re-probing.
-  if (status !== undefined) {
-    return decodeSubscribeCapabilities(status?.capabilities ?? [])
+  if (status === null) {
+    return legacy
   }
-  const saved = relayedCapabilities.get(client)
-  return saved?.epoch === hostConnectionEpoch(client) ? saved.value : null
+  if (status) {
+    const value = decodeSubscribeCapabilities(status.capabilities ?? [])
+    verified.set(client, { epoch, value })
+    return value
+  }
+  return saved?.epoch === epoch ? saved.value : null
 }
 
 // Read alongside or before subscribe so the first open knows which capabilities the host accepts.
@@ -87,18 +108,18 @@ export async function hostSubscribeCapabilities(
     // A chat can resume without waiting for the desktop to start a browser for the server.
     ...(relayed && { envelope: { skipBrowserHost: true } })
   }).catch(() => null)
-  if (hostConnectionEpoch(client) !== epoch) {
-    return cachedHostSubscribeCapabilities(client) ?? decodeSubscribeCapabilities([])
+  if (hostConnectionEpoch(client) !== epoch || refused.get(client) === epoch) {
+    return legacy
   }
   const landed = reply ? decodeHostStatusReply(reply) : null
-  const value = decodeSubscribeCapabilities(landed?.status?.capabilities ?? [])
-  if (landed) {
-    if (relayed) {
-      relayedCapabilities.set(client, { epoch, value })
-    } else {
-      recordRuntimeStatusProbe(client, landed.status)
-    }
+  if (landed && !relayed) {
+    recordRuntimeStatusProbe(client, landed.status)
   }
+  if (!landed?.status) {
+    return legacy
+  }
+  const value = decodeSubscribeCapabilities(landed.status.capabilities ?? [])
+  verified.set(client, { epoch, value })
   return value
 }
 
