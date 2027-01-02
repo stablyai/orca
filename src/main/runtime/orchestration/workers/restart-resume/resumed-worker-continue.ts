@@ -1,6 +1,9 @@
 // A resumed worker its restart cut mid-turn is asked, once, to go on with what it was doing.
 
-import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import {
+  AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+  AGENT_SESSION_TERMINAL_RESTART_CONTINUATION_MESSAGE
+} from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { noteQuestionEdge } from '../../db/messages/question-edges'
 import { isWorkerRestartResumeOpen } from '../../db/worker-dispatch/worker-restart-resume'
@@ -17,6 +20,8 @@ type ResumedWorker = {
   agent: TuiAgent
   /** Its composer was seen up already, so the prompt goes now. */
   agentReady: boolean
+  /** True when the worker's terminal was lost across an Orca restart rather than within this run. */
+  orcaRestarted: boolean
 }
 
 /** Sends the continue prompt; a worker that does not take it is reported resting, so mail continues it. */
@@ -60,7 +65,7 @@ export async function continueResumedWorker(
 /** A pane started again in place takes input only once its new process is attached and its agent up. */
 async function continueWhenReady(
   deps: Parameters<typeof continueResumedWorker>[0],
-  { dispatchId, handle, agent, agentReady }: ResumedWorker
+  { dispatchId, handle, agent, agentReady, orcaRestarted }: ResumedWorker
 ): ReturnType<typeof deps.sendPrompt> {
   const deadline = Date.now() + RESTART_CONTINUE_BUDGET_MS
   while (!agentReady && !(await deps.waitForAgentReady(handle, agent))) {
@@ -78,7 +83,9 @@ async function continueWhenReady(
   // a duplicate turn or double the composer text.
   return deps.sendPrompt(
     handle,
-    AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+    orcaRestarted
+      ? AGENT_SESSION_RESTART_CONTINUATION_MESSAGE
+      : AGENT_SESSION_TERMINAL_RESTART_CONTINUATION_MESSAGE,
     `${dispatchId}:restart-continue`
   )
 }

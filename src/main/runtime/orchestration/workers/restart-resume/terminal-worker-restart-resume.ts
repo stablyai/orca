@@ -48,10 +48,17 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
 
   /** The terminal is gone with the run that ended: the conversation reopens in a new terminal once
    *  startup has settled. False: nothing is held, and the caller handles the lost worker. */
-  holdForReopen(dispatchId: string, fail: () => void): boolean {
+  holdForReopen(
+    dispatchId: string,
+    fail: () => void,
+    options: { lostThisRun?: boolean } = {}
+  ): boolean {
     // A pane already starting again in place resumes there; a second terminal would run it twice.
     if (this.held.get(dispatchId)?.inPlace) {
       return true
+    }
+    if (options.lostThisRun) {
+      this.lostThisRun.add(dispatchId)
     }
     // Offered already, maybe before the setting was turned on: only the person's Resume takes it.
     if (!this.deps.resumeWorkOnRestart() || this.isOffered(dispatchId)) {
@@ -80,7 +87,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     paneKey: string,
     lostIncarnation: string | null,
     fail: () => void,
-    options: { replaced?: boolean; restart?: HeldWorker['restart'] } = {}
+    options: { replaced?: boolean; restart?: HeldWorker['restart']; lostThisRun?: boolean } = {}
   ): boolean {
     if (this.held.has(dispatchId)) {
       return true
@@ -96,6 +103,9 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
       if (!this.hold(dispatchId, fail, offered)) {
         return false
       }
+    }
+    if (options.replaced || options.lostThisRun) {
+      this.lostThisRun.add(dispatchId)
     }
     const worker = this.held.get(dispatchId)!
     if (options.restart) {
@@ -124,7 +134,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     if (this.held.has(dispatchId)) {
       return true
     }
-    if (!this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail)) {
+    if (!this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail, { lostThisRun: true })) {
       return false
     }
     const worker = this.held.get(dispatchId)

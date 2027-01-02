@@ -6,6 +6,9 @@ import type { AgentSessionResumeMarker } from '../resume/agent-session-resume-ma
 export const AGENT_SESSION_RESTART_CONTINUATION_MESSAGE =
   "Orca restarted, so your previous reply was cut off partway through. Before continuing, check whether your most recent action completed — don't repeat it if it did. Then carry on."
 
+export const AGENT_SESSION_TERMINAL_RESTART_CONTINUATION_MESSAGE =
+  "Your terminal was restarted, so your previous reply was cut off partway through. Before continuing, check whether your most recent action completed — don't repeat it if it did. Then carry on."
+
 /** For interrupted children/prompts too; name no activity because providers restate it and journal-dependent wording would change retry fingerprints. */
 export const AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE =
   "Orca restarted. Resume the original unfinished user task with existing commitments and authorization. Check what's completed or still running before repeating actions. Recover needed interrupted work, re-ask only necessary unanswered questions, and continue until done or genuinely blocked."
@@ -30,6 +33,7 @@ export function restartContinuationMessage(
 export function isRestartContinuationMessage(prompt: string): boolean {
   return [
     AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+    AGENT_SESSION_TERMINAL_RESTART_CONTINUATION_MESSAGE,
     AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
   ].some((message) => prompt.startsWith(message.slice(0, 30)))
 }

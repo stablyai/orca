@@ -99,6 +99,8 @@ export abstract class RestartResumeHolds {
   private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
+  /** Dispatches whose terminal was lost while this Orca run kept going. */
+  protected readonly lostThisRun = new Set<string>()
 
   holdsPane(paneKey: string): boolean {
     return !!this.heldForPane(paneKey)
@@ -320,7 +322,8 @@ export abstract class RestartResumeHolds {
       handle,
       paneKey: authority.paneKey,
       agent: worker.claim.session.agent,
-      agentReady
+      agentReady,
+      orcaRestarted: !this.lostThisRun.has(dispatchId)
     })
     return true
   }

@@ -23,7 +23,7 @@ import type { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-s
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusStoreView } from '../../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
-import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { AGENT_SESSION_TERMINAL_RESTART_CONTINUATION_MESSAGE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
@@ -115,7 +115,7 @@ async function expectContinuedInNewProcess(
   await vi.waitFor(() =>
     expect(sendPrompt).toHaveBeenCalledWith(
       expect.any(String),
-      AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+      AGENT_SESSION_TERMINAL_RESTART_CONTINUATION_MESSAGE,
       `${dispatchId}:restart-continue`
     )
   )

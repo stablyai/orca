@@ -131,7 +131,7 @@ export class WorkerExitSettlement {
     handle: string,
     paneKey: string | null,
     processIncarnation: string | null,
-    { paneRespawning, replacedWithResume, hostCrashed }: TerminalExitFacts,
+    { paneRespawning, replacedWithResume, hostCrashed, exited }: TerminalExitFacts,
     settle: () => void
   ): boolean {
     if (!paneKey || (!paneRespawning && !replacedWithResume && !hostCrashed)) {
@@ -149,7 +149,14 @@ export class WorkerExitSettlement {
           paneKey,
           processIncarnation,
           settle,
-          replacedWithResume && !paneRespawning ? { replaced: true } : undefined
+          replacedWithResume && !paneRespawning
+            ? { replaced: true }
+            : {
+                lostThisRun:
+                  !exited?.incarnationId ||
+                  this.deps.records.ptysById.get(exited.ptyId)?.incarnationId ===
+                    exited.incarnationId
+              }
         )
   }
 
