@@ -29486,6 +29486,7 @@
       "remove": "Remove…"
     },
     "usage": {
+      "currentAccount": "Current account",
       "otherAccount": "Other account"
     },
     "usageRead": {

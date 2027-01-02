@@ -30,6 +30,7 @@ import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 
 const AccountListTime = createContext(0)
 const AccountExpiry = createContext(0)
+const AccountDetailMode = createContext<'summary' | 'full'>('summary')
 
 export function hasAccountLimits(p?: ProviderRateLimits | null): boolean {
   return Boolean(p?.session || p?.weekly || p?.monthly || p?.fableWeekly || p?.buckets?.length)
@@ -126,10 +127,12 @@ export function findActiveAccountElement(children: React.ReactNode): React.React
 export function AccountUsageList({
   readings,
   display,
+  currentAccount,
   children
 }: {
   readings: readonly (ProviderRateLimits | null | undefined)[]
   display: UsagePercentageDisplay
+  currentAccount?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -145,7 +148,10 @@ export function AccountUsageList({
   )
   const countdown = useResetCountdownClock(boundaries)
   const listTime = Math.max(expiry, countdown)
-  const activeAccount = React.useMemo(() => findActiveAccountElement(children), [children])
+  const activeAccount = React.useMemo(
+    () => (currentAccount !== undefined && currentAccount !== null ? currentAccount : findActiveAccountElement(children)),
+    [currentAccount, children]
+  )
   return (
     <AccountDisplay value={display}>
       <AccountExpiry value={expiry}>
@@ -158,7 +164,7 @@ export function AccountUsageList({
               <div className="px-2 pt-0.5 pb-1 text-2xs font-medium tracking-wide text-muted-foreground uppercase">
                 {t('accounts.usage.currentAccount', 'Current account')}
               </div>
-              {activeAccount}
+              <AccountDetailMode value="full">{activeAccount}</AccountDetailMode>
             </div>
           ) : null}
           <div
@@ -200,11 +206,12 @@ const AccountReading = React.memo(function AccountReading({
 }: LiveAccountUsageProps & { resetThrough: number }): React.JSX.Element {
   const t = useTranslate()
   const display = useContext(AccountDisplay)
+  const detailMode = useContext(AccountDetailMode)
   const fullWhenSpent = useContext(FullSpentBarContext)
   const fetching = fetchingOverride === undefined ? reading.status === 'fetching' : fetchingOverride
   const limits = usageAfterReset(reading, resetThrough)
   const sections = getWindowSections(
-    limits.provider === 'antigravity' && limits.buckets
+    detailMode === 'summary' && limits.provider === 'antigravity' && limits.buckets
       ? { ...limits, buckets: [...selectAntigravitySummaryBuckets(limits.buckets)] }
       : limits,
     t
