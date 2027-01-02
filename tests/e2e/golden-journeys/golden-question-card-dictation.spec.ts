@@ -8,6 +8,7 @@ import {
   waitForActiveWorktree,
   waitForSessionReady
 } from '../desktop/renderer-probes/store'
+import { startClaudeChatFromNewTabMenu } from './golden-claude-chat'
 import { installClaudeStubForGolden } from './multi-window/multi-window-bot-golden-setup'
 
 const SLOW = { timeout: 30_000 }
@@ -70,19 +71,7 @@ test('@golden a picked answer never sends itself once dictation starts', async (
       ipcMain.handle(channel, () => new Promise(() => {}))
     }
   })
-  await page.evaluate(async (claude) => {
-    await window.__store?.getState().updateSettings({
-      nativeChatProviders: { claude: true, codex: true },
-      defaultTuiAgent: 'claude',
-      claudeCodeThemeSyncOffer: 'settled',
-      agentCmdOverrides: { claude }
-    })
-  }, stub.wrapperPath)
-  await page.getByRole('button', { name: 'New tab', exact: true }).last().click({ force: true })
-  await page
-    .getByRole('menuitem', { name: /^Claude(?:\s|$)/i })
-    .first()
-    .click({ force: true })
+  await startClaudeChatFromNewTabMenu(page, stub.wrapperPath)
   const chat = page.locator('[data-native-chat-root="true"]').last()
   const card = chat.locator('[data-native-chat-question-card]')
   const ask = async (question: string): Promise<void> => {
