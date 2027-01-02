@@ -59,7 +59,14 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-export const PICKED_IDS = new Set(['model', 'effort', 'ultracode', 'fastMode', 'serviceTier'])
+export const PICKED_IDS = new Set([
+  'model',
+  'effort',
+  'ultracode',
+  'fastMode',
+  'serviceTier',
+  'contextWindow'
+])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'

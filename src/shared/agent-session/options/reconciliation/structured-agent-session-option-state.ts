@@ -15,6 +15,7 @@ const ANSWERED_VALUE_IDS = [
   'ultracode',
   'fastMode',
   'serviceTier',
+  'contextWindow',
   'interactionMode'
 ] as const
 

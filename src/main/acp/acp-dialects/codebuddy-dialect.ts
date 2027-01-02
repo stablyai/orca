@@ -10,6 +10,76 @@ import type { AcpDialect } from './acp-dialect'
 const effortOptionsSchema = lazyZodSchema(() =>
   z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).min(1)
 )
+const contextWindowOptionsSchema = lazyZodSchema(() =>
+  z
+    .array(
+      z.object({
+        value: z.string().min(1),
+        name: z.string().min(1),
+        description: z.string().nullable().optional()
+      })
+    )
+    .min(2)
+)
+const contextWindowMetaSchema = lazyZodSchema(() =>
+  z.looseObject({
+    contextWindowOptions: contextWindowOptionsSchema.optional(),
+    defaultContextWindow: z.union([z.string(), z.number()]).optional(),
+    maxInputTokens: z.number().int().positive().optional()
+  })
+)
+
+const CONTEXT_WINDOW_TIERS = [300_000, 600_000] as const
+
+function contextWindowSizeLabel(value: number): string {
+  if (value >= 1_000_000 && value % 1_000_000 === 0) {
+    return `${value / 1_000_000}M`
+  }
+  if (value >= 1_000 && value % 1_000 === 0) {
+    return `${value / 1_000}K`
+  }
+  return String(value)
+}
+
+function codeBuddyContextWindows(meta: Record<string, unknown> | null | undefined) {
+  const parsed = contextWindowMetaSchema.safeParse(meta ?? {}).data
+  if (!parsed) {
+    return undefined
+  }
+  if (parsed.contextWindowOptions) {
+    const options = parsed.contextWindowOptions.map(({ value, name, description }) => ({
+      value,
+      label: name,
+      ...(description ? { description } : {})
+    }))
+    const defaultContextWindow = parsed.defaultContextWindow
+    return {
+      contextWindows: options,
+      ...(defaultContextWindow !== undefined &&
+      options.some(({ value }) => value === String(defaultContextWindow))
+        ? { defaultContextWindow: String(defaultContextWindow) }
+        : {})
+    }
+  }
+  const max = parsed.maxInputTokens
+  if (max === undefined) {
+    return undefined
+  }
+  const tiers = [...new Set([...CONTEXT_WINDOW_TIERS, max].filter((value) => value <= max))].sort(
+    (a, b) => a - b
+  )
+  if (tiers.length < 2) {
+    return undefined
+  }
+  const defaultContextWindow = tiers.includes(300_000) ? 300_000 : tiers[0]!
+  return {
+    contextWindows: tiers.map((value) => {
+      const label = contextWindowSizeLabel(value)
+      return { value: String(value), label, description: `${label} context budget` }
+    }),
+    defaultContextWindow: String(defaultContextWindow)
+  }
+}
 const toolMetaSchema = lazyZodSchema(() =>
   z.looseObject({
     _meta: z.looseObject({ 'codebuddy.ai/toolName': z.string().min(1) })
@@ -132,15 +202,31 @@ export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
       return undefined
     }
     const options = effortOptionsSchema.safeParse(model._meta?.effortOptions).data
-    if (!options) {
+    const context = codeBuddyContextWindows(model._meta)
+    if (!options && !context) {
       return undefined
     }
     // The ACP list omits CLI levels and live switches such as Off. Keep saved picks and CLI menus.
     return {
       efforts: [],
-      effortsKnown: false,
-      chatEfforts: options.map(({ value, name }) => ({ value, label: name }))
+      ...(options ? { effortsKnown: false as const } : {}),
+      ...(options
+        ? { chatEfforts: options.map(({ value, name }) => ({ value, label: name })) }
+        : {}),
+      ...(context
+        ? {
+            contextWindows: context.contextWindows,
+            ...(context.defaultContextWindow
+              ? { defaultContextWindow: context.defaultContextWindow }
+              : {})
+          }
+        : {})
     }
+  },
+  contextWindowCommand: {
+    name: 'context-window',
+    text: (value) => `/context-window ${value} --session`,
+    accepted: (reply) => /Session context window set to/i.test(reply)
   },
   normalizeToolUpdate,
   // Titles carry the call's input (`` `ls` ``); the tool itself is in `_meta`.

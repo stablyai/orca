@@ -167,6 +167,12 @@ export function mergedAgentModelCatalogModels(
       ...(model.defaultFastMode === undefined && olderModel?.defaultFastMode !== undefined
         ? { defaultFastMode: olderModel.defaultFastMode }
         : {}),
+      ...(model.contextWindows === undefined && olderModel?.contextWindows !== undefined
+        ? { contextWindows: olderModel.contextWindows }
+        : {}),
+      ...(model.defaultContextWindow === undefined && olderModel?.defaultContextWindow !== undefined
+        ? { defaultContextWindow: olderModel.defaultContextWindow }
+        : {}),
       ...(observation !== undefined
         ? {
             declaredDefaultEffort:

@@ -36,9 +36,16 @@ export function structuredAgentSessionCurrentOptions({
   projectCurrent: StructuredAgentSessionLiveOptions['projectCurrent']
 }) {
   const listed = restingRules?.listedSelection?.(stored, reported.models)
-  const { effort: storedEffort, ...choices } = listed ?? stored
+  const { effort: storedEffort, contextWindow: storedContextWindow, ...choices } = listed ?? stored
   const model =
     choices.model ?? (reported.current.model || selected.current.model || displayDefault)
+  const { saved: savedContextWindow, current: contextWindow } = resolveContextWindow(
+    model,
+    storedContextWindow,
+    reported,
+    selected,
+    restingOptions
+  )
   const split = restingRules?.chatModelSplitsVariant && listed
   const override = model === reported.current.model ? undefined : stored.effort
   const { effort, standIn: level } = currentEffort(
@@ -52,7 +59,11 @@ export function structuredAgentSessionCurrentOptions({
   )
   // Shown and sent, never saved; the answer at rest withholds it under launch arguments.
   const standIn = level === restingOptions.current.effort ? level : undefined
-  const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
+  const saved: Readonly<Record<string, string>> = {
+    ...choices,
+    ...(effort ? { effort } : {}),
+    ...(savedContextWindow ? { contextWindow: savedContextWindow } : {})
+  }
   const projected = projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const current = {
     ...selected.current,
@@ -89,7 +100,8 @@ export function structuredAgentSessionCurrentOptions({
     serviceTier:
       saved.serviceTier !== undefined
         ? selected.current.serviceTier
-        : (reported.current.serviceTier ?? selected.current.serviceTier)
+        : (reported.current.serviceTier ?? selected.current.serviceTier),
+    contextWindow
   }
   // Unsaved defaults are shown, never sent: the agent's own config decides what an unpicked chat runs.
   const defaultedBy = (key: 'model' | 'effort') =>
@@ -103,7 +115,8 @@ export function structuredAgentSessionCurrentOptions({
     'ultracode',
     'fastMode',
     'serviceTier',
-    'interactionMode'
+    'interactionMode',
+    'contextWindow'
   ] as const) {
     if (current[key] !== undefined && saved[key] !== undefined) {
       acceptedInputSources[key] = 'saved'
@@ -125,6 +138,24 @@ export function structuredAgentSessionCurrentOptions({
     ),
     confirmed: confirmedCurrentOptions(current, projected ?? reported.current),
     reportedEffort: projected?.confirmed?.includes('effort') ? projected.effort : undefined
+  }
+}
+
+function resolveContextWindow(
+  model: string | undefined,
+  stored: string | undefined,
+  reported: Pick<AgentSessionOptionsResult, 'models' | 'current'>,
+  selected: Pick<AgentSessionOptionsResult, 'current'>,
+  restingOptions: StructuredAgentSessionRestingOptions
+): { saved: string | undefined; current: string | undefined } {
+  const modelRows = reported.models.length > 0 ? reported.models : restingOptions.models
+  const choices = model ? modelRows.find((row) => row.id === model)?.contextWindows : undefined
+  const valid = (value: string | undefined): string | undefined =>
+    value && choices?.some((choice) => choice.value === value) ? value : undefined
+  const saved = valid(stored)
+  return {
+    saved,
+    current: saved ?? valid(reported.current.contextWindow) ?? valid(selected.current.contextWindow)
   }
 }
 

@@ -202,6 +202,7 @@ export function applyStructuredAgentSessionOptions(
       ...(current.ultracode !== undefined ? { ultracode: current.ultracode } : {}),
       ...(current.fastMode !== undefined ? { fastMode: current.fastMode } : {}),
       ...(current.serviceTier ? { serviceTier: current.serviceTier } : {}),
+      ...(current.contextWindow ? { contextWindow: current.contextWindow } : {}),
       ...(current.interactionMode ? { interactionMode: current.interactionMode } : {})
     },
     (id) =>

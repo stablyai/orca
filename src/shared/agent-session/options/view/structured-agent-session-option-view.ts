@@ -276,6 +276,7 @@ const MESSAGE_SELECTION_OPTION_IDS = [
   'ultracode',
   'fastMode',
   'serviceTier',
+  'contextWindow',
   'interactionMode'
 ] as const
 

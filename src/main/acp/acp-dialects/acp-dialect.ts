@@ -33,7 +33,6 @@ import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
 } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type {
   AvailableCommand,
   CompactionUpdate,
@@ -58,17 +57,10 @@ export const pendingAcpResolution = {
   resolvedAt: null
 } as const
 
-export type AcpAdvertisedEfforts = Pick<
-  AgentSessionModelOption,
-  | 'efforts'
-  | 'chatEfforts'
-  | 'effortsKnown'
-  | 'defaultEffort'
-  | 'declaredDefaultEffort'
-  | 'levelVariants'
->
+export type { AcpAdvertisedEfforts } from './acp-advertised-efforts'
+import type { AcpAdvertisedEfforts } from './acp-advertised-efforts'
 
-type AcpListedModel = { id: string; label: string; description?: string }
+export type AcpListedModel = { id: string; label: string; description?: string }
 export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
 
 export type AcpModelVariantFamilies = {

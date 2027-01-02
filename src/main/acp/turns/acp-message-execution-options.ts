@@ -54,7 +54,7 @@ export function mailModelCommand(
 }
 
 // Validate model and effort before arming a mode that the next prompt will consume.
-const controls = ['model', 'thinking', 'effort', 'fastMode'] as const
+const controls = ['model', 'thinking', 'effort', 'fastMode', 'contextWindow'] as const
 const modeFirst = ['interactionMode', ...controls] as const
 const modeLast = [...controls, 'interactionMode'] as const
 type SetMessageOption = (key: (typeof modeFirst)[number], value: string) => Promise<unknown>
@@ -130,7 +130,7 @@ export async function prepareAcpMessageOptions(
       (key === 'interactionMode'
         ? !needsAcpInteractionMode(session.options, value)
         : session.options.appliedInput.get(key) === value ||
-          (key === 'fastMode' || key === 'thinking'
+          (key === 'fastMode' || key === 'thinking' || key === 'contextWindow'
             ? !session.options.write(key, value)
             : session.options.matchesNativeRestoredOption(key, value) ||
               (key === 'effort' && !variant && !session.options.offersEffort(value))))
@@ -145,7 +145,9 @@ export async function prepareAcpMessageOptions(
         : key === 'effort' && write && !acpEffortOption(session.options.configOptions)
           ? write.method === 'config'
             ? write.value
-            : write.modelId
+            : write.method === 'model'
+              ? write.modelId
+              : undefined
           : undefined
     try {
       if (key === 'model' && !write) {

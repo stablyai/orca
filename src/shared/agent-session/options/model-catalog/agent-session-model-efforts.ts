@@ -40,6 +40,12 @@ export function fillUnknownModelEfforts(
         : {}),
       ...(rest.defaultFastMode === undefined && discovered.defaultFastMode !== undefined
         ? { defaultFastMode: discovered.defaultFastMode }
+        : {}),
+      ...(rest.contextWindows === undefined && discovered.contextWindows !== undefined
+        ? { contextWindows: discovered.contextWindows }
+        : {}),
+      ...(rest.defaultContextWindow === undefined && discovered.defaultContextWindow !== undefined
+        ? { defaultContextWindow: discovered.defaultContextWindow }
         : {})
     }
   })
@@ -62,8 +68,10 @@ export function fillUnknownCatalogEfforts(
         ? { declaredDefaultEffort: discovered.declaredDefaultEffort }
         : {}),
       options: [
-        ...row.options.filter((option) => option.id !== 'effort'),
-        ...discovered.options.filter((option) => option.id === 'effort')
+        ...row.options.filter((option) => option.id !== 'effort' && option.id !== 'contextWindow'),
+        ...discovered.options.filter(
+          (option) => option.id === 'effort' || option.id === 'contextWindow'
+        )
       ]
     }
   })
