@@ -109,18 +109,23 @@ function Scene({
   people: initial,
   query: initialQuery = '',
   staged: initialStaged = NONE_STAGED,
-  levels = false
+  levels = false,
+  refusal: initialRefusal,
+  owner = OWNER
 }: {
   people: readonly PersonKey[]
   query?: string
   staged?: readonly StagedKey[]
   levels?: boolean
+  refusal?: string
+  owner?: TeamShareOwner
 }): React.JSX.Element {
   const [people, setPeople] = useState<TeamSharePerson[]>(initial.map((key) => PEOPLE[key]))
   const [query, setQuery] = useState(initialQuery)
   const [staged, setStaged] = useState<TeamShareSuggestion[]>(
     initialStaged.map((key) => STAGED[key])
   )
+  const [refusal, setRefusal] = useState(initialRefusal)
   const [giveAsk, setGiveAsk] = useState<GiveAccessAsk | null>(null)
   const [answer, setAnswer] = useState<((give: boolean) => void) | null>(null)
   const drop = (key: string) => setPeople((current) => current.filter((entry) => entry.key !== key))
@@ -141,8 +146,8 @@ function Scene({
     <div className="min-h-[640px]">
       <BotTeamShareDialog
         bot={BOT}
-        hostName="Jinwoo’s MacBook Pro"
-        owner={OWNER}
+        hostName={`${owner.name.split(' ')[0]}’s MacBook Pro`}
+        owner={owner}
         everyone={levels ? EVERYONE : null}
         people={people}
         beyondTeam={false}
@@ -156,9 +161,11 @@ function Scene({
           setQuery('')
           setStaged([...staged, suggestion])
         }}
-        onUnstage={(suggestion) =>
+        onUnstage={(suggestion) => {
+          setRefusal(undefined)
           setStaged(staged.filter((entry) => entry.key !== suggestion.key))
-        }
+        }}
+        refusal={refusal}
         onShare={async () => {
           const give = await new Promise<boolean>((resolve) => {
             setAnswer(() => resolve)
@@ -232,14 +239,14 @@ function scene(
     query?: string
     staged?: readonly StagedKey[]
     levels?: boolean
+    refusal?: string
+    owner?: TeamShareOwner
     interact?: () => void
   } = {}
 ) {
   return defineFixture({
     width: 760,
-    render: () => (
-      <Scene people={people} query={opts.query} staged={opts.staged} levels={opts.levels} />
-    ),
+    render: () => <Scene people={people} {...opts} />,
     interact: opts.interact
   })
 }
@@ -249,6 +256,13 @@ export const people = scene(['alice', 'bo', 'dana'])
 
 /** A typed email offers an invite. */
 export const inviteEmail = scene(['alice', 'bo'], { query: 'priya@stably.ai' })
+
+/** Somebody outside a team that only shares bots with its members: the pick stays, and the field says why. */
+export const outsideTeam = scene(['alice', 'bo'], {
+  staged: ['dana'],
+  refusal: 'Your team only shares bots with its members.',
+  owner: { name: 'Nora Lind', email: 'nora@stably.ai' }
+})
 
 /** Picked people wait in the field as chips; nothing is saved until Share. */
 export const staged = scene(['alice', 'bo'], { staged: ['priya'] })

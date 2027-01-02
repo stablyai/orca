@@ -217,6 +217,9 @@ export const BOT_TEAM_SHARES_METHODS = [
         // Right after a start it may not be loaded yet, and `newToTheBot` asks it for the owner's address.
         await resolveOrcaServerSignIn()
       }
+      await context.runtime.parts.bots.botTeamEveryone?.assertInside(
+        emails.map((email) => ({ email }))
+      )
       const minted = new Set<string>()
       const { records } = context.runtime.parts.bots
       const saved = await records.update(botId, ({ shares = [] }) => {
@@ -264,6 +267,9 @@ export const BOT_TEAM_SHARES_METHODS = [
       const invite = saved?.shares?.find((share) => share.shareId === shareId)
       if (saved && invite) {
         mayChange(admin, invite, saved.shares ?? [])
+        await context.runtime.parts.bots.botTeamEveryone?.assertInside([
+          invite.kind === 'account' ? invite : { email: invite.email }
+        ])
       }
       // A declined account is asked again under a new share id: its old one is never offered again.
       const declined = invite?.kind === 'account' && invite.declinedAt !== undefined

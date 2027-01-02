@@ -36186,6 +36186,7 @@
       "groupTurnInactive": "Esta solicitud de grupo o este miembro ya no está activo.",
       "groupBotUnavailable": "Este bot está en pausa o no disponible. No se sustituyó por otro bot.",
       "groupBotTwice": "Elige cada bot una sola vez.",
+      "shareOutsideTeam": "Tu equipo solo comparte bots con sus miembros.",
       "groupBotGone": "Un bot seleccionado ya no está disponible.",
       "groupLocalOnly": "Por ahora los grupos solo admiten bots en este host local.",
       "groupChanged": "El grupo cambió. Vuelve a abrir este cuadro de diálogo e inténtalo de nuevo.",

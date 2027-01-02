@@ -1908,6 +1908,7 @@
       "groupAttachmentsUnavailable": "This computer can't take attachments right now. Try sending again in a moment.",
       "groupBotGone": "A selected bot is no longer available.",
       "groupBotTwice": "Choose each bot once.",
+      "shareOutsideTeam": "Your team only shares bots with its members.",
       "groupBotUnavailable": "This bot is paused or unavailable. No other bot was substituted.",
       "groupChanged": "The group changed. Reopen this dialog and try again.",
       "groupChangedBeforeSend": "The group changed. Review the current members before sending.",

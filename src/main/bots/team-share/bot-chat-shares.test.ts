@@ -24,6 +24,7 @@ import {
 } from './team-member-rig.test-support'
 import { placeWorker, sessionCreator } from './home-worker-start.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
+import { openTerminal, startTerminalsOnTheHost } from './teammate-terminals.test-support'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { B, O, OTHER, rig as rigByHand, TEAMMATE } from './teammate-tabs.test-support'
 
@@ -522,4 +523,27 @@ it('tells a reader with a limited view that a chat is being moved, and not where
     expect(answers).toContainEqual(expect.objectContaining({ result }))
   }
   expect(JSON.stringify(answers)).not.toMatch(/next-label|next-installation|next-chat|earlier-chat/)
+})
+
+it('loses what they have open while they are outside the team, and has the bot again after', async () => {
+  const r = await rigByHand()
+  startTerminalsOnTheHost(r)
+  const mark = (outside?: true) =>
+    r.runtime.parts.bots.records.update(botId, ({ shares = [] }) => ({
+      shares: shares.map((share) =>
+        share.kind === 'account' && share.accountId === accountId ? { ...share, outside } : share
+      )
+    }))
+  const mate = await matesComputer(r)
+  const { terminal } = await openTerminal(r, 'mate-desk')
+  const open = await mate.open('terminal.subscribe', { terminal })
+  expect(open.closed).toBe(false)
+
+  await mark(true)
+  await vi.waitFor(() => expect(open.closed).toBe(true))
+  expect(rolesOf(r).accessOf(TEAMMATE)).toBe('none')
+  await expect(mate.call('bots.list')).rejects.toThrow('rejected the pairing')
+
+  await mark()
+  expect(await mate.call('bots.list')).toMatchObject({ ok: true })
 })

@@ -10,6 +10,7 @@ import {
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import type { BotController } from '../core/bot-controller'
 import { NOT_ON_TEAM_ENDS_MS } from './bot-share-roles'
+import { TeamOnlyShares } from './team-only-shares'
 import { TeamLists, type SeenTeam, type TeamListRead } from './team-list-read'
 import { offeredTeamShares, teamInOrder } from './team-offers'
 
@@ -26,6 +27,12 @@ export type BotTeamEveryoneDeps = {
   /** Ends one share as the owner's Remove does. */
   endShare: (botId: string, shareId: string) => Promise<unknown>
   sharingOn: () => boolean
+  rules: {
+    /** The owner's teams that only share bots with their members; null while that isn't known. */
+    teamOnly: () => readonly string[] | null
+    /** Asks for the rules of the owner's teams now. */
+    refresh: () => Promise<unknown>
+  }
 } & Pick<ConstructorParameters<typeof TeamLists>[0], 'ask' | 'account'>
 
 type SharePerson = { botId: string; shareId: string; accountId: string }
@@ -38,10 +45,21 @@ export class BotTeamEveryone {
   private syncing: Promise<void> | null = null
   private timer: ReturnType<typeof setInterval> | undefined
   private readonly lists: TeamLists
+  private readonly teamOnly: TeamOnlyShares
+  private rulesAskedAt = -Infinity
 
   constructor(private readonly deps: BotTeamEveryoneDeps) {
     const { ask, account } = deps
     this.lists = new TeamLists({ ask, account, apply: (team, read) => this.apply(team, read) })
+    const { records } = deps
+    const teams = deps.rules.teamOnly
+    this.teamOnly = new TeamOnlyShares({ records, lists: this.lists, teams, account })
+    records.shareRoles.leavesOut = (person, orgId) =>
+      this.teamOnly.isOutside(
+        person,
+        // Who the bot is offered to is on its own team.
+        teams()?.filter((id) => id !== orgId)
+      ) !== false
   }
 
   start(): void {
@@ -66,7 +84,9 @@ export class BotTeamEveryone {
     const teamNow = () => shareRoles.teamOf(botId) ?? this.deps.activeTeam()
     const asked = teamNow()
     if (refresh && asked) {
-      await this.lists.read(asked, WINDOW_GAP_MS)
+      await Promise.all([this.refreshRules(), this.lists.read(asked, WINDOW_GAP_MS)])
+      await this.teamOnly.read(WINDOW_GAP_MS)
+      await this.teamOnly.mark()
     }
     const on = shareRoles.teamOf(botId)
     const team = teamNow()
@@ -106,6 +126,20 @@ export class BotTeamEveryone {
           : []
       )
     }
+  }
+
+  /** Opening Share shows a rule that is new at once, where the regular check takes up to an hour. */
+  private async refreshRules(): Promise<void> {
+    const now = Date.now()
+    if (Math.abs(now - this.rulesAskedAt) >= WINDOW_GAP_MS) {
+      this.rulesAskedAt = now
+      await this.deps.rules.refresh().catch(warn)
+    }
+  }
+
+  /** Refuses a new share with somebody outside a team that only shares bots with its members. */
+  async assertInside(people: Parameters<TeamOnlyShares['assertInside']>[0]): Promise<void> {
+    await this.teamOnly.assertInside(people, WINDOW_GAP_MS)
   }
 
   /** On or off, for the team the owner saw. Happened once this returns. */
@@ -161,7 +195,11 @@ export class BotTeamEveryone {
         Math.abs(Date.now() - team.readAt) >= READ_EVERY_MS &&
         teams.findIndex((other) => sameTeam(team, other)) === at
     )
-    await Promise.all(due.map((team) => this.lists.read(team, READ_EVERY_MS)))
+    await Promise.all([
+      ...due.map((team) => this.lists.read(team, READ_EVERY_MS)),
+      this.teamOnly.read(READ_EVERY_MS)
+    ])
+    await this.teamOnly.mark()
     for (const bot of records.list()) {
       await this.dropLeftovers(bot)
     }

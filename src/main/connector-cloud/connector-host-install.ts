@@ -45,7 +45,12 @@ import { splitBotsByOlderBuildSupport } from '#shared/bots/sharing/bot-older-bui
 import { dropOffers } from '../bots/connectors/bot-offered-files'
 import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
-import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import {
+  onTeamCapabilitiesInvalidated,
+  onTeamFeatureBlockChanged,
+  teamsSharingBotsInside
+} from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { resolveOrcaServerSignIn } from '../orca-profiles/orca-server-sign-in-slot'
 import { onOrcaCloudSessionInvalidated } from '../orca-profiles/cloud-session/profile-cloud-session-invalidation'
 
 const LINEAR_LOGIN_REFRESH_DELAY_MS = 30_000
@@ -260,10 +265,23 @@ export function installConnectorHost({
     ask: (orgId) => askForTeam(runtime.parts.bots.botCloudAuth, orgId),
     account,
     endShare: (botId, shareId) => endBotShare(runtime, botId, shareId),
-    sharingOn: teamSharingOn
+    sharingOn: teamSharingOn,
+    rules: {
+      teamOnly: teamsSharingBotsInside,
+      refresh: async () =>
+        await (await resolveOrcaServerSignIn())?.refreshIfSignedIn({ notifyUnchanged: false })
+    }
   })
   runtime.parts.bots.botTeamEveryone = teamEveryone
   teamEveryone.start()
+  stops.push(
+    onTeamCapabilitiesInvalidated(
+      () =>
+        void teamEveryone
+          .sync()
+          .catch((error: unknown) => console.warn('[bots] could not apply a team rule', error))
+    )
+  )
   stops.push(() => teamEveryone.stop())
   registerTeamBotReportsSettled(() => runtime.parts.bots.teamBotReports.settled())
   void runtime.parts.bots.teamBotReports.send()

@@ -9784,6 +9784,7 @@
       "groupTurnInactive": "Cette demande de groupe ou ce membre n’est plus actif.",
       "groupBotUnavailable": "Ce bot est en pause ou indisponible. Aucun autre bot ne l’a remplacé.",
       "groupBotTwice": "Choisissez chaque bot une seule fois.",
+      "shareOutsideTeam": "Votre équipe ne partage ses bots qu’avec ses membres.",
       "groupBotGone": "Un bot sélectionné n’est plus disponible.",
       "groupLocalOnly": "Les groupes ne prennent en charge pour l’instant que les bots de cet hôte local.",
       "groupChanged": "Le groupe a changé. Rouvrez cette boîte de dialogue et réessayez.",

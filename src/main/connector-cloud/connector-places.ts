@@ -83,8 +83,8 @@ function sharedWith(shares: readonly BotShare[] | undefined): { sharedWith?: Con
     return {}
   }
   const people = (shares ?? [])
-    // A declined share is not shared: the cloud hears nothing of it.
-    .filter((share) => share.kind !== 'account' || botShareUsable(share))
+    // One that gives nothing is not shared: the cloud hears nothing of it.
+    .filter(botShareUsable)
     .map((share) =>
       share.kind === 'account'
         ? { shareId: share.shareId, accountId: share.accountId }

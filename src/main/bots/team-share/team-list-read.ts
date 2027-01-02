@@ -31,9 +31,12 @@ const TeamMembers = lazyZodSchema(() =>
   })
 )
 
+/** Everybody on a team, also who never signed in to Orca. */
+type TeamMember = { accountId: string | null; email?: string }
+
 /** `not-on-it`: the service does not see the owner on that team, or no such team. `unread`: it said
  *  nothing sure, a list without the owner, or no yes to the team's plan. `at` is when it was asked. */
-export type TeamListRead = { at: number } & (
+export type TeamListRead = { at: number; members?: TeamMember[] } & (
   | { kind: 'team'; people: BotTeam['people'] }
   | { kind: 'not-on-it' }
   | { kind: 'unread' }
@@ -48,9 +51,13 @@ function teamListOf({ status, body }: Answer, ownerId: string, at: number): Team
   }
   const list = status === 200 ? TeamMembers.safeParse(body).data : undefined
   const members = list?.members
-  // Without a plan as without an answer: people through the team wait, and nothing of theirs ends.
-  if (list?.teamPlan !== true || !members?.some((member) => member.userId === ownerId)) {
+  if (!members?.some((member) => member.userId === ownerId)) {
     return { kind: 'unread', at }
+  }
+  const everybody = members.map(({ userId, email }) => ({ accountId: userId, email }))
+  // Without a plan as without an answer: people through the team wait, and nothing of theirs ends.
+  if (list?.teamPlan !== true) {
+    return { kind: 'unread', members: everybody, at }
   }
   const people = new Map<string, BotTeam['people'][number]>()
   for (const { userId, email, displayName, role } of members) {
@@ -65,7 +72,12 @@ function teamListOf({ status, body }: Answer, ownerId: string, at: number): Team
       })
     }
   }
-  return { kind: 'team', people: [...people.values()], at }
+  return {
+    kind: 'team',
+    people: [...people.values()],
+    members: everybody,
+    at
+  }
 }
 
 export async function askForTeam(
@@ -99,6 +111,7 @@ export class TeamLists {
   private readonly asking = new Map<string, Promise<TeamListRead>>()
   private readonly askedAt = new Map<string, number>()
   private readonly last = new Map<string, TeamListRead>()
+  private readonly good = new Map<string, readonly TeamMember[]>()
 
   constructor(
     private readonly deps: {
@@ -132,6 +145,11 @@ export class TeamLists {
     return this.last.get(keyOf(team))
   }
 
+  /** Who was on it when it was last read, whatever a later read or its plan says. */
+  lastGood(team: SeenTeam): readonly TeamMember[] | undefined {
+    return this.good.get(keyOf(team))
+  }
+
   private async ask(team: SeenTeam, at: number): Promise<TeamListRead> {
     const { orgId, ownerId } = team
     // Signed out, or another account: whatever is said is not about this owner.
@@ -146,6 +164,9 @@ export class TeamLists {
         })
       : null
     const read = answer && asOwner() ? teamListOf(answer, ownerId, at) : null
+    if (read?.members) {
+      this.good.set(keyOf(team), read.members)
+    }
     if (!read || read.kind === 'unread') {
       this.last.delete(keyOf(team))
       return { kind: 'unread', at }

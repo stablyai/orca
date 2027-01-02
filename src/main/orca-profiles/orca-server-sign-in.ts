@@ -133,11 +133,11 @@ export class OrcaServerSignIn {
     this.dailyRefresh.unref?.()
   }
 
-  async refreshIfSignedIn(): Promise<void> {
+  async refreshIfSignedIn(options?: { notifyUnchanged?: boolean }): Promise<void> {
     if (this.deps.account.getAuthStatus().state !== 'connected') {
       return
     }
-    const result = await this.deps.account.refreshAuth().catch(() => null)
+    const result = await this.deps.account.refreshAuth(options).catch(() => null)
     if (result?.status === 'reconnect-required') {
       console.info('[orca-account] Session expired; sign in again')
       this.publish()

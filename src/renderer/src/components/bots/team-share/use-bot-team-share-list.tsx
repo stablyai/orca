@@ -11,7 +11,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
 import type { BotShareLevel } from '#shared/bots/sharing/bot-share-role'
 import { botShareJoined } from '#shared/bots/sharing/bot-team-shares'
-import { botErrorMessage } from '../core/bot-presentation'
+import { botErrorMessage, botFailureOf } from '../core/bot-presentation'
 import {
   listedOwnLevel,
   teamSharePeople,
@@ -52,6 +52,8 @@ export type BotTeamShareList = {
   staged: readonly TeamShareSuggestion[]
   onStage: (suggestion: TeamShareSuggestion) => void
   onUnstage: (suggestion: TeamShareSuggestion) => void
+  /** Why the picks weren't added, until they change. */
+  refusal?: string
   /** Asks Give access, then saves the picks; true once added, false (picks kept) if declined or failed. */
   onShare: () => Promise<boolean>
   /** Give access in place (`asksInPlace`); it stays up until the grant settles. */
@@ -99,6 +101,7 @@ export function useBotTeamShareList(
   // Grants being saved: on Settings › Sharing a second one can start before the first is through.
   const [granting, setGranting] = useState(0)
   const sharing = granting > 0
+  const [refusal, setRefusal] = useState<string>()
   const [savingLevels, setSavingLevels] = useState<ReadonlySet<string>>(new Set())
   const account = useBotHostOrcaAccount(bot.hostId, !bot.shareViewer)
   const everyone = useBotTeamEveryone(bot, readsTeam)
@@ -166,7 +169,10 @@ export function useBotTeamShareList(
     : account?.state === 'signed-in' && account.email
       ? { name: botAccountDisplayName(account) ?? account.email, email: account.email }
       : null
-  const failed = (error: unknown) => toast.error(botErrorMessage(error))
+  const failed = (error: unknown) =>
+    botFailureOf(error)?.code === 'shareOutsideTeam'
+      ? setRefusal(botErrorMessage(error))
+      : toast.error(botErrorMessage(error))
   const stagedKeys = new Set(staged.map((suggestion) => suggestion.key))
   const suggestions =
     teamShareSuggestions(query, shares, viewer !== undefined)?.filter(
@@ -278,15 +284,22 @@ export function useBotTeamShareList(
     people,
     beyondTeam,
     query,
-    onQueryChange: setQuery,
+    onQueryChange: (next) => {
+      setRefusal(undefined)
+      setQuery(next)
+    },
     suggestions,
     staged,
     onStage: (suggestion) => {
       setQuery('')
+      setRefusal(undefined)
       setStaged((current) => [...current, suggestion])
     },
-    onUnstage: (suggestion) =>
-      setStaged((current) => current.filter((entry) => entry.key !== suggestion.key)),
+    onUnstage: (suggestion) => {
+      setRefusal(undefined)
+      setStaged((current) => current.filter((entry) => entry.key !== suggestion.key))
+    },
+    ...(refusal ? { refusal } : {}),
     sharing,
     onShare: share,
     giveAsk,
@@ -298,6 +311,7 @@ export function useBotTeamShareList(
       answerRef.current = null
     },
     onCancelStaged: () => {
+      setRefusal(undefined)
       setStaged([])
       setQuery('')
     },

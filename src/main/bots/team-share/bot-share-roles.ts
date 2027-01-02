@@ -69,8 +69,6 @@ function withChanges(
   return next
 }
 
-const shareStands = (share: BotShare): boolean => share.kind === 'invite' || botShareUsable(share)
-
 type TeamChanges = ReadonlyMap<string, BotTeam | null>
 
 export class BotShareRoles {
@@ -82,6 +80,9 @@ export class BotShareRoles {
   private readonly accessListeners = new Set<(people: readonly Person[]) => void>()
   private pausedSeen = ''
   private signIns: (SignIn & { person: Person })[] = []
+
+  /** Whether a rule of another team than this keeps somebody from getting the bot (TeamOnlyShares). */
+  leavesOut?: (person: { accountId: string; email?: string }, orgId: string) => boolean
 
   constructor(
     private readonly deps: {
@@ -115,7 +116,7 @@ export class BotShareRoles {
     return (
       this.teamOf(botId) !== undefined ||
       this.someMember(botId) ||
-      (isBotLevelsReleased() && this.sharesOf(botId).some(shareStands))
+      (isBotLevelsReleased() && this.sharesOf(botId).some(botShareUsable))
     )
   }
 
@@ -125,7 +126,7 @@ export class BotShareRoles {
     return (
       people.some(({ role }) => role === 'member' || isBotLevelsReleased()) ||
       this.sharesOf(botId).some(
-        (share) => botShareOwnLevel(share) === 'member' && shareStands(share)
+        (share) => botShareOwnLevel(share) === 'member' && botShareUsable(share)
       )
     )
   }
@@ -231,7 +232,9 @@ export class BotShareRoles {
 
   /** The team the bot is offered to now: nobody new gets it while its people wait. */
   offeringTeam(botId: string): BotTeam | undefined {
-    return this.isPaused(botId) ? undefined : this.teamOf(botId)
+    const team = this.isPaused(botId) ? undefined : this.teamOf(botId)
+    const people = team?.people.filter((person) => !this.leavesOut?.(person, team.orgId))
+    return team && people && people.length < team.people.length ? { ...team, people } : team
   }
 
   /** The people who have the bot through the team alone wait for its next good read, and for its owner
@@ -319,13 +322,15 @@ export class BotShareRoles {
     this.endWhatTheyHaveOpen(people.filter((person) => this.accessOf(person) === 'paused'))
   }
 
-  /** A share list was saved: whoever's own level is another now starts again with it. What they started
-   *  before goes on. */
+  /** A share list was saved: whoever's own level is another now, or who is outside the team or back on
+   *  it, starts again with it. What they started before goes on. */
   sharesSaved(botId: string, before: Bot['shares'], after: Bot['shares']): void {
     const levelsOf = (shares: Bot['shares']) =>
       new Map(
         (shares ?? []).flatMap((share) =>
-          share.kind === 'account' ? [[share.accountId, botShareOwnLevel(share)] as const] : []
+          share.kind === 'account'
+            ? [[share.accountId, share.outside ? 'outside' : botShareOwnLevel(share)] as const]
+            : []
         )
       )
     this.reportShares(botId, before, after)

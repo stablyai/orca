@@ -94,8 +94,7 @@ function rig(shares: BotShare[] = [], bots = 1) {
       list: () => state.bots,
       update: async (id: string, edit: unknown) => {
         const saved = state.bots.find((bot) => bot.id === id)!
-        const updates = typeof edit === 'function' ? edit(saved) : edit
-        const next = { ...saved, ...updates }
+        const next = { ...saved, ...(typeof edit === 'function' ? edit(saved) : edit) }
         state.bots = state.bots.map((bot) => (bot === saved ? next : bot))
         return next
       },
@@ -114,7 +113,8 @@ function rig(shares: BotShare[] = [], bots = 1) {
         records.update(id, (saved: Bot) => ({
           shares: saved.shares?.filter((share) => share.shareId !== shareId)
         })),
-      sharingOn: () => true
+      sharingOn: () => true,
+      rules: { teamOnly: () => [], refresh: async () => {} }
     })
     const access = (name: string) => roles.accessOf({ botId: 'scout', accountId: `acct-${name}` })
     const offered = () =>

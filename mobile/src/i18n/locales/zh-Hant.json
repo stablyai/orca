@@ -9724,6 +9724,7 @@
       "groupTurnInactive": "這個群組請求或成員已不再有效。",
       "groupBotUnavailable": "這個 bot 已暫停或無法使用。沒有改用其他 bot。",
       "groupBotTwice": "每個 bot 只能選一次。",
+      "shareOutsideTeam": "你的團隊只與成員共用 bot。",
       "groupBotGone": "所選的一個 bot 已無法使用。",
       "groupLocalOnly": "群組目前只支援這台本機主機上的 bots。",
       "groupChanged": "群組已變更。請重新開啟此對話框後重試。",

@@ -46,6 +46,9 @@ const AddedByField = lazyZodSchema(() =>
 /** On somebody saved without a level: the owner has seen the card about levels. */
 const OwnerSawLevelsField = lazyZodSchema(() => z.literal(true).optional().catch(undefined))
 
+/** Its person isn't on a team of the owner that only shares bots with its members. */
+const OutsideField = lazyZodSchema(() => z.literal(true).optional().catch(undefined))
+
 // shareId is minted on Add and kept when the invite resolves, so the cloud's row and a teammate's
 // accept name the same share throughout.
 const BotShareRowSchema = lazyZodSchema(() =>
@@ -64,6 +67,7 @@ const BotShareRowSchema = lazyZodSchema(() =>
       personLevels: lazyZodSchema(() =>
         z.enum(['seen', 'joinedSince']).optional().catch(undefined)
       ),
+      outside: OutsideField,
       /** It became an account's before its invite email went out, so Resend may still send it; an
        *  older host's entry never says. */
       unemailed: z.literal(true).optional().catch(undefined),
@@ -89,6 +93,7 @@ const BotShareRowSchema = lazyZodSchema(() =>
       addedAt: z.number(),
       addedBy: AddedByField,
       ownerSawLevels: OwnerSawLevelsField,
+      outside: OutsideField,
       /** When its invite email last went out; absent while none has (its hourly limit, signed out). */
       emailedAt: z.number().optional()
     })
@@ -398,12 +403,12 @@ function withBotShareNamed(
 }
 
 /** A share's teammate answer, as the owner's list and the teammate's computer each keep it. */
-export type BotShareAnswered = { declinedAt?: number }
+export type BotShareAnswered = { declinedAt?: number; outside?: true }
 
-/** Whether a share grants anything. A declined one never does: no access or offer on the owner's host,
- *  no keys or pairing on the teammate's computer. */
+/** Whether a share grants anything. A declined one never does, nor one of somebody `outside` the team:
+ *  no access or offer on the owner's host, no keys or pairing on the teammate's computer. */
 export function botShareUsable(share: BotShareAnswered): boolean {
-  return share.declinedAt === undefined
+  return share.declinedAt === undefined && !share.outside
 }
 
 /** Whether its teammate accepted it: an open invitation is usable, but nobody joined by it yet. */

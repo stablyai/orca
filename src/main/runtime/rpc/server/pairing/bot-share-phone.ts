@@ -1,6 +1,7 @@
 // A teammate's computer asks for a key for its phone: a child of its own share device row, bound to the
 // same bot and account, whose share credential Orca Cloud holds before the phone hears of it.
 import type { Bot } from '#shared/bot-types'
+import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import {
   sealBotTeamShareOffer,
   type BotTeamShareOffer
@@ -39,7 +40,10 @@ export async function provisionBotSharePhone(
     deps
       .bots()
       .find((bot) => bot.id === botId)
-      ?.shares?.find((share) => share.kind === 'account' && share.accountId === accountId)
+      ?.shares?.find(
+        (share) =>
+          share.kind === 'account' && share.accountId === accountId && botShareUsable(share)
+      )
   const share = shareOf()
   if (!share) {
     throw new Error('share_phone_refused')
