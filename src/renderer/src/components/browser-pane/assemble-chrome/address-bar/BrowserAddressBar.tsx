@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 import { Globe } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -109,6 +110,8 @@ export default function BrowserAddressBar({
   const addressAtFocusRef = useRef<string | null | undefined>(undefined)
   // Keep the last idle page for deferred focusin, or the query while suggestions close.
   const blurredAddressRef = useRef<string | null>(committedAddress)
+  /** The user switched to another app and comes back to this field. */
+  const awayRef = useRef(false)
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
   const openedAtRef = useRef(0)
@@ -261,7 +264,11 @@ export default function BrowserAddressBar({
       return
     }
     clearTimerRef(blurCloseTimerRef)
-    inputRef.current?.select()
+    // Back from another app the caret stays: a selection would let the next key replace what was typed.
+    if (!awayRef.current) {
+      inputRef.current?.select()
+    }
+    awayRef.current = false
     openedAtRef.current = Date.now()
     // Why: an empty bar is a blank tab, whose New Tab page already lists what the dropdown would.
     if (value !== '') {
@@ -269,21 +276,33 @@ export default function BrowserAddressBar({
     }
   }, [autocompleteQuery, committedAddress, inputRef, value])
 
-  const handleBlur = useCallback(() => {
-    blurredAddressRef.current = autocompleteQuery
-    setFocused(false)
-    // Delay close for suggestion clicks and allow focus retries to settle; their transient blurs must not dismiss the list.
-    const grace = Date.now() - openedAtRef.current < 400
-    clearTimerRef(blurCloseTimerRef)
-    blurCloseTimerRef.current = window.setTimeout(() => {
-      blurCloseTimerRef.current = null
-      if (grace && inputRef.current && document.activeElement === inputRef.current) {
-        return
-      }
-      restoreTypedQuery()
-      setOpen(false)
-    }, 200)
-  }, [autocompleteQuery, inputRef, restoreTypedQuery])
+  const handleBlur = useCallback(
+    (event: FocusEvent<HTMLInputElement>) => {
+      runOnFieldLeave(
+        event.currentTarget,
+        () => {
+          awayRef.current = false
+        },
+        () => {
+          awayRef.current = true
+        }
+      )
+      blurredAddressRef.current = autocompleteQuery
+      setFocused(false)
+      // Delay close for suggestion clicks and allow focus retries to settle; their transient blurs must not dismiss the list.
+      const grace = Date.now() - openedAtRef.current < 400
+      clearTimerRef(blurCloseTimerRef)
+      blurCloseTimerRef.current = window.setTimeout(() => {
+        blurCloseTimerRef.current = null
+        if (grace && inputRef.current && document.activeElement === inputRef.current) {
+          return
+        }
+        restoreTypedQuery()
+        setOpen(false)
+      }, 200)
+    },
+    [autocompleteQuery, inputRef, restoreTypedQuery]
+  )
 
   const handleSelect = useCallback(
     ({ url, docLocation }: BrowserAddressBarSuggestion) => {
