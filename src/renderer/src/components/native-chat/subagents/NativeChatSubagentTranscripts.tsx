@@ -249,6 +249,7 @@ export function NativeChatSubagentTranscripts({
                     expandSignal={props.expandSignal}
                     structuredAttachments={props.structuredAttachments}
                     runtimeContext={props.runtimeContext}
+                    executionHostId={props.executionHostId}
                   />
                 ) : (
                   <NativeChatHostClockOffsetContext key={openId} value={hostClockOffsetMs}>
@@ -264,6 +265,7 @@ export function NativeChatSubagentTranscripts({
                       expandSignal={props.expandSignal}
                       structuredAttachments={props.structuredAttachments}
                       runtimeContext={props.runtimeContext}
+                      executionHostId={props.executionHostId}
                     />
                   </NativeChatHostClockOffsetContext>
                 )}

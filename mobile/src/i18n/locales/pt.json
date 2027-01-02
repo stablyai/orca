@@ -3783,7 +3783,7 @@
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Excluir \"{{name}}\" ({{branch}})?",
-      "deleteDestroysEnvironment": "Isto também destrói o ambiente \"{{environment}}\" que o Orca criou para ele, com as alterações não confirmadas e os terminais em execução nele.",
+      "deleteDestroysEnvironment": "Isto também destrói o ambiente \"{{environment}}\" que o Orca criou para ele, com as alterações não commitadas e os terminais em execução nele.",
       "deleteKeepsEnvironment": "O ambiente \"{{environment}}\" que o Orca criou para ele continua em execução: a receita não tem um passo de destruição.",
       "pin": "Fixar",
       "removeHost": "Remover host",
@@ -4647,11 +4647,11 @@
       "unstaged": "Não preparado",
       "commitFiles_one": "{{count}} arquivo",
       "commitFiles_other": "{{count}} arquivos",
-      "uncommittedFiles_one": "{{count}} não confirmado",
-      "uncommittedFiles_other": "{{count}} não confirmados",
+      "uncommittedFiles_one": "{{count}} sem commit",
+      "uncommittedFiles_other": "{{count}} sem commit",
       "viewedOfCount": "{{viewedCount}} de {{count}} visualizados",
       "commitFiles_many": "{{count}} arquivos",
-      "uncommittedFiles_many": "{{count}} não confirmados"
+      "uncommittedFiles_many": "{{count}} sem commit"
     },
     "failure": {
       "forkOriginalMissing": "{{agent}} não encontrou esta resposta no chat original. Abra-o e faça o fork a partir de lá.",
@@ -6715,7 +6715,8 @@
       "connectLinear": "Conectar Linear",
       "source": "Criar em",
       "linearTeamsEmpty": "Nenhuma equipe do Linear encontrada. Verifique a conexão com o Linear no computador.",
-      "linearTeamsFailed": "Não foi possível carregar as equipes do Linear."
+      "linearTeamsFailed": "Não foi possível carregar as equipes do Linear.",
+      "draftLoadFailed": "Não foi possível carregar seu rascunho"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal em Branco"
@@ -10821,6 +10822,18 @@
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
       "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+    },
+    "people": {
+      "title": "Pessoas",
+      "admin": "Administrador",
+      "member": "Membro",
+      "declined": "Recusado",
+      "emailNotSent": "E-mail não enviado",
+      "invited": "Convidado"
+    },
+    "member": {
+      "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
+      "adminOnly": "Só um administrador pode fazer isso."
     }
   },
   "hostMutation": {

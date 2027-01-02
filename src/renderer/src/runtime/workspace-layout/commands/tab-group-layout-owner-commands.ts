@@ -8,9 +8,9 @@ import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/p
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
 import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
-  mirrorWebRuntimeTabMove,
-  noteWebSessionTerminalUserMove
-} from '../../web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
+  beginWebSessionTerminalUserMove,
+  mirrorWebRuntimeTabMove
+} from '@/runtime/web-session-tabs-sync/placement/web-runtime-tab-move-mirror'
 import {
   expectMovedTabSelection,
   type MovedTabSelection
@@ -96,31 +96,36 @@ export function dropTabThroughLayoutOwner(
       entry.forget()
     }
   }
+  const pendingMove = beginWebSessionTerminalUserMove(worktreeId, drop.tabId)
   const sent = sendLayoutCommandToOwner(worktreeId, command, {
     // Forget after the answering frame; without a stream, retain selection intent for the reconnect snapshot.
     apply: (_result, origin) => {
+      pendingMove.commit()
       settle(layoutFramesFlowing(origin.framesKey))
     },
     asToday: () => {
-      settle()
-      if (pending && !pending.current()) {
-        return
-      }
-      if (completion) {
-        completion.moveHere(() => applyTabDropAsToday(worktreeId, drop))
-      } else {
-        applyTabDropAsToday(worktreeId, drop)
+      try {
+        settle()
+        if (pending && !pending.current()) {
+          return
+        }
+        if (completion) {
+          completion.moveHere(() => applyTabDropAsToday(worktreeId, drop))
+        } else {
+          applyTabDropAsToday(worktreeId, drop)
+        }
+      } finally {
+        pendingMove.cancel()
       }
     },
     refused: () => {
+      pendingMove.cancel()
       settle()
       completion?.refused()
     }
   })
-  if (sent) {
-    // Note on dispatch, not apply, to close the in-flight RPC/frame window.
-    noteWebSessionTerminalUserMove(worktreeId, drop.tabId)
-  } else {
+  if (!sent) {
+    pendingMove.cancel()
     settle()
   }
   return sent

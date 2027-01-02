@@ -229,11 +229,11 @@ export function toPublicCustomCliTerminal(
   }
 }
 
-export function resolveCustomCliAgentSelector(
-  entries: readonly CustomCliAgentConfig[],
+export function resolveCustomCliAgentSelector<T extends { id: string; name: string }>(
+  entries: readonly T[],
   selector: string,
   foldNames = true
-): { ok: true; entry: CustomCliAgentConfig } | { ok: false; error: string; ambiguous?: true } {
+): { ok: true; entry: T } | { ok: false; error: string; ambiguous?: true } {
   const trimmed = selector.trim()
   const matches = matchCustomAgents(entries, trimmed, foldNames)
   const [first] = matches
