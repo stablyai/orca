@@ -21,6 +21,8 @@ export type WorkerStartReceipt = {
   /** The paired server the worker was placed on. */
   server?: { environmentId?: string; name: string }
   state: string
+  /** The agent role recorded on the Task; absent when unset or from older hosts. */
+  kind?: 'worker' | 'reviewer'
   stage?: string
   turnStart?: string
   failedStage?: string

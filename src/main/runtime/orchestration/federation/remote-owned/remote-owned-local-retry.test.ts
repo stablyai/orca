@@ -2,11 +2,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import { peerCoordinatorCaller } from '../../addressing/orchestration-caller-identity'
-import { startWorker } from '../../../rpc/methods/orchestration/worker/worker-start-method'
 import {
   createWorkerReleaseFixture,
   isStartReceipt,
@@ -21,12 +20,12 @@ import { getRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-
 import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
 import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration/remote-owned-wire'
 import type { OrchestrationWorkerServer } from '../environment-transport'
-import { OrchestrationError } from '../../orchestration-error'
 import { startRemoteOwnedWorker } from './remote-owned-start'
 import { gitHubOfRemoteStart } from '../../../../bots/github/worker-without-github'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
+import { sendResult } from '../federation-send-interrupt-capability'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -50,12 +49,13 @@ type PairedServer = {
   startOnServer: (params: Record<string, unknown>, requestId: string) => Promise<unknown>
   /** Stops the attempt on the server and imports what its queue sends home. */
   stopOnServer: (dispatchId: string) => void
-  refuseNextStart: () => void
   /** Imports the server's queue in order, as the relay does, stopping before the first item
    *  `holdBack` names, as a page that ends there would. */
   deliver: (conversationId: string, holdBack?: (item: QueuedState) => boolean) => void
   /** Runs once the server has answered the next start, before that answer reaches this Orca. */
   beforeAnswer: (hook: (conversationId: string) => void) => void
+  /** Runs once this Orca has reserved the next start, before the server sees it. */
+  beforeServerStart: (hook: () => void) => void
   /** Answers the next start with this instead of starting anything on the server. */
   forgeNextAnswer: (answer: (sent: { adoptTaskId: string }) => unknown) => void
   /** Queue items the server sent that have not come home. */
@@ -64,7 +64,10 @@ type PairedServer = {
 
 type QueuedState = Pick<RemoteOwnedWorkerState, 'dispatch' | 'task'>
 
-async function withPairedServer(test: (paired: PairedServer) => Promise<void>): Promise<void> {
+async function withPairedServer(
+  test: (paired: PairedServer) => Promise<void>,
+  options: { capabilities?: readonly string[] } = {}
+): Promise<void> {
   const home = createWorkerReleaseFixture()
   const server = createWorkerReleaseFixture()
   try {
@@ -76,43 +79,54 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
       home.runtime.parts.orchestration,
       'resolveOrchestrationWorkerServer'
     ).mockResolvedValue(SERVER)
-    let refuseNext = false
     let answerHook: ((conversationId: string) => void) | undefined
     let forged: ((sent: { adoptTaskId: string }) => unknown) | undefined
+    const serverDispatcher = new RpcDispatcher({
+      runtime: server.runtime,
+      methods: ORCHESTRATION_METHODS
+    })
+    let beforeServerStartHook: (() => void) | undefined
     vi.spyOn(home.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
       async (_env, method, payload, _timeout, meta) => {
         if (method === 'status.get') {
           return {
             runtimeId: 'rt_server',
-            capabilities: [
+            capabilities: options.capabilities ?? [
               ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
               ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
             ]
           }
-        }
-        if (refuseNext) {
-          refuseNext = false
-          throw new OrchestrationError('invalid_argument', 'Refused.', { effectsApplied: false })
         }
         if (forged) {
           const answer = forged(Object(payload))
           forged = undefined
           return answer
         }
-        const caller = peerCoordinatorCaller(
-          server.db.peerRuns.admitPeerRun({
-            peerFingerprint: 'fp_home',
-            peerRun: meta!.orchestrationPeerRun!
-          })
-        )
-        const answer = await startWorker(
-          WorkerStartParams.parse({ ...Object(payload), from: caller.address }),
-          { runtime: server.runtime, orchestrationCaller: caller }
+        if (method === 'orchestration.workerStart') {
+          const before = beforeServerStartHook
+          beforeServerStartHook = undefined
+          before?.()
+        }
+        const answer = await serverDispatcher.dispatch(
+          {
+            id: 'server_call',
+            authToken: 'fixture',
+            method,
+            params: JSON.parse(JSON.stringify(payload)),
+            orchestrationRequestId: meta!.orchestrationRequestId,
+            orchestrationPeerRun: meta!.orchestrationPeerRun,
+            orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+          },
+          {
+            authenticatedCallerFingerprint: 'fp_home',
+            pairedDeviceId: 'device_home',
+            clientKind: 'runtime'
+          }
         )
         const hook = answerHook
         answerHook = undefined
         hook?.(meta!.orchestrationPeerRun!.conversationId)
-        return answer
+        return sendResult(answer)
       }
     )
 
@@ -163,12 +177,12 @@ async function withPairedServer(test: (paired: PairedServer) => Promise<void>): 
       server,
       startOnServer,
       stopOnServer,
-      refuseNextStart: () => {
-        refuseNext = true
-      },
       deliver,
       beforeAnswer: (hook) => {
         answerHook = hook
+      },
+      beforeServerStart: (hook) => {
+        beforeServerStartHook = hook
       },
       forgeNextAnswer: (answer) => {
         forged = answer
@@ -190,6 +204,19 @@ function lastServerStartPayload(home: WorkerReleaseFixture): unknown {
   return vi
     .mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
     .mock.calls.findLast(([, method]) => method === 'orchestration.workerStart')?.[2]
+}
+
+const KIND_CAPABILITIES = [
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
+] as const
+
+function startedDispatch(receipt: unknown): { taskId: string; dispatchId: string } {
+  if (!isStartReceipt(receipt) || !('taskId' in receipt) || typeof receipt.taskId !== 'string') {
+    throw new Error('expected a start receipt from the server')
+  }
+  return { taskId: receipt.taskId, dispatchId: receipt.dispatchId }
 }
 
 /** A start the server answers as failed: its worker's terminal could not be created in the existing workspace there. */
@@ -488,6 +515,251 @@ it('frees a Task for a retry when its abandon proves the worker failed, and stil
       status: 'failed',
       result: 'missing credentials'
     })
+  })
+})
+
+it('sends a worker role to a server that advertises it and keeps the role on both Tasks', async () => {
+  await withPairedServer(
+    async (paired) => {
+      const { taskId } = startedDispatch(
+        await paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_reviewer'
+        )
+      )
+      expect(paired.server.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+      expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+    },
+    { capabilities: KIND_CAPABILITIES }
+  )
+})
+
+it('does not write the initial worker role before the server accepts the start', async () => {
+  await withPairedServer(
+    async (paired) => {
+      let kindsBeforeServer: unknown
+      paired.beforeServerStart(() => {
+        kindsBeforeServer = paired.home.db.db.prepare('SELECT kind FROM tasks').all()
+      })
+      const { taskId } = startedDispatch(
+        await paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_role_deferred'
+        )
+      )
+      expect(kindsBeforeServer).toEqual([{ kind: null }])
+      expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+      expect(paired.server.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+    },
+    { capabilities: KIND_CAPABILITIES }
+  )
+})
+
+it('refuses an explicit worker role on a server that does not advertise it before any start', async () => {
+  await withPairedServer(async ({ home, server, startOnServer }) => {
+    await expect(
+      startOnServer(
+        { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+        'req_no_role'
+      )
+    ).rejects.toMatchObject({ code: 'capability_unsupported' })
+    expect(listRemoteDispatches(home.db, { limit: 1 })).toEqual([])
+    expect(home.db.db.prepare('SELECT COUNT(*) AS n FROM tasks').get()).toEqual({ n: 0 })
+    expect(server.db.db.prepare('SELECT COUNT(*) AS n FROM tasks').get()).toEqual({ n: 0 })
+  })
+})
+
+it('refuses a pre-marked reviewer Task on a server that does not advertise worker roles before any start', async () => {
+  await withPairedServer(async ({ home, server, startOnServer }) => {
+    const task = home.db.tasks.createTask({
+      spec: 'Review the redirect fix',
+      runId: home.activeRunId,
+      kind: 'reviewer'
+    })
+    await expect(startOnServer({ task: task.id }, 'req_premarked_reviewer')).rejects.toMatchObject({
+      code: 'capability_unsupported'
+    })
+    expect(listRemoteDispatches(home.db, { limit: 1 })).toEqual([])
+    expect(getRemotePlacement(home.db, task.id)).toBeUndefined()
+    expect(home.db.tasks.getTask(task.id)?.kind).toBe('reviewer')
+    expect(server.db.db.prepare('SELECT COUNT(*) AS n FROM tasks').get()).toEqual({ n: 0 })
+  })
+})
+
+it('refuses retrying a pre-marked reviewer Task on a server that does not advertise worker roles', async () => {
+  await withPairedServer(async (paired) => {
+    const { taskId, dispatchId } = await failOnServer(paired, 'req_failed_unmarked')
+    paired.home.db.tasks.setTaskKind(taskId, 'reviewer')
+    const serverDispatches = paired.server.db.db
+      .prepare('SELECT COUNT(*) AS n FROM dispatch_contexts')
+      .get()
+    await expect(
+      paired.startOnServer({ task: taskId, retryOf: dispatchId }, 'req_premarked_retry')
+    ).rejects.toMatchObject({ code: 'capability_unsupported' })
+    expect(
+      paired.server.db.db.prepare('SELECT COUNT(*) AS n FROM dispatch_contexts').get()
+    ).toEqual(serverDispatches)
+    expect(getRemotePlacement(paired.home.db, taskId)?.state).toBe('accepted')
+    expect(paired.server.db.tasks.getTask(taskId)?.kind).toBeNull()
+    expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+  })
+})
+
+it('keeps the accepted reviewer role when a same-request start with a different kind is refused', async () => {
+  await withPairedServer(
+    async (paired) => {
+      const { taskId } = startedDispatch(
+        await paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_role_same_key'
+        )
+      )
+      expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+
+      await expect(
+        paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'worker' },
+          'req_role_same_key'
+        )
+      ).rejects.toMatchObject({ code: 'request_mismatch' })
+
+      expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+      expect(paired.server.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+    },
+    { capabilities: KIND_CAPABILITIES }
+  )
+})
+
+it('keeps the accepted reviewer role when a retry with a different kind is refused by admission', async () => {
+  await withPairedServer(
+    async (paired) => {
+      vi.mocked(paired.server.runtime.parts.launches.createTerminal).mockRejectedValueOnce(
+        new Error('ENOSPC: no space left on device')
+      )
+      const failed = startedDispatch(
+        await paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_role_failed'
+        )
+      )
+      expect(paired.home.db.tasks.getTask(failed.taskId)?.kind).toBe('reviewer')
+
+      const other = await paired.startOnServer(
+        { spec: 'Ship the schema fields', agent: 'codex' },
+        'req_role_used'
+      )
+      expect(isStartReceipt(other)).toBe(true)
+      await expect(
+        paired.startOnServer(
+          { task: failed.taskId, retryOf: failed.dispatchId, kind: 'worker' },
+          'req_role_used'
+        )
+      ).rejects.toMatchObject({ code: 'request_mismatch' })
+
+      expect(paired.home.db.tasks.getTask(failed.taskId)?.kind).toBe('reviewer')
+      expect(paired.server.db.tasks.getTask(failed.taskId)?.kind).toBe('reviewer')
+    },
+    { capabilities: KIND_CAPABILITIES }
+  )
+})
+
+it('updates the home Task role when the server accepts a retry with a different kind', async () => {
+  await withPairedServer(
+    async (paired) => {
+      vi.mocked(paired.server.runtime.parts.launches.createTerminal).mockRejectedValueOnce(
+        new Error('ENOSPC: no space left on device')
+      )
+      const failed = startedDispatch(
+        await paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_role_before_retry'
+        )
+      )
+      const failedTaskId = failed.taskId
+
+      let kindBeforeServer: unknown
+      paired.beforeServerStart(() => {
+        kindBeforeServer = paired.home.db.tasks.getTask(failedTaskId)?.kind
+      })
+      const retried = await paired.startOnServer(
+        { task: failedTaskId, retryOf: failed.dispatchId, kind: 'worker' },
+        'req_role_retry_accepted'
+      )
+      expect(isStartReceipt(retried)).toBe(true)
+      expect(kindBeforeServer).toBe('reviewer')
+      expect(paired.home.db.tasks.getTask(failedTaskId)?.kind).toBe('worker')
+      expect(paired.server.db.tasks.getTask(failedTaskId)?.kind).toBe('worker')
+    },
+    { capabilities: KIND_CAPABILITIES }
+  )
+})
+
+it('recovers the accepted worker role from a recorded dispatch after a lost start', async () => {
+  await withPairedServer(
+    async (paired) => {
+      const call = vi.mocked(paired.home.runtime.parts.orchestration.callOrchestrationWorkerServer)
+      const answerCall = call.getMockImplementation()!
+      let dropAnswer = true
+      call.mockImplementation(async (...args) => {
+        const answer = await answerCall(...args)
+        if (dropAnswer && args[1] === 'orchestration.workerStart') {
+          dropAnswer = false
+          throw new RemoteRuntimeClientError('remote_runtime_unavailable', 'Connection closed.', {
+            pairingStage: 'connect'
+          })
+        }
+        return answer
+      })
+      await expect(
+        paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_role_recovery'
+        )
+      ).rejects.toThrow()
+      const taskId = String(Object(lastServerStartPayload(paired.home)).adoptTaskId)
+      const serverDispatch = paired.server.db.dispatches.getDispatchContext(taskId)
+      expect(serverDispatch).toBeDefined()
+      expect(paired.server.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+      paired.home.db.tasks.setTaskKind(taskId, null)
+      paired.server.db.db
+        .prepare(
+          `UPDATE mutation_receipts
+           SET state = 'pending', receipt = ?
+           WHERE method = 'orchestration.workerStart' AND state = 'completed'`
+        )
+        .run(
+          JSON.stringify({
+            accepted: { taskId, dispatchId: serverDispatch!.id, kind: 'reviewer' }
+          })
+        )
+
+      await expect(
+        paired.startOnServer(
+          { spec: 'Review the redirect fix', agent: 'codex', kind: 'reviewer' },
+          'req_role_recovery'
+        )
+      ).rejects.toMatchObject({
+        code: 'operation_unknown',
+        data: { dispatchId: serverDispatch!.id, kind: 'reviewer' }
+      })
+      expect(paired.home.db.tasks.getTask(taskId)?.kind).toBe('reviewer')
+      expect(getRemotePlacement(paired.home.db, taskId)).toMatchObject({
+        state: 'accepted',
+        dispatch_id: serverDispatch!.id
+      })
+      expect(paired.server.db.dispatches.getDispatchContext(taskId)?.id).toBe(serverDispatch!.id)
+    },
+    { capabilities: KIND_CAPABILITIES }
+  )
+})
+
+it('starts an unmarked worker on a server that does not advertise worker roles', async () => {
+  await withPairedServer(async (paired) => {
+    const { taskId } = startedDispatch(
+      await paired.startOnServer({ spec: 'Ship the schema fields', agent: 'codex' }, 'req_no_role')
+    )
+    expect(Object(lastServerStartPayload(paired.home))).not.toHaveProperty('kind')
+    expect(paired.server.db.tasks.getTask(taskId)?.kind).toBeNull()
   })
 })
 

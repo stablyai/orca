@@ -50,6 +50,38 @@ function reopenSettledAdoptedTask(
   }
 }
 
+function inheritedFollowUpKind(
+  orchestration: OrchestrationDb,
+  followUpEarlier: DispatchContextRow | undefined
+): StartingWorkerDispatchParams['taskKind'] {
+  if (!followUpEarlier) {
+    return undefined
+  }
+  const kind = orchestration.tasks.getTask(followUpEarlier.task_id)?.kind
+  return kind === 'worker' || kind === 'reviewer' ? kind : undefined
+}
+
+function resolveStartingTaskKind(
+  orchestration: OrchestrationDb,
+  params: StartingWorkerDispatchParams,
+  followUpEarlier: DispatchContextRow | undefined
+): StartingWorkerDispatchParams['taskKind'] {
+  return params.taskKind ?? inheritedFollowUpKind(orchestration, followUpEarlier)
+}
+
+function syncStartingTaskKind(
+  orchestration: OrchestrationDb,
+  task: TaskRow,
+  kind: StartingWorkerDispatchParams['taskKind']
+): StartingWorkerDispatchParams['taskKind'] {
+  const current = task.kind === 'worker' || task.kind === 'reviewer' ? task.kind : undefined
+  if (!kind || kind === current) {
+    return current
+  }
+  orchestration.tasks.setTaskKind(task.id, kind)
+  return kind
+}
+
 export class WorkerStartStore extends OrchestrationStore {
   createStartingWorkerDispatch(params: StartingWorkerDispatchParams): {
     dispatch: DispatchContextRow
@@ -116,6 +148,13 @@ export class WorkerStartStore extends OrchestrationStore {
         if (adopted && !params.retryOf) {
           reopenSettledAdoptedTask(this.orchestration, adopted, params.taskRunId)
         }
+        const retryEarlier = params.retryOf
+          ? this.orchestration.dispatches.getDispatchContextById(params.retryOf)
+          : undefined
+        const followUpEarlier = params.followUpOf
+          ? this.orchestration.dispatches.getDispatchContextById(params.followUpOf)
+          : undefined
+        const taskKind = resolveStartingTaskKind(this.orchestration, params, followUpEarlier)
         const existingTaskId = params.taskId || adopted?.id
         const task = existingTaskId
           ? this.orchestration.tasks.getTask(existingTaskId)
@@ -125,6 +164,7 @@ export class WorkerStartStore extends OrchestrationStore {
                 spec: params.taskSpec,
                 taskTitle: params.taskTitle,
                 displayName: params.taskDisplayName,
+                kind: taskKind,
                 deps: params.taskDeps,
                 parentId: params.taskParentId,
                 createdByTerminalHandle: params.taskCreatedByTerminalHandle,
@@ -139,6 +179,7 @@ export class WorkerStartStore extends OrchestrationStore {
           const taskId = params.taskId ?? ''
           throw taskNotFoundError(`Task ${taskId} was not found.`, { taskId })
         }
+        const acceptedTaskKind = syncStartingTaskKind(this.orchestration, task, params.taskKind)
         const peerRun = this.orchestration.peerRuns.getPeerRun(task.run_id)
         if (peerRun?.state === 'closed') {
           // Starts, follow-ups and helpers alike: its coordinator cancelled it.
@@ -185,17 +226,17 @@ export class WorkerStartStore extends OrchestrationStore {
            WHERE caller_fingerprint = ? AND request_id = ? AND state = 'pending'`
             )
             .run(
-              JSON.stringify({ accepted: { taskId: task.id, dispatchId: id } }),
+              JSON.stringify({
+                accepted: {
+                  taskId: task.id,
+                  dispatchId: id,
+                  ...(acceptedTaskKind ? { kind: acceptedTaskKind } : {})
+                }
+              }),
               accepting.callerFingerprint,
               accepting.requestId
             )
         }
-        const retryEarlier = params.retryOf
-          ? this.orchestration.dispatches.getDispatchContextById(params.retryOf)
-          : undefined
-        const followUpEarlier = params.followUpOf
-          ? this.orchestration.dispatches.getDispatchContextById(params.followUpOf)
-          : undefined
         const earlierDispatches = [retryEarlier, followUpEarlier].filter(
           (row): row is DispatchContextRow => Boolean(row)
         )

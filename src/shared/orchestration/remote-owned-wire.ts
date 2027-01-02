@@ -54,7 +54,9 @@ export const RemoteOwnedWorkerMail = lazyZodSchema(() =>
       .string()
       .regex(/^[A-Za-z0-9._-]{1,128}$/)
       .nullable(),
-    taskId: z.string().min(1).nullable()
+    taskId: z.string().min(1).nullable(),
+    /** The Task's recorded agent role; absent from older servers. */
+    taskKind: z.enum(['worker', 'reviewer']).nullish()
   })
 )
 export type RemoteOwnedWorkerMail = z.infer<typeof RemoteOwnedWorkerMail>
@@ -80,7 +82,9 @@ export const RemoteOwnedWorkerState = lazyZodSchema(() =>
     }),
     task: z.object({
       status: z.enum(['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked']),
-      result: z.string().nullable()
+      result: z.string().nullable(),
+      /** The Task's recorded agent role; absent from older servers. */
+      kind: z.enum(['worker', 'reviewer']).nullish()
     }),
     /** The server's report owner settled this change through its unobserved-prompt correction. */
     correctedUnobservedPrompt: z.boolean(),

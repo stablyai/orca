@@ -33,7 +33,16 @@ import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remot
 import { settleRemoteStartAnswer, type RemoteStartAnswer } from './remote-start-answer'
 import type { DispatchCreator } from '../dispatch-depth'
 
-type TaskCreation = Omit<Parameters<OrchestrationDb['tasks']['createTask']>[0], 'id' | 'runId'>
+type TaskCreation = Omit<
+  Parameters<OrchestrationDb['tasks']['createTask']>[0],
+  'id' | 'runId' | 'kind'
+>
+
+export type RemoteWorkerRole = 'worker' | 'reviewer'
+
+export function remoteWorkerRole(kind: unknown): RemoteWorkerRole | undefined {
+  return kind === 'worker' || kind === 'reviewer' ? kind : undefined
+}
 
 /**
  * Claims the Task for a start on the link's server before the start is sent: the Task is
@@ -85,7 +94,11 @@ export function reserveRemotePlacement(
     const task =
       db.tasks.getTask(params.taskId) ??
       (params.create
-        ? db.tasks.createTask({ ...params.create, id: params.taskId, runId: link.run_id })
+        ? db.tasks.createTask({
+            ...params.create,
+            id: params.taskId,
+            runId: link.run_id
+          })
         : undefined)
     if (!task || task.run_id !== link.run_id) {
       throw taskNotFoundError(`Task ${params.taskId} was not found in Run ${link.run_id}.`, {
@@ -211,7 +224,12 @@ export function retireNeverSentReservation(
   return undefined
 }
 
-export type StartedDispatch = { dispatchId: string; failure?: string; circuitBroken?: boolean }
+export type StartedDispatch = {
+  dispatchId: string
+  kind?: RemoteWorkerRole
+  failure?: string
+  circuitBroken?: boolean
+}
 
 /** The server said what became of a lost retry: the Dispatch it started, or that it never will. */
 export function settleLostRemoteRetry(
@@ -238,6 +256,8 @@ export function recordRemoteStart(
     conversationId: string
     dispatchId: string
     requestKey: string
+    /** The worker role this accepted start gives the home Task. */
+    kind?: 'worker' | 'reviewer'
     /** The workspace the server's answer says the start created. */
     worktreeId?: string | null
   }
@@ -277,10 +297,14 @@ export function adoptRemoteAttempt(
   const known = getRemoteDispatch(db, attempt.dispatchId)
   const record = ensureRemoteDispatchRecord(db, link, attempt, known)
   const placement = getRemotePlacement(db, attempt.taskId)
-  if (
-    placement?.conversation_id !== link.conversation_id ||
-    placement.dispatch_id === record.dispatch_id
-  ) {
+  if (placement?.conversation_id !== link.conversation_id) {
+    return record
+  }
+  const role = remoteWorkerRole(attempt.kind)
+  if (placement.dispatch_id === record.dispatch_id) {
+    if (role) {
+      db.tasks.setTaskKind(attempt.taskId, role)
+    }
     return record
   }
   if (known) {
@@ -290,6 +314,9 @@ export function adoptRemoteAttempt(
   db.db
     .prepare(`UPDATE remote_placements SET state = 'accepted', dispatch_id = ? WHERE task_id = ?`)
     .run(record.dispatch_id, attempt.taskId)
+  if (role) {
+    db.tasks.setTaskKind(attempt.taskId, role)
+  }
   const task = db.tasks.getTask(attempt.taskId)
   // A retry the server started reopens the Task here, as a local retry's claim does.
   if (task && task.status !== 'dispatched' && isRemoteDispatchActive(record)) {

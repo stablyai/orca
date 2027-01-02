@@ -5,7 +5,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import type { RuntimeClient } from '../runtime/client'
 import { callerChat } from '../automations/automation-caller-chat'
 import { getOptionalPositiveIntegerFlag } from '../arguments/flags'
-import { formatWorktreePs } from './worktree-ps-format'
+import { formatWorktreePs, shortWorktreePsBranch } from './worktree-ps-format'
 import { printResult } from '../output/command-result-output'
 import {
   annotateOmittedHostScope,
@@ -42,7 +42,14 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
     since === undefined
       ? await annotatePsRows(client, listed.worktrees)
       : <Row>(rows: Row[]): Row[] => rows
-  const worktrees = annotate(listed.worktrees.map(projectWorktreePsTerminalVerdict))
+  const annotated = annotate(listed.worktrees)
+  const worktrees = annotated.map((row) => {
+    const projected = projectWorktreePsTerminalVerdict(row)
+    if (!projected.branch?.startsWith('refs/heads/')) {
+      return projected
+    }
+    return { ...projected, branch: shortWorktreePsBranch(projected.branch) }
+  })
   // Whose area a workspace may already be: the other bots, beside the work they might own.
   const otherBots = since === undefined ? [] : await otherBotsOf(client, json)
   printResult(
@@ -50,7 +57,7 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
     json,
     () =>
       formatWorktreePs(
-        { ...listed, worktrees: annotate(listed.worktrees) },
+        { ...listed, worktrees: annotated },
         Date.now(),
         otherBots,
         since === undefined ? undefined : result.result.worktrees

@@ -221,6 +221,7 @@ export function composeOrchestrationDispatch(
     taskId: dispatch.task_id,
     dispatchId: dispatch.id,
     dispatchStatus: dispatch.status,
+    ...(task?.kind ? { kind: task.kind } : {}),
     ...(display.taskTitle ? { taskTitle: display.taskTitle } : {}),
     ...(display.displayName ? { displayName: display.displayName } : {}),
     ...(parent.handle ? { parentTerminalHandle: parent.handle } : {}),

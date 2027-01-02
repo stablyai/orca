@@ -33,6 +33,8 @@ import {
 export const AGENT_STATUS_STATES = ['working', 'blocked', 'waiting', 'done'] as const
 export type AgentStatusState = (typeof AGENT_STATUS_STATES)[number]
 export type AgentWorkingMode = 'monitoring'
+export const ORCHESTRATION_AGENT_KINDS = ['worker', 'reviewer', 'chat'] as const
+export type OrchestrationAgentKind = (typeof ORCHESTRATION_AGENT_KINDS)[number]
 
 // Accept custom nonempty agent names; the well-known TerminalAgent/unknown union is only a pattern-matching convenience.
 export type WellKnownAgentType = TerminalAgent | 'unknown'
@@ -43,6 +45,8 @@ export type AgentStatusOrchestrationContext = {
   dispatchId: string
   /** Runtime-authoritative lifecycle state. Hook-only contexts may omit it. */
   dispatchStatus?: 'pending' | 'dispatched' | 'completed' | 'failed' | 'circuit_broken'
+  /** Durable role recorded for the Task; absent unless explicitly set. */
+  kind?: OrchestrationAgentKind
   taskTitle?: string
   displayName?: string
   parentTerminalHandle?: string

@@ -1,6 +1,7 @@
 import { OrchestrationStore } from '../orchestration-store'
 import type Database from '../../../../sqlite/sync-database'
 import type { DispatchStatus, TaskStatus, TaskRow } from '../orchestration-records'
+import type { OrchestrationAgentKind } from '#shared/agent-status/contracts/agent-status-types'
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
 import { generateId } from '../generated-id'
 import type { TaskRuntimeLineageRow } from '../run-list-page'
@@ -43,6 +44,7 @@ export class TaskStore extends OrchestrationStore {
     spec: string
     taskTitle?: string
     displayName?: string
+    kind?: OrchestrationAgentKind
     deps?: string[]
     parentId?: string
     createdByTerminalHandle?: string
@@ -80,9 +82,9 @@ export class TaskStore extends OrchestrationStore {
         `INSERT INTO tasks (
          id, run_id, parent_id, created_by_terminal_handle, created_by_pane_key,
          created_by_process_incarnation, created_by_run_generation,
-         task_title, display_name, spec, status, deps
+         task_title, display_name, kind, spec, status, deps
        ) VALUES (
-         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
          CASE WHEN EXISTS (
            SELECT 1
            FROM json_each(?) requested
@@ -104,12 +106,17 @@ export class TaskStore extends OrchestrationStore {
         task.createdByRunGeneration ?? null,
         display.taskTitle || null,
         display.displayName || null,
+        task.kind ?? null,
         task.spec,
         depsJson,
         runId,
         depsJson
       )
     return this.db.prepare(`SELECT ${TASK_COLUMN_LIST} FROM tasks WHERE id = ?`).get(id) as TaskRow
+  }
+
+  setTaskKind(id: string, kind: OrchestrationAgentKind | null): void {
+    this.db.prepare('UPDATE tasks SET kind = ? WHERE id = ?').run(kind, id)
   }
 
   // Read creator Dispatch proof with the Task; runtime still verifies current pane/process identity.

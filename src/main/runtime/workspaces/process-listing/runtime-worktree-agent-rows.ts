@@ -10,6 +10,7 @@ import { windowlessAgentListVerdict } from './runtime-windowless-agent-verdict'
 
 import { runtimeWorktreeAgentRowForked } from './runtime-worktree-agent-row-fork'
 import type {
+  RuntimeWorktreeAgentKind,
   RuntimeWorktreeAgentRow,
   RuntimeWorktreePsSummary
 } from '#shared/worktree/catalog/runtime-worktree-contracts'
@@ -41,6 +42,8 @@ import {
 } from '#shared/agent-session/identity/orca-session-address'
 
 type OrchestrationDisplay = {
+  dispatchId?: string
+  kind?: RuntimeWorktreeAgentKind
   taskTitle?: string | null
   displayName?: string | null
   parentPaneKey?: string | null
@@ -55,6 +58,20 @@ function agentAddress(source: RuntimeWorktreeAgentSource): string | undefined {
   const sessionId =
     source.structuredHost && source.tabId ? structuredAgentSessionIdFromTabId(source.tabId) : null
   return sessionId && isOrcaSessionId(sessionId) ? formatOrcaSessionAddress(sessionId) : undefined
+}
+
+/** Explicit metadata wins; a dispatch is a worker, a structured session without one is a chat. */
+function agentKind(
+  source: Pick<RuntimeWorktreeAgentSource, 'structuredHost'>,
+  orchestration: OrchestrationDisplay | undefined
+): RuntimeWorktreeAgentKind {
+  if (orchestration?.kind) {
+    return orchestration.kind
+  }
+  if (orchestration) {
+    return 'worker'
+  }
+  return source.structuredHost ? 'chat' : 'worker'
 }
 
 const UNLISTED: AgentListVerdict = { listed: false }
@@ -180,6 +197,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
       paneKey: source.paneKey,
       ...(address ? { address } : {}),
       ...(source.orcaSessionId ? { orcaSessionId: source.orcaSessionId } : {}),
+      ...(orchestration?.dispatchId ? { dispatchId: orchestration.dispatchId } : {}),
+      kind: agentKind(source, orchestration),
       ...nesting,
       state: source.state,
       ...(source.workingMode ? { workingMode: source.workingMode } : {}),

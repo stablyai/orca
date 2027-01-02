@@ -20,7 +20,7 @@ import {
   recordRemoteAskMail
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
-import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
+import { adoptRemoteAttempt, remoteWorkerRole } from '../../db/remote-owned/remote-placements'
 import {
   getOpenRemoteRunLink,
   getRemoteRunLink,
@@ -333,11 +333,16 @@ function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer
     return
   }
   const seen = { taskId, dispatchId, worktreeId: answeredWorktreeId(answer) }
+  const kind = remoteWorkerRole(named.kind)
   const created = runLifecycleWriteTransaction(db.db, 'seed_remote_dispatch', () => {
     const open = getOpenRemoteRunLink(db, subject.link.conversation_id)
     const isNew = open !== undefined && !getRemoteDispatch(db, dispatchId)
     if (open) {
-      adoptRemoteAttempt(db, open, { ...seen, earlierDispatchId: subject.dispatchId })
+      adoptRemoteAttempt(db, open, {
+        ...seen,
+        ...(kind ? { kind } : {}),
+        earlierDispatchId: subject.dispatchId
+      })
     }
     return isNew
   })

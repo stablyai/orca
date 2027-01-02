@@ -44,6 +44,28 @@ import {
   workerLaunchAgent
 } from '../workers/launch/worker-launch-observation'
 
+function assertLegacyFederationCarriesRole(
+  db: FederatedWorkerStartRequest['db'],
+  serverName: string,
+  params: FederatedWorkerStartRequest['params'],
+  task: FederatedWorkerStartRequest['task']
+): void {
+  const existingRole = task ? (db.tasks.getTask(task.id)?.kind ?? null) : null
+  if (params.kind === undefined && (existingRole === null || existingRole === 'worker')) {
+    return
+  }
+  // Legacy federation has no host Task or role projection, so a role it records here couldn't reach the server.
+  const instruction =
+    existingRole !== null && existingRole !== 'worker'
+      ? `This Task is already marked ${existingRole}. Start locally or use a remote-owned server that supports worker roles. No effects were applied.`
+      : 'Start without --kind. No effects were applied.'
+  throw new OrchestrationError(
+    'capability_unsupported',
+    `Connected server ${serverName} uses legacy federation, which cannot carry worker roles. ${instruction}`,
+    { effectsApplied: false }
+  )
+}
+
 export async function startFederatedWorker(
   args: FederatedWorkerStartRequest
 ): Promise<WorkerStartReceipt> {
@@ -99,6 +121,7 @@ export async function startFederatedWorker(
       `Connected server ${server.name} does not support orchestration federation.`
     )
   }
+  assertLegacyFederationCarriesRole(db, server.name, params, task)
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
     createsWorktree,
@@ -136,6 +159,7 @@ export async function startFederatedWorker(
     taskSpec: params.spec,
     taskTitle: params.taskTitle,
     taskDisplayName: params.taskDisplayName,
+    taskKind: params.kind,
     taskDeps: args.taskDeps,
     taskParentId: params.parent,
     taskRunId: runId,

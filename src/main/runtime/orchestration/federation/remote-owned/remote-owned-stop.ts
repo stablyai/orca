@@ -9,6 +9,7 @@ import {
 } from '../../db/remote-owned/remote-dispatch-records'
 import type { RemoteRunLinkRow } from '../../db/remote-owned/remote-run-links'
 import {
+  remoteWorkerRole,
   retireNeverSentReservation,
   settleLostRemoteRetry,
   settleRemoteAttemptHere,
@@ -27,11 +28,16 @@ const EndedWithoutResult = lazyZodSchema(() =>
 const StartRequest = lazyZodSchema(() =>
   z.object({ method: z.literal('orchestration.workerStart'), receipt: z.unknown() })
 )
-const NamedDispatch = lazyZodSchema(() => z.object({ dispatchId: z.string().min(1) }))
+const NamedDispatch = lazyZodSchema(() =>
+  z.object({ dispatchId: z.string().min(1), kind: z.string().nullish() })
+)
 // The receipt of a start still running there.
 const AcceptedStart = lazyZodSchema(() => z.object({ accepted: NamedDispatch }))
 const LatestDispatch = lazyZodSchema(() =>
-  z.object({ dispatch: z.object({ id: z.string().min(1) }) })
+  z.object({
+    dispatch: z.object({ id: z.string().min(1) }),
+    taskKind: z.string().nullish()
+  })
 )
 
 /** A stop is owed until the server proves it; the ordinary stop answers when it can, and the pull loop resends otherwise. */
@@ -100,12 +106,14 @@ async function askAboutLostRetry(
     }
     return askAboutTakenRetry(callServer, key)
   }
-  const latest = LatestDispatch.safeParse(await callServer('orchestration.dispatchShow', { task }))
-    .data?.dispatch.id
-  if (latest === dispatch) {
+  const latest = LatestDispatch.safeParse(
+    await callServer('orchestration.dispatchShow', { task })
+  ).data
+  if (latest?.dispatch.id === dispatch) {
     return 'never'
   }
-  return latest ? { dispatchId: latest } : undefined
+  const kind = remoteWorkerRole(latest?.taskKind)
+  return latest ? { dispatchId: latest.dispatch.id, ...(kind ? { kind } : {}) } : undefined
 }
 
 async function askAboutTakenRetry(
@@ -118,7 +126,14 @@ async function askAboutTakenRetry(
   const receipt = request.data?.receipt
   const running = AcceptedStart.safeParse(receipt)
   const named = running.success ? running.data.accepted : NamedDispatch.safeParse(receipt).data
-  return named && { dispatchId: named.dispatchId, ...failedStartOutcome(receipt) }
+  const kind = remoteWorkerRole(named?.kind)
+  return (
+    named && {
+      dispatchId: named.dispatchId,
+      ...(kind ? { kind } : {}),
+      ...failedStartOutcome(receipt)
+    }
+  )
 }
 
 /**

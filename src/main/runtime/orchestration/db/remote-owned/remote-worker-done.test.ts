@@ -63,9 +63,14 @@ describe('worker_done from a worker on a paired server', () => {
     server.close()
   })
 
-  function startOnServer(taskId: string, terminal: string): string {
+  function startOnServer(taskId: string, terminal: string, kind?: 'worker' | 'reviewer'): string {
     if (!server.tasks.getTask(taskId)) {
-      server.tasks.createTask({ id: taskId, spec: 'work', runId: peerRunId })
+      server.tasks.createTask({
+        id: taskId,
+        spec: 'work',
+        runId: peerRunId,
+        ...(kind ? { kind } : {})
+      })
     }
     return createRootDispatch(server, taskId, terminal).id
   }
@@ -235,6 +240,18 @@ describe('worker_done from a worker on a paired server', () => {
     const read = (await peerMailAcknowledgment(home, moved, new Map(), checks))?.readReports ?? []
     settleReadPeerWorkerReports(server, 'fp_home', read)
     expect(server.inbox.getMessageById(sent.id)?.read).toBe(1)
+  })
+
+  it('imports the accepted reviewer role from queued worker state and mail', () => {
+    const dispatchId = startOnServer(TASK, 'term_worker', 'reviewer')
+
+    importQueuedHome()
+    expect(home.tasks.getTask(TASK)?.kind).toBe('reviewer')
+
+    home.tasks.setTaskKind(TASK, null)
+    sendWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    importQueuedHome()
+    expect(home.tasks.getTask(TASK)?.kind).toBe('reviewer')
   })
 
   it('still rejects a report naming a Dispatch or Task this Orca does not know', () => {

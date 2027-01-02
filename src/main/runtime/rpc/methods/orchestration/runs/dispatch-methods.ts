@@ -298,7 +298,8 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       const remote = !params.preamble && currentRemoteAttempt(db, params.task)
       if (remote) {
         const { dispatch } = await remoteWorkerShow(runtime, remote)
-        return { dispatch }
+        const taskKind = db.tasks.getTask(params.task)?.kind
+        return { dispatch, ...(taskKind ? { taskKind } : {}) }
       }
       const ctx = db.dispatches.getDispatchContext(params.task)
       const task = db.tasks.getTask(params.task)
@@ -334,7 +335,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         return { dispatch: ctx ?? null, preamble }
       }
 
-      return { dispatch: ctx ?? null }
+      return { dispatch: ctx ?? null, ...(task?.kind ? { taskKind: task.kind } : {}) }
     }
   }),
 

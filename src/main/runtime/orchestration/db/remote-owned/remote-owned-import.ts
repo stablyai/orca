@@ -179,7 +179,11 @@ function importWorkerMail(
   deletedChat: ((run: RunRow) => string | undefined) | undefined
 ): ImportedRemoteOwnedMail | undefined {
   if (mail.dispatchId && mail.taskId) {
-    adoptRemoteAttempt(db, link, { taskId: mail.taskId, dispatchId: mail.dispatchId })
+    adoptRemoteAttempt(db, link, {
+      taskId: mail.taskId,
+      dispatchId: mail.dispatchId,
+      kind: mail.taskKind
+    })
     if (mail.message.type === 'worker_done') {
       recordRemoteDispatchReport(db, mail.dispatchId, mail.message.subject)
     }
@@ -247,6 +251,7 @@ function importWorkerState(
     dispatchId: dispatch.id,
     agent: dispatch.agent,
     worktreeId: dispatch.worktreeId,
+    kind: state.task.kind,
     earlierDispatchId: dispatch.followUpOf ?? dispatch.creatorDispatchId,
     followUpOf: dispatch.followUpOf
   })

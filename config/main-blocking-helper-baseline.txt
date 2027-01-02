@@ -1103,7 +1103,8 @@
 1 src/main/runtime/orchestration/db/schema/migrate-v55.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v56.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v58.ts
-29 src/main/runtime/orchestration/db/schema/migrate.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v59.ts # one-shot schema upgrade at database open adds tasks.kind
+30 src/main/runtime/orchestration/db/schema/migrate.ts # +1 one-shot: runs the v59 tasks.kind migration at database open
 10 src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew.ts
 16 src/main/runtime/orchestration/db/schema/schema-column-probes.ts
 1 src/main/runtime/orchestration/db/schema/structured-worker-orca-session-backfill.ts

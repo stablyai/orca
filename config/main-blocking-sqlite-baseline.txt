@@ -220,6 +220,7 @@
 1 src/main/runtime/orchestration/db/schema/migrate-v55.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v56.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v58.ts
+1 src/main/runtime/orchestration/db/schema/migrate-v59.ts # one-shot schema upgrade at database open adds tasks.kind
 9 src/main/runtime/orchestration/db/schema/migrate.ts
 15 src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew.ts
 19 src/main/runtime/orchestration/db/schema/schema-column-probes.ts
@@ -228,7 +229,7 @@
 2 src/main/runtime/orchestration/db/tasks/task-start-claim.ts
 6 src/main/runtime/orchestration/db/tasks/task-status-queries.ts
 4 src/main/runtime/orchestration/db/tasks/task-status-transition.ts
-20 src/main/runtime/orchestration/db/tasks/task-store.ts
+22 src/main/runtime/orchestration/db/tasks/task-store.ts # +2: setTaskKind writes the explicit worker-start role in the start transaction
 2 src/main/runtime/orchestration/db/worker-dispatch/external-worker-terminal-holds.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/same-name-worker-start.ts
 8 src/main/runtime/orchestration/db/worker-dispatch/worker-created-worktrees.ts

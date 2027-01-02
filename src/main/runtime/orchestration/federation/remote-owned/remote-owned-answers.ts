@@ -30,6 +30,7 @@ export const StartedOnServer = lazyZodSchema(() =>
     taskId: z.string().min(1).optional(),
     run: z.object({ id: z.string().min(1) }).optional(),
     agent: z.string().nullable().optional(),
+    kind: z.unknown().optional(),
     launch: z.unknown().optional(),
     state: z.string().optional()
   })

@@ -64,7 +64,7 @@ SELECT d.id AS dispatch_id, pr.conversation_id, pr.home_run_id, pr.run_id AS pee
     'worktreeId', w.worktree_id, 'creatorDispatchId', d.creator_dispatch_id,
     'followUpOf', d.follow_up_of_dispatch_id
   ) AS dispatch_json,
-  json_object('status', t.status, 'result', t.result) AS task_json
+  json_object('status', t.status, 'result', t.result, 'kind', t.kind) AS task_json
 FROM dispatch_contexts d
 JOIN peer_runs pr ON pr.run_id = d.run_id
 JOIN tasks t ON t.id = d.task_id
@@ -141,11 +141,12 @@ function peerRunMailItem(row: string): string {
            'body', ${row}.body, 'payload', ${row}.payload, 'priority', ${row}.priority,
            'threadId', ${row}.thread_id, 'replyTo', ${row}.reply_to
          ),
-         'dispatchId', p.dispatch_id, 'taskId', p.task_id
+         'dispatchId', p.dispatch_id, 'taskId', p.task_id, 'taskKind', t.kind
        ) AS payload
      FROM peer_runs pr
      LEFT JOIN message_dispatch_provenance p ON p.message_id = ${row}.id
        AND p.dispatch_id IN (SELECT id FROM dispatch_contexts WHERE run_id = pr.run_id)
+     LEFT JOIN tasks t ON t.id = p.task_id
      WHERE ${row}.to_handle = 'run:' || pr.run_id`
 }
 

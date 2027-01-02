@@ -123,6 +123,14 @@ export function parseOrchestration(value: unknown): Record<string, unknown> | nu
   ) {
     return null
   }
+  if (
+    value.kind !== undefined &&
+    value.kind !== 'worker' &&
+    value.kind !== 'reviewer' &&
+    value.kind !== 'chat'
+  ) {
+    return null
+  }
   if (value.attention !== undefined && !isPlainRecord(value.attention)) {
     return null
   }

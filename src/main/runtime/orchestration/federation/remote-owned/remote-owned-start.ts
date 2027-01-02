@@ -6,7 +6,8 @@ import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orche
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -26,9 +27,11 @@ import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import {
+  remoteWorkerRole,
   recordRemoteStart,
   releaseRemotePlacement,
-  reserveRemotePlacement
+  reserveRemotePlacement,
+  type RemoteWorkerRole
 } from '../../db/remote-owned/remote-placements'
 import {
   markRemotePlacementNeverSent,
@@ -91,6 +94,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     run: _run,
     on: _on,
     task: _task,
+    kind: _kind,
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
@@ -106,6 +110,36 @@ export function serverStartOptions(params: WorkerStartInput) {
 /** One ID for the Task here and the start there, from the start's retry key, so a retry finds both. */
 function adoptedTaskId(key: string): string {
   return `task_${createHash('sha256').update(`task\n${key}`).digest('hex').slice(0, 12)}`
+}
+
+async function negotiateRemoteWorkerRole(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  server: OrchestrationWorkerServer,
+  params: WorkerStartInput,
+  existingTask: { kind: string | null } | undefined,
+  taskId: string
+): Promise<{ requestedKind?: RemoteWorkerRole; kindSupported: boolean }> {
+  const requestedKind = remoteWorkerRole(
+    params.kind ?? existingTask?.kind ?? db.tasks.getTask(taskId)?.kind
+  )
+  const mustSendRole = params.kind !== undefined || requestedKind === 'reviewer'
+  if (!mustSendRole && requestedKind === undefined) {
+    return { requestedKind, kindSupported: false }
+  }
+  const kindSupported = await serverSupports(
+    runtime,
+    server,
+    ORCHESTRATION_WORKER_START_KIND_RUNTIME_CAPABILITY
+  )
+  if (mustSendRole && !kindSupported) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Connected server ${server.name} does not support worker roles. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
+  return { requestedKind, kindSupported }
 }
 
 /** Reserve the Task locally before launching on the server, then record the attempt on reply. */
@@ -131,6 +165,17 @@ export async function startRemoteOwnedWorker(
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
+  // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
+  const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
+  const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
+  const { requestedKind, kindSupported } = await negotiateRemoteWorkerRole(
+    runtime,
+    db,
+    server,
+    params,
+    existingTask,
+    taskId
+  )
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
   const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
     runtime,
@@ -143,9 +188,6 @@ export async function startRemoteOwnedWorker(
   const withCodeWorkTip = await prepareCodeWorkTip(ctx)
   const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const { run } = bindRun()
-  // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
-  const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
-  const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
@@ -188,6 +230,7 @@ export async function startRemoteOwnedWorker(
   )
   const baseParams = {
     ...options,
+    ...(kindSupported && requestedKind ? { kind: requestedKind } : {}),
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
     ...(params.retryOf && !attemptHere
       ? { retryOf: params.retryOf, task: task.id }
@@ -225,16 +268,17 @@ export async function startRemoteOwnedWorker(
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    const neverSent = settleUnansweredStart(
+    const neverSent = settleUnansweredStart({
       runtime,
-      link.conversation_id,
+      conversationId: link.conversation_id,
       taskId,
-      forward.key,
+      key: forward.key,
       error,
-      !existingTask,
+      requestedKind,
+      createdByStart: !existingTask,
       nothingSent,
       sendAttempt
-    )
+    })
     throw nameRefusingComputer(
       inServerTerms(error, { server: server.name, forward, neverSent }),
       server.name
@@ -246,6 +290,7 @@ export async function startRemoteOwnedWorker(
   if (started.success) {
     // The server's receipt names the agent in its launch, as a local start's does.
     const agent = started.data.agent ?? workerLaunchAgent(started.data.launch)
+    const acceptedKind = remoteWorkerRole(started.data.kind) ?? requestedKind
     const recorded = recordRemoteStart(db, {
       conversationId: link.conversation_id,
       taskId,
@@ -255,6 +300,7 @@ export async function startRemoteOwnedWorker(
       answeredTaskId: started.data.taskId,
       agent,
       worktreeId: answeredWorktreeId(receipt),
+      ...(acceptedKind ? { kind: acceptedKind } : {}),
       ...failedStartOutcome(receipt)
     })
     if (!recorded) {
@@ -296,24 +342,43 @@ export async function startRemoteOwnedWorker(
 
 /** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it.
  *  Returns whether it is now recorded as never sent. */
-function settleUnansweredStart(
-  runtime: OrcaRuntimeService,
-  conversationId: string,
-  taskId: string,
-  key: string,
-  error: unknown,
-  createdByStart: boolean,
-  nothingSent: boolean,
+function settleUnansweredStart(input: {
+  runtime: OrcaRuntimeService
+  conversationId: string
+  taskId: string
+  key: string
+  error: unknown
+  requestedKind: RemoteWorkerRole | undefined
+  createdByStart: boolean
+  nothingSent: boolean
   sendAttempt: number
-): boolean {
+}): boolean {
+  const {
+    runtime,
+    conversationId,
+    taskId,
+    key,
+    error,
+    requestedKind,
+    createdByStart,
+    nothingSent,
+    sendAttempt
+  } = input
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const data = errorData(error)
   const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
+  const kind = remoteWorkerRole(data?.kind) ?? requestedKind
   const outcomeUnknown =
     (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
     (serverNeverAnswered(error) && data?.effectsApplied !== false)
   if (named) {
-    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
+    recordRemoteStart(db, {
+      conversationId,
+      taskId,
+      dispatchId: named,
+      requestKey: key,
+      ...(kind ? { kind } : {})
+    })
   } else if (!outcomeUnknown) {
     releaseRemotePlacement(db, taskId, key, { createdByStart })
   } else if (nothingSent && failedBeforeSending(error)) {

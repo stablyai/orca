@@ -141,11 +141,26 @@ function withTerminalParents(
 function nest(
   contexts: Contexts,
   pane: string,
-  { task_id: taskId, id: dispatchId, status: dispatchStatus }: SettledAssignment,
+  {
+    task_id: taskId,
+    id: dispatchId,
+    status: dispatchStatus,
+    task_title: taskTitle,
+    display_name: displayName,
+    kind
+  }: SettledAssignment,
   restoredParentPaneKey: string | undefined
 ): void {
   if (restoredParentPaneKey && restoredParentPaneKey !== pane) {
-    contexts[pane] = { taskId, dispatchId, dispatchStatus, restoredParentPaneKey }
+    const title = taskTitle || displayName || undefined
+    contexts[pane] = {
+      taskId,
+      dispatchId,
+      dispatchStatus,
+      restoredParentPaneKey,
+      ...(title ? { taskTitle: title } : {}),
+      ...(kind ? { kind } : {})
+    }
   } else {
     delete contexts[pane]
   }
