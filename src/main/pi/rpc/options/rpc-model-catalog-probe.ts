@@ -115,7 +115,15 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
             prefixArgs,
             cwd,
             env,
-            configFiles: [join(accountDir, 'models.json'), join(accountDir, 'settings.json')],
+            configFiles: [
+              join(accountDir, 'models.json'),
+              join(accountDir, 'settings.json'),
+              // Pi persists fetched provider catalogs in models-store.json; without it a
+              // catalog refresh leaves the stamp unchanged and the cached listing stale.
+              // fileStamp hashes it up to MAX_HASHED_CONFIG_BYTES and falls back to file
+              // identity above that, so even a large catalog still expires the listing.
+              join(accountDir, 'models-store.json')
+            ],
             inspectInstallPackage: true
           }),
           // Pi rewrites auth.json on every token refresh, so only its providers count; missing equals
