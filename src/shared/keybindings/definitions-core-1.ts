@@ -264,12 +264,8 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     group: 'Global',
     scope: 'global',
     searchKeywords: ['shortcut', 'sidebar', 'session', 'history', 'agent', 'vault', 'search'],
-    // macOS extends the right-sidebar panel family (E/F/G/I/H); Linux/Windows already use Mod+Shift+H for sidebar.projects.toggleCollapse.
-    defaultBindings: {
-      darwin: ['Mod+Shift+H'],
-      linux: [],
-      win32: []
-    },
+    // Matches Cursor / Grok Build composer.showComposerHistory (Mod+Alt+'); avoids VS Code Replace in Files (Mod+Shift+H) and Orca browser.showHistory (Mod+Y).
+    defaultBindings: platformBindings(['Mod+Alt+Quote']),
     implicitDefaultYields: true
   },
   {
