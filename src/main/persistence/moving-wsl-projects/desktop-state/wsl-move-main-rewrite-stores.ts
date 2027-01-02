@@ -3,6 +3,7 @@
  * routing, the local session's focus, then the host partition's seed. Each re-reads the profile,
  * so a run after a crash before its ledger entry finds its own earlier write and changes nothing.
  */
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import type { StorePartsPick } from '../../loading-store/store-parts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type {
@@ -28,6 +29,24 @@ import {
 import { rewriteWslMoveUiRouting } from './wsl-move-ui-routing-rewrite'
 import { holdWslMoveWindowWrites } from '../quiescence/wsl-move-window-write-hold'
 
+export function flushWslMoveProfile(
+  profile: Pick<Store, 'flushPendingOrThrowAsync'>
+): Promise<void> {
+  return isDesktopCoreOwnerBackend()
+    ? profile.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    : profile.flushPendingOrThrowAsync()
+}
+
+let flushBeforeReload: (() => Promise<void>) | undefined
+
+export function setWslMoveWindowFlush(flush?: () => Promise<void>): void {
+  flushBeforeReload = flush
+}
+
+export function getWslMoveWindowFlush(): (() => Promise<void>) | undefined {
+  return flushBeforeReload
+}
+
 export type WslMoveMainRewriteProfile = Pick<
   Store,
   'getUI' | 'updateUI' | 'getWorkspaceSession' | 'flushPendingOrThrowAsync'
@@ -40,7 +59,7 @@ export type WslMoveMainRewriteProfile = Pick<
  */
 export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProfile): void {
   // Resolves once this pass's writes are on disk, not merely scheduled.
-  const flush = (): Promise<void> => profile.flushPendingOrThrowAsync()
+  const flush = (): Promise<void> => flushBeforeReload?.() ?? flushWslMoveProfile(profile)
   registerWslMoveDesktopRewriteStore({
     id: 'ui-routing',
     side: 'main',

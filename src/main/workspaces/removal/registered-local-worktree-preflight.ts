@@ -56,7 +56,7 @@ import {
   restoreWorktreeLinkedPaths,
   type RemovedWorktreeLink
 } from '../linked-paths/worktree-symlinks'
-import { ensureCheckoutDeletable } from '../../filesystem/undeletable-folder'
+import { ensureCheckoutDeletable, readMountPoints } from '../../filesystem/undeletable-folder'
 import { worktreeRemovalLifetime } from './worktree-removal-lifetime'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
 import {
@@ -192,7 +192,9 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
   canSkipLocked?: boolean
-  verifyCompanions?: () => Promise<void>
+  verifyCompanions?: (mounts?: Promise<string[]>) => Promise<void>
+  /** The mount list this delete already read for its companions. */
+  mounts?: Promise<string[]>
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
   /** Only directly after listing, before any hook, filesystem access or wait. */
   prelistedWorktrees?: readonly GitWorktreeInfo[]
@@ -209,7 +211,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
   const discardSubmoduleWork = force && args.discardSubmoduleWork === true
-  await args.verifyCompanions?.()
+  const mounts = args.mounts ?? readMountPoints()
+  await args.verifyCompanions?.(mounts)
   const canonicalWorktreePath = registeredWorktree.path
   const rootId =
     process.platform === 'darwin' ? await readFinderCleanupRootId(canonicalWorktreePath) : undefined
@@ -221,6 +224,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     localOptions,
     hasLocalOptions,
     accepted: args.checkoutGuard,
+    mounts,
     prelistedWorktrees: args.prelistedWorktrees
   })
   const refreshed = findRegisteredDeletableWorktree(
@@ -269,11 +273,16 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       discardSubmoduleWork,
       forcedCheck
     )
+  // Without a marker only the Git entry goes; files stay, so their folders cannot block it.
+  const deletesFiles = !guard.markerOptions.forbidAnyMarker
   try {
+    // Before Git, whose status would wait on a drive that no longer answers.
+    if (deletesFiles) {
+      await ensureCheckoutDeletable(canonicalWorktreePath, { mounts, skipFolders: true })
+    }
     await preflight(guard.markerOptions, reads.forcedCheck)
-    // Without a marker only the Git entry goes; files stay, so their folders cannot block it.
-    if (!guard.markerOptions.forbidAnyMarker) {
-      await ensureCheckoutDeletable(canonicalWorktreePath)
+    if (deletesFiles) {
+      await ensureCheckoutDeletable(canonicalWorktreePath, { mounts })
     }
   } catch (error) {
     throw removalPreflightError(error, canonicalWorktreePath, {

@@ -169,6 +169,24 @@ export function decideWorkerTerminalRelease(
   }
 }
 
+export type SeenWorkerTerminal = Pick<
+  WorkerTerminalResourceRow,
+  'owner_dispatch_id' | 'host_scope' | 'release_state' | 'retained_reason'
+>
+
+/** Whether the row still reads as the caller saw it before its awaited proof. */
+export function isWorkerTerminalAsSeen(
+  resource: SeenWorkerTerminal,
+  seen: SeenWorkerTerminal
+): boolean {
+  return (
+    resource.owner_dispatch_id === seen.owner_dispatch_id &&
+    resource.host_scope === seen.host_scope &&
+    resource.release_state === seen.release_state &&
+    resource.retained_reason === seen.retained_reason
+  )
+}
+
 export function isUserKeptWorkerTerminal(
   resource: Pick<WorkerTerminalResourceRow, 'release_state' | 'retained_reason'>
 ): boolean {

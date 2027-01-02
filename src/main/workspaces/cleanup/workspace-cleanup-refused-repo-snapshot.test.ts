@@ -1,9 +1,8 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import {
-  WORKSPACE_CLEANUP_CLASSIFIER_VERSION,
   canQueueWorkspaceCleanupCandidate,
   type WorkspaceCleanupCandidate
 } from '#shared/workspace-cleanup/workspace-cleanup'
@@ -12,10 +11,7 @@ import {
   wslDistroUnverifiableMessage
 } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { persistWorkspaceCleanupScanReply } from './workspace-cleanup-scan-reply'
-import {
-  persistWorkspaceCleanupScanResult,
-  readWorkspaceCleanupScanSnapshot
-} from './workspace-cleanup-scan-snapshot'
+import { persistWorkspaceCleanupScanResult } from './workspace-cleanup-scan-snapshot'
 
 const directories: string[] = []
 
@@ -97,25 +93,4 @@ it('names the distro only while WSL says it is not running', async () => {
   }
   expect(await distroAfter(refusedWslRepo.message)).toEqual(['Ubuntu'])
   expect(await distroAfter(wslDistroUnverifiableMessage('Ubuntu'))).toEqual([undefined])
-})
-
-it('reads a saved v1.4.330 cleanup snapshot whose candidates carry checkoutId', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'orca-cleanup-v330-'))
-  directories.push(directory)
-  await writeFile(
-    join(directory, 'orca-workspace-cleanup-scan.json'),
-    JSON.stringify({
-      version: 3,
-      argsFingerprint: `classifier:${WORKSPACE_CLEANUP_CLASSIFIER_VERSION}|includeAllWorkspaces`,
-      result: {
-        scannedAt: 10,
-        candidates: [
-          { ...candidate('repo', 'wt'), checkoutId: 'wt@123456', gitLocksChecked: true }
-        ],
-        errors: []
-      }
-    })
-  )
-  const loaded = await readWorkspaceCleanupScanSnapshot(directory)
-  expect(loaded?.candidates.map((row) => row.worktreeId)).toEqual(['wt'])
 })

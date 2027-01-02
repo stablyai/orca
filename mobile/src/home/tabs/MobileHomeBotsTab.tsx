@@ -51,7 +51,7 @@ export function MobileHomeBotsTab(props: {
   data: MobileHomeData
   onCancelOpening: (() => void) | null
   bottomInset: number
-  /** The tab is showing; a hidden tab keeps its list but drops its bar. */
+  /** The tab is showing. */
   active: boolean
   screenFocused?: boolean
   onSubViewOpenChange?: (open: boolean) => void
@@ -194,7 +194,7 @@ export function MobileHomeBotsTab(props: {
     onOpenBot
   })
   const waitingForBots = notice.kind === 'waiting'
-  const searchable = props.active && data.hostCatalogLoaded && (rows.length > 0 || waitingForBots)
+  const hasSearchBar = data.hostCatalogLoaded && (listedRows.length > 0 || waitingForBots)
   const allowed =
     props.active &&
     data.hostCatalogLoaded &&
@@ -211,12 +211,12 @@ export function MobileHomeBotsTab(props: {
     barHeight,
     onBarHeight
   })
-  // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
+  // Without its bar (no bots), the tab covers nothing above the tab bar.
   useEffect(() => {
-    if (!searchable && !needsYou.isOpen) {
+    if (!hasSearchBar && !needsYou.isOpen) {
       onBarHeight(0)
     }
-  }, [searchable, needsYou.isOpen, onBarHeight])
+  }, [hasSearchBar, needsYou.isOpen, onBarHeight])
   // So the next launch's skeleton has the shape of this list.
   useEffect(() => {
     if (data.botsListReady && !waitingForBots) {
@@ -336,7 +336,7 @@ export function MobileHomeBotsTab(props: {
   }
   const narrowed = listedRows.length > 0 && query.trim() !== ''
   const listStyle = [
-    { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
+    { paddingBottom: hasSearchBar ? barHeight + spacing.sm : props.bottomInset },
     isWideLayout && {
       maxWidth: contentMaxWidth,
       width: '100%' as const,
@@ -421,7 +421,7 @@ export function MobileHomeBotsTab(props: {
         </ScrollAnimated.ScrollView>
       )}
       <SearchScroll query={query} list={tabTitle.list} />
-      {searchable && !needsYou.isOpen ? (
+      {hasSearchBar && !needsYou.isOpen ? (
         <MobileHomeBotsBottomBar
           query={query}
           onQueryChange={setQuery}

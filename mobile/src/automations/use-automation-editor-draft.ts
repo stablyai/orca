@@ -20,9 +20,11 @@ import {
 
 /** Which part of the editor a detail row opens; none opens all of it. */
 export type AutomationEditorSection = 'prompt' | 'where' | 'when'
+/** The project and workspace are one choice. */
+export const TARGET_FIELDS: readonly string[] = ['setupId', 'workspaceMode', 'workspaceId']
 export const SECTION_FIELDS: Record<AutomationEditorSection, readonly string[]> = {
   prompt: ['prompt'],
-  where: ['setupId', 'workspaceMode', 'workspaceId', 'agentId', 'reuseSession'],
+  where: [...TARGET_FIELDS, 'agentId', 'reuseSession'],
   when: ['rrule', 'timezone']
 }
 
@@ -138,24 +140,31 @@ export function useAutomationEditorDraft(
     /** The form rebuilt from what the computer holds, with everything edited so far on top. */
     rebase: (form: AutomationDraft) => {
       const before = new Map(Object.entries(original.current))
-      const kept = new Set(chosen.current)
+      // Later ones drop a field put back to its saved value, or a save would undo the computer's change.
+      const kept = new Set(confirmed.current ? [] : chosen.current)
       original.current = { ...form }
       confirmed.current = true
       lay((now) => {
-        const edits = Object.entries(now).filter(
-          ([field, value]) => kept.has(field) || value !== before.get(field)
+        const isEdited = ([field, value]: [string, unknown]) =>
+          value !== before.get(field) || kept.has(field)
+        const fields = Object.entries(now)
+        const keepsTarget = fields.some(
+          (entry) => TARGET_FIELDS.includes(entry[0]) && isEdited(entry)
+        )
+        const edits = fields.filter(
+          (entry) => isEdited(entry) || (keepsTarget && TARGET_FIELDS.includes(entry[0]))
         )
         return { ...form, ...Object.fromEntries(edits) }
       })
     },
     /** The saved text is no longer the one this edit started from, so a save would replace it unseen. */
     savedTextChanged: (field: AutomationTextField) =>
-      replacesOtherText(field, draft, original.current, original.current, starts),
+      replacesOtherText(field, draft, original.current, starts),
     useSavedText: (field: AutomationTextField) => {
       chosen.current.delete(field)
       setDraft((form) => ({ ...form, [field]: original.current[field] }))
     },
-    /** Marks fields the user set, so `rebase` keeps them whatever they hold. */
+    /** Marks fields the user set, so the first `rebase` keeps them whatever they hold. */
     choose: (fields: readonly string[]) => fields.forEach((field) => chosen.current.add(field)),
     discard: () => discardAutomationEditorDraft(draftKey)
   }
