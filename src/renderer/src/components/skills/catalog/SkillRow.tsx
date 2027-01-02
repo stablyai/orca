@@ -11,19 +11,17 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import { translate } from '@/i18n/i18n'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DiscoveredSkill, SkillProvider } from '#shared/skills/discovery/skills'
-import { sourceKindLabel } from '../presentation/skill-display-labels'
+import { skillUpdatedLabel, sourceKindLabel } from '../presentation/skill-display-labels'
 import {
   SkillRowContextActions,
   SkillRowDropdownActions,
   type SkillRowAction
 } from './SkillRowActions'
-import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 
 const providerLabels: Record<SkillProvider, string> = {
   codex: 'Codex',
@@ -34,16 +32,6 @@ const providerLabels: Record<SkillProvider, string> = {
 const DATE_OPTIONS: Intl.DateTimeFormatOptions = {
   month: 'short',
   day: 'numeric'
-}
-
-function formatUpdatedAt(
-  value: number | null,
-  t: Translate = translate,
-  intlLocale?: string
-): string {
-  return value
-    ? uiDateTimeFormat(DATE_OPTIONS, intlLocale).format(new Date(value))
-    : t('auto.components.skills.SkillRow.updatedUnknown', 'No date')
 }
 
 export function SkillRow({
@@ -251,7 +239,7 @@ export function SkillRow({
               </span>
               <span aria-hidden>·</span>
               <span className="tabular-nums">
-                {formatUpdatedAt(skill.updatedAt, t, intlLocale)}
+                {skillUpdatedLabel(skill.updatedAt, DATE_OPTIONS, t, intlLocale)}
               </span>
             </span>
             <p className="col-start-1 min-w-0 truncate text-xs leading-5 text-muted-foreground">

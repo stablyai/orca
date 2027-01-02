@@ -1,6 +1,7 @@
 import type { SkillSourceKind } from '#shared/skills/discovery/skills'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 
 // Repo-scoped roots also include folder workspaces; call them Workspace consistently with eligibility copy.
 export function sourceKindLabel(kind: SkillSourceKind, t: Translate = translate): string {
@@ -14,6 +15,20 @@ export function sourceKindLabel(kind: SkillSourceKind, t: Translate = translate)
     case 'plugin':
       return t('auto.components.skills.sourceKind.plugin', 'Plugin')
   }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export function skillUpdatedLabel(
+  updatedAt: number | null,
+  options: Intl.DateTimeFormatOptions,
+  t: Translate,
+  intlLocale: string | undefined
+): string {
+  // Codex unpacks its plugins with file times of 1970.
+  return updatedAt && updatedAt > DAY_MS
+    ? uiDateTimeFormat(options, intlLocale).format(new Date(updatedAt))
+    : t('auto.components.skills.SkillRow.updatedUnknown', 'No date')
 }
 
 export function skillCountLabel(count: number, t: Translate = translate): string {
