@@ -11,7 +11,7 @@ import {
 export const XTERM_COMPOSITION_SESSION_START_EVENT = 'xterm-composition-session-start'
 export const XTERM_COMPOSITION_SESSION_END_EVENT = 'xterm-composition-session-end'
 
-export type TerminalImeCompositionSessionDetail = {
+type TerminalImeCompositionSessionDetail = {
   id: number
   data?: string
   dataPendingReconciliation?: boolean
@@ -22,7 +22,7 @@ type CapturedCompositionSession = {
   origin: TerminalImeCompositionOrigin | null
 }
 
-export type TerminalImeCompositionSessionSnapshot = ReadonlySet<number>
+type TerminalImeCompositionSessionSnapshot = ReadonlySet<number>
 
 // Count owners per session: overlapping routes must release independently, and waits must distinguish captured sessions from later ones.
 const pendingCompositionSessionCountsByElement = new WeakMap<HTMLElement, Map<number, number>>()

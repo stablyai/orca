@@ -11,20 +11,20 @@ import {
   readPendingDiscordInstall,
   refreshBotDiscord,
   stopAwaitingDiscord
-} from '@/lib/bot-discord-state'
+} from '@/lib/bots/connectors/bot-discord-state'
 import { useAppStore } from '@/store'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { BotSchema, type Bot, type BotDiscordServer } from '../../../../../shared/bot-types'
+import { BotSchema, type Bot, type BotDiscordServer } from '#shared/bot-types'
 import type {
   ConnectorDiscordGuild,
   ConnectorDiscordState
-} from '../../../../../shared/connector-bot-discord-contract'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+} from '#shared/connector-bot-discord-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { DiscordSetupMount, useOwnedDiscordSetup } from './DiscordSetupMount'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>

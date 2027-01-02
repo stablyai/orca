@@ -15,18 +15,18 @@ vi.mock('electron', () => ({
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/window-ownership/window-claims'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/workspace-session/workspace-session-state-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerSessionHandlers } from '../../ipc/session'
 import { setActiveSink } from '../../observability/tracer'
@@ -52,8 +52,8 @@ const resolveTestSender: SessionSenderResolver = (event) => {
   }
   return hasFullTrustWindow() ? null : { windowKey: MAIN_WINDOW_KEY }
 }
-import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
-import { fenceWindowSessionPatch } from './window-view-save-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view/window-view-entries-fence'
+import { fenceWindowSessionPatch } from './window-view/window-view-save-fence'
 
 const SHARED_BOT_HOST = toRuntimeExecutionHostId('shared-bot-fc65aae6-2865-477e-8b8b-97a37f55faa0')
 const SHARED_BOT_FOLDER = 'folder:61e6c999-e779-4b3b-b284-2180ef0dc1c9'
@@ -669,5 +669,33 @@ describe('multi-window ownership write gates and writer attribution', () => {
     expect(store.getWorkspaceSession().browserUrlHistory?.map(({ title }) => title)).toEqual([
       'alpha'
     ])
+
+    // Future-dated rows dropped on an ordinary save or later Clear stay dropped after clock catch-up.
+    otherWindowOpen = true
+    const tBase = Date.now()
+    const skewRow = visit('skew-replay', tBase + 10_000)
+    const peerOnlySkew = visit('peer-only-skew', tBase + 10_000)
+    vi.setSystemTime(tBase + 20_000)
+    await savedTitles('session:patch', main, { browserUrlHistory: [skewRow] })
+    await savedTitles(edit, main, { removed: { id: 'clear-a', since: 0, at: tBase + 20_000 } })
+    await savedTitles(edit, main, {
+      restored: { removalId: 'clear-a', browserUrlHistory: [skewRow], workspaceDocHistory: [] }
+    })
+    vi.setSystemTime(tBase)
+    expect(
+      await savedTitles(edit, main, { removed: { id: 'clear-b', since: 0, at: tBase } })
+    ).toEqual([])
+    expect(
+      await savedTitles('session:patch', other, { browserUrlHistory: [peerOnlySkew] })
+    ).toEqual([])
+    vi.setSystemTime(tBase + 15_000)
+    expect(
+      await savedTitles('session:patch', other, { browserUrlHistory: [peerOnlySkew] })
+    ).toEqual([])
+    expect(
+      await savedTitles(edit, delayed, {
+        captured: { removalId: 'clear-a', browserUrlHistory: [skewRow], workspaceDocHistory: [] }
+      })
+    ).toEqual([])
   })
 })

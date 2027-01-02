@@ -71,6 +71,9 @@ export function automationRunTurnEnded(run: Pick<AutomationRun, 'status' | 'erro
   return run.status === 'completed' || run.errorCode === 'agentStoppedOnError'
 }
 
+/** The `errorCode` of a turn that ended signed out: its composer takes a prompt again after `/login`. */
+export const AUTOMATION_RUN_SIGNED_OUT_CODE = 'agentSignedOut'
+
 /** Folded runs keep their first occurrence's timestamps, so the latest occurrence is when it last ran. */
 export function getAutomationRunLastRunAt(
   run: Pick<

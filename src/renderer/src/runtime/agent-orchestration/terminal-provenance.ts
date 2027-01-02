@@ -81,6 +81,105 @@ function buildHostLedger(
   return { hosts, tabs, unifiedByBucket, tabsByBucket }
 }
 
+/** Brings each terminal's PTY host up to date; true when one moved. */
+function refreshPtyHosts(
+  ledger: TerminalLedger,
+  ptyIds: NormalizedTerminalInputs['ptyIds']
+): boolean {
+  if (ptyIds === ledger.inputs.ptyIds) {
+    return false
+  }
+  let changed = false
+  const ptyChanges = readRecordChanges(ptyIds, ledger.inputs.ptyIds)
+  if (ptyChanges?.kind === 'addressed') {
+    for (const tab of ptyChanges.keys) {
+      const nextHost = Object.hasOwn(ptyIds, tab)
+        ? resolveTabPtyHost(ptyIds[tab], countVisit)
+        : undefined
+      const hadPrev = ledger.ptys.has(tab)
+      const prevHost = ledger.ptys.get(tab)
+      if (nextHost === undefined) {
+        if (hadPrev) {
+          ledger.ptys.delete(tab)
+          changed = true
+        }
+      } else if (!hadPrev || prevHost !== nextHost) {
+        ledger.ptys.set(tab, nextHost)
+        changed = true
+      }
+    }
+  } else if (ptyChanges) {
+    const rebuiltPtys = buildPtysMap(ptyIds, countVisit)
+    if (!hostMapsEqual(ledger.ptys, rebuiltPtys)) {
+      ledger.ptys = rebuiltPtys
+      changed = true
+    }
+  }
+  return changed
+}
+
+/** Brings the hosts recorded on tab rows up to date; true when one moved. */
+function refreshTabHosts(ledger: TerminalLedger, inputs: NormalizedTerminalInputs): boolean {
+  const unifiedChanged = inputs.unifiedTabs !== ledger.inputs.unifiedTabs
+  const tabsChanged = inputs.terminalTabs !== ledger.inputs.terminalTabs
+  if (!unifiedChanged && !tabsChanged) {
+    return false
+  }
+  const unifiedChanges = unifiedChanged
+    ? readRecordChanges(inputs.unifiedTabs, ledger.inputs.unifiedTabs)
+    : null
+  const tabsChanges = tabsChanged
+    ? readRecordChanges(inputs.terminalTabs, ledger.inputs.terminalTabs)
+    : null
+  if (unifiedChanges?.kind === 'full-resync' || tabsChanges?.kind === 'full-resync') {
+    return rebuildTabHosts(ledger, inputs)
+  }
+  const beforeHosts = new Map<string, SavedEntry>()
+  const beforeTabs = new Map<string, SavedEntry>()
+  if (unifiedChanges?.kind === 'addressed') {
+    applyBucketDelta(
+      ledger,
+      ledger.unifiedByBucket,
+      unifiedChanges.keys,
+      (bucketKey) =>
+        extractUnifiedContributions(
+          Object.hasOwn(inputs.unifiedTabs, bucketKey) ? inputs.unifiedTabs[bucketKey] : undefined,
+          countVisit
+        ),
+      beforeHosts,
+      beforeTabs
+    )
+  }
+  if (tabsChanges?.kind === 'addressed') {
+    applyBucketDelta(
+      ledger,
+      ledger.tabsByBucket,
+      tabsChanges.keys,
+      (worktree) =>
+        extractTerminalTabContributions(
+          worktree,
+          Object.hasOwn(inputs.terminalTabs, worktree) ? inputs.terminalTabs[worktree] : undefined,
+          countVisit
+        ),
+      beforeHosts,
+      beforeTabs
+    )
+  }
+  return (
+    anySavedValueMoved(beforeHosts, ledger.hosts.values) ||
+    anySavedValueMoved(beforeTabs, ledger.tabs.values)
+  )
+}
+
+function rebuildTabHosts(ledger: TerminalLedger, inputs: NormalizedTerminalInputs): boolean {
+  const rebuilt = buildHostLedger(inputs.unifiedTabs, inputs.terminalTabs, countVisit)
+  const changed =
+    !hostMapsEqual(ledger.hosts.values, rebuilt.hosts.values) ||
+    !hostMapsEqual(ledger.tabs.values, rebuilt.tabs.values)
+  Object.assign(ledger, rebuilt)
+  return changed
+}
+
 /** Which host runs each terminal tab, from its recorded host and its PTY ids. */
 export function terminalProvenance(state: TerminalInputs) {
   const inputs: NormalizedTerminalInputs = {
@@ -110,107 +209,11 @@ export function terminalProvenance(state: TerminalInputs) {
     return terminalCache
   }
 
-  let changed = false
-
-  if (inputs.ptyIds !== terminalLedger.inputs.ptyIds) {
-    const ptyChanges = readRecordChanges(inputs.ptyIds, terminalLedger.inputs.ptyIds)
-    if (ptyChanges?.kind === 'addressed') {
-      for (const tab of ptyChanges.keys) {
-        const nextHost = Object.hasOwn(inputs.ptyIds, tab)
-          ? resolveTabPtyHost(inputs.ptyIds[tab], countVisit)
-          : undefined
-        const hadPrev = terminalLedger.ptys.has(tab)
-        const prevHost = terminalLedger.ptys.get(tab)
-        if (nextHost === undefined) {
-          if (hadPrev) {
-            terminalLedger.ptys.delete(tab)
-            changed = true
-          }
-        } else if (!hadPrev || prevHost !== nextHost) {
-          terminalLedger.ptys.set(tab, nextHost)
-          changed = true
-        }
-      }
-    } else if (ptyChanges) {
-      const rebuiltPtys = buildPtysMap(inputs.ptyIds, countVisit)
-      if (!hostMapsEqual(terminalLedger.ptys, rebuiltPtys)) {
-        terminalLedger.ptys = rebuiltPtys
-        changed = true
-      }
-    }
-  }
-
-  const unifiedChanged = inputs.unifiedTabs !== terminalLedger.inputs.unifiedTabs
-  const tabsChanged = inputs.terminalTabs !== terminalLedger.inputs.terminalTabs
-  if (unifiedChanged || tabsChanged) {
-    const unifiedChanges = unifiedChanged
-      ? readRecordChanges(inputs.unifiedTabs, terminalLedger.inputs.unifiedTabs)
-      : null
-    const tabsChanges = tabsChanged
-      ? readRecordChanges(inputs.terminalTabs, terminalLedger.inputs.terminalTabs)
-      : null
-    const canIncrement =
-      (!unifiedChanges || unifiedChanges.kind === 'addressed') &&
-      (!tabsChanges || tabsChanges.kind === 'addressed')
-    if (canIncrement) {
-      const beforeHosts = new Map<string, SavedEntry>()
-      const beforeTabs = new Map<string, SavedEntry>()
-      if (unifiedChanges?.kind === 'addressed') {
-        applyBucketDelta(
-          terminalLedger,
-          terminalLedger.unifiedByBucket,
-          unifiedChanges.keys,
-          (bucketKey) =>
-            extractUnifiedContributions(
-              Object.hasOwn(inputs.unifiedTabs, bucketKey)
-                ? inputs.unifiedTabs[bucketKey]
-                : undefined,
-              countVisit
-            ),
-          beforeHosts,
-          beforeTabs
-        )
-      }
-      if (tabsChanges?.kind === 'addressed') {
-        applyBucketDelta(
-          terminalLedger,
-          terminalLedger.tabsByBucket,
-          tabsChanges.keys,
-          (worktree) =>
-            extractTerminalTabContributions(
-              worktree,
-              Object.hasOwn(inputs.terminalTabs, worktree)
-                ? inputs.terminalTabs[worktree]
-                : undefined,
-              countVisit
-            ),
-          beforeHosts,
-          beforeTabs
-        )
-      }
-      if (
-        anySavedValueMoved(beforeHosts, terminalLedger.hosts.values) ||
-        anySavedValueMoved(beforeTabs, terminalLedger.tabs.values)
-      ) {
-        changed = true
-      }
-    } else {
-      const rebuilt = buildHostLedger(inputs.unifiedTabs, inputs.terminalTabs, countVisit)
-      if (
-        !hostMapsEqual(terminalLedger.hosts.values, rebuilt.hosts.values) ||
-        !hostMapsEqual(terminalLedger.tabs.values, rebuilt.tabs.values)
-      ) {
-        changed = true
-      }
-      terminalLedger.hosts = rebuilt.hosts
-      terminalLedger.tabs = rebuilt.tabs
-      terminalLedger.unifiedByBucket = rebuilt.unifiedByBucket
-      terminalLedger.tabsByBucket = rebuilt.tabsByBucket
-    }
-  }
+  const ptysMoved = refreshPtyHosts(terminalLedger, inputs.ptyIds)
+  const tabHostsMoved = refreshTabHosts(terminalLedger, inputs)
 
   terminalLedger.inputs = inputs
-  if (!changed) {
+  if (!ptysMoved && !tabHostsMoved) {
     // Returning the same object keeps downstream orchestration projections cached in O(1).
     terminalCache.inputs = inputs
     terminalCache.hosts = terminalLedger.hosts.values

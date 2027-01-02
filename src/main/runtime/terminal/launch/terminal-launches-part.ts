@@ -61,7 +61,12 @@ export class TerminalLaunchesPart implements TerminalLaunches {
     const { host, records, catalog, ptyHost, agents, startupPrompts } = deps
     this.paneRestartCommands = new PaneRestartCommands({
       getStore: () => host.store,
-      getSavedRecord: (pty) => this.savedRecordOf(records.paneOfPty(pty).paneKey),
+      // The PTY's own workspace: finding it by pane walks every saved tab.
+      getSavedRecord: (pty) => this.savedRecordIn(pty.worktreeId, records.paneOfPty(pty).paneKey),
+      getStatusRows: (pty) => {
+        const { paneKey } = records.paneOfPty(pty)
+        return paneKey ? agents.getAgentStatusRowsForPane(paneKey) : []
+      },
       resolveLaunchScope: (...scope) => catalog.resolveTerminalWorkspaceLaunchScope(...scope),
       resolveResumeCommand: (...resume) => this.resolveMobileSessionResumeCommand(...resume),
       resolveFreshCommand: (workspace, agent) =>
@@ -112,7 +117,7 @@ export class TerminalLaunchesPart implements TerminalLaunches {
   async createTerminal(
     ...args: Parameters<FailedStartPanes['create']>
   ): Promise<RuntimeTerminalCreate> {
-    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.service)
+    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.key)
     const created = await this.terminalStarts.failedStartPanes.create(...args)
     const opts = args[1]
     if (
@@ -133,7 +138,7 @@ export class TerminalLaunchesPart implements TerminalLaunches {
   async splitTerminal(
     ...[handle, options, createdWorktree]: Parameters<TerminalSplits['split']>
   ): Promise<RuntimeTerminalSplit> {
-    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.service)
+    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.key)
     const equalize = this.equalizeSplits(options?.equalize)
     const split = await this.terminalStarts.terminalSplits.split(
       handle,
@@ -162,7 +167,7 @@ export class TerminalLaunchesPart implements TerminalLaunches {
   async splitTerminalPane(
     ...[source, options]: Parameters<MainPaneSplits['splitNamed']>
   ): Promise<RuntimeTerminalSplit> {
-    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.service)
+    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this.deps.host.key)
     const split = await this.terminalStarts.mainPaneSplits.splitNamed(source, {
       ...options,
       equalize: this.equalizeSplits(options.equalize)
@@ -285,10 +290,15 @@ export class TerminalLaunchesPart implements TerminalLaunches {
 
   private savedRecordOf(paneKey: string | null): SleepingAgentSessionRecord | undefined {
     const worktreeId = paneKey && this.deps.records.getTerminalWorktreeIdForPaneKey(paneKey)
-    return worktreeId
-      ? this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)
-          ?.sleepingAgentSessionsByPaneKey?.[paneKey]
-      : undefined
+    return worktreeId ? this.savedRecordIn(worktreeId, paneKey) : undefined
+  }
+
+  private savedRecordIn(
+    worktreeId: string,
+    paneKey: string | null
+  ): SleepingAgentSessionRecord | undefined {
+    const session = paneKey && this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)
+    return session ? session.sleepingAgentSessionsByPaneKey?.[paneKey] : undefined
   }
 
   /** The launch statement for a pane whose PTY the caller already resolved. */

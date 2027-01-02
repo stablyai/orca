@@ -29,12 +29,11 @@ import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import {
   clearPtyState,
   dataListeners,
+  ensurePtyEnding,
   exitListeners,
   getLoadGeneration,
   ptyAgentForegroundContextPaths,
   ptyAgentSessionIds,
-  ptyDisposables,
-  ptyExitDisposables,
   ptyIncarnations,
   ptyInitialCwd,
   ptyLoadGeneration,
@@ -44,8 +43,6 @@ import {
   ptyReportsChildExitStatus,
   ptyShellPath,
   ptyTerminalHandle,
-  ptyOrphanSweeps,
-  ptyTerminationMode,
   ptyWorktreeId,
   ptyWslDistroById,
   ptyWslGuestRootById,
@@ -71,6 +68,7 @@ export function activateLocalPtySession(args: {
 }): PtySpawnResult {
   const { id, incarnationId, spawn, getOptions, plan, env, proc, spawnedWslDistro } = args
   createPtyPhysicalExit(id)
+  const ending = ensurePtyEnding(id)
   ptyReportsChildExitStatus.set(id, args.reportsChildExitStatus)
   recordOpenCodeTerminalProfile(proc, env)
   ptyProcesses.set(id, proc)
@@ -167,7 +165,7 @@ export function activateLocalPtySession(args: {
   if (onDataDisposable) {
     disposables.push(onDataDisposable)
   }
-  ptyDisposables.set(id, disposables)
+  ending.disposables = disposables
 
   let exitedBeforeSpawnReply = false
   let exitCause: TerminalExitCause | undefined
@@ -181,8 +179,8 @@ export function activateLocalPtySession(args: {
       signal,
       hostReportsChildExitStatus: ptyReportsChildExitStatus.get(id)
     })
-    const wasTerminationRequested = ptyTerminationMode.has(id)
-    const wasCloseAskedFor = wasTerminationRequested && !ptyOrphanSweeps.has(id)
+    const wasTerminationRequested = ending.terminationMode !== undefined
+    const wasCloseAskedFor = wasTerminationRequested && !ending.isOrphanSweep
     const replacedByRestart = ptyReplacedByRestartIncarnations.get(id) === incarnationId
     if (replacedByRestart) {
       ptyReplacedByRestartIncarnations.delete(id)
@@ -226,7 +224,7 @@ export function activateLocalPtySession(args: {
     if (exitedBeforeSpawnReply) {
       onExitDisposable.dispose()
     } else {
-      ptyExitDisposables.set(id, onExitDisposable)
+      ending.exitDisposable = onExitDisposable
     }
   }
 
@@ -251,7 +249,8 @@ export function activateLocalPtySession(args: {
       command:
         windowsAttemptStartupCommand(plan.windowsFallbackAttempts, plan.shellPath) ?? spawn.command,
       shellPath: plan.shellPath,
-      orcaBuiltLine: spawn.launchAgent !== undefined
+      orcaBuiltLine: spawn.launchAgent !== undefined,
+      userWroteCommand: spawn.userWroteCommand
     })
     const notice = startupStagingFailureNotice(staging)
     if (notice) {

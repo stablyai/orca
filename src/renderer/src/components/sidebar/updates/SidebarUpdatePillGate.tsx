@@ -13,20 +13,8 @@ const renderNoFallback = (): null => null
 
 export const SidebarUpdatePillGate = React.memo(function SidebarUpdatePillGate() {
   const show = useAppStoreFields(
-    ['updateStatus', 'dismissedUpdateVersion', 'updateUserInitiatedCycle', 'updateSettingsRun'],
-    ({
-      updateStatus: status,
-      dismissedUpdateVersion: dismissed,
-      updateUserInitiatedCycle: initiated,
-      updateSettingsRun: settingsRun
-    }) =>
-      !!classifyAppKind(
-        status,
-        dismissed,
-        initiated,
-        isPairedWebClientWindow(),
-        settingsRun !== null
-      )
+    ['updateStatus', 'dismissedUpdateVersion', 'updateUserInitiatedCycle', 'updateCardCollapsed'],
+    (state) => classifyAppKind(state, isPairedWebClientWindow()) !== null
   )
   // Once shown, the pill stays mounted so it can play its exit.
   const [mounted, setMounted] = useState(show)

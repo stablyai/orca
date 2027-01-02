@@ -1,9 +1,9 @@
 import { MOBILE_WEB_BUNDLE_MAX_ASSET_BYTES } from './manifest-contract'
 
 // Clear of compressed (0x7a), terminal (0x74), channel (0x6d), lane (0x6c), download copy (0x64), and screencast (0x62).
-export const MOBILE_WEB_BUNDLE_PACK_FRAME_KIND = 0x70
+const MOBILE_WEB_BUNDLE_PACK_FRAME_KIND = 0x70
 const PACK_FRAME_VERSION = 1
-export const MOBILE_WEB_BUNDLE_PACK_FRAME_HEADER_BYTES = 10
+const MOBILE_WEB_BUNDLE_PACK_FRAME_HEADER_BYTES = 10
 
 export enum MobileWebBundlePackEncoding {
   Identity = 0,
@@ -24,6 +24,9 @@ export type MobileWebBundlePackRecord = {
   readonly wireBytes: Uint8Array<ArrayBuffer>
 }
 
+/** A record the stream ended inside: `wireBytes` is full length, with its first `written` bytes received. */
+export type MobileWebBundlePackCutRecord = MobileWebBundlePackRecord & { readonly written: number }
+
 const ENCODER = new TextEncoder()
 const DECODER = new TextDecoder('utf-8', { fatal: true })
 const MAX_PATH_BYTES = 255
@@ -32,7 +35,7 @@ const RECORD_PREFIX_BYTES = 3
 const RECORD_SIZES_BYTES = 8
 const MAX_RECORD_HEADER_BYTES = RECORD_PREFIX_BYTES + MAX_PATH_BYTES + RECORD_SIZES_BYTES
 
-export function isMobileWebBundlePackStreamId(value: unknown): value is number {
+function isMobileWebBundlePackStreamId(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 0xffffffff
 }
 
@@ -188,6 +191,10 @@ export class MobileWebBundlePackRecordReader {
     if (this.headerLen > 0 || this.active !== null) {
       throw new Error('mobile web bundle pack stream ended mid-record')
     }
+  }
+
+  cutRecord(): MobileWebBundlePackCutRecord | null {
+    return this.active
   }
 
   private neededHeaderBytes(): number {

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
 // Guarded capabilities may be absent; keep idempotency policy unknown for the caller’s distinct absent/null/object cases.
 export const taskRuntimeStatusSchema = z.looseObject({
@@ -25,14 +25,13 @@ export const taskUiStateSchema = z
   .transform((reply) => reply?.ui)
 
 // Advisory preflight must decode nullish replies as not installed; reader refusal would fail the whole hydration.
+const cliStatusSchema = z.looseObject({ installed: salvagedOptional('installed', z.boolean()) })
 export const taskPreflightSchema = z
   .looseObject({
-    glab: salvagedOptional(
-      'glab',
-      z.looseObject({ installed: salvagedOptional('installed', z.boolean()) })
-    )
+    gh: salvagedOptional('gh', cliStatusSchema),
+    glab: salvagedOptional('glab', cliStatusSchema)
   })
-  .catch({ glab: undefined })
+  .catch({ gh: undefined, glab: undefined })
 
 // Nullish Linear probes mean not connected; workspace ids let hydration open on the selected stream before context loads.
 export const taskLinearStatusSchema = z
@@ -40,12 +39,22 @@ export const taskLinearStatusSchema = z
     connected: salvagedOptional('connected', z.boolean()),
     selectedWorkspaceId: salvagedOptional('selectedWorkspaceId', z.string().nullable()),
     activeWorkspaceId: salvagedOptional('activeWorkspaceId', z.string().nullable()),
-    workspaces: salvagedOptional('workspaces', salvagingArray(z.looseObject({ id: z.string() })))
+    credentialError: salvagedOptional('credentialError', z.string()),
+    workspaces: salvagedOptional(
+      'workspaces',
+      salvagingArray(
+        z.looseObject({
+          id: z.string(),
+          credentialError: salvagedOptional('credentialError', z.string())
+        })
+      )
+    )
   })
   .catch({
     connected: undefined,
     selectedWorkspaceId: undefined,
     activeWorkspaceId: undefined,
+    credentialError: undefined,
     workspaces: undefined
   })
 

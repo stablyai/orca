@@ -4,6 +4,7 @@ import type {
   SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { WorkspaceSleepNotice } from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import { DataAccountError } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { Store } from '../../../persistence/loading-store/store'
 import { initTelemetry, shutdownTelemetry } from '../../../telemetry/client'
@@ -179,6 +180,46 @@ describe('opening a pane while its server is putting it to sleep', () => {
   })
 })
 
+describe('a start its account refuses', () => {
+  const agentEnv = { ORCA_DATA_ACCOUNT_ID: 'aaaaaaaa-0000-4000-8000-000000000001' }
+  const providerSession = { key: 'session_id' as const, id: 'ses_refused' }
+  const asAsked = expect.objectContaining({
+    resumeProviderSession: providerSession,
+    env: expect.objectContaining(agentEnv)
+  })
+
+  it('starts a refused sleeping conversation again on its own account', async () => {
+    const { runtime, sessions, spawn, nextSpawns, created, activate } =
+      await headlessServerWithOnePane()
+    await runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
+    const { paneKey, tabId } = created
+    sessions.parts.sessionSnapshots.setWorkspaceSession({
+      ...sessions.getWorkspaceSession(),
+      sleepingAgentSessionsByPaneKey: {
+        [paneKey]: {
+          paneKey,
+          tabId,
+          worktreeId: WORKTREE_ID,
+          agent: 'opencode',
+          providerSession,
+          launchConfig: { agentArgs: '', agentEnv },
+          prompt: '',
+          state: 'done',
+          origin: 'worktree-sleep',
+          capturedAt: 1,
+          updatedAt: 1
+        }
+      }
+    })
+    const starts = spawn.mock.calls.length
+    nextSpawns.push({ error: new DataAccountError('opencode', 'unreadable') })
+    await expect(activate('user')).rejects.toMatchObject({ reason: 'unreadable' })
+
+    await activate('user')
+    expect(spawn.mock.calls.slice(starts)).toEqual([[asAsked], [asAsked]])
+  })
+})
+
 describe('releasing a chat worker by sleeping its workspace', () => {
   it('leaves a terminal opened after the release checked the workspace running and awake', async () => {
     const { runtime, stops, paneState } = await headlessServerWithOnePane()
@@ -242,7 +283,10 @@ describe('terminal_agent_wake_outcome telemetry', () => {
   })
 
   async function sleptPaneWithRecord(
-    fields?: Pick<SleepingAgentSessionRecord, 'agent' | 'providerSession' | 'prompt'>
+    fields?: Pick<
+      SleepingAgentSessionRecord,
+      'agent' | 'providerSession' | 'prompt' | 'launchConfig'
+    >
   ) {
     const server = await headlessServerWithOnePane()
     await server.runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
@@ -284,11 +328,47 @@ describe('terminal_agent_wake_outcome telemetry', () => {
     expect(wakeEvents()[0]?.properties).toMatchObject({
       result: 'resumed',
       agent_kind: 'claude-code',
+      saved_settings: 'none',
       sample_rate: 0.1
     })
     expect(wakeEvents()[0]?.properties).not.toHaveProperty('prompt')
     expect(wakeEvents()[0]?.properties).not.toHaveProperty('paneKey')
   })
+
+  it.each([
+    [
+      'full',
+      {
+        agentCommand: 'custom-opencode',
+        agentArgs: '--model opus',
+        agentEnv: { RAV_NOTE: 'kept', ORCA_DATA_ACCOUNT_ID: 'acc-1' }
+      }
+    ],
+    ['account_only', { agentArgs: '', agentEnv: { ORCA_DATA_ACCOUNT_ID: 'acc-1' } }],
+    ['none', undefined]
+  ] as const)(
+    'reports saved_settings=%s without leaking launch config content',
+    async (expected, launchConfig) => {
+      const server = await sleptPaneWithRecord({
+        agent: 'opencode',
+        providerSession: { key: 'session_id', id: `conv-settings-${expected}` },
+        prompt: 'secret prompt',
+        ...(launchConfig ? { launchConfig } : {})
+      })
+      await server.activate('user')
+
+      expect(wakeEvents()).toHaveLength(1)
+      expect(wakeEvents()[0]?.properties).toMatchObject({
+        result: 'resumed',
+        agent_kind: 'opencode',
+        saved_settings: expected,
+        sample_rate: 0.1
+      })
+      expect(JSON.stringify(wakeEvents()[0]?.properties)).not.toContain('custom-opencode')
+      expect(JSON.stringify(wakeEvents()[0]?.properties)).not.toContain('RAV_NOTE')
+      expect(JSON.stringify(wakeEvents()[0]?.properties)).not.toContain('acc-1')
+    }
+  )
 
   it('counts a slept agent refused as ended by the person as shell_agent_ended', async () => {
     const server = await sleptPaneWithRecord({

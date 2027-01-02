@@ -10,7 +10,7 @@ export function trackWorkspaceBoardBounds(element: HTMLElement | null): (() => v
   }
 
   const stopTrackingSidebar = trackSidebarLiveWidth(element)
-  const workspace = element.ownerDocument.querySelector('[data-workspace-shell-content]')
+  const workspace = element.ownerDocument.querySelector('[data-shell-card-slot]')
   if (!workspace) {
     return stopTrackingSidebar
   }

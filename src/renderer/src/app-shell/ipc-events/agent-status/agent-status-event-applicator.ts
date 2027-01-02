@@ -70,6 +70,9 @@ export function createAgentStatusEventApplicator(
     if (!payload) {
       return 'dropped'
     }
+    if (data.mainAgent?.limitSwitchRegistered && payload.mainAgent?.outcome === 'failure') {
+      payload.mainAgent.limitSwitchRegistered = true
+    }
     const programStatus = normalizeProgramStatusFacet(data.programStatus) ?? null
     const routingIndex = options?.batch?.routingIndex ?? createAgentStatusPaneRoutingIndex(store)
     let {

@@ -1,14 +1,17 @@
-import { normalizeDesktopTerminalSnapshotRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { setTimeout as delay } from 'node:timers/promises'
+import { normalizeDesktopTerminalSnapshotRows } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { boundSnapshot } from './daemon-durable-history-snapshot'
 import { RecentRestores } from './daemon-recent-restores'
 import type { CheckpointAdmission } from './daemon-checkpoint-admission'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
+import type { DeepSaveSlot } from './daemon-deep-save-slot'
 import type { CheckpointSessionQueue } from './daemon-checkpoint-session-queue'
 import type { DaemonPtyCheckpointPersistence } from './daemon-pty-checkpoint-persistence'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import { parseSavedKittyImages, type SavedKittyImage } from '../../emulation/kitty-image-screens'
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../sessions/daemon-session-scrollback-window'
 import type { GetSnapshotResult } from '../../protocol/daemon-rpc-contract'
 import type {
@@ -23,6 +26,8 @@ import { attachingRendererViewPtys } from '../../../providers/pty/restore-priori
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
 const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
+// With the wait for other deep terminals; ten of them took under 9 s at the slowest measured.
+const DEEP_OVERLAY_DEADLINE_MS = 15_000
 
 type BufferSnapshotsParts = {
   client: Pick<DaemonClient, 'protocolVersion' | 'request' | 'supportsVisibleProjectionSnapshot'>
@@ -30,6 +35,7 @@ type BufferSnapshotsParts = {
   historyReader: HistoryReader | null
   needs: CheckpointNeeds
   admission: CheckpointAdmission
+  deepSaves: DeepSaveSlot
   queue: CheckpointSessionQueue
   checkpoints: Pick<DaemonPtyCheckpointPersistence, 'takeSnapshotAndCheckpoint'>
 }
@@ -86,6 +92,18 @@ export class DaemonPtyBufferSnapshots {
     }
   }
 
+  async getImages(sessionId: string, paintedSeq?: number): Promise<SavedKittyImage[]> {
+    try {
+      const { images } = await this.parts.client.request<{ images?: unknown }>('getImages', {
+        sessionId,
+        paintedSeq
+      })
+      return parseSavedKittyImages(images)
+    } catch {
+      return []
+    }
+  }
+
   private toProviderBufferSnapshot(
     snapshot: TerminalSnapshot | TerminalVisibleProjectionSnapshot
   ): PtyProviderBufferSnapshot | null {
@@ -134,6 +152,9 @@ export class DaemonPtyBufferSnapshots {
     if (recent) {
       return recent
     }
+    if (this.parts.deepSaves.isDeep(sessionId)) {
+      return await this.overlayDeepSnapshot(sessionId, liveSnapshot, scrollbackRows)
+    }
     // Reserve before enqueueing: simultaneous mounts and abandoned waits must count until writes settle.
     // Wait for a slot: the live snapshot alone holds only the last DAEMON_SESSION_SCROLLBACK_ROWS rows.
     const startedAt = performance.now()
@@ -168,6 +189,40 @@ export class DaemonPtyBufferSnapshots {
     )
   }
 
+  /** Queue first, slot second, as Sleep does, or the two could wait for each other. */
+  private async overlayDeepSnapshot(
+    sessionId: string,
+    liveSnapshot: TerminalSnapshot,
+    scrollbackRows?: number
+  ): Promise<TerminalSnapshot> {
+    const waiting = new AbortController()
+    const giveUpAfter = async (ms: number): Promise<TerminalSnapshot> => {
+      await delay(ms, undefined, { ref: false, signal: waiting.signal })
+      this.reportOverlayDeadline(sessionId)
+      return liveSnapshot
+    }
+    const slotDeadline = Promise.withResolvers<TerminalSnapshot>()
+    const work = this.parts.queue.run(sessionId, async () => {
+      const shown = attachingRendererViewPtys.has(sessionId)
+      const release = await this.parts.deepSaves.take(sessionId, shown)
+      giveUpAfter(DURABLE_HISTORY_OVERLAY_DEADLINE_MS).then(slotDeadline.resolve, () => {})
+      try {
+        return (
+          this.recentRestores.take(sessionId, liveSnapshot, scrollbackRows) ??
+          (await this.compactDurableRestoreSnapshot(sessionId, liveSnapshot, scrollbackRows, true))
+        )
+      } finally {
+        release()
+        this.parts.admission.overlayDeadlineWarned.delete(sessionId)
+      }
+    })
+    try {
+      return await Promise.race([work, slotDeadline.promise, giveUpAfter(DEEP_OVERLAY_DEADLINE_MS)])
+    } finally {
+      waiting.abort()
+    }
+  }
+
   private reportOverlayDeadline(sessionId: string): void {
     if (!this.parts.admission.overlayDeadlineWarned.has(sessionId)) {
       this.parts.admission.overlayDeadlineWarned.add(sessionId)
@@ -178,7 +233,8 @@ export class DaemonPtyBufferSnapshots {
   private async compactDurableRestoreSnapshot(
     sessionId: string,
     liveSnapshot: NonNullable<GetSnapshotResult['snapshot']>,
-    scrollbackRows?: number
+    scrollbackRows?: number,
+    holdsDeepSlot = false
   ): Promise<NonNullable<GetSnapshotResult['snapshot']>> {
     // A writer can disappear while queued. Leave pending output for the next successful attach or Sleep.
     if (!this.parts.historyManager?.hasWriter(sessionId) || !this.parts.historyReader) {
@@ -188,6 +244,7 @@ export class DaemonPtyBufferSnapshots {
       // Compact before reading to avoid racing the periodic checkpoint and creating a sequence gap.
       const checkpoint = await this.parts.checkpoints.takeSnapshotAndCheckpoint(sessionId, {
         teardown: false,
+        holdsDeepSlot,
         forceLiveSnapshot: this.parts.needs.live.has(sessionId),
         requireContinuityProof: this.parts.needs.continuity.has(sessionId)
       })

@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
@@ -13,8 +13,8 @@ import {
   UnreadableAgentBrowserReply,
   parseAgentBrowserJsonOutput
 } from '../../../browser/agent-browser/protocol/agent-browser-batch-command'
-import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { Screenshot } from '../../../../shared/rpc-contract/browser/browser-observation-params'
+import { BROWSER_UNAVAILABLE_ERROR_CODE } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { Screenshot } from '#shared/rpc-contract/browser/browser-observation-params'
 import {
   agentBrowserScreenshotArgs,
   readAgentBrowserScreenshot
@@ -53,6 +53,7 @@ const AgentBrowserStep = lazyZodSchema(() =>
     success: z.boolean(),
     code: z.string().nullish(),
     result: z.unknown().optional(),
+    warning: z.string().nullish(),
     error: z.string().nullable().optional()
   })
 )

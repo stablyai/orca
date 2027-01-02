@@ -6,14 +6,14 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { ownerKey } from '../../../../../shared/automations/ownership/automation-owner-key'
+} from '#shared/execution-host/execution-host'
+import type { AutomationOwnerRef } from '#shared/automations/ownership/automation-owner-ref'
+import { ownerKey } from '#shared/automations/ownership/automation-owner-key'
 import type { HostRemovalTarget } from '../../sidebar/host-lifecycle/host-rename-remove'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { ScopedExternalAutomationFailure } from './external-automation-scope-client'
 
-export type ExternalAutomationUncheckedHostRemoval = {
+type ExternalAutomationUncheckedHostRemoval = {
   hostId: ExecutionHostId
   target: NonNullable<HostRemovalTarget>
 }
@@ -36,7 +36,7 @@ export type ExternalAutomationUncheckedSummary = {
  * Only a host this desktop can remove right now: this computer and a server's own SSH targets never qualify, nor a
  * host missing from the catalog or a direct SSH target that a managed Orca server now serves (main refuses it).
  */
-export function externalAutomationUncheckedHostRemoval(
+function externalAutomationUncheckedHostRemoval(
   owner: AutomationOwnerRef,
   entry: AutomationHostCatalogEntry | null
 ): ExternalAutomationUncheckedHostRemoval | null {
@@ -79,7 +79,7 @@ export function currentRemovableUncheckedHost(
   return host && isRemovableUncheckedHost(host) ? host : null
 }
 
-export function externalAutomationUncheckedHosts(
+function externalAutomationUncheckedHosts(
   failures: readonly ScopedExternalAutomationFailure[],
   entries: readonly AutomationHostCatalogEntry[],
   t: Translate = translate

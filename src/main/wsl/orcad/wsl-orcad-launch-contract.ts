@@ -1,4 +1,4 @@
-import type { WslConnectStepReporter } from './wsl-orcad-connect-step-times'
+import type { WslConnectStepReporter } from './connection/wsl-orcad-connect-step-times'
 import type { RuntimeDownload } from '../../node-runtime/pinned-runtime-materializer'
 import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type {
@@ -8,8 +8,8 @@ import type {
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
-import type { InstallLockWait } from '../../managed-server/install/remote-install-lock'
-import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/orcad-managed-update-decision'
+import type { InstallLockWait } from '../../managed-server/install/install-lock/remote-install-lock'
+import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/updates/orcad-managed-update-decision'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import type { readWslOrcadIncumbent } from './wsl-orcad-incumbent'
@@ -43,6 +43,8 @@ export type WslOrcadLaunch =
       distro: string
       /** The slot guard refused to start the new server or the incumbent; the deferral follows from that. */
       launchBlocked?: OrcadLaunchBlockedError
+      /** `reason` quotes this error. */
+      quotedError?: Error
     } & WslHostDeferredUpdate)
 
 export type WslOrcadDeployOptions = {

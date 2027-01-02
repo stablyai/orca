@@ -81,6 +81,9 @@ export const AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY =
 // Strict send params accept the reviewed draft's fingerprint only when advertised; otherwise Send names the card alone.
 export const AGENT_SESSION_QUEUED_MESSAGE_SEND_FINGERPRINT_RUNTIME_CAPABILITY =
   'agent-session.queued-message-send-fingerprint.v1' as const
+// Strict delete params accept the replaced draft's fingerprint only when advertised; otherwise Delete names the card alone.
+export const AGENT_SESSION_QUEUED_MESSAGE_DELETE_FINGERPRINT_RUNTIME_CAPABILITY =
+  'agent-session.queued-message-delete-fingerprint.v1' as const
 
 export const AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY =
   'agent-session.queued-message-reorder.v1' as const
@@ -207,6 +210,12 @@ export const AGENT_SESSION_CONFIRMED_HOME_SWITCH_CAPABILITY =
 export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
   'agent-session.picked-agent-commands.v1' as const
 
+// A computer that says it gives and takes chats and bots. Not listed below until moving is switched on.
+export const CHAT_MOVE_RUNTIME_CAPABILITY = 'chat.move.v1' as const
+
+// Older runtimes accept chat.move.v1 without chatMove.step action: 'copy'.
+export const CHAT_MOVE_COPY_RUNTIME_CAPABILITY = 'chat.move.copy.v1' as const
+
 // Individual client flags must not retain the unused host capability aggregate.
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   [
@@ -240,6 +249,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_SEND_FINGERPRINT_RUNTIME_CAPABILITY,
+    AGENT_SESSION_QUEUED_MESSAGE_DELETE_FINGERPRINT_RUNTIME_CAPABILITY,
     AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY,
     AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY,
@@ -282,6 +292,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
     AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+    CHAT_MOVE_COPY_RUNTIME_CAPABILITY,
     ...(isAgentSessionProviderSwitchReleased()
       ? [
           AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,

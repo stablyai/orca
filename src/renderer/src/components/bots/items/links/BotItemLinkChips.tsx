@@ -27,6 +27,7 @@ import {
   botChatTreeWorkerRunning,
   WorkerStateIcon
 } from '../../chat-tree/BotChatTreeWorkerRow'
+import { resolveBotChatTreeWorkerExecutionHostId } from '../../work/orchestration-worker-workspace-label'
 import { useWorkerStop, WorkerActivityDetails } from '../../work/WorkerActivityRow'
 import type { BotItemFileContext } from '../opening/bot-item-file-open'
 import { useBotItemFileContext } from './bot-item-link-context'
@@ -98,7 +99,8 @@ function LinkChips({
             key={row.key}
             inert={index >= shown}
             aria-hidden={index >= shown || undefined}
-            className="flex min-w-0 max-w-full"
+            // A GitHub chip sits in its hover card's span, which has to shrink with the list too.
+            className="flex min-w-0 max-w-full *:flex *:min-w-0"
           >
             <Chip
               bot={bot}
@@ -228,6 +230,7 @@ function WorkerChip({
           summary={worker.summary}
           chat={chat}
           workspaceId={worker.worktreeId ?? null}
+          workspaceExecutionHostId={resolveBotChatTreeWorkerExecutionHostId(worker, bot.hostId)}
         />
       </HoverCardContent>
     </HoverCard>

@@ -10,7 +10,7 @@ import {
 } from '@/lib/list-interaction/list-table-layout'
 import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { AutomationRunsDashboardEntry } from './automation-runs-dashboard-model'
 import { isAutomationRunFolded } from './automation-run-occurrences'
 import {
@@ -28,7 +28,9 @@ const RUNS_VIEWPORT_INITIAL_RECT = { width: 1024, height: 600 }
 
 export function AutomationRunsTable({
   entries,
+  scrollLeftRef,
   hasLoadedRuns,
+  historyUnavailable,
   loading,
   hasMore,
   onLoadMore,
@@ -36,13 +38,17 @@ export function AutomationRunsTable({
   worktreeForRun
 }: {
   entries: readonly AutomationRunsDashboardEntry[]
+  /** Sideways position, kept by the page across the remount a filter change causes. */
+  scrollLeftRef: React.RefObject<number>
   hasLoadedRuns: boolean
+  /** Every history read in scope failed; the page's warning already says so. */
+  historyUnavailable: boolean
   loading: boolean
   hasMore: boolean
   onLoadMore: () => void
   onOpenRun: (entry: AutomationRunsDashboardEntry) => void
-  /** The live workspace a run launched, if it still exists. */
-  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Worktree | null
+  /** The live workspace a run launched, or a stand-in while only its paired owner can open it. */
+  worktreeForRun: (entry: AutomationRunsDashboardEntry) => Pick<Worktree, 'displayName'> | null
 }): React.JSX.Element {
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -63,6 +69,11 @@ export function AutomationRunsTable({
     loadMoreRequestedRef.current = true
     onLoadMore()
   }
+  useLayoutEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollLeft = scrollLeftRef.current
+    }
+  }, [scrollLeftRef])
   const hasEntries = entries.length > 0
   useLayoutEffect(() => {
     const rows = rowsRef.current
@@ -123,9 +134,11 @@ export function AutomationRunsTable({
         ref={scrollRef}
         className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-auto"
         onScroll={(event) => {
-          const { clientHeight, scrollHeight, scrollTop } = event.currentTarget
+          const { clientHeight, scrollHeight, scrollLeft, scrollTop } = event.currentTarget
+          scrollLeftRef.current = scrollLeft
           const nearEnd = scrollHeight - scrollTop - clientHeight < RUN_ROW_HEIGHT_PX * 10
-          if (nearEnd) {
+          // Why: restoring the sideways position also fires a scroll, which must not load history.
+          if (scrollTop > 0 && nearEnd) {
             requestMore()
           }
         }}
@@ -146,6 +159,8 @@ export function AutomationRunsTable({
             <Loader2 className="size-4 animate-spin" />
             {t('auto.components.automations.AutomationRunsDashboard.loading', 'Loading runs…')}
           </div>
+        ) : entries.length === 0 && historyUnavailable ? (
+          <div className="min-h-0 flex-1" />
         ) : entries.length === 0 ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center">
             <div className="text-sm font-medium">

@@ -1,4 +1,4 @@
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent, JournalTombstoneRow } from '../durable-rows/journal-row-schema'
 
 /** Why cards were reopened: a restart, a close, split Send-all, mail released past a failure, or a

@@ -29,12 +29,13 @@ export function MonacoMarkdownAnnotationOverlay({
     <>
       {commentPopover && shouldShowMarkdownAnnotations && (
         <DiffCommentPopover
-          key={`${commentPopover.startLine ?? commentPopover.lineNumber}:${commentPopover.lineNumber}`}
+          key={commentPopover.box ?? 0}
           lineNumber={commentPopover.lineNumber}
           startLine={commentPopover.startLine}
           top={commentPopover.top}
           left={commentPopover.left}
           initialBody={commentPopover.body}
+          takesFocusBack={commentPopover.inUse}
           onBodyChange={commentPopover.onBodyChange}
           onCancel={() => setCommentPopover(null)}
           onSubmit={onSubmitMarkdownComment}

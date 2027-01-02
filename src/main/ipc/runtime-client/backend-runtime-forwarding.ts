@@ -15,9 +15,20 @@ import {
   type JiraImageGrantSnapshot
 } from '#shared/backend/backend-runtime-contract'
 import type { BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
+import type { BackendControlCallOptions } from '../../backend-desktop/backend-held-calls'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
+import {
+  BACKEND_OUTCOME_UNKNOWN_CODE,
+  BACKEND_OUTCOME_UNKNOWN_MESSAGE
+} from '#shared/backend/backend-document-ipc'
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
+import {
+  backendRoleMessages,
+  isBackendUnavailable
+} from '../../backend-desktop/backend-supervisor-state'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { canSendAgain, isPersonsAct, mayHaveBeenDone } from './backend-repeatable-reads'
+import { isRegisteredAppWindowSender } from '../renderer-requests/main-renderer-sender-trust'
 import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
 import { DesktopRuntimeSenderLifecycle } from '../../window/desktop-runtime-sender-lifecycle'
 
@@ -26,6 +37,12 @@ export type BackendRuntimeControlClient = {
     method: string,
     params: unknown,
     signal?: AbortSignal,
+    options?: BackendControlCallOptions
+  ): Promise<unknown>
+  readRuntimeControl(
+    method: string,
+    params: unknown,
+    signal: AbortSignal,
     options?: BackendPortRpcCallOptions
   ): Promise<unknown>
   readonly rendererSenders?: DesktopRuntimeSenderLifecycle
@@ -51,11 +68,12 @@ type ActiveStream = {
 
 /**
  * Forwards renderer `runtime:call`, `runtime:subscribe`, and `runtime:unsubscribe` IPC channels
- * to the backend utility process with zero replay and a single `backend_unavailable` error contract.
+ * to the backend utility process with a single `backend_unavailable` error contract.
  */
 export function createBackendRuntimeForwarder(
   backend: BackendRuntimeControlClient,
-  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
+  pluginHost?: (action: unknown, signal?: AbortSignal) => Promise<unknown>
 ): BackendRuntimeForwarder {
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   let catalogConnected: boolean | undefined
@@ -119,24 +137,39 @@ export function createBackendRuntimeForwarder(
           if (event.sender.isDestroyed()) {
             return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
           }
+          if (!isRegisteredAppWindowSender(event.sender)) {
+            throw new Error('Runtime RPC call requires a registered Orca window')
+          }
           const lifetime = abortWhenRendererGone(event.sender)
+          const dispatch: BackendRpcDispatch = {}
           try {
+            const params = {
+              method: args.method,
+              params: args.params,
+              senderId: event.sender.id,
+              connectionId: senders.connectionIdFor(event.sender),
+              windowKey: windowOfSender(event.sender)?.windowKey,
+              ...(args.orchestration ? { orchestration: args.orchestration } : {})
+            }
+            const response =
+              args.method === 'session.tabs.listAll' && !args.orchestration
+                ? backend.readRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, lifetime.signal)
+                : backend.callRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, undefined, {
+                    waitSignal: lifetime.signal,
+                    dispatch,
+                    holdUntilBack: isPersonsAct(args.method),
+                    sendAgain: canSendAgain(args.method, args.params)
+                  })
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private backend control peer returns the RpcDispatcher's RuntimeRpcResponse directly.
-            return (await backend.callRuntimeControl(
-              BACKEND_RUNTIME_CALL_METHOD,
-              {
-                method: args.method,
-                params: args.params,
-                senderId: event.sender.id,
-                connectionId: senders.connectionIdFor(event.sender),
-                windowKey: windowOfSender(event.sender)?.windowKey,
-                ...(args.orchestration ? { orchestration: args.orchestration } : {})
-              },
-              undefined,
-              { waitSignal: lifetime.signal }
-            )) as RuntimeRpcResponse<unknown>
-          } catch {
-            return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
+            return (await response) as RuntimeRpcResponse<unknown>
+          } catch (error) {
+            return dispatch.sent && isBackendUnavailable(error) && mayHaveBeenDone(args.method)
+              ? backendRuntimeUnavailableResponse(
+                  'desktop-ipc',
+                  BACKEND_OUTCOME_UNKNOWN_MESSAGE,
+                  BACKEND_OUTCOME_UNKNOWN_CODE
+                )
+              : backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
           } finally {
             lifetime.dispose()
           }
@@ -151,6 +184,9 @@ export function createBackendRuntimeForwarder(
         ): { subscribed: boolean } => {
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime subscription must originate from the current main frame')
+          }
+          if (!isRegisteredAppWindowSender(event.sender)) {
+            throw new Error('Runtime subscription requires a registered Orca window')
           }
           const sender = event.sender
           const { subscriptionId } = args
@@ -192,7 +228,7 @@ export function createBackendRuntimeForwarder(
                 connectionId
               },
               controller.signal,
-              { idleExempt: true }
+              { idleExempt: true, holdUntilBack: isPersonsAct(args.method) }
             )
             .catch(() => {
               if (!terminalSent) {
@@ -219,6 +255,9 @@ export function createBackendRuntimeForwarder(
     ): Promise<unknown> {
       if (method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) {
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
+        if (parsed.op === 'plugin') {
+          return pluginHost?.(parsed.action, signal)
+        }
         if (parsed.op !== 'send') {
           return handleDesktopHostAction(parsed, onJiraGrants, signal)
         }

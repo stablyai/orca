@@ -1,4 +1,6 @@
 import type { BackendCoreHost } from '../../backend/core-runtime'
+import { agentHookMasterPatch } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { readAgentHookAdmissionPhase } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import { createProfileStateStoreForStartup } from '../../persistence/profile-state/startup/profile-state-startup-authority'
 import type { ProfileStateStoreFactoryResult } from '../../persistence/profile-state/startup/profile-state-store-factory'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
@@ -41,7 +43,6 @@ export function setDesktopCoreWslStartup(steps: ProfileStateWslStartup | undefin
 
 type OrcadProfileStateStartup = {
   store: ProfileStateStoreFactoryResult['store']
-  teamCapabilitiesKnown: boolean
   authority: {
     backend: ProfileStateStoreFactoryResult['backend']
     classification: ProfileStateStoreFactoryResult['classification']
@@ -54,15 +55,18 @@ type OrcadProfileStateStartup = {
 export async function createOrcadProfileStateStartup(
   userDataPath: string,
   {
+    onPersistenceFailure,
     onPersistenceSaveDelayChanged,
     desktopProfile = false
-  }: Pick<BackendCoreHost, 'onPersistenceSaveDelayChanged' | 'desktopProfile'> = {}
+  }: Pick<
+    BackendCoreHost,
+    'onPersistenceFailure' | 'onPersistenceSaveDelayChanged' | 'desktopProfile'
+  > = {}
 ): Promise<OrcadProfileStateStartup> {
   const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
   const profile = ensureActiveOrcaProfile(userDataPath)
-  const teamCapabilitiesKnown =
-    (await initializeTeamCapabilities(userDataPath, profile.profile)) === 'known'
+  await initializeTeamCapabilities(userDataPath, profile.profile)
   await wsl?.beforeDriveAnswers(profile.profile.id)
   // As main does: install the access gate's mapped-drive checks, then seed saved drive answers,
   // before the store loads, so a backend or orcad core gates a WSL-mapped project like main.
@@ -86,8 +90,10 @@ export async function createOrcadProfileStateStartup(
     runtime: 'orcad',
     storageAuthority: 'runtime',
     leaveUsageSharingUnset: !desktopProfile,
+    desktopProfile,
     serverProfile: !desktopProfile,
-    writerIdleStopMs: orcadProfileWriterIdleStopMs(),
+    writerIdleStopMs: desktopProfile ? undefined : orcadProfileWriterIdleStopMs(),
+    onPersistenceFailure,
     ...(onPersistenceSaveDelayChanged ? { onPersistenceSaveDelayChanged } : {})
   })
   const authority = {
@@ -102,6 +108,18 @@ export async function createOrcadProfileStateStartup(
     if (!desktopProfile && result.store.getSettings().telemetry?.sidebarChoices) {
       recordSharingAtLaunch(result.store)
     }
+    const saved = result.store.getSettings()
+    // Only a profile no desktop has opened lacks a sharing choice; a desktop's own setup ends its wait.
+    if (
+      !desktopProfile &&
+      saved.telemetry?.optedIn === undefined &&
+      readAgentHookAdmissionPhase(saved) === 'waiting'
+    ) {
+      // Save what `orca agent hooks on` saves. A person's off is 'settled'.
+      await result.store
+        .updateSettingsAndFlush(agentHookMasterPatch(saved.agentHookAdmission, true))
+        .catch((error) => console.warn('[agent-hooks] could not end the setup wait:', error))
+    }
     // Before any scan, sweep or restore reads a project's drive: only a known WSL letter is gated.
     await classifyProjectDrives(result.store)
     await wsl?.afterDrives(result.store)
@@ -111,7 +129,7 @@ export async function createOrcadProfileStateStartup(
     recordOrcadServedProfile(profile.profile.id)
     // Restart recovery reads an existing orchestration database synchronously during construction.
     await loadOrchestrationDbClassIfPresent(result.store, userDataPath)
-    return { store: result.store, authority, teamCapabilitiesKnown }
+    return { store: result.store, authority }
   } catch (error) {
     try {
       await result.store.freezeWritesAsync()

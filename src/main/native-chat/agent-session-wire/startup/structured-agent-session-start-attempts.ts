@@ -4,11 +4,11 @@ import { setTimeout as delay } from 'node:timers/promises'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionWriteNoticeEnglish } from '../../../../shared/agent-session/failures/agent-session-refusal-notice'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/concurrency/abort-signal-reason'
+import { refuseUnclassified } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionWriteNoticeEnglish } from '#shared/agent-session/failures/agent-session-refusal-notice'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
 import type { StructuredAgentSessionAttachLock } from '../acquisition/structured-agent-session-attach-lock'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
@@ -26,7 +26,7 @@ import {
   isStructuredAgentSessionStartupExpired
 } from './structured-agent-session-startup-attempt-contract'
 import type { AgentSessionStartFailure } from './structured-agent-session-start-failure'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { refusedStructuredAgentSessionStart } from './structured-agent-session-start-eligibility'
 import {
   refusedStructuredAgentSessionStart as failedStart,
@@ -269,10 +269,11 @@ export async function structuredAgentSessionStartStillQueued(
   const input = structuredAgentSessionHandingOver(session.journal).get(startedFor)?.input
   return (
     entry !== undefined &&
-    (isQueuedAgentJournalSubmission(entry) ||
-      (entry.dispatchState === 'pending' &&
-        input?.unadmitted === true &&
-        input.signal?.aborted !== true))
+    (input
+      ? entry.dispatchState === 'pending' &&
+        input.unadmitted === true &&
+        input.signal?.aborted !== true
+      : isQueuedAgentJournalSubmission(entry))
   )
 }
 

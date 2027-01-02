@@ -2,16 +2,16 @@ import type { MobileRelayRpcSession } from './mobile-relay-rpc-session-contract'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../src/shared/concurrency/abort-signal-reason'
-import { sharedPromiseSettlementWaiters } from '../../../../src/shared/concurrency/promise-settlement-waiters'
-import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import { RelayE2eeLink } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
+} from '#shared/concurrency/abort-signal-reason'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
+import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
+import { RelayE2eeLink } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
 import {
   createMobileRelayClientPlatform,
   MOBILE_RELAY_CLIENT_PLATFORM
 } from '../encryption/mobile-relay-client-platform'
 import { MobileRelayRpcStreams } from './mobile-relay-rpc-streams'
-import { PairedE2EEAuthenticationError } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import { PairedE2EEAuthenticationError } from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
 import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import {
@@ -20,7 +20,7 @@ import {
   type RpcRequestFrame
 } from '../rpc/rpc-envelope-fields'
 import { openRpcRequestBudget, resolvePostConnectRequestTimeout } from '../rpc/rpc-request-budget'
-import { isRpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
+import { isRpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
 import { RelayDialStageTracker } from './relay-dial-stage'
 import { RelayPendingRequests } from './relay-pending-requests'
 import { MobileRelayConnectWaiters } from './mobile-relay-connect-waiters'
@@ -29,7 +29,7 @@ import {
   probeRelayOnForeground
 } from './mobile-relay-liveness-watchdog'
 import { createMobileRelayResumeConfirmationTracker } from './mobile-relay-resume-confirmation'
-import type { RelayHostCloseReason } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
+import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-host-close-reason'
 
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
@@ -61,6 +61,7 @@ export function connectMobileRelayRpcSession(args: {
   const inboundListeners = new Set<() => void>()
   let state: ConnectionState = 'connecting'
   let lastConnectedAt: number | null = null
+  let lastBulkPartAt: number | null = null
   let attachDeadlineAt: number | null = null
   let resumeExpiresAt: number | null = null
   let failure: Error | null = null
@@ -122,6 +123,10 @@ export function connectMobileRelayRpcSession(args: {
         publishState('connected')
       })
     },
+    onPart: (lane) => {
+      noteInbound()
+      lastBulkPartAt = lane === 'bulk' ? Date.now() : lastBulkPartAt
+    },
     onText: (plaintext) => {
       noteInbound()
       handleText(plaintext)
@@ -177,6 +182,7 @@ export function connectMobileRelayRpcSession(args: {
     getReconnectAttempt: () => 0,
     getLastConnectedAt: () => lastConnectedAt,
     getLastInboundAt: () => livenessWatchdog.getLastInboundAt() || null,
+    getLastBulkPartAt: () => lastBulkPartAt,
     getTranscriptHashB64: () => link.getTranscriptHashB64(),
     isDeviceKeyAuthenticated: () => link.isDeviceKeyAuthenticated(),
     getAuthenticatedDeviceKeyId: () =>
@@ -185,7 +191,7 @@ export function connectMobileRelayRpcSession(args: {
     onStateChange: (listener) => subscribeToSet(stateListeners, listener),
     notifyForeground: (reason = 'focus') => {
       if (state === 'connected') {
-        probeRelayOnForeground(livenessWatchdog, livenessIdentity, reason)
+        probeRelayOnForeground(livenessWatchdog, livenessIdentity, reason, pending.hasWritten())
       }
     },
     close() {

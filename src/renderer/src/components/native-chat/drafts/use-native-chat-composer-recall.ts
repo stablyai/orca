@@ -12,7 +12,7 @@ import {
 const KEPT_RECALL_SCOPES = 4
 
 /** End recall after any draft change once the recalled text has actually appeared in the composer. */
-export function useNativeChatRecallPosition(
+function useNativeChatRecallPosition(
   draft: string,
   /** The composer's draft scope; without one the position stays with the view. */
   scopeKey?: string

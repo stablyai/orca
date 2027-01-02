@@ -1,4 +1,4 @@
-import type { AiVaultSessionPreviewMessage } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSessionPreviewMessage } from '#shared/ai-vault/contracts/ai-vault-types'
 import { asRecord } from '../../parsing/session-record-fields'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import {

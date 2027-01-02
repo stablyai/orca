@@ -1,6 +1,5 @@
 // Runtime registration wiring MuseMspSessionAdapter into Orca's structured-agent host.
 
-import { MuseMspAtRestCommandCatalog } from '../../../muse/msp/msp-model-catalog'
 import { museMspLaunchPart } from '../../../muse/msp/msp-launch'
 import { MuseMspSessionAdapter } from '../../../muse/msp/msp-session-adapter'
 import { MUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
@@ -40,14 +39,6 @@ function createMuseMspAdapter(
       : {}),
     refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
-    atRestCommands: new MuseMspAtRestCommandCatalog({
-      resolveWorkspacePath: deps.resolveWorkspacePath,
-      resolveEnvironment: () => context.environment.resolveAgentEnvironment('muse'),
-      refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,
-      ...(deps.resolveAgentCommandSettings
-        ? { resolveCommandSettings: deps.resolveAgentCommandSettings }
-        : {})
-    }),
     onLifecycle: context.deliverLifecycle,
     onChildWorkEvidence: (sessionId, evidence, producer) =>
       context.host()?.publishChildWorkEvidence(sessionId, [evidence], producer),

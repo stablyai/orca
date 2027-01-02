@@ -3,15 +3,15 @@ import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-me
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { selectedNativeChatChoice } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
-import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
-import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import type { SlashCommandSuggestion } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+import { mayHoldAgentReferences } from '#shared/orchestration/mailbox/orchestration-agent-reference'
+import type { NativeChatPickerItem } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import type { SlashCommandSuggestion } from '#shared/native-chat/input/commands/native-chat-slash-commands'
 import {
   isNativeChatSideChatCommand,
   nativeChatSideChatCommandToken,
   parseNativeChatSideChatDraft,
   withNativeChatSideChatCommands
-} from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
+} from '#shared/native-chat/input/commands/native-chat-side-chat-command'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 import type { NativeChatPickerState } from './use-native-chat-picker-state'
 import { nativeChatPendingAttachmentSnapshot } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
@@ -40,7 +40,7 @@ export function withNativeChatSideChatRows(
   })
 }
 
-export type NativeChatSideChatCommand = {
+type NativeChatSideChatCommand = {
   matchesDraft: (draft: string) => boolean
   /** The draft is a side question and a fork from this chat is opening: Send waits on it. */
   opening: (draft: string) => boolean
@@ -104,6 +104,10 @@ export function useNativeChatSideChatCommand(args: {
       if (!structuredTransport || !sideChat || !command || isPickedSkill(draft)) {
         return false
       }
+      // Send already shows that the fork is opening; a repeat is no error.
+      if (sideChat.opening) {
+        return true
+      }
       const { onError, sessionId, harnessSwitch } = structuredTransport
       const draftScopeKey = structuredAgentSessionDraftScopeKey(sessionId)
       const submitted = readNativeChatComposerDraft(draftScopeKey)
@@ -140,7 +144,7 @@ export function useNativeChatSideChatCommand(args: {
         return true
       }
       const isCurrent = structuredTransport.capturePresentation()
-      // A Send refused now (a fork already opening) never marks the draft as the one going out.
+      // A Send refused now (no reply to fork yet) never marks the draft as the one going out.
       const own = sideChat.notReadyReason === null ? { draft } : null
       if (own) {
         setSentDraft(own)

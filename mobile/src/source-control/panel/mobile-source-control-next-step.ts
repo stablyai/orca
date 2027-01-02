@@ -1,16 +1,18 @@
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { PRInfo } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import { resolveGitHubPRMergeMethods } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
-import { getGitHubPRPrimaryReviewer } from '../../../../src/shared/github/pull-requests/pr-reviewer-display'
-import type { GitHubWorkItemDetails } from '../../../../src/shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../src/shared/github/checks/check-types'
-import { summarizeProviderChecks } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { getBrokenChecks } from '../../../../src/shared/source-control/checks/pr-checks-fix-prompt'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import { getGitHubPRPrimaryReviewer } from '#shared/github/pull-requests/pr-reviewer-display'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
+import { getBrokenChecks } from '#shared/source-control/checks/pr-checks-fix-prompt'
 import type {
   SourceControlNextStep,
   SourceControlNextStepReview
-} from '../../../../src/shared/source-control/decisions/source-control-next-step-decision'
+} from '#shared/source-control/decisions/source-control-next-step-decision'
 import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
+import { checkNeedsAction } from '../review/pull-request/checks/pr-checks-presentation'
 import { presentPrMerge } from '../review/pull-request/actions/pr-actions-state'
 import type { MobileCreatePrAction } from '../review/creation/mobile-create-pr-action'
 import type { MobileSourceControlPrimaryAction } from '../workflows/mobile-source-control-primary-action'
@@ -27,13 +29,15 @@ export type MobileNextStepIcon =
 
 export type MobileNextStepTone = 'primary' | 'secondary' | 'merge'
 
-export type MobileNextStepReason = { lead?: string; text: string }
+type MobileNextStepReason = { lead?: string; text: string }
 
 export type MobileNextStepBarView =
   | { kind: 'hidden' }
   | { kind: 'composer' }
   | {
       kind: 'button'
+      /** What a press does and to which pull request, whatever its label says. */
+      id: string
       label: string
       icon: MobileNextStepIcon
       tone: MobileNextStepTone
@@ -43,10 +47,10 @@ export type MobileNextStepBarView =
       accessibilityHint?: string
       onPress: () => void
     }
-  | { kind: 'auto_merge_on'; loading: boolean; disabled: boolean; onCancel: () => void }
+  | { kind: 'auto_merge_on'; id: string; loading: boolean; disabled: boolean; onCancel: () => void }
   | { kind: 'merged'; baseRef: string | null }
 
-export type MobileNextStepHandlers = {
+type MobileNextStepHandlers = {
   completeMerge: () => void
   resolveConflicts: (scope: 'local' | 'review') => void
   fixChecks: () => void
@@ -54,7 +58,7 @@ export type MobileNextStepHandlers = {
   setAutoMerge: (enabled: boolean) => void
 }
 
-export type BuildMobileNextStepBarArgs = {
+type BuildMobileNextStepBarArgs = {
   step: SourceControlNextStep
   primaryAction: MobileSourceControlPrimaryAction
   createPrAction: MobileCreatePrAction
@@ -125,6 +129,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
       return remoteButton(args.primaryAction)
     case 'complete_merge':
       return button({
+        id: step.kind,
         label: busy.completingMerge
           ? t('sourceControl.branchCard.completingMerge', 'Completing…')
           : t('sourceControl.branchCard.completeMerge', 'Complete merge'),
@@ -135,6 +140,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
       })
     case 'resolve_conflicts':
       return button({
+        id: `${step.kind}:${step.scope}:${args.pr?.number}`,
         label: t('sourceControl.nextStep.resolveWithAgent', 'Resolve with {{agent}}', {
           agent
         }),
@@ -147,6 +153,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
       return createReviewButton(args.createPrAction, step.pushFirst, t)
     case 'fix_checks':
       return button({
+        id: `${step.kind}:${args.pr?.number}`,
         label: t('sourceControl.nextStep.fixWithAgent', 'Fix with {{agent}}', { agent }),
         icon: 'agent',
         disabled: busy.agentLaunch || busy.agentUnavailable,
@@ -156,6 +163,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
       })
     case 'merge_when_ready':
       return button({
+        id: `${step.kind}:${args.pr?.number}`,
         label: t('sourceControl.nextStep.mergeWhenReady', 'Merge when ready'),
         icon: 'merge',
         tone: 'secondary',
@@ -167,6 +175,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
     case 'auto_merge_on':
       return {
         kind: 'auto_merge_on',
+        id: `${step.kind}:${args.pr?.number}`,
         loading: busy.autoMerge,
         disabled: busy.prMutationsBlocked,
         onCancel: () => handlers.setAutoMerge(false)
@@ -180,6 +189,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
 }
 
 function button(view: {
+  id: string
   label: string
   icon: MobileNextStepIcon
   tone?: MobileNextStepTone
@@ -203,6 +213,7 @@ function remoteButton(action: MobileSourceControlPrimaryAction): MobileNextStepB
   const icon: MobileNextStepIcon =
     action.kind === 'pull' ? 'pull' : action.kind === 'sync' ? 'sync' : 'push'
   return button({
+    id: action.requiresForceWithLease ? 'force_push' : action.kind,
     label: action.label,
     icon,
     disabled: action.disabled,
@@ -220,6 +231,7 @@ function createReviewButton(
   t: Translate
 ): MobileNextStepBarView {
   return button({
+    id: pushFirst ? 'push_and_create_review' : 'create_review',
     label: pushFirst
       ? t('sourceControl.nextStep.pushAndCreateReview', 'Push & create {{review}}', {
           review: action.reviewLabel
@@ -243,6 +255,7 @@ function mergeButton(args: BuildMobileNextStepBarArgs, ready: boolean): MobileNe
   const method = resolveGitHubPRMergeMethods(pr.mergeMethodSettings ?? null).defaultMethod
   const merge = presentPrMerge(pr, method, t, provider)
   return button({
+    id: ready ? `merge:${pr.number}:${method}` : 'merge_blocked',
     label: ready ? merge.label : t('sourceControl.nextStep.merge', 'Merge'),
     icon: 'merge',
     tone: 'merge',
@@ -280,15 +293,17 @@ function waitingReason(
   step: Extract<SourceControlNextStep, { kind: 'merge_when_ready' }>,
   args: BuildMobileNextStepBarArgs
 ): string {
-  const { t } = args
-  if (step.pendingChecks > 0) {
-    return step.pendingChecks === 1
-      ? t('sourceControl.nextStep.checksRunning_one', '{{count}} check still running', {
-          count: step.pendingChecks
-        })
-      : t('sourceControl.nextStep.checksRunning_other', '{{count}} checks still running', {
-          count: step.pendingChecks
-        })
+  const { t, pr } = args
+  const summary = pr && isCompletePRCheckOwner(pr) ? pr.checksSummary : undefined
+  const count = summary?.pending ?? step.pendingChecks
+  if (count > 0) {
+    const needsAction = summary ? summary.actionRequired : args.checks?.some(checkNeedsAction)
+    if (needsAction) {
+      return t('pullRequest.checkStatus.actionRequired', 'Action required')
+    }
+    return count === 1
+      ? t('sourceControl.nextStep.checksRunning_one', '{{count}} check still running', { count })
+      : t('sourceControl.nextStep.checksRunning_other', '{{count}} checks still running', { count })
   }
   if (step.mergeState === 'review_required') {
     const reviewer = args.prDetails ? getGitHubPRPrimaryReviewer(args.prDetails.item) : null
@@ -298,7 +313,6 @@ function waitingReason(
         })
       : t('sourceControl.nextStep.waitingOnReview', 'Waiting on review')
   }
-  const pr = args.pr
   return pr
     ? (presentPrMerge(
         pr,

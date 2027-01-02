@@ -3,11 +3,13 @@ import {
   LINUX_DIRECT_DISTRO_IDS,
   type LinuxDistroId,
   type LinuxPackageTypeTelemetry
-} from '../../shared/telemetry/schemas/telemetry-app-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import {
+  knownLinuxPackageType,
   readLinuxPackageType,
   type LinuxPackageType
 } from '../updater/linux-package/linux-update-package-type'
+import { isLinuxRepoConfigured } from '../updater/linux-package/linux-repo-detection'
 
 const OS_RELEASE_MAX_BYTES = 16 * 1024
 const DIRECT_IDS = new Map<string, LinuxDistroId>(LINUX_DIRECT_DISTRO_IDS.map((id) => [id, id]))
@@ -26,6 +28,14 @@ let memoizedRead: Promise<LinuxAppOpenedProps> | undefined
 
 export const mapLinuxPackageTypeTelemetry = (t: LinuxPackageType): LinuxPackageTypeTelemetry =>
   t === 'non-root' ? 'appimage' : t
+
+/** Empty off Linux and until the package type has been read. */
+export const linuxPackageTypeProps = (): Partial<
+  Pick<LinuxAppOpenedProps, 'linux_package_type'>
+> => {
+  const known = process.platform === 'linux' ? knownLinuxPackageType() : undefined
+  return known ? { linux_package_type: mapLinuxPackageTypeTelemetry(known) } : {}
+}
 
 /** Parses /etc/os-release text without executing it, mapping ID and ID_LIKE to the closed allowlist. */
 export function parseLinuxOsRelease(raw: string): LinuxDistroId {
@@ -86,13 +96,13 @@ export const readLinuxAppOpenedProps = (): Promise<LinuxAppOpenedProps | undefin
   process.platform !== 'linux'
     ? Promise.resolve(undefined)
     : (memoizedRead ??= Promise.all([readLinuxPackageType(), readLinuxDistroId()]).then(
-        ([raw, linux_distro_id]) => {
+        async ([raw, linux_distro_id]) => {
           const linux_package_type = mapLinuxPackageTypeTelemetry(raw)
           return {
             linux_package_type,
             linux_distro_id,
-            ...(linux_package_type === 'deb' || linux_package_type === 'rpm'
-              ? { linux_repo_configured: false }
+            ...(raw === 'deb' || raw === 'rpm'
+              ? { linux_repo_configured: await isLinuxRepoConfigured(raw) }
               : {})
           }
         }

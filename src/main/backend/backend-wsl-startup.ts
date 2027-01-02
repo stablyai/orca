@@ -4,31 +4,48 @@
  */
 import type { WslMoveBrowserCookieCopyDependencies } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
 import type { ProfileStateWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
+import type { BackendWslMoveBrowserAction } from '#shared/backend/backend-runtime-contract'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
 import { finishJournaledProjectMoves } from '../startup/wsl-startup/journaled-project-moves'
-import { adoptWslHostsGate, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
+import {
+  isDistroWorktreeMoveSettled,
+  listDistroWorktreeMoves
+} from '../wsl/filesystem/distro-worktree-move/distro-worktree-move-journal'
+import { listWslDriveUncConversionsForProfile } from '../wsl/filesystem/wsl-drive-unc-conversion-journal'
+import {
+  adoptWslHostsGate,
+  wslHostsGateOpen,
+  wslHostsServing
+} from '../wsl/host-lifecycle/wsl-host-gate'
 
-const sessionsNotReady = (): never => {
-  throw new Error('wsl_move_browser_sessions_not_ready')
-}
+type CallBrowserHost = (params: {
+  op: 'wslMoveBrowser'
+  action: BackendWslMoveBrowserAction
+}) => Promise<unknown>
 
-/**
- * Browser sessions live in main, so here a committed move's cookie copy stays pending: the store
- * fails without writing its ledger entry, and the rewrite retry backs off.
- */
 export function backendWslMoveBrowserCookies(
-  userDataPath: string
+  userDataPath: string,
+  callHost: CallBrowserHost
 ): WslMoveBrowserCookieCopyDependencies {
+  const call = async <Kind extends BackendWslMoveBrowserAction['kind']>(
+    action: BackendWslMoveBrowserAction & { kind: Kind }
+  ): Promise<Awaited<ReturnType<WslMoveBrowserCookieCopyDependencies[Kind]>>> => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private host dispatch returns the corresponding dependency's result.
+    return (await callHost({ op: 'wslMoveBrowser', action })) as Awaited<
+      ReturnType<WslMoveBrowserCookieCopyDependencies[Kind]>
+    >
+  }
   return {
     userDataPath,
-    sessionsReady: () => false,
-    orcaProfileId: () => null,
-    listEnvironments: () => [],
-    listBrowserProfiles: () => [],
-    resolveHostStorage: sessionsNotReady,
-    bindHostPartition: sessionsNotReady,
-    copyCookies: sessionsNotReady,
-    flushCookies: sessionsNotReady
+    sessionsReady: () => call({ kind: 'sessionsReady' }),
+    orcaProfileId: () => call({ kind: 'orcaProfileId' }),
+    listEnvironments: () => listEnvironments(userDataPath),
+    listBrowserProfiles: () => call({ kind: 'listBrowserProfiles' }),
+    resolveHostStorage: (...args) => call({ kind: 'resolveHostStorage', args }),
+    bindHostPartition: (...args) => call({ kind: 'bindHostPartition', args }),
+    copyCookies: (...args) => call({ kind: 'copyCookies', args }),
+    flushCookies: (...args) => call({ kind: 'flushCookies', args })
   }
 }
 
@@ -50,16 +67,65 @@ export async function configureBackendWslHostsGate(
   })
 }
 
+type MoveRestartReason = 'wsl-drive-conversion' | 'distro-worktree-move'
+
+function pendingMoveRestart(
+  userDataPath: string,
+  profileId: string,
+  coreReadyAt: number
+): { reason: MoveRestartReason; createdAt: number } | undefined {
+  let latest: { reason: MoveRestartReason; createdAt: number } | undefined
+  try {
+    if (wslHostsGateOpen()) {
+      for (const move of listWslDriveUncConversionsForProfile(userDataPath, profileId)) {
+        const createdAt = Date.parse(move.createdAt)
+        if (move.phase === 'prepared' && createdAt > (latest?.createdAt ?? coreReadyAt)) {
+          latest = { reason: 'wsl-drive-conversion', createdAt }
+        }
+      }
+    }
+  } catch (error) {
+    console.warn('[wsl-drive-unc] Could not check for a pending conversion:', error)
+  }
+  // A branch can be between folders even with the gate closed or an older conversion pending.
+  try {
+    for (const move of listDistroWorktreeMoves(userDataPath)) {
+      const createdAt = Date.parse(move.createdAt)
+      if (
+        move.profileId === profileId &&
+        !isDistroWorktreeMoveSettled(move) &&
+        createdAt > (latest?.createdAt ?? coreReadyAt)
+      ) {
+        latest = { reason: 'distro-worktree-move', createdAt }
+      }
+    }
+  } catch (error) {
+    console.warn('[wsl-move] Could not check for a pending worktree move:', error)
+  }
+  return latest
+}
+
 /**
  * `progress` re-arms the supervisor's 30 s no-progress kill: before each step and each conversion
  * store, so a slow conversion or move pass reads as progress rather than a stuck startup.
  */
 export function createBackendWslStartup(
-  userDataPath: string,
-  progress: (stage: string) => void
+  { paths, coreReadyAt }: Pick<BackendBootstrap, 'paths' | 'coreReadyAt'>,
+  progress: (stage: string) => void,
+  callHost: CallBrowserHost,
+  restartToFinishMove: (reason: MoveRestartReason, createdAt: number) => void
 ): ProfileStateWslStartup {
+  const userDataPath = paths.userData
   return {
     async beforeDriveAnswers(profileId) {
+      if (coreReadyAt !== undefined) {
+        // A clock change can suppress a restart, but never allow a rewrite under live windows.
+        const pending = pendingMoveRestart(userDataPath, profileId, coreReadyAt)
+        if (pending) {
+          restartToFinishMove(pending.reason, pending.createdAt)
+        }
+        return
+      }
       await finishJournaledProjectMoves(userDataPath, profileId, progress)
     },
     async beforeStore() {
@@ -76,7 +142,36 @@ export function createBackendWslStartup(
       progress('wsl-move-startup')
       const { startWslMoveStartup } =
         await import('../persistence/moving-wsl-projects/startup/wsl-move-startup')
-      await startWslMoveStartup(userDataPath, store, backendWslMoveBrowserCookies(userDataPath))
+      const guardSurvivingWindows = async () => {
+        // Until the window relay takes over, a surviving page cannot confirm a safe rewrite.
+        const { setWslMoveReloadableWindows } =
+          await import('../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold')
+        const noop = () => {}
+        setWslMoveReloadableWindows(() => [
+          {
+            isDestroyed: () => false,
+            lockAndSave: async () => ({ saved: false, unsavedFiles: [] }),
+            unsavedFiles: async () => [],
+            unlock: noop,
+            reload: noop,
+            allowUnload: () => noop,
+            onPageLeft: () => noop,
+            onLoadedOrGone: () => noop
+          }
+        ])
+      }
+      if (coreReadyAt !== undefined) {
+        await guardSurvivingWindows()
+      }
+      await startWslMoveStartup(
+        userDataPath,
+        store,
+        backendWslMoveBrowserCookies(userDataPath, callHost)
+      )
+      // The bounded startup wait may finish before recovery, even on the first core.
+      if (coreReadyAt === undefined) {
+        await guardSurvivingWindows()
+      }
     }
   }
 }

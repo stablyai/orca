@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type {
   CodexManagedAccount,
@@ -8,6 +11,9 @@ import {
   buildActiveCodexResetCreditExpectedScope,
   type CodexResetCreditExpectedScope
 } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
+import { isStaleCodexPaneRecord } from '../codex/configuration/homes/codex-stale-pane-accounts'
+import { buildPtyHostEnv } from '../pty/host-env/assembly'
+import { codexAccountOfSpawn } from '../pty/host-env/codex-home'
 import { createPtyShellLaunchPlan } from '../daemon/pty-subprocess/shell-launch-plan'
 import { createLocalPtyLaunchPlan } from '../providers/local-pty/local-pty-launch-plan'
 import { finalizeWindowsLocalPtySpawnEnvironment } from '../providers/local-pty/local-pty-windows-spawn-environment'
@@ -85,6 +91,52 @@ it('preserves other saved spellings during pruning and registration', () => {
   ).toEqual({ Ubuntu: 'c', ubuntu: 'b' })
 })
 
+it('keeps a WSL terminal attributable after switching accounts across distro spellings', () => {
+  const platform = process.platform
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-wsl-account-'))
+  const home = '\\\\wsl.localhost\\Ubuntu\\home\\Dev'
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    const env = buildPtyHostEnv(
+      'test',
+      {},
+      {
+        isPackaged: false,
+        userDataPath,
+        isWsl: true,
+        wslDistro: 'ubuntu',
+        launchCommand: 'codex',
+        agentStatusHooksEnabled: false,
+        selectedCodexHomePath: home
+      }
+    )
+    // Older daemons compare the distro exactly before translating either variable.
+    expect(env.CODEX_HOME).toBe('\\\\wsl.localhost\\ubuntu\\home\\Dev')
+    expect(env.ORCA_CODEX_HOME).toBe(env.CODEX_HOME)
+    const guest = { ...env }
+    createPtyShellLaunchPlan(
+      { cols: 80, rows: 24, cwd: '\\\\wsl$\\ubuntu\\home', sessionId: 'test' },
+      guest
+    )
+    expect(guest.CODEX_HOME).toBe('/home/Dev')
+    const record = codexAccountOfSpawn({
+      spawn: { env },
+      preparedCodexHomePath: home,
+      preparedAccount: { selectionKey: 'wsl:ubuntu', accountId: 'a', homeRoute: 'account-home' },
+      target
+    })
+    expect(
+      record &&
+        isStaleCodexPaneRecord(record, {
+          activeCodexManagedAccountIdsByRuntime: { host: null, wsl: { Ubuntu: 'b' } }
+        })
+    ).toBe(true)
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
+    rmSync(userDataPath, { recursive: true, force: true })
+  }
+})
+
 it.each(['daemon', 'local'])(
   'preserves the case-sensitive guest home only in the matching distro (%s)',
   (mode) => {
@@ -112,6 +164,38 @@ it.each(['daemon', 'local'])(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32').each([
+  { shell: 'teamsh', path: 'tools:/usr/bin:/bin' },
+  { shell: 'sh', path: '' }
+])('keeps the Unix shell and its arguments with PATH="$path"', ({ shell, path }) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'orca-shell-path-'))
+  try {
+    const teamsh = join(cwd, 'tools', 'teamsh')
+    if (shell === 'teamsh') {
+      mkdirSync(join(cwd, 'tools'))
+      writeFileSync(teamsh, '#!/bin/sh\n', { mode: 0o755 })
+    }
+    const env = { PATH: path }
+    const plan = createPtyShellLaunchPlan(
+      {
+        sessionId: 'test',
+        cols: 80,
+        rows: 24,
+        cwd,
+        shellOverride: shell,
+        terminalShellArgs: ['--team']
+      },
+      env
+    )
+    expect(plan.shellPath).toEqual(
+      shell === 'teamsh' ? teamsh : expect.stringMatching(/^\/(usr\/)?bin\/sh$/)
+    )
+    expect(plan.shellArgs).toEqual(['--team'])
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})
 
 it('reuses a pending credit after reload under another spelling', () => {
   const scope = { target, accountId: 'a', accountRevision: 1, offerRevision: 'v1:test' }

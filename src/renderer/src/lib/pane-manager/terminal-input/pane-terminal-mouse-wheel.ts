@@ -93,7 +93,7 @@ function resolveTerminalWheelCellHeight(terminal: TerminalWheelTarget): number |
   return rect.height / terminal.rows
 }
 
-export function shouldMultiplyTerminalMouseWheel(
+function shouldMultiplyTerminalMouseWheel(
   event: WheelEvent,
   terminalElement: HTMLElement | null | undefined
 ): boolean {

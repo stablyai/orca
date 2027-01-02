@@ -1,13 +1,13 @@
-import type { AiVaultSearchStatus } from '../../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSearchStatus } from '#shared/ai-vault/search/ai-vault-search-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatMessageCount, formatSessionCount } from './session-search-count-format'
 
-export const SESSION_SEARCH_SWEEPING_POLL_MS = 2_000
-export const SESSION_SEARCH_SETTLED_POLL_MS = 10_000
+const SESSION_SEARCH_SWEEPING_POLL_MS = 2_000
+const SESSION_SEARCH_SETTLED_POLL_MS = 10_000
 
 // A pass still has files due, so counts move between polls; a settled index only changes on the next sweep.
-export function isSweepingSessionSearch(status: AiVaultSearchStatus | null): boolean {
+function isSweepingSessionSearch(status: AiVaultSearchStatus | null): boolean {
   if (!status?.enabled) {
     return false
   }

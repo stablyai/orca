@@ -193,6 +193,37 @@ export function decodeAgentChildWorkWorkflow(value: unknown): AgentChildWorkWork
   }
 }
 
+function isStrictUnphased(value: unknown): boolean {
+  return (
+    isPlainRecord(value) &&
+    hasOnlyKeys(value, COUNT_KEYS, OPTIONAL_COUNT_KEYS) &&
+    areStrictCounts(value) &&
+    decodeCounts(value) !== null
+  )
+}
+
+function isStrictPhase(phase: unknown): boolean {
+  return (
+    isPlainRecord(phase) &&
+    hasOnlyKeys(phase, ['index', 'title', ...COUNT_KEYS], OPTIONAL_COUNT_KEYS) &&
+    areStrictCounts(phase) &&
+    (phase.title === '' || isLabel(phase.title))
+  )
+}
+
+function isStrictAgent(agent: unknown): boolean {
+  return (
+    isPlainRecord(agent) &&
+    hasOnlyKeys(agent, ['index', 'label', 'state'], ['phaseIndex', 'error', ...AGENT_FACT_KEYS]) &&
+    areStrictAgentFacts(agent) &&
+    (agent.error === undefined ||
+      isChildWorkText(agent.error, AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH)) &&
+    isLabel(agent.label) &&
+    (agent.phaseIndex === undefined || isNonNegativeSafeInteger(agent.phaseIndex)) &&
+    AGENT_STATES.some((state) => state === agent.state)
+  )
+}
+
 // A stored snapshot is re-admitted with every frame of its run; it is replaced, never edited.
 const passed = new WeakMap<object, AgentChildWorkWorkflow>()
 
@@ -205,13 +236,7 @@ export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkf
   if (
     !isPlainRecord(value) ||
     !hasOnlyKeys(value, ['phases', 'agents'], ['unphased']) ||
-    (value.unphased !== undefined &&
-      !(
-        isPlainRecord(value.unphased) &&
-        hasOnlyKeys(value.unphased, COUNT_KEYS, OPTIONAL_COUNT_KEYS) &&
-        areStrictCounts(value.unphased) &&
-        decodeCounts(value.unphased)
-      )) ||
+    (value.unphased !== undefined && !isStrictUnphased(value.unphased)) ||
     !Array.isArray(value.phases) ||
     !Array.isArray(value.agents) ||
     value.phases.length > AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX ||
@@ -219,28 +244,8 @@ export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkf
   ) {
     return null
   }
-  const phasesValid = value.phases.every(
-    (phase) =>
-      isPlainRecord(phase) &&
-      hasOnlyKeys(phase, ['index', 'title', ...COUNT_KEYS], OPTIONAL_COUNT_KEYS) &&
-      areStrictCounts(phase) &&
-      (phase.title === '' || isLabel(phase.title))
-  )
-  const agentsValid = value.agents.every(
-    (agent) =>
-      isPlainRecord(agent) &&
-      hasOnlyKeys(
-        agent,
-        ['index', 'label', 'state'],
-        ['phaseIndex', 'error', ...AGENT_FACT_KEYS]
-      ) &&
-      areStrictAgentFacts(agent) &&
-      (agent.error === undefined ||
-        isChildWorkText(agent.error, AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH)) &&
-      isLabel(agent.label) &&
-      (agent.phaseIndex === undefined || isNonNegativeSafeInteger(agent.phaseIndex)) &&
-      AGENT_STATES.some((state) => state === agent.state)
-  )
+  const phasesValid = value.phases.every((phase) => isStrictPhase(phase))
+  const agentsValid = value.agents.every((agent) => isStrictAgent(agent))
   const decoded = phasesValid && agentsValid ? decodeAgentChildWorkWorkflow(value) : undefined
   if (
     decoded?.phases.length !== value.phases.length ||

@@ -1,14 +1,11 @@
-import {
-  joinHostBrowsePath,
-  parentHostBrowsePath
-} from '../../../../../shared/file-access/host-browse-paths'
+import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type React from 'react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { LoaderCircle, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { filterEntries, type DirEntry } from './remote-file-browser-entry-actions'
+import { filterEntries, isPathMode, type DirEntry } from './remote-file-browser-entry-actions'
 import { RemoteFileBrowserBreadcrumbs } from './RemoteFileBrowserBreadcrumbs'
 import { RemoteFileBrowserEntryList } from './RemoteFileBrowserEntryList'
 import { initialRemoteFileBrowserHighlight } from './remote-file-browser-highlight'
@@ -18,7 +15,7 @@ import { useRemoteFileBrowserListing } from './use-remote-file-browser-listing'
 import { fetchExistingBrowseListing } from './remote-file-browser-existing-path'
 import { useRemoteFileBrowserPathPreview } from './use-remote-file-browser-path-preview'
 import { useTranslate } from '@/i18n/use-translate'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
@@ -78,6 +75,7 @@ export function RemoteFileBrowser({
     preview,
     handleInputChange,
     handleInputPaste,
+    resolvePathInput,
     discardPreview,
     resetPreviewForNavigation,
     cancelPreviewWork,
@@ -267,9 +265,11 @@ export function RemoteFileBrowser({
     listParentPath,
     preview,
     previewMatchesInput,
+    resolvePathInput,
     discardPreview,
     resolvedPath,
     pathFlavor,
+    fetchListing,
     navigate,
     navigateInto,
     navigateUp,
@@ -281,8 +281,11 @@ export function RemoteFileBrowser({
   const isPreviewActive = preview !== null
   const showPreviewLoading = isPreviewActive && preview!.loading
 
-  // Disable Select while previewing another path so visible and selected directories cannot disagree.
-  const selectDisabled = loading || !resolvedPath || (isPreviewActive && filter !== '')
+  // Disable Select while another path is typed or previewed so visible and selected directories cannot disagree.
+  const selectDisabled =
+    loading ||
+    !resolvedPath ||
+    (filter !== '' && (isPreviewActive || isPathMode(filter, pathFlavor)))
 
   return (
     <div ref={setBrowserRootRef} className="flex flex-col gap-2 min-w-0 w-full">
@@ -300,6 +303,7 @@ export function RemoteFileBrowser({
           ref={inputRef}
           type="text"
           role="combobox"
+          data-remote-file-browser-filter=""
           aria-expanded
           aria-autocomplete="list"
           aria-label={t('auto.components.sidebar.RemoteFileBrowser.inputLabel', 'Filter or path')}

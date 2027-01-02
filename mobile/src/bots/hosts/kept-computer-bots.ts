@@ -1,10 +1,10 @@
 // Each paired computer's last answers for Home, kept beside its servers' kept listings so a computer that
 // is down after a phone restart still lists its bots, dimmed.
 import * as z from 'zod'
-import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
-import { normalizeBotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { normalizeBotFolderMirror } from '#shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { BotComputerAnswer } from '../links/bot-link-host-reads'
 import { hostBotsKey } from '../core/host-bots-read'
 import { phoneBotSchema } from '../core/host-bots-operations'
@@ -17,10 +17,9 @@ import {
   keptSlot,
   stored
 } from './kept-server-bot-listings'
+import { isRecord } from '#shared/validation/record'
 
 const COMPUTER_KEY = 'bots.homeComputer.v1'
-
-const someObject = (value: unknown): boolean => typeof value === 'object' && value !== null
 
 /** One computer's last good answer, and when it was read. */
 export type KeptComputerAnswer = BotComputerAnswer & { readAt: number }
@@ -58,8 +57,8 @@ const keptAnswerSchema = z.object({
 const keptComputerSchema = z.object({
   answers: z.array(keptAnswerSchema),
   // Legacy v1 cache stored only the paired computer's rooms under `groups`; migrated on read below.
-  groups: z.array(z.custom<BotGroup>(someObject)).optional(),
-  groupsByKey: z.record(z.string(), z.array(z.custom<BotGroup>(someObject))).optional(),
+  groups: z.array(z.custom<BotGroup>(isRecord)).optional(),
+  groupsByKey: z.record(z.string(), z.array(z.custom<BotGroup>(isRecord))).optional(),
   lastActivity: z.record(z.string(), z.number())
 })
 

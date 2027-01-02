@@ -35,23 +35,35 @@ import {
 
 export type { OrcadUpdatePolicyFetch } from './orcad-release-age-policy'
 
-export const REMOTE_UPDATE_SERVER_POLICY_BLOCKED_CODE = 'remote_update_server_policy_blocked'
+const REMOTE_UPDATE_SERVER_POLICY_BLOCKED_CODE = 'remote_update_server_policy_blocked'
 
 const POLICY_BLOCKED_STATUS_MESSAGE =
   "This server's administrator policy does not allow this update."
 
-export type OrcadPinnedVersionVerdict =
-  | 'allow'
-  | 'blocked'
-  | 'age-unknown'
-  | { delayed: DelayedUpdate }
+type OrcadPinnedVersionVerdict = 'allow' | 'blocked' | 'age-unknown' | { delayed: DelayedUpdate }
 
-export function orcadTeamUpdatePolicy(appVersion: string): TeamUpdatePolicy | undefined {
+function orcadTeamUpdatePolicy(appVersion: string): TeamUpdatePolicy | undefined {
   return applyEmergencyUpdateFloor(
     getActiveTeamCapabilities()?.teamPolicy,
     getEmergencyUpdateFloor(),
     appVersion
   )
+}
+
+export function orcadTeamUpdateDelayDays(appVersion: string): number {
+  const team = orcadTeamUpdatePolicy(appVersion)
+  if (!managesUpdates(team)) {
+    return 0
+  }
+  return releaseSelectionPolicy({
+    team,
+    variant: 'default',
+    version: appVersion,
+    includePrerelease: false,
+    memberChannel: null,
+    ignoreDelay: false,
+    getUpdateDelayDays: null
+  }).delayDays
 }
 
 export function watchOrcadEmergencyFloor(): () => void {

@@ -1,14 +1,15 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { issueCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
-import { inflightIssueRequests } from '../requests/request-coordination'
+import { confirmedIssueEdits, inflightIssueRequests } from '../requests/request-coordination'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { getGitHubRepoLookupIndex } from '../repositories/github-repo-lookup-index'
 import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
+import type { IssueInfo } from '#shared/github/pull-requests/pull-request-types'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
   getGitHubRepoSourceSettings,
@@ -47,6 +48,7 @@ export const createIssueActions = (
       hasRepoOwner: repo !== undefined
     })
     const cached = get().issueCache[cacheKey]
+    const shownBeforeRead = cached?.data
     if (isFresh(cached)) {
       return cached.data
     }
@@ -56,7 +58,10 @@ export const createIssueActions = (
       return inflightRequest
     }
 
-    const request = (async () => {
+    let request: Promise<IssueInfo | null> | undefined
+    const isRetired = (): boolean =>
+      request !== undefined && inflightIssueRequests.get(cacheKey) !== request
+    request = (async () => {
       try {
         const requestContext = getGitHubWorkItemRequestContext(
           get(),
@@ -85,6 +90,14 @@ export const createIssueActions = (
                 sourceContext: options?.sourceContext,
                 ownerRepo: options?.ownerRepo
               })
+        if (isRetired()) {
+          return get().issueCache[cacheKey]?.data ?? null
+        }
+        // An edit confirmed while this read was out is newer than its answer.
+        const current = get().issueCache[cacheKey]?.data
+        if (current && current !== shownBeforeRead && confirmedIssueEdits.has(current)) {
+          return current
+        }
         if (issue === null && options?.background === true) {
           // Retain the last shown issue without refreshing fetchedAt so explicit reads still revalidate.
           const existing = get().issueCache[cacheKey]?.data ?? null
@@ -101,15 +114,17 @@ export const createIssueActions = (
         return issue
       } catch (err) {
         // A poll refused for a stopped WSL distro keeps the issue it last showed.
-        if (isWslDistroNotRunningRefusal(err)) {
+        if (isWslDistroNotRunningRefusal(err) || isRetired()) {
           return get().issueCache[cacheKey]?.data ?? null
         }
         console.error('Failed to fetch issue:', err)
-        if (options?.background === true) {
-          const existing = get().issueCache[cacheKey]?.data ?? null
-          if (existing !== null) {
-            return existing
-          }
+        const current = get().issueCache[cacheKey]?.data
+        if (
+          current &&
+          (options?.background === true ||
+            (current !== shownBeforeRead && confirmedIssueEdits.has(current)))
+        ) {
+          return current
         }
         set((s) => ({
           issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {
@@ -119,7 +134,9 @@ export const createIssueActions = (
         }))
         return null
       } finally {
-        inflightIssueRequests.delete(cacheKey)
+        if (!isRetired()) {
+          inflightIssueRequests.delete(cacheKey)
+        }
       }
     })()
 

@@ -1,17 +1,17 @@
 import type { ActiveDownload } from './browser-active-download'
 import { BrowserError } from '../../../browser-error'
 import { hasClaimedBrowserDownloadRoute } from '../../../client-hosts/file-transfers/browser-client-download-routing'
-import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserDownloadFinishedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import type { PopupOwnerContext } from '../../popups/browser-popup-ownership'
 
-export type BrowserDownloadClaim = {
+type BrowserDownloadClaim = {
   started: Promise<boolean>
   finished: Promise<BrowserDownloadFinishedEvent>
   release: () => void
 }
 
 /** Where a tab's download goes when nothing claimed it, and who hears it finish. */
-export type StandingDownloadClaim = {
+type StandingDownloadClaim = {
   savePath: string
   /** Where the person is told it went; savePath, and its file name, stay private. */
   label: string

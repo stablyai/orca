@@ -4,7 +4,7 @@ import { AgentInstallOffers } from '@/components/agent/AgentInstallOffers'
 import {
   isAgentMenuZeroReady,
   listAgentMenuRows
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+} from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import React, { useRef, useState } from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
@@ -15,13 +15,13 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useAgentMenuShortcutLabels } from './agent-menu-shortcut-labels'
-import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   agentMenuRowReady,
   type NewTabAgentMenuRow
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   createAgentPickerInventorySource,
   type AgentPickerInventorySource
@@ -180,7 +180,7 @@ export function ProjectedAgentMenuItems({
           const pendingReason = terminalPendingReason(model.terminalPending, row, t)
           const rowContent = (
             <>
-              <AgentIcon agent={agent} size={14} />
+              <AgentIcon agent={agent} icon={row.icon} size={14} />
               <span className="min-w-0 flex-1 truncate">{rowLabel(row, t)}</span>
               {pendingReason ? (
                 <span className="min-w-0 shrink truncate text-xs text-muted-foreground">

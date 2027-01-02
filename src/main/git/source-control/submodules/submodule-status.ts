@@ -1,12 +1,6 @@
-import type {
-  GitStatusEntry,
-  GitStatusResult
-} from '../../../../shared/git/status/git-status-types'
-import {
-  capGitStatusEntries,
-  resolveGitStatusLimit
-} from '../../../../shared/git/status/git-status-limit'
-import { gitChangeListArgs, parseGitChangeList } from '../../../../shared/git/diff/git-change-list'
+import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
+import { capGitStatusEntries, resolveGitStatusLimit } from '#shared/git/status/git-status-limit'
+import { gitChangeListArgs, parseGitChangeList } from '#shared/git/diff/git-change-list'
 import { parseNumstat } from '#shared/git/status/git-uncommitted-line-stats'
 
 import {
@@ -31,20 +25,23 @@ export async function getSubmoduleStatus(
 ): Promise<GitStatusResult> {
   const submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
   const limit = resolveGitStatusLimit(options.limit)
-  // Read independent inputs concurrently; staged expansion needs HEAD/index only, not inner status.
+  const indexOid = await readGitlinkOidFromIndex(worktreePath, submodulePath, options)
+  const headOid = options.staged
+    ? await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
+    : indexOid
+      ? ''
+      : await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
+  // Refuse to invoke git inside a folder that is not an indexed (or HEAD, when staged) gitlink.
+  if (!indexOid && (!options.staged || !headOid)) {
+    return { entries: [], conflictOperation: 'unknown' }
+  }
   const [workingResult, fromOid, toOid] = await Promise.all([
     options.staged
       ? Promise.resolve<GitStatusResult>({ entries: [], conflictOperation: 'unknown' })
       : getStatus(submoduleWorktreePath, options),
-    // A clean moved gitlink still needs committed range rows.
+    Promise.resolve(options.staged ? headOid : indexOid || headOid),
     options.staged
-      ? readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
-      : readGitlinkOidFromIndex(worktreePath, submodulePath, options).then(
-          (indexOid) =>
-            indexOid || readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
-        ),
-    options.staged
-      ? readGitlinkOidFromIndex(worktreePath, submodulePath, options)
+      ? Promise.resolve(indexOid)
       : readWorkingSubmoduleHead(submoduleWorktreePath, options)
   ])
   if (fromOid && toOid && fromOid !== toOid) {
@@ -73,17 +70,19 @@ export async function getSubmoduleStatus(
     }
     const rangeIndex = new Map(rangeEntries.map((entry, index) => [entry.path, index]))
     let entries = [...rangeEntries]
-    const locallyModified = new Set<string>()
+    const localNetStatus = new Map<string, 'modified' | 'deleted'>()
     for (const entry of workingResult.entries) {
       const index = rangeIndex.get(entry.path)
+      const rangeStatus = index === undefined ? undefined : rangeEntries[index].status
       if (
-        index !== undefined &&
-        rangeEntries[index].status === 'modified' &&
-        entry.status === 'modified' &&
+        ((rangeStatus === 'modified' && entry.status === 'modified') ||
+          ((rangeStatus === 'modified' || rangeStatus === 'added') &&
+            entry.area === 'unstaged' &&
+            entry.status === 'deleted')) &&
         entry.conflictStatus !== 'unresolved' &&
         !entry.submodule
       ) {
-        locallyModified.add(entry.path)
+        localNetStatus.set(entry.path, entry.status)
       }
       if (entry.area === 'staged' || index === undefined) {
         entries.push(entry)
@@ -92,7 +91,7 @@ export async function getSubmoduleStatus(
         entries[index] = oldPath === undefined ? entry : { ...entry, oldPath }
       }
     }
-    if (locallyModified.size > 0) {
+    if (localNetStatus.size > 0) {
       try {
         // The committed delta can be undone by a local edit. Numstat omits identical files.
         const { stdout } = await gitExecFileAsync(
@@ -110,11 +109,12 @@ export async function getSubmoduleStatus(
         )
         const stats = parseNumstat(stdout)
         entries = entries.flatMap((entry) => {
-          if (entry.area !== 'unstaged' || !locallyModified.has(entry.path)) {
+          const status = localNetStatus.get(entry.path)
+          if (entry.area !== 'unstaged' || status === undefined) {
             return [entry]
           }
           const net = stats.get(entry.path)
-          return net ? [{ ...entry, ...net }] : []
+          return net ? [{ ...entry, ...net, status }] : []
         })
       } catch (error) {
         if (options.signal?.aborted) {

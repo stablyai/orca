@@ -3,7 +3,7 @@ import type {
   HostedReviewCreationBlockedReason,
   HostedReviewCreationEligibility,
   HostedReviewProvider
-} from '../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { reviewCopy } from './hosted-review-creation-provider'
 
 /** Consistent refusal for provider types this build cannot create. */

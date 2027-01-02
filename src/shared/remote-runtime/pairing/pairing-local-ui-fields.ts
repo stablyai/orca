@@ -49,12 +49,17 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'activityInboxStatusFilter',
   'activityClearedAtByPaneKey',
   'threadNotificationSnoozes',
+  'threadRecords',
+  'threadRecordsFloor',
+  'mobileAnnouncementsSeen',
   'manuallyUnreadTurnsByPaneKey',
   // Teammates' own marks stay on the host; the owner's devices have no use for them.
   'teammateActivityMarks',
   // The moved-to-WSL list belongs to the desktop that ran the move; hosts' strict ui.set rejects both.
   'wslMovedSectionCollapsed',
   'hiddenWslMovedProjectKeys',
+  // Pins name options in this client's own project catalog; older hosts reject this key.
+  'pinnedProjectIds',
   // Host ids are client-relative, like agentsVisibleHostIds; older hosts reject this key.
   'usageMachine'
 ] as const satisfies readonly (keyof PersistedUIState)[]

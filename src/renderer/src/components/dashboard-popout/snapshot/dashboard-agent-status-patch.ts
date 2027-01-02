@@ -18,7 +18,7 @@ import {
   replaceDashboardCards
 } from '../../dashboard/snapshot/dashboard-card-changes'
 
-export type DashboardAgentStatusPatchResult = {
+type DashboardAgentStatusPatchResult = {
   matched: boolean
   snapshot: DashboardSnapshot
 }
@@ -56,6 +56,8 @@ export function patchDashboardSnapshotFromAgentStatus(
 
   const stateChanged = event.stateStartedAt > card.stateChangedAt
   const restatesTurn = event.state === 'done' && event.sessionBoundary === true
+  // An OMP boundary clears the prompt and reply because the conversation they belonged to is gone.
+  const dropsConversation = restatesTurn && event.agentType === 'omp'
   // Why ack 0: the event is a live turn and the pop-out holds no acks; the next snapshot has them.
   const unseen =
     stateChanged && !restatesTurn ? isAgentTurnUnacknowledged(0, event.stateStartedAt) : card.unseen
@@ -68,8 +70,12 @@ export function patchDashboardSnapshotFromAgentStatus(
   const nextCard: DashboardCard = {
     ...card,
     ...(event.agentType ? { agentType: event.agentType } : {}),
-    ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
-    ...(event.lastAssistantMessage !== undefined
+    ...(event.prompt
+      ? { task: event.prompt, lastUserMessage: event.prompt }
+      : dropsConversation
+        ? { task: '', lastUserMessage: undefined }
+        : {}),
+    ...(event.lastAssistantMessage !== undefined || dropsConversation
       ? { lastAgentMessage: agentShownMessage(event.lastAssistantMessage) || undefined }
       : {}),
     ...(event.orchestration?.parentPaneKey

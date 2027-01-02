@@ -5,12 +5,13 @@ import type {
   OrcaProfileAuthStatus,
   SelectOrcaProfileOrgResult,
   SignOutCurrentOrcaProfileResult
-} from '../../../shared/orca-profiles/orca-profiles'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/orca-profiles/orca-profiles'
+import { errorMessage } from '#shared/errors/error-message'
 import { ensureActiveOrcaProfile } from '../profile-index-store'
 import { getOrcaCloudAuthConfig, isOrcaCloudDevAuthEnabled } from './profile-cloud-auth-config'
 import {
   invalidateCloudSessionChanges,
+  loadCloudSessionOnMiss,
   readCloudSession,
   signInCloudSession,
   signOutCloudSession
@@ -21,6 +22,7 @@ import {
   revokeOrcaCloudSession
 } from './profile-cloud-client'
 import { cloudSignInFailure } from './profile-cloud-request-error'
+import type { ServerSignInMoveContext } from '../orca-cloud-server-sign-in-requests'
 import { beginOrcaCloudPkceFlow, type OrcaCloudBrowserReturn } from './profile-cloud-pkce'
 import { orcaCloudCallbackOutcomeOf } from './profile-cloud-callback-page'
 import {
@@ -45,6 +47,7 @@ import { clearRelayRegionPreferenceCache } from '../../runtime/mobile-cloud-rela
 
 import {
   commitExchangedCloudSession,
+  pendingAccountCommit,
   type CloudSessionCommitGuards
 } from '../cloud-session/profile-cloud-session-commit'
 import * as connectAttempts from './profile-cloud-connect-attempts'
@@ -63,7 +66,9 @@ export function getCurrentOrcaProfileAuthStatus(userDataPath: string): OrcaProfi
 export async function connectCurrentOrcaProfile(
   userDataPath: string,
   openBrowser: (url: string) => Promise<void>,
-  mayCommit?: CloudSessionCommitGuards['mayCommit']
+  guards?: Pick<CloudSessionCommitGuards, 'mayCommit' | 'beforeCommit'>,
+  /** What the sign-in page is told of a computer whose bots are an account's. */
+  move?: () => Promise<ServerSignInMoveContext | undefined>
 ): Promise<ConnectCurrentOrcaProfileResult> {
   const active = ensureActiveOrcaProfile(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
@@ -96,6 +101,7 @@ export async function connectCurrentOrcaProfile(
     const code = await beginOrcaCloudPkceFlow(configState.config, active.profile.id, {
       openBrowser,
       signal: browserWait.signal,
+      move: await move?.(),
       onAuthorizeUrl: (link) => setOrcaCloudSignInLink(attempt, link)
     })
     respondToBrowser = code.respond
@@ -116,7 +122,7 @@ export async function connectCurrentOrcaProfile(
       userDataPath,
       attempt,
       exchange,
-      guards: { mayCommit }
+      guards
     })
     if (outcome.status === 'cancelled') {
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
@@ -167,10 +173,16 @@ export async function signOutCurrentOrcaProfile(
   const signOutEpoch = invalidateOutstandingCloudConnectAttempts()
   const active = ensureActiveOrcaProfile(userDataPath)
   const configState = getOrcaCloudAuthConfig()
-  const session = readCloudSession(active.profile.id, userDataPath)
+  // A superseded account change restores the old session before we revoke it.
+  const pending = pendingAccountCommit(active.profile.id, userDataPath)
+  if (pending) {
+    await pending
+  }
+  const load = loadCloudSessionOnMiss(active.profile.id, userDataPath)
+  const session = load ? await load : readCloudSession(active.profile.id, userDataPath)
   // Fence before network I/O so in-flight refreshes cannot save after sign-out.
   invalidateCloudSessionChanges(active.profile.id, userDataPath)
-  if (!isOrcaCloudDevAuthEnabled() && configState.configured && session.status === 'found') {
+  if (!isOrcaCloudDevAuthEnabled() && configState.configured && session?.status === 'found') {
     await leaveAccount(userDataPath, configState.config, active.profile.cloud, session.session)
     await revokeOrcaCloudSession(configState.config, session.session).catch(() => undefined)
   }

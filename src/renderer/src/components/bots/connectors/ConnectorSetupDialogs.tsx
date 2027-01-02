@@ -2,23 +2,26 @@ import React, { Suspense, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
-import { readBotGitHub } from '@/lib/bot-github-state'
-import { addGitHubAccess, openGitHubInstall } from '@/lib/bot-github-install-record'
-import { setPendingGitHubAccess } from '@/lib/bot-github-pending-access'
+import { readBotGitHub } from '@/lib/bots/connectors/bot-github-state'
+import { addGitHubAccess, openGitHubInstall } from '@/lib/bots/connectors/bot-github-install-record'
+import { setPendingGitHubAccess } from '@/lib/bots/connectors/bot-github-pending-access'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { BotConnectorId } from './AddConnectorDialog'
 import { openGitHubInstallPage } from '../github/github-install-page'
 import { refreshGoogle } from '../google/google-connect-client'
 import { startImportedGoogleSetupInChat } from '../google/setup-cards/google-setup-run-store'
 import { botErrorMessage } from '../core/bot-presentation'
+import { LarkIcon } from '@/components/icons/LarkIcon'
+import { useTranslate } from '@/i18n/use-translate'
+import { OwnerConnectsGate } from './OwnerConnectsGate'
 import { handOffConnectorSetup } from './connector-setup-handoff'
 import { useOwnedDiscordSetup } from '../discord/DiscordSetupMount'
 import { useOwnedSlackSetup } from '../slack/slack-setup-request'
 import { openTeamsSetup } from '../teams/teams-setup-request'
 import { openTelegramSetup } from '../telegram/TelegramSetupMount'
-import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
-import type { Bot } from '../../../../../shared/bot-types'
-import { googleBotConnectState } from '../../../../../shared/google/google-bot-connect-state'
+import type { ConnectorBrowser } from '@/lib/bots/connectors/connector-page-browser-policy'
+import type { Bot } from '#shared/bot-types'
+import { googleBotConnectState } from '#shared/google/google-bot-connect-state'
 
 const IMessageSetupDialog = lazy(() => import('../imessage/IMessageSetupDialog'))
 const BotLinearSetupDialog = lazy(() =>
@@ -50,6 +53,7 @@ export function useConnectorSetup(bot: Bot): {
   start: (connector: BotConnectorId, options?: ConnectorSetupOptions) => void
   dialogs: React.JSX.Element
 } {
+  const t = useTranslate()
   const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
   const openSlackSetup = useOwnedSlackSetup(bot)
   const openDiscordSetup = useOwnedDiscordSetup(bot)
@@ -140,11 +144,18 @@ export function useConnectorSetup(bot: Bot): {
         />
       ) : null}
       {setupOpen === 'lark' ? (
-        <BotLarkSetupDialog
+        <OwnerConnectsGate
           bot={bot}
-          open
-          onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
-        />
+          connector={{ id: 'lark', Icon: LarkIcon }}
+          service={t('bots.lark.service.combined', 'Feishu / Lark')}
+          onClose={() => setSetupOpen(null)}
+        >
+          <BotLarkSetupDialog
+            bot={bot}
+            open
+            onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
+          />
+        </OwnerConnectsGate>
       ) : null}
       {setupOpen === 'google-accounts' ? (
         <GoogleAccountsDialog

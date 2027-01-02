@@ -1,6 +1,6 @@
-import { WINDOWS_GIT_BASH_SHELL } from '../../../../shared/shell/launch/windows-terminal-shell'
-import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { WINDOWS_GIT_BASH_SHELL } from '#shared/shell/launch/windows-terminal-shell'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type WindowsTerminalSnapshot = EventProps<'onboarding_windows_terminal_snapshot'>
 
@@ -11,7 +11,7 @@ type WindowsTerminalSnapshotArgs = {
   advancedVia: NonNullable<WindowsTerminalSnapshot['advanced_via']>
 }
 
-export function bucketWindowsTerminalShell(
+function bucketWindowsTerminalShell(
   shell: string | null | undefined
 ): WindowsTerminalSnapshot['default_shell'] {
   // Bucket explicit shell paths without sending paths or WSL distro names.

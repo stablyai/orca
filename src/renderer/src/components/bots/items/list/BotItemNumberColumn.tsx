@@ -1,5 +1,5 @@
-import { formatBotItemNumber } from '../../../../../../shared/bots/items/bot-items'
-import type { BotSearchRange } from '../../../../../../shared/bots/sidebar/bot-sidebar-search'
+import { formatBotItemNumber } from '#shared/bots/items/bot-items'
+import type { BotSearchRange } from '#shared/bots/sidebar/bot-sidebar-search'
 import { BotSearchMarkedText } from '../../sidebar/rows/BotSearchResultRow'
 
 /** An item's muted `#35` before a row's title, as wide as the Items list's widest number (`--bot-item-number-chars`). */

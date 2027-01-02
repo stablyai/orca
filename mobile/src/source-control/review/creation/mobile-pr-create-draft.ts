@@ -1,19 +1,19 @@
-import { legacyBaseRefSearchResult } from '../../../../../src/shared/worktree/base-refs/base-ref-search-result'
+import { legacyBaseRefSearchResult } from '#shared/worktree/base-refs/base-ref-search-result'
 import { translate } from '../../../i18n/mobile-i18n'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
-import { resolveCreateReviewSeedFromCommits } from '../../../../../src/shared/source-control/hosted-review/hosted-review-create-seed'
+import { resolveCreateReviewSeedFromCommits } from '#shared/source-control/hosted-review/hosted-review-create-seed'
 import {
   hostedReviewBaseForGeneration,
   normalizeCreateReviewBaseSearchResults
-} from '../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
-import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../src/shared/text-generation/text-generation-client-timeout'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
+import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '#shared/text-generation/text-generation-client-timeout'
 import {
   hostedReviewProviderSupportsDraft,
   type HostedReviewProvider
-} from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
-import { fetchMobileGitHistory } from '../../history/mobile-git-history'
+import { fetchMobileGitHistory, mobileCommitBody } from '../../history/mobile-git-history'
 import type {
   MobileGitHistoryItem,
   MobileGitHistoryResult
@@ -75,7 +75,7 @@ export async function loadMobilePrCreateDraft(
   const commits = history
     ? branchCommitsSinceBase(history, input.commitsAhead)
         .toReversed()
-        .map((item) => ({ subject: item.subject ?? '', body: commitBody(item.message) }))
+        .map((item) => ({ subject: item.subject ?? '', body: mobileCommitBody(item) }))
     : []
   const defaults = await defaultsRead
   const seed = resolveCreateReviewSeedFromCommits({
@@ -94,14 +94,6 @@ export async function loadMobilePrCreateDraft(
     base: prefill.base,
     draft: defaults.draft && hostedReviewProviderSupportsDraft(prefill.provider)
   }
-}
-
-function commitBody(message: string | undefined): string {
-  if (!message) {
-    return ''
-  }
-  const newline = message.indexOf('\n')
-  return newline === -1 ? '' : message.slice(newline + 1).trim()
 }
 
 export async function generateMobilePrFields(
@@ -163,7 +155,7 @@ export async function searchMobilePrBaseRefs(
 }
 
 // The ahead count names the branch's own commits only in linear history; a merge in range means unknown.
-export function branchCommitsSinceBase(
+function branchCommitsSinceBase(
   result: MobileGitHistoryResult,
   commitsAhead: number | null | undefined
 ): MobileGitHistoryItem[] {

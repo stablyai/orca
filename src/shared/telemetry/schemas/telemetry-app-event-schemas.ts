@@ -1,5 +1,7 @@
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { AUTOMATIC_UPDATE_MODES } from '../../updater/automatic-update-mode'
 import { appStarSourceSchema } from '../../github/repositories/gh-star-source'
 import {
   FEATURE_INTERACTION_CATEGORIES,
@@ -38,7 +40,7 @@ export const signingProviderSchema = lazyZodSchema(() => z.enum(['signpath', 'az
 
 const LINUX_PACKAGE_TYPES = ['appimage', 'deb', 'rpm', 'unusable'] as const
 export type LinuxPackageTypeTelemetry = (typeof LINUX_PACKAGE_TYPES)[number]
-const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
+export const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
 
 export const LINUX_DIRECT_DISTRO_IDS = [
   'ubuntu',
@@ -107,9 +109,13 @@ export const appOpenedSchema = lazyZodSchema(() =>
       nth_repo_added: nthRepoAddedSchema,
       activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
+      automatic_update_mode: z.enum(AUTOMATIC_UPDATE_MODES).optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
       opencode_saved_accounts: z.enum(['0', '1', '2+', 'unreadable']).optional(),
       automatic_account_switching: z.boolean().optional(),
+      automatic_account_switch_disabled_providers: z
+        .array(z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS))
+        .optional(),
       signing_provider: signingProviderSchema.optional(),
       linux_package_type: linuxPackageTypeSchema.optional(),
       linux_distro_id: linuxDistroIdSchema.optional(),
@@ -149,8 +155,71 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
+const PROFILE_SAVE_STUCK_REASONS = [
+  'corrupt_document',
+  'revision_conflict',
+  'disk_full',
+  'busy',
+  'read_only',
+  'sqlite_damaged',
+  'change_failed',
+  'write_failed'
+] as const
+
+export type ProfileSaveStuckReason = (typeof PROFILE_SAVE_STUCK_REASONS)[number]
+
+export const profileSaveStuckSchema = lazyZodSchema(() =>
+  z
+    .object({
+      reason: z.enum(PROFILE_SAVE_STUCK_REASONS)
+    })
+    .strict()
+)
+
+export const appUpdateOutcomeSchema = lazyZodSchema(() =>
+  z
+    .object({
+      stage: z.enum(['download', 'install']),
+      trigger: z.enum(['background', 'manual', 'quit', 'team', 'unknown']),
+      result: z.enum(['succeeded', 'handoff', 'failed', 'deferred']),
+      reason: z.enum([
+        'none',
+        'download_stalled',
+        'download_error',
+        'metered_network',
+        'externally_managed',
+        'signature_check_blocked',
+        'blocked_by_process',
+        'restart_required',
+        'running_instances',
+        'prepare_failed',
+        'mac_staging_slow',
+        'native_install_failed',
+        'serve_unsupervised',
+        'serve_handoff_failed'
+      ])
+    })
+    .strict()
+)
+
+export type AppUpdateOutcome = z.infer<typeof appUpdateOutcomeSchema>
+
 export const appEventSchemas = {
   app_opened: appOpenedSchema,
+  automatic_account_switch_provider_changed: lazyZodSchema(() =>
+    z.strictObject({
+      provider: z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
+      enabled: z.boolean()
+    })
+  ),
+  account_page_action: lazyZodSchema(() =>
+    z.strictObject({
+      provider: z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
+      action: z.enum(['switch', 'pause', 'resume', 'sign_in_again', 'add_cli_login']),
+      from: z.enum(['account_row', 'provider_row', 'menu'])
+    })
+  ),
+  app_update_outcome: appUpdateOutcomeSchema,
   opencode_account_removed_continued: lazyZodSchema(() =>
     z
       .object({
@@ -174,6 +243,7 @@ export const appEventSchemas = {
   new_agent_loader_changed: lazyZodSchema(() => z.object({ enabled: z.boolean() }).strict()),
   unified_sidebar_threads_viewed: lazyZodSchema(() => z.object({}).strict()),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
+  profile_save_stuck: profileSaveStuckSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const
 
@@ -309,9 +379,24 @@ export const agentErrorSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const terminalAccountRefusedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: z.enum(['opencode', 'opencode2', 'devin', 'muse']),
+      reason: z.enum(['removed', 'unreadable'])
+    })
+    .strict()
+)
+
 export const TERMINAL_AGENT_WAKE_RESULTS = ['resumed', 'shell_agent_ended', 'shell_other'] as const
 export type TerminalAgentWakeResult = (typeof TERMINAL_AGENT_WAKE_RESULTS)[number]
 
 export const terminalAgentWakeOutcomeSchema = lazyZodSchema(() =>
-  z.object({ result: z.enum(TERMINAL_AGENT_WAKE_RESULTS), agent_kind: agentKindSchema }).strict()
+  z
+    .object({
+      result: z.enum(TERMINAL_AGENT_WAKE_RESULTS),
+      agent_kind: agentKindSchema,
+      saved_settings: z.enum(['full', 'account_only', 'none']).optional()
+    })
+    .strict()
 )

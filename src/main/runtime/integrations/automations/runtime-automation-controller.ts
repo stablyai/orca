@@ -1,29 +1,27 @@
+import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
 import type { BeforeManualRun } from '../../../automations/dispatch/automation-run-place'
 import { hostQualifiedRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AutomationService } from '../../../automations/automation-service'
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../../../shared/automations/automation-definition'
+import type { Automation, AutomationUpdateInput } from '#shared/automations/automation-definition'
 import type {
   AutomationRun,
   AutomationRunStarter
-} from '../../../../shared/automations/history/automation-run'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/automations/history/automation-run'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { AutomationRunEvent } from '../../../../shared/automation-event-triggers'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import { AutomationWebhookSaves } from '../../../webhooks/automation-webhook-saves'
 import type {
   AutomationListParams,
   AutomationListResult
-} from '../../../../shared/automations/ownership/automation-list-scope'
+} from '#shared/automations/ownership/automation-list-scope'
 import type {
   AutomationOwnerFenceOperation,
   AutomationOwnerPrecondition,
   AutomationDestination,
   AutomationUpdatePreconditions
-} from '../../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-precondition'
 import type { EventRunOptions } from '../../../automations/automation-trigger-runs'
 import * as BatchUpdate from './runtime-automation-batch-update'
 import * as AutomationDelete from './runtime-automation-delete'
@@ -33,7 +31,7 @@ import type {
 } from './runtime-automation-run-context'
 import type { ConnectorRefResolver } from '../../../connector-cloud/connector-ref-resolution'
 import type { ResultPlaceLookup } from '../../../bots/runs/bot-result-place'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { LocalTriggerRefLookup } from '../../../local-connectors/message-trigger-refs'
 import type { TriggerPeopleSearch } from '../../../automations/bot-trigger-people'
 import { NO_CLOUD_TRIGGERS } from '../../../automations/bot-trigger-people'
@@ -58,10 +56,15 @@ export class RuntimeAutomationController {
   localTriggerRefs: LocalTriggerRefLookup = async (_bot, on) => on
   /** Which rules this host's Orca Cloud takes (CloudTriggers); set with the connector. */
   cloudTriggers = () => NO_CLOUD_TRIGGERS
+  /** The GitHub accounts the app is on now, and what each lets it do; null where the cloud can't say.
+   *  Set with the connector. */
+  gitHubState = async (): Promise<ConnectorGitHubState | null> => null
   /** A bot's chat a run may continue; set with the runtime, which reads its chats. */
   botChat: BotChatLookup = async () => null
   /** Told which prompts a delete withdrew from a chat; set with the runtime, which owns the rooms. */
   promptsWithdrawn: AutomationDelete.PromptsWithdrawn = async () => {}
+  /** One was made, changed or deleted by itself, never many at once or a wait that ended. */
+  changed: (before: Automation | null, after: Automation | null) => void = () => {}
 
   constructor(
     private readonly store: RuntimeStore | null,
@@ -159,6 +162,9 @@ export class RuntimeAutomationController {
     const chosen = destination ?? input.destination
     return await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
       assertAutomationBotAtWrite(store, botTarget, pendingOfferBotId)
+      // Asked right at the write, which then returns the one a first try made.
+      const { creationKey } = input
+      const isRepeat = !!creationKey && this.list().some((one) => one.creationKey === creationKey)
       const automation = store.createAutomation(
         {
           creationKey: input.creationKey,
@@ -190,6 +196,10 @@ export class RuntimeAutomationController {
         },
         { destination: chosen, id, resolvedRepo: target.repo ?? undefined }
       )
+      // Before the flush: it stays made if that fails, and a retry only finds it.
+      if (!isRepeat) {
+        this.changed(null, automation)
+      }
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
       return automation
     })
@@ -232,8 +242,7 @@ export class RuntimeAutomationController {
     if (current.bot) {
       await patchBotAutomationUpdate(this, store, { ...current, bot: current.bot }, updates, patch)
     } else if (patch.agentId !== undefined) {
-      const { isTuiAgent } =
-        await import('../../../../shared/agent-launch/catalog/tui-agent-config')
+      const { isTuiAgent } = await import('#shared/agent-launch/catalog/tui-agent-config')
       if (!isTuiAgent(patch.agentId)) {
         throw new Error('Custom ACP agents are currently supported only on bot automations.')
       }
@@ -273,12 +282,14 @@ export class RuntimeAutomationController {
     const owner = current.bot ? { botId: current.bot.botId, current } : null
     return await this.webhooks.save(owner, patch.on, async (on) => {
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
-      assertBotPlacesUnchanged(this.show(id), options?.unchangedSince)
+      const before = this.show(id)
+      assertBotPlacesUnchanged(before, options?.unchangedSince)
       assertAutomationBotAtWrite(store, updates.bot)
       const automation = store.updateAutomation(id, on ? { ...patch, on } : patch, {
         ...options,
         resolvedRepo
       })
+      this.changed(before, automation)
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
       return automation
     })
@@ -294,11 +305,27 @@ export class RuntimeAutomationController {
   }
 
   async delete(id: string, expectedOwner?: AutomationOwnerPrecondition) {
+    const before = this.show(id)
     return await AutomationDelete.deleteRuntimeAutomation(
       this.store,
-      this.show(id),
+      before,
       this.promptsWithdrawn,
-      expectedOwner
+      expectedOwner,
+      () => this.changed(before, null)
+    )
+  }
+
+  async withdrawFailedStarts(
+    retry: AutomationRun,
+    sessionId: string,
+    journal?: AutomationDelete.LaneJournal
+  ) {
+    await AutomationDelete.withdrawFailedStartPrompts(
+      retry,
+      this.listRuns(retry.automationId),
+      this.promptsWithdrawn,
+      sessionId,
+      journal
     )
   }
 

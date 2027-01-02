@@ -8,7 +8,7 @@ import {
   SOURCE_CONTROL_TEXT_ACTION_IDS
 } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 
-export function retireLegacyInstructionsForClearedTextActionRecipes(
+function retireLegacyInstructionsForClearedTextActionRecipes(
   sourceControlAi: GlobalSettings['sourceControlAi'],
   previousSettings: GlobalSettings
 ): GlobalSettings['sourceControlAi'] {

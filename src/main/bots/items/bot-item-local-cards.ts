@@ -7,7 +7,7 @@ import type {
   ConnectorItemAskContent,
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse
-} from '#shared/connector-item-ask-contract'
+} from '#shared/connectors/connector-item-ask-contract'
 import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
@@ -63,7 +63,7 @@ export type BotItemCardTap = {
   role: 'owner' | 'member'
 }
 
-export type LocalItemCardsDeps = {
+type LocalItemCardsDeps = {
   /** Slack's queue, sending to a local app instead. */
   queue: (local: Partial<BotItemSlackDrainDeps>) => BotItemSlackDrain
   existingStore: BotItemSlackDrainDeps['existingStore']

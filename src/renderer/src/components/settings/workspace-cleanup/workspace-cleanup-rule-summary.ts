@@ -2,7 +2,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   WORKSPACE_ARCHIVE_SUPPORTED,
   type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 
 /** The rules that are on, in a few words each, for a one-line description. */
 export function formatWorkspaceCleanupRuleSummary(

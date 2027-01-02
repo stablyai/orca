@@ -1,4 +1,4 @@
-import type { LinearCustomViewModel } from '../../../../../shared/linear/project-types'
+import type { LinearCustomViewModel } from '#shared/linear/project-types'
 import { readThroughLinearCache } from './linear-cache-read-through'
 import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { linearGetCustomView } from '@/runtime/linear/runtime-linear-project-client'

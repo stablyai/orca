@@ -300,4 +300,93 @@ describe('scanOpenCodeUsageDatabases', () => {
       writer.close()
     }
   })
+
+  it('re-lists so a cached backup reclaims deferred sessions when the live owner disappears mid-scan', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    const accountDir = join(root, 'account-a')
+    const dataDir = join(root, 'data', 'opencode')
+    const livePath = join(dataDir, 'opencode.db')
+    const backupPath = join(dataDir, 'opencode-backup.db')
+    const day = new Date(2026, 2, 11, 12).getTime()
+    const worktrees = [
+      { repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }
+    ]
+    const sharedSession = {
+      id: 'ses_shared',
+      directory: worktreePath,
+      timeCreated: day,
+      cost: 3,
+      tokensInput: 100
+    }
+    writeOpenCodeUsageDatabase(livePath, {
+      generation: 'v2-only',
+      v2Sessions: [sharedSession]
+    })
+    writeOpenCodeUsageDatabase(backupPath, {
+      generation: 'v2-only',
+      v2Sessions: [sharedSession]
+    })
+
+    const first = await scanOpenCodeUsageDatabases(worktrees, [], undefined, [accountDir])
+    expect(
+      first.processedDatabases.map((database) => [
+        database.path,
+        database.ownedSessionIds,
+        database.hasDeferredClaims
+      ])
+    ).toEqual([
+      [backupPath, [], true],
+      [livePath, ['ses_shared'], false]
+    ])
+
+    // `account-a/opencode.db` sorts ahead of `data/opencode/opencode.db`; enlarge `livePath` so
+    // both parse while `backupPath` stays cached with `hasDeferredClaims: true`.
+    writeOpenCodeUsageDatabase(join(accountDir, 'opencode.db'), {
+      generation: 'v2-only',
+      v2Sessions: [
+        {
+          id: 'ses_account',
+          directory: worktreePath,
+          timeCreated: day + 60_000,
+          cost: 1,
+          tokensInput: 25
+        }
+      ]
+    })
+    rmSync(livePath)
+    writeOpenCodeUsageDatabase(livePath, {
+      generation: 'v2-only',
+      v2Sessions: [{ ...sharedSession, title: 'x'.repeat(8192) }]
+    })
+
+    let removed = false
+    const second = await scanOpenCodeUsageDatabases(
+      worktrees,
+      first.processedDatabases,
+      () => {
+        if (!removed) {
+          removed = true
+          rmSync(livePath)
+        }
+      },
+      [accountDir]
+    )
+
+    expect(
+      second.sessions.map((session) => [
+        session.sessionId,
+        session.totalInputTokens,
+        session.estimatedCostUsd
+      ])
+    ).toEqual([
+      ['ses_account', 25, 1],
+      ['ses_shared', 100, 3]
+    ])
+    expect(
+      second.dailyAggregates.map((row) => [row.day, row.inputTokens, row.estimatedCostUsd])
+    ).toEqual([['2026-03-11', 125, 4]])
+  })
 })

@@ -88,12 +88,16 @@ export function createAgentPromptControls(
 
   const permissionGuards = new AgentPromptPermissionGuards(
     {
+      catchUpRestoringScreen: (ptyId) =>
+        screens.isHydrating(ptyId) ? screens.trustedScreens.catchUp(ptyId) : null,
       getActivity: readActivity,
       getModel: (ptyId) => screens.headlessTerminals.get(ptyId),
       getOutputSequence,
       readWaitScreen,
       getRecipientAgent: (ptyId) => mail().mailForeground.getRecipientAgent(ptyId),
       readReportedDraft: (ptyId, agent) => inputHolds.readReportedDraft(ptyId, agent),
+      readEditorOpen: (ptyId) => inputHolds.readEditorOpen(ptyId),
+      readInputCovered: (ptyId) => inputHolds.readInputCovered(ptyId),
       hasMailFlight: (ptyId) => mail().orchestrationMailboxPointerDelivery.hasFlight(ptyId)
     },
     screens.terminalScreens,

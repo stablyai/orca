@@ -12,11 +12,14 @@ import {
 } from '../../../providers/pty/local-provider-listeners'
 import { localProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from './state-cleanup'
-import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
-import { markPtyEscapeBoundaryUnknown } from '../delivery/pty-escape-boundary'
+import {
+  providerSnapshotRequiredPtys,
+  visibleRendererPtys
+} from '../../../pty/delivery/visibility-state'
+import { markPtyEscapeBoundaryUnknown } from '../../../pty/delivery/pty-escape-boundary'
 import { discardPendingPtyDataAcrossGap } from '../delivery/accept'
 import { invalidateHiddenRendererPtyTail } from '../delivery/hidden-transition'
-import { releaseWithheldHiddenDropMarker } from '../delivery/pty-hidden-delivery-gate'
+import { releaseWithheldHiddenDropMarker } from '../../../pty/delivery/pty-hidden-delivery-gate'
 import type { PtyIpcSession } from '../session'
 import { publishPtyEndpointLoss } from '../../../runtime/terminal/pty-endpoint-loss-signal'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
@@ -57,6 +60,13 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           payload.scanSeedAnsi,
           payload.mode2031PendingSubscribe
         )
+        return
+      }
+      if (payload.kind === 'attachScreen') {
+        const screens = session.runtime?.parts.screens
+        if (screens && !screens.headlessTerminals.has(payload.id)) {
+          screens.headlessRetention.attachScreens.set(payload.id, payload.screen)
+        }
         return
       }
       if (payload.kind === 'dataGap') {
@@ -111,6 +121,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       }
       // Its distro's hook relay may idle out once no bridge terminal remains.
       const wasWslBridgePty = wslLocalPtyPresence.noteExited(payload.id)
+      const hostCrashed = payload.hostLost && !payload.hostStopping && !wasWslBridgePty
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
       // Daemon restart replaces processes while their panes survive.
       const settleRestartStop = payload.replacedByRestart
@@ -136,7 +147,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
             providerExitObserved: true,
             ...(viewShown ? { viewShown } : {}),
             ...(payload.cause ? { cause: payload.cause } : {}),
-            ...(payload.hostLost ? { hostLost: true } : {})
+            ...(payload.hostLost ? { hostLost: true } : {}),
+            ...(hostCrashed ? { hostCrashed: true } : {})
           })
         }
         // Control replies may overtake stream data; physical exit must still retire late output.
@@ -148,9 +160,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           id: payload.id,
           code: payload.code,
           ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
-          ...(payload.hostLost && !payload.hostStopping && !wasWslBridgePty
-            ? { hostLost: true }
-            : {}),
+          ...(hostCrashed ? { hostLost: true } : {}),
           ...(payload.hostStopping ? { hostStopping: true } : {})
         })
       } finally {
