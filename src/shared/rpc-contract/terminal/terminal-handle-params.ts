@@ -197,6 +197,8 @@ export const TerminalSend = lazyZodSchema(() =>
       })
       .optional(),
     requireAgentStatus: z.enum(['sendable']).optional(),
+    // A chat composer's write: refused while the chat's agent is gone, so the shell never runs it. Older hosts strip it.
+    chatInput: z.literal(true).optional(),
     // This bare Enter submits images already in the prompt, not a dialog's answer. Older hosts strip it.
     submitsPrompt: z.literal(true).optional(),
     // Both gated on TERMINAL_SEND_PRECEDING_WRITES_RUNTIME_CAPABILITY. Empties the agent's input first,

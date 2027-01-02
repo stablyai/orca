@@ -4,7 +4,7 @@ import {
   codexDestinationAccountKey,
   resolveCodexBulkRuntimeLaneKey
 } from '@/components/status-bar/accounts/codex-restart-status-summary'
-import { createAccountRestartStartupLookupCache } from '@/lib/agent-session/accounts/agent-account-restart-startup'
+import { createAccountRestartStartupLookupCache } from '@/lib/agent-session/accounts/account-restart-lookup-cache'
 import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
 import type { CodexRestartConsent } from '@/store/terminals/terminal-contracts'
 import type { AppState } from '@/store/types'

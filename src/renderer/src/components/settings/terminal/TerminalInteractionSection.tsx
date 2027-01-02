@@ -9,6 +9,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import {
+  getTerminalAgentExitResumeSearchEntry,
   getTerminalAnimateSplitsEntry,
   getTerminalEqualizeSplitsEntry,
   getTerminalScrollOnUserInputSearchEntry
@@ -223,6 +224,25 @@ export function TerminalInteractionSection({
               terminalScrollOnUserInput: !resolveTerminalScrollOnUserInput(
                 settings.terminalScrollOnUserInput
               )
+            })
+          }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting {...getTerminalAgentExitResumeSearchEntry()[0]}>
+        <SettingsSwitchRow
+          label={t(
+            'components.settings.TerminalInteraction.agentExitResumeTitle',
+            'Offer to resume an agent that stopped'
+          )}
+          description={t(
+            'components.settings.TerminalInteraction.agentExitResumeDescription',
+            'When an agent in a terminal crashes, is killed or loses its terminal, ask to resume its conversation. A normal exit only offers it in one line.'
+          )}
+          checked={settings.terminalAgentExitResumePrompt !== false}
+          onChange={() =>
+            updateSettings({
+              terminalAgentExitResumePrompt: settings.terminalAgentExitResumePrompt === false
             })
           }
         />

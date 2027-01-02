@@ -119,6 +119,7 @@ export function createLaunchParts(
     registry: later.registry
   })
   const restarts = new PaneRestartsPart({
+    window,
     host,
     orchestration,
     records,
@@ -133,6 +134,7 @@ export function createLaunchParts(
     launches,
     resume,
     mobileTerminals,
+    chatHost,
     recovery: later.recovery
   })
   return { restoredPanes, startupPrompts, launches, resume, mobileTerminals, restarts }

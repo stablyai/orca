@@ -21,6 +21,7 @@ type PtyRecordWriterDeps = Pick<
   | 'catalog'
   | 'ptyHost'
   | 'agents'
+  | 'restarts'
 >
 
 /** Writes what a spawn, inventory or restore saw of a terminal into its record. */
@@ -48,7 +49,9 @@ export class PtyRecordWriter {
   }
 
   assignWorkspace(pty: RuntimePtyWorktreeRecord): void {
-    const { catalog, records } = this.deps
+    const { catalog, records, restarts } = this.deps
+    // A headless chat watchdog hydrates the tab list of each workspace a terminal lands in.
+    restarts.notePtyWorkspaceAssigned(pty)
     const { windowOwnership } = this.deps.window
     const workspace = catalog.resolveWorkspaceIdentity(pty.worktreeId, {
       connectionId: pty.connectionId

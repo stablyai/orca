@@ -237,6 +237,9 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   }
 
   retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
+    if (confirmedExit) {
+      this.deps.restarts().noteAgentLaunchRetiring(ptyId)
+    }
     retireTerminalLaunchAuthority(this.deps, this, ptyId, confirmedExit)
   }
 

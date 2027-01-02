@@ -61,6 +61,8 @@ export const CLIENT_READABLE_SETTINGS = {
     read: (saved) => saved ?? TERMINAL_DEFAULT_WORD_SEPARATOR,
     leftOutOfUpdateReply: false
   },
+  // Phones offer an exited agent back only while this desktop does; a host too old to send it means on.
+  terminalAgentExitResumePrompt: { ...ON_UNLESS_OFF, leftOutOfUpdateReply: true },
   defaultTaskSource: { read: (saved) => saved ?? 'github' },
   defaultTaskViewPreset: { read: (saved) => saved ?? 'issues' },
   visibleTaskProviders: { read: (saved) => saved ?? [...TASK_PROVIDERS] },

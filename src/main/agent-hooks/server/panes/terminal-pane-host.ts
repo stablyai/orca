@@ -1,4 +1,5 @@
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import type { TerminalModelWait } from '../turns/terminal-model-waits'
 
@@ -14,8 +15,9 @@ export type TerminalPaneLifecycle = {
   confirmShellAlone?(paneKey: string, agent?: string): Promise<boolean | null>
   /** The command line of the agent in the pane's foreground; null where the host can't read it. */
   readForegroundCommandLine?(paneKey: string, agent: string): Promise<string | null>
-  /** The pane's agent ended, proven: its process gone, its shell alone, or its own end hook. */
-  agentExited?(paneKey: string): void
+  /** The pane's agent ended, proven: its process gone, its shell alone, or its own end hook. `process`: the
+   *  ended local agent's own, when known. */
+  agentExited?(paneKey: string, process?: AgentProcessIdentity): void
   /** Claude waited on its model this long with no hook; true keeps the stopwatch running. */
   modelWaitElapsed?(paneKey: string, wait: TerminalModelWait): Promise<boolean>
   ownsProcess(paneKey: string, ptyId: string, incarnationId?: string): boolean

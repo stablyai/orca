@@ -4,13 +4,32 @@ import { runPsInProcess } from '../../process-observation/darwin/libproc-process
 import type { AgentProcessIdentity, AgentProcessVerdict } from './agent-process-presence'
 
 export type AgentProcessObservation =
-  | { verdict: 'live'; startTime: string; zombie: boolean; stopped?: boolean }
+  | {
+      verdict: 'live'
+      startTime: string
+      zombie: boolean
+      stopped?: boolean
+      /** Its process group is its terminal's foreground group; absent where the host gives no groups. */
+      foreground?: boolean
+    }
   | { verdict: 'unverifiable' | 'exited' }
 
 function isMissing(error: unknown): boolean {
   return (
     error instanceof Error && 'code' in error && (error.code === 'ESRCH' || error.code === 'ENOENT')
   )
+}
+
+/** pgrp against its terminal's foreground group (tpgid): equal when the job, whichever of its processes, is in front. */
+function inForegroundGroup(
+  pgrp: string | undefined,
+  tpgid: string | undefined
+): { foreground?: boolean } {
+  const group = Number(pgrp)
+  const front = Number(tpgid)
+  return Number.isSafeInteger(group) && Number.isSafeInteger(front) && group > 0
+    ? { foreground: group === front }
+    : {}
 }
 
 export async function readAgentProcess(pid: number): Promise<AgentProcessObservation> {
@@ -39,11 +58,12 @@ export async function readAgentProcess(pid: number): Promise<AgentProcessObserva
         verdict: 'live',
         startTime: `${boot}:${fields[19]}`,
         zombie: fields[0] === 'Z',
-        stopped: fields[0] === 'T' || fields[0] === 't'
+        stopped: fields[0] === 'T' || fields[0] === 't',
+        ...inForegroundGroup(fields[2], fields[5])
       }
     }
     if (process.platform === 'darwin') {
-      const args = ['-p', String(pid), '-o', 'stat=,lstart=']
+      const args = ['-p', String(pid), '-o', 'stat=,pgid=,tpgid=,lstart=']
       // Pin the hook capture's zone/locale so local-time lstart strings compare.
       const env = { ...process.env, TZ: 'UTC0', LC_ALL: 'C', LANG: 'C' }
       const result =
@@ -56,13 +76,14 @@ export async function readAgentProcess(pid: number): Promise<AgentProcessObserva
           maxOutputBytes: 4096
         }))
       if (!result.timedOut && result.code === 0) {
-        const match = /^\s*(\S+)\s+(.+?)\s*$/.exec(result.stdout)
+        const match = /^\s*(\S+)\s+(-?\d+)\s+(-?\d+)\s+(.+?)\s*$/.exec(result.stdout)
         if (match) {
           return {
             verdict: 'live',
-            startTime: match[2],
+            startTime: match[4],
             zombie: match[1].startsWith('Z'),
-            stopped: match[1].startsWith('T')
+            stopped: match[1].startsWith('T'),
+            ...inForegroundGroup(match[2], match[3])
           }
         }
       }

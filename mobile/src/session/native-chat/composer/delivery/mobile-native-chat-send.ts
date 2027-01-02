@@ -171,6 +171,7 @@ export async function sendMobileNativeChatMessageWithOutcome(
         terminal: args.terminal,
         text: args.text,
         enter: args.enter ?? true,
+        chatInput: true,
         ...(clearInput ? { clearInput } : {}),
         ...(precedingWrites.length > 0 ? { precedingWrites } : {}),
         ...(args.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}),
@@ -264,6 +265,7 @@ export async function clearMobileNativeChatInput(args: {
         terminal: args.terminal,
         text: args.clearInput,
         enter: false,
+        chatInput: true,
         ...(args.mobileClient ? { client: args.mobileClient } : {})
       },
       { timeoutMs, budgetSpansConnect: true }

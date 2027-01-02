@@ -28,6 +28,7 @@ import type { AgentSessionClaimSigner } from '../agent-session/ownership/agent-s
 import type { OrchestrationEnvironmentTransport } from '../orchestration/federation/environment-transport'
 import type { WorkspaceSleepPlatform } from '../workspaces/sleep/workspace-sleep-platform'
 import type { SessionSearchSettingsApply } from '../integrations/ai-vault/runtime-session-search-settings'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 
 export type RuntimeConstructionDependencies = {
   /** A host that opened the saved-chat store before construction passes the ids it used. */
@@ -91,6 +92,8 @@ export type RuntimeConstructionDependencies = {
     exitedSince?: number,
     options?: { settleForSleep?: true }
   ) => Promise<'live' | 'unverifiable' | 'exited' | null>
+  /** The local agent process (pid and start time) a pane's hooks reported, held through a stop (Ctrl+Z). */
+  readHookAgentProcess?: (paneKey: string) => AgentProcessIdentity | null
   reconcileAgentStatusForEndedProcess?: (
     paneKeys: Iterable<string>,
     sleep?: { ptyId: string; incarnationId?: string }

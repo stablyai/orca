@@ -44,6 +44,7 @@ import { MobileTerminalAccountRefusal } from './MobileTerminalAccountRefusal'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileSessionMarkdownPane } from '../files/session-documents/MobileSessionMarkdownReader'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
+import { MobileTerminalAgentExitBanner } from '../terminal/session/agent-exit/MobileTerminalAgentExitBanner'
 import { terminalAgentAsk } from '../terminal/session/accessory-keys/send-agent-smart-key'
 import type { MobileSessionActiveContentController } from './mobile-session-active-content-controller'
 
@@ -181,6 +182,7 @@ export function MobileSessionActiveContent(props: {
       keyboard={keyboard}
     />
   )
+  const exitBanner = <MobileTerminalAgentExitBanner controller={controller} />
   const cover =
     showLoadingState || showEmptyState || showOfflineState ? (
       <MobileSessionContentState
@@ -344,6 +346,7 @@ export function MobileSessionActiveContent(props: {
               splitFrame={paneFrame}
               keyboardInset={keyboardLift}
               title={terminal.title}
+              overlay={terminal.handle === activeHandle && exitBanner}
               onFrame={notifyTerminalPaneFrame}
               keyboardLift={
                 terminal.handle !== activeHandle &&

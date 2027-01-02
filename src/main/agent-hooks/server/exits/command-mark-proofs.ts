@@ -76,6 +76,18 @@ export class CommandMarkProofs {
     }
   }
 
+  /** The pane's live local agent's process its hooks reported, else, with no live agent, the one a mark left
+   *  stopped: a newer agent that named none must not take an older stopped one's. */
+  readonly readPaneAgentProcess = (paneKey: string): AgentProcessIdentity | null => {
+    const resolved = this.parts.aliases.resolve(paneKey)
+    const row = this.parts.rows.get(resolved)
+    if (row && !row.agentPresence?.ended) {
+      // A relayed or WSL agent's process is not this host's to probe.
+      return row.connectionId === null ? (row.agentPresence?.process ?? null) : null
+    }
+    return this.aliveAfterMark.get(resolved)?.process ?? null
+  }
+
   private retireLaunch(paneKey: string, resolved: string, commandFinished: boolean): void {
     const identity = this.parts.agents.identityOf(paneKey)
     const shared = outlivesPaneCommand(identity)
@@ -181,7 +193,8 @@ export class CommandMarkProofs {
       // Else the row is a successor's that names no presence (OSC 7501), and stays.
       this.parts.reconciliation.reconcile([resolved], {
         preserveResumeIdentity: true,
-        endedPresence: { ...marked.presence, ended: true }
+        endedPresence: { ...marked.presence, ended: true },
+        endedLocally: true
       })
     }
   }

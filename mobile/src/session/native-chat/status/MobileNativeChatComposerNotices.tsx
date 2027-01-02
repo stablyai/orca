@@ -1,6 +1,14 @@
 import { useContext, useEffect } from 'react'
 import { View } from 'react-native'
-import { AlertCircle, Clock, CloudOff, MonitorUp, Pause, Users } from 'lucide-react-native'
+import {
+  AlertCircle,
+  Clock,
+  CloudOff,
+  MonitorUp,
+  Pause,
+  SquareTerminal,
+  Users
+} from 'lucide-react-native'
 import { SharedBotsNoticeContext } from '../../../bots/shared-agents/shared-bots-notice'
 import { Presence } from '../../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -27,9 +35,8 @@ export function MobileNativeChatComposerNotices({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const fontScale = useNativeChatFontScale()
-  const { state, outage, waitingText, heldBot, startFailure, limitRow, error } = useContext(
-    MobileNativeChatShownStateContext
-  )
+  const { state, outage, waitingText, agentNotice, heldBot, startFailure, limitRow, error } =
+    useContext(MobileNativeChatShownStateContext)
   const closeSharedBots = useContext(SharedBotsNoticeContext)
   const row = state === 'startFailed' ? startFailure : state === 'limit' ? limitRow : null
   const covered = error !== null && state !== 'notSent'
@@ -79,6 +86,15 @@ export function MobileNativeChatComposerNotices({
               />
             ) : state === 'waiting' ? (
               <MobileNativeChatStateCard icon={Clock} text={waitingText} />
+            ) : state === 'agent' && agentNotice ? (
+              <MobileNativeChatStateCard
+                icon={SquareTerminal}
+                text={agentNotice.text}
+                actions={[
+                  ...agentNotice.actions.filter((action) => action.primary),
+                  ...agentNotice.actions.filter((action) => !action.primary)
+                ]}
+              />
             ) : heldBot?.state === 'paused' && state === 'paused' ? (
               <MobileNativeChatStateCard
                 icon={Pause}

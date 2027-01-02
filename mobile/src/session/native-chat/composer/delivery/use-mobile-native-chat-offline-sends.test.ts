@@ -11,6 +11,7 @@ import {
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { moveMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-move'
 import {
+  holdMobileNativeChatSendFirst,
   readMobileNativeChatOfflineSends,
   restoreMobileNativeChatOfflineSends
 } from './mobile-native-chat-offline-sends'
@@ -23,6 +24,7 @@ import { loadMobileNativeChatDrafts } from '../drafts/mobile-native-chat-draft-p
 import { useMobileStructuredNativeChatSendBridge } from './use-mobile-structured-native-chat-send-bridge'
 import { useMobileStructuredSends } from './use-mobile-structured-sends'
 import { UNCONFIRMED_SEND_DEADLINE_MS } from './unconfirmed-send-deadlines'
+import { standingQueuedSendId } from './mobile-native-chat-queued-send-id'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
   const { createInMemoryAsyncStorage } =
@@ -153,6 +155,46 @@ describe('useMobileNativeChatOfflineQueue', () => {
     releasePending = null
     pendingSend = null
     await loadMobileNativeChatDrafts('host', 'worktree')
+  })
+
+  it('pauses a message queued before the agent exit was known, so a new session gets it only on Resume', async () => {
+    const send = vi.fn<Send>().mockResolvedValue(true)
+    await mount('disconnected', send)
+    await act(async () => {
+      await queue?.send('before exit')
+    })
+    // A chat opened after Restart with history pauses the queue again; the prompt the person chose still goes.
+    holdMobileNativeChatSendFirst(SCOPE, 'history')
+    await act(async () => renderer?.update(createElement(Harness, { lock: 'agent-exited', send })))
+    await reconnect(send)
+
+    expect(send.mock.calls.map(([text]) => text)).toEqual(['history'])
+    expect(
+      readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => ({ text, paused }))
+    ).toEqual([{ text: 'before exit', paused: 'agent-gone' }])
+  })
+
+  it('pauses a saved message restored after the agent exit was known', async () => {
+    const send = vi.fn<Send>().mockResolvedValue(true)
+    await mount('agent-exited', send)
+    await act(async () => {
+      restoreMobileNativeChatOfflineSends(SCOPE, [
+        {
+          clientMessageId: standingQueuedSendId(undefined),
+          text: 'restored late',
+          images: [],
+          files: [],
+          skills: [],
+          skillOrigin: null
+        }
+      ])
+    })
+    await reconnect(send)
+
+    expect(send).not.toHaveBeenCalled()
+    expect(
+      readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => ({ text, paused }))
+    ).toEqual([{ text: 'restored late', paused: 'agent-gone' }])
   })
 
   it('pauses a queued message whose send fails and holds later sends behind it until Resume', async () => {

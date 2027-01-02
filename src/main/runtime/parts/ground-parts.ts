@@ -55,7 +55,8 @@ export function createGroundParts(
     tabs: later.tabs,
     workers: later.workers,
     usageLimits: later.usageLimits,
-    crew: later.crew
+    crew: later.crew,
+    restarts: later.restarts
   })
   const records = new TerminalRecordsPart({
     mainSurfaces,

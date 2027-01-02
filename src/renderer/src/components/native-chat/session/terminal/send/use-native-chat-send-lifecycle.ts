@@ -13,6 +13,8 @@ export function useNativeChatSendLifecycle(
   cardOwnership?: {
     /** A prompt card owns the agent's input while the composer stays mounted. */
     inputOwnedByCard: boolean
+    /** The agent exited, so the shell would run a delayed write as a command. */
+    sendBlocked?: boolean
     /** Settles the echo of a send the card retired; it keeps the user's text visible. */
     onPendingSendRetired?: (pendingId: string) => void
     /** The same for a send whose Enter left before the card opened: the agent may have it. */
@@ -46,6 +48,15 @@ export function useNativeChatSendLifecycle(
     },
     []
   )
+  // Returning or retiring a message the agent already has would invite a second send; its own acknowledgment settles
+  // it, so it is neither canceled (which would also mute a refusal) nor settled here.
+  const dropDeliveredSends = useCallback(() => {
+    for (const handle of pendingSendHandlesRef.current.keys()) {
+      if (handle.enterSent?.()) {
+        pendingSendHandlesRef.current.delete(handle)
+      }
+    }
+  }, [])
   const onPendingSendAbandoned = cardOwnership?.onPendingSendAbandoned ?? onPendingSendCanceled
   // Before its Enter the agent never got the message, so it goes back to the box.
   const cancelPendingSends = useCallback(
@@ -77,29 +88,26 @@ export function useNativeChatSendLifecycle(
   // Cancel delayed Enter/image writes during commit before a swapped PTY can close or be reused.
   useLayoutEffect(
     () => () => {
-      for (const handle of pendingSendHandlesRef.current.keys()) {
-        // Returning a message the agent already has would invite a second send; its own acknowledgment settles it.
-        if (handle.enterSent?.()) {
-          pendingSendHandlesRef.current.delete(handle)
-        }
-      }
+      dropDeliveredSends()
       settlePendingSends(() => onPendingSendAbandoned)
     },
-    [settlePendingSends, onPendingSendAbandoned, targetPtyId, terminalTabId]
+    [dropDeliveredSends, settlePendingSends, onPendingSendAbandoned, targetPtyId, terminalTabId]
   )
 
-  const inputOwnedByCard = cardOwnership?.inputOwnedByCard === true
+  // An exited agent retires delayed writes too, or the shell would run them.
+  const writesRetired =
+    cardOwnership?.inputOwnedByCard === true || cardOwnership?.sendBlocked === true
   const onPendingSendRetired = cardOwnership?.onPendingSendRetired ?? onPendingSendCanceled
   const onPendingSendUncertain = cardOwnership?.onPendingSendUncertain ?? onPendingSendRetired
   // Card ownership makes a pending Enter an answer; retire it without typing a line-clear under the dialog.
   useLayoutEffect(() => {
-    if (inputOwnedByCard) {
+    if (writesRetired) {
       settlePendingSends(
         (handle) => (handle.enterSent?.() ? onPendingSendUncertain : onPendingSendRetired),
         true
       )
     }
-  }, [inputOwnedByCard, onPendingSendRetired, onPendingSendUncertain, settlePendingSends])
+  }, [writesRetired, onPendingSendRetired, onPendingSendUncertain, settlePendingSends])
 
   return { cancelPendingSends, trackPendingSend }
 }

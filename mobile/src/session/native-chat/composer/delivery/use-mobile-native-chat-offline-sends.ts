@@ -21,6 +21,7 @@ import {
   beginMobileNativeChatOfflineSend,
   queueMobileNativeChatOfflineSend,
   settleMobileNativeChatOfflineSend,
+  pauseMobileNativeChatOfflineSendsForGoneAgent,
   readMobileNativeChatOfflineSends,
   removeMobileNativeChatOfflineSends,
   resumeMobileNativeChatOfflineSends,
@@ -54,11 +55,14 @@ export type MobileNativeChatOfflineQueue = {
   editor: ReturnType<typeof useMobileOfflineQueuedEdit>['editor']
 }
 
-/** Sends typed while the desktop is out wait here, in order, and go once the chat can send again. */
+/** Sends typed while the desktop is out, or the chat's agent is gone, wait here in order and go once the chat can
+ *  send again. */
 export function useMobileNativeChatOfflineQueue(args: {
   scope: string | null
   /** The input lock as the chat reports it; the queue settles it for the composer too. */
   inputLockReason: MobileNativeChatInputLockReason | null
+  /** The chat's agent has exited, even while a disconnect is the lock reason shown. */
+  agentExited?: boolean
   /** Not yet: a structured chat hasn't loaded its session (no fence to send with), or a terminal agent waits on a prompt, shown or folded away, that queued text would answer. */
   held: boolean
   send: Send
@@ -67,8 +71,12 @@ export function useMobileNativeChatOfflineQueue(args: {
 }): MobileNativeChatOfflineQueue {
   const { scope, inputLockReason, held, send, readTargetSelection } = args
   const lockReason = useSettledMobileNativeChatInputLock(inputLockReason)
+  // A gone agent holds sends as a dropped connection does: queued here, sent once it is back.
   // Settling counts too: a chat that is just back takes a send as the drain does, not into a stale chat.
-  const offline = inputLockReason === 'disconnected' || lockReason === 'disconnected'
+  const holding =
+    inputLockReason === 'disconnected' ||
+    lockReason === 'disconnected' ||
+    inputLockReason === 'agent-exited'
   // Wait out the settle too, so a connection that blinks back doesn't send into a stale chat.
   const ready = inputLockReason === null && lockReason === null && !held
   const sends = useMobileNativeChatOfflineSends(scope)
@@ -129,6 +137,24 @@ export function useMobileNativeChatOfflineQueue(args: {
     [isDraining]
   )
 
+  const agentGone = inputLockReason === 'agent-exited' || args.agentExited === true
+  // What this exit already paused once: a Resume or Send the person chose since stands.
+  const pausedForExit = useRef<{ scope: string; ids: Set<string> } | null>(null)
+  useEffect(() => {
+    if (!agentGone || !scope) {
+      pausedForExit.current = null
+      return
+    }
+    // Queued before the exit was known, or restored from saved drafts after it: held as one queued after it is.
+    const seen =
+      pausedForExit.current?.scope === scope ? pausedForExit.current.ids : new Set<string>()
+    const fresh = new Set(sends.filter((send) => !seen.has(send.id)).map((send) => send.id))
+    pausedForExit.current = { scope, ids: new Set([...seen, ...fresh]) }
+    if (fresh.size > 0) {
+      pauseMobileNativeChatOfflineSendsForGoneAgent(scope, fresh)
+    }
+  }, [agentGone, scope, sends])
+
   useEffect(() => {
     const head = sends[0]
     if (!ready || !scope || !head || head.paused || head.sending || head.editKey) {
@@ -151,7 +177,7 @@ export function useMobileNativeChatOfflineQueue(args: {
     async (text, intent) => {
       // Behind anything already queued, paused or not, so messages reach the agent in the order sent.
       const waiting = readMobileNativeChatOfflineSends(scope).length > 0
-      if (!scope || (!offline && !waiting && !isDraining(scope))) {
+      if (!scope || (!holding && !waiting && !isDraining(scope))) {
         const accepted = await send(text, intent)
         if (accepted) {
           recordTerminalInputHistory(text, 'chat')
@@ -180,7 +206,9 @@ export function useMobileNativeChatOfflineQueue(args: {
         files: [...files],
         skills: own ? [...own.skills] : readMobileNativeChatPickedSkills(scope),
         skillOrigin: own ? own.skillOrigin : readMobileNativeChatSkillOrigin(scope),
-        ...(targetSelection ? { targetSelection } : {})
+        ...(targetSelection ? { targetSelection } : {}),
+        // The agent may come back in a new conversation, so it goes only when the person sends it there.
+        ...(agentGone ? { paused: 'agent-gone' as const } : {})
       })
       if (!own) {
         updateMobileNativeChatDraftInputs(scope, (current) => ({
@@ -200,7 +228,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       recordTerminalInputHistory(text, 'chat')
       return true
     },
-    [isDraining, offline, readTargetSelection, scope, send]
+    [holding, agentGone, isDraining, readTargetSelection, scope, send]
   )
 
   const sendNow = useCallback(
@@ -236,7 +264,7 @@ export function useMobileNativeChatOfflineQueue(args: {
     lockReason,
     composerLock: {
       disabled: lockReason === 'waiting',
-      offline: lockReason === 'disconnected'
+      offline: lockReason === 'disconnected' || lockReason === 'agent-exited'
     },
     composerHidden: inputLockReason === 'unreachable' || lockReason === 'unreachable',
     send: queueSend,

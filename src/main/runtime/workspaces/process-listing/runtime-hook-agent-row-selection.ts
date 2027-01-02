@@ -41,7 +41,8 @@ export type RuntimeAgentRowSnapshot = {
   programStatus?: ProgramStatusFacet
 }
 
-function isLiveObservation(row: AgentStatusIpcPayload): boolean {
+/** A row that proves its agent runs now: no resume-only, restored or ended row. */
+export function isLiveObservation(row: AgentStatusIpcPayload): boolean {
   if (row.structuredHost) {
     return row.restoredUnconfirmed !== true
   }

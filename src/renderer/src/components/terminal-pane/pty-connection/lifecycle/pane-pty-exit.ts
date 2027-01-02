@@ -31,6 +31,7 @@ import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-defe
 import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { noticeEndedShellUnlessHostStops } from './stopped-host-ended-notice'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
+import { readTerminalEndedAgent } from '../../agent-exit/terminal-ended-agent'
 
 export type PanePtyExit = {
   handledExitPtyId: string | null
@@ -194,6 +195,10 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
     }
     // Abrupt exits may omit title reset; always clear the cache countdown.
     session.deps.setCacheTimerStartedAt(session.cacheKey, null)
+    const endedAgent =
+      isSuppressedExit || isUnverifiedExit
+        ? null
+        : readTerminalEndedAgent(session.cacheKey, exitCode)
     useAppStore.getState().retireAgentStatusProcess(session.cacheKey, ptyId)
     useAppStore.getState().clearPaneForegroundAgent(session.cacheKey)
     // Republish PTY loss to the runtime graph immediately; CLI bindings cannot wait for an unrelated layout change.
@@ -274,6 +279,17 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
         paneId: session.pane.id,
         startup: processExitState.startup,
         reason: 'git-bash-console-capacity'
+      })
+      return
+    }
+    if (endedAgent && session.deps.onPaneProcessDied) {
+      // Keep the pane, even a tab's last one, so the agent's conversation can resume in it.
+      session.deps.onPaneProcessDied({
+        paneId: session.pane.id,
+        exitCode,
+        startup: processExitState.startup,
+        reason: 'agent-terminal-ended',
+        endedAgent
       })
       return
     }

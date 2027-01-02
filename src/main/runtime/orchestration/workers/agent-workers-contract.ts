@@ -4,6 +4,8 @@ import type { PaneAgents } from '../../agent-session/status/pane-agents-contract
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
 import type { Late } from '../../parts/late'
+import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
+import type { AgentProcessIdentity } from '#shared/agent-status/process/agent-process-presence'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
@@ -63,7 +65,7 @@ export type AgentWorkers = {
   ): void
   /** Codex outlives a failed reconnect, so no PTY exit will ever settle its dispatch (#24791). */
   settleLostAgentSession(ptyId: string): void
-  observeWorkerAgentExit(paneKey: string): void
+  observeWorkerAgentExit(paneKey: string, endedProcess?: AgentProcessIdentity): void
   recheckHookAgentPresenceForPty(
     ptyId: string,
     exitedSince?: number,
@@ -98,4 +100,5 @@ export type AgentWorkersDeps = {
   >
   usageLimits: Late<AgentUsageLimits, 'terminalUsageLimit'>
   ingestion: Late<PtyOutputIngestion, 'applyTrackedPtyTitle' | 'clearAgentTitleAtShell'>
+  restarts: Pick<PaneRestarts, 'beginAgentExit'>
 }

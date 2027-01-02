@@ -14,7 +14,7 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosures
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
-import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
+import { useMobileNativeChatLoadEarlierOnScroll } from './transcript/viewport/use-mobile-native-chat-load-earlier-on-scroll'
 import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
 import { useMobileNativeChatSendAgain } from './composer/delivery/use-mobile-native-chat-send-again'
 import { useMobileNativeChatSettlingSend } from './composer/delivery/use-mobile-native-chat-settling-send'
@@ -128,6 +128,8 @@ export function MobileNativeChatView({
   onMicPressOut,
   inputLockReason,
   hostOutage = null,
+  agentNotice = null,
+  agentExited = false,
   agentInstall = null,
   startFailure = null,
   sendErrorMessage,
@@ -189,7 +191,7 @@ export function MobileNativeChatView({
     turnLive: agentWorking === true,
     turnJournal
   })
-  const { jumpToTail, sendWithPin, recordScrollMetrics, scrollMayLoadEarlier } = tail
+  const { jumpToTail, sendWithPin } = tail
 
   const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
   const {
@@ -219,6 +221,7 @@ export function MobileNativeChatView({
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
+    agentExited,
     held: member || botMoved || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
     send: sendToHost,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
@@ -253,17 +256,9 @@ export function MobileNativeChatView({
     !promptOwnsInput && !offlineQueue.composerHidden
   )
 
-  const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
-  const loadEarlierNearTop = hasMore && olderPages === 'idle' ? loadEarlier : undefined
-  const onScroll = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset } = e.nativeEvent
-      recordScrollMetrics(e.nativeEvent)
-      if (contentOffset.y < 60 && scrollMayLoadEarlier()) {
-        loadEarlierNearTop?.()
-      }
-    },
-    [loadEarlierNearTop, scrollMayLoadEarlier, recordScrollMetrics]
+  const { loadEarlier, loadEarlierNearTop, onScroll } = useMobileNativeChatLoadEarlierOnScroll(
+    { hasMore, olderPages, onLoadEarlier },
+    tail
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
@@ -484,7 +479,7 @@ export function MobileNativeChatView({
         >
           <MobileNativeChatStateProvider
             {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder }}
-            {...{ hostOutage, messages, error: banner }}
+            {...{ hostOutage, agentNotice, messages, error: banner }}
             startFailure={agentInstall || firstScreen ? null : startFailure}
           >
             {readFailedFinally && emptyStateView ? (

@@ -7,6 +7,7 @@ import { ClaudeDiffPanelNoticeBanner } from '../provider-notices/claude-diff-pan
 import { NewerDaemonHoldBanner } from '../session-restore/newer-daemon/NewerDaemonHoldBanner'
 import { ManualRecoveryBanner } from '../render-health/recovery/ManualRecoveryBanner'
 import { WorkerAutoCloseBanner } from '../worker-lifetime/WorkerAutoCloseBanner'
+import { TerminalAgentExitBanner } from '../agent-exit/TerminalAgentExitBanner'
 import { WslDistroStoppedHoldCard } from '../session-restore/wsl-distro/WslDistroStoppedHoldCard'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 
@@ -14,15 +15,17 @@ export function TerminalPaneCodexRestartPortals({
   tabSurface,
   paneHost,
   savedTab,
-  activeView
+  activeView,
+  chatView
 }: Pick<
   TerminalPaneGroups,
-  'tabSurface' | 'paneHost' | 'savedTab' | 'activeView'
+  'tabSurface' | 'paneHost' | 'savedTab' | 'activeView' | 'chatView'
 >): React.JSX.Element {
   const { isActive, isVisible, tabId, worktreeId } = tabSurface
   const { managerRef, paneTransportsRef } = paneHost
   const { savedLayout } = savedTab
   const { activePane, managedPanes } = activeView
+  const { chatPane } = chatView
   return (
     <>
       {managedPanes.map((pane) => {
@@ -83,6 +86,13 @@ export function TerminalPaneCodexRestartPortals({
               tabId={tabId}
               leafId={pane.leafId}
               container={pane.container}
+            />
+            <TerminalAgentExitBanner
+              key={`agent-exit-${pane.id}`}
+              tabId={tabId}
+              leafId={pane.leafId}
+              // A chat over this pane shows its own exit notice.
+              hidden={pane.leafId === chatPane?.leafId}
             />
             <WorkerAutoCloseBanner
               key={`worker-auto-close-${pane.id}`}

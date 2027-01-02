@@ -1,3 +1,4 @@
+import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
 import type { HostMoves } from '../../hosts/host-moves-contract'
 import type { SidebarInputs } from '../../sidebar-inputs/sidebar-inputs-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
@@ -13,4 +14,5 @@ export type PtyExitsDeps = {
   hostMoves: HostMoves
   sidebar: SidebarInputs
   ending: PtyEnding
+  restarts: Pick<PaneRestarts, 'forgetPtyAgentSuspension'>
 }

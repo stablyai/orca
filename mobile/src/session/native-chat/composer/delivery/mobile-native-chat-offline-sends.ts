@@ -36,6 +36,8 @@ export type MobileNativeChatOfflineSend = {
   readonly clientMessageId?: string
   /** Set once it may only go on a tap. */
   readonly paused?: MobileNativeChatQueuedPause
+  /** A restart's history prompt, which the person chose for the agent it starts: a gone agent never pauses it. */
+  readonly restartHistory?: true
   /** On its way: it keeps its place until the send settles, but takes no new action. */
   readonly sending?: true
   readonly editKey?: string
@@ -110,6 +112,26 @@ export function dropRecordedMobileNativeChatOfflineSends(recorded: {
   }
   drop()
   return listeners.subscribe(drop)
+}
+
+/** Puts a message ahead of everything waiting: a restart's history prompt must reach the new session first. */
+export function holdMobileNativeChatSendFirst(scope: string, text: string): string {
+  const id = createUuidV4()
+  write(scope, (current) => [
+    {
+      text,
+      images: [],
+      files: [],
+      skills: [],
+      skillOrigin: null,
+      id,
+      // Below every finite seq, so saved messages restored later still line up behind it.
+      seq: Number.NEGATIVE_INFINITY,
+      restartHistory: true
+    },
+    ...current
+  ])
+  return id
 }
 
 export function removeMobileNativeChatOfflineSends(scope: string, ids: readonly string[]): void {
@@ -365,6 +387,21 @@ export function moveMobileNativeChatOfflineSends(from: string, to: string): void
 /** A closed tab's queue goes with it, as its draft does. */
 export function dropMobileNativeChatOfflineSends(scope: string): void {
   write(scope, () => NO_SENDS)
+}
+
+/** The agent may come back in a new conversation, so what waits for it goes only when the person sends it there.
+ *  Only `ids` when given: entries the caller already paused once keep a later Resume or Send. */
+export function pauseMobileNativeChatOfflineSendsForGoneAgent(
+  scope: string,
+  ids?: ReadonlySet<string>
+): void {
+  const pausable = (send: MobileNativeChatOfflineSend): boolean =>
+    !send.paused && !send.sending && !send.restartHistory && (!ids || ids.has(send.id))
+  write(scope, (current) =>
+    current.some(pausable)
+      ? current.map((send) => (pausable(send) ? { ...send, paused: 'agent-gone' as const } : send))
+      : current
+  )
 }
 
 export function resumeMobileNativeChatOfflineSends(scope: string): void {

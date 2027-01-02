@@ -205,6 +205,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
         paneHost={groups.paneHost}
         savedTab={groups.savedTab}
         activeView={groups.activeView}
+        chatView={groups.chatView}
       />
       <AgentLaunchPaneNoticePortal
         refusal={visibleLaunchRefusal}

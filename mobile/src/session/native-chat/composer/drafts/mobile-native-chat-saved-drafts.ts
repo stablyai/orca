@@ -49,8 +49,9 @@ export type MobileNativeChatSavedTargetSelection = {
   pickedFromAgent: string
 }
 
-/** Why a queued message goes only on a tap: its send didn't go through, it waited too long or its tab was closed, or an edit was left open. */
-export type MobileNativeChatQueuedPause = 'failed' | 'closed' | 'edit'
+/** Why a queued message goes only on a tap: its send didn't go through, it waited too long or its tab was closed, an edit was left open,
+ *  or it was typed while the chat's agent was gone, which may come back in another conversation. */
+export type MobileNativeChatQueuedPause = 'failed' | 'closed' | 'edit' | 'agent-gone'
 
 // A message queued while the desktop was out.
 export type MobileNativeChatSavedQueuedSend = {
@@ -223,7 +224,9 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
   return {
     text: send.text,
     ...(typeof clientMessageId === 'string' ? { clientMessageId } : {}),
-    ...(paused === 'failed' || paused === 'closed' || paused === 'edit' ? { paused } : {}),
+    ...(paused === 'failed' || paused === 'closed' || paused === 'edit' || paused === 'agent-gone'
+      ? { paused }
+      : {}),
     ...parseSendMode(send),
     skills: parseList(send.skills, parseSkill),
     skillOrigin: typeof send.skillOrigin === 'string' ? send.skillOrigin : null,
