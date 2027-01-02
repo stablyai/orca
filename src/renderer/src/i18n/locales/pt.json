@@ -39156,6 +39156,28 @@
     "groupTitle": "Sites",
     "pinned": "Site fixado: {{name}}",
     "open": "Abrir",
-    "editShort": "Editar"
+    "editShort": "Editar",
+    "unpin": "Desafixar site",
+    "pinAction": "Fixar site…",
+    "saveFailed": "Não foi possível salvar seus sites fixados. Tente novamente.",
+    "pinTitle": "Fixar um site",
+    "pinDescription": "Tenha qualquer site a um clique, em todos os espaços de trabalho.",
+    "options": "Opções",
+    "signedInAs": "Usar logins de",
+    "save": "Salvar",
+    "pin": "Fixar",
+    "signIn": {
+      "label": "Ajuda para entrar",
+      "title": "Continue conectado a {{name}}.",
+      "onPage": "Entre uma vez na página abaixo.",
+      "either": "Faça login uma vez abaixo ou importe seu login de outro navegador.",
+      "import": "Importar login…",
+      "dismiss": "Ocultar ajuda para entrar"
+    },
+    "pinThisInstead": "Fixar esta página em vez disso",
+    "unpinned": "{{name}} desafixado",
+    "undo": "Desfazer",
+    "openedInTab": "{{host}} aberto em uma aba do navegador",
+    "rename": "Renomear"
   }
 }
