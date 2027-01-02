@@ -20,6 +20,7 @@ import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/Plug
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
+import { stepWorkspace } from './app-commands/unmounted-workspace-cycle-shortcut'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
 import { WindowDropSurfaces } from './WindowDropSurfaces'
 import { WslHostSetAsideDialogHost } from '../components/wsl-host-set-aside/WslHostSetAsideDialogHost'
@@ -65,6 +66,7 @@ import {
   FeatureTipsModal,
   FeatureWallModal,
   FloatingTerminalPanel,
+  GamepadControl,
   NativeChatAccountUsageDialog,
   NativeChatResumeToasts,
   NodeDistMirrorDialog,
@@ -119,6 +121,10 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
     return undefined
   }, [shouldMountDictation, firstRun])
   const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
+  const gamepadEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalGamepad === true
+  )
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const supportsStatusBar = useWindowSupportsStatusBar()
@@ -288,6 +294,13 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.pet" resetKey={petVisible}>
             <PetSurface />
+          </OverlayBoundary>
+        </Suspense>
+      ) : null}
+      {gamepadEnabled ? (
+        <Suspense fallback={null}>
+          <OverlayBoundary boundaryId="overlay.gamepad" resetKey>
+            <GamepadControl onStepWorkspace={stepWorkspace} />
           </OverlayBoundary>
         </Suspense>
       ) : null}

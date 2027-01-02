@@ -169,6 +169,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** Experimental: braille dots replace the ring on agents at work. On unless switched off;
      *  read it through newAgentLoaderEnabled. */
     experimentalNewAgentLoader?: boolean
+    /** Experimental: drive terminals with a game controller; off loads nothing. */
+    experimentalGamepad?: boolean
+    /** How hard the controller vibrates; strong when unset. */
+    gamepadVibration?: 'off' | 'light' | 'strong'
     /** Absent until a choice is made in the Unified sidebar. */
     unifiedSidebarView?: Partial<UnifiedSidebarView>
     /** The one-time card that offers the Unified sidebar. */

@@ -90,6 +90,17 @@ export function useThreadListShortcuts(args: ShortcutArgs): void {
   }, [threads])
   useLayoutEffect(() => () => setVisibleWorktreeShortcutTargets(null), [])
   useEffect(() => {
+    const stepStops = (direction: 'up' | 'down'): void => {
+      const stops = readStops(latest.current)
+      const step = direction === 'down' ? 1 : -1
+      const current = stops.findIndex((stop) => stop.current)
+      const next = current === -1 ? (step === 1 ? 0 : stops.length - 1) : current + step
+      for (let tries = 0; tries < stops.length; tries += 1) {
+        if (stops.at((next + tries * step) % stops.length)?.open()) {
+          return
+        }
+      }
+    }
     const onKeyDown = (event: KeyboardEvent, input: KeybindingInput): void => {
       const shortcut = readWorktreeListShortcut(event, input)
       if (!shortcut) {
@@ -107,20 +118,11 @@ export function useThreadListShortcuts(args: ShortcutArgs): void {
         )
         return
       }
-      if (event.repeat) {
-        return
-      }
-      const stops = readStops(latest.current)
-      const step = shortcut === 'down' ? 1 : -1
-      const current = stops.findIndex((stop) => stop.current)
-      const next = current === -1 ? (step === 1 ? 0 : stops.length - 1) : current + step
-      for (let tries = 0; tries < stops.length; tries += 1) {
-        if (stops.at((next + tries * step) % stops.length)?.open()) {
-          return
-        }
+      if (!event.repeat) {
+        stepStops(shortcut)
       }
     }
-    const unregister = registerWorktreeViewportKeyboardHandler()
+    const unregister = registerWorktreeViewportKeyboardHandler(stepStops)
     const stopListening = listenForAppShortcuts(onKeyDown)
     return () => {
       unregister()

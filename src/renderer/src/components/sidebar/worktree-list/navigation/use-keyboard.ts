@@ -231,6 +231,11 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
     const endListNavigation = () => {
       viewportRef.current?.scrollRef.current?.removeAttribute('data-keyboard-navigation')
     }
+    const step = (direction: 'up' | 'down', isRepeat = false) => {
+      endListNavigation()
+      viewportRef.current?.markDirectScrollInput()
+      navigateWorktree(direction, isRepeat)
+    }
     const handleKeyDown = (e: KeyboardEvent, input: KeybindingInput) => {
       const shortcut = readWorktreeListShortcut(e, input)
       if (shortcut === 'focus') {
@@ -245,9 +250,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       }
 
       if (shortcut) {
-        endListNavigation()
-        viewportRef.current?.markDirectScrollInput()
-        navigateWorktree(shortcut, e.repeat)
+        step(shortcut, e.repeat)
         e.preventDefault()
         // Why: a user-bound chord fired from a field must not also reach the field's own handler.
         e.stopPropagation()
@@ -266,7 +269,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
         viewportRef.current?.resetDeleteGesture()
       }
     }
-    const unregisterViewportHandler = registerWorktreeViewportKeyboardHandler()
+    const unregisterViewportHandler = registerWorktreeViewportKeyboardHandler(step)
     const stopListening = listenForAppShortcuts(handleKeyDown, { reader: doubleTapReader })
     const controller = new AbortController()
     const capture = { signal: controller.signal, capture: true }

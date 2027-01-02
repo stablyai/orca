@@ -155,6 +155,20 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.newAgentLoader.kw.animation', 'animation'],
           ['settings.experimental.newAgentLoader.kw.working', 'working']
         ])
+      },
+      gamepad: {
+        title: translate('settings.experimental.gamepad.title', 'Game controller'),
+        description: translate(
+          'settings.experimental.gamepad.description',
+          'Use an Xbox-style controller to switch workspaces and tabs, answer agents and send Quick Commands. It vibrates when an agent finishes or needs you.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.gamepad.kw.gamepad', 'gamepad'],
+          ['settings.experimental.gamepad.kw.controller', 'controller'],
+          ['settings.experimental.gamepad.kw.xbox', 'xbox'],
+          ['settings.experimental.gamepad.kw.joystick', 'joystick']
+        ])
       }
     }) satisfies Record<string, SettingsSearchEntry>
 )

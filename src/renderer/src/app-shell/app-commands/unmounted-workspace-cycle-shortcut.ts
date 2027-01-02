@@ -1,7 +1,9 @@
+import { listHiddenByRailPage } from '@/components/app-rail/app-rail-navigation'
 import {
   computeUnmountedSidebarRows,
   getPublishedVisibleWorktreeShortcutTargets,
   hasWorktreeViewportKeyboardHandler,
+  stepWorktreeViewport,
   type VisibleWorktreeShortcutTarget
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import {
@@ -79,6 +81,71 @@ function resolveCycledPublishedShortcutTarget(args: {
   return nextIndex !== -1 ? (args.targets[nextIndex] ?? null) : null
 }
 
+/** False when there is no workspace to move to. */
+function cycleUnmountedWorkspace(direction: 'up' | 'down'): boolean {
+  const store = useAppStore.getState()
+  const publishedTargets = getPublishedVisibleWorktreeShortcutTargets()
+  if (publishedTargets !== null) {
+    const activeSidebarWorkspaceId =
+      store.activeView === 'tasks' || store.activeView === 'activity'
+        ? null
+        : getActiveSidebarWorkspaceId(store.activeWorkspaceKey, store.activeWorktreeId)
+    const target = resolveCycledPublishedShortcutTarget({
+      targets: publishedTargets,
+      activeWorktreeId: activeSidebarWorkspaceId,
+      activeWorkspaceExecutionHostId: store.activeWorkspaceExecutionHostId,
+      navHistory: store.worktreeNavHistory,
+      navHistoryIndex: store.worktreeNavHistoryIndex,
+      direction
+    })
+    if (!target) {
+      return false
+    }
+    if (target.focusWindowKey) {
+      void focusWindowByKey(target.focusWindowKey)
+    } else {
+      activateAndRevealWorkspace(target.id, {
+        navigationIntent: 'user-open',
+        revealInSidebar: false,
+        ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
+      })
+    }
+    return true
+  }
+  const target = resolveCycledSidebarTarget({
+    rows: computeUnmountedSidebarRows(),
+    pinnedDisplayPolicy: getPinnedWorktreeDisplayPolicy(store.settings),
+    activeWorktreeId: store.activeWorktreeId,
+    activeWorkspaceExecutionHostId: store.activeWorkspaceExecutionHostId,
+    lastActiveWorkspace: null,
+    navHistory: store.worktreeNavHistory,
+    navHistoryIndex: store.worktreeNavHistoryIndex,
+    direction
+  })
+  if (!target) {
+    return false
+  }
+  if (target.kind === 'project-window') {
+    void focusWindowByKey(target.windowKey)
+  } else {
+    const executionHostId = getWorktreeExecutionHostId(target.row.worktree, target.row.repo)
+    activateAndRevealWorkspace(target.row.worktree.id, {
+      navigationIntent: 'user-open',
+      revealInSidebar: false,
+      executionHostId
+    })
+  }
+  return true
+}
+
+/** Moves to the previous or next workspace in sidebar order, as the keyboard shortcut does. */
+export function stepWorkspace(direction: 'up' | 'down', isRepeat: boolean): void {
+  // A rail page hides the list, so its rows are not what the person is looking at.
+  if (!listHiddenByRailPage() && !stepWorktreeViewport(direction, isRepeat)) {
+    cycleUnmountedWorkspace(direction)
+  }
+}
+
 /** In windows without a mounted worktree viewport handler (bot windows or closed sidebars), prev/next workspace cycles published targets or unmounted rows. */
 export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
   const onKeyDown = (event: KeyboardEvent, input: KeybindingInput): void => {
@@ -115,58 +182,8 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
     if (textFieldClaimsActionKey(event, cycleAction) || hasVisibleOverlay()) {
       return
     }
-    const publishedTargets = getPublishedVisibleWorktreeShortcutTargets()
-    if (publishedTargets !== null) {
-      const activeSidebarWorkspaceId =
-        store.activeView === 'tasks' || store.activeView === 'activity'
-          ? null
-          : getActiveSidebarWorkspaceId(store.activeWorkspaceKey, store.activeWorktreeId)
-      const target = resolveCycledPublishedShortcutTarget({
-        targets: publishedTargets,
-        activeWorktreeId: activeSidebarWorkspaceId,
-        activeWorkspaceExecutionHostId: store.activeWorkspaceExecutionHostId,
-        navHistory: store.worktreeNavHistory,
-        navHistoryIndex: store.worktreeNavHistoryIndex,
-        direction: cycleDirection
-      })
-      if (!target) {
-        return
-      }
+    if (cycleUnmountedWorkspace(cycleDirection)) {
       event.preventDefault()
-      if (target.focusWindowKey) {
-        void focusWindowByKey(target.focusWindowKey)
-      } else {
-        activateAndRevealWorkspace(target.id, {
-          navigationIntent: 'user-open',
-          revealInSidebar: false,
-          ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
-        })
-      }
-      return
-    }
-    const target = resolveCycledSidebarTarget({
-      rows: computeUnmountedSidebarRows(),
-      pinnedDisplayPolicy: getPinnedWorktreeDisplayPolicy(store.settings),
-      activeWorktreeId: store.activeWorktreeId,
-      activeWorkspaceExecutionHostId: store.activeWorkspaceExecutionHostId,
-      lastActiveWorkspace: null,
-      navHistory: store.worktreeNavHistory,
-      navHistoryIndex: store.worktreeNavHistoryIndex,
-      direction: cycleDirection
-    })
-    if (!target) {
-      return
-    }
-    event.preventDefault()
-    if (target.kind === 'project-window') {
-      void focusWindowByKey(target.windowKey)
-    } else {
-      const executionHostId = getWorktreeExecutionHostId(target.row.worktree, target.row.repo)
-      activateAndRevealWorkspace(target.row.worktree.id, {
-        navigationIntent: 'user-open',
-        revealInSidebar: false,
-        executionHostId
-      })
     }
   }
   return listenForAppShortcuts(onKeyDown)

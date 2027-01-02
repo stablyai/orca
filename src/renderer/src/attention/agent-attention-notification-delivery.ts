@@ -11,6 +11,29 @@ type AgentAttentionNotificationSound = {
   customSoundVolume: number | null
 }
 
+type AgentAttentionListener = (
+  request: NotificationDispatchRequest,
+  result: NotificationDispatchResult
+) => void
+
+const attentionListeners = new Set<AgentAttentionListener>()
+
+// The person turned these off, or has already had this news.
+const QUIET_REASONS: ReadonlySet<NotificationDispatchResult['reason']> = new Set([
+  'source-disabled',
+  'host-muted',
+  'cooldown',
+  'invalid-request',
+  'already-read',
+  'quiet-bot-reply'
+])
+
+/** Hears the same news a banner tells, also when the banner itself can't or needn't show. */
+export function subscribeAgentAttention(listener: AgentAttentionListener): () => void {
+  attentionListeners.add(listener)
+  return () => attentionListeners.delete(listener)
+}
+
 export function deliverAgentAttentionNotification(
   request: NotificationDispatchRequest,
   sound: AgentAttentionNotificationSound,
@@ -20,6 +43,11 @@ export function deliverAgentAttentionNotification(
     .dispatch(request)
     .then((result) => {
       onResult?.(result)
+      if (!QUIET_REASONS.has(result.reason)) {
+        for (const listener of attentionListeners) {
+          listener(request, result)
+        }
+      }
       if (result.delivered) {
         void playDesktopNotificationSound(sound.customSoundId, sound.customSoundVolume)
         return

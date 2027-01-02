@@ -3973,6 +3973,16 @@
           "animation": "animation",
           "working": "working"
         }
+      },
+      "gamepad": {
+        "title": "Game controller",
+        "description": "Use an Xbox-style controller to switch workspaces and tabs, answer agents and send Quick Commands. It vibrates when an agent finishes or needs you.",
+        "kw": {
+          "gamepad": "gamepad",
+          "controller": "controller",
+          "xbox": "xbox",
+          "joystick": "joystick"
+        }
       }
     },
     "recoverServer": {
@@ -38502,5 +38512,56 @@
     "open": "Open",
     "editShort": "Edit",
     "removedProfileHint": "This website’s browser profile was removed. Choose another profile and save to reopen it."
+  },
+  "gamepad": {
+    "call": {
+      "needsAnswer": "needs an answer",
+      "finished": "finished",
+      "none": "No agent is calling",
+      "open": "Open"
+    },
+    "send": {
+      "done": "sent",
+      "agentAsks": "The agent may be waiting for an answer. Answer it with the D-pad and A, then send again.",
+      "failed": "This terminal did not take the text."
+    },
+    "holdEscape": "Keep holding to send Esc",
+    "empty": {
+      "title": "No Quick Commands yet",
+      "description": "Save the prompts you send often, then pick one here.",
+      "add": "Add one"
+    },
+    "action": {
+      "close": "Close",
+      "send": "Send",
+      "cancel": "Cancel"
+    },
+    "wheel": {
+      "choose": "Flick to choose"
+    },
+    "controls": {
+      "move": "Move",
+      "workspace": "Workspace",
+      "tab": "Terminal tab",
+      "call": "Agent that needs you",
+      "answer": "Answer",
+      "escape": "Esc. Hold while an agent works",
+      "dpad": "Arrow keys",
+      "scroll": "Scroll. Press to jump to the end",
+      "prompt": "Send a Quick Command",
+      "wheel": "Hold X and flick to pick",
+      "change": "Flick again to change it",
+      "send": "Send it",
+      "drop": "Drop it",
+      "quickCommands": "The wheel holds your first eight Quick Commands and types them into the terminal on screen.",
+      "editQuickCommands": "Edit Quick Commands"
+    },
+    "vibration": {
+      "off": "Off",
+      "light": "Light",
+      "strong": "Strong",
+      "label": "Vibration",
+      "description": "Ticks follow the wheel. Soft: an agent finished. Long and strong: it needs an answer."
+    }
   }
 }
