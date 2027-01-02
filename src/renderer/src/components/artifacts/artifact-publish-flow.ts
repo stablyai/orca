@@ -20,6 +20,11 @@ import { copyArtifactLink } from './artifact-link-actions'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 
+/** The share that turned sharing on and has no link yet; any share that gets one clears it. */
+let sharingTurnedOnBy: symbol | null = null
+/** Shared, so reopening the popover joins the sign-in already waiting in the browser. */
+let pendingSignIn: Promise<boolean> | null = null
+
 type ArtifactPublishPreparationErrorCode =
   | 'empty'
   | 'too-large'
@@ -97,7 +102,7 @@ export async function publishArtifactFromSurface(
   }
 ): Promise<PublishedArtifact | null> {
   let uploadStarted = false
-  let turnedOn = false
+  const run = Symbol('share')
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
@@ -115,15 +120,15 @@ export async function publishArtifactFromSurface(
     for (let attempt = 0; attempt < 2; attempt += 1) {
       uploadStarted = true
       onUploadingChange(true)
-      if (turnOnSharing) {
-        turnedOn = true
+      if (turnOnSharing && useAppStore.getState().settings?.artifactSharingEnabled !== true) {
+        sharingTurnedOnBy = run
         await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: true })
       }
       // Reserved after sign-in, whose own link may be copied; a copy made during the upload wins.
       const clipboardIsOurs = beginAsyncClipboardCopy()
       const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
       if (result.status === 'ok') {
-        turnedOn = false
+        sharingTurnedOnBy = null
         const { change, item } = result.value
         const { shareUrl } = item
         const copied =
@@ -146,24 +151,24 @@ export async function publishArtifactFromSurface(
       }
       onUploadingChange(false)
       // Before the sign-in, which can wait for minutes or be walked away from.
-      if (turnedOn) {
-        turnedOn = false
-        await turnSharingBackOff()
-      }
-      if (attempt === 0 && (await reconnectArtifactAccount())) {
-        if (isAbandoned() || teamBlocksSharing()) {
+      await turnSharingBackOff(run)
+      // A share left behind mid-upload must not open a browser sign-in on its own.
+      const leftBehind = isAbandoned()
+      if (attempt === 0 && !leftBehind) {
+        const reconnected = await connectArtifactAccount()
+        if (isAbandoned() || (reconnected && teamBlocksSharing())) {
           return null
         }
-        continue
-      }
-      if (isAbandoned()) {
-        return null
+        if (reconnected) {
+          continue
+        }
       }
       toast.error(
         translate(
           'auto.components.artifacts.artifact-publish-flow.bba20daa6d',
           'Sign in to Orca and try again.'
-        )
+        ),
+        leftBehind ? { description: request.fileName } : undefined
       )
       return null
     }
@@ -193,15 +198,17 @@ export async function publishArtifactFromSurface(
           : undefined
     )
   } finally {
-    if (turnedOn) {
-      await turnSharingBackOff()
-    }
+    await turnSharingBackOff(run)
   }
   return null
 }
 
 /** Sharing also lets agents publish, so it stays on only if the sharer got their link. */
-async function turnSharingBackOff(): Promise<void> {
+async function turnSharingBackOff(run: symbol): Promise<void> {
+  if (sharingTurnedOnBy !== run) {
+    return
+  }
+  sharingTurnedOnBy = null
   try {
     await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: false })
   } catch (error) {
@@ -244,15 +251,20 @@ function teamBlocksSharing(): boolean {
 }
 
 async function ensureArtifactAccountConnected(): Promise<boolean> {
-  const state = useAppStore.getState()
-  if (state.orcaProfileAuthStatus?.state === 'connected') {
-    return true
-  }
-  return (await state.connectCurrentOrcaProfile())?.status === 'connected'
+  return (
+    useAppStore.getState().orcaProfileAuthStatus?.state === 'connected' || connectArtifactAccount()
+  )
 }
 
-async function reconnectArtifactAccount(): Promise<boolean> {
-  return (await useAppStore.getState().connectCurrentOrcaProfile())?.status === 'connected'
+function connectArtifactAccount(): Promise<boolean> {
+  pendingSignIn ??= useAppStore
+    .getState()
+    .connectCurrentOrcaProfile()
+    .then((result) => result?.status === 'connected')
+    .finally(() => {
+      pendingSignIn = null
+    })
+  return pendingSignIn
 }
 
 function showArtifactPublishedToast(
