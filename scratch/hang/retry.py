@@ -401,8 +401,9 @@ def hung(case, when, how, misses, names=('a',), idle=0, reused=False, late=None)
             case.note('reused-after', alive=case.other[0].poll() is None and started(case.other[0].pid) == case.other[1])
         case.note('terminals', soon=soon, later=later, typed=typed)
         case.note('printed', **{n: read(f'{case.home}/{n}.log').splitlines() for n in ('fast', 'slow', 'screen')})
+        node_log = f'{case.home}/.orca-remote/orcad-{NODE}/orcad.log'
         case.note('moved', how=how, when=when, misses=misses, limit=limit, seen=case.seen, daemons_before=before, daemons_after=case.daemons(), programs_before=case.programs, programs_after=after,
-                  health=(node or {}).get('health'), goal_log=[l[:300] for l in read(f'{case.home}/.orca-remote/orcad-{NODE}/orcad.log').splitlines() if '[daemon]' in l][-10:])
+                  health=(node or {}).get('health'), goal_log=[l[:300] for l in (read(node_log) if os.path.exists(node_log) else '').splitlines() if '[daemon]' in l][-10:])
     guarded(case, body)
 
 def stopped(case, how):

@@ -19,7 +19,7 @@ for v in 1 2; do
   sha256sum bun$v.tar.zst bun$v.tar | tee bun$v.tar.zst.sha256
   rm bun$v.tar && sudo mv bun$v.tar.zst* /rel/web/
 done
-sudo nohup python3 -m http.server 8099 --bind 127.0.0.1 -d /rel/web >/dev/null 2>&1 &
+sudo nohup python3 -m http.server 8099 --protocol HTTP/1.1 --bind 127.0.0.1 -d /rel/web >/dev/null 2>&1 &
 sudo ssh-keygen -q -t ed25519 -N '' -C probe -f /k/id
 sudo mkdir -p /run/sshd && sudo /usr/sbin/sshd -p 2222 -o MaxStartups=200:30:400 -o MaxSessions=60
 # For the desktop that uses the system's ssh.

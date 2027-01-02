@@ -47,7 +47,8 @@ const [action, user, pairingFile, serverPort, localPort, data] = process.argv.sl
 ]
 const say = (kind: string, more: object = {}): void =>
   void process.stdout.write(`${JSON.stringify({ t: Date.now() / 1000, kind, ...more })}\n`)
-const plain = (text: string): string => text.replaceAll(`/home/${user}`, '~').slice(0, 600)
+const homeless = (text: string): string => text.replaceAll(`/home/${user}`, '~')
+const plain = (text: string): string => homeless(text).slice(0, 600)
 for (const level of ['log', 'info', 'warn', 'error'] as const) {
   console[level] = (...args: unknown[]) =>
     say('console', {
@@ -158,7 +159,7 @@ async function main(): Promise<void> {
       failedBefore: () => false,
       onUpdating: () => say('updating')
     })
-    say('outcome', { outcome: JSON.parse(plain(JSON.stringify(outcome))) })
+    say('outcome', { outcome: JSON.parse(homeless(JSON.stringify(outcome))) })
     // The Bun server is put beside the Node one in the background; a desktop stays open for that.
     for (const until = Date.now() + 15_000; !prepared && Date.now() < until;) {
       await new Promise((resolve) => setTimeout(resolve, 200))
@@ -176,7 +177,7 @@ async function main(): Promise<void> {
       await downloadBunLinuxServer(arch)
     }
     const result = await updateManagedOrcadEnvironment(data, { selector: ENV })
-    say('outcome', { outcome: JSON.parse(plain(JSON.stringify(result))) })
+    say('outcome', { outcome: JSON.parse(homeless(JSON.stringify(result))) })
   }
   say('done')
   setTimeout(() => process.exit(0), 3_000).unref()

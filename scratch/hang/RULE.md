@@ -311,3 +311,18 @@ Written after run 53287947156 was started and before any of its results was read
 Both orders hold three moves: Node to Bun, the app update to Node, and Node to Bun again. Any further move is a FAIL. FAIL, INVALID and repeats as above.
 
 Known and not a row: a click on Update by a desktop that has no Bun server of its own moves a host from Bun to this version's Node server, and the next connect of the other desktop moves it back. The app does not offer that update.
+
+## After pilot 53294396215 (not counted), before any counted run of this part
+
+Script faults, mended; no limit and no demand was changed:
+
+- The web server for the Bun download spoke HTTP/1.0 and closed the connection early, which ended the desktop's process. It now speaks HTTP/1.1.
+- `switch.ts` cut the outcome of an update at 600 characters and then parsed it.
+- `retry.py` read the log of a Node server that was never started, so a case that did not recover ended as a script fault and not as FAIL.
+
+Product findings, the same on both chips. These cases are FAIL by this rule, not INVALID:
+
+- `late_after`, `late_before`: the check found the hung server in time, but the desktop that had started it was closed, and the fence it left blocked every try. The server stayed hung.
+- `reused`: the other process was left alone, but the dead server's lock was taken for a live owner, because only the process number was compared and not its start time. There was no recovery.
+
+The counted run of this part waits for a decision on both.
