@@ -34,6 +34,13 @@ type SubmittedAutomationCreate = {
   replyId?: string
 }
 
+/** Set back to these after sending, a field is no saved edit but still a change. */
+function resettableFields() {
+  const { rrule, baseBranch, reuseSession, precheckCommand, precheckTimeout, grace } =
+    newAutomationDraft()
+  return { rrule, baseBranch, reuseSession, precheckCommand, precheckTimeout, grace }
+}
+
 export function useAutomationCreateAttempt(
   rows: readonly MobileAutomationRow[],
   creating: boolean,
@@ -64,8 +71,11 @@ export function useAutomationCreateAttempt(
       return
     }
     const baseline = newAutomationDraft(saved.automation)
-    const typed = creating ? (latestDraft.current ?? submitted?.draft) : null
-    const current = typed ?? { ...baseline, ...readAutomationEditorDraft(formKey) }
+    // What was sent before the app was closed is unknown, and the computer fills in untouched fields itself.
+    const current =
+      submitted && !submitted.resumed
+        ? (latestDraft.current ?? submitted.draft)
+        : { ...baseline, ...resettableFields(), ...readAutomationEditorDraft(formKey) }
     const changes: Partial<AutomationDraft> = {}
     const savedEntries = new Map(Object.entries(baseline))
     let submittedEntries = new Map(
@@ -224,7 +234,10 @@ export function useAutomationCreateAttempt(
         throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
       }
       submitted.affirmed = true
-      discardAutomationEditorDraft(formKey)
+      // A resumed form may hold edits the computer's answer lacks; the list settles it.
+      if (!submitted.resumed) {
+        discardAutomationEditorDraft(formKey)
+      }
     }
   }
 }
