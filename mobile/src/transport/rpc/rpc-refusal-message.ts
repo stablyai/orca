@@ -1,5 +1,4 @@
 import { unreachableText } from '../../components/feedback/load-error-description'
-import { readBotMemberRefusal } from '#shared/bots/sharing/bot-share-role'
 import { hostCopyDataCode, hostCopyDataParams } from '#shared/host-copy/host-copy-error'
 import { offlineWslRefusalText } from '../../automations/automation-offline-wsl-project-text'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -56,21 +55,8 @@ export function hostRpcErrorText(error: unknown, t: Translate): string {
   return String(error)
 }
 
-/** A Member's refused call (`botMemberRefusalText`) in the phone's language. */
-function memberRefusalWords(data: unknown, t: Translate): string | null {
-  const refusal = readBotMemberRefusal(data)
-  return !refusal
-    ? null
-    : refusal.admins.length > 0
-      ? t('bots.member.askAdmin', 'Only an Admin can do this. Ask {{names}}.', {
-          names: refusal.admins.join(t('common.listSeparator', ', '))
-        })
-      : t('bots.member.adminOnly', 'Only an Admin can do this.')
-}
-
 function hostErrorWords(message: string, data: unknown, t: Translate): string {
   return (
-    memberRefusalWords(data, t) ??
     hostCopyCodeText(hostCopyDataCode(data), t, hostCopyDataParams(data)) ??
     offlineWslRefusalText(message, t) ??
     message

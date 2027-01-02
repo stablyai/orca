@@ -78,7 +78,9 @@ function PersonRow({ person }: { person: TeamSharePerson }) {
       leading={<MobilePersonFace id={person.email} name={name} mark={invite ? Mail : undefined} />}
       title={name}
       subtitle={[...waitingWords(person, t), ...email].join(' · ') || undefined}
-      subtitleLines={1}
+      // Whole, or two people of one name could read alike.
+      wrapTitle
+      subtitleLines={0}
       value={
         declined
           ? undefined
