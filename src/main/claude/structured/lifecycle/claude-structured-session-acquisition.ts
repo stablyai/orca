@@ -42,6 +42,7 @@ import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
+import { regrantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
 import {
   acceptsClaudeAcquisitionMessage,
@@ -118,6 +119,9 @@ export async function acquireClaudeSession(
       observeClaudeRootInit(liveSession, firstRootInit)
     }
     const permissionChanged = proof.observeClaudeReportedPermissionMode(observedOptions, message)
+    if (permissionChanged) {
+      regrantClaudeAttachmentFolders(liveSession, { sessionId, timeoutMs: deps.requestTimeoutMs })
+    }
     const modelReport = observations.observeClaudeFrameModels(liveSession, message, init?.model)
     if (init) {
       initProof.resolve(init)
