@@ -123,7 +123,7 @@ export function MobileBotFirstScreen({
   const signInCommand =
     owed && runInTerminal ? mobileBuiltInSignInCommand(notices.agent, owed.account) : null
   const verify = notice
-    ? antigravityVerificationAction(notice, 'error', notices.agentName, t)?.action
+    ? antigravityVerificationAction(notice, 'error', notices.agent, t)?.action
     : null
   const retryError =
     retryFailedFor === firstScreen.kickoffId
