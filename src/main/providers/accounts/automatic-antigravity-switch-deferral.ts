@@ -286,7 +286,8 @@ export async function saveLateAgyCooldowns(
     flushState: () => Promise<void>
     now: () => number
   },
-  scanned: Set<quotaCuts.QueuedCuts>
+  scanned: Set<quotaCuts.QueuedCuts>,
+  matchUnselected = false
 ): Promise<void> {
   const deadline = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
   while (scanned.size < waiting.size && deps.now() < deadline) {
@@ -298,7 +299,8 @@ export async function saveLateAgyCooldowns(
       home,
       settings,
       now,
-      scanned
+      scanned,
+      matchUnselected
     )
     const hasCooldowns =
       Object.keys(cooldowns.explicit).length > 0 || Object.keys(cooldowns.guessed).length > 0

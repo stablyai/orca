@@ -84,11 +84,30 @@ export function normalizeAntigravityHitAccountId(
   return parsed.bootId === currentBootId ? accountId : parsed.base
 }
 
-/** True for an unselected personal Google login identity (`auth:oauth-personal` or per-boot form). */
-export function isDirectPersonalAgyAccountId(accountId: string | undefined): boolean {
+/** True when `accountId` names the current unselected personal Google login (not an older
+ *  direct-login revision in this boot or a non-personal auth method). */
+export function isCurrentDirectPersonalAgyAccountId(
+  accountId: string | undefined,
+  directLoginRevision = agyDirectLoginRevision(),
+  bootId = agyDirectLoginBootId()
+): boolean {
+  if (accountId === undefined) {
+    return false
+  }
+  const parsed = parseDirectLoginAccountId(accountId)
+  if (
+    parsed?.base !== ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal ||
+    (accountId !== ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal && parsed.bootId === null)
+  ) {
+    return false
+  }
   return (
-    accountId !== undefined &&
-    parseDirectLoginAccountId(accountId)?.base === ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal
+    normalizeAntigravityHitAccountId(accountId, bootId) ===
+    directLoginBillingAccountId(
+      ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal,
+      directLoginRevision,
+      bootId
+    )
   )
 }
 

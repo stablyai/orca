@@ -192,7 +192,7 @@ async function prepareLogin(
   const restore = async (outerSwitch?: SwitchHandle): Promise<string | null> => {
     const observedAt = deps.launchRestore?.driftGeneration?.()
     const quietNow = await deps.readWithoutPrompt?.()
-    const settledNow = await deps.logins.settlesLaunch(quietNow, true, adopt)
+    const settledNow = await deps.logins.settlesLaunch(quietNow, true, adopt, mayPrompt)
     if (settledNow !== null) {
       if (settledNow) {
         deps.launchRestore?.onLoginObserved?.(settledNow, observedAt)

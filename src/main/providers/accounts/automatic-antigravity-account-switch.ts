@@ -8,6 +8,7 @@ import {
 import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import { readAgySwitchBackups } from '../../antigravity/accounts/agy-quota-group'
 import { resolvePromptFreeLogin } from '../../antigravity/accounts/native-account-usage-reading'
+import { agyDirectLoginRevision } from '../../antigravity/login/agy-direct-login-revision'
 import { antigravityChatSignIn } from '../../antigravity/chat/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
 import { findAntigravitySessionTranscript } from '../../antigravity/transcripts/antigravity-transcript-import'
@@ -39,6 +40,7 @@ import {
   recordAgySwitchOnlyStops
 } from './automatic-antigravity-switch-commit'
 import type {
+  AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSkip,
   HostAutomaticAccountSwitchRequest
@@ -78,14 +80,16 @@ function readAgySwitchSnapshot(
 }
 
 const resolveAgyCutSource = (
-  source: string,
+  entry: { trigger: AutomaticAccountSwitchCut; source: string },
   snapshot: { selectedAccountId: string; explicitSelection: boolean }
 ): string | undefined =>
-  source === quotaCuts.UNSELECTED_AGY_SOURCE
-    ? snapshot.explicitSelection
-      ? undefined
-      : snapshot.selectedAccountId
-    : source
+  entry.source === quotaCuts.UNSELECTED_AGY_SOURCE
+    ? !snapshot.explicitSelection &&
+      quotaCuts.agyCutAccount(entry.trigger, quotaCuts.UNSELECTED_AGY_SOURCE) ===
+        quotaCuts.UNSELECTED_AGY_SOURCE
+      ? snapshot.selectedAccountId
+      : undefined
+    : entry.source
 
 export async function switchAntigravityAfterLimit(
   input: HostAutomaticAccountSwitchRequest,
@@ -117,6 +121,7 @@ export async function switchAntigravityAfterLimit(
     // A preceding selection may have rolled back its tentative cooldowns while this cut waited.
     let settings = deps.settings()
     const now = deps.now()
+    const directLoginRev = agyDirectLoginRevision()
     const rawEligibleCuts = quotaCuts
       .readAgySwitchCuts(input, settings, now, quotaCuts.UNSELECTED_AGY_SOURCE)
       .cuts.filter((e) => !e.trigger.cut.switchOnly || !agyStopped(service, e.cutId))
@@ -168,7 +173,7 @@ export async function switchAntigravityAfterLimit(
       return run.settle(input.stop?.(stopReason))
     }
     const eligibleCuts = rawEligibleCuts.flatMap((entry) => {
-      const source = resolveAgyCutSource(entry.source, snapshot)
+      const source = resolveAgyCutSource(entry, snapshot)
       return source ? [{ ...entry, source }] : []
     })
     const homePath = resolveAntigravityHostHome(env, process.platform)
@@ -199,16 +204,17 @@ export async function switchAntigravityAfterLimit(
         settings = await recordAgySwitchOnlyStops(stops, selected, deadlineAt, service, deps)
       }
     }
+    const matchUnselected = !snapshot.explicitSelection
     const local = run.due.some(
-      ({ source, trigger }) =>
-        resolveAgyCutSource(source, snapshot) === selected &&
-        sameAccountHome(trigger.home, hostHome) &&
-        input.isCurrent(trigger)
+      (entry) =>
+        resolveAgyCutSource(entry, snapshot) === selected &&
+        sameAccountHome(entry.trigger.home, hostHome) &&
+        input.isCurrent(entry.trigger)
     )
     for (const entry of run.due) {
       const entryDeadlineAt = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
       const { trigger, cutId, handle, group } = entry
-      const entrySource = resolveAgyCutSource(entry.source, snapshot)
+      const entrySource = resolveAgyCutSource(entry, snapshot)
       const source = trigger.spentHost && !local ? selected : entrySource
       const { cut, home, onward } = trigger
       if (
@@ -253,7 +259,10 @@ export async function switchAntigravityAfterLimit(
         continue
       }
       const { candidate } = resolution
-      const current = () => stillValid() && input.isCurrent(trigger)
+      const current = () =>
+        stillValid() &&
+        input.isCurrent(trigger) &&
+        (!matchUnselected || agyDirectLoginRevision() === directLoginRev)
       if (handle && (onward ? onwardState.cause !== 'quota' : cut.switchOnly)) {
         const transcript = await bound(
           findAntigravitySessionTranscript({
@@ -318,7 +327,7 @@ export async function switchAntigravityAfterLimit(
         reasons,
         onwardMeta: onward ? onwardState : undefined,
         waiting,
-        matchUnselected: !snapshot.explicitSelection,
+        matchUnselected,
         homePath,
         entryDeadlineAt,
         current,
@@ -331,8 +340,9 @@ export async function switchAntigravityAfterLimit(
       })
       if (outcome) {
         // Selection already committed, so its normal pane move must still run on a save failure.
-        await saveLateAgyCooldowns(waiting, source, home, deps, scanned).catch((err: unknown) =>
-          console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
+        await saveLateAgyCooldowns(waiting, source, home, deps, scanned, matchUnselected).catch(
+          (err: unknown) =>
+            console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
         )
       }
       return run.end(outcome, entry, reasons)

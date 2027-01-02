@@ -1,11 +1,20 @@
 // @orca-isolated-worker -- Isolates fake app paths and AGY_HOST_SELECTION.
-import { expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
+import {
+  readAutomaticAccountSwitchHandledCuts,
+  readHandledSwitchRoot
+} from '#shared/settings/host-owned-settings'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import { readAgySwitchBackups } from '../../antigravity/accounts/agy-quota-group'
 import {
   ANTIGRAVITY_AUTH_ACCOUNT_IDS,
-  agyUsageLimitAccounts
+  agyUsageLimitAccounts,
+  antigravityBillingAccountId
 } from '../../antigravity/accounts/agy-usage-limit-accounts'
+import {
+  noteAgyDirectLoginChanged,
+  resetAgyDirectLoginRevisionForTesting
+} from '../../antigravity/login/agy-direct-login-revision'
 import { credential } from '../../antigravity/accounts/native-account-test-fixtures'
 import { parseAntigravityNativeCredential } from '../../antigravity/credentials/native-credential-codec'
 import {
@@ -13,7 +22,12 @@ import {
   HOST_TEST_THREAD as THREAD
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
-import { readAgySwitchCuts } from './automatic-antigravity-quota-cuts'
+import {
+  UNSELECTED_AGY_SOURCE,
+  agyCutId,
+  queuedAgyChanges,
+  readAgySwitchCuts
+} from './automatic-antigravity-quota-cuts'
 import { agyCutAccount } from './automatic-switch-adapter'
 import {
   DESTINATION,
@@ -25,6 +39,10 @@ import {
 import { createAgyHarness } from './automatic-antigravity-account-switch.test-support'
 
 const MODEL = 'gemini-4-neon-high'
+
+afterEach(() => {
+  resetAgyDirectLoginRevisionForTesting()
+})
 
 it('switches off a matched unselected active account for pre-fix auth:oauth-personal chats and frees the hold on the backup', async () => {
   const h = await createAgyHarness({
@@ -189,4 +207,138 @@ it('never misattributes unknown cuts when selectedAccountId is set, login is unr
   expect(await otherAccountHarness.runSwitch([otherCut])).toBeUndefined()
   expect(otherAccountHarness.vault().selectedAccountId).toBeNull()
   expect(await otherAccountHarness.tokenContents()).toBe(SOURCE)
+})
+
+it('records the walk root for a late unselected request queued after preparation scan and enables onward switching from B', async () => {
+  let latePromise: Promise<Awaited<ReturnType<typeof h.runSwitch>>> | undefined
+  let queuedLate = false
+  let lateCut!: Awaited<ReturnType<typeof h.makeCut>>
+  const h = await createAgyHarness({
+    accounts: [
+      storedAccount('a', SOURCE),
+      storedAccount('b', DESTINATION),
+      storedAccount('c', THIRD)
+    ],
+    selectedAccountId: null,
+    nativeCredentials: SOURCE,
+    onFlushState: async () => {
+      if (queuedLate) {
+        return
+      }
+      queuedLate = true
+      latePromise = h.runSwitch([lateCut])
+      // Let latePromise finish readSelection() and enter waiting before the first switch commits.
+      for (let i = 0; i < 6; i += 1) {
+        await Promise.resolve()
+      }
+    }
+  })
+  const earlyCut = await h.makeCut(
+    'chat-early-unselected',
+    ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal,
+    MODEL,
+    RESET,
+    { route: 'unknown', sourceProof: { kind: 'unknown' } }
+  )
+  lateCut = await h.makeCut(
+    'chat-late-unselected',
+    ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal,
+    MODEL,
+    RESET,
+    { route: 'unknown', sourceProof: { kind: 'unknown' } }
+  )
+
+  const earlyResult = await h.runSwitch([earlyCut])
+  expect(earlyResult).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(latePromise).toBeDefined()
+  expect(await latePromise).toBeUndefined()
+  expect(h.vault().selectedAccountId).toBe('b')
+
+  const lateRoot = readHandledSwitchRoot(
+    readAutomaticAccountSwitchHandledCuts(h.settings(), 'antigravity'),
+    agyCutId(lateCut)
+  )
+  expect(lateRoot.present).toBe(true)
+  expect([...lateRoot.visited]).toEqual(['a'])
+
+  // Continuation on B now fails quota: onward switch must advance from B to C using the recorded walk root.
+  const onwardCut = {
+    ...lateCut,
+    onward: { accountId: 'b', signedOutAt: NOW + 10, cause: 'quota' as const, resetsAt: RESET }
+  }
+  expect(await h.runSwitch([onwardCut], NOW + 20)).toMatchObject({
+    movedTo: 'c@example.invalid'
+  })
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(await h.tokenContents()).toBe(THIRD)
+})
+
+it('rejects stale direct-login revisions before falling back to the live matched account, while allowing the current revision', async () => {
+  resetAgyDirectLoginRevisionForTesting('test-boot')
+  noteAgyDirectLoginChanged()
+  const rev1Id = antigravityBillingAccountId(undefined, '', true)
+  expect(rev1Id).toBe('auth:oauth-personal:boot:test-boot:1')
+
+  const h = await createAgyHarness({
+    accounts: [
+      storedAccount('a', SOURCE),
+      storedAccount('b', DESTINATION),
+      storedAccount('c', THIRD)
+    ],
+    selectedAccountId: null,
+    nativeCredentials: DESTINATION
+  })
+  const rev0Cut = await h.makeCut(
+    'chat-rev0',
+    ANTIGRAVITY_AUTH_ACCOUNT_IDS.oauthPersonal,
+    MODEL,
+    RESET,
+    { route: 'unknown', sourceProof: { kind: 'unknown' } }
+  )
+  const rev1Cut = await h.makeCut('chat-rev1', rev1Id, MODEL, RESET, {
+    route: 'unknown',
+    sourceProof: { kind: 'unknown' }
+  })
+  const queuedAtRev1 = readAgySwitchCuts(
+    {
+      provider: 'antigravity',
+      hostId: 'local',
+      cuts: [rev1Cut],
+      isCurrent: () => true,
+      commitAtCut: async (_, run) => run()
+    },
+    h.settings(),
+    NOW,
+    UNSELECTED_AGY_SOURCE
+  ).cuts
+  expect(queuedAtRev1).toHaveLength(1)
+
+  // External sign-in changes native login to B at direct-login revision 2 while selectedAccountId stays null.
+  noteAgyDirectLoginChanged()
+  const rev2Id = antigravityBillingAccountId(undefined, '', true)
+  expect(rev2Id).toBe('auth:oauth-personal:boot:test-boot:2')
+
+  expect(agyCutAccount(rev0Cut, 'b')).toBeUndefined()
+  expect(agyCutAccount(rev1Cut, 'b')).toBeUndefined()
+  expect(await h.runSwitch([rev1Cut])).toBeUndefined()
+  expect(h.stops).toEqual(['source_unknown'])
+  expect(h.vault().selectedAccountId).toBeNull()
+  expect(await h.tokenContents()).toBe(DESTINATION)
+
+  // A request queued under revision 1 must also be ignored by queuedAgyChanges once revision advances to 2.
+  const waiting = new Set([{ cuts: queuedAtRev1, isCurrent: () => true }])
+  expect(
+    queuedAgyChanges(waiting, 'b', rev1Cut.home, h.settings(), NOW, new Set(), true).walkUpdates
+  ).toEqual([])
+
+  // A cut matching the current direct-login revision 2 still resolves to B and switches off B to next backup C.
+  const rev2Cut = await h.makeCut('chat-rev2', rev2Id, MODEL, RESET, {
+    route: 'unknown',
+    sourceProof: { kind: 'unknown' }
+  })
+  expect(agyCutAccount(rev2Cut, 'b')).toBe('b')
+  const switched = await h.runSwitch([rev2Cut])
+  expect(switched).toMatchObject({ movedTo: 'c@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(await h.tokenContents()).toBe(THIRD)
 })

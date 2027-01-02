@@ -81,7 +81,7 @@ export async function createAgyHarness(
     readError?: () => Error | undefined
     automaticSelection?: () => Promise<boolean | 'timeout'>
     onSwitched?: () => void
-    onFlushState?: () => void
+    onFlushState?: () => void | Promise<void>
     now?: () => number
     withRateLimits?: boolean
   } = {}

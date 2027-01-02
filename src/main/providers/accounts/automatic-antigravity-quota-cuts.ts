@@ -132,7 +132,10 @@ export function queuedAgyChanges(
     const { cuts, isCurrent } = request
     for (const { trigger, source: account, group, cutId } of cuts) {
       const sameSource =
-        account === source || (matchUnselected && account === UNSELECTED_AGY_SOURCE)
+        account === source ||
+        (matchUnselected &&
+          account === UNSELECTED_AGY_SOURCE &&
+          agyCutAccount(trigger, UNSELECTED_AGY_SOURCE) === UNSELECTED_AGY_SOURCE)
       if (
         !sameSource ||
         !(trigger.cut.turnEndedAt > after && trigger.cut.turnEndedAt <= now) ||

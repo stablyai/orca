@@ -10,7 +10,7 @@ import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-
 import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { isDirectPersonalAgyAccountId } from '../../antigravity/accounts/agy-usage-limit-accounts'
+import { isCurrentDirectPersonalAgyAccountId } from '../../antigravity/accounts/agy-usage-limit-accounts'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type {
@@ -57,7 +57,7 @@ export const agyCutAccount = (
   if (sourceProof?.kind === 'unknown' || launch.route === 'unknown') {
     return unselectedAccountId &&
       !launch.relaunched &&
-      isDirectPersonalAgyAccountId(launch.accountId)
+      isCurrentDirectPersonalAgyAccountId(launch.accountId)
       ? unselectedAccountId
       : undefined
   }

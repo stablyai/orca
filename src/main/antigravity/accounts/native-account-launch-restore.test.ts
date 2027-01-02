@@ -369,4 +369,56 @@ describe('prepareForLaunch unsaved native login handling', () => {
     expect(unreadKc.getVault().selectedAccountId).toBeNull()
     expect(unreadKc.backend.read).not.toHaveBeenCalled()
   })
+
+  it('never settles a keychain launch on a reused creation time after the fingerprint changes', async () => {
+    const cdat = '2026-01-01T00:00:00Z'
+
+    // 1. Explicit selection A + changed fingerprint with unchanged cdat: must read fresh and restore A instead of running on B.
+    const selectedH = harness(credential('a', 1), { keychain: true, cdat })
+    const a = (await selectedH.service.addCurrentAccount()).activeAccountId!
+    selectedH.setNative(credential('b', 2))
+    const b = (await selectedH.service.addCurrentAccount()).activeAccountId!
+    await selectedH.service.selectAccount(a)
+    selectedH.setDriftingAccounts([b])
+    selectedH.setNative(credential('b', 3))
+    vi.mocked(selectedH.backend.read).mockClear()
+    vi.mocked(selectedH.backend.write).mockClear()
+    expect(await selectedH.service.prepareForLaunch({ mayPrompt: false })).toBe(a)
+    expect(selectedH.backend.read).toHaveBeenCalled()
+    expect(selectedH.getNative()).toBe(credential('a', 1))
+
+    // 2. Null selection + changed fingerprint with unchanged cdat: never adopts stale A; mayPrompt:false stays prompt-free,
+    //    and a full read keeps selection null for an unmatched login C.
+    const unmatchedH = harness(credential('a', 1), { keychain: true, cdat })
+    await unmatchedH.service.addCurrentAccount()
+    const externalC = credential('c', 2)
+    unmatchedH.setNative(externalC)
+    vi.mocked(unmatchedH.backend.read).mockClear()
+    expect(await unmatchedH.service.prepareForLaunch({ mayPrompt: false })).toBe('')
+    expect(unmatchedH.getVault().selectedAccountId).toBeNull()
+    expect(unmatchedH.backend.read).not.toHaveBeenCalled()
+    expect(await unmatchedH.service.prepareForLaunch()).toBe('')
+    expect(unmatchedH.backend.read).toHaveBeenCalledTimes(1)
+    expect(unmatchedH.getVault().selectedAccountId).toBeNull()
+    expect(unmatchedH.getNative()).toBe(externalC)
+
+    // 3. Null selection + changed fingerprint with unchanged cdat where fresh read returns saved account C: adopts C, not A.
+    const savedCH = harness(credential('c', 1), { keychain: true, cdat })
+    const savedC = (await savedCH.service.addCurrentAccount()).activeAccountId!
+    savedCH.setNative(credential('a', 2))
+    await savedCH.service.addCurrentAccount()
+    savedCH.setNative(credential('c', 3))
+    vi.mocked(savedCH.backend.read).mockClear()
+    expect(await savedCH.service.prepareForLaunch()).toBe(savedC)
+    expect(savedCH.backend.read).toHaveBeenCalledTimes(1)
+    expect(savedCH.getVault().selectedAccountId).toBe(savedC)
+
+    // 4. Exact fingerprint match + null selection + cdat still settles and adopts A without prompting.
+    const exactH = harness(credential('a', 1), { keychain: true, cdat })
+    const exactA = (await exactH.service.addCurrentAccount()).activeAccountId!
+    vi.mocked(exactH.backend.read).mockClear()
+    expect(await exactH.service.prepareForLaunch({ mayPrompt: false })).toBe(exactA)
+    expect(exactH.backend.read).not.toHaveBeenCalled()
+    expect(exactH.getVault().selectedAccountId).toBe(exactA)
+  })
 })

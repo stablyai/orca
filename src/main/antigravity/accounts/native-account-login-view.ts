@@ -275,20 +275,20 @@ export class AntigravityLoginReader {
   async settlesLaunch(
     quiet: AntigravityQuietRead | undefined,
     persist: boolean,
-    adoptUnselected?: (accountId: string) => Promise<string>
+    adoptUnselected?: (accountId: string) => Promise<string>,
+    mayReadUnread = false
   ): Promise<string | null> {
     if (!quiet || !('fingerprint' in quiet)) {
       return null
     }
     const vault = await this.store.read()
-    const login = await this.known(vault, quiet.fingerprint, persist, quiet.createdAt)
+    const login = await this.known(vault, quiet.fingerprint, persist)
     if (!vault.selectedAccountId) {
       const matchedId =
         login?.accountId && vault.accounts.some((account) => account.id === login.accountId)
           ? login.accountId
           : null
       if (
-        !matchedId ||
         !adoptUnselected ||
         vault.pendingManualSelection ||
         vault.pendingAutomaticSelection ||
@@ -296,7 +296,15 @@ export class AntigravityLoginReader {
       ) {
         return ''
       }
-      return persist ? adoptUnselected(matchedId) : null
+      if (matchedId) {
+        return persist ? adoptUnselected(matchedId) : null
+      }
+      return login === null &&
+        mayReadUnread &&
+        vault.accounts.length > 0 &&
+        this.refused?.fingerprint !== quiet.fingerprint
+        ? null
+        : ''
     }
     if (!vault.pendingManualSelection && login?.accountId === vault.selectedAccountId) {
       return vault.selectedAccountId
