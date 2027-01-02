@@ -87,7 +87,7 @@ it('finds the bot of a worker, and whether its task is still open', async () => 
   // Nor once it is asked to stop, before it is known to have stopped.
   db.db
     .prepare('UPDATE dispatch_contexts SET capability_revoked_at = ? WHERE id = ?')
-    .run(new Date().toISOString(), id)
+    .run('2027-01-01T00:00:00.000Z', id)
   expect(worker()).toEqual(['ranger', false])
   expect(await startsAgain()).toBe(false)
 
