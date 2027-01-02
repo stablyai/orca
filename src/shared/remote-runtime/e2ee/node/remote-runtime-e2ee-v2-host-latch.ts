@@ -55,7 +55,12 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     isLatched: (hostPublicKeyB64) => (latched ?? load()).has(hostPublicKeyB64),
     latch: (hostPublicKeyB64) => {
       const current = latched ?? load()
-      if (!hostPublicKeyB64 || current.has(hostPublicKeyB64)) {
+      // Another process saving at the same moment can drop this host from the file, so look there too.
+      if (
+        !hostPublicKeyB64 ||
+        (current.has(hostPublicKeyB64) &&
+          (!filePath || readLatchedHosts(filePath).includes(hostPublicKeyB64)))
+      ) {
         return
       }
       current.add(hostPublicKeyB64)
