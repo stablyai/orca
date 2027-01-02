@@ -194,6 +194,19 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it.each([
+    ['- ', '  '],
+    ['1. ', '   '],
+    ['- [ ] ', '  ']
+  ])('keeps a toggle inside a %j list item', (marker, indent) => {
+    const toggle = '<details open>\n<summary>Title</summary>\n\nBody\n\n</details>'
+    const markdown = `${marker}item\n${toggle.replace(/^/gm, indent)}`
+    const editor = createTestEditor(markdown)
+    expect(editor.state.doc.firstChild?.firstChild?.child(1).type.name).toBe('details')
+    editor.destroy()
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
