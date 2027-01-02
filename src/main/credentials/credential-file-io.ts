@@ -151,7 +151,7 @@ export async function stageCredentialFile(
  */
 export async function replaceCredentialMetadataFile(path: string, data: string): Promise<void> {
   if ((await lstat(path).catch(() => null))?.isSymbolicLink()) {
-    await writeFile(path, data, { encoding: 'utf-8', mode: 0o600, flush: true })
+    await writeFile(path, data, { encoding: 'utf-8', mode: 0o600 })
     return
   }
   await stageCredentialFile(path, data, { syncFile: true })
