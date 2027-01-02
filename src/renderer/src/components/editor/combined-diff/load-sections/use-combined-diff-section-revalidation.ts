@@ -161,22 +161,17 @@ export function useCombinedDiffSectionRevalidation({
         if (index !== undefined) {
           const section = sectionsRef.current[index]
           const { savedContent } = detail
-          if (section && savedContent !== undefined) {
-            const saved = withTextSavedElsewhere(section, savedContent)
-            // A read under way may predate the save.
-            if (saved && (area === 'staged' || !loadingIndicesRef.current.has(index))) {
-              if (saved !== section) {
-                setSections((prev) =>
-                  prev.map((item, i) =>
-                    i === index
-                      ? ((item === section ? saved : withTextSavedElsewhere(item, savedContent)) ??
-                        item)
-                      : item
-                  )
-                )
-              }
-              continue
+          const withSave = (item: DiffSection | undefined): DiffSection | null =>
+            item && savedContent !== undefined ? withTextSavedElsewhere(item, savedContent) : null
+          const saved = withSave(section)
+          // A read under way may predate the save.
+          if (saved && (area === 'staged' || !loadingIndicesRef.current.has(index))) {
+            if (saved !== section) {
+              setSections((prev) =>
+                prev.map((item, i) => (i === index ? (withSave(item) ?? item) : item))
+              )
             }
+            continue
           }
           // The file itself changed, so its new text outranks the review taken over from a closed tab.
           if (section?.unreadSinceReopen) {
