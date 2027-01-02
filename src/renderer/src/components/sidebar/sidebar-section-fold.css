@@ -93,6 +93,7 @@
 
   [data-sidebar-title-overlay]:is(
       :hover,
+      [data-sidebar-controls-pinned],
       :has(
         :focus-visible,
         [data-sidebar-fold-pinned],

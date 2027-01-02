@@ -8,7 +8,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { getLayoutEntries } from './appearance-search'
-import { getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getAlwaysShowSidebarHeaderControlsEntry,
+  getSidebarEntries
+} from './appearance-sidebar-search'
 
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { AppearanceFileExplorerSettings } from './AppearanceFileExplorerSettings'
@@ -51,6 +54,7 @@ export function AppearanceWindowSidebarSection({
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const sidebarEntries = getSidebarEntries(t)
   const layoutEntries = getLayoutEntries(t)
+  const alwaysShowHeaderControlsEntry = getAlwaysShowSidebarHeaderControlsEntry(t)
   const sidebarAdvancedMatches = matchesSettingsSearch(searchQuery, [
     ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : []),
     ...sidebarEntries
@@ -98,6 +102,23 @@ export function AppearanceWindowSidebarSection({
         updateSettings={updateSettings}
         forceVisible={forceVisiblePrimary}
       />
+
+      <SearchableSetting
+        id="sidebar-header-buttons"
+        {...alwaysShowHeaderControlsEntry}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsSwitchRow
+          label={alwaysShowHeaderControlsEntry.title}
+          description={alwaysShowHeaderControlsEntry.description}
+          checked={settings.alwaysShowSidebarHeaderControls === true}
+          onChange={() =>
+            updateSettings({
+              alwaysShowSidebarHeaderControls: settings.alwaysShowSidebarHeaderControls !== true
+            })
+          }
+        />
+      </SearchableSetting>
 
       <AppRailExperimentalSetting
         settings={settings}
