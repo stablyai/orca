@@ -91,6 +91,8 @@ export function retireRemovedNativeChatTabs(
       if (!next) {
         removed.push(tab)
       }
+    } else if (tab.contentType === 'terminal' && !next) {
+      removed.push(tab)
     }
   }
   releaseRemovedChatTabsLater(removed)
