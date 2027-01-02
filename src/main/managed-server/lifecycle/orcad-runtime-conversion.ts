@@ -14,6 +14,7 @@ import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue
 import { environmentMatchesManagedOrcadCutover } from './orcad-managed-migration-status'
 import { requireManagedOrcadInfrastructure } from './orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
+import { answeringManagedOrcadServer } from './orcad-managed-tunnel-identity'
 import { commitOrcadMigrationDestination } from '../migration/cutover/orcad-migration-cutover-coordinator'
 import type { OrcadMigrationDestinationCatalog } from '../migration/catalog/orcad-migration-destination-catalog'
 import {
@@ -95,7 +96,6 @@ export async function convertSshTargetToManagedOrcad(
   const marked = await ensureOrcadManagedTunnel(userDataPath, environment.id)
   const { claims, targetStore } = requireManagedOrcadInfrastructure()
   const store = targetStore.getOrcadMigrationSource()
-  const destination = args.destinationFor(marked)
   const serverRepositoriesFor = args.serverRepositoriesFor
   const serverFolderCatalogFor = args.serverFolderCatalogFor
   let linked: Pick<
@@ -104,6 +104,8 @@ export async function convertSshTargetToManagedOrcad(
   > = {}
   const committed = await runTargetLifecycle(fenced.sshTargetId, async () => {
     const journaled = requireJournaledCutover(userDataPath, fenced)
+    const server = await answeringManagedOrcadServer(marked)
+    const destination = args.destinationFor(server)
     const cutover = serverRepositoriesFor
       ? await linkServerHeldRepositories({
           userDataPath,
@@ -111,9 +113,9 @@ export async function convertSshTargetToManagedOrcad(
           claims,
           cutover: journaled,
           destination,
-          serverRepositories: () => serverRepositoriesFor(marked),
+          serverRepositories: () => serverRepositoriesFor(server),
           ...(serverFolderCatalogFor
-            ? { serverFolderCatalog: () => serverFolderCatalogFor(marked) }
+            ? { serverFolderCatalog: () => serverFolderCatalogFor(server) }
             : {}),
           now: args.now
         })
@@ -216,6 +218,27 @@ async function fenceOrResume(
   if (result.outcome === 'fenced') {
     return result.cutover
   }
+  return fenceRefusal(result, {
+    store,
+    target,
+    terminalProof,
+    isBridgedPaneLease: args.isBridgedPaneLease
+  })
+}
+
+type MigrationSource = ReturnType<typeof createSshRelayMigrationSource>
+
+/** Why the source could not be fenced, and whether leaving its blockers behind would help. */
+function fenceRefusal(
+  result: Exclude<Awaited<ReturnType<MigrationSource['acquireFence']>>, { outcome: 'fenced' }>,
+  source: {
+    store: Parameters<typeof leaveBehindClearsOrcadMigrationBlockers>[0]
+    target: SshTarget
+    terminalProof: Awaited<ReturnType<MigrationSource['assessTerminals']>>
+    isBridgedPaneLease?: OrcadMigrationPaneLeasePredicate
+  }
+): Extract<OrcadManagedConversionResult, { outcome: 'refused' }> {
+  const { store, target, terminalProof, isBridgedPaneLease } = source
   if (result.blockers?.length) {
     // Surface blocked state in logs because connect shows only the summary reason.
     console.warn(
@@ -239,7 +262,7 @@ async function fenceOrResume(
       store,
       target.id,
       terminalProof.verdict === 'bridged' ? terminalProof.bridgedPtyIds : [],
-      args.isBridgedPaneLease
+      isBridgedPaneLease
     )
   if (leavable && terminalProof.verdict !== 'exited' && !canLeaveBehind) {
     // Leaving tabs behind would strand terminals still served by the legacy bridge.

@@ -11,6 +11,7 @@ import {
   connectorWakeCloseAction,
   type ConnectorWakeCloseAction
 } from '../../../../cloud/packages/connector-contract/src/wake-messages'
+import { createEnvProxiedWebSocket } from '#shared/network/websocket/env-proxy-websocket-agent'
 import { parseRetryAfterHeaderMs } from '#shared/network/retry-after-header'
 import { createRoutedWebSocketAgentSelector } from '../../network/websocket-proxy-route'
 
@@ -54,7 +55,7 @@ export type ConnectorWakeSocketFactory = (
 const wakeSocketAgentFor = createRoutedWebSocketAgentSelector()
 
 const createConnectorWakeSocket: ConnectorWakeSocketFactory = (url, headers) =>
-  new WebSocket(url, {
+  createEnvProxiedWebSocket(url, {
     agent: wakeSocketAgentFor(url),
     headers,
     perMessageDeflate: false,

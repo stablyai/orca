@@ -48,6 +48,7 @@ export function useHostRepoMetadata(args: {
 }): void {
   const { client, hostId, state, subscribed, refreshGeneration } = args
   const {
+    serverWorkspaces,
     setHostLabelById,
     setHostHealthById,
     setDesktopRepos,
@@ -78,7 +79,10 @@ export function useHostRepoMetadata(args: {
     [repos.data, repos.dataUpdatedAt]
   )
   const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration, subscribed)
-  const needsLabels = repos.data !== undefined && catalogNeedsHostLabels(repos.data.catalog)
+  // A paired server's repos are not in this catalog, but its rows put a badge on this computer's too.
+  const needsLabels =
+    repos.data !== undefined &&
+    (serverWorkspaces.hosts.length > 0 || catalogNeedsHostLabels(repos.data.catalog))
   const labels = useHostQuery(hostRepoLabelsQuery, host, HOST_LIST_TARGET, NO_HOST_LIST_INPUT, {
     ...options,
     enabled: options.enabled && needsLabels

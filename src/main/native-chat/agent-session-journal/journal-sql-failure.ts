@@ -153,6 +153,12 @@ function restoreFailure(error: JournalSqlFailure): Error {
   return Object.assign(new Error(error.message), error)
 }
 
+export const JOURNAL_CHAT_NEEDS_CONVERSION_MESSAGE = 'chat needs conversion before reading'
+
+export function isJournalNeedsConversionError(error: unknown): boolean {
+  return error instanceof Error && error.message === JOURNAL_CHAT_NEEDS_CONVERSION_MESSAGE
+}
+
 export const JOURNAL_READER_START_TIMEOUT_CODE = 'journal_reader_start_timeout'
 export const JOURNAL_READER_START_TIMEOUT_MS = 10_000
 

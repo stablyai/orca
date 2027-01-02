@@ -32,7 +32,7 @@ export type SkillFileWalkOptions = {
   onRepeatedSkillFolder?: (dirPath: string, listedDirPath: string) => void
 }
 
-const CODEX_PLUGIN_CACHE_ROOT = /[\\/]\.codex[\\/]plugins[\\/]cache[\\/]?$/iu
+export const CODEX_PLUGIN_CACHE_ROOT = /[\\/]\.codex[\\/]plugins[\\/]cache[\\/]?$/iu
 
 /** Codex stages as `cache/<marketplace>/.plugin-install-XXXXXX`; deeper names belong to real plugins. */
 function isCodexPluginStagingDirectory(name: string, rootPath: string, dirPath: string): boolean {

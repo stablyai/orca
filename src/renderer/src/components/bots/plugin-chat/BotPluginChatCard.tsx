@@ -149,7 +149,7 @@ export function BotPluginChatCard({
   const howToAsk = t(
     'bots.pluginChat.howToAsk',
     'Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.',
-    { handle: name ?? appName, ...HOW_TO_ASK_ESCAPED }
+    { handle: name ?? bot.name, ...HOW_TO_ASK_ESCAPED }
   )
   return (
     <BotConnectorRow
