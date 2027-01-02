@@ -277,6 +277,12 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
     vars: (m) => ({ minVersion: m[1] ?? '', detectedVersion: m[2] ?? '' })
   },
   {
+    test: 'Antigravity usage could not check the system keyring in time. Try refreshing usage again.',
+    key: 'auto.lib.rateLimits.errors.antigravityKeyringProbeTimedOut',
+    fallback:
+      'Antigravity usage could not check the system keyring in time. Try refreshing usage again.'
+  },
+  {
     test: ZCODE_UNSUPPORTED_RULES,
     key: 'auto.lib.rateLimits.errors.zcodeUnsupportedRules',
     fallback: 'Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below.'

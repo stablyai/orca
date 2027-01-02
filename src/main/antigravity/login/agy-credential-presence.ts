@@ -33,10 +33,16 @@ import {
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 
-/** `locked`: the keyring can't be read without unlocking it, or Orca can't tell, so asking agy
- *  could prompt. `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
+/** `locked`: the keyring can't be read without unlocking it, so asking agy could prompt.
+ *  `timeout`: a keyring check didn't answer in time; doesn't prove it's locked, callers still avoid prompting.
+ *  `keyring-tool-missing`: Linux Secret Service is unlocked, `secret-tool` is absent,
  *  and no token file confirms a login when `requireConfirmedCredentials` is set. */
-export type AgyCredentialPresence = 'present' | 'absent' | 'locked' | 'keyring-tool-missing'
+export type AgyCredentialPresence =
+  | 'present'
+  | 'absent'
+  | 'locked'
+  | 'timeout'
+  | 'keyring-tool-missing'
 
 export type AgyCredentialPresenceOptions = {
   env?: NodeJS.ProcessEnv
@@ -46,6 +52,8 @@ export type AgyCredentialPresenceOptions = {
   requireConfirmedCredentials?: boolean
   /** Reports the active credential slot (and whether file storage bypassed the keyring) once readable. */
   onSlot?: (slot: AntigravityCredentialSlot, keyringBypassed: boolean) => void
+  /** Allow the extended macOS osascript teardown window for read-only usage checks; delayed results skip stranded-login retirement. */
+  allowDelayedMacOSUnlock?: boolean
   signal?: AbortSignal
 }
 
@@ -164,6 +172,7 @@ export async function agyCredentialPresence(
     env: envInput = process.env,
     trustKeyringFallbackMarker = true,
     requireConfirmedCredentials = false,
+    allowDelayedMacOSUnlock = false,
     signal
   } = options
   if (signal?.aborted) {
@@ -212,18 +221,24 @@ export async function agyCredentialPresence(
   }
   if (process.platform === 'darwin') {
     reportSlot(slot)
-    const macPresence = await readAntigravityMacOSCredentialPresence(
-      macosCredentialTargetForSlot(slot),
-      { signal }
-    )
+    const target = macosCredentialTargetForSlot(slot)
+    const mac = allowDelayedMacOSUnlock
+      ? await readAntigravityMacOSCredentialPresenceDetail(target, {
+          signal,
+          allowDelayedUnlock: true
+        })
+      : {
+          presence: await readAntigravityMacOSCredentialPresence(target, { signal }),
+          delayed: false
+        }
     // When the keychain item exists in a locked keychain, agy checks it before the file store and would prompt.
-    if (macPresence !== 'absent') {
+    if (mac.presence !== 'absent') {
       // With the item there, a login agy left in a slot is not the only copy and mustn't come
-      // back after a sign-out. Not waited for: it changes nothing about this answer.
-      if (macPresence === 'present') {
+      // back after a sign-out. Only skip retirement when presence came from a delayed unlock check.
+      if (mac.presence === 'present' && !mac.delayed) {
         void strandedLoginPublished(homePath, 'present', env)
       }
-      return macPresence === 'timeout' ? 'locked' : macPresence
+      return mac.presence
     }
     const file = await tokenFile()
     if (file !== 'absent') {
