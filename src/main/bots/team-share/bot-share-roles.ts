@@ -261,7 +261,7 @@ export class BotShareRoles {
     deleted?: Pick<Bot, 'id' | 'name'>
   ): Promise<void> {
     // Now, as another account may be signed in once it is on the disk.
-    const actor = this.actor()
+    const actor = arriving === undefined && this.deps.reports?.isOn() ? this.actor() : undefined
     // Decided in its turn: what it changes is known only once the saves before it have ended.
     const write = this.writing.then(async () => {
       const teams = this.teams()

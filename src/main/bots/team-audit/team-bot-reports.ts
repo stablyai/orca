@@ -189,6 +189,10 @@ export class TeamBotReports {
   private async sendAll(): Promise<void> {
     while (this.deps.on() && !this.stopped) {
       await (this.loading ??= this.load())
+      // Turned off while the file was read.
+      if (!this.deps.on() || this.stopped) {
+        return
+      }
       this.keep(this.lines)
       const cloud = this.deps.cloud()
       const account = cloud?.signedInAccount()
