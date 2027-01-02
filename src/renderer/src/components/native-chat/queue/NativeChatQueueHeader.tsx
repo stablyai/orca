@@ -60,11 +60,16 @@ export function NativeChatQueueHeader({
     count,
     defaultValue_one: '{{count}} queued'
   })
-  const state = pause
-    ? t('components.native-chat.queuedMessages.paused', 'Paused')
-    : count > 1
-      ? `${queued} • ${count}`
-      : queued
+  const state = pause ? (
+    t('components.native-chat.queuedMessages.paused', 'Paused')
+  ) : count > 1 ? (
+    <span className="inline-flex max-w-full align-bottom">
+      <span className="truncate">{queued}</span>
+      <span className="shrink-0 whitespace-pre">{` • ${count}`}</span>
+    </span>
+  ) : (
+    queued
+  )
   const detail =
     limit === 'autoResumes'
       ? t('components.native-chat.queuedMessages.autoResumes', 'auto-resumes')
@@ -99,6 +104,7 @@ export function NativeChatQueueHeader({
             type="button"
             className={cn(
               'group/queue-header flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring',
+              sendAll && count > 1 && 'min-w-24',
               hasBatchAndPause && 'max-w-full min-w-36 @max-xs:basis-full'
             )}
             aria-expanded={expanded}
@@ -136,7 +142,7 @@ export function NativeChatQueueHeader({
             type="button"
             variant="chat-tool"
             size="xs"
-            className={cn('shrink-0', hasBatchAndPause && 'ml-auto')}
+            className="ml-auto shrink-0"
             disabled={Boolean(batchReason) || queuePending !== null}
             aria-describedby={batchReason ? reasonId : undefined}
             onClick={sendAll.onPress}
