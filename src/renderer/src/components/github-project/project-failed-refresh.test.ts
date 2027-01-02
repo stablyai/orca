@@ -74,11 +74,11 @@ beforeEach(() => {
         listProjectViews: async () => ({ ok: true, views: [] }),
         updateProjectItemField: save,
         clearProjectItemField: save,
-        // As the host answers when nobody is signed in: a named host counts as an Enterprise one.
+        // Signed out of github.com with Enterprise as gh's default: no host means the Enterprise answer.
         diagnoseAuth: async (args?: { host?: string }): Promise<GhAuthDiagnostic> =>
           args?.host
             ? { ...diagnostic, requiredHost: args.host, requiredHostAuthenticated: false }
-            : diagnostic
+            : { ...diagnostic, envTokenInProcess: 'GH_ENTERPRISE_TOKEN' }
       },
       ui: { writeClipboardText: async (text: string) => void copied.push(text) }
     }
@@ -93,7 +93,7 @@ beforeEach(() => {
         pinned: [],
         recent: [],
         lastViewByProject: { [key]: { viewId: 'view' } },
-        activeProject: project
+        activeProject: { ...project, host: 'github.com' }
       }
     }
   })

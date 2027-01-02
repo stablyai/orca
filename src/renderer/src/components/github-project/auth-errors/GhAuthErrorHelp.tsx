@@ -146,7 +146,11 @@ export function buildRemediation(
   }
 
   // Missing Enterprise credentials outrank token/scope advice for another host.
-  if (diag.requiredHost && diag.requiredHostAuthenticated === false) {
+  if (
+    diag.requiredHost &&
+    enterpriseHost(diag.requiredHost) &&
+    diag.requiredHostAuthenticated === false
+  ) {
     const summary = t('projectViews.authHelp.hostSignedOut', '`gh` is not signed in to {{host}}.', {
       host: diag.requiredHost
     })
@@ -333,8 +337,6 @@ export function useGhAuthDiagnostic(
   host: string | undefined
 ): GhAuthDiagnostic | null {
   const [diag, setDiag] = useState<GhAuthDiagnostic | null>(null)
-  // Naming github.com would bring up the Enterprise sign-in advice.
-  const diagnosedHost = enterpriseHost(host)
   useEffect(() => {
     if (!error) {
       setDiag(null)
@@ -347,13 +349,11 @@ export function useGhAuthDiagnostic(
       }
     }
     // Diagnostic is best-effort; never block the error UI on it.
-    window.api.gh
-      .diagnoseAuth(diagnosedHost ? { host: diagnosedHost } : undefined)
-      .then(settle, () => settle(null))
+    window.api.gh.diagnoseAuth(host ? { host } : undefined).then(settle, () => settle(null))
     return () => {
       cancelled = true
     }
-  }, [diagnosedHost, error])
+  }, [host, error])
   return diag
 }
 
