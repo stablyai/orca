@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import { Server } from 'lucide-react'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
@@ -18,34 +18,29 @@ import {
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
+import { isOthersBot } from '@/lib/bots/others-bot'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from '../../core/bot-presentation'
-import {
-  botFoldLiveStatus,
-  type BotWorkspaceLiveCounts
-} from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+import type { BotWorkspaceLiveCounts } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BotFolderNeedsYou } from '../../needs-you/BotFolderNeedsYou'
 import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems, SharedBotRowMenuFooter } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
+import { minimalAvatarClassName, useMinimalBotRows } from './BotMinimalRowParts'
+import { useBotRowMarks } from './bot-row-marks'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
-import { usageLimitStopBadgeTip } from '../../core/BotUsageLimitMark'
 import { BotUpNextCount } from '../../automations/BotUpNextCount'
 import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { setBotPurpose } from '../../create/bot-purpose-cache'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from '../../sharing/BotShareMark'
-import {
-  dialSharedBotHostNow,
-  useSharedBotHostOf
-} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { dialSharedBotHostNow } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from '../../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../../team-share/use-bot-panel-sharing'
 
@@ -100,23 +95,18 @@ export function BotRow({
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
+  const minimal = useMinimalBotRows()
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks, elsewhere })
-  const {
-    workspaceId,
-    status,
-    hostLabel,
+  const { workspaceId, hostLabel, down, offline, description, line, quietLine, now } = details
+  const { needsYou, ...marks } = useBotRowMarks(
+    bot,
+    details,
     down,
-    offline,
-    description,
-    line,
-    quietLine,
-    limit,
-    now
-  } = details
+    isMarker,
+    isMarker ? windowMarkerCounts : fold?.folded ? fold.counts : (elsewhere ?? NO_LIVE_WORKSPACES)
+  )
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
-  const needsYou = offline ? 0 : details.attentionCount
   const age =
     !isMarker && !offline && line?.kind === 'activity' && line.at !== null ? (
       <BotActivityAge at={line.at} />
@@ -125,8 +115,6 @@ export function BotRow({
   const pendingOpen = useSharedBotPendingOpen()
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   const access = useBotAccess(bot)
-  const sharedHost = useSharedBotHostOf(bot.hostId)
-  const others = othersBotText(t, bot)
   const showsUpNext = upNextNew > 0 && !offline
   const hostPill = hostLabel && access === 'owner' ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
@@ -150,7 +138,12 @@ export function BotRow({
     <>
       <BotSidebarRow
         entryKey={purposeKey}
-        avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+        avatar={
+          <BotAvatar
+            bot={bot}
+            className={minimal ? minimalAvatarClassName : 'size-8 rounded-md text-sm'}
+          />
+        }
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
         windowBadge={
@@ -161,13 +154,7 @@ export function BotRow({
         windowMarkerKey={windowMarkerKey}
         workspaceId={workspaceId}
         hostId={bot.hostId}
-        status={offline ? null : status}
-        // The badge alone says it: its tip names the limit and when it resumes.
-        stopTip={
-          !isMarker && !offline && limit
-            ? usageLimitStopBadgeTip(t, limit.stop, now, intlLocale)
-            : null
-        }
+        {...marks}
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
         dimmed={bot.paused || offline}
@@ -199,9 +186,9 @@ export function BotRow({
           ) : null
         }
         line={
-          sharedHost?.ended || others ? (
+          marks.ended || marks.belongsTo ? (
             <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
-              {others ?? t('bots.row.noLongerShared', 'No longer shared')}
+              {marks.belongsTo ?? t('bots.row.noLongerShared', 'No longer shared')}
             </span>
           ) : (
               isMarker
@@ -219,17 +206,6 @@ export function BotRow({
           ) : null
         }
         lineEnd={showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
-        foldedStatus={
-          offline
-            ? null
-            : botFoldLiveStatus(
-                isMarker
-                  ? windowMarkerCounts
-                  : fold?.folded
-                    ? fold.counts
-                    : (elsewhere ?? NO_LIVE_WORKSPACES)
-              )
-        }
         fold={fold ? { open: !fold.folded, name: bot.name, onToggle: fold.onToggle } : null}
         hoverDetails={(keyboardFocus) => (
           <BotHoverDetails

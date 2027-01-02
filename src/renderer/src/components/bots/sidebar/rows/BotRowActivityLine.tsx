@@ -23,6 +23,8 @@ import { chatPaneKey } from '../../../../../../shared/agent-session/view/structu
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { AGENT_SESSION_TURN_RETRY_KINDS } from '#shared/agent-session/agent-session-turn-activity-wire'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { formatWaitTime } from '../../automations/bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../../../native-chat/NativeChatConnectorAskerTag'
@@ -88,6 +90,10 @@ export function useBotRowLine(
   now: number
   needsYou: boolean
   status: BotRowStatus
+  /** How the turn its line tells of ended, when it failed or couldn't be confirmed. */
+  unresolved: 'failed' | 'unconfirmed' | null
+  /** What its line says while that turn's provider is retrying. */
+  retrying: string | null
 } {
   const skipHostReads = options?.skipHostReads === true
   const t = useTranslate()
@@ -256,7 +262,29 @@ export function useBotRowLine(
         pairedServerAsk,
         options?.asks ?? Number(homeStatus === 'permission')
       )
-  return { line, quietLine, attentionCount, limit, now, needsYou: hasNeedsYou, status }
+  const told =
+    quietLine?.kind === 'activity'
+      ? rows.find((row) => row.paneKey === quietLine.paneKey)?.entry
+      : undefined
+  const mark = told ? agentVerdictDisplayMark(told) : null
+  const unresolved = mark === 'interrupted' ? null : mark
+  const retrying =
+    quietLine?.kind === 'activity' &&
+    told?.state === 'working' &&
+    AGENT_SESSION_TURN_RETRY_KINDS.some((kind) => kind === told.mainAgent?.retrying)
+      ? quietLine.text
+      : null
+  return {
+    line,
+    quietLine,
+    attentionCount,
+    limit,
+    now,
+    needsYou: hasNeedsYou,
+    status,
+    unresolved,
+    retrying
+  }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */

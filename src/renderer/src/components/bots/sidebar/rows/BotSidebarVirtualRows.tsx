@@ -27,10 +27,11 @@ import {
   botSidebarVirtualScrollers,
   getBotSidebarVirtualIndexes
 } from './bot-sidebar-virtual-scroll'
+import { MINIMAL_BOT_ROW_HEIGHT, useMinimalBotRows } from './BotMinimalRowParts'
 import type { BotListDrag } from '../ordering/use-bot-multi-drag'
 import { findBotsRevealElement } from '../bots-sidebar-reveal-dom'
 
-const ESTIMATED_ENTRY_HEIGHT = 48
+const CLASSIC_ROW_HEIGHT = 48
 const PINNED_GAP = 12
 
 function sidebarList(node: HTMLDivElement | null): HTMLDivElement | null {
@@ -76,6 +77,61 @@ function usePreviewMount(
   )
 }
 
+/** Heights measured in one style are wrong in the other, and rows out of view keep theirs. Measures
+ *  them again and keeps the top row in place. `carry` takes each row's old height, less what the
+ *  row itself lost, so an unfolded bot keeps its lines' height until it is measured. */
+function useRowHeightChange(
+  virtualizer: ReturnType<typeof useSidebarRowsVirtualizer<Element>>['virtualizer'],
+  rowHeight: number,
+  rowsRef: React.RefObject<HTMLDivElement | null>,
+  carry: (heights: ReadonlyMap<React.Key, number>) => void
+): void {
+  const measuredFor = useRef(rowHeight)
+  const kept = useRef<{ index: number; within: number } | null>(null)
+  useLayoutEffect(() => {
+    const oldHeight = measuredFor.current
+    if (oldHeight === rowHeight && !kept.current) {
+      return
+    }
+    const list = sidebarList(rowsRef.current)
+    if (!list || !rowsRef.current) {
+      return
+    }
+    // What sits above the rows, such as the Pinned header.
+    const above =
+      rowsRef.current.getBoundingClientRect().top -
+      list.getBoundingClientRect().top +
+      list.scrollTop
+    if (oldHeight !== rowHeight) {
+      measuredFor.current = rowHeight
+      // The browser may have clamped scrollTop already; the virtualizer still has the old one.
+      const offset = (virtualizer.scrollOffset ?? 0) - above
+      const top = offset > 0 ? virtualizer.getVirtualItemForOffset(offset) : undefined
+      if (top) {
+        const within = offset - top.start
+        const inRow = Math.min(within, oldHeight)
+        // Only the row itself changes height; what is unfolded under it does not.
+        kept.current = {
+          index: top.index,
+          within: (inRow * rowHeight) / oldHeight + within - inRow
+        }
+      }
+      carry(
+        new Map(
+          virtualizer.measurementsCache.map(({ key, size }) => [key, size + rowHeight - oldHeight])
+        )
+      )
+      virtualizer.measure()
+      return
+    }
+    const row = kept.current && virtualizer.measurementsCache[kept.current.index]
+    if (row && kept.current) {
+      list.scrollTop = above + row.start + kept.current.within
+    }
+    kept.current = null
+  })
+}
+
 type RenderEntry<Entry> = (
   entry: Entry,
   index: number,
@@ -87,22 +143,20 @@ type RenderEntry<Entry> = (
 function VirtualEntry<Entry>({
   entry,
   index,
+  height,
   renderEntry,
   placeholderRef,
   previewRef
 }: {
   entry: Entry
   index: number
+  /** Its placeholder's, while the row loads. */
+  height: number
   renderEntry: RenderEntry<Entry>
   placeholderRef: RefCallback<HTMLDivElement>
   previewRef?: RefCallback<HTMLDivElement>
 }) {
-  return renderEntry(
-    entry,
-    index,
-    <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
-    previewRef
-  )
+  return renderEntry(entry, index, <div ref={placeholderRef} style={{ height }} />, previewRef)
 }
 
 export function BotSidebarVirtualRows<
@@ -129,6 +183,7 @@ export function BotSidebarVirtualRows<
   renderEntry: RenderEntry<Entry>
 }): React.JSX.Element {
   const placeholderRef = useLoadingPlaceholder(getPendingEntry)
+  const rowHeight = useMinimalBotRows() ? MINIMAL_BOT_ROW_HEIGHT : CLASSIC_ROW_HEIGHT
   const [focusedId, setFocusedId] = useState<string | null>(null)
   // Not the list's ref: when the list and rows mount together (sidebar reopen, or the first lazy
   // mount with bots already loaded), it attaches after these layout effects, so nothing is measured.
@@ -145,24 +200,29 @@ export function BotSidebarVirtualRows<
     (index: number) => getLiftableRowKey(entries[index]!.id, lifted),
     [entries, lifted]
   )
+  const carriedHeights = useRef<ReadonlyMap<React.Key, number>>(new Map())
   const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<Element>({
     count: entries.length,
     getScrollElement: getList,
     getItemKey,
-    estimateSize: (index) => lifted.get(entries[index]!.id) ?? ESTIMATED_ENTRY_HEIGHT,
-    initialRect: { width: 0, height: ESTIMATED_ENTRY_HEIGHT },
+    estimateSize: (index) =>
+      lifted.get(entries[index]!.id) ?? carriedHeights.current.get(getItemKey(index)) ?? rowHeight,
+    initialRect: { width: 0, height: rowHeight },
     overscan: 6,
     rangeExtractor,
     observeElementRect: observeListRect,
     observeElementOffset: observeListOffset,
     measureElement: measureVirtualRowRetainingHiddenSize
   })
+  useRowHeightChange(virtualizer, rowHeight, rowsRef, (heights) => {
+    carriedHeights.current = heights
+  })
   useLiftedRowsScroll({
     lifted,
     virtualizer,
     getContent: () => rowsRef.current,
     getRowKey: (index) => entries[index]!.id,
-    estimateSize: () => ESTIMATED_ENTRY_HEIGHT
+    estimateSize: () => rowHeight
   })
   useLayoutEffect(() => {
     const list = getList()
@@ -270,6 +330,7 @@ export function BotSidebarVirtualRows<
             <VirtualEntry
               entry={entry}
               index={index}
+              height={rowHeight}
               renderEntry={renderEntry}
               placeholderRef={placeholderRef}
               previewRef={entry.id === previewId ? revealOnMount : undefined}

@@ -6,7 +6,6 @@ import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardNotificationsMutedBadge'
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
-import { botStatusNeedsAttention } from '../../../../../../shared/bots/sidebar/bot-collapsed-preview'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { useOpenThroughExit } from '@/hooks/use-open-through-exit'
 import { cn } from '@/lib/class-names'
@@ -21,6 +20,9 @@ import {
 import { BotBatchContextMenuContent } from '../ordering/BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
 import { BOT_ROW_END_CLASS_NAME, BotRowText, type BotRowFold } from './BotRowText'
+import { botRowBadgeStatus } from './bot-row-marks'
+import { minimalBotRowEnd, useMinimalBotRows } from './BotMinimalRowParts'
+import type { BotHostDown } from '@/lib/bot-host-views'
 import type {
   BotSidebarRowSelection,
   BotSidebarSelectionEntry
@@ -52,6 +54,18 @@ type BotSidebarRowProps = {
   isUnread: boolean
   isActive: boolean
   dimmed?: boolean
+  /** Why its host can't be reached, which a Minimal row has no line to say. */
+  down?: BotHostDown
+  /** Its newest turn failed or couldn't be confirmed, which only the second line says in Classic. */
+  unresolved?: 'failed' | 'unconfirmed' | null
+  /** What its turn says while its provider retries. */
+  retrying?: string | null
+  /** It is no longer shared with this account, and listed until removed. */
+  ended?: boolean
+  /** Whose it still is, or what it waits for, while nothing else of it shows. */
+  belongsTo?: string | null
+  /** How its move to another computer stands. */
+  moving?: { text: string; stopped: boolean } | null
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
   actionsDisabled?: boolean
   /** The Bots section's reorder: this row is where a drag starts. */
@@ -133,6 +147,12 @@ export function BotSidebarRow({
   isUnread,
   isActive,
   dimmed = false,
+  down = null,
+  unresolved = null,
+  retrying = null,
+  ended = false,
+  belongsTo = null,
+  moving = null,
   actionsDisabled = false,
   dragHandle = false,
   onOpen,
@@ -165,14 +185,35 @@ export function BotSidebarRow({
   >(null)
   const isMultiSelected = selection?.isMultiSelected === true
   const isWindowMarker = Boolean(windowMarkerKey)
-  const badgeStatus =
-    status !== null && botStatusNeedsAttention(status) ? status : (foldedStatus ?? status)
+  const badgeStatus = botRowBadgeStatus({ status, foldedStatus })
   const statusId = useId()
+  const minimal = useMinimalBotRows()
   const badge = {
     status: badgeStatus,
     sleeping: useBotAvatarBadgeSleeping(workspaceId, badgeStatus, hostId, windowMarkerKey),
     stopTip
   }
+  // The icon's box is 3px wider than its ink.
+  const windowMark = windowBadge ? <span className="-mr-0.75 flex">{windowBadge}</span> : null
+  const end = minimal
+    ? minimalBotRowEnd({
+        marks: {
+          status,
+          foldedStatus,
+          stopTip,
+          down,
+          unresolved,
+          retrying,
+          ended,
+          belongsTo,
+          moving
+        },
+        windowMark,
+        isUnread,
+        needsYou,
+        age
+      })
+    : { value: windowMark ?? age, badge: needsYou, describedBy: statusId, unread: isUnread }
   return (
     <ContextMenu
       onOpenChange={(open) => {
@@ -195,7 +236,7 @@ export function BotSidebarRow({
             BOT_SIDEBAR_ROW_CLASS_NAME,
             BOT_ROW_END_CLASS_NAME.card,
             // Two lines' height, so a bot with no activity yet doesn't grow on its first.
-            'min-h-12',
+            minimal ? 'h-7 py-0' : 'min-h-12',
             isWindowMarker
               ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
               : !isActive && 'worktree-sidebar-card-hover',
@@ -234,8 +275,8 @@ export function BotSidebarRow({
           {/* Exceptions sit on the picture's corner, the same in both card styles. */}
           <BotSidebarRowPicture
             picture={avatar}
-            pictureStyle={botAvatarBadgeCutout(badge)}
-            mark={<BotAvatarStatusBadge {...badge} labelId={statusId} />}
+            pictureStyle={minimal ? undefined : botAvatarBadgeCutout(badge)}
+            mark={minimal ? null : <BotAvatarStatusBadge {...badge} labelId={statusId} />}
             windowMarker={isWindowMarker}
           />
           {/* Opens on pointer rest like Activity's cards, so sweeping across rows doesn't flash them.
@@ -260,24 +301,21 @@ export function BotSidebarRow({
                 <BotRowText
                   secondLine={line}
                   secondLineEnd={lineEnd}
+                  oneLine={minimal}
                   {...(renaming
                     ? null
                     : {
-                        // The icon's box is 3px wider than its ink.
-                        value: windowBadge ? (
-                          <span className="-mr-0.75 flex">{windowBadge}</span>
-                        ) : (
-                          age
-                        ),
-                        badge: needsYou,
+                        value: end.value,
+                        badge: end.badge,
                         // Its picture alone says so; the fold control must too.
-                        describedBy: badgeStatus === 'working' && !stopTip ? statusId : undefined,
+                        describedBy:
+                          badgeStatus === 'working' && !stopTip ? end.describedBy : undefined,
                         fold
                       })}
                 >
                   <WorktreeTitleInlineRename
                     displayName={name}
-                    showUnreadEmphasis={isUnread}
+                    showUnreadEmphasis={end.unread}
                     dimReadTitle={!isWindowMarker}
                     className="text-[13px] leading-5"
                     editingClassName="flex-1"

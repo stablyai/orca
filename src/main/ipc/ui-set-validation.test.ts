@@ -391,13 +391,18 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       },
       botSidebarView: {
         ...store.getUI().botSidebarView!,
-        hidePausedBots: true
+        hidePausedBots: true,
+        rowStyle: 'minimal'
       },
       customPets: store.getUI().customPets,
       trustedOrcaHooks: store.getUI().trustedOrcaHooks,
       pendingRuntimeRepoRemovals: store.getUI().pendingRuntimeRepoRemovals
     })
     await applyMainWindowUIUpdate(store, { usageMachine: null })
+    expect(store.getUI().botSidebarView).toMatchObject({
+      hidePausedBots: true,
+      rowStyle: 'minimal'
+    })
 
     // Newly injected unknown nested key on the same object still rejects.
     await expect(
