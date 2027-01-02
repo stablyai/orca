@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { getRuntimeGitSubmoduleStatus } from '@/runtime/source-control/git/runtime-git-status-client'
@@ -74,7 +75,9 @@ export function useFileExplorerInnerRepoStatus({
   /** Null while the tree is hidden. */
   worktreePath: string | null
 }): { innerRepoStatuses: InnerRepoStatuses; refreshInnerRepos: () => void } {
-  const hostId = useAppStore((state) => getExecutionHostIdForWorktree(state, activeWorktreeId))
+  const hostId = useAppStoreFields(workspaceOwnerKeys, (state) =>
+    getExecutionHostIdForWorktree(state, activeWorktreeId)
+  )
   const ssh = useRepoSshGate(activeRepo ?? {})
   const canRead = worktreePath !== null && (!ssh.connectionId || ssh.status === 'connected')
   const open = useMemo(

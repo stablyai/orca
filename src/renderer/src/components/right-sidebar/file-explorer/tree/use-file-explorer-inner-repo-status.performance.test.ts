@@ -25,7 +25,7 @@ beforeEach(() => {
     reads.push(submodulePath)
     return { entries: [{ path: 'a.ts', status: 'modified', area: 'unstaged' }] }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- only the read under count is served
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook calls only the read under count.
   window.api = { git: { submoduleStatus } } as unknown as typeof window.api
 })
 afterEach(() => {
