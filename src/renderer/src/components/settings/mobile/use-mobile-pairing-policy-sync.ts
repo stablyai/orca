@@ -10,11 +10,11 @@ export function useMobilePairingPolicySync(params: {
   signedIn: boolean
   setRelayMintFailure: (value: null) => void
   qrDisplayedRef: MutableRef<boolean>
-  loadingRef: MutableRef<boolean>
+  loading: boolean
   invalidatePairing: (opts?: { armRotate?: boolean }) => void
   generateQR: (opts: { rotate?: boolean }) => Promise<void>
 }): MutableRef<MobilePairingConnectionMode> {
-  const { connectionMode, relayLocalPath, signedIn, qrDisplayedRef, loadingRef } = params
+  const { connectionMode, relayLocalPath, signedIn, qrDisplayedRef, loading } = params
   const { setRelayMintFailure, invalidatePairing, generateQR } = params
   const handledModeRef = useRef(connectionMode)
   const handledLocalPathRef = useRef(relayLocalPath)
@@ -47,12 +47,12 @@ export function useMobilePairingPolicySync(params: {
       return
     }
     handledLocalPathRef.current = relayLocalPath
-    const hadCode = qrDisplayedRef.current || loadingRef.current
+    const hadCode = qrDisplayedRef.current || loading
     invalidatePairing({ armRotate: false })
     if (hadCode) {
       void generateQR({ rotate: false })
     }
-  }, [relayLocalPath, qrDisplayedRef, loadingRef, invalidatePairing, generateQR])
+  }, [relayLocalPath, qrDisplayedRef, loading, invalidatePairing, generateQR])
 
   return handledModeRef
 }
