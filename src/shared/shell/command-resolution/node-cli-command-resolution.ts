@@ -111,10 +111,23 @@ export function catalogListingDirectory(
 /** The environment for a child that runs elsewhere but must find what it would from `cwd`. */
 export function envWithPathRelativeTo<T extends Record<string, string | undefined>>(
   env: T,
-  cwd: string
+  cwd: string,
+  platform: NodeJS.Platform = process.platform
 ): T {
-  const key = env.PATH !== undefined ? 'PATH' : env.Path !== undefined ? 'Path' : null
-  return key ? { ...env, [key]: pathEnvRelativeTo(env[key], cwd) } : env
+  const pathKey = platform === 'win32' ? firstWindowsPathEnvKey(env) : 'PATH'
+  if (env[pathKey] === undefined) {
+    return env
+  }
+  const next = { ...env, [pathKey]: pathEnvRelativeTo(env[pathKey], cwd, platform) }
+  if (platform === 'win32') {
+    // Windows environment keys ignore case but object spreads do not; remove alternate-case twins that could shadow the new PATH.
+    for (const name of Object.keys(env)) {
+      if (name !== pathKey && name.toLowerCase() === 'path') {
+        delete next[name]
+      }
+    }
+  }
+  return next as T
 }
 
 export function* firstRunnable(

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  envWithPathRelativeTo,
   executableCommandLookup,
   isSpawnableCommand,
   type ResolveCommandOptions
@@ -92,5 +93,28 @@ describe('executableCommandLookup', () => {
     )
     expect(driveRelative.result).toBeNull()
     expect(driveRelative.probed).toEqual([])
+  })
+})
+
+describe('envWithPathRelativeTo', () => {
+  it('resolves lowercase Windows path keys and removes alternate-case PATH twins', () => {
+    const lowercase = envWithPathRelativeTo({ path: '.\\bin;C:\\Win' }, 'C:\\work', 'win32')
+    expect(lowercase).toEqual({ path: 'C:\\work\\bin;C:\\Win' })
+
+    const duplicate = envWithPathRelativeTo(
+      { Path: '.\\bin', PATH: '.\\stale', OTHER: '1' },
+      'C:\\work',
+      'win32'
+    )
+    expect(duplicate).toEqual({ Path: 'C:\\work\\bin', OTHER: '1' })
+  })
+
+  it('keeps POSIX lookup case-sensitive', () => {
+    const posix = envWithPathRelativeTo(
+      { Path: './untouched', PATH: './bin:/usr/bin' },
+      '/work',
+      'linux'
+    )
+    expect(posix).toEqual({ Path: './untouched', PATH: '/work/bin:/usr/bin' })
   })
 })
