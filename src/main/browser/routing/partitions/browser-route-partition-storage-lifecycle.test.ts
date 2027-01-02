@@ -14,9 +14,136 @@ import {
 import { BrowserRouteSessionRegistry } from '../sessions/browser-route-session-registry'
 import type { BrowserRouteElectronSession } from '../sessions/browser-route-session-policy'
 
-const electronMock = vi.hoisted(() => ({ userData: '' }))
+type FakeSession = {
+  partition: string
+  storedCookies: Record<string, unknown>[]
+  cookies: {
+    get: () => Promise<Record<string, unknown>[]>
+    set: () => Promise<void>
+    remove: () => Promise<void>
+    flushStore: () => Promise<void>
+    on: () => void
+    off: () => void
+    removeListener: () => void
+  }
+  clearStorageData: () => Promise<void>
+  clearCache: () => Promise<void>
+  setProxy: () => Promise<void>
+  closeAllConnections: () => Promise<void>
+  resolveProxy: () => Promise<string>
+  on: () => void
+  off: () => void
+  removeListener: () => void
+  setPermissionRequestHandler: () => void
+  setPermissionCheckHandler: () => void
+  setDevicePermissionHandler: () => void
+  setDisplayMediaRequestHandler: () => void
+  setCertificateVerifyProc: () => void
+  webRequest: { onBeforeSendHeaders: () => void; onHeadersReceived: () => void }
+}
+
+const electronMock = vi.hoisted(() => ({
+  userData: '',
+  sessions: new Map<string, FakeSession>(),
+  beforeSetCookies: undefined as ((partition: string) => Promise<void> | void) | undefined
+}))
 vi.mock('electron', () => {
   const noop = () => {}
+  const getFakeSession = (partition: string): FakeSession => {
+    let existing = electronMock.sessions.get(partition)
+    if (!existing) {
+      const storedCookies: Record<string, unknown>[] = []
+      existing = {
+        partition,
+        storedCookies,
+        cookies: {
+          get: async () => [...storedCookies],
+          set: async () => {},
+          remove: async () => {},
+          flushStore: async () => {},
+          on: noop,
+          off: noop,
+          removeListener: noop
+        },
+        clearStorageData: async () => {
+          storedCookies.length = 0
+        },
+        clearCache: async () => {},
+        setProxy: async () => {},
+        closeAllConnections: async () => {},
+        resolveProxy: async () => 'DIRECT',
+        on: noop,
+        off: noop,
+        removeListener: noop,
+        setPermissionRequestHandler: noop,
+        setPermissionCheckHandler: noop,
+        setDevicePermissionHandler: noop,
+        setDisplayMediaRequestHandler: noop,
+        setCertificateVerifyProc: noop,
+        webRequest: { onBeforeSendHeaders: noop, onHeadersReceived: noop }
+      }
+      electronMock.sessions.set(partition, existing)
+    }
+    return existing
+  }
+  class BrowserWindow {
+    webContents: {
+      session: FakeSession
+      isDestroyed: () => boolean
+      debugger: {
+        isAttached: () => boolean
+        attach: () => void
+        detach: () => void
+        sendCommand: (method: string, params?: Record<string, unknown>) => Promise<unknown>
+      }
+    }
+    private destroyed = false
+    private attached = false
+    constructor(options?: { webPreferences?: { session?: FakeSession } }) {
+      const sess = options?.webPreferences?.session ?? getFakeSession('default')
+      const toStored = (entry: Record<string, unknown>) => ({
+        ...entry,
+        session: entry.expires === undefined
+      })
+      this.webContents = {
+        session: sess,
+        isDestroyed: () => this.destroyed,
+        debugger: {
+          isAttached: () => this.attached,
+          attach: () => {
+            this.attached = true
+          },
+          detach: () => {
+            this.attached = false
+          },
+          sendCommand: async (method: string, params?: Record<string, unknown>) => {
+            if (method === 'Network.setCookies') {
+              await electronMock.beforeSetCookies?.(sess.partition)
+              const list = (params?.cookies as Record<string, unknown>[] | undefined) ?? []
+              sess.storedCookies.push(...list.map(toStored))
+              return {}
+            }
+            if (method === 'Network.setCookie') {
+              await electronMock.beforeSetCookies?.(sess.partition)
+              if (params) {
+                sess.storedCookies.push(toStored(params))
+              }
+              return { success: true }
+            }
+            if (method === 'Network.getAllCookies') {
+              return { cookies: [...sess.storedCookies] }
+            }
+            return {}
+          }
+        }
+      }
+    }
+    loadURL = async () => {}
+    destroy = () => {
+      this.destroyed = true
+      this.attached = false
+    }
+  }
   return {
     app: {
       on: noop,
@@ -29,9 +156,10 @@ vi.mock('electron', () => {
       getAppMetrics: () => [],
       exit: noop
     },
+    BrowserWindow,
     ipcMain: { on: noop, handle: noop, removeHandler: noop, removeListener: noop },
     powerMonitor: { on: noop },
-    session: { fromPartition: () => ({}) },
+    session: { fromPartition: getFakeSession },
     webContents: { getAllWebContents: () => [], fromId: () => null }
   }
 })
@@ -282,5 +410,153 @@ describe('route partition storage retirement ownership', () => {
       keptIsolated: true,
       gone: false
     })
+  })
+
+  it('refuses an SSH cookie import when the SSH computer is removed while the picker is open', async () => {
+    vi.resetModules()
+    const profileDir = mkdtempSync(join(tmpdir(), 'orca-ssh-import-picker-'))
+    electronMock.userData = profileDir
+    electronMock.sessions.clear()
+    electronMock.beforeSetCookies = undefined
+    try {
+      const cookieFile = join(profileDir, 'cookies.json')
+      writeFileSync(
+        cookieFile,
+        JSON.stringify([
+          {
+            name: 'sid',
+            value: 'tok',
+            domain: '.example.com',
+            path: '/',
+            secure: true,
+            httpOnly: true,
+            sameSite: 'lax',
+            expirationDate: Math.floor(Date.now() / 1000) + 3600
+          }
+        ])
+      )
+      const bindingRuntime = await import('./browser-route-partition-binding-runtime')
+      const sshBindings =
+        await import('../local-host-partitions/local-ssh-browser-partition-bindings')
+      const sshPartitions = await import('../local-host-partitions/local-ssh-browser-partitions')
+      const storageRuntime = await import('./browser-route-partition-storage-runtime')
+      const sshCookieImport =
+        await import('../../cookies/route-partition/browser-ssh-route-cookie-import')
+
+      bindingRuntime.configureBrowserRoutePartitionBindingsForOrcaProfile({
+        orcaProfileId: 'local-default',
+        profileDirectory: profileDir
+      })
+      const targetId = 'ssh-removed-in-picker'
+      const derived = sshBindings.deriveLocalSshBrowserPartition(
+        'local-default',
+        targetId,
+        'default'
+      ).partition
+
+      const pickerOpened = deferred()
+      const allowPick = deferred<string | null>()
+      const importing = sshCookieImport.importCookieFileIntoSshRoutePartition(
+        { sshTargetId: targetId, browserProfileId: 'default', targetRegistered: true },
+        async () => {
+          pickerOpened.resolve()
+          return allowPick.promise
+        }
+      )
+
+      await pickerOpened.promise
+      await sshPartitions.releaseLocalSshBrowserPartitionsForTarget(targetId)
+      await storageRuntime.clearBrowserRoutePartitionStorageForLocalSshTarget(targetId)
+      allowPick.resolve(cookieFile)
+
+      const result = await importing
+      expect(result).toEqual({
+        ok: false,
+        reason: 'This page is no longer connected through its SSH host. Reconnect and try again.',
+        reasonCode: 'sshHostDisconnected'
+      })
+      expect(electronMock.sessions.get(derived)?.storedCookies ?? []).toEqual([])
+      expect(bindingRuntime.currentBrowserRoutePartitionBindingStore().get(derived)).toBeNull()
+      expect(existsSync(join(profileDir, 'client-route-cookie-import-sources.json'))).toBe(false)
+    } finally {
+      electronMock.beforeSetCookies = undefined
+      rmSync(profileDir, { recursive: true, force: true })
+    }
+  })
+
+  it('clears the jar and fails when the SSH computer is removed while cookies are being written', async () => {
+    vi.resetModules()
+    const profileDir = mkdtempSync(join(tmpdir(), 'orca-ssh-import-write-'))
+    electronMock.userData = profileDir
+    electronMock.sessions.clear()
+    electronMock.beforeSetCookies = undefined
+    try {
+      const cookieFile = join(profileDir, 'cookies.json')
+      writeFileSync(
+        cookieFile,
+        JSON.stringify([
+          {
+            name: 'sid',
+            value: 'tok',
+            domain: '.example.com',
+            path: '/',
+            secure: true,
+            httpOnly: true,
+            sameSite: 'lax',
+            expirationDate: Math.floor(Date.now() / 1000) + 3600
+          }
+        ])
+      )
+      const bindingRuntime = await import('./browser-route-partition-binding-runtime')
+      const sshBindings =
+        await import('../local-host-partitions/local-ssh-browser-partition-bindings')
+      const sshPartitions = await import('../local-host-partitions/local-ssh-browser-partitions')
+      const storageRuntime = await import('./browser-route-partition-storage-runtime')
+      const sshCookieImport =
+        await import('../../cookies/route-partition/browser-ssh-route-cookie-import')
+
+      bindingRuntime.configureBrowserRoutePartitionBindingsForOrcaProfile({
+        orcaProfileId: 'local-default',
+        profileDirectory: profileDir
+      })
+      const targetId = 'ssh-removed-mid-write'
+      const derived = sshBindings.deriveLocalSshBrowserPartition(
+        'local-default',
+        targetId,
+        'default'
+      ).partition
+
+      const writeStarted = deferred()
+      const allowWrite = deferred()
+      electronMock.beforeSetCookies = async (partition) => {
+        if (partition === derived) {
+          writeStarted.resolve()
+          await allowWrite.promise
+        }
+      }
+
+      const importing = sshCookieImport.importCookieFileIntoSshRoutePartition(
+        { sshTargetId: targetId, browserProfileId: 'default', targetRegistered: true },
+        async () => cookieFile
+      )
+
+      await writeStarted.promise
+      await sshPartitions.releaseLocalSshBrowserPartitionsForTarget(targetId)
+      await storageRuntime.clearBrowserRoutePartitionStorageForLocalSshTarget(targetId)
+      allowWrite.resolve()
+
+      const result = await importing
+      expect(result).toEqual({
+        ok: false,
+        reason: 'This page is no longer connected through its SSH host. Reconnect and try again.',
+        reasonCode: 'sshHostDisconnected'
+      })
+      expect(electronMock.sessions.get(derived)?.storedCookies ?? []).toEqual([])
+      expect(bindingRuntime.currentBrowserRoutePartitionBindingStore().get(derived)).toBeNull()
+      expect(existsSync(join(profileDir, 'client-route-cookie-import-sources.json'))).toBe(false)
+    } finally {
+      electronMock.beforeSetCookies = undefined
+      rmSync(profileDir, { recursive: true, force: true })
+    }
   })
 })
