@@ -43,6 +43,8 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoStyle',
   /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
   'orca:browserViewModes',
+  /** Per-terminal Desktop width choices from other pages, so mounted pages merge current choices. */
+  'orca:terminalDisplayModes',
   /** Groups left on Everywhere from other pages, so an open page adds to the current list. */
   'orca:botGroupItemsEverywhere',
   /** The one-time line about shared bots was closed. */
@@ -82,6 +84,8 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminalPredictiveEchoStyle',
   /** Explicit per-page Desktop site / Mobile view choices in the browser pane. */
   'orca:browserViewModes',
+  /** Explicit per-terminal Desktop width choices on mobile. */
+  'orca:terminalDisplayModes',
   /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
   'orca:nativeChat:recentMentions',
   /** Task sources turned off in the Tasks filter. */
@@ -144,6 +148,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:terminalPredictiveEchoMode',
   'orca:terminalPredictiveEchoStyle',
   'orca:browserViewModes',
+  'orca:terminalDisplayModes',
   'orca:nativeChat:recentMentions',
   'orca:hiddenTaskSources',
   'orca:botGroupItemsEverywhere',

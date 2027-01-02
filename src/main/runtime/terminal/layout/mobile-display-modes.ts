@@ -9,6 +9,8 @@ export class MobileDisplayModes {
   // Desktop mode prevents mobile fit until a deliberate gesture; 'desktop-restore-hold' is cleared by explicit mobile open.
   private readonly modes = new Map<string, 'auto' | 'desktop' | 'desktop-restore-hold'>()
   private readonly choices = new Map<string, symbol>()
+  // Explicit Desktop width pins keyed by stable paneKey so sleep/wake and restarts preserve them.
+  private readonly pinnedDesktopPaneKeys = new Set<string>()
 
   constructor(private readonly host: MobileDisplayModesHost) {}
 
@@ -65,6 +67,40 @@ export class MobileDisplayModes {
 
   isPinnedToDesktop(ptyId: string): boolean {
     return this.modes.get(ptyId) === 'desktop'
+  }
+
+  restorePinnedDesktop(ptyId: string): void {
+    if (!this.modes.has(ptyId)) {
+      this.modes.set(ptyId, 'desktop')
+    }
+  }
+
+  setPanePinnedDesktop(paneKey: string | null, pinned: boolean): void {
+    if (!paneKey) {
+      return
+    }
+    if (pinned) {
+      this.pinnedDesktopPaneKeys.add(paneKey)
+    } else {
+      this.pinnedDesktopPaneKeys.delete(paneKey)
+    }
+  }
+
+  restorePinnedDesktopForPane(ptyId: string, paneKey: string | null): void {
+    if (paneKey && this.pinnedDesktopPaneKeys.has(paneKey)) {
+      this.restorePinnedDesktop(ptyId)
+    }
+  }
+
+  forgetPinnedDesktopPanes(
+    paneKeys: Iterable<string | null>,
+    shouldKeep?: (paneKey: string) => boolean
+  ): void {
+    for (const paneKey of paneKeys) {
+      if (paneKey && !shouldKeep?.(paneKey)) {
+        this.pinnedDesktopPaneKeys.delete(paneKey)
+      }
+    }
   }
 
   currentChoice(ptyId: string): symbol | undefined {

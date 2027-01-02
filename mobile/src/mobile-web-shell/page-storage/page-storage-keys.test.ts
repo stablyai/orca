@@ -116,6 +116,17 @@ describe('persisted browser view mode storage key', () => {
     expect(pageReadsStorageKey('orca:browserViewModes', null)).toBe(false)
     expect(pageReadsStorageKey('orca:browserViewModes', ['orca:browserViewModes'])).toBe(true)
   })
+
+  it('allows session pages to read/write orca:terminalDisplayModes only when negotiated', () => {
+    expect(isPageStorageKey('orca:terminalDisplayModes')).toBe(true)
+    expect(isPageStorageKeyForRoute('orca:terminalDisplayModes', 'host-1', SESSION_ROUTE)).toBe(
+      true
+    )
+    expect(pageReadsStorageKey('orca:terminalDisplayModes', null)).toBe(false)
+    expect(pageReadsStorageKey('orca:terminalDisplayModes', ['orca:terminalDisplayModes'])).toBe(
+      true
+    )
+  })
 })
 
 describe('what init may carry', () => {

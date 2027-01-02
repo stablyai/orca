@@ -46,6 +46,7 @@ export function useMobileSessionTabGroups(
     subscriptions
   } = groups
   const terminalSubscriber = useMobileSessionTerminalSubscription({
+    route,
     connection,
     tabState,
     terminalState,
@@ -59,6 +60,7 @@ export function useMobileSessionTabGroups(
     subscriptions
   })
   const streamDisplay = useMobileSessionTerminalStreamDisplay({
+    route,
     connection,
     tabState,
     terminalState,

@@ -115,7 +115,8 @@ export function createSequenceParts(
     mobileTerminals,
     recovery,
     sidebar,
-    pruning
+    pruning,
+    views
   })
   const exits = new PtyExitsPart({
     records,

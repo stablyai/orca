@@ -24,7 +24,7 @@ export class PtyRegistrar {
       PtyRegistry['registerPty']
     >
   ): void {
-    const { mainSurfaces, orchestration, ptyHost, layout, tabs, launches } = this.deps
+    const { mainSurfaces, orchestration, ptyHost, layout, tabs, launches, views } = this.deps
     ptyHost.ptyRegistrationClaims.assertNotExited(ptyId, binding?.incarnationId)
     if (this.alreadyExited(ptyId, binding)) {
       return
@@ -35,6 +35,7 @@ export class PtyRegistrar {
     ptyHost.mainDaemonAttachments.markSpawnPublished(ptyId)
 
     const paneKey = paneKeyOf(binding)
+    views.mobileDisplayModes.restorePinnedDesktopForPane(ptyId, paneKey)
     const awaitsMobileCreate =
       binding && tabs.pendingTerminalCreates.has(`${worktreeId}::${binding.tabId}`)
     const pty = this.writer.record(ptyId, worktreeId, {
