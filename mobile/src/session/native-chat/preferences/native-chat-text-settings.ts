@@ -148,7 +148,7 @@ function reloadNativeChatTextSettings(): Promise<void> {
     .catch(() => undefined)
 }
 
-// A page's pinch lands in the app's mirror, which keeps Settings current; our own writes are already adopted.
+// A size picked in a page's chat lands in the app's mirror, which keeps Settings current; our own writes are already adopted.
 subscribeMirroredKey(NATIVE_CHAT_TEXT_KEY, (raw, source) => {
   if (source === 'page') {
     changeCount += 1
@@ -205,6 +205,13 @@ export function updateNativeChatTextSettings(
   return hydrated ? save() : hydration.then(save)
 }
 
+/** Shows a size in the chats as it is being picked; `updateNativeChatTextSettings` saves the pick. */
+export function previewNativeChatTextSize(size: number): void {
+  // A read already on its way must not put the old size back under the finger.
+  changeCount += 1
+  adopt({ ...snapshot.settings, size: clampNativeChatTextSize(size) })
+}
+
 /** Puts the defaults back; returns what puts the person's choices back, or null when there are none. */
 export function resetNativeChatTextSettings(): (() => void) | null {
   const { settings, stored } = snapshot
@@ -226,21 +233,24 @@ export function useNativeChatTextSettings(): NativeChatTextSettings {
 }
 
 /** For the chat view: an open page rereads the settings each time the app republishes its storage. */
-export function useNativeChatTextSettingsFollowingShell(): NativeChatTextSettings {
+export function useNativeChatTextSettingsFollowingShell(): NativeChatTextSettings & {
+  fontScale: number
+} {
   const shellStorage = useShellStorage()
   useEffect(() => {
     if (shellStorage !== null) {
       void reloadNativeChatTextSettings()
     }
   }, [shellStorage])
-  return useNativeChatTextSettings()
+  const settings = useNativeChatTextSettings()
+  return { ...settings, fontScale: nativeChatFontScale(settings.size) }
 }
 
 export function nativeChatFontScale(size: number): number {
   return size / BASE_TEXT_SIZE
 }
 
-/** The saved text size as a scale, for what sits outside the transcript's pinch. */
+/** The text size as a scale. */
 export function useNativeChatFontScale(): number {
   return nativeChatFontScale(useNativeChatTextSettings().size)
 }
