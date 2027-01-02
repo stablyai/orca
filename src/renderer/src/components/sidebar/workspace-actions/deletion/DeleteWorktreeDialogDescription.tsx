@@ -2,7 +2,8 @@ import { Trans } from 'react-i18next'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { LinuxPenguinIcon } from '@/components/icons/LinuxPenguinIcon'
 import { HostNameBadge } from '@/components/settings/host-scope/SettingsHostBadge'
-import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
+import { selectWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Worktree } from '#shared/worktree/types'
 import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { i18n } from '@/i18n/i18n'
@@ -27,7 +28,10 @@ export function DeleteWorktreeDialogHeading({
   targetClassName: string
   targetName: string | undefined
 }): React.JSX.Element {
-  const isWsl = useWslHostDistro(worktree?.hostId) !== null
+  const isWsl = useAppStoreFields(
+    ['runtimeEnvironments'],
+    (state) => selectWslHostDistro(state, worktree?.hostId) !== null
+  )
   const host = parseExecutionHostId(worktree?.hostId)
   const remoteHostLabel = host && host.kind !== 'local' ? hostLabelById.get(host.id) : undefined
   return (
