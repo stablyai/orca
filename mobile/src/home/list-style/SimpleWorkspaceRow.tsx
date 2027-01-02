@@ -136,6 +136,11 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const styles = useThemedStyles(stylesSheet)
   const titleLine = useTitleLine()
   const sleeping = status !== null && !isWorktreeActive(item)
+  // An away or paused row already fades whole; dimming its text too would double it.
+  const dimSleeping = sleeping && !view.dimmed
+  const sleepingMuted = dimSleeping ? styles.sleepingMuted : null
+  const sleepingMutedColor = dimSleeping ? colors.textSleepingMuted : undefined
+  const chevronColor = sleepingMutedColor ?? colors.textMuted
   const name = item.displayName || item.repo
   const prState = item.linkedPR?.state ?? ''
   // Newest first: the right side shows each kind of agent once, the second line names the latest chat.
@@ -172,13 +177,13 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
     <>
       {session ? (
         <ArrivalFade animate={fadesIn} style={styles.session}>
-          <Text style={styles.where} numberOfLines={1}>
+          <Text style={[styles.where, sleepingMuted]} numberOfLines={1}>
             {session}
           </Text>
         </ArrivalFade>
       ) : null}
       {where ? (
-        <Text style={[styles.where, styles.whereRest]} numberOfLines={1}>
+        <Text style={[styles.where, styles.whereRest, sleepingMuted]} numberOfLines={1}>
           {session ? ` · ${where}` : where}
         </Text>
       ) : null}
@@ -297,6 +302,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   // Unread and needs-you rows stand a little heavier than settled ones.
                   style={[
                     styles.title,
+                    dimSleeping && styles.titleSleeping,
                     (item.unread || status === 'permission') && styles.titleUnread
                   ]}
                   numberOfLines={1}
@@ -304,7 +310,11 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   {name}
                 </Text>
                 {item.linkedPR ? (
-                  <RowPullRequest number={item.linkedPR.number} state={prState} />
+                  <RowPullRequest
+                    number={item.linkedPR.number}
+                    state={prState}
+                    numberColor={sleepingMutedColor}
+                  />
                 ) : null}
                 <View style={styles.spacer} />
                 {failed ? (
@@ -328,7 +338,9 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                       </View>
                     ))}
                     {agentKinds.length > MAX_FACES ? (
-                      <Text style={styles.more}>+{agentKinds.length - MAX_FACES}</Text>
+                      <Text style={[styles.more, sleepingMuted]}>
+                        +{agentKinds.length - MAX_FACES}
+                      </Text>
                     ) : null}
                   </ArrivalFade>
                 ) : null}
@@ -356,7 +368,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   {/* Under the agent marks, so the right edge scans for recency. */}
                   {at !== null ? (
                     <ArrivalFade animate={fadesIn} style={styles.when}>
-                      <AgentRelativeTime at={at} style={styles.whenText} />
+                      <AgentRelativeTime at={at} style={[styles.whenText, sleepingMuted]} />
                     </ArrivalFade>
                   ) : null}
                 </View>
@@ -377,7 +389,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                 pressed && styles.childrenPressed
               ]}
             >
-              <Text style={styles.childrenText} numberOfLines={1}>
+              <Text style={[styles.childrenText, sleepingMuted]} numberOfLines={1}>
                 {childLabel}
                 {needYou ? (
                   <>
@@ -387,9 +399,9 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                 ) : null}
               </Text>
               {view.lineageCollapsed ? (
-                <ChevronRight size={13} color={colors.textMuted} />
+                <ChevronRight size={13} color={chevronColor} />
               ) : (
-                <ChevronDown size={13} color={colors.textMuted} />
+                <ChevronDown size={13} color={chevronColor} />
               )}
             </Pressable>
           ) : null}
@@ -435,6 +447,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   titleUnread: { fontWeight: '500' },
+  titleSleeping: { color: colors.textSleeping },
+  sleepingMuted: { color: colors.textSleepingMuted },
   spacer: { flex: 1, minWidth: spacing.sm },
   faces: { flexDirection: 'row', alignItems: 'center', flexShrink: 0 },
   face: {
