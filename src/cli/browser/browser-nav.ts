@@ -19,7 +19,10 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
-import { browserWaitRequestTimeoutMs } from '#shared/browser/automation/browser-wait-timeout'
+import {
+  BROWSER_WAIT_DEFAULT_TIMEOUT_MS,
+  browserWaitRequestTimeoutMs
+} from '#shared/browser/automation/browser-wait-timeout'
 
 function historyBoundary(message: string, url: string | undefined): string {
   return url && !isBlankBrowserUrl(url) ? `${message}. Still on ${url}` : message
@@ -150,20 +153,33 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     const fn = getPresentStringFlag(flags, 'fn')
     const state = getPresentStringFlag(flags, 'state')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call(
-      'browser.wait',
-      {
-        selector,
-        timeout,
-        text,
-        url,
-        load,
-        fn,
-        state,
-        ...target
-      },
-      { timeoutMs: browserWaitRequestTimeoutMs(timeout) }
-    )
+    const asked = { selector, text, url, load, fn, state }
+    const conditions = [
+      load !== undefined && { load },
+      url !== undefined && { url },
+      selector !== undefined && { selector, state },
+      text !== undefined && { text },
+      fn !== undefined && { fn }
+    ].filter((condition) => condition !== false)
+    // The browser looks at one condition per wait, so several are waited for one after the other, in one time budget.
+    const waits =
+      conditions.length > 1 && (selector !== undefined || state === undefined)
+        ? conditions
+        : [asked]
+    const deadline = Date.now() + (timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS)
+    const waitFor = (condition: Partial<typeof asked>) => {
+      const waitMs = waits.length > 1 ? Math.max(1, deadline - Date.now()) : timeout
+      return client.call(
+        'browser.wait',
+        { ...condition, timeout: waitMs, ...target },
+        { timeoutMs: browserWaitRequestTimeoutMs(waitMs) }
+      )
+    }
+    let result = await waitFor(waits[0])
+    for (const condition of waits.slice(1)) {
+      const next = await waitFor(condition)
+      result = { ...next, result: { ...result.result, ...next.result } }
+    }
     printBrowserResult(result, json, (v) => JSON.stringify(v, null, 2))
   },
   pdf: async ({ flags, client, cwd, json }) => {
