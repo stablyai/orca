@@ -55,7 +55,8 @@ export function agentsFilterCount(
     view.groupBy !== defaultView.groupBy,
     view.projects.length > 0,
     view.unreadOnly !== defaultView.unreadOnly,
-    view.showWorkers !== defaultView.showWorkers
+    view.showWorkers !== defaultView.showWorkers,
+    view.showClosed !== defaultView.showClosed
   ].filter(Boolean).length
 }
 
@@ -97,11 +98,11 @@ function AgentsFilterContent({
 }) {
   const t = useMobileTranslation()
   const projects = useMemo(() => {
-    const listed = agentListProjects(agentList, hostFilter)
+    const listed = agentListProjects(agentList, hostFilter, view.showClosed)
     const keys = new Set(listed.map((project) => project.key))
     // A picked project with no thread now stays, so it can be unpicked.
     return [...view.projects.filter((project) => !keys.has(project.key)), ...listed]
-  }, [agentList, hostFilter, view.projects])
+  }, [agentList, hostFilter, view.projects, view.showClosed])
   const projectsOpen = pager.page === 'projects'
   const groupByLabels: Record<AgentListGroupBy, string> = {
     none: t('agents.groupBy.none', 'None'),
@@ -169,6 +170,11 @@ function AgentsFilterContent({
           accessibilityLabel={t('agents.options.showWorkers', 'Show worker agents')}
           value={view.showWorkers}
           onChange={(showWorkers) => onViewChange({ ...view, showWorkers })}
+        />
+        <SwitchRow
+          label={t('agents.filterSheet.closedThreads', 'Closed threads')}
+          value={view.showClosed}
+          onChange={(showClosed) => onViewChange({ ...view, showClosed })}
         />
       </ListGroup>
     </>

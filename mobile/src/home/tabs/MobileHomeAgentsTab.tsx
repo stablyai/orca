@@ -155,7 +155,7 @@ export function MobileHomeAgentsTab(props: {
     doneClearable.length > 0 ? () => props.handlers.onClear(doneClearable) : undefined
 
   const searching = filterQuery.trim() !== ''
-  const filtered = view.unreadOnly || view.projects.length > 0
+  const filtered = view.unreadOnly || view.showClosed || view.projects.length > 0
   // A list of threads alone has nothing to clear.
   const clears = clearableRows.length > 0 || !listed.some((row) => row.thread)
   // Nothing is open, but the user put some aside.
@@ -165,6 +165,7 @@ export function MobileHomeAgentsTab(props: {
     view.groupBy,
     view.unreadOnly,
     view.showWorkers,
+    view.showClosed,
     ...view.projects.map((project) => project.key),
     hostFilter,
     refreshes
@@ -288,7 +289,9 @@ export function MobileHomeAgentsTab(props: {
         })}
         awaiting={awaitingDesktop}
         filtered={filtered}
-        onClearFilters={() => setView({ ...view, unreadOnly: false, projects: [] })}
+        onClearFilters={() =>
+          setView({ ...view, unreadOnly: false, showClosed: false, projects: [] })
+        }
       />
     </View>
   )

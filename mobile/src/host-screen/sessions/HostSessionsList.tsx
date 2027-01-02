@@ -239,7 +239,7 @@ export function HostSessionsList({
   const clearDone =
     doneClearable.length > 0 ? () => rowActions.handlers.onClear(doneClearable) : undefined
   const searching = filterQuery.trim() !== ''
-  const filtered = view.unreadOnly || view.projects.length > 0
+  const filtered = view.unreadOnly || view.showClosed || view.projects.length > 0
   const asideOnly = list.sections.length > 0 && list.sections.every(isThreadPlaceSection)
   const grouped = isGroupedAgentList(view.groupBy) && !searching
   const latchKey = [
@@ -247,6 +247,7 @@ export function HostSessionsList({
     view.groupBy,
     view.unreadOnly,
     view.showWorkers,
+    view.showClosed,
     ...view.projects.map((project) => project.key),
     refreshes
   ].join('\u0000')

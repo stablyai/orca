@@ -10543,6 +10543,7 @@
       "allComputers": "All computers",
       "show": "Show",
       "workers": "Workers",
+      "closedThreads": "Closed threads",
       "projects": "Projects",
       "all": "All",
       "backToFilter": "Back to Filter"

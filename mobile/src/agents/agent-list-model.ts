@@ -51,13 +51,16 @@ export type AgentListView = Readonly<{
   projects: readonly AgentListProject[]
   showWorkers: boolean
   unreadOnly: boolean
+  /** Shows threads whose tab is closed on desktop (defaults off, matching desktop). */
+  showClosed: boolean
 }>
 
 export const DEFAULT_AGENT_LIST_VIEW: AgentListView = {
   groupBy: 'none',
   projects: [],
   showWorkers: true,
-  unreadOnly: false
+  unreadOnly: false,
+  showClosed: false
 }
 
 export type AgentListSectionKind =
@@ -223,7 +226,8 @@ const underHead = (worker: AgentListRow, place: ThreadPlace): AgentListRow => ({
 /** Every project the listed computers' agents are in, by name. */
 export function agentListProjects(
   input: AgentListInput,
-  hostFilter: string | null
+  hostFilter: string | null,
+  showClosed = false
 ): AgentListProject[] {
   const projects = new Map<string, AgentListProject>()
   for (const { id } of input.hosts) {
@@ -231,6 +235,9 @@ export function agentListProjects(
       continue
     }
     for (const row of everyRow(hostThreads(input, id).roots)) {
+      if (!showClosed && row.thread?.state === 'closed') {
+        continue
+      }
       const key = agentRowProjectKey(row)
       const server = row.entry.executionHost?.label
       projects.set(key, { key, name: row.entry.repo, hostId: id, server })
@@ -293,8 +300,11 @@ export function buildAgentList(
     .map((host) => hostThreads(input, host.id))
   // With no desktop read this session, an empty list says nothing about running agents.
   const anyLive = hosts.some((host) => host.live)
+  const visibleOpen = (row: AgentListRow) => view.showClosed || row.thread?.state !== 'closed'
   // Paired isn't enough: with one computer's agents listed, its name on every row says nothing.
-  const listsAny = (root: AgentListRow) => inProject(root) || root.workers.some(inProject)
+  const listsAny = (root: AgentListRow) =>
+    (visibleOpen(root) && inProject(root)) ||
+    root.workers.some((w) => visibleOpen(w) && inProject(w))
   const nameDesktop = hosts.filter((host) => host.roots.some(listsAny)).length > 1
   const query = toComposedSearchQuery(foldSearchText(options.query.trim()))
 
@@ -302,15 +312,17 @@ export function buildAgentList(
   // would claim they were read. A coordinator stays for its unread worker.
   const isUnread = (row: AgentListRow) => row.unread === true || row.thread?.state === 'woke'
   const shown = (row: AgentListRow) =>
+    visibleOpen(row) &&
     inProject(row) &&
     (!view.unreadOnly ||
       isUnread(row) ||
       (row.unread === undefined && !row.entry.agent.activity && !row.thread?.closed) ||
-      row.workers.some((worker) => inProject(worker) && isUnread(worker)))
+      row.workers.some((worker) => visibleOpen(worker) && inProject(worker) && isUnread(worker)))
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (listed: HostAgents, flat = false): AgentListRow[] => {
     // Search finds a thread wherever it was put; the other views list those aside at the end.
-    const host = query.lower ? listed : { ...listed, roots: withPlace(listed, 'open') }
+    const openRoots = (query.lower ? listed.roots : withPlace(listed, 'open')).filter(visibleOpen)
+    const host = { ...listed, roots: openRoots }
     if (query.lower) {
       // A match is shown on its own; its coordinator may not match.
       return everyRow(host.roots)

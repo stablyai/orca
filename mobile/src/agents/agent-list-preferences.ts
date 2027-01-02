@@ -24,6 +24,7 @@ function decodeAgentListView(raw: string | null): AgentListView {
   const groupBy = 'groupBy' in parsed ? parsed.groupBy : undefined
   const showWorkers = 'showWorkers' in parsed ? parsed.showWorkers : undefined
   const unreadOnly = 'unreadOnly' in parsed ? parsed.unreadOnly : undefined
+  const showClosed = 'showClosed' in parsed ? parsed.showClosed : undefined
   // Status was the default before None, so an unmarked one need not have been picked.
   const defaulted = groupBy === 'status' && !('statusPicked' in parsed)
   return {
@@ -35,15 +36,23 @@ function decodeAgentListView(raw: string | null): AgentListView {
       DEFAULT_AGENT_LIST_VIEW.projects,
     showWorkers:
       typeof showWorkers === 'boolean' ? showWorkers : DEFAULT_AGENT_LIST_VIEW.showWorkers,
-    unreadOnly: typeof unreadOnly === 'boolean' ? unreadOnly : DEFAULT_AGENT_LIST_VIEW.unreadOnly
+    unreadOnly: typeof unreadOnly === 'boolean' ? unreadOnly : DEFAULT_AGENT_LIST_VIEW.unreadOnly,
+    showClosed: typeof showClosed === 'boolean' ? showClosed : DEFAULT_AGENT_LIST_VIEW.showClosed
   }
 }
 
-const encodeAgentListView = ({ groupBy, projects, showWorkers, unreadOnly }: AgentListView) =>
+const encodeAgentListView = ({
+  groupBy,
+  projects,
+  showWorkers,
+  unreadOnly,
+  showClosed
+}: AgentListView) =>
   JSON.stringify({
     groupBy,
     showWorkers,
     unreadOnly,
+    ...(showClosed ? { showClosed: true } : {}),
     ...(projects.length > 0 ? { projects } : {}),
     ...(groupBy === 'status' ? { statusPicked: true } : {})
   })
