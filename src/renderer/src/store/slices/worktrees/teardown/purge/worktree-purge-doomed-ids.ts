@@ -1,5 +1,5 @@
 import { forgetPendingBrowserMute } from '@/store/slices/browser/audio/browser-audio-actions'
-import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import { discardKagiPrivateInitialNavigation } from '@/lib/browser/kagi-private-initial-navigation'
 import type { AppState } from '@/store/types'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'

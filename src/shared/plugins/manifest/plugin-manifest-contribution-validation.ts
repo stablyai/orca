@@ -14,7 +14,7 @@ type PathContribution = { path: string }
 type ContributionValidationManifest = {
   main?: string
   contributes: {
-    panels: IdentifiedContribution[]
+    panels: (IdentifiedContribution & { placement?: 'sidebar' | 'page' })[]
     commands: (IdentifiedContribution & {
       action?: string
       replaces?: string
@@ -82,6 +82,16 @@ export function validatePluginManifestContributions(
       `${path} id`,
       ctx
     )
+  }
+  const secondPage = manifest.contributes.panels.findLastIndex(
+    (panel) => panel.placement === 'page'
+  )
+  if (secondPage !== manifest.contributes.panels.findIndex((panel) => panel.placement === 'page')) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['contributes', 'panels', secondPage, 'placement'],
+      message: 'a plugin can have one page'
+    })
   }
   rejectDuplicateValues(
     manifest.contributes.syntaxes.map((syntax) => syntax.scopeName),

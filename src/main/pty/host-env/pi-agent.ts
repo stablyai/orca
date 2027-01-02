@@ -11,7 +11,7 @@ import {
   PARENT_AGENT_SESSION_STAMP_ENV_KEYS
 } from '#shared/agent-launch/startup/parent-agent-session-env'
 
-export function readEnvWithProcessFallback(
+function readEnvWithProcessFallback(
   baseEnv: Record<string, string>,
   key: string
 ): string | undefined {

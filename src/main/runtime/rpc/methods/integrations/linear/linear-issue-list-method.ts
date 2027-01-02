@@ -1,5 +1,8 @@
 import type { z } from 'zod'
 import { defineMethod } from '../../../core'
+import { underLinearOwnName } from '../../../../../bots/connectors/bot-linear-own-name'
+import { resolveIssueListCursor } from '../../../../../linear/issues/mcp-issue-list-cursor'
+import { issueListUnderOwnName } from './linear-own-name-reads'
 import { withoutHiddenRefusals } from './linear-refused-workspaces'
 import { ListIssues, McpListIssues } from '#shared/rpc-contract/linear/linear-issue-list-params'
 
@@ -30,7 +33,13 @@ export const LINEAR_MCP_ISSUE_LIST_METHOD = defineMethod({
   share: 'not-shared',
   callers: { phone: 'default-scope-host', teammate: 'refused' },
   params: McpListIssues,
-  handler: async (params, { runtime }) => runtime.linearMcpIssueList(params)
+  handler: (params, context) =>
+    underLinearOwnName(
+      context,
+      () => resolveIssueListCursor(params),
+      (own) => issueListUnderOwnName(own, params),
+      () => context.runtime.linearMcpIssueList(params)
+    )
 })
 
 const MCP_ISSUE_LIST_KEYS = [

@@ -6,7 +6,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { connectorHostCall } from '@/lib/bot-connector-host-calls'
-import { imessageState } from '@/lib/bot-imessage-state'
+import { imessageState } from '@/lib/bots/connectors/bot-imessage-state'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { Bot } from '#shared/bot-types'
 import type { IMessageCard } from '#shared/connector-imessage-contract'

@@ -197,11 +197,12 @@ export function useFileExplorerTreePaneState({
   useFileExplorerWatch({
     worktreePath: listeningFilesWorktreePath,
     activeWorktreeId,
+    reconcilePaused: listeningFilesWorktreePath !== null && visibleFilesWorktreePath === null,
     dirCache,
     setDirCache,
     expanded,
     displayRootPath:
-      visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null,
+      listeningFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null,
     setSelectedPath: setSingleSelectedPath,
     refreshDir,
     refreshDirGroup: tree.refreshDirGroup,

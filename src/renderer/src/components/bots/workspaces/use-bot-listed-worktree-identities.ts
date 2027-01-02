@@ -94,8 +94,8 @@ export function readBotHiddenWorktreeIdentities(
 }
 
 /** Host identities hidden from Projects while Hide bot workspaces is on (bot-listed and top-level creates, keeping explicit top-level Project Bot workspaces visible). */
-export function useBotHiddenWorktreeIdentities(): ReadonlySet<string> {
-  const hideBotCreated = useAppStoreKey('hideBotCreatedWorkspaces')
+export function useBotHiddenWorktreeIdentities(enabled = true): ReadonlySet<string> {
+  const hideBotCreated = useAppStoreKey('hideBotCreatedWorkspaces') && enabled
   const botsEnabled = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsListed)
   const bots = useBots(hideBotCreated && botsEnabled)
   const publishedRepresentedProjectBotKeys = useRepresentedProjectBotKeys()

@@ -18,6 +18,7 @@ import {
   getStickyHeaderRowProps,
   GROUP_HEADER_ROW_HEIGHT,
   HOST_STICKY_PINNED_HEIGHT,
+  SECONDARY_GROUP_HEADER_TOP_MARGIN,
   type StickyPushRange
 } from '../viewport/virtual-rows'
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
@@ -260,7 +261,13 @@ export function renderWorktreeSectionHeaderRow(
         vItem,
         isActiveStickyHeader,
         args.stickyPush,
-        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
+        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT,
+        // The pinned host is the only content above; the dropped top spacing still counts.
+        args.hasStickyHost
+          ? vItem.start -
+              HOST_STICKY_PINNED_HEIGHT +
+              (args.hasHeaderTopSpacing ? SECONDARY_GROUP_HEADER_TOP_MARGIN : 0)
+          : 0
       )}
     >
       <ProjectHeaderHostTooltip

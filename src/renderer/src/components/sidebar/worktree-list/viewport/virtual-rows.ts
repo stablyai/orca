@@ -8,7 +8,7 @@ export const GROUP_HEADER_ROW_HEIGHT = 28
 // Why: HostSectionHeader wraps its h-8 (32px) card in pt-1 (4px), so the row is 36px.
 export const HOST_HEADER_ROW_HEIGHT = 36
 export const WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP = 0
-const SECONDARY_GROUP_HEADER_TOP_MARGIN = 4
+export const SECONDARY_GROUP_HEADER_TOP_MARGIN = 4
 const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
 const PENDING_CREATION_ROW_HEIGHT = 36
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
@@ -143,7 +143,7 @@ export type StickyPushRange = { start: number; end: number }
 export type ActiveStickyIndexes = {
   /** Pinned host card (tier 1), or null outside host sections. */
   hostIndex: number | null
-  /** Pinned group header (tier 2), offset below the host when one is pinned. */
+  /** Group header (tier 2) that is pinned, or scrolling into its slot below a pinned host. */
   groupIndex: number | null
   hostPush: StickyPushRange | null
   groupPush: StickyPushRange | null
@@ -155,7 +155,9 @@ export function getStickyHeaderRowProps(
   pinned: boolean,
   push: StickyPushRange | null,
   /** Lower edge of the lowest pinned header, where rows fade as they pass under it; null when another pins below. */
-  pinnedBottom: number | null
+  pinnedBottom: number | null,
+  /** Space above the header in the content flow, so CSS holds it at its own place until it reaches its slot. */
+  flowOffset = 0
 ): Record<`data-worktree-virtual-row-${'start' | 'size'}`, number> & {
   style?: CSSProperties
   'data-worktree-sticky-push'?: ''
@@ -169,6 +171,7 @@ export function getStickyHeaderRowProps(
     return { ...slot, style: { transform: getVirtualRowTransform(item.start) } }
   }
   const style: CSSProperties & Record<`--${string}`, string> = {
+    ...(flowOffset > 0 && { marginTop: flowOffset }),
     ...(push && {
       '--worktree-sticky-push-range': `${push.start}px ${push.end}px`,
       '--worktree-sticky-push': `${push.start - push.end}px`
@@ -264,11 +267,26 @@ export function getActiveStickyIndexesForScroll(args: {
     }
     return true
   })
-  const groupIndex = resolveWithHandoff(
+  const reachedGroupIndex = resolveWithHandoff(
     groupIndexes,
     hostIndex !== null ? HOST_STICKY_PINNED_HEIGHT : 0,
     hostIndex === null
   )
+  const isEmptyGroup = (index: number) =>
+    args.rows[index]?.type === 'header' && args.stickyHeaderIndexes.includes(index + 1)
+  // A heading with no rows of its own has nothing to label; pinned, it would only cover the next heading.
+  let groupIndex = reachedGroupIndex
+  if (reachedGroupIndex !== null && isEmptyGroup(reachedGroupIndex)) {
+    const next = reachedGroupIndex + 1
+    // Under a host the next heading reaches its slot before a range render can pin it, so hand over now.
+    groupIndex =
+      hostIndex !== null && args.rows[next]?.type === 'header' && !isEmptyGroup(next) ? next : null
+  }
+  // Not nextHostIndex: a global group above the first host pins with no host, and that host still pushes it.
+  const nextStickyAfterGroup =
+    groupIndex === null
+      ? undefined
+      : args.stickyHeaderIndexes[args.stickyHeaderIndexes.indexOf(groupIndex) + 1]
 
   // An incoming host (z-30) paints over the pinned headers, leaving a strip of the outgoing label above it.
   // Incoming groups slide under the pinned tiers instead; pushing for them would expose the incoming group
@@ -278,11 +296,6 @@ export function getActiveStickyIndexesForScroll(args: {
     return next ? { start: next.start - pinnedBottom, end: next.start } : null
   }
   const hostPush = pushBy(nextHostIndex, HOST_STICKY_PINNED_HEIGHT)
-  // Not nextHostIndex: a global group above the first host pins with no host, and that host still pushes it.
-  const nextStickyAfterGroup =
-    groupIndex === null
-      ? undefined
-      : args.stickyHeaderIndexes[args.stickyHeaderIndexes.indexOf(groupIndex) + 1]
   const groupPush =
     nextStickyAfterGroup !== undefined && args.rows[nextStickyAfterGroup]?.type === 'host-header'
       ? pushBy(

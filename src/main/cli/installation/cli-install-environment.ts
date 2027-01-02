@@ -18,6 +18,7 @@ export type CliInstallEnvironment = Readonly<{
   appPath: string
   homePath: string
   localAppDataPath: string
+  shellPath?: string
   processPathEnv: string | null
   commandPathOverride: string | null
   macCommandPath: string
@@ -52,6 +53,7 @@ export function resolveCliInstallEnvironment(options: CliInstallerOptions): CliI
     appPath,
     homePath,
     localAppDataPath,
+    shellPath: options.shellPath,
     processPathEnv,
     commandPathOverride,
     macCommandPath

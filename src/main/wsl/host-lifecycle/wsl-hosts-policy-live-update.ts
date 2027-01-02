@@ -23,7 +23,7 @@ import {
   noteWslMoveAutoMoveLive
 } from './wsl-move-auto-move-policy'
 
-export type WslHostsPolicyChannel = ReleaseAssetPolicyChannel
+type WslHostsPolicyChannel = ReleaseAssetPolicyChannel
 
 const WSL_HOSTS_POLICY: ReleaseAssetPolicySpec<WslHostsPolicy> = {
   name: 'wsl-hosts-policy',
@@ -47,7 +47,7 @@ export function readCachedWslHostsPolicy(
   return readCachedReleaseAssetPolicy(WSL_HOSTS_POLICY, userDataPath, appVersion)
 }
 
-export type WslHostsPolicyLiveUpdateDeps = Omit<
+type WslHostsPolicyLiveUpdateDeps = Omit<
   ReleaseAssetPolicyLiveUpdateDeps<WslHostsPolicy>,
   'onFetched'
 > & {

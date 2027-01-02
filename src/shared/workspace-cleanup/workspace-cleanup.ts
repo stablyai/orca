@@ -100,6 +100,8 @@ export type WorkspaceCleanupCandidate = {
   displayName: string
   branch: string
   path: string
+  /** Which checkout was scanned; absent when unread or from an older host. */
+  checkoutId?: string
   reasons: WorkspaceCleanupReason[]
   blockers: WorkspaceCleanupBlocker[]
   lastActivityAt: number

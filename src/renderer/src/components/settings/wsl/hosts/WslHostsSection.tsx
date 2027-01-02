@@ -31,7 +31,7 @@ import {
   getWslHostsTurnedOffLabel
 } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import { Button } from '../../../ui/button'
-import { WslMoveUnfinishedNotice } from '../../../wsl-move/WslMoveUnfinishedNotice'
+import { WslMoveUnfinishedNotice } from '../../../wsl-move/move-status/WslMoveUnfinishedNotice'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   dismissWslHostRefusal,

@@ -49,7 +49,7 @@ export type VirtualizedWorktreeViewportProps = {
   toggleGroup: (key: string) => void
   onToggleAllProjects?: () => void
   // Toggle-all lives outside the viewport; it must record through the same pinned-heading anchor.
-  recordSectionToggleScrollAnchorRef?: React.Ref<() => void>
+  recordSectionToggleScrollAnchorRef?: React.Ref<(toggledKeys: readonly string[]) => void>
   collapsedGroups: Set<string>
   handleCreateForRepo: (repo: Repo, options: { pinHost: boolean; hostLocalized?: boolean }) => void
   handleOpenRepoSettings: (repo: Repo, sectionId?: string) => void

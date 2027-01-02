@@ -19,11 +19,14 @@ import type {
   BotMemoryHistoryRow,
   BotMemoryHistoryView
 } from '../../../../../../shared/bots/soul-memory/bot-memory-history'
+import { actingTeammateOf, botShareAsker } from '../../../../../bots/team-share/bot-share-chats'
 import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import { namedOrCallerBot } from '../access/caller-bot'
 import { readBotChats } from '../chats/chat-list'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
+import { FULL_ACCESS_SCOPED } from '../../../callers/rpc-method-callers'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import type { Bot } from '#shared/bot-types'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // Older clients keep a date before U+FF1A in a fact's words, both as sent and as edited.
@@ -50,9 +53,13 @@ async function historyView(
   }))
 }
 
-/** Who asked for a change that names no chat: the owner in Settings, or an `orca` command. */
-function unnamedAuthor({ caller }: Pick<RpcContext, 'caller'>): BotMemoryAuthor {
-  return isAgentRpcCaller(caller) ? { kind: 'owner', via: 'cli' } : { kind: 'owner' }
+/** Who asked for a change that names no chat: the owner or a teammate in Settings, or an `orca` command. */
+function unnamedAuthor(context: RpcContext, bot: Bot): BotMemoryAuthor {
+  const teammate = actingTeammateOf(context)
+  if (teammate) {
+    return { kind: 'owner', name: botShareAsker(bot, teammate).name }
+  }
+  return isAgentRpcCaller(context.caller) ? { kind: 'owner', via: 'cli' } : { kind: 'owner' }
 }
 
 export const BOT_MEMORY_METHODS = [
@@ -61,7 +68,7 @@ export const BOT_MEMORY_METHODS = [
     name: 'bots.memory.forget',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotMemoryForget,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()
@@ -71,7 +78,7 @@ export const BOT_MEMORY_METHODS = [
           bot.id,
           botHomeFolder(bot),
           params.fact,
-          caller ? { kind: 'bot', sessionId: caller } : unnamedAuthor(context)
+          caller ? { kind: 'bot', sessionId: caller } : unnamedAuthor(context, bot)
         )
       }
     }
@@ -80,7 +87,7 @@ export const BOT_MEMORY_METHODS = [
     name: 'bots.memory.edit',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotMemoryEdit,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()
@@ -93,7 +100,7 @@ export const BOT_MEMORY_METHODS = [
       await context.runtime.parts.bots.records.memory.change(
         bot.id,
         botHomeFolder(bot),
-        caller ? { kind: 'bot', sessionId: caller } : unnamedAuthor(context),
+        caller ? { kind: 'bot', sessionId: caller } : unnamedAuthor(context, bot),
         (file) => {
           if (params.fact === undefined) {
             const asked = quickAddBotMemoryChange(file, params.text, botMemoryDate(new Date()))
@@ -131,7 +138,7 @@ export const BOT_MEMORY_METHODS = [
     name: 'bots.memory.history',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotChat,
     handler: async (params, context) => {
       const { runtime } = context
@@ -150,7 +157,7 @@ export const BOT_MEMORY_METHODS = [
     name: 'bots.memory.undo',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotMemoryUndo,
     handler: async (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()

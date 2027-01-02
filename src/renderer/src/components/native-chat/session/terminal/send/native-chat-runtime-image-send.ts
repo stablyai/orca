@@ -30,7 +30,7 @@ import {
 import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
 import { sendNativeChatMessage, type NativeChatSendHandle } from './native-chat-runtime-send'
 
-export const NATIVE_CHAT_IMAGE_ATTACHMENT_SETTLE_MS = 300
+const NATIVE_CHAT_IMAGE_ATTACHMENT_SETTLE_MS = 300
 
 export function sendNativeChatMessageWithImageAttachments(
   agent: AgentType,

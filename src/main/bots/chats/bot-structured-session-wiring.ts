@@ -60,6 +60,7 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
+import type { BotOwnNames } from '#shared/bots/access/bot-own-names'
 import {
   getBotMcpWorkspaceKey,
   resolveProjectBotForWorkspace,
@@ -167,6 +168,8 @@ export function botStructuredSessionWiring(
     cloudHasTeams?: () => boolean
     /** Whether it hands a bot's post in Teams to the bots it names. */
     teamsBotsHear?: () => boolean
+    /** As whom a bot works in a chat, as last read; `sessionId` once the chat runs. */
+    ownNames?: (bot: Bot, chat: { agent: BotAgent; sessionId?: string }) => BotOwnNames | undefined
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
     /** Active bot group home folder ids so group homes never resolve as Project worktree sub-sessions. */
@@ -200,14 +203,15 @@ export function botStructuredSessionWiring(
 } {
   const lookup = createBotLookupIndex(() => deps.store().getBots())
   const botById = (botId: string) => lookup.byId(botId)
-  const withChoices = (bot: Bot) => ({
+  const withChoices = (bot: Bot, sessionId?: string) => ({
     ...bot,
     choices: botWorkChoices(bot, deps.store().getSettings?.()),
-    teamsBotsHear: deps.teamsBotsHear?.()
+    teamsBotsHear: deps.teamsBotsHear?.(),
+    ownNames: (agent: BotAgent) => deps.ownNames?.(bot, { agent, sessionId })
   })
-  const rulesOwner = (botId: string) => {
+  const rulesOwner = (botId: string, sessionId?: string) => {
     const bot = botById(botId)
-    return bot ? withChoices(bot) : null
+    return bot ? withChoices(bot, sessionId) : null
   }
   const homeBotOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)

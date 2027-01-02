@@ -11,6 +11,7 @@ import type { AgentSessionQueuedMessage } from '../requests/agent-session-queued
 import { structuredAgentSessionQueueSendsNext } from './structured-agent-session-queue-sends-next'
 import {
   projectQueuedMessageCards,
+  queuedAgentSwitch,
   queuedMessageCardOffersSend,
   queuedMessageReturnedNotice
 } from './structured-agent-session-queued-cards'
@@ -58,6 +59,30 @@ it('withholds Send for a switch held by background work while allowing a turn in
   expect(offers({ ...held, chatAgent: 'claude' })).toEqual([true, true])
   expect(offers({ chatAgent: 'codex', agentWorking: true })).toEqual([true, false])
   expect(offers({ chatAgent: 'codex' })).toEqual([true, true])
+})
+
+it('finds an eligible queued agent switch behind a waiting card and ignores paused switches', () => {
+  const behindWaiting = projectQueuedMessageCards(
+    [message('waiting', 0), message('switch-next', 1, 'claude')],
+    [],
+    { chatAgent: 'codex' }
+  )
+  expect(queuedAgentSwitch(behindWaiting)).toEqual({ agent: 'claude', messageId: 'switch-next' })
+
+  const pausedSwitch: AgentSessionQueuedMessage = {
+    ...message('paused-switch', 0, 'claude'),
+    paused: true
+  }
+  expect(
+    queuedAgentSwitch(projectQueuedMessageCards([pausedSwitch], [], { chatAgent: 'codex' }))
+  ).toBeNull()
+  expect(
+    queuedAgentSwitch(
+      projectQueuedMessageCards([pausedSwitch, message('eligible-switch', 1, 'gemini')], [], {
+        chatAgent: 'codex'
+      })
+    )
+  ).toEqual({ agent: 'gemini', messageId: 'eligible-switch' })
 })
 
 function renderNoticeParts(parts: 'withdrawn' | AgentSessionWriteNoticePart[] | null): string {

@@ -275,7 +275,7 @@ questions, escalations, and worker_done arrive in your own \`check\`, next to
 your coordinator's mail.
 
 \`\`\`sh
-  ${cli} orchestration worker-start --from ${workerHandle} --spec "<sub-task>" --worktree current --agent <agent> --json
+  ${cli} orchestration worker-start --from ${workerHandle} --spec '<sub-task>' --worktree current --agent <agent> --json
   # Answer a helper's question by its message ID:
   ${cli} orchestration reply --from ${workerHandle} --id <message_id> --body '<answer>'
 \`\`\`
@@ -294,8 +294,8 @@ function buildOwnRunSubDispatchSection(cli: string): string {
 If the task asks for sub-workers, create your own Run first, then:
 
 \`\`\`sh
-  ${cli} orchestration run-create --objective "<what the sub-workers are for>" --json
-  ${cli} orchestration task-create --spec "<sub-task>" --json
+  ${cli} orchestration run-create --objective '<what the sub-workers are for>' --json
+  ${cli} orchestration task-create --spec '<sub-task>' --json
   ${cli} orchestration worker-start --task <task_id> --worktree current --agent <agent> --json
 \`\`\`
 

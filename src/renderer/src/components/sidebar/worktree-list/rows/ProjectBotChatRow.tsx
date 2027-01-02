@@ -281,6 +281,7 @@ export function renderProjectBotReadErrorVirtualRow({
     >
       <div style={{ paddingLeft: surfaceInset > 0 ? `${surfaceInset}px` : undefined }}>
         <ChatsReadNote
+          hostId={row.bot.hostId}
           retry={() => chatTreeRead.request({ hostId: row.bot.hostId, id: row.bot.id })}
           sidebar
         />

@@ -1,3 +1,4 @@
+import type { withInputOffer } from './delivery/structured-agent-session-input-admission'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -262,7 +263,7 @@ it.each([
 
 afterEach(() => vi.useRealTimers())
 
-type Dispatch = AgentSessionHandoverContext['adapter']['dispatch']
+type Dispatch = Parameters<typeof withInputOffer>[0]
 type DispatchInput = Parameters<Dispatch>[0]
 
 /** A bot's chat on a real journal, which `restart` closes and opens again. */
@@ -300,7 +301,7 @@ async function chatOnDisk() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chat is given, so only the bots are read.
   installConnectorPostNotes({ getBots: () => [{ id: 'bot-1', name: 'Nora' }] } as never)
   return {
-    result: (result: string) =>
+    result: (result: string, resultWithPages?: string) =>
       journal.appendItem(
         { provider: 'orca', clientMessageId: automationResultNoteClientMessageId('run-1') },
         automationResultNoteBody(
@@ -312,6 +313,7 @@ async function chatOnDisk() {
             trigger: 'schedule',
             outcome: 'finished',
             result,
+            resultWithPages,
             at: 1
           })
         ),
@@ -366,6 +368,11 @@ async function chatOnDisk() {
         { sessionId, bot: { kind: 'bot', botId: 'bot-1' } },
         texts.map((said, at) => ({ id: said, botId: 'bot-1', text: said, at, from: 'home' }))
       ),
+    /** The results as a client draws them, pages and all. */
+    drawn: async () => {
+      const { items } = await journal.reads.automationResultNotes()
+      return items.map(({ body }) => automationResultNoteOf(body)?.resultWithPages)
+    },
     /** The posts whose row may say that the bot read them. */
     saidRead: async () => {
       const { items } = await journal.reads.automationResultNotes()
@@ -463,6 +470,17 @@ it.each(REFUSALS)(
     })
   }
 )
+
+it("keeps a result's page after the agent read its words, which never name it", async () => {
+  const bot = await chatOnDisk()
+  const page = 'Build is green\n\n::orca-visual{file="report.html"}'
+  await bot.result('Build is green', page)
+  const { given } = await bot.handOver(words('And now?'), takes)
+  expect(given).toContain('Build is green')
+  expect(given).not.toContain('orca-visual')
+  await bot.restart()
+  expect(await bot.drawn()).toEqual([page])
+})
 
 it('names a quota-stopped workflow run until it is resumed or the chat succeeds', async () => {
   const LIMIT = "You've hit your session limit · resets 6:13pm (Asia/Singapore)"

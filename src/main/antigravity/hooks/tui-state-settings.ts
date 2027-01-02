@@ -39,10 +39,10 @@ const getMarkerPath = (): string => getSharedManagedScriptPath('antigravity-tui-
 export const getAntigravityTuiStateScriptPath = (): string =>
   getSharedManagedScriptPath(process.platform === 'win32' ? WINDOWS_SCRIPT : POSIX_SCRIPT)
 
-export const getAntigravityTuiStatePosixCommand = (scriptPath: string): string =>
+const getAntigravityTuiStatePosixCommand = (scriptPath: string): string =>
   `/bin/sh -c ${quotePosixShell(`${HOOK_PARENT_CAPTURE}${wrapPosixHookCommand(scriptPath, {}, { stdinMayStayOpen: true, exitOutsideOrca: true })}`)}`
 
-export const isManagedAntigravityTuiStateCommand = (command: string): boolean =>
+const isManagedAntigravityTuiStateCommand = (command: string): boolean =>
   createManagedCommandMatcher(POSIX_SCRIPT)(command) ||
   createManagedCommandMatcher(WINDOWS_SCRIPT)(command)
 
@@ -57,7 +57,7 @@ const matchesEntry = (value: unknown, expected: Readonly<Record<string, unknown>
   Object.entries(expected).every(([k, v]) => value[k] === v)
 
 /** Prefer `title` (silent on empty stdout) and fall back to stacked `statusLine` when user owns `title`. */
-export function applyManagedAntigravityTuiState(
+function applyManagedAntigravityTuiState(
   config: Record<string, unknown>,
   command: string,
   options: { optedOut?: boolean } = {}
@@ -77,7 +77,7 @@ export function applyManagedAntigravityTuiState(
   return { config: same ? config : { ...config, [key]: entry }, changed: !same, installed: true }
 }
 
-export function removeManagedAntigravityTuiState(config: Record<string, unknown>) {
+function removeManagedAntigravityTuiState(config: Record<string, unknown>) {
   const keys = (['title', 'statusLine'] as const).filter((k) => isManagedSlot(config[k]))
   if (keys.length === 0) {
     return { config, changed: false }

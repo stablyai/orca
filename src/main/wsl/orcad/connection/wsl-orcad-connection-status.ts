@@ -8,7 +8,7 @@ import type {
 import type { WslHostCopyParams } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslLivenessUnverifiableReason } from '../liveness/wsl-orcad-liveness-verdict'
 import type { RuntimeDownload } from '../../../node-runtime/pinned-runtime-materializer'
-import type { InstallLockWait } from '../../../managed-server/install/remote-install-lock'
+import type { InstallLockWait } from '../../../managed-server/install/install-lock/remote-install-lock'
 
 /** The WSL host service publishes terminal verdicts proven by the distro; null leaves ownership to orcad, whose reconnect census reports surviving daemon sessions. */
 export type WslOrcadConnectionStatus =
