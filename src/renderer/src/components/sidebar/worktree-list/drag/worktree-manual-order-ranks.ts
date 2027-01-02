@@ -2,7 +2,7 @@ export type WorktreeManualOrderUpdate = {
   manualOrder: number
 }
 
-export type WorktreeManualOrderGroup = {
+type WorktreeManualOrderGroup = {
   key: string
   worktreeIds: readonly string[]
   nestedWorktreeIds?: ReadonlySet<string>
@@ -34,7 +34,7 @@ function buildFallbackManualOrderUpdates(
   return updates
 }
 
-export function mergeVisibleOrderIntoKnownOrder(
+function mergeVisibleOrderIntoKnownOrder(
   knownIds: readonly string[],
   visibleOrder: readonly string[]
 ): string[] {
@@ -69,7 +69,7 @@ function getManualOrderRank(
   return typeof rank === 'number' && Number.isFinite(rank) ? rank : null
 }
 
-export function buildSparseManualOrderUpdates(args: {
+function buildSparseManualOrderUpdates(args: {
   orderedIds: readonly string[]
   movedIds: readonly string[]
   rankByWorktreeId?: ReadonlyMap<string, number>
@@ -149,104 +149,72 @@ export function buildSparseManualOrderUpdates(args: {
   return updates
 }
 
-function getStrataSpliceAnchors(args: {
-  reorderedIds: readonly string[]
-  movedSet: ReadonlySet<string>
-  nestedWorktreeIds?: ReadonlySet<string>
-}): {
+type StrataAnchors = {
   beforeId: string | undefined
   afterId: string | undefined
   orderedMovedIds: string[]
-} {
-  const { reorderedIds, movedSet, nestedWorktreeIds } = args
-  let firstMovedIndex = -1
-  let lastMovedIndex = -1
+}
+
+function getStrataSpliceAnchors(
+  reorderedIds: readonly string[],
+  movedSet: ReadonlySet<string>,
+  nested?: ReadonlySet<string>
+): StrataAnchors {
+  let first = -1
+  let last = -1
   const orderedMovedIds: string[] = []
-  for (let index = 0; index < reorderedIds.length; index++) {
-    const id = reorderedIds[index]!
+  for (let i = 0; i < reorderedIds.length; i++) {
+    const id = reorderedIds[i]
     if (movedSet.has(id)) {
-      if (firstMovedIndex < 0) {
-        firstMovedIndex = index
+      if (first === -1) {
+        first = i
       }
-      lastMovedIndex = index
+      last = i
       orderedMovedIds.push(id)
     }
   }
   if (orderedMovedIds.length === 0) {
     return { beforeId: undefined, afterId: undefined, orderedMovedIds }
   }
-
-  const leftNeighbor = firstMovedIndex > 0 ? reorderedIds[firstMovedIndex - 1] : undefined
-  const rightNeighbor =
-    lastMovedIndex < reorderedIds.length - 1 ? reorderedIds[lastMovedIndex + 1] : undefined
-  if (
-    nestedWorktreeIds &&
-    nestedWorktreeIds.has(orderedMovedIds[0]!) &&
-    ((leftNeighbor !== undefined && nestedWorktreeIds.has(leftNeighbor)) ||
-      (rightNeighbor !== undefined && nestedWorktreeIds.has(rightNeighbor)))
-  ) {
-    return {
-      beforeId:
-        leftNeighbor !== undefined &&
-        nestedWorktreeIds.has(leftNeighbor) &&
-        !movedSet.has(leftNeighbor)
-          ? leftNeighbor
-          : undefined,
-      afterId:
-        rightNeighbor !== undefined &&
-        nestedWorktreeIds.has(rightNeighbor) &&
-        !movedSet.has(rightNeighbor)
-          ? rightNeighbor
-          : undefined,
-      orderedMovedIds
+  const left = first > 0 ? reorderedIds[first - 1] : undefined
+  const right = last < reorderedIds.length - 1 ? reorderedIds[last + 1] : undefined
+  if (nested && nested.has(orderedMovedIds[0])) {
+    const leftNested = left !== undefined && nested.has(left)
+    const rightNested = right !== undefined && nested.has(right)
+    if (leftNested || rightNested) {
+      return {
+        beforeId: leftNested ? left : undefined,
+        afterId: rightNested ? right : undefined,
+        orderedMovedIds
+      }
     }
   }
-
-  let beforeId: string | undefined
-  for (let index = firstMovedIndex - 1; index >= 0; index--) {
-    const id = reorderedIds[index]!
-    if (!movedSet.has(id) && nestedWorktreeIds?.has(id) !== true) {
-      beforeId = id
-      break
+  const findRoot = (start: number, step: number): string | undefined => {
+    for (let i = start; i >= 0 && i < reorderedIds.length; i += step) {
+      if (!movedSet.has(reorderedIds[i]) && !nested?.has(reorderedIds[i])) {
+        return reorderedIds[i]
+      }
     }
+    return undefined
   }
-  let afterId: string | undefined
-  for (let index = lastMovedIndex + 1; index < reorderedIds.length; index++) {
-    const id = reorderedIds[index]!
-    if (!movedSet.has(id) && nestedWorktreeIds?.has(id) !== true) {
-      afterId = id
-      break
-    }
-  }
-  return { beforeId, afterId, orderedMovedIds }
+  return { beforeId: findRoot(first - 1, -1), afterId: findRoot(last + 1, 1), orderedMovedIds }
 }
 
 function boundOpenEnd(
   reorderedIds: readonly string[],
+  anchors: StrataAnchors,
   movedSet: ReadonlySet<string>,
   rankByWorktreeId?: ReadonlyMap<string, number>
 ): readonly string[] {
-  if (!rankByWorktreeId || reorderedIds.length === 0) {
+  if (!rankByWorktreeId || (anchors.beforeId === undefined) === (anchors.afterId === undefined)) {
     return reorderedIds
   }
-  const firstMovedIndex = reorderedIds.findIndex((id) => movedSet.has(id))
-  if (firstMovedIndex < 0) {
-    return reorderedIds
-  }
-  const lastMovedIndex = reorderedIds.findLastIndex((id) => movedSet.has(id))
-  const beforeId = firstMovedIndex > 0 ? reorderedIds[firstMovedIndex - 1] : undefined
-  const afterId =
-    lastMovedIndex < reorderedIds.length - 1 ? reorderedIds[lastMovedIndex + 1] : undefined
-  if ((beforeId === undefined) === (afterId === undefined)) {
-    return reorderedIds
-  }
-  const openTop = beforeId === undefined
-  const anchorId = openTop ? afterId : beforeId
-  if (anchorId === undefined) {
-    return reorderedIds
-  }
-  const anchorRank = rankByWorktreeId.get(anchorId)
-  if (typeof anchorRank !== 'number' || !Number.isFinite(anchorRank)) {
+  const openTop = anchors.beforeId === undefined
+  const anchorRank = getManualOrderRank(
+    rankByWorktreeId,
+    openTop ? anchors.afterId : anchors.beforeId
+  )
+  if (anchorRank === null) {
     return reorderedIds
   }
   const direction = openTop ? 1 : -1
@@ -273,21 +241,18 @@ function boundOpenEnd(
   return bounded
 }
 
-function buildOverlappingFallbackOrder(args: {
-  groups: readonly WorktreeManualOrderGroup[]
-  priorityGroupKey: string
-  beforeId: string | undefined
-  afterId: string | undefined
-  movedIds: readonly string[]
-  movedSet: ReadonlySet<string>
+function buildOverlappingFallbackOrder(
+  groups: readonly WorktreeManualOrderGroup[],
+  priorityGroup: WorktreeManualOrderGroup,
+  anchors: StrataAnchors,
+  movedSet: ReadonlySet<string>,
   allWorktreeIds: readonly string[]
-}): string[] {
-  const { groups, priorityGroupKey, beforeId, afterId, movedIds, movedSet, allWorktreeIds } = args
+): string[] {
   const vertices: string[] = []
   const vertexIndex = new Map<string, number>()
   const edges: number[][] = []
   const indegree: number[] = []
-
+  const priorityVertices: number[] = []
   const ensureVertex = (id: string): number => {
     let index = vertexIndex.get(id)
     if (index === undefined) {
@@ -300,55 +265,33 @@ function buildOverlappingFallbackOrder(args: {
     return index
   }
 
-  const addEdge = (from: number, to: number): void => {
-    if (from === to) {
-      return
-    }
-    edges[from].push(to)
-    indegree[to] += 1
-  }
-
-  let priorityGroup: WorktreeManualOrderGroup | undefined
   for (const group of groups) {
-    if (group.key === priorityGroupKey) {
-      priorityGroup = group
-    }
     const nested = group.nestedWorktreeIds
-    let lastUnmovedRoot: number | null = null
-    let lastUnmovedNested: number | null = null
+    const isPriority = group === priorityGroup
+    let lastRoot: number | null = null
+    let lastNested: number | null = null
     for (const id of group.worktreeIds) {
-      if (nested?.has(id) !== true) {
+      const isNested = nested?.has(id) === true
+      if (!isNested) {
         // Any root (even if moved) ends the previous root's nested run.
-        lastUnmovedNested = null
-        if (movedSet.has(id)) {
-          continue
-        }
-        const vertex = ensureVertex(id)
-        if (lastUnmovedRoot !== null) {
-          addEdge(lastUnmovedRoot, vertex)
-        }
-        lastUnmovedRoot = vertex
-        continue
+        lastNested = null
       }
       if (movedSet.has(id)) {
         continue
       }
       const vertex = ensureVertex(id)
-      if (lastUnmovedNested !== null) {
-        addEdge(lastUnmovedNested, vertex)
-      }
-      lastUnmovedNested = vertex
-    }
-  }
-
-  const priorityVertices: number[] = []
-  if (priorityGroup) {
-    const seenPriority = new Set<number>()
-    for (const id of priorityGroup.worktreeIds) {
-      const vertex = vertexIndex.get(id)
-      if (vertex !== undefined && !seenPriority.has(vertex)) {
-        seenPriority.add(vertex)
+      if (isPriority) {
         priorityVertices.push(vertex)
+      }
+      const prev = isNested ? lastNested : lastRoot
+      if (prev !== null && prev !== vertex) {
+        edges[prev].push(vertex)
+        indegree[vertex] += 1
+      }
+      if (isNested) {
+        lastNested = vertex
+      } else {
+        lastRoot = vertex
       }
     }
   }
@@ -356,38 +299,36 @@ function buildOverlappingFallbackOrder(args: {
   const mergedUnmoved: string[] = []
   const emitted = new Uint8Array(vertices.length)
   const queue: number[] = []
-  for (let vertex = 0; vertex < vertices.length; vertex++) {
-    if (indegree[vertex] === 0) {
-      queue.push(vertex)
+  for (let v = 0; v < vertices.length; v++) {
+    if (indegree[v] === 0) {
+      queue.push(v)
     }
   }
-
   let head = 0
   let priorityCursor = 0
   let fallbackCursor = 0
+  const pickCycleBreak = (): number => {
+    while (priorityCursor < priorityVertices.length) {
+      const candidate = priorityVertices[priorityCursor++]
+      if (!emitted[candidate]) {
+        return candidate
+      }
+    }
+    while (fallbackCursor < vertices.length) {
+      const candidate = fallbackCursor++
+      if (!emitted[candidate]) {
+        return candidate
+      }
+    }
+    return -1
+  }
   while (mergedUnmoved.length < vertices.length) {
     if (head === queue.length) {
-      let nextVertex = -1
-      while (priorityCursor < priorityVertices.length) {
-        const candidate = priorityVertices[priorityCursor++]
-        if (!emitted[candidate]) {
-          nextVertex = candidate
-          break
-        }
-      }
-      if (nextVertex < 0) {
-        while (fallbackCursor < vertices.length) {
-          const candidate = fallbackCursor++
-          if (!emitted[candidate]) {
-            nextVertex = candidate
-            break
-          }
-        }
-      }
-      if (nextVertex < 0) {
+      const next = pickCycleBreak()
+      if (next === -1) {
         break
       }
-      queue.push(nextVertex)
+      queue.push(next)
     }
     const vertex = queue[head++]
     if (emitted[vertex]) {
@@ -403,56 +344,74 @@ function buildOverlappingFallbackOrder(args: {
     }
   }
 
-  const afterIndex = afterId !== undefined ? mergedUnmoved.indexOf(afterId) : -1
-  if (afterIndex >= 0) {
-    insertWorktreeIds(mergedUnmoved, afterIndex, movedIds)
-  } else {
-    const beforeIndex = beforeId !== undefined ? mergedUnmoved.indexOf(beforeId) : -1
-    insertWorktreeIds(mergedUnmoved, beforeIndex >= 0 ? beforeIndex + 1 : 0, movedIds)
-  }
+  const afterIndex = anchors.afterId !== undefined ? mergedUnmoved.indexOf(anchors.afterId) : -1
+  const beforeIndex =
+    afterIndex === -1 && anchors.beforeId !== undefined
+      ? mergedUnmoved.indexOf(anchors.beforeId)
+      : -1
+  const spliceAt = afterIndex !== -1 ? afterIndex : beforeIndex !== -1 ? beforeIndex + 1 : 0
+  insertWorktreeIds(mergedUnmoved, spliceAt, anchors.orderedMovedIds)
   return mergeVisibleOrderIntoKnownOrder(allWorktreeIds, mergedUnmoved)
 }
 
-export function buildOverlappingManualOrderUpdates(args: {
+function hasRepeatedIds(groups: readonly WorktreeManualOrderGroup[]): boolean {
+  if (groups.length < 2) {
+    return false
+  }
+  const seen = new Set<string>()
+  for (const group of groups) {
+    for (const id of group.worktreeIds) {
+      if (seen.has(id)) {
+        return true
+      }
+      seen.add(id)
+    }
+  }
+  return false
+}
+
+export function buildGroupManualOrderUpdates(args: {
   groups: readonly WorktreeManualOrderGroup[]
   priorityGroup: WorktreeManualOrderGroup
   reorderedPriorityIds: readonly string[]
-  movedSet: ReadonlySet<string>
+  orderedIds: readonly string[]
+  movedIds: readonly string[]
   rankByWorktreeId?: ReadonlyMap<string, number>
   allWorktreeIds: readonly string[]
   now: number
 }): Map<string, WorktreeManualOrderUpdate> {
-  const { beforeId, afterId, orderedMovedIds } = getStrataSpliceAnchors({
-    reorderedIds: args.reorderedPriorityIds,
-    movedSet: args.movedSet,
-    nestedWorktreeIds: args.priorityGroup.nestedWorktreeIds
-  })
-  if (orderedMovedIds.length === 0) {
+  const { groups, priorityGroup, reorderedPriorityIds, movedIds, rankByWorktreeId } = args
+  const { allWorktreeIds, now } = args
+  if (!hasRepeatedIds(groups)) {
+    return buildSparseManualOrderUpdates({
+      orderedIds: args.orderedIds,
+      movedIds,
+      rankByWorktreeId,
+      allWorktreeIds,
+      now
+    })
+  }
+  const movedSet = new Set(movedIds)
+  const anchors = getStrataSpliceAnchors(
+    reorderedPriorityIds,
+    movedSet,
+    priorityGroup.nestedWorktreeIds
+  )
+  if (anchors.orderedMovedIds.length === 0) {
     return new Map()
   }
-  const strataIds: string[] = []
-  if (beforeId !== undefined) {
-    strataIds.push(beforeId)
-  }
-  appendWorktreeIds(strataIds, orderedMovedIds)
-  if (afterId !== undefined) {
-    strataIds.push(afterId)
+  const strataIds: string[] = anchors.beforeId !== undefined ? [anchors.beforeId] : []
+  appendWorktreeIds(strataIds, anchors.orderedMovedIds)
+  if (anchors.afterId !== undefined) {
+    strataIds.push(anchors.afterId)
   }
   return buildSparseManualOrderUpdates({
-    orderedIds: boundOpenEnd(strataIds, args.movedSet, args.rankByWorktreeId),
-    movedIds: orderedMovedIds,
-    rankByWorktreeId: args.rankByWorktreeId,
-    allWorktreeIds: args.allWorktreeIds,
-    now: args.now,
+    orderedIds: boundOpenEnd(strataIds, anchors, movedSet, rankByWorktreeId),
+    movedIds: anchors.orderedMovedIds,
+    rankByWorktreeId,
+    allWorktreeIds,
+    now,
     fallbackOrder: () =>
-      buildOverlappingFallbackOrder({
-        groups: args.groups,
-        priorityGroupKey: args.priorityGroup.key,
-        beforeId,
-        afterId,
-        movedIds: orderedMovedIds,
-        movedSet: args.movedSet,
-        allWorktreeIds: args.allWorktreeIds
-      })
+      buildOverlappingFallbackOrder(groups, priorityGroup, anchors, movedSet, allWorktreeIds)
   })
 }

@@ -1,7 +1,6 @@
 import {
   appendWorktreeIds,
-  buildOverlappingManualOrderUpdates,
-  buildSparseManualOrderUpdates,
+  buildGroupManualOrderUpdates,
   insertWorktreeIds,
   type WorktreeManualOrderUpdate
 } from './worktree-manual-order-ranks'
@@ -104,22 +103,6 @@ export function moveWorktreeIdsWithinGroup(
   return next
 }
 
-function hasRepeatedIds(groups: readonly WorktreeDragGroup[]): boolean {
-  if (groups.length < 2) {
-    return false
-  }
-  const seen = new Set<string>()
-  for (const group of groups) {
-    for (const id of group.worktreeIds) {
-      if (seen.has(id)) {
-        return true
-      }
-      seen.add(id)
-    }
-  }
-  return false
-}
-
 export function buildManualOrderUpdatesForVisibleGroups(args: {
   groups: readonly WorktreeDragGroup[]
   sourceGroupKey: string
@@ -157,28 +140,20 @@ export function buildManualOrderUpdatesForVisibleGroups(args: {
   }
 
   const sourceIds = new Set(sourceGroup.worktreeIds)
-  // Cards dragged along from other groups keep their place, so their ranks stay too.
-  const movedIds = args.draggedIds.filter((id) => sourceIds.has(id))
   return {
     changed,
     orderedIds,
-    updates: hasRepeatedIds(args.groups)
-      ? buildOverlappingManualOrderUpdates({
-          groups: args.groups,
-          priorityGroup: sourceGroup,
-          reorderedPriorityIds: reorderedSourceIds,
-          movedSet: new Set(movedIds),
-          rankByWorktreeId: args.rankByWorktreeId,
-          allWorktreeIds: args.allWorktreeIds,
-          now: args.now
-        })
-      : buildSparseManualOrderUpdates({
-          orderedIds,
-          movedIds,
-          rankByWorktreeId: args.rankByWorktreeId,
-          allWorktreeIds: args.allWorktreeIds,
-          now: args.now
-        })
+    updates: buildGroupManualOrderUpdates({
+      groups: args.groups,
+      priorityGroup: sourceGroup,
+      reorderedPriorityIds: reorderedSourceIds,
+      orderedIds,
+      // Cards dragged along from other groups keep their place, so their ranks stay too.
+      movedIds: args.draggedIds.filter((id) => sourceIds.has(id)),
+      rankByWorktreeId: args.rankByWorktreeId,
+      allWorktreeIds: args.allWorktreeIds,
+      now: args.now
+    })
   }
 }
 
@@ -253,23 +228,16 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
   return {
     changed,
     orderedIds,
-    updates: hasRepeatedIds(args.groups)
-      ? buildOverlappingManualOrderUpdates({
-          groups: args.groups,
-          priorityGroup: targetGroup,
-          reorderedPriorityIds: reorderedTargetIds,
-          movedSet: seenDragged,
-          rankByWorktreeId: args.rankByWorktreeId,
-          allWorktreeIds: args.allWorktreeIds,
-          now: args.now
-        })
-      : buildSparseManualOrderUpdates({
-          orderedIds,
-          movedIds: orderedDraggedIds,
-          rankByWorktreeId: args.rankByWorktreeId,
-          allWorktreeIds: args.allWorktreeIds,
-          now: args.now
-        })
+    updates: buildGroupManualOrderUpdates({
+      groups: args.groups,
+      priorityGroup: targetGroup,
+      reorderedPriorityIds: reorderedTargetIds,
+      orderedIds,
+      movedIds: orderedDraggedIds,
+      rankByWorktreeId: args.rankByWorktreeId,
+      allWorktreeIds: args.allWorktreeIds,
+      now: args.now
+    })
   }
 }
 

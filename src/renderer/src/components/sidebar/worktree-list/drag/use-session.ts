@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react'
 import type React from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
@@ -74,20 +74,19 @@ export function getWorktreeLineageDragRows(args: {
   byHostIdentity?: boolean
 }): { worktreeId: string; depth: number }[] {
   const { rows, groupKeyByRowKey, sourceGroupKey, byHostIdentity = false } = args
-  let sourceGroupIdentities: Set<string> | undefined
+  let sourceIdentities: Set<string> | undefined
   if (sourceGroupKey !== undefined) {
-    sourceGroupIdentities = new Set<string>()
+    sourceIdentities = new Set<string>()
     for (const row of rows) {
       if (row.type === 'item' && groupKeyByRowKey.get(row.rowKey) === sourceGroupKey) {
-        sourceGroupIdentities.add(getWorktreeHostIdentity(row.worktree))
+        sourceIdentities.add(getWorktreeHostIdentity(row.worktree))
       }
     }
   }
-  let naturalDragWorktreeKeys: Set<string> | undefined
+  let naturalKeys: Set<string> | undefined
   const lineageRows: { worktreeId: string; depth: number }[] = []
   for (const row of rows) {
     if (row.type === 'folder-workspace') {
-      // Folder rows break lineage runs without matching dragged worktree ids or host identities.
       lineageRows.push({ worktreeId: row.key, depth: 0 })
       continue
     }
@@ -95,23 +94,18 @@ export function getWorktreeLineageDragRows(args: {
       continue
     }
     const identity = getWorktreeHostIdentity(row.worktree)
-    const inSourceGroup =
-      sourceGroupKey !== undefined && groupKeyByRowKey.get(row.rowKey) === sourceGroupKey
-    if (!inSourceGroup) {
-      if (sourceGroupIdentities?.has(identity)) {
+    if (sourceGroupKey === undefined || groupKeyByRowKey.get(row.rowKey) !== sourceGroupKey) {
+      if (sourceIdentities?.has(identity)) {
         continue
       }
       if (row.sectionKey === PINNED_GROUP_KEY) {
-        naturalDragWorktreeKeys ??= getNaturalWorktreeKeys(rows)
-        if (naturalDragWorktreeKeys.has(identity)) {
+        naturalKeys ??= getNaturalWorktreeKeys(rows)
+        if (naturalKeys.has(identity)) {
           continue
         }
       }
     }
-    lineageRows.push({
-      worktreeId: byHostIdentity ? identity : row.worktree.id,
-      depth: row.depth
-    })
+    lineageRows.push({ worktreeId: byHostIdentity ? identity : row.worktree.id, depth: row.depth })
   }
   return lineageRows
 }
