@@ -637,6 +637,8 @@ it('recovers lost move answers, including when the destination moved on and was 
           receipt: moveReceipt(target, id, record)
         }))
         expect(await dest.queuedMessages.pauses()).toEqual([])
+        const { items } = await dest.reads.continuationContext()
+        return items.filter(({ body }) => body.kind === 'status').map(({ itemId }) => itemId)
       } catch (error) {
         await dest.abortFork(forkInstall)
         throw error
@@ -679,7 +681,7 @@ it('recovers lost move answers, including when the destination moved on and was 
   }
   await restart()
   expect((await store(a)).chatMove(sessionId)?.cut).toEqual(cut)
-  await install(a, b, identity, copy)
+  expect(await install(a, b, identity, copy)).toEqual(['orca:moved-from'])
   await restart()
   const middle = await store(b)
   expect(await middle.moveChat({ action: 'cancel', identity })).toBe('arrived')
@@ -696,7 +698,7 @@ it('recovers lost move answers, including when the destination moved on and was 
     idleBefore: Number.MAX_SAFE_INTEGER
   }
   expect(await middle.forgetIdleChat(idle, async () => true)).toBe(false)
-  await install(b, c, onward, next)
+  expect(await install(b, c, onward, next)).toEqual(['orca:moved-from-again'])
   expect(await middle.moveChat({ action: 'finish', identity: onward })).toBe('moved')
   expect(middle.listWorkspaceSessions(record.location).hasUnreadable).toBe(false)
   expect(
@@ -749,6 +751,11 @@ it.each([false, true])(
       textMessage('keep this'),
       at
     )
+    await source.appendItem(
+      { provider: 'orca', clientMessageId: 'moved-from' },
+      { kind: 'status', presentation: 'moved-from', text: 'Moved from Laptop' },
+      at
+    )
     if (cut) {
       await source.appendItem(
         { provider: 'orca', clientMessageId: 'tip' },
@@ -798,6 +805,7 @@ it.each([false, true])(
     expect.soft(history?.text).toContain('keep this')
     expect.soft(history?.text).not.toContain('moved to this computer')
     expect.soft(await copy.reads.itemBody('orca:moved-from')).toBeFalsy()
+    expect.soft(await copy.reads.itemBody('orca:moved-from-again')).toBeFalsy()
     expect(await copy.reads.orcaStopCut()).toEqual(
       cut ? { turnItemId: 'orca:tip', cause: 'move' } : null
     )

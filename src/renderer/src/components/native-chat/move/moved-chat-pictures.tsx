@@ -8,6 +8,7 @@ import type {
   AgentJournalRenderItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
+  AGENT_SESSION_MOVED_AGAIN_ROW,
   AGENT_SESSION_MOVED_FROM_LEAD,
   AGENT_SESSION_MOVED_FROM_PRESENTATION
 } from '#shared/agent-session/lifecycle/agent-session-moved-to'
@@ -17,7 +18,8 @@ export type MovedChatPictures = { computer: string; arrival: AgentJournalPositio
 
 export const MovedChatPicturesContext = createContext<MovedChatPictures | null>(null)
 
-/** Reads the rows only of a chat its host says came from another computer. */
+/** Reads the rows only of a chat its host says came from another computer. Null after a second
+ *  move: nothing says which of the computers has the picture. */
 export function useMovedChatPictures(
   moved: boolean,
   journalItems: readonly AgentJournalRenderItem[]
@@ -35,7 +37,7 @@ export function useMovedChatPictures(
   )
   return useMemo(
     () =>
-      row?.body.kind === 'status'
+      row?.body.kind === 'status' && row.itemId !== AGENT_SESSION_MOVED_AGAIN_ROW
         ? {
             computer: row.body.text.slice(AGENT_SESSION_MOVED_FROM_LEAD.length + 1),
             arrival: agentJournalItemPosition(row)
