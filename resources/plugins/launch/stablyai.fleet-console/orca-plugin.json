@@ -1,0 +1,147 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "fleet-console",
+  "publisher": "stablyai",
+  "name": "Fleet Console",
+  "version": "0.1.0",
+  "description": "多任务派发作战地图：按项目并发把任务派给本地 agent，跟踪运行、护栏、评审与交付。",
+  "repository": "https://github.com/wmym/orca-fleet-console",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.291"
+  },
+  "pluginApi": 1,
+  "main": "worker/main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "fleet-mini",
+        "title": "Fleet",
+        "icon": "activity",
+        "entry": "src/panel-mini.tsx",
+        "ui": "components"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "fleet-board",
+        "title": "Fleet Board",
+        "extensions": [".fleet"],
+        "entry": "editor/board.tsx",
+        "frame": "any"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "fleet-board",
+        "title": "Fleet Board",
+        "extension": ".fleet"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "fleet-running",
+        "text": "舰队",
+        "icon": "gauge",
+        "tone": "neutral",
+        "tooltip": "Fleet：运行中与并发名额（点开作战地图）",
+        "command": "fleet.openBoard"
+      },
+      {
+        "id": "fleet-alert",
+        "text": "舰队：无告警",
+        "icon": "warning",
+        "tone": "neutral",
+        "tooltip": "Fleet：待评审 / 需要你处理",
+        "command": "fleet.showAttention"
+      }
+    ],
+    "commands": [
+      {
+        "id": "fleet.openBoard",
+        "title": "Fleet: 打开作战地图"
+      },
+      {
+        "id": "fleet.newTask",
+        "title": "Fleet: 新建任务"
+      },
+      {
+        "id": "fleet.cleanup",
+        "title": "Fleet: 待回收 worktree 提示"
+      },
+      {
+        "id": "fleet.showRunning",
+        "title": "Fleet: 查看运行中任务"
+      },
+      {
+        "id": "fleet.showAttention",
+        "title": "Fleet: 查看需处理任务"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "hooks": [
+      {
+        "event": "workspace.create.before"
+      },
+      {
+        "event": "agent.prompt.before"
+      },
+      {
+        "event": "agent.tool.before",
+        "onError": "deny"
+      }
+    ],
+    "settings": [
+      {
+        "key": "allowLocalDirectGit",
+        "title": "本地直连 git 例外（PRD §4 隔离）",
+        "description": "默认开：本地宿主允许 worker 直接在 workspace/worktree 里跑 git（fleet.diff 分页、看板改动统计、F-403 的 git push）。关掉即关闭 PRD §4「隔离」为本地宿主开的例外——三处直连一律响亮拒绝并提示改用该 workspace 的 orca 终端，worker 不再读 workspace 文件系统；diff 面板与改动统计会显示拒绝文案而不是数据。",
+        "type": "boolean",
+        "default": true
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "workspace:create"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "terminal:read"
+    },
+    {
+      "kind": "notifications:show"
+    },
+    {
+      "kind": "history:read"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "secrets:own"
+    }
+  ]
+}
