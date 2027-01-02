@@ -39,6 +39,7 @@ afterEach(async () => {
 })
 
 const before = {
+  cleanUpWorkspacesWithOpenBotItems: false,
   codexTerminalServerIsolation: true,
   terminalScopeHistoryByWorktree: true,
   artifactSharingEnabled: false,
@@ -50,6 +51,7 @@ const before = {
   customCliAgents: undefined
 }
 const after = {
+  cleanUpWorkspacesWithOpenBotItems: true,
   codexTerminalServerIsolation: false,
   terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,

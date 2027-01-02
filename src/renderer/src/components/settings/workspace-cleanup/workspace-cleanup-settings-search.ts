@@ -139,6 +139,17 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           ['components.settings.workspaceCleanup.search.orchestration', 'orchestration']
         ])
       },
+      openBotItems: {
+        title: translate(
+          'components.settings.workspaceCleanup.openBotItems.title',
+          'Clean up finished workers while bot items are open'
+        ),
+        description: translate(
+          'components.settings.workspaceCleanup.openBotItems.description',
+          'When a cleanup rule matches, Orca can delete a finished worker’s workspace before its bot item closes. Git-ignored files in the workspace are deleted too.'
+        ),
+        keywords: [...cleanupKeywords(), ...botsSearchKeywords()]
+      },
       keepIgnoredFiles: {
         title: translate(
           'components.settings.workspaceCleanup.protection.keepIgnoredFiles',

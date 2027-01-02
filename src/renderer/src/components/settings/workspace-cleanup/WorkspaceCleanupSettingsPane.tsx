@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { OpenBotItemsSetting } from './OpenBotItemsSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -48,8 +49,17 @@ export function WorkspaceCleanupSettingsPane({
   )
   const rules = hostRules.state === 'ready' ? hostRules.rules : null
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
-  const { hostReport, preview, matchesCheck, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
-    useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
+  const {
+    hostReport,
+    preview,
+    matchesCheck,
+    cleaningUp,
+    cleanUpNow,
+    previewRules,
+    adoptPreview,
+    refreshMatches
+  } = useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
+  const [optionRevision, setOptionRevision] = useState(0)
   const matches = useMemo(() => summarizeMatches(preview), [preview])
   const flow = useWorkspaceCleanupChangeFlow<WorkspaceCleanupRules, WorkspaceCleanupRules>({
     owner,
@@ -66,7 +76,7 @@ export function WorkspaceCleanupSettingsPane({
     }
   })
   const rulePreviews = useWorkspaceCleanupRulePreviews({
-    scopeKey: owner.kind === 'environment' ? owner.environmentId : 'local',
+    scopeKey: `${owner.kind === 'environment' ? owner.environmentId : 'local'}:${optionRevision}`,
     rules,
     busy: flow.busy,
     runPreview: previewRules
@@ -133,7 +143,8 @@ export function WorkspaceCleanupSettingsPane({
     search.unchanged,
     search.inactive,
     search.automationRuns,
-    search.orchestrationWorkers
+    search.orchestrationWorkers,
+    search.openBotItems
   ])
   const showProtection = matchesSettingsSearch(query, [search.keepIgnoredFiles])
   const showActivity = matchesSettingsSearch(query, [search.activity])
@@ -180,6 +191,18 @@ export function WorkspaceCleanupSettingsPane({
         showRules={showRuleRows}
       >
         {ruleRows}
+        <OpenBotItemsSetting
+          key={owner.kind === 'environment' ? owner.environmentId : 'local'}
+          hostScope={hostScope}
+          settings={settings}
+          updateSettings={updateSettings}
+          search={search.openBotItems}
+          disabled={flow.busy}
+          onSaved={() => {
+            refreshMatches()
+            setOptionRevision((value) => value + 1)
+          }}
+        />
       </WorkspaceCleanupAutomaticSection>
       {showProtection ? (
         <WorkspaceCleanupProtectionSection

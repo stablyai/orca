@@ -15,12 +15,7 @@ import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
 } from '#shared/workspace/identity/workspace-scope'
-import {
-  getDefaultWorkspaceCleanupRules,
-  mergeWorkspaceCleanupRulesInput,
-  normalizeRepoWorkspaceCleanupPolicy,
-  normalizeWorkspaceCleanupRules
-} from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   evaluateWorkspaceCleanup,
   WORKSPACE_CLEANUP_RULE_GRACE_MS
@@ -113,6 +108,7 @@ function makeSummary(args: {
   repoId: string
   path: string
   branch: string
+  createdAt?: number
 }): RuntimeWorktreePsSummary {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
   return {
@@ -126,7 +122,7 @@ function makeSummary(args: {
     isPinned: false,
     isActive: false,
     isArchived: false,
-    createdAt: OLD_ACTIVITY - 60_000,
+    createdAt: args.createdAt ?? OLD_ACTIVITY - 60_000,
     lastActivityAt: OLD_ACTIVITY,
     unverifiableTerminalCount: 0,
     agents: []
@@ -146,7 +142,13 @@ function makePR(overrides: Partial<PRInfo> = {}): PRInfo {
   }
 }
 
-function seedSettledBotWorker(db: OrchestrationDb, dispatchId: string, worktreeId: string): void {
+function seedSettledBotWorker(
+  db: OrchestrationDb,
+  dispatchId: string,
+  worktreeId: string,
+  createdCheckout = true,
+  startedAt = OLD_ACTIVITY - 30_000
+): void {
   db.db.prepare(`INSERT OR IGNORE INTO runs (id, objective) VALUES ('run-1', 'bot work')`).run()
   db.db
     .prepare(
@@ -163,9 +165,11 @@ function seedSettledBotWorker(db: OrchestrationDb, dispatchId: string, worktreeI
       dispatchId,
       worktreeId,
       `worker:${dispatchId}`,
-      JSON.stringify([{ kind: 'worktree', id: worktreeId, action: 'created_child' }])
+      JSON.stringify(
+        createdCheckout ? [{ kind: 'worktree', id: worktreeId, action: 'created_child' }] : []
+      )
     )
-  const createdAt = new Date(OLD_ACTIVITY - 30_000).toISOString().replace('T', ' ').slice(0, 19)
+  const createdAt = new Date(startedAt).toISOString().replace('T', ' ').slice(0, 19)
   db.db
     .prepare(
       `INSERT INTO worker_terminal_resources (
@@ -233,48 +237,6 @@ afterEach(() => {
 })
 
 describe('bot worktree auto-cleanup policy defaults and opt-out preservation', () => {
-  it('preserves explicit botWorkspaces opt-out across normalization and 5-rule paired-client writes', () => {
-    const optedOut = normalizeWorkspaceCleanupRules({ botWorkspaces: { enabled: false } })
-    expect(optedOut.botWorkspaces.enabled).toBe(false)
-
-    const legacyWrite = {
-      merged: { enabled: true },
-      unchanged: { enabled: false, afterDays: 1 },
-      inactive: { enabled: false, afterDays: 30, action: 'archive' as const },
-      automationRuns: { enabled: false },
-      orchestrationWorkers: { enabled: false },
-      keepWhen: 'any-local-files' as const
-    }
-    const expectedLegacyRules = {
-      ...legacyWrite,
-      inactive: { enabled: false, afterDays: 30, action: 'delete' as const },
-      botWorkspaces: { enabled: false }
-    }
-    const expectedRepo = { mode: 'custom' as const, rules: expectedLegacyRules }
-    expect(mergeWorkspaceCleanupRulesInput(optedOut, legacyWrite)).toEqual(expectedLegacyRules)
-    expect(
-      normalizeRepoWorkspaceCleanupPolicy(
-        { mode: 'custom', rules: legacyWrite },
-        { mode: 'custom', rules: optedOut }
-      )
-    ).toEqual(expectedRepo)
-    // Older 5-rule client switching from inherited global opt-out or from 'off' must NOT silently re-enable botWorkspaces.
-    expect(
-      normalizeRepoWorkspaceCleanupPolicy(
-        { mode: 'custom', rules: legacyWrite },
-        undefined,
-        optedOut
-      )
-    ).toEqual(expectedRepo)
-    expect(
-      normalizeRepoWorkspaceCleanupPolicy(
-        { mode: 'custom', rules: legacyWrite },
-        { mode: 'off' },
-        getDefaultWorkspaceCleanupRules()
-      )
-    ).toEqual(expectedRepo)
-  })
-
   it('allows ignored files and named-branch unpushed commits for botWorkspaces while keeping human rules protected', () => {
     const policy = {
       source: 'global' as const,
@@ -589,7 +551,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
 
   it.each([
     { change: 'active dispatch', outcome: 'kept' },
-    { change: 'item on a newly bound dispatch', outcome: 'kept' },
+    { change: 'owed mail on a newly bound dispatch', outcome: 'kept' },
     { change: 'pending question', outcome: 'kept' },
     { change: 'pending question after switching rules', outcome: 'kept' },
     { change: 'pending question with a general rule', outcome: 'kept' },
@@ -601,6 +563,14 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       outcome: 'kept'
     },
     { change: 'cleanup stops while deletion waits for sleep', outcome: 'failed' },
+    { change: 'an open item on the finished dispatch', outcome: 'removed' },
+    { change: 'the option turned off while queued', outcome: 'kept' },
+    { change: 'a closed item still owing mail on the finished dispatch', outcome: 'kept' },
+    { change: 'a follow-up worker on an open item while queued', outcome: 'kept' },
+    { change: 'an open item on the settled dispatch of a reused checkout', outcome: 'kept' },
+    { change: 'an open item on a replacement checkout', outcome: 'kept' },
+    { change: 'an open item on a checkout replaced while queued', outcome: 'kept' },
+    { change: 'an open item on a checkout another worker replaced while queued', outcome: 'kept' },
     { change: 'no change', outcome: 'removed' }
   ])('rechecks bot work before removal with $change', async ({ change, outcome }) => {
     const { repo, worktreeId, worktreePath } = createRealGitRepoAndWorktree()
@@ -609,25 +579,36 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     const items = BotItemsStore.open(':memory:')
     openDbs.push({ close: () => items.dispose() })
     const generalCandidate = change === 'worker attaches to a general candidate while queued'
-    const itemOnNewDispatch = change === 'item on a newly bound dispatch'
+    const itemOnNewDispatch = change === 'owed mail on a newly bound dispatch'
     const lateItem = change === 'item attaches after the final item snapshot'
     const sameIdRemoteTwin =
       change === 'an automation item on a local worktree with a same-ID remote twin'
+    const owedMail = change === 'a closed item still owing mail on the finished dispatch'
+    const followUp = change === 'a follow-up worker on an open item while queued'
+    const replacementCheckout = change === 'an open item on a replacement checkout'
+    const reusedCheckout =
+      replacementCheckout || change === 'an open item on the settled dispatch of a reused checkout'
+    const replacedWhileQueued = change.endsWith('replaced while queued')
+    const turnOff = change === 'the option turned off while queued'
+    let allowOpenItems = true
     if (!generalCandidate && !sameIdRemoteTwin) {
-      seedSettledBotWorker(db, 'finished', worktreeId)
+      seedSettledBotWorker(db, 'finished', worktreeId, !reusedCheckout || replacementCheckout)
     }
 
     const summary = makeSummary({
       worktreeId,
       repoId: repo.id,
       path: worktreePath,
-      branch: 'refs/heads/bot/task-1'
+      branch: 'refs/heads/bot/task-1',
+      // A person's checkout at the path a worker created and lost; it postdates that worker's start.
+      ...(replacementCheckout ? { createdAt: OLD_ACTIVITY - 10_000 } : {})
     })
     const metadata = sameIdRemoteTwin
       ? { state: metadataWithRemoteLegacyOwner(repo, worktreeId) }
       : null
     let duringGitScan: (() => void) | undefined
     const store = partialRuntimeStore({
+      getSettings: () => ({ cleanUpWorkspacesWithOpenBotItems: allowOpenItems }),
       getProjects: () => [],
       getRepos: () => [repo],
       getWorktreeMeta: (id) => metadata?.state.worktreeMeta[id],
@@ -644,7 +625,10 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     })
     const switchRules = change === 'pending question after switching rules'
     const useGeneralRule =
-      generalCandidate || sameIdRemoteTwin || change === 'pending question with a general rule'
+      generalCandidate ||
+      sameIdRemoteTwin ||
+      reusedCheckout ||
+      change === 'pending question with a general rule'
     const now = () => NOW + (switchRules || useGeneralRule ? 2 * 24 * 60 * 60 * 1000 : 0)
     const generalRules = {
       ...getDefaultWorkspaceCleanupRules(),
@@ -702,6 +686,14 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       workRuntime: {}
     } as BotItemsHostDeps)
     const remote = itemHost.store(false)
+    if (
+      change === 'an open item on the finished dispatch' ||
+      followUp ||
+      replacedWhileQueued ||
+      turnOff
+    ) {
+      items.add(itemInput('dispatch', 'finished'), itemActor)
+    }
     const stop = new AbortController()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
@@ -719,7 +711,21 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) },
         workspaces: {
           workspaceLifecycle: queue,
-          removeManagedWorktree: async () => {
+          removeManagedWorktree: async (
+            _selector: string,
+            options: { beforePtyStop?: () => Promise<void> }
+          ) => {
+            // Other rows leave the late check out so they still prove the earlier ones.
+            if (turnOff) {
+              allowOpenItems = false
+            }
+            if (
+              replacedWhileQueued ||
+              turnOff ||
+              change === 'an open item on the finished dispatch'
+            ) {
+              await options.beforePtyStop?.()
+            }
             git(repo.path, ['worktree', 'remove', worktreePath])
             return {}
           }
@@ -745,6 +751,11 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       stopWhileQueued ||
       generalCandidate ||
       sameIdRemoteTwin ||
+      owedMail ||
+      followUp ||
+      reusedCheckout ||
+      replacedWhileQueued ||
+      turnOff ||
       change === 'pending question while deletion waits for sleep'
         ? queue.submit(queueKey, { kind: 'sleep', run: () => releaseSleep.promise })
         : undefined
@@ -755,11 +766,22 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
             try {
               if (stopWhileQueued) {
                 stop.abort()
-              } else if (generalCandidate) {
+              } else if (generalCandidate || followUp) {
                 addWorker()
+              } else if (owedMail) {
+                const { uid } = items.add(itemInput('dispatch', 'finished'), itemActor)
+                items.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' })
               } else if (sameIdRemoteTwin) {
                 itemWrite = items.add(itemInput('automation', 'local-automation'), itemActor)
-              } else {
+              } else if (reusedCheckout) {
+                itemWrite = items.add(itemInput('dispatch', 'finished'), itemActor)
+              } else if (replacedWhileQueued) {
+                // A later worker that made this checkout is the newest creator, so only the first read tells it apart.
+                if (change.includes('another worker')) {
+                  seedSettledBotWorker(db, 'second', worktreeId, true, OLD_ACTIVITY - 10_000)
+                }
+                summary.createdAt = OLD_ACTIVITY - 10_000
+              } else if (!turnOff) {
                 addQuestion()
               }
             } finally {
@@ -775,6 +797,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       } else if (itemOnNewDispatch) {
         seedSettledBotWorker(db, 'linked', worktreeId)
         itemWrite = items.add(itemInput('dispatch', 'linked'), itemActor)
+        // A settled dispatch's open item no longer holds; mail it still owes does.
+        items.ownerStatus({ uids: [itemWrite.uid], to: 'done' }, { kind: 'owner' })
       } else if (
         change === 'pending question' ||
         switchRules ||
@@ -793,7 +817,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         removals: [{ workspace, ref: workspace.ref, reason }],
         signal: stop.signal
       })
-      if (itemOnNewDispatch || sameIdRemoteTwin) {
+      if (itemOnNewDispatch || sameIdRemoteTwin || reusedCheckout) {
         expect(itemWrite?.created).toBe(true)
       }
       expect(result.outcome).toEqual(

@@ -66,6 +66,7 @@ export function useWorkspaceCleanupHostActivity(
   matchesCheck?: WorkspaceCleanupMatchesCheck
   cleaningUp: boolean
   cleanUpNow: () => Promise<void>
+  refreshMatches: () => void
   previewRules: (rules: WorkspaceCleanupRules) => Promise<WorkspaceCleanupPreview>
   /** Makes a preview of rules that were just saved the page's matches, instead of scanning them again. */
   adoptPreview: (rules: WorkspaceCleanupRules, preview: WorkspaceCleanupPreview) => void
@@ -200,7 +201,10 @@ export function useWorkspaceCleanupHostActivity(
 
   return {
     hostReport: reportState?.ownerKey === ownerKey ? reportState.hostReport : { state: 'loading' },
-    preview: typeof scopedPreview?.preview === 'object' ? scopedPreview.preview : null,
+    preview:
+      scopedPreview?.revision === revision && typeof scopedPreview.preview === 'object'
+        ? scopedPreview.preview
+        : null,
     matchesCheck:
       scopedPreview?.revision === revision && typeof scopedPreview.preview === 'string'
         ? {
@@ -215,6 +219,7 @@ export function useWorkspaceCleanupHostActivity(
         : undefined,
     cleaningUp,
     cleanUpNow,
+    refreshMatches: () => setRevision((value) => value + 1),
     previewRules,
     adoptPreview: (savedRules, preview) =>
       setPreviewState({ ownerKey, rulesKey: JSON.stringify(savedRules), revision, preview })

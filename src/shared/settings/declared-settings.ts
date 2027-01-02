@@ -19,6 +19,11 @@ type NewProfilesOnlyStaysHere =
 
 /** On/off settings, one entry each: the type, default, settings.json name and access of paired devices follow from it. */
 const DECLARED_SETTINGS = {
+  cleanUpWorkspacesWithOpenBotItems: {
+    byDefault: false,
+    settingsFile: { leftOut: 'permission' },
+    clients: 'change-on-host'
+  },
   diffWordWrap: { byDefault: false, settingsFile: 'diff.wordWrap', clients: 'no-access' },
   diffShowWhitespace: {
     byDefault: false,

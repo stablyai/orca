@@ -25,7 +25,7 @@ import {
   type BotOrchestrationSnapshot
 } from './scan/workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
-import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
+import { isHeldByItemDispatch, type BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree-list-from-records'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
@@ -160,8 +160,13 @@ export async function deleteCheckedWorkspace(args: {
     if (items.status === 'unverified') {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
     }
+    const allowOpenItems = () => store.getSettings().cleanUpWorkspacesWithOpenBotItems === true
     if (items.status === 'ok') {
-      if (items.dispatches.size || items.prsLower.size || items.automations.size) {
+      if (
+        items.prsLower.size ||
+        items.automations.size ||
+        (items.dispatches.size && !allowOpenItems())
+      ) {
         throw new WorkspaceCleanupHold('bot-work-active')
       }
       if (items.heldWorktreePaths.has(path)) {
@@ -171,6 +176,14 @@ export async function deleteCheckedWorkspace(args: {
     // Verify that neither the worker's item snapshot nor its lookup keys changed across the await.
     const current = readOrchestration()
     assertNoOrchestrationHold(current, worktreeId)
+    const currentOrch = current.status === 'ok' ? current.byWorktreeId.get(worktreeId) : undefined
+    if (
+      items.status === 'ok' &&
+      items.dispatches.size > 0 &&
+      (!allowOpenItems() || isHeldByItemDispatch(items, currentOrch, workspace.input.createdAt))
+    ) {
+      throw new WorkspaceCleanupHold('bot-work-active')
+    }
     if (
       JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
       runtime.parts.bots.botItems !== itemHost ||
@@ -235,7 +248,24 @@ export async function deleteCheckedWorkspace(args: {
         throw new WorkspaceCleanupHold(evaluation.cause)
       }
       // An open dispatch can keep an idle terminal alive without changing its process evidence.
-      assertNoOrchestrationHold(readOrchestration(), worktreeId)
+      const latest = readOrchestration()
+      assertNoOrchestrationHold(latest, worktreeId)
+      if (items.status === 'ok' && items.dispatches.size > 0) {
+        const latestOrch = latest.status === 'ok' ? latest.byWorktreeId.get(worktreeId) : undefined
+        if (
+          !allowOpenItems() ||
+          evidence.summary.createdAt !== workspace.input.createdAt ||
+          isHeldByItemDispatch(items, latestOrch, evidence.summary.createdAt)
+        ) {
+          throw new WorkspaceCleanupHold('bot-work-active')
+        }
+      }
+      if (
+        allowOpenItems() &&
+        (runtime.parts.bots.botItems !== itemHost || itemHost?.itemWrites.value !== itemWrites)
+      ) {
+        throw new WorkspaceCleanupHold('bot-storage-unverified')
+      }
     }
     // A tab moved away during the stops was not stopped with the rest.
     const afterPtyStop = async (): Promise<void> => {

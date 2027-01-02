@@ -88,6 +88,7 @@ describe('bot workspaces cleanup existing-profile cohort', () => {
 
       const store = createStore()
       expect(store.getSettings().workspaceCleanupPolicy?.botWorkspaces.enabled).toBe(false)
+      expect(store.getSettings().cleanUpWorkspacesWithOpenBotItems).toBe(false)
       expect(listEnabledWorkspaceCleanupRules(store).size).toBe(0)
       await store.flushAsync()
       await closeTestStores()

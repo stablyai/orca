@@ -27206,6 +27206,12 @@
           "label": "Folder workspace",
           "wholeFolderKept": "Whole folder kept",
           "deleteTogether": "All members delete together"
+        },
+        "openBotItems": {
+          "title": "Clean up finished workers while bot items are open",
+          "description": "When a cleanup rule matches, Orca can delete a finished worker’s workspace before its bot item closes. Git-ignored files in the workspace are deleted too.",
+          "confirm": "This applies to all cleanup rules on this host, including custom project rules. Git-ignored files in a deleted workspace cannot be recovered.",
+          "turnOn": "Turn on"
         }
       },
       "repository": {
