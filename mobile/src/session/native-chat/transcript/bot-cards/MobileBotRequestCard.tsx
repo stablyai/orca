@@ -90,8 +90,9 @@ function useRequestReading(
         .request(client, onClient ? { messageId, onClient } : { messageId })
         .then((response) => {
           const result = botRequestOutcomeRead.interpret(response)
-          foldMobileBotRequestMail(result.mailIds ?? [])
           if (version === latest) {
+            // A discarded read must not hide an answer the card never displays.
+            foldMobileBotRequestMail(result.mailIds ?? [])
             setReading({
               outcome: result.outcome,
               answer: result.answer,

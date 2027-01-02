@@ -82,8 +82,9 @@ function useOutcome(
       latest = version
       void callBotRpc({ hostId }, 'bots.request.outcome', { messageId })
         .then((result) => {
-          foldBotRequestMail(result.mailIds ?? [])
           if (version === latest) {
+            // A discarded read must not hide an answer the card never displays.
+            foldBotRequestMail(result.mailIds ?? [])
             lastReadings.set(readingKey, result)
             setReading(result)
           }
