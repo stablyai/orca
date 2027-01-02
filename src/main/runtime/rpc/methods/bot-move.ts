@@ -12,11 +12,7 @@ import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
-import { chatWork, checkChatMove } from './chat-move-check'
-import { transferStep } from './chat-move-transfer'
-import { stepOffered } from './bot-move-offered'
-import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
-import { MEMBER_SCOPED } from '../callers/rpc-method-callers'
+import { chatWork } from './chat-move-check'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
 import {
   canKeepSignIns,
@@ -35,6 +31,9 @@ import { findCommandsOnLocalPath } from '../../../command-path/command-path-reso
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { watchBotMoves } from './bot-move-runs'
 import { changedInMovingBot } from './bot-move-copy'
+import { stepOffered } from './bot-move-offered'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { MEMBER_SCOPED } from '../callers/rpc-method-callers'
 
 const refusedWith = (error: unknown): BotMoveStepReply => {
   const code = error instanceof Error ? error.message : ''
@@ -208,19 +207,6 @@ async function stepHere(ctx: RpcContext, step: BotMoveStep, signal: AbortSignal)
   return reply
 }
 
-function offeredStep(ctx: RpcContext, { call }: BotMoveOffered, signal: AbortSignal) {
-  switch (call.method) {
-    case 'botMove.step':
-      return stepHere(ctx, call.params, signal)
-    case 'chatMove.step':
-      return runStep(ctx, call.params, signal)
-    case 'chatMove.check':
-      return checkChatMove(ctx, call.params, signal)
-    case 'chatMove.transfer':
-      return transferStep(ctx, call.params, signal)
-  }
-}
-
 /** At start: what a stop kept from going along. */
 export const resumeBotHandOvers = (runtime: OrcaRuntimeService): void =>
   void handOverSignIns({ runtime }, answer)
@@ -241,9 +227,7 @@ export const BOT_MOVE_METHODS = [
     callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: BotMoveOffered,
     handler: (params, ctx, emit) =>
-      streamMove(ctx, emit, (signal) =>
-        stepOffered(ctx, params, async () => offeredStep(ctx, params, signal))
-      )
+      streamMove(ctx, emit, (signal) => stepOffered(ctx, params, signal, stepHere))
   }),
   defineStreamingMethod({
     name: 'botMove.start',
