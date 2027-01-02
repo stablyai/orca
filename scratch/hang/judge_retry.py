@@ -91,6 +91,7 @@ def judge(directory):
             facts['lock taken over'] = [[round(e['t'] - second['began'], 1), e['what']] for e in desks['a'] if e['kind'] == 'exec' and e['what'].startswith('fence-')]
             idle = one(events, 'idle')
             facts['tries after the start'] = [round(t - second['began'], 1) for t in try_times(desks['a']) if second['began'] < t < back['at'].get('a', 1e12)]
+            demands['lock taken over from the closed desktop'] = any(w == 'fence-taken-over' for _, w in facts['lock taken over'])
             demands['no start'] = idle['started_since'] == 0
             if second['began'] - idle['began'] < 600: bad.append('started too early')
             if kind == 'late_before':
