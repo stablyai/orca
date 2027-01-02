@@ -1,0 +1,22 @@
+{
+  "version": "1.4.330",
+  "jobs": [
+    { "arch": "x64", "round": 1, "arms": "node bun node2 bun2" },
+    { "arch": "arm64", "round": 1, "arms": "bun node2 bun2 node" },
+    { "arch": "x64", "round": 2, "arms": "node2 bun2 node bun" },
+    { "arch": "arm64", "round": 2, "arms": "bun2 node bun node2" }
+  ],
+  "js": "--trace-gc --trace-gc-verbose",
+  "cfg": {
+    "rest0": [20, 60],
+    "acts": [
+      "flood",
+      "print:6",
+      "rest:2,10,30,60,120,200,300,390",
+      "gc",
+      "rest:3,30",
+      "print:2",
+      "rest:5,60"
+    ]
+  }
+}

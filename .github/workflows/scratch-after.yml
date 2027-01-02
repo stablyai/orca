@@ -1,0 +1,66 @@
+# SCRATCH, never merged: what the renderer keeps after heavy terminal output
+name: scratch renderer after output
+on:
+  push:
+    branches: [nwparker/scratch-renderer-after-output]
+    paths: [lab/plan.json]
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { j: '${{ steps.m.outputs.j }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "j=$(jq -c . lab/plan.json)" >> "$GITHUB_OUTPUT"
+  after:
+    needs: [plan]
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 4,
+        matrix: { job: '${{ fromJSON(needs.plan.outputs.j).jobs }}' }
+      }
+    name: after ${{ matrix.job.arch }} ${{ matrix.job.round }}
+    runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    env:
+      {
+        ARCH: '${{ matrix.job.arch }}',
+        KIND: appimage,
+        ARMS: '${{ matrix.job.arms }}',
+        V: '${{ fromJSON(needs.plan.outputs.j).version }}',
+        JSFLAGS: '${{ matrix.job.js || fromJSON(needs.plan.outputs.j).js }}',
+        CFG: '${{ toJSON(matrix.job.cfg || fromJSON(needs.plan.outputs.j).cfg) }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Prepare
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          set -euo pipefail
+          I=$([ $ARCH = arm64 ] && echo orca-linux-arm64.AppImage || echo orca-linux.AppImage); mkdir -p ~/out ~/keep
+          gh release download v$V -R stablyai/orca -p $I -D ~/keep; mv ~/keep/$I ~/keep/Orca.AppImage; chmod +x ~/keep/Orca.AppImage
+          echo "APPFILE=$HOME/keep/Orca.AppImage" >> $GITHUB_ENV; echo "APPSHA=$(sha256sum ~/keep/Orca.AppImage | cut -c1-64)" >> $GITHUB_ENV
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox fuse3 libgtk-3-0t64 libnss3 libasound2t64 libgbm1 > ~/out/apt.log 2>&1
+          (cd lab; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1)
+          { sha256sum ~/keep/*; lscpu; free -m; uname -r; cat /sys/kernel/mm/transparent_hugepage/enabled; } | tee ~/out/host.txt
+          # No way to an update: every address the updater asks leads nowhere.
+          for h in raw.githubusercontent.com github.com api.github.com objects.githubusercontent.com release-assets.githubusercontent.com orca.dev www.orca.dev; do echo "127.0.0.1 $h" | sudo tee -a /etc/hosts; done
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo loginctl enable-linger runner; sleep 3
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Run
+        run: |
+          red=0; i=0; for a in $ARMS; do i=$((i+1)); bash lab/session.sh after $i-$a $a || red=1; done; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'after-${{ matrix.job.arch }}-${{ matrix.job.round }}',
+            path: ~/out,
+            retention-days: 14
+          }
