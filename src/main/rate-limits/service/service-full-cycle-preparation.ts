@@ -157,6 +157,7 @@ export class FullCyclePreparation {
         isBlocked('cursor') ||
         (!force && shouldSkipAutomatedFetch('cursor', readings.current.cursor)),
       zcodeSkipped,
+      radiusDisabled: isBlocked('radius'),
       mistralVibeSkipped:
         isBlocked('mistral-vibe') ||
         (!force && shouldSkipAutomatedFetch('mistral-vibe', readings.current.mistralVibe))

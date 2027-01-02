@@ -26,7 +26,8 @@ const REFRESHABLE_PROVIDERS: ReadonlySet<ProviderId> = new Set([
   'opencode-go',
   'zcode',
   'deepseek',
-  'grok'
+  'grok',
+  'radius'
 ])
 
 const NON_RETRYABLE_CLAUDE_FAILURES: ReadonlySet<string> = new Set([
@@ -72,7 +73,8 @@ function isRetryableUsageError(p: ProviderRateLimits, now: number): boolean {
   }
   if (
     (p.provider === 'claude' && kind && NON_RETRYABLE_CLAUDE_FAILURES.has(kind)) ||
-    ((p.provider === 'cursor' || p.provider === 'deepseek') && kind === 'stale-token') ||
+    ((p.provider === 'cursor' || p.provider === 'deepseek' || p.provider === 'radius') &&
+      kind === 'stale-token') ||
     kind === 'no-subscription'
   ) {
     return false

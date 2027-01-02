@@ -190,6 +190,26 @@ export function getPlanUsageStatusBarToggles(): StatusBarToggleEntry[] {
       )
     },
     {
+      id: 'radius',
+      title: translate('auto.components.settings.appearance.search.radiusTitle', 'Radius balance'),
+      description: translate(
+        'auto.components.settings.appearance.search.radiusDescription',
+        'Show your Radius credit balance from Pi’s sign-in in the status bar.'
+      ),
+      keywords: searchKeywords([
+        ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+        ['auto.components.settings.appearance.search.radius', 'radius'],
+        ['auto.components.settings.appearance.search.00a028f25f', 'usage'],
+        ['auto.components.settings.appearance.search.balance', 'balance'],
+        ['auto.components.settings.appearance.search.pi', 'pi'],
+        ['auto.components.settings.appearance.search.credits', 'credits']
+      ]),
+      toggleDescription: translate(
+        'settings.appearance.statusBar.radiusToggleDescription',
+        'Prepaid credit balance and month-to-date spend.'
+      )
+    },
+    {
       id: 'mistral-vibe',
       title: translate(
         'auto.components.settings.appearance.search.mistralVibeUsage',

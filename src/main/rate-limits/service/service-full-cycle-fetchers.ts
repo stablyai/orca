@@ -124,6 +124,7 @@ export type StartFullCycleProviderFetchesArgs = {
   zcodeSkipped: boolean
   zcodePlanConfigResult: ZcodePlanResolvedConfig
   zcodePlanCredential: { apiKey: string; baseUrl: string } | null
+  radiusDisabled: boolean
 }
 
 export type StartedFullCycleProviderFetches = SiblingProviderFetches & {
@@ -141,6 +142,7 @@ export function startFullCycleProviderFetches(
   const vibeSignal = boundSignal('mistral-vibe')
   const cursorSignal = boundSignal('cursor')
   const zcodeSignal = boundSignal('zcode')
+  const radiusSignal = boundSignal('radius')
   const grokSignal = boundSignal('grok')
   const geminiSignal = boundSignal('gemini')
   const codexSignal = boundSignal('codex')
@@ -196,6 +198,16 @@ export function startFullCycleProviderFetches(
                   planCredential: args.zcodePlanCredential
                 })
           )
+  )
+
+  const radiusResultPromise = settleSiblingProviderFetch(
+    args.radiusDisabled
+      ? Promise.resolve(providerDisabledUsageSnapshot('radius'))
+      : import('../providers/radius/radius-fetcher').then(({ fetchRadiusRateLimits }) =>
+          radiusSignal.aborted
+            ? providerDisabledUsageSnapshot('radius')
+            : fetchRadiusRateLimits({ signal: radiusSignal })
+        )
   )
 
   const grokResultPromise = settleSiblingProviderFetch(
@@ -299,6 +311,7 @@ export function startFullCycleProviderFetches(
     geminiResultPromise,
     cursorResultPromise,
     mistralVibeResultPromise,
-    zcodeResultPromise
+    zcodeResultPromise,
+    radiusResultPromise
   }
 }

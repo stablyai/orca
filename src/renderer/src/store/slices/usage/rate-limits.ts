@@ -22,6 +22,7 @@ export type RateLimitSlice = {
   refreshOpenCodeGoRateLimits: () => Promise<void>
   refreshZcodeRateLimits: () => Promise<void>
   refreshDeepSeekRateLimits: () => Promise<void>
+  refreshRadiusRateLimits: () => Promise<void>
   refreshClaudeRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   refreshCodexRateLimitsForTarget: (target: RateLimitRuntimeTarget) => Promise<void>
   consumeCodexRateLimitResetCredit: (
@@ -83,7 +84,8 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       copilot: state.refreshCopilotRateLimits,
       'opencode-go': state.refreshOpenCodeGoRateLimits,
       zcode: state.refreshZcodeRateLimits,
-      deepseek: state.refreshDeepSeekRateLimits
+      deepseek: state.refreshDeepSeekRateLimits,
+      radius: state.refreshRadiusRateLimits
     }
     await actions[provider]?.()
   },
@@ -148,6 +150,15 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
       set({ rateLimits: state })
     } catch (error) {
       console.error('Failed to refresh DeepSeek balance:', error)
+    }
+  },
+
+  refreshRadiusRateLimits: async () => {
+    try {
+      const state = await window.api.rateLimits.refreshRadius()
+      set({ rateLimits: state })
+    } catch (error) {
+      console.error('Failed to refresh Radius balance:', error)
     }
   },
 

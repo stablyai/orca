@@ -161,6 +161,8 @@ function getProviderLetter(provider: ProviderRateLimits['provider']): string {
       return 'D'
     case 'mistral-vibe':
       return 'V'
+    case 'radius':
+      return 'π'
     case 'codex':
       return 'X'
   }

@@ -31,6 +31,7 @@ export type FetchAllCyclePrepared = SiblingProviderFetches & {
   zcodeConfigChanged: boolean
   zcodeGeneration: number
   zcodeSkipped: boolean
+  radiusDisabled: boolean
   claudeFetchGated: boolean
   providerSignals: Record<GatedUsageProvider, AbortSignal>
   results: [
@@ -48,4 +49,5 @@ export type SiblingProviderFetches = {
   mistralVibeResultPromise: Promise<SettledProviderResult> | null
   cursorResultPromise: Promise<SettledProviderResult>
   zcodeResultPromise: Promise<SettledProviderResult>
+  radiusResultPromise: Promise<SettledProviderResult>
 }
