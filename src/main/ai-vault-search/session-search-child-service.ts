@@ -15,6 +15,7 @@ export function createChildSessionSearchService(
     reconcile: reconcileSessionSearchInService
   }
 ): SessionSearchService {
+  let inFlightReconcile: Promise<void> | null = null
   return {
     search: (request, hostScope) => calls.search(request, hostScope),
     status: async (): Promise<AiVaultSearchStatus> => {
@@ -24,9 +25,20 @@ export function createChildSessionSearchService(
         return unavailableSessionSearchStatus()
       }
     },
-    reconcile: async () => {
-      // A failed freshness wait leaves results stale; the next search reports availability.
-      await calls.reconcile().catch(() => undefined)
+    reconcile: () => {
+      if (!inFlightReconcile) {
+        const pending = Promise.resolve()
+          .then(() => calls.reconcile())
+          .finally(() => {
+            if (inFlightReconcile === pending) {
+              inFlightReconcile = null
+            }
+          })
+        // Observe late rejections when all callers already timed out before settlement.
+        void pending.catch(() => undefined)
+        inFlightReconcile = pending
+      }
+      return inFlightReconcile
     }
   }
 }

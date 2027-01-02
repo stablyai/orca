@@ -15,6 +15,7 @@ import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-s
 
 type AiVaultPanelHeaderProps = {
   searching?: boolean
+  refreshing?: boolean
   query: string
   loading: boolean
   activeWorktreePath: string | null
@@ -48,6 +49,7 @@ type AiVaultPanelHeaderProps = {
 export function AiVaultPanelHeader({
   query,
   searching = false,
+  refreshing = false,
   loading,
   activeWorktreePath,
   activeProjectKey,
@@ -75,6 +77,8 @@ export function AiVaultPanelHeader({
   onRefresh
 }: AiVaultPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
+  const refreshBusy = searching ? refreshing : loading
+  const refreshDisabled = searching && refreshing
   return (
     <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2">
       <div className="flex items-center gap-1.5">
@@ -123,12 +127,16 @@ export function AiVaultPanelHeader({
               'auto.components.right.sidebar.AiVaultPanel.refreshSessionHistory',
               'Refresh Session History'
             )}
-            onClick={onRefresh}
-            disabled={searching && loading}
-            aria-busy={loading}
-            className="size-6"
+            onClick={() => {
+              if (!refreshDisabled) {
+                onRefresh()
+              }
+            }}
+            aria-disabled={refreshDisabled || undefined}
+            aria-busy={refreshBusy}
+            className="size-6 aria-disabled:cursor-default aria-disabled:hover:bg-transparent aria-disabled:hover:text-current dark:aria-disabled:hover:bg-transparent"
           >
-            {loading ? (
+            {refreshBusy ? (
               <LoaderCircle className="size-3 animate-spin" />
             ) : (
               <RefreshCw className="size-3" />
@@ -172,7 +180,7 @@ export function AiVaultPanelHeader({
           }}
           spellCheck={false}
         />
-        {searching && loading ? (
+        {searching && loading && !refreshing ? (
           <LoaderCircle className="size-3 animate-spin text-muted-foreground" />
         ) : null}
         {query ? (

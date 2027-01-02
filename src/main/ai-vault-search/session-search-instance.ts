@@ -152,13 +152,10 @@ export class SessionSearchInstance {
       generation: live.indexer.generation()
     }
   }
-  reconcile(signal?: AbortSignal, options?: { joinInitialSweep?: boolean }): Promise<void> {
+  reconcile(signal?: AbortSignal): Promise<void> {
     return withinSessionSearchDeadline(
       (this.transition ?? Promise.resolve()).then(() =>
-        this.live?.indexer.reconcile({
-          full: true,
-          joinInFlightFull: options?.joinInitialSweep
-        })
+        this.live?.indexer.reconcile({ full: true, joinInFlightFull: true })
       ),
       signal
     )

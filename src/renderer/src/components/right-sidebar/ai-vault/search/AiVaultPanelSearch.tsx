@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -72,12 +72,98 @@ function describeSkippedHosts(
     : null
 }
 
+const TRY_AGAIN_BUTTON_CLASS =
+  'aria-disabled:cursor-default aria-disabled:hover:border-border aria-disabled:hover:bg-background aria-disabled:hover:text-foreground dark:aria-disabled:hover:border-input dark:aria-disabled:hover:bg-input/30'
+
+function useRestoreTryAgainFocus(
+  canRetry: boolean,
+  returnFocusRef?: RefObject<HTMLElement | null>
+) {
+  const focusedRef = useRef(false)
+  useLayoutEffect(() => {
+    if (
+      !canRetry &&
+      focusedRef.current &&
+      (document.activeElement === null || document.activeElement === document.body)
+    ) {
+      focusedRef.current = false
+      returnFocusRef?.current?.focus()
+    }
+  }, [canRetry, returnFocusRef])
+  return {
+    onFocus: () => {
+      focusedRef.current = true
+    },
+    onBlur: () => {
+      focusedRef.current = false
+    }
+  }
+}
+
+function resolveSearchNotice(
+  search: ReturnType<typeof useAiVaultPanelSearch>,
+  hostOptions: readonly AiVaultHostScopeOption[],
+  state: { noAgents: boolean; listed: boolean; message: string | null; saveError: boolean },
+  t: Translate
+) {
+  const { needsLocalConsent, response, error, catchingUp, refreshing } = search
+  const unavailable = response?.kind === 'unavailable' ? response.reason : null
+  const cursorReset = response?.kind === 'stale-cursor' || response?.kind === 'malformed-cursor'
+  const showCatchingUp =
+    catchingUp &&
+    !needsLocalConsent &&
+    !state.noAgents &&
+    !search.titleOnly &&
+    !unavailable &&
+    !error &&
+    !cursorReset
+  const refreshingCopy = refreshing
+    ? t('sessionSearch.panel.refreshing', 'Checking for recent changes…')
+    : null
+  const message =
+    state.message ??
+    (!state.listed && !showCatchingUp
+      ? refreshing
+        ? refreshingCopy
+        : response?.kind === 'results'
+          ? t('sessionSearch.panel.noMatchesToShow', 'No matching sessions to show.')
+          : null
+      : null)
+  const catchingUpMessage = showCatchingUp
+    ? t('sessionSearch.panel.catchingUp', 'Recent changes may not appear yet.')
+    : null
+  const skippedHosts =
+    response?.kind === 'results' && response.hosts
+      ? describeSkippedHosts(response.hosts, hostOptions, t)
+      : null
+  const canRetry =
+    !needsLocalConsent &&
+    !state.noAgents &&
+    (showCatchingUp || error || Boolean(unavailable) || cursorReset)
+  const enableFailed =
+    needsLocalConsent && state.saveError
+      ? t('sessionSearch.panel.enableFailed', 'Could not enable search. Try again.')
+      : null
+  const liveRefresh = refreshingCopy !== message ? refreshingCopy : null
+  const liveParts = needsLocalConsent
+    ? [enableFailed]
+    : [skippedHosts, message, catchingUpMessage, liveRefresh]
+  return {
+    message,
+    catchingUpMessage,
+    skippedHosts,
+    canRetry,
+    liveStatus: liveParts.filter(Boolean).join(' ')
+  }
+}
+
 export function AiVaultPanelSearch({
   search,
   hostOptions,
   noAgents,
   listed,
   listIncomplete,
+  returnFocusRef,
   children
 }: {
   search: ReturnType<typeof useAiVaultPanelSearch>
@@ -86,6 +172,7 @@ export function AiVaultPanelSearch({
   listed: boolean
   /** Only listed sessions are matched, and the list is still refreshing. */
   listIncomplete: boolean
+  returnFocusRef?: RefObject<HTMLElement | null>
   children: ReactNode
 }) {
   const t = useTranslate()
@@ -107,10 +194,6 @@ export function AiVaultPanelSearch({
     } finally {
       setSaving(false)
     }
-  }
-  // The consent card is an offer above the legacy title filter's own results, not a wall.
-  if (!search.hasQuery) {
-    return children
   }
   const unavailable = response?.kind === 'unavailable' ? response.reason : null
   let message: string | null = null
@@ -180,22 +263,26 @@ export function AiVaultPanelSearch({
       'sessionSearch.panel.titleMatchesOnly',
       'No full-text matches. Showing sessions whose title or details match.'
     )
-  } else if (!message && !listed && response?.kind === 'results') {
-    message = t('sessionSearch.panel.noMatchesToShow', 'No matching sessions to show.')
   }
-  const skippedHosts =
-    response?.kind === 'results' && response.hosts
-      ? describeSkippedHosts(response.hosts, hostOptions, t)
-      : null
+  const notice = search.hasQuery
+    ? resolveSearchNotice(search, hostOptions, { noAgents, listed, message, saveError }, t)
+    : null
+  const canRetry = Boolean(notice?.canRetry)
+  const tryAgainFocus = useRestoreTryAgainFocus(canRetry, returnFocusRef)
+  // The consent card is an offer above the legacy title filter's own results, not a wall.
+  if (!notice) {
+    return children
+  }
   return (
     <>
-      {(message || skippedHosts) && (
-        <div
-          className="space-y-2 border-b border-sidebar-border px-3 py-3 text-xs text-muted-foreground"
-          role="status"
-        >
-          {message && <p>{message}</p>}
-          {skippedHosts && <p className="wrap-anywhere">{skippedHosts}</p>}
+      <div role="status" aria-live="polite" className="sr-only">
+        {notice.liveStatus}
+      </div>
+      {(notice.skippedHosts || notice.message || notice.catchingUpMessage) && (
+        <div className="space-y-2 border-b border-sidebar-border px-3 py-3 text-xs text-muted-foreground">
+          {notice.skippedHosts && <p className="wrap-anywhere">{notice.skippedHosts}</p>}
+          {notice.message && <p>{notice.message}</p>}
+          {notice.catchingUpMessage && <p>{notice.catchingUpMessage}</p>}
           {needsLocalConsent ? (
             <>
               {saveError && (
@@ -207,12 +294,21 @@ export function AiVaultPanelSearch({
                 {t('sessionSearch.panel.enable', 'Enable')}
               </Button>
             </>
-          ) : !noAgents &&
-            (error ||
-              unavailable ||
-              response?.kind === 'stale-cursor' ||
-              response?.kind === 'malformed-cursor') ? (
-            <Button size="xs" variant="outline" disabled={loading} onClick={onRetry}>
+          ) : canRetry ? (
+            <Button
+              size="xs"
+              variant="outline"
+              className={TRY_AGAIN_BUTTON_CLASS}
+              aria-disabled={loading || undefined}
+              aria-busy={loading || undefined}
+              onClick={() => {
+                if (!loading) {
+                  const retry = search.catchingUp ? search.refresh : onRetry
+                  retry()
+                }
+              }}
+              {...tryAgainFocus}
+            >
               {t('sessionSearch.panel.retry', 'Try again')}
             </Button>
           ) : null}

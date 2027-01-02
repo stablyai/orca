@@ -5,6 +5,7 @@ import {
   AI_VAULT_SERVICE_PROTOCOL_VERSION,
   type AiVaultServiceRequestBody
 } from './session-scanner-service-protocol'
+import { createChildSessionSearchService } from '../../ai-vault-search/session-search-child-service'
 import { FakeChild, fakeProcess } from './session-scanner-service-fake-child.test-fixture'
 
 const TIMEOUT = 'AI Vault service timed out after 15000ms.'
@@ -137,5 +138,84 @@ describe('AiVaultScannerServiceClient request deadlines', () => {
     } finally {
       client.dispose()
     }
+  })
+
+  it('dispatches searchSessions concurrently while searchReconcile runs on the reconcile lane', async () => {
+    vi.useFakeTimers()
+    const children: FakeChild[] = []
+    const client = startClient(children)
+    try {
+      const reconcile = client.request({ type: 'request', operation: 'searchReconcile' })
+      const search = client.request({
+        type: 'request',
+        operation: 'searchSessions',
+        request: { query: 'needle' }
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(children[0]!.sent).toContainEqual({
+        type: 'request',
+        id: 1,
+        operation: 'searchReconcile'
+      })
+      expect(children[0]!.sent).toContainEqual({
+        type: 'request',
+        id: 2,
+        operation: 'searchSessions',
+        request: { query: 'needle' }
+      })
+
+      children[0]!.emit('message', {
+        type: 'result',
+        id: 2,
+        operation: 'searchSessions',
+        value: {
+          kind: 'results',
+          hits: [],
+          page: { cursor: null, hasMore: false },
+          generation: 1,
+          truncated: { candidates: false, snippets: 0, query: false, freshness: false },
+          durationMs: 1
+        }
+      })
+      await expect(search).resolves.toMatchObject({ kind: 'results', hits: [] })
+      children[0]!.emit('message', {
+        type: 'result',
+        id: 1,
+        operation: 'searchReconcile',
+        value: null
+      })
+      await expect(reconcile).resolves.toBeNull()
+    } finally {
+      client.dispose()
+    }
+  })
+
+  it('shares one in-flight reconcile promise across concurrent child search service callers', async () => {
+    let calls = 0
+    let deferred = Promise.withResolvers<void>()
+    const service = createChildSessionSearchService({
+      search: async () => ({ kind: 'unavailable', reason: 'not-ready' }),
+      status: async () => {
+        throw new Error('unused')
+      },
+      reconcile: () => {
+        calls += 1
+        return deferred.promise
+      }
+    })
+    const first = service.reconcile()
+    const second = service.reconcile()
+    expect(calls).toBe(1)
+    expect(second).toBe(first)
+
+    deferred.reject(new Error('reconcile failed'))
+    await expect(first).rejects.toThrow('reconcile failed')
+    await expect(second).rejects.toThrow('reconcile failed')
+
+    deferred = Promise.withResolvers<void>()
+    const third = service.reconcile()
+    expect(calls).toBe(2)
+    deferred.resolve()
+    await expect(third).resolves.toBeUndefined()
   })
 })
