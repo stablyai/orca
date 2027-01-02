@@ -271,7 +271,7 @@ export class TelegramHostService {
     }
   }
 
-  private isLive = (): boolean => this.started && this.isEnabled()
+  isLive = (): boolean => this.started && this.isEnabled()
 
   async attachBot(cred: TelegramBotCredential): Promise<ConnectorTelegramBotStatus> {
     if (!this.isLive()) {

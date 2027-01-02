@@ -1,12 +1,8 @@
 // A Telegram bot's sign-in and what is known of its chats, on the way to the computer its bot moved to.
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import {
-  BOT_MAX_CONNECTOR_WORKSPACES,
-  botTelegramBots,
-  type Bot,
-  type BotTelegramLink
-} from '#shared/bot-types'
+import { BOT_MAX_CONNECTOR_WORKSPACES, botTelegramBots, type Bot } from '#shared/bot-types'
+import { BOT_TELEGRAM_OFF } from '#shared/connector-bot-telegram-contract'
 import {
   TelegramBotCredentialSchema,
   TelegramCredentialStore,
@@ -38,6 +34,25 @@ export async function telegramBotsToMove(
   )
 }
 
+/** Stops listening, and returns what brings back everything as it was: sign-in, place, chats, and listening. */
+async function asItWas(
+  host: TelegramHostService,
+  telegramBotId: string,
+  before: TelegramBotCredential | null
+): Promise<() => Promise<void>> {
+  const { credentialStore, poller, stateStore } = host
+  const listened = poller.getState(telegramBotId) !== 'disconnected'
+  await poller.stopBot(telegramBotId)
+  const putStateBack = await stateStore.holdBot(telegramBotId)
+  return async () => {
+    await (before ? credentialStore.saveBot(before) : credentialStore.deleteBot(telegramBotId))
+    await putStateBack()
+    if (listened) {
+      host.retryPoller(telegramBotId)
+    }
+  }
+}
+
 /** One that the bot, or another one, is connected to here already stays as it is. Any other copy here is an
  *  older one of this bot. Returns those that the bot has here now. */
 export async function keepTelegramBots(
@@ -50,8 +65,8 @@ export async function keepTelegramBots(
   // All at once: another bot may connect to one of them while this waits for the one before.
   return inTelegramLinkTurns(ids, async () => {
     const kept: string[] = []
-    const added: { link: BotTelegramLink; before: TelegramBotCredential | null }[] = []
-    let named: string[] = []
+    const added: { credential: TelegramBotCredential; undo: () => Promise<void> }[] = []
+    let named: TelegramBotCredential[] = []
     try {
       for (const { credential, state } of sent) {
         const { telegramBotId, botId } = credential
@@ -63,32 +78,45 @@ export async function keepTelegramBots(
           kept.push(telegramBotId)
           continue
         }
-        added.push({ link: telegramLinkOf(credential), before })
+        if (!host.isLive()) {
+          throw new Error(BOT_TELEGRAM_OFF)
+        }
+        added.push({ credential, undo: await asItWas(host, telegramBotId, before) })
         await (state && host.stateStore.restoreBot(telegramBotId, state))
-        await host.attachBot(credential)
+        await host.credentialStore.saveBot(credential)
       }
       if (added.length > 0) {
         // In one write: with only some of them, the people of the others would lose the bot.
-        let fit: BotTelegramLink[] = []
+        let fit: TelegramBotCredential[] = []
         await updateBot(bot.id, (saved) => {
           const others = botTelegramBots(saved).filter(
-            (each) => !added.some(({ link }) => link.telegramBotId === each.telegramBotId)
+            (each) =>
+              !added.some(({ credential }) => credential.telegramBotId === each.telegramBotId)
           )
           const room = Math.max(0, BOT_MAX_CONNECTOR_WORKSPACES - others.length)
-          fit = added.slice(0, room).map(({ link }) => link)
-          return fit.length > 0 ? { telegramBots: [...others, ...fit] } : {}
+          fit = added.slice(0, room).map(({ credential }) => credential)
+          return fit.length > 0 ? { telegramBots: [...others, ...fit.map(telegramLinkOf)] } : {}
         })
-        named = fit.map(({ telegramBotId }) => telegramBotId)
+        named = fit
       }
     } finally {
-      for (const { link, before } of added) {
-        if (!named.includes(link.telegramBotId)) {
-          const undone = before ? host.attachBot(before) : host.detachBot(link.telegramBotId)
-          await undone.catch(() => undefined)
+      for (const { credential, undo } of added) {
+        if (!named.includes(credential)) {
+          await undo().catch((error: unknown) =>
+            console.warn('[telegram] could not undo a connection that came with a bot', error)
+          )
         }
       }
     }
-    return [...kept, ...named]
+    for (const credential of named) {
+      // Only now does it listen. Everything is on disk, so what fails here starts with Telegram's next start.
+      await host
+        .attachBot(credential)
+        .catch((error: unknown) =>
+          console.warn('[telegram] a moved bot does not listen yet', error)
+        )
+    }
+    return [...kept, ...named.map(({ telegramBotId }) => telegramBotId)]
   })
 }
 
