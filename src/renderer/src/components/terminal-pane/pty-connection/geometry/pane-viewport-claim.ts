@@ -1,4 +1,5 @@
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getProposedPaneDimensions } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
 import {
   getFitOverrideForPty,
@@ -6,14 +7,12 @@ import {
   type OverrideChangeEvent
 } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { HiddenRestoreProgress, PaneSessionBase } from '../pane-session-field-groups'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
 import { claimRemoteDesktopViewport } from '../../viewport/remote-desktop-viewport-claim'
 import { lastKnownMode2031ByPtyId } from '../../emulation/terminal-mode-2031-replies'
 
-type PaneViewportClaimSession = PaneSessionBase &
-  HiddenRestoreProgress &
-  Pick<ConnectPanePtySession, 'catchUpMode2031'>
+type PaneViewportClaimSession = PaneSessionBase & Pick<ConnectPanePtySession, 'catchUpMode2031'>
 
 /** Takes a shared remote terminal's grid back from another client when this pane is shown or used. */
 export class PaneViewportClaim {
@@ -33,9 +32,13 @@ export class PaneViewportClaim {
   }
 
   resizeTerminal(cols: number, rows: number): void {
+    this.withoutForwarding(() => this.session.pane.terminal.resize(cols, rows))
+  }
+
+  private withoutForwarding(resize: () => void): void {
     this.resizingTerminal = true
     try {
-      this.session.pane.terminal.resize(cols, rows)
+      resize()
     } finally {
       this.resizingTerminal = false
     }
@@ -113,6 +116,15 @@ export class PaneViewportClaim {
     this.pending = true
   }
 
+  /** The PTY already has this grid. A later frame, which a covered window may never get, is too late for its redraw. */
+  private followPtyGrid({ mode, cols, rows, priorCols }: OverrideChangeEvent): void {
+    // Without a prior hold, a desktop fit only confirms this window's own resize.
+    const holdChanged = mode !== 'desktop-fit' || priorCols !== null
+    if (holdChanged && cols > 0 && rows > 0) {
+      this.withoutForwarding(() => safeFit(this.session.pane, { cols, rows }))
+    }
+  }
+
   private followFitOverride(event: OverrideChangeEvent): void {
     const { session } = this
     if (event.ptyId !== session.transport.getPtyId()) {
@@ -125,7 +137,7 @@ export class PaneViewportClaim {
       session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
       lastKnownMode2031ByPtyId.delete(event.ptyId)
     }
-    this.repaintAfterHoldResize(event)
+    this.followPtyGrid(event)
     if (!isRemoteRuntimePtyId(event.ptyId)) {
       return
     }
@@ -137,22 +149,6 @@ export class PaneViewportClaim {
     if (event.mode === 'remote-desktop-fit') {
       this.armOncePerPty(event.ptyId)
       this.claimPending()
-    }
-  }
-
-  private repaintAfterHoldResize(event: OverrideChangeEvent): void {
-    const { session } = this
-    const { cols, rows } = session.pane.terminal
-    // A desktop fit without a prior hold only confirms this window's own resize.
-    const holdChanged = event.mode !== 'desktop-fit' || event.priorCols !== null
-    if (!holdChanged || (cols === event.cols && rows === event.rows)) {
-      return
-    }
-    // The PTY resized first, so output for the new grid may already be wrapped at the old one.
-    const restoreWasInFlight = session.hiddenRestore.inFlight !== null
-    session.markHiddenOutputRestoreNeeded()
-    if (restoreWasInFlight) {
-      session.hiddenRestore.requireFreshSnapshot()
     }
   }
 }
