@@ -57,7 +57,8 @@ const collectors = new Map([
 
 // Lists that hold allowed exceptions rather than work to do.
 const ALLOWED_BECAUSE = {
-  atomics: '# Each row is a short pause between tries in synchronous start-up or file-write code.',
+  atomics:
+    '# Each row is a short pause between tries in synchronous start-up, file-write or file-delete code.',
   compression:
     '# Each row packs or unpacks one icon, SSH script or message frame in a synchronous function.'
 }
