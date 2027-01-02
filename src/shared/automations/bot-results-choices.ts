@@ -123,7 +123,7 @@ function appsInSeveral(places: readonly BotResultPlace[]): ReadonlySet<string> {
 
 /** The places that are one row each, whatever chat apps the bot is in. */
 function plainRows(
-  resultsTo: ResultsTo,
+  { chat, resultsTo }: Pick<AutomationBotTarget, 'chat' | 'resultsTo'>,
   name: string,
   {
     threadReady,
@@ -139,7 +139,9 @@ function plainRows(
     {
       id: 'chat',
       icon: 'chat',
-      title: t('automations.botTarget.chat', "{{name}}'s Chat", { name }),
+      title: chat
+        ? chat.title || t('automations.botTarget.runsInUntitledChat', 'An untitled chat')
+        : t('automations.botTarget.chat', "{{name}}'s Chat", { name }),
       to: 'chat'
     },
     (threadReady || resultsTo === 'thread') && {
@@ -338,7 +340,7 @@ function choiceProblem(
 }
 
 export function botResultsView({
-  target: { resultsTo, runsIn },
+  target: { chat, resultsTo, runsIn },
   bot,
   apps,
   verified,
@@ -379,7 +381,7 @@ export function botResultsView({
   const mayType = savedChannelOf(resultsTo) !== null || !verified || apps.length > 0
   const issueLabel = t('automations.botTarget.linearIssueLabel', 'Linear issue')
 
-  const plain = plainRows(resultsTo, name, { threadReady, offersIssue, issueLabel }, t)
+  const plain = plainRows({ chat, resultsTo }, name, { threadReady, offersIssue, issueLabel }, t)
   const { savedRow, gone, ...fitting } = channelRows(places, resultsTo, typed, match)
   const joined = capped(fitting.joined, most, savedRow)
   const others = capped(fitting.others, most, savedRow)

@@ -149,7 +149,11 @@ export function BotAutomationTargetRows(props: {
   )
   // Places this agent can't send to yet stay out of the list, unless it already sends there.
   const resultOptions: PickerOption<BotResultsToChoice>[] = [
-    { value: 'chat', label: chatLabel, renderIcon: icon(MessageSquare) },
+    {
+      value: 'chat',
+      label: target.chat ? savedChatLabel : chatLabel,
+      renderIcon: icon(MessageSquare)
+    },
     // A thread answer needs its own conversation each run, and an event that has a thread.
     ...(threadReady || choice === 'thread'
       ? [
