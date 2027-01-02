@@ -138,11 +138,16 @@ const translate = translateAutomaticSwitchText
 export type AutomaticAccountSwitchSkipReason =
   | 'no-other-account'
   | 'all-cooling-down'
+  | 'available-cooling-down'
   | 'all-paused'
   | 'not-signed-in'
   | 'could-not-check'
   | 'history-cannot-move'
   | 'stays-on-profile'
+
+/** Some or all of the other accounts are waiting for a reset. */
+export const isCoolingDownSkip = (reason: AutomaticAccountSwitchSkipReason) =>
+  reason === 'all-cooling-down' || reason === 'available-cooling-down'
 
 export const pickAutomaticSwitchSkipReason = (flags: {
   historyBlocked?: boolean
@@ -157,7 +162,9 @@ export const pickAutomaticSwitchSkipReason = (flags: {
     : flags.coolingDown || flags.missingModel
       ? flags.missingModel
         ? 'no-other-account'
-        : 'all-cooling-down'
+        : flags.notSignedIn || flags.paused
+          ? 'available-cooling-down'
+          : 'all-cooling-down'
       : flags.couldNotCheck
         ? 'could-not-check'
         : flags.paused
@@ -200,6 +207,12 @@ export function automaticAccountSwitchReasonText(
       return translate(
         'accounts.automaticSwitchReason.allCoolingDown',
         'All saved {{agent}} accounts are out of usage. This chat will continue once one resets.',
+        { agent }
+      )
+    case 'available-cooling-down':
+      return translate(
+        'accounts.automaticSwitchReason.availableCoolingDown',
+        'All available {{agent}} accounts are out of usage. This chat will continue once one resets.',
         { agent }
       )
     case 'all-paused':

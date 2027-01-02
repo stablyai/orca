@@ -601,6 +601,16 @@ it.each(['direct', 'after-switch'] as const)(
   }
 )
 
+it('says only the available accounts are out of usage while another one is paused', async () => {
+  const h = await createAgyHarness({ selectedAccountId: 'a' })
+  Object.assign(h.settings(), { pausedAccounts: { antigravity: ['c'] } })
+  await h.runSwitch([await h.makeCut('chat-a', 'a', MODEL)])
+  expect(h.vault().selectedAccountId).toBe('b')
+  expect(await h.runSwitch([await h.makeCut('chat-b', 'b', MODEL)])).toMatchObject({
+    reasons: [expect.objectContaining({ reason: 'available-cooling-down' })]
+  })
+})
+
 it('keeps A blocked when 5h is full, reading predates refusal, or the same message already left A', async () => {
   const end = NOW + 4 * DAY
   for (const kind of ['5h-full', 'before-refusal', 'same-message'] as const) {

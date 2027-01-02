@@ -43,6 +43,7 @@ import {
   type SkippedAccountCandidate
 } from './next-account-skip-log'
 import {
+  isCoolingDownSkip,
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
@@ -404,17 +405,16 @@ export async function resolveNextHostAccount(input: {
     }
   }
   const reason = pickAutomaticSwitchSkipReason(flags)
-  const cooldownRoom =
-    reason === 'all-cooling-down'
-      ? classifyCooldownSkipRoom(
-          provider,
-          demand,
-          coolingDown,
-          cooldownIndex,
-          settings.accountFallbackCooldowns?.[provider],
-          now
-        )
-      : undefined
+  const cooldownRoom = isCoolingDownSkip(reason)
+    ? classifyCooldownSkipRoom(
+        provider,
+        demand,
+        coolingDown,
+        cooldownIndex,
+        settings.accountFallbackCooldowns?.[provider],
+        now
+      )
+    : undefined
   const details = skipped.length ? { skipped, ...(unread.size && { unread }) } : {}
   return { reason, ...details, ...(cooldownRoom ? { cooldownRoom } : {}) }
 }
@@ -424,7 +424,7 @@ export async function resolveNextHostAccount(input: {
 export async function recheckCoolingDownLogins(
   next: NextHostAccountResolution
 ): Promise<NextHostAccountResolution> {
-  if (!('reason' in next) || next.reason !== 'all-cooling-down' || !next.skipped) {
+  if (!('reason' in next) || !isCoolingDownSkip(next.reason) || !next.skipped) {
     return next
   }
   const skipped: SkippedAccountCandidate[] = []

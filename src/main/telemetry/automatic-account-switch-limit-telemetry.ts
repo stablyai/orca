@@ -21,6 +21,7 @@ import type {
 } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import {
   clampAutomaticSwitchHop,
+  toTelemetrySkipReason,
   trackAutomaticAccountSwitchAttempt,
   toAutomaticSwitchTelemetryProvider
 } from './automatic-account-switch-telemetry'
@@ -80,7 +81,7 @@ function classifyAttempt(
     external && !skip && decision !== 'moved' && !threw ? 'external_login' : decision
   const skipReason =
     skip && skip.reason !== 'stays-on-profile'
-      ? skip.reason
+      ? toTelemetrySkipReason(skip.reason)
       : reason === 'external_login' ||
           reason === 'source_unknown' ||
           reason === 'not_eligible' ||
@@ -239,7 +240,7 @@ export class AutomaticSwitchLimitReachedDeduper {
           !!c.spentHost
         )
       } else if (skip && skip.reason !== 'stays-on-profile') {
-        const reason = skip.timedOut ? 'timeout' : skip.reason
+        const reason = skip.timedOut ? 'timeout' : toTelemetrySkipReason(skip.reason)
         this.attempt(c.id, c.cut, now(), reason, skip.hop, skip, false, result?.reread)
       } else if (failed || stopped === 'switch_failed') {
         this.attempt(c.id, c.cut, now(), 'switch_failed', 0, undefined, failed)
