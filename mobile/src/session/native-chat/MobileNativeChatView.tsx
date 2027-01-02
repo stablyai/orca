@@ -235,12 +235,11 @@ export function MobileNativeChatView({
   )
   const sendToHost = structuredActivityUi ? sendStructured : onSend
   const heldBot = useContext(MobileHeldBotContext)
-  const botHeld = heldBot !== null
+  const isMoved = heldBot === 'moved'
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
-    held:
-      member || heldBot === 'moved' || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
+    held: member || isMoved || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
     send: sendToHost,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
@@ -427,7 +426,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...{ ...offlineQueue.composerLock, ...Install.mobileInstallComposerLock(agentInstall) }}
-          sendDisabled={botHeld || (!structuredActivityUi && hasPrompt)}
+          sendDisabled={heldBot !== null || (!structuredActivityUi && hasPrompt)}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
