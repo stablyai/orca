@@ -1,0 +1,175 @@
+// A bot on its way to another computer, on the one it leaves. It stays in the list, where nothing starts in it
+// by itself, until the other computer has it. Once the move is open at the cloud, only the cloud knows who has
+// the bot, so it works here again only when the cloud has said that the move is called off. Every state is on
+// disk before anything follows from it.
+import type { BotDeparture, BotMoveIdentity } from '#shared/bots/move/bot-move'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import type { BotControllerDependencies } from '../core/bot-controller'
+import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
+import { stepBotMove } from './bot-move-server'
+
+const ASK_AGAIN_MS = 3_000
+
+type Ended = 'here' | 'gone'
+
+export function botDepartures(
+  deps: () => BotControllerDependencies,
+  /** The bots queue: one change of a bot at a time. */
+  queue: <T>(work: (store: BotStore) => Promise<T>) => Promise<T>,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms).unref())
+) {
+  const lanes = new Map<string, Promise<void>>()
+  const calledOff = new Map<string, Promise<Ended>>()
+  const store = () => requireBotStore(deps().getStore())
+  const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botDeparture', botId)
+  /** The steps of one bot's move, one at a time. */
+  const inLane = <T>(botId: string, work: () => Promise<T>) =>
+    runKeyedSerializedOperation(lanes, botId, work)
+
+  /** `instead`: only where that row still stands. */
+  const save = (botId: string, row: BotDeparture | undefined, instead?: BotDeparture) =>
+    queue(async (saved) => {
+      const before = rowOf(botId)
+      if (
+        instead &&
+        (before?.move.moveId !== instead.move.moveId || before.state !== instead.state)
+      ) {
+        return
+      }
+      const listed = saved.getBots().find(({ id }) => id === botId)
+      if (row && row.state !== 'gone' && (!listed || listed.deleting)) {
+        // Deleted meanwhile, so it goes nowhere any more.
+        saved.parts.bots.saveBotOfferRow('botDeparture', botId)
+        await persistBotStore(saved)
+        throw new Error('bot_move_changed')
+      }
+      const bot = row?.state === 'gone' ? listed : undefined
+      try {
+        // Its record stays beside the bots, where no list and no older Orca finds it.
+        saved.parts.bots.saveBotOfferRow('botDeparture', botId, bot ? { ...row!, bot } : row)
+        if (bot) {
+          saved.removeBot(bot)
+        }
+        await persistBotStore(saved)
+      } catch (error) {
+        saved.parts.bots.saveBotOfferRow('botDeparture', botId, before)
+        if (bot) {
+          saved.saveBot(bot)
+        }
+        throw error
+      }
+      if (bot) {
+        deps().notifyBotsWritten(true)
+      }
+    })
+
+  const stay = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
+    await deps().unlockDepartedChats?.(move)
+    await save(botId, undefined)
+    return 'here'
+  }
+  /** Tried again at every start until it worked. */
+  const endChats = async (botId: string) => {
+    const row = rowOf(botId)
+    const end = deps().endDepartedChats
+    if (row?.state === 'gone' && !row.chatsEnded && end) {
+      await end(row.move)
+      // The bot may have come back meanwhile, which took the row away.
+      await save(botId, { ...row, chatsEnded: true }, row)
+    }
+  }
+  const endedChats = (botId: string) =>
+    endChats(botId).catch((error: unknown) =>
+      console.warn('[bots] could not end the chats of a bot that moved away', error)
+    )
+  const leave = async (botId: string, { move }: BotDeparture): Promise<Ended> => {
+    await save(botId, { move, state: 'gone' })
+    await endedChats(botId)
+    return 'gone'
+  }
+
+  /** Null while nobody knows. `cancel`: calls the move off unless the other computer was first. */
+  const ask = (botId: string, step?: 'open' | 'cancel') =>
+    inLane(botId, async (): Promise<Ended | 'open' | { refused: string } | null> => {
+      let row = rowOf(botId)
+      if (!row || row.state === 'gone') {
+        return row ? 'gone' : 'here'
+      }
+      const cloud = deps().connectorCloud?.()
+      const account = cloud?.signedInAccount() ?? undefined
+      if (row.state === 'locked') {
+        // The cloud never heard of it.
+        if (step !== 'open' || !account) {
+          return step === 'cancel' ? await stay(botId, row) : null
+        }
+        // Before the cloud hears of it, whose answer can get lost.
+        row = { ...row, state: 'open', account }
+        await save(botId, row)
+      }
+      const answer =
+        cloud && account === row.account ? await stepBotMove(cloud, store(), row.move, step) : null
+      if (!answer || ('refused' in answer && answer.refused === 'unreachable')) {
+        return null
+      }
+      if ('refused' in answer) {
+        // A refused step changed nothing, so an earlier opening can still stand. But a cloud that is asked
+        // to cancel keeps that, unless it can't open the move at all.
+        const isOff = step === 'cancel' && answer.refused === 'unknown_move'
+        return isOff ? await stay(botId, row) : answer
+      }
+      if (answer.state === 'taken') {
+        return await leave(botId, row)
+      }
+      return answer.state === 'open' ? 'open' : await stay(botId, row)
+    })
+
+  /** Ends with the bot at work here, or with the other computer: whoever was first at the cloud. */
+  const callOff = (botId: string): Promise<Ended> => {
+    const running = calledOff.get(botId)
+    if (running) {
+      return running
+    }
+    const run = (async () => {
+      for (;;) {
+        const ended = await ask(botId, 'cancel').catch((error: unknown) => {
+          console.warn('[bots] could not call off a move; trying again', error)
+          return null
+        })
+        if (ended === 'here' || ended === 'gone') {
+          return ended
+        }
+        await wait(ASK_AGAIN_MS)
+      }
+    })().finally(() => calledOff.delete(botId))
+    calledOff.set(botId, run)
+    return run
+  }
+
+  return {
+    /** The bots that are being moved and are not decided. */
+    leaving: (): ReadonlySet<string> => deps().getStore()?.parts.bots.getLeavingBots() ?? new Set(),
+    lock: (move: BotMoveIdentity) =>
+      inLane(move.botId, async () => {
+        if (rowOf(move.botId)) {
+          throw new Error('bot_move_changed')
+        }
+        // One without an account, or whose cloud knows no moves, could never be opened or called off.
+        const cloud = deps().connectorCloud?.()
+        const known = cloud?.signedInAccount() ? await stepBotMove(cloud, store(), move) : null
+        if (!known || !('refused' in known) || known.refused !== 'unknown_move') {
+          throw new Error('bot_move_unreachable')
+        }
+        await save(move.botId, { move, state: 'locked' })
+      }),
+    /** Says that the other computer may take it, and later how that stands. */
+    open: (botId: string) => ask(botId, 'open'),
+    hear: (botId: string) => ask(botId),
+    callOff,
+    /** At start, when nothing copies any more: the move is called off unless the bot went. */
+    resume: (): void => {
+      for (const [botId, { state }] of store().parts.bots.getBotDepartures()) {
+        void (state === 'gone' ? inLane(botId, () => endedChats(botId)) : callOff(botId))
+      }
+    }
+  }
+}

@@ -10,7 +10,6 @@ import { MobileStateView } from '../components/feedback/MobileStateView'
 import { AccountNoComputer } from '../account/screens/AccountNoComputer'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { SheetSecondaryButton } from '../components/sheets/SheetSecondaryButton'
-import { useBottomBarSpace } from '../components/nav-bar/above-tab-bar'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { PastePairingCodeSheet } from '../pairing/PastePairingCodeSheet'
 import { spacing } from '../theme/mobile-theme'
@@ -30,7 +29,6 @@ export function MobileHomeEmptyState(props: {
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const barSpace = useBottomBarSpace()
   const [pasting, setPasting] = useState(false)
   const account = usePhoneAccountOn()?.account
   const computers = usePhoneComputersState()
@@ -53,7 +51,6 @@ export function MobileHomeEmptyState(props: {
         unreachable={problem === 'unreachable'}
         updateNeeded={needsUpdate([], computers)}
         onScanCode={props.onScanCode}
-        bottomInset={barSpace}
       />
     )
   }
@@ -72,7 +69,7 @@ export function MobileHomeEmptyState(props: {
           )}
         />
       </ScrollView>
-      <View style={[styles.foot, { paddingBottom: barSpace + spacing.lg }, wide]}>
+      <View style={[styles.foot, wide]}>
         <SheetPrimaryButton
           icon={ScanQrCode}
           label={t('app.pairScan.scanCode', 'Scan code')}
@@ -99,5 +96,5 @@ export function MobileHomeEmptyState(props: {
 
 const stylesSheet = themedStyleSheet(() => ({
   content: { flexGrow: 1, paddingHorizontal: spacing.lg },
-  foot: { gap: spacing.sm, paddingHorizontal: spacing.lg }
+  foot: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }
 }))
