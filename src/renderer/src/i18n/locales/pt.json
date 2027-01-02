@@ -1209,7 +1209,7 @@
       "saveFailed": "Não foi possível ativar a interface de chat. Ative-a em Configurações → Chat e voz → Interface de chat.",
       "terminalSaveFailed": "Não foi possível mudar para o terminal. Desative a interface de chat em Configurações → Chat e voz → Interface de chat.",
       "switched": "A interface de chat agora é o padrão para novos agentes. Você pode voltar a qualquer momento em Configurações → Chat e voz → Interface de chat.",
-      "dismiss": "Descartar"
+      "dismiss": "Dispensar"
     },
     "botsTeammate": {
       "activity": "Atividade",
@@ -5805,7 +5805,7 @@
         "title": "As permissões do macOS podem não alcançar os terminais do Orca",
         "description": "Os terminais do Orca em execução são hospedados por um daemon iniciado por uma instalação anterior do Orca. O macOS pode não aplicar a eles as permissões de Acessibilidade, Automação ou arquivos protegidos do Orca. Reinicie o daemon em Gerenciar Sessões para restaurar o acesso. Isso encerrará todos os terminais do Orca em execução.",
         "openManageSessions": "Abrir Gerenciar Sessões",
-        "dismiss": "Descartar",
+        "dismiss": "Dispensar",
         "folderAccessTitle": "Os terminais não conseguem ler sua {{folder}}",
         "folderAccessDescription": "O macOS está bloqueando o acesso do serviço de terminal do Orca a esta pasta, então os comandos executados nela podem falhar até que isso seja corrigido.",
         "folderAccessFix": "Corrigir"
@@ -6286,7 +6286,7 @@
         "folderWorkspaceRemoved": "O espaço de trabalho de pasta foi removido.",
         "chatStillStarting": "O chat ainda está iniciando. Tente em breve.",
         "chatOpenFailed": "Não foi possível abrir este chat",
-        "chatOpenDismiss": "Descartar",
+        "chatOpenDismiss": "Dispensar",
         "chatOpenRetry": "Tentar novamente",
         "chatOpenShowDetails": "Mostrar detalhes",
         "chatOpenHideDetails": "Ocultar detalhes",
@@ -15809,7 +15809,7 @@
           "title": "Configurar skill de agente do Linear",
           "remoteCopy": "Isso instala a configuração do host; ambientes de agente remotos podem precisar de configuração separada.",
           "hostCopy": "Instale para transferências de agente do host a partir do trabalho vinculado do Linear.",
-          "dismiss": "Descartar configuração da skill de agente do Linear",
+          "dismiss": "Dispensar configuração da skill de agente do Linear",
           "setup": "Configurar",
           "recheck": "Verificar novamente",
           "successTitle": "O acesso a tickets do Linear está pronto",
@@ -17535,7 +17535,7 @@
           "f338288514": "Carregando conteúdo do conflito...",
           "90d576adb2": "Atualizar",
           "c8ca989aea": "Mostrar árvore de arquivos",
-          "58ad5ad431": "Descartar",
+          "58ad5ad431": "Dispensar",
           "28e7db4a90": "Controle de Código-Fonte",
           "31931dec46": "Este snapshot de revisão não tem mais conflitos não resolvidos ativos.",
           "992145ff5a": "Todos os conflitos resolvidos",
@@ -18274,7 +18274,7 @@
           "dab29e4b54": "{{installed}} instalada(s) · {{updated}} atualizada(s) · {{keptLocal}} mantida(s) local(is)"
         },
         "SkillDelete": {
-          "dismissResults": "Descartar",
+          "dismissResults": "Dispensar",
           "reasonBundled": "Empacotada com o Orca — seria restaurada",
           "reasonPlugin": "Instalada por um plugin — remova o plugin em vez disso",
           "reasonUnowned": "Esta skill está fora das pastas de skills do Orca — exclua-a onde ela está armazenada",
@@ -19089,7 +19089,7 @@
           "c92c9463c6": "Ações da automação"
         },
         "ownerConflict": {
-          "dismiss": "Descartar"
+          "dismiss": "Dispensar"
         },
         "ownerAction": {
           "failed": "Essa ação de automação não foi concluída."
@@ -21071,14 +21071,14 @@
             "endedDetail": "O terminal não está mais em execução.",
             "inputClosedTitle": "O terminal parou de aceitar entrada",
             "inputClosedDetail": "O programa dele ainda pode estar em execução, mas a digitação não chega mais até ele. Reiniciar encerra esse programa e abre um novo terminal aqui.",
-            "dismiss": "Descartar",
+            "dismiss": "Dispensar",
             "close": "Fechar",
             "restart": "Reiniciar",
             "inputClosedRestart": "Reiniciar"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Analisador de espaço em disco",
-            "ae20d0ffc2": "Descartar",
+            "ae20d0ffc2": "Dispensar",
             "38c282a2c4": "O analisador abre diretamente daqui. Você também pode abri-lo depois pela barra de status: Gerenciador de Recursos > Limpeza > Espaço."
           },
           "PinnedTabCloseDialog": {
@@ -21953,7 +21953,7 @@
             "ac39b9366b": "Enviar",
             "366bf5d62c": "Nova Aba",
             "781d6459ad": "Tentar novamente",
-            "2fdca7df09": "Descartar",
+            "2fdca7df09": "Dispensar",
             "0f41bf80c7": "Abrir no navegador padrão",
             "ec75d0c412": "Abrir devtools do navegador",
             "fc9be38f6f": "Anotar elemento da página",
@@ -22900,7 +22900,7 @@
             "64fb057667": "Ensina aos agentes os comandos orca emulator para esta worktree."
           },
           "MobileEmulatorTabIntroCallout": {
-            "1924982130": "Descartar",
+            "1924982130": "Dispensar",
             "5789936d9a": "Pré-visualize simuladores iOS enquanto os agentes controlam a tela.",
             "8014b4b80b": "Manter",
             "6e051a40b7": "Ocultar"
@@ -22984,7 +22984,7 @@
           "changeCount_many": "{{count}} alterações"
         },
         "PluginDeclarativePanel": {
-          "dismissLoadError": "Descartar",
+          "dismissLoadError": "Dispensar",
           "invalidTree": "O painel enviou um layout que o Orca não pode mostrar.",
           "loadFailed": "{{value0}} falhou ao carregar.",
           "loadFailedKeptLastGood": "{{value0}} falhou ao carregar. Mostrando a última versão carregada.",
@@ -23105,7 +23105,7 @@
         "48565a32bc": "Tentar Download Novamente",
         "933c6fdf5b": "Ativar e Reiniciar",
         "1339b82cee": "Download HTTP/2 Bloqueado",
-        "a726967bd3": "Descartar",
+        "a726967bd3": "Dispensar",
         "e944c2de43": "Verificação de Atualização Bloqueada",
         "5b309b19f3": "A Atualização Não Foi Instalada",
         "092f09fc14": "O publicador do instalador não corresponde ao Orca, então interrompemos a atualização. Não instale este download; verifique os releases oficiais para uma versão corrigida.",
@@ -23249,7 +23249,7 @@
             "629528690b": "Nova Nota Markdown",
             "3215fc73e9": "Novo Terminal",
             "bbc177f98f": "Ativar",
-            "adc281394d": "Descartar",
+            "adc281394d": "Dispensar",
             "8cf80db43b": "Configure a CLI do Orca e a skill de agente para que os agentes possam se coordenar através do Orca.",
             "2a3c5ddf5e": "Ativar orquestração"
           },
@@ -23635,7 +23635,7 @@
         "0d0ace8861": "Dar estrela no GitHub",
         "ec43b38ba7": "Com estrela no GitHub",
         "157bb5ecbb": "Abrir GitHub",
-        "preflightDismiss": "Descartar",
+        "preflightDismiss": "Dispensar",
         "moveUpWorkspace": "Selecionar espaço de trabalho anterior",
         "moveDownWorkspace": "Selecionar próximo espaço de trabalho",
         "installGit": "Instalar Git",
@@ -23708,7 +23708,7 @@
           "ContextualTourOverlaySurface": {
             "4a9568f773": "Voltar",
             "4f86e2a10b": "Pular tour",
-            "d974f32a83": "Descartar tour",
+            "d974f32a83": "Dispensar tour",
             "complete": "Concluir"
           },
           "ContextualTourProgressDots": {
@@ -23853,7 +23853,7 @@
       },
       "StarNagCard": {
         "30c36231c1": "O Orca é open source. Se ele ajudou hoje, uma estrela no GitHub ajuda outros desenvolvedores a encontrá-lo.",
-        "b5e685e4d9": "Descartar",
+        "b5e685e4d9": "Dispensar",
         "5f6df21046": "Está gostando do Orca?",
         "2d67b6c849": "Dar estrela no GitHub",
         "af3c9bbb37": "Dando estrela…",
@@ -23971,7 +23971,7 @@
       },
       "UnexpectedSignoutCard": {
         "9f2c1a4b7d": "Você foi desconectado",
-        "3e8f5c2a91": "Descartar",
+        "3e8f5c2a91": "Dispensar",
         "7b4d9e1f2a": "Entre novamente como {{value0}} para restaurar o compartilhamento de artefatos, o Orca Relay, e o compartilhamento de skills.",
         "5a1c8d3e6f": "Entre novamente para restaurar o compartilhamento de artefatos, o Orca Relay, e o compartilhamento de skills.",
         "1f6b2c9d4e": "O que você recupera",
@@ -29347,7 +29347,7 @@
     "codexSharedSettingsNotice": {
       "title": "O Codex no Orca agora usa ~/.codex",
       "description": "O Codex pode pedir novamente para confiar em pastas ou aprovar comandos. Adicione novamente os servidores MCP que você adicionou apenas no Orca.",
-      "dismiss": "Descartar"
+      "dismiss": "Dispensar"
     },
     "codexSharedServerBanner": {
       "title": "Este Codex está compartilhando um servidor com suas outras abas do Codex",
@@ -29494,7 +29494,7 @@
       "title": "Novos terminais são encerrados quando você sai do Orca",
       "body": "O serviço do terminal deste computador não consegue mantê-los em execução. Reinicie-o para corrigir isso. Reiniciar também encerra seus terminais abertos e agentes.",
       "restart": "Reiniciar serviço",
-      "dismiss": "Descartar"
+      "dismiss": "Dispensar"
     }
   },
   "fileExplorer": {
@@ -38765,7 +38765,7 @@
       "ignoredFiles": "Alguns arquivos ignorados existem apenas nas pastas antigas. Copie os que você precisa.",
       "onlyThere": "Apenas na pasta antiga:",
       "copyOldPath": "Copiar caminho antigo",
-      "dismiss": "Descartar",
+      "dismiss": "Dispensar",
       "moved_one": "Um espaço de trabalho agora está na sua unidade do Windows, e este projeto usa o Git para Windows.",
       "moved_other": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows.",
       "moved_many": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows."
