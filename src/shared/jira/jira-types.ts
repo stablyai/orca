@@ -24,6 +24,17 @@ export type JiraViewer = {
 
 export type JiraSiteSelection = (string & {}) | 'all'
 
+export type JiraSiteError = {
+  siteId: string
+  siteHost: string
+  message: string
+}
+
+export type JiraCollectionResult<T> = {
+  items: T[]
+  errors?: JiraSiteError[]
+}
+
 export type JiraConnectionStatus = {
   connected: boolean
   viewer: JiraViewer | null

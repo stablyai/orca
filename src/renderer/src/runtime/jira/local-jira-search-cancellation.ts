@@ -28,7 +28,7 @@ export async function searchLocalJiraIssues(
     if (signal.aborted) {
       throw createJiraSearchAbortError()
     }
-    return issues
+    return Array.isArray(issues) ? issues : issues.items
   } finally {
     signal.removeEventListener('abort', handleAbort)
   }

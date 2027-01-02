@@ -20,7 +20,7 @@ import { addIssueComment, createIssue, updateIssue } from '../../jira/jira-issue
 import { getIssue, getIssueSummary } from '../../jira/jira-issue-read'
 import { getIssueComments } from '../../jira/jira-issue-comments'
 import { getProjectStatusOrder, listTransitions } from '../../jira/jira-transition-queries'
-import { listIssues, searchIssues } from '../../jira/jira-issue-search'
+import { jiraCollectionReply, listIssues, searchIssues } from '../../jira/jira-issue-search'
 import type {
   JiraConnectArgs,
   JiraCreateIssueArgs,
@@ -33,6 +33,8 @@ import type {
 const VALID_FILTERS = new Set<JiraIssueFilter>(['assigned', 'reported', 'all', 'done'])
 const issueSummaryRequests = new JiraCancellableRequests()
 const searchRequests = new JiraCancellableRequests()
+
+type JiraReportOption = { reportUnreadableSites?: boolean }
 
 export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle('jira:connect', async (_event, args: JiraConnectArgs) => {
@@ -83,19 +85,28 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
     'jira:searchIssues',
     async (
       _event,
-      args: { jql: string; limit?: number; siteId?: JiraSiteSelection; requestId?: string }
+      args: {
+        jql: string
+        limit?: number
+        siteId?: JiraSiteSelection
+        requestId?: string
+      } & JiraReportOption
     ) => {
+      const errors = args?.reportUnreadableSites === true ? [] : undefined
       if (typeof args?.jql !== 'string') {
-        return []
+        return jiraCollectionReply([], errors)
       }
-      return searchRequests.run(args.requestId, (signal) =>
+      const items = await searchRequests.run(args.requestId, (signal) =>
         searchIssues(
           args.jql,
           clampJiraIssueLimit(args.limit),
           normalizeJiraSiteSelection(args.siteId),
-          signal
+          signal,
+          false,
+          errors
         )
       )
+      return jiraCollectionReply(items, errors)
     }
   )
 
@@ -112,24 +123,30 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
         limit?: number
         siteId?: JiraSiteSelection
         filters?: JiraIssueListFilters
-      }
+      } & JiraReportOption
     ) => {
       const filter = VALID_FILTERS.has(args?.filter as JiraIssueFilter)
         ? (args!.filter as JiraIssueFilter)
         : undefined
-      return listIssues(
+      const errors = args?.reportUnreadableSites === true ? [] : undefined
+      const items = await listIssues(
         filter,
         clampJiraIssueLimit(args?.limit),
         normalizeJiraSiteSelection(args?.siteId),
         false,
-        args?.filters ? JiraIssueListFiltersParam.parse(args.filters) : undefined
+        args?.filters ? JiraIssueListFiltersParam.parse(args.filters) : undefined,
+        errors
       )
+      return jiraCollectionReply(items, errors)
     }
   )
 
   ipc.handle(
     'jira:getIssue',
-    async (_event, args: { key: string; siteId?: string; mediaFormat?: JiraMediaFormat }) => {
+    async (
+      _event,
+      args: { key: string; siteId?: string; mediaFormat?: JiraMediaFormat } & JiraReportOption
+    ) => {
       if (typeof args?.key !== 'string' || !args.key.trim()) {
         return null
       }
@@ -137,7 +154,8 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
         args.key.trim(),
         normalizeJiraSiteId(args.siteId),
         false,
-        args.mediaFormat === 'reference' ? 'reference' : undefined
+        args.mediaFormat === 'reference' ? 'reference' : undefined,
+        args.reportUnreadableSites === true
       )
     }
   )

@@ -41,7 +41,8 @@ export const SearchIssues = lazyZodSchema(() =>
     jql: requiredString('Missing JQL'),
     limit: OptionalFiniteNumber,
     siteId: OptionalString,
-    strict: z.boolean().optional()
+    strict: z.boolean().optional(),
+    reportUnreadableSites: z.boolean().optional()
   })
 )
 
@@ -52,7 +53,8 @@ export const ListIssues = lazyZodSchema(() =>
       limit: OptionalFiniteNumber,
       siteId: OptionalString,
       strict: z.boolean().optional(),
-      filters: JiraIssueListFiltersParam.optional()
+      filters: JiraIssueListFiltersParam.optional(),
+      reportUnreadableSites: z.boolean().optional()
     })
     .optional()
 )
@@ -62,7 +64,8 @@ export const IssueKey = lazyZodSchema(() =>
     key: requiredString('Issue key is required'),
     siteId: OptionalString,
     strict: z.boolean().optional(),
-    mediaFormat: z.literal('reference').optional()
+    mediaFormat: z.literal('reference').optional(),
+    reportUnreadableSites: z.boolean().optional()
   })
 )
 

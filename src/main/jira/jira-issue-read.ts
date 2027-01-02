@@ -24,7 +24,8 @@ import {
   requireStrictJiraSite,
   settleJiraSummaryRead,
   shouldSurfaceSiteFailure,
-  withJiraDeadline
+  withJiraDeadline,
+  type JiraIssueSearchFailure
 } from './jira-read-failure'
 
 const ISSUE_SUMMARY_TIMEOUT_MS = 30_000
@@ -33,12 +34,15 @@ export async function getIssue(
   key: string,
   siteId?: JiraSiteSelection | null,
   strict = false,
-  mediaFormat?: JiraMediaFormat
+  mediaFormat?: JiraMediaFormat,
+  reportUnreadableSites = false
 ): Promise<JiraIssue | null> {
-  const entries = await getClients(siteId)
+  const skipped: JiraIssueSearchFailure[] | undefined = reportUnreadableSites ? [] : undefined
+  const entries = await getClients(siteId, skipped)
   requireStrictJiraSite(entries, siteId, strict)
+  let firstFailure: unknown = skipped?.[0]?.error
   if (siteId && siteId !== 'all' && entries.length === 0) {
-    throw new Error('Not connected to Jira.')
+    throw firstFailure ?? new Error('Not connected to Jira.')
   }
   for (const entry of entries) {
     let mediaRequest: MediaRequest | undefined
@@ -75,6 +79,9 @@ export async function getIssue(
       if (strict || (!missing && shouldSurfaceSiteFailure(siteId, entries.length))) {
         throw error
       }
+      if (reportUnreadableSites && !missing && firstFailure === undefined) {
+        firstFailure = error
+      }
       continue
     } finally {
       if (held) {
@@ -99,6 +106,9 @@ export async function getIssue(
       console.warn('[jira] getIssue media load failed:', error)
       return mapJiraIssue(entry.site, issue, undefined, agileFields)
     }
+  }
+  if (reportUnreadableSites && firstFailure !== undefined) {
+    throw firstFailure
   }
   return null
 }

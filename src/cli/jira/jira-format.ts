@@ -1,5 +1,6 @@
 import { jiraPromptMarkdown } from '#shared/jira/jira-table-code'
 import type {
+  JiraCollectionResult,
   JiraComment,
   JiraCreateIssueResult,
   JiraIssue,
@@ -38,7 +39,8 @@ export function formatJiraIssue(issue: JiraIssue): string {
   return lines.join('\n')
 }
 
-export function formatJiraIssueList(issues: JiraIssue[]): string {
+export function formatJiraIssueList(result: JiraIssue[] | JiraCollectionResult<JiraIssue>): string {
+  const issues = Array.isArray(result) ? result : result.items
   if (issues.length === 0) {
     return 'No issues.'
   }

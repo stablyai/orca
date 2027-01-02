@@ -3,6 +3,7 @@ import {
   JIRA_STATUS_FILTER_UPDATE_REQUIRED
 } from '#shared/jira/jira-quick-filters'
 import type {
+  JiraCollectionResult,
   JiraConnectArgs,
   JiraConnectionStatus,
   JiraCreateField,
@@ -138,6 +139,9 @@ export async function jiraSearchIssues(
   return jiraSearchIssuesForTarget(rowLessSourceTarget(settings), jql, limit, siteId, signal)
 }
 
+const jiraIssueItems = (result: JiraIssue[] | JiraCollectionResult<JiraIssue>): JiraIssue[] =>
+  Array.isArray(result) ? result : result.items
+
 export async function jiraSearchIssuesForTarget(
   target: RuntimeClientTarget,
   jql: string,
@@ -153,9 +157,11 @@ export async function jiraSearchIssuesForTarget(
     return callRuntimeRpc(target, 'jira.searchIssues', args, {
       timeoutMs: 30_000,
       signal
-    })
+    }).then(jiraIssueItems)
   }
-  return signal ? searchLocalJiraIssues(args, signal) : window.api.jira.searchIssues(args)
+  return (signal ? searchLocalJiraIssues(args, signal) : window.api.jira.searchIssues(args)).then(
+    jiraIssueItems
+  )
 }
 
 export async function jiraListIssuesForTarget(
@@ -185,9 +191,11 @@ export async function jiraListIssuesForTarget(
         15_000
       )
     }
-    return callRuntimeRpc(target, 'jira.listIssues', args, { timeoutMs: 30_000 })
+    return callRuntimeRpc(target, 'jira.listIssues', args, { timeoutMs: 30_000 }).then(
+      jiraIssueItems
+    )
   }
-  return window.api.jira.listIssues(args)
+  return window.api.jira.listIssues(args).then(jiraIssueItems)
 }
 
 export async function jiraGetIssue(

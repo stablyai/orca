@@ -36,7 +36,7 @@ import {
   listPriorities,
   searchUsers
 } from '../../../jira/jira-issue-create-metadata'
-import { listIssues, searchIssues } from '../../../jira/jira-issue-search'
+import { jiraCollectionReply, listIssues, searchIssues } from '../../../jira/jira-issue-search'
 import { listProjects } from '../../../jira/jira-project-queries'
 
 export class RuntimeJiraCommands {
@@ -91,9 +91,14 @@ export class RuntimeJiraCommands {
     limit = 30,
     siteId?: JiraSiteSelection,
     signal?: AbortSignal,
-    strict = false
-  ): ReturnType<typeof searchIssues> {
-    return searchIssues(jql, Math.min(Math.max(1, limit), 100), siteId, signal, strict)
+    strict = false,
+    reportUnreadableSites?: boolean
+  ): Promise<ReturnType<typeof jiraCollectionReply>> {
+    const errors = reportUnreadableSites === true ? [] : undefined
+    return jiraCollectionReply(
+      await searchIssues(jql, Math.min(Math.max(1, limit), 100), siteId, signal, strict, errors),
+      errors
+    )
   }
 
   async jiraListIssues(
@@ -101,9 +106,14 @@ export class RuntimeJiraCommands {
     limit = 30,
     siteId?: JiraSiteSelection,
     strict = false,
-    filters?: JiraIssueListFilters
-  ): ReturnType<typeof listIssues> {
-    return listIssues(filter, Math.min(Math.max(1, limit), 100), siteId, strict, filters)
+    filters?: JiraIssueListFilters,
+    reportUnreadableSites?: boolean
+  ): Promise<ReturnType<typeof jiraCollectionReply>> {
+    const errors = reportUnreadableSites === true ? [] : undefined
+    return jiraCollectionReply(
+      await listIssues(filter, Math.min(Math.max(1, limit), 100), siteId, strict, filters, errors),
+      errors
+    )
   }
 
   async jiraCreateIssue(args: JiraCreateIssueArgs): ReturnType<typeof createIssue> {
@@ -114,9 +124,10 @@ export class RuntimeJiraCommands {
     key: string,
     siteId?: string,
     strict = false,
-    mediaFormat?: JiraMediaFormat
+    mediaFormat?: JiraMediaFormat,
+    reportUnreadableSites = false
   ): ReturnType<typeof getIssue> {
-    return getIssue(key, siteId, strict, mediaFormat)
+    return getIssue(key, siteId, strict, mediaFormat, reportUnreadableSites === true)
   }
 
   async jiraLookupIssueSummary(

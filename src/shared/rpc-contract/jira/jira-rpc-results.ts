@@ -1,6 +1,7 @@
 import type { JiraFavouriteFilterList } from '../../jira/jira-favourite-filters'
 import type { JiraIssueSummaryGenerationResult } from '../../jira/jira-issue-summary-generation'
 import type {
+  JiraCollectionResult,
   JiraComment,
   JiraConnectionStatus,
   JiraCreateField,
@@ -33,13 +34,13 @@ export type JiraRpcResults = {
   'jira.listCreateFields': JiraCreateField[]
   'jira.listFavouriteFilters': JiraFavouriteFilterList
   'jira.listIssueTypes': JiraIssueType[]
-  'jira.listIssues': JiraIssue[]
+  'jira.listIssues': JiraIssue[] | JiraCollectionResult<JiraIssue>
   'jira.listPriorities': JiraPriority[]
   'jira.listProjects': JiraProject[]
   'jira.listTransitions': JiraTransition[]
   'jira.lookupIssueSummary': JiraIssue | null
   'jira.readStatus': JiraConnectionStatus
-  'jira.searchIssues': JiraIssue[]
+  'jira.searchIssues': JiraIssue[] | JiraCollectionResult<JiraIssue>
   'jira.searchUsers': JiraUser[]
   'jira.selectSite': JiraConnectionStatus
   'jira.status': JiraConnectionStatus
