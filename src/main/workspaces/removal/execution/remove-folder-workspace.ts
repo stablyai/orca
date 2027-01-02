@@ -2,6 +2,7 @@ import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridg
 import type { Repo } from '#shared/repository/repo-types'
 import {
   isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
@@ -35,6 +36,7 @@ import {
   cleanupCompanionMembersForWorktree,
   ensureCompanionsDeletable
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import { pinRemovedFolderTaskChatLaunchDirectories } from '../../../runtime/agent-session/launch/agent-session-launch-directory'
 
 export async function removeFolderWorkspace(
   context: WorktreeRemovalContext,
@@ -125,6 +127,9 @@ export async function removeFolderWorkspace(
           })
         }
       })
+    }
+    if (removalHostId === LOCAL_EXECUTION_HOST_ID && existingMeta?.taskFolderRoot) {
+      await pinRemovedFolderTaskChatLaunchDirectories(args.worktreeId, existingMeta.taskFolderRoot)
     }
     await withWorktreeRemoveStageSpan('metadata_purge', 'folder', async () => {
       removeWorktreeMetadataAndTransientState(

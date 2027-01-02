@@ -1,11 +1,15 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { structuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { Repo } from '#shared/repository/repo-types'
 import { isFloatingWorkspaceSelector } from '#shared/workspace/identity/floating-workspace-worktree'
 import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { isFolderWorkspaceInstanceId } from '#shared/worktree/id'
+import { isDistinctLocalFolderTaskDirectory } from '../../agent-session/launch/agent-session-launch-directory'
 import type { AgentSessionAttachParams } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import { resolveStructuredAgentSessionForkIntent } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-fork-intent'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -151,8 +155,11 @@ export class StructuredSessionCreates {
             hostLaunchDirectory
           )
         )
-    return !resolved.hostLaunchDirectory && hostLaunchDirectory
-      ? { ...resolved, hostLaunchDirectory }
+    const pinnedLaunchDirectory =
+      hostLaunchDirectory ??
+      localFolderTaskLaunchDirectory(this.host.workspaces.requireStore(), resolved.location)
+    return !resolved.hostLaunchDirectory && pinnedLaunchDirectory
+      ? { ...resolved, hostLaunchDirectory: pinnedLaunchDirectory }
       : resolved
   }
 
@@ -267,4 +274,30 @@ export class StructuredSessionCreates {
       runtimeKind: 'native'
     }
   }
+}
+
+function localFolderTaskLaunchDirectory(
+  store: RuntimeStore,
+  location: AgentSessionExecutionLocation
+): string | undefined {
+  if (
+    location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+    location.wslDistro !== null ||
+    location.workspaceKind !== 'git-worktree' ||
+    !isFolderWorkspaceInstanceId(location.workspaceId)
+  ) {
+    return undefined
+  }
+  const hostMeta = store.peekWorktreeMetaForHost?.(location.workspaceId, LOCAL_EXECUTION_HOST_ID)
+  const legacyMeta = store.getWorktreeMeta(location.workspaceId)
+  const meta =
+    hostMeta && (!hostMeta.hostId || hostMeta.hostId === LOCAL_EXECUTION_HOST_ID)
+      ? hostMeta
+      : legacyMeta && (!legacyMeta.hostId || legacyMeta.hostId === LOCAL_EXECUTION_HOST_ID)
+        ? legacyMeta
+        : undefined
+  const taskFolderRoot = meta?.taskFolderRoot?.trim()
+  return taskFolderRoot && isDistinctLocalFolderTaskDirectory(location, taskFolderRoot)
+    ? taskFolderRoot
+    : undefined
 }

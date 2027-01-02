@@ -1,4 +1,7 @@
-import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionExecutionLocation,
+  AgentSessionRecord
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   AgentSessionPreSpawnError,
   launchPreparationFailure
@@ -6,7 +9,14 @@ import {
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { isChatFolder } from '../records/agent-session-passive-read-folder'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import {
+  isFolderWorkspaceInstanceId,
+  splitWorktreeIdForFilesystem,
+  worktreeIdsEqual
+} from '#shared/worktree/id'
+import { areRuntimePathsEqual } from '#shared/worktree/visibility/ownership'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { wslMovedChatLaunchFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
@@ -40,6 +50,62 @@ async function assertLaunchFolderOnline(record: AgentSessionRecord, folder: stri
     // An agent kept over a restart is reattached, not started; refusing would orphan it.
     if ((await providerRelayRunLiveness(record, { observe: true })) === 'gone') {
       throw launchPreparationFailure(error)
+    }
+  }
+}
+
+/** True when a local folder-project workspace instance runs in its own task folder rather than the project root. */
+export function isDistinctLocalFolderTaskDirectory(
+  location: AgentSessionExecutionLocation,
+  directory: string
+): boolean {
+  if (
+    location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+    location.wslDistro !== null ||
+    location.workspaceKind !== 'git-worktree' ||
+    !isFolderWorkspaceInstanceId(location.workspaceId) ||
+    !directory ||
+    parseWslUncPath(directory)
+  ) {
+    return false
+  }
+  const projectPath = splitWorktreeIdForFilesystem(location.workspaceId)?.worktreePath
+  return Boolean(projectPath && !areRuntimePathsEqual(directory, projectPath))
+}
+
+/** Pins pre-existing unpinned task-folder chats before workspace metadata is removed, so chat cleanup can locate their deleted folder. */
+export async function pinRemovedFolderTaskChatLaunchDirectories(
+  worktreeId: string,
+  taskFolderRoot: string
+): Promise<void> {
+  const root = taskFolderRoot.trim()
+  if (
+    !root ||
+    !isDistinctLocalFolderTaskDirectory(
+      {
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        wslDistro: null,
+        workspaceId: worktreeId,
+        workspaceKind: 'git-worktree'
+      },
+      root
+    )
+  ) {
+    return
+  }
+  const host = getStructuredAgentSessionHost()
+  if (!host || host.deps.store.readOnly) {
+    return
+  }
+  for (const record of host.deps.store.listRecords('deletion')) {
+    if (
+      record.launchDirectory === undefined &&
+      record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+      record.location.wslDistro === null &&
+      record.location.workspaceKind === 'git-worktree' &&
+      worktreeIdsEqual(record.location.workspaceId, worktreeId)
+    ) {
+      await host.deps.store.pinLaunchDirectory(record.sessionId, root).catch(() => {})
     }
   }
 }
@@ -91,7 +157,8 @@ export async function resolveAgentSessionLaunchDirectory(
       (record.location.workspaceKind === 'folder' &&
         record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
         record.location.wslDistro === null &&
-        isLocalBotHomeDirectory(resolved)))
+        isLocalBotHomeDirectory(resolved)) ||
+      isDistinctLocalFolderTaskDirectory(record.location, resolved))
   if (shouldPin) {
     try {
       await deps.store.pinLaunchDirectory(record.sessionId, resolved)

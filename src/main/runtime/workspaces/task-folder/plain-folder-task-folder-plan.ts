@@ -6,8 +6,11 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
+import type { Store } from '../../../persistence/loading-store/store'
+import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import {
   getBranchConflictKind,
   resolveBranchConflictOrFlatten
@@ -19,7 +22,10 @@ import {
   getWorktreeCreateCandidate,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
-import { getWorktreePathSettings } from '../../../workspaces/paths/worktree-logic'
+import {
+  computeWorktreePath,
+  getWorktreePathSettings
+} from '../../../workspaces/paths/worktree-logic'
 import { resolveCreateWorkspaceRoot } from '../../../workspaces/creation/create-workspace-root'
 import {
   clampTaskNameSegment,
@@ -91,6 +97,66 @@ async function createMemberBranchResolver(
   })
 }
 
+/** Rejects reusing an existing workspace/task root or Git checkout as a nested parent folder. */
+async function assertValidNestedTaskParent(
+  taskParentDir: string,
+  workspaceRoot: string,
+  existingTaskRoots?: readonly string[]
+): Promise<void> {
+  if (
+    normalizeRuntimePathForComparison(taskParentDir) ===
+    normalizeRuntimePathForComparison(workspaceRoot)
+  ) {
+    return
+  }
+  const normalizedParent = normalizeRuntimePathForComparison(taskParentDir)
+  const parentRealPath = await fs.realpath(taskParentDir).catch(() => null)
+  const normalizedParentReal = parentRealPath
+    ? normalizeRuntimePathForComparison(parentRealPath)
+    : null
+  for (const root of existingTaskRoots ?? []) {
+    const trimmed = root.trim()
+    if (!trimmed) {
+      continue
+    }
+    if (normalizeRuntimePathForComparison(trimmed) === normalizedParent) {
+      throw new Error(
+        `Cannot nest workspace folder under "${taskParentDir}" because that path is already an existing workspace.`
+      )
+    }
+    if (normalizedParentReal) {
+      // Why: realpath on a WSL path can start a stopped distro, and string comparison above already catches identical paths.
+      if (isWslBackedPath(trimmed)) {
+        continue
+      }
+      const rootRealPath = await fs.realpath(trimmed).catch(() => null)
+      if (
+        rootRealPath &&
+        normalizeRuntimePathForComparison(rootRealPath) === normalizedParentReal
+      ) {
+        throw new Error(
+          `Cannot nest workspace folder under "${taskParentDir}" because that path is already an existing workspace.`
+        )
+      }
+    }
+  }
+  const [hasTaskFolderMarker, hasGitMarker] = await Promise.all([
+    fs
+      .lstat(path.join(taskParentDir, '.orca-task-folder.json'))
+      .then(() => true)
+      .catch(() => false),
+    fs
+      .lstat(path.join(taskParentDir, '.git'))
+      .then(() => true)
+      .catch(() => false)
+  ])
+  if (hasTaskFolderMarker || hasGitMarker) {
+    throw new Error(
+      `Cannot nest workspace folder under "${taskParentDir}" because that path is already an existing workspace or Git checkout.`
+    )
+  }
+}
+
 /** Computes a unique TaskFolder root path under the configured workspace root for a plain-folder project. */
 export async function resolvePlainFolderTaskRootPath(
   args: {
@@ -102,6 +168,7 @@ export async function resolvePlainFolderTaskRootPath(
     companions?: readonly ResolvedWorktreeMember[]
     fallbackId: string
     workspaceRoot?: string
+    existingTaskRoots?: readonly string[]
   } & MemberBases
 ): Promise<{
   taskRootPath: string
@@ -148,10 +215,19 @@ export async function resolvePlainFolderTaskRootPath(
       process.platform
     ) || fallbackName
 
-  await fs.mkdir(workspaceRoot, { recursive: true })
+  const taskParentDir = path.dirname(
+    computeWorktreePath(baseSegment, args.repo.path, pathSettings, workspaceRoot)
+  )
+  await assertValidNestedTaskParent(taskParentDir, workspaceRoot, args.existingTaskRoots)
+  await fs.mkdir(taskParentDir, { recursive: true })
   let branchConflicts = 0
   for (let suffix = 1; ; suffix += 1) {
-    const taskRootPath = path.join(workspaceRoot, getWorktreeCreateCandidate(baseSegment, suffix))
+    const taskRootPath = computeWorktreePath(
+      getWorktreeCreateCandidate(baseSegment, suffix),
+      args.repo.path,
+      pathSettings,
+      workspaceRoot
+    )
     try {
       // Exclusive mkdir atomically claims the directory so concurrent creates cannot share a root.
       await fs.mkdir(taskRootPath)
@@ -198,7 +274,8 @@ export async function resolvePlainFolderTaskRootPath(
 
 /** Materializes a plain-folder multi-repo TaskFolder when the folder repo belongs to a local multi-repo Project; returns null otherwise. */
 export async function maybeMaterializePlainFolderTaskFolder(args: {
-  store: Parameters<typeof resolveProjectPrimaryMembersForWorktree>[0]
+  store: Parameters<typeof resolveProjectPrimaryMembersForWorktree>[0] &
+    Partial<Pick<Store, 'getAllWorktreeMeta' | 'getFolderWorkspaces'>>
   repo: Repo
   settings: PlainFolderTaskSettings
   requestedName?: string
@@ -230,6 +307,12 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     !args.branchNameOverride && args.settings.branchPrefix === 'git-username'
       ? await resolveMemberGitUsername(args.store, plan)
       : ''
+  const existingTaskRoots = [
+    ...Object.values(args.store.getAllWorktreeMeta?.() ?? {}).flatMap((meta) =>
+      meta.taskFolderRoot?.trim() ? [meta.taskFolderRoot.trim()] : []
+    ),
+    ...(args.store.getFolderWorkspaces?.() ?? []).map((workspace) => workspace.folderPath)
+  ]
   const { taskRootPath, branchName, memberBranchNames } = await resolvePlainFolderTaskRootPath({
     repo: args.repo,
     settings: args.settings,
@@ -240,7 +323,8 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     baseBranch: args.baseBranch,
     memberBaseBranches: args.memberBaseBranches,
     fallbackId: args.fallbackId,
-    workspaceRoot
+    workspaceRoot,
+    existingTaskRoots
   })
   return materializePlainFolderTaskFolder({
     plan,

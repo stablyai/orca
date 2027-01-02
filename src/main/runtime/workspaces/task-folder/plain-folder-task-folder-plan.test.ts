@@ -86,4 +86,58 @@ describe('resolvePlainFolderTaskRootPath', () => {
       branchName: `${'a'.repeat(235)}-lock`
     })
   })
+
+  it('nests under the project basename when nestWorkspaces is enabled', async () => {
+    const workspaceDir = await createWorkspaceDir()
+    const repo: Repo = {
+      id: 'repo-nested',
+      path: path.join(workspaceDir, 'projects', 'multi-repo'),
+      displayName: 'multi-repo',
+      badgeColor: '#000000',
+      addedAt: 0
+    }
+    const { taskRootPath } = await resolvePlainFolderTaskRootPath({
+      repo,
+      settings: { workspaceDir, nestWorkspaces: true, branchPrefix: 'none' },
+      requestedName: 'feature-a',
+      fallbackId: 'abc123'
+    })
+    expect(taskRootPath).toBe(path.join(workspaceDir, 'multi-repo', 'feature-a'))
+  })
+
+  it('refuses to nest inside an existing task root or Git checkout occupying the parent path', async () => {
+    const workspaceDir = await createWorkspaceDir()
+    const repo: Repo = {
+      id: 'repo-conflict',
+      path: path.join(workspaceDir, 'projects', 'multi-repo'),
+      displayName: 'multi-repo',
+      badgeColor: '#000000',
+      addedAt: 0
+    }
+    const occupiedParent = path.join(workspaceDir, 'multi-repo')
+    await fs.mkdir(occupiedParent, { recursive: true })
+    await fs.writeFile(path.join(occupiedParent, '.orca-task-folder.json'), '{}\n', 'utf8')
+
+    await expect(
+      resolvePlainFolderTaskRootPath({
+        repo,
+        settings: { workspaceDir, nestWorkspaces: true, branchPrefix: 'none' },
+        requestedName: 'new-task',
+        fallbackId: 'abc123'
+      })
+    ).rejects.toThrow(/already an existing workspace or Git checkout/)
+    await expect(fs.access(path.join(occupiedParent, 'new-task'))).rejects.toThrow()
+
+    await fs.rm(path.join(occupiedParent, '.orca-task-folder.json'))
+    await expect(
+      resolvePlainFolderTaskRootPath({
+        repo,
+        settings: { workspaceDir, nestWorkspaces: true, branchPrefix: 'none' },
+        requestedName: 'new-task',
+        fallbackId: 'abc123',
+        existingTaskRoots: [occupiedParent]
+      })
+    ).rejects.toThrow(/already an existing workspace/)
+    await expect(fs.access(path.join(occupiedParent, 'new-task'))).rejects.toThrow()
+  })
 })

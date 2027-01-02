@@ -1,12 +1,14 @@
 import { lstat, readdir, readlink, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, sep } from 'node:path'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { splitWorktreeId } from '#shared/worktree/id'
 import { buildKnownOrcaWorkspaceLayouts } from '#shared/worktree/visibility/ownership'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import { runtimeVisibleRepos } from '../../../runtime/workspaces/catalog/runtime-visible-catalog'
 import { listWorkspaceCleanupOwnedRepos } from '../workspace-cleanup-run-evidence'
 import { listedBotHomePaths, resolveChatHistoryBotsRoot } from './deleted-bot-home-paths'
 import {
@@ -51,6 +53,10 @@ function listedPaths(store: RuntimeStore, botsRoot?: string | null): string[] {
       if (path) {
         paths.push(path)
       }
+    }
+    const taskFolderRoot = meta.taskFolderRoot?.trim()
+    if (taskFolderRoot) {
+      paths.push(taskFolderRoot)
     }
   }
   // A WSL path (UNC or a drive mapped there) can't protect a local parent, and touching it can boot a stopped distro.
@@ -251,7 +257,15 @@ export async function readWorkspaceParents(
     scopePaths.push(...entries)
     collect?.push(...entries)
   }
-  for (const repo of listWorkspaceCleanupOwnedRepos(store).values()) {
+  const ownedRepos = new Map(listWorkspaceCleanupOwnedRepos(store))
+  // Folder projects are skipped by Git workspace-cleanup rules, but multi-repo folder projects
+  // still create nested child workspaces whose deleted chat history belongs in this sweep.
+  for (const repo of runtimeVisibleRepos(store)) {
+    if (isRepoOnCatalogHost(repo) && isFolderRepo(repo) && !ownedRepos.has(repo.id)) {
+      ownedRepos.set(repo.id, repo)
+    }
+  }
+  for (const repo of ownedRepos.values()) {
     signal?.throwIfAborted()
     const repoName = basename(repo.path).replace(/\.git$/, '')
     if (!repoName || isWslBackedPath(repo.path)) {
