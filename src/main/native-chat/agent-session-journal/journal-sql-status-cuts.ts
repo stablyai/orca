@@ -313,7 +313,11 @@ export function readUsageLimitBlock(
       return null
     }
     if (++seen > BLOCK_SCAN_LIMIT) {
-      return { startedAt: 0, earlyTries: Math.max(earlyTries, 2) }
+      return n > 0
+        ? { startedAt: 0, earlyTries: Math.max(earlyTries, 2) }
+        : chain > 0
+          ? { startedAt: ended, earlyTries: 0 }
+          : undefined
     }
     if (cmds.has(prev.item.itemId)) {
       continue
@@ -324,7 +328,7 @@ export function readUsageLimitBlock(
     }
     const t = readAgentJournalTurn(prev.item.body)
     const v = t && agentTurnVerdict({ state: t.state, outcome: readAgentJournalTurnOutcome(t) })
-    if (!t || v === 'success') {
+    if (!t || (v === 'success' && acct === target)) {
       break
     }
     if (v !== 'failure') {

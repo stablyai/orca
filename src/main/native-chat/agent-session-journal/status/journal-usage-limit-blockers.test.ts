@@ -19,6 +19,10 @@ import {
   type AgentSessionFailureFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import {
+  accountHoldReadiness,
+  accountHoldVerdict
+} from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-account-verdict'
+import {
   usageLimitContinueMessageId,
   usageLimitContinueTag
 } from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
@@ -330,7 +334,8 @@ it('derives usage-limit block across legacy rows, person retries, and carries co
 
 it('ends the block only on same-account success or elapsed reset, and marks truncated scans conservatively', () => {
   // Pattern symbols: P=client quota on A, C=host Continue on A, M=host mail on A,
-  // B=client quota on B, s=success on B, S=success on A, X=non-quota failure on A, K=cancelled on A.
+  // B=client quota on B, s=success on B, S=success on A, U=success on unknown account,
+  // X=non-quota failure on A, K=cancelled on A.
   const evalPattern = (pattern: string) => {
     const db = new Database(':memory:')
     const target = { sessionId: 'chat', epoch: 'epoch' }
@@ -347,7 +352,7 @@ it('ends the block only on same-account success or elapsed reset, and marks trun
         itemId: string,
         body: AgentJournalItemBody,
         turnScope: { kind: 'thread' } | { kind: 'turn'; turnItemId: string },
-        launch?: ReturnType<typeof acct>
+        launch?: object
       ) =>
         writeJournalDomainCurrentItem(db, target, {
           item: { itemId, sequence: ++seq, revision: 1, observedAt: at, turnScope, body },
@@ -392,9 +397,16 @@ it('ends the block only on same-account success or elapsed reset, and marks trun
             { kind: 'message', role: 'user', blocks: [{ type: 'text', text: msgId }] },
             { kind: 'thread' }
           )
-          const launch = acct(ch === 'B' || ch === 's' ? 'b' : 'a')
+          const launch =
+            ch === 'U'
+              ? { route: 'unknown', fence: 2, accountHome: { variable: 'CODEX_HOME', path: '/b' } }
+              : acct(ch === 'B' || ch === 's' ? 'b' : 'a')
           const outcome =
-            ch === 'S' || ch === 's' ? 'success' : ch === 'K' ? 'cancellation' : 'failure'
+            ch === 'S' || ch === 's' || ch === 'U'
+              ? 'success'
+              : ch === 'K'
+                ? 'cancellation'
+                : 'failure'
           putItem(
             id,
             {
@@ -429,19 +441,67 @@ it('ends the block only on same-account success or elapsed reset, and marks trun
       })
       const cut = readJournalSqlUsageLimitCut(
         new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch'))
-      )
-      return cut?.block
+      )!
+      const now = at + 30_000
+      const scope = {
+        scope: 'host',
+        account: {
+          key: 'a',
+          refresh: () => false,
+          read: () => ({
+            provider: 'codex' as const,
+            status: 'ok' as const,
+            error: null,
+            updatedAt: at + 5_000,
+            session: null,
+            weekly: {
+              usedPercent: 30,
+              resetsAt: reset,
+              windowMinutes: 10_080,
+              resetDescription: null
+            }
+          })
+        }
+      }
+      const record = { cut: cut.turnItemId }
+      const hold = accountHoldVerdict({
+        cut: { ...cut, resetsAt: cut.resetsAt! },
+        scope,
+        hold: record,
+        now,
+        movedCut: false,
+        awaitingRoom: false,
+        relaunched: false,
+        roomAt: () => undefined,
+        demand: { provider: 'codex', scope: 'all' }
+      })
+      return {
+        block: cut.block,
+        status: accountHoldReadiness({
+          hold,
+          record,
+          scope,
+          now,
+          sweep: { retryAt: 0 },
+          movedFree: false
+        })
+      }
     } finally {
       db.close()
     }
   }
 
-  expect(evalPattern('PCPBMP')).toEqual({ startedAt: at, earlyTries: 2 })
-  expect(evalPattern('PCMXP')).toEqual({ startedAt: at, earlyTries: 2 })
-  expect(evalPattern('PCMKP')).toEqual({ startedAt: at, earlyTries: 2 })
-  expect(evalPattern('PCMsP')).toEqual({ startedAt: at, earlyTries: 2 })
-  expect(evalPattern('PCMSPCMSP')).toBeUndefined()
-  expect(evalPattern('P'.repeat(14))).toEqual({ startedAt: at, earlyTries: 0 })
-  expect(evalPattern(`PCM${'B'.repeat(13)}P`)).toEqual({ startedAt: 0, earlyTries: 2 })
-  expect(evalPattern(`PCM${'P'.repeat(15)}`)).toEqual({ startedAt: 0, earlyTries: 2 })
+  expect(evalPattern('PCPBMP').block).toEqual({ startedAt: at, earlyTries: 2 })
+  expect(evalPattern('PCMXP').block).toEqual({ startedAt: at, earlyTries: 2 })
+  expect(evalPattern('PCMKP').block).toEqual({ startedAt: at, earlyTries: 2 })
+  expect(evalPattern('PCMsP').block).toEqual({ startedAt: at, earlyTries: 2 })
+  expect(evalPattern('PCMUP')).toEqual({
+    block: { startedAt: at, earlyTries: 2 },
+    status: 'reading_spent'
+  })
+  expect(evalPattern('PCMSPCMSP').block).toBeUndefined()
+  expect(evalPattern('P'.repeat(14)).block).toEqual({ startedAt: at, earlyTries: 0 })
+  expect(evalPattern(`${'s'.repeat(15)}P`)).toEqual({ block: undefined, status: 'ready' })
+  expect(evalPattern(`PCM${'B'.repeat(13)}P`).block).toEqual({ startedAt: 0, earlyTries: 2 })
+  expect(evalPattern(`PCM${'P'.repeat(15)}`).block).toEqual({ startedAt: 0, earlyTries: 2 })
 })
