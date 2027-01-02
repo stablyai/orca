@@ -1,5 +1,6 @@
 import type * as z from 'zod'
 import { openComputerCode } from '#shared/bots/sharing/bot-team-share-seal'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import {
   ComputerOpenAskedSchema,
   computerOpenPath,
@@ -7,12 +8,11 @@ import {
   ComputersSchema,
   type ComputerOpenAsk,
   type ComputersAnswer
-} from '#shared/connector-computer-contract'
+} from '#shared/connectors/connector-computer-contract'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-paths'
 import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { resolveMobileDeviceLabel } from '../../host-credentials/mobile-device-label'
 import { decodePairingUrl } from '../../pairing/pairing'
-import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'
 import type { PhoneAccount, PhoneToken } from '../phone-account'
 import { askService, type ServiceAnswer } from '../service-request'

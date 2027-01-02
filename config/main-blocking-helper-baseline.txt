@@ -9,6 +9,7 @@
 1 src/main/acp/process/acp-agent-connection.ts
 1 src/main/acp/shared-server/acp-shared-server-process.ts # one-shot: spawns one shared ACP server per account/launch key via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/acp/text-task/acp-text-task.ts
+1 src/main/acp/text-task/grok-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
 3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
@@ -195,7 +196,6 @@
 1 src/main/claude-accounts/service.ts
 1 src/main/claude-accounts/sign-in/claude-account-folder.ts
 7 src/main/claude-accounts/sign-in/claude-command-process.ts
-2 src/main/claude-usage/store.ts
 2 src/main/claude-usage/transcript-file-discovery.ts
 13 src/main/claude/agent-view/agent-view-install.ts # rmSync became removeTreeKeepingLinkTargetsSync
 2 src/main/claude/agent-view/agent-view-plugin.ts
@@ -262,8 +262,6 @@
 1 src/main/codex-accounts/runtime-home/wsl/legacy-wsl-auth-drains.ts
 1 src/main/codex-accounts/service.ts
 5 src/main/codex-cli/command.ts
-1 src/main/codex-usage/codex-usage-provider.ts
-1 src/main/codex-usage/store.ts
 1 src/main/codex/app-server/codex-app-server-connection.ts
 2 src/main/codex/app-server/codex-app-server-session.ts
 1 src/main/codex/app-server/shared-servers/codex-shared-server-windows-job.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
@@ -519,7 +517,6 @@
 1 src/main/google/pdf/google-pdf-text-client.ts
 1 src/main/google/pdf/google-pdf-text-worker-entry.ts
 1 src/main/grok-accounts/status.ts
-1 src/main/grok/grok-text-task.ts
 16 src/main/grok/hook-service.ts
 1 src/main/hang-watchdog/hang-detection-marker.ts
 1 src/main/hang-watchdog/main-thread-hang-watchdog.ts
@@ -657,8 +654,6 @@
 2 src/main/mcp-servers/terminal/terminal-mcp-wsl-servers.ts # resolves the managed WSL CLI launcher (getManagedWslCliDir) once per data folder per run
 1 src/main/memory/hydrate-local-pty-registry.ts
 13 src/main/mimo/hook-service.ts
-1 src/main/muse-usage/muse-usage-provider.ts
-1 src/main/muse-usage/store.ts
 1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/muse/hook-service.ts
 1 src/main/muse/msp/msp-connection.ts # one-shot: spawns one muse serve process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
@@ -693,7 +688,6 @@
 4 src/main/observability/index.ts
 4 src/main/observability/local-file-sink.ts
 2 src/main/omp/omp-transcript-import.ts
-2 src/main/opencode-usage/store.ts # scanOpenCodeUsageDatabasesViaWorker moved here from the deleted opencode-usage-provider.ts; net-neutral, matches claude-usage/store.ts
 1 src/main/opencode/model-launch/opencode-launch-model-context.ts
 2 src/main/opencode/opencode-private-server.ts
 2 src/main/opencode/opencode-pty-launch.ts
@@ -1585,7 +1579,6 @@
 1 src/main/updater/update-install-exit-watchdog.ts
 2 src/main/updater/updater-events.ts
 2 src/main/updater/windows-bridge-onehop/startup.ts # one-shot Windows signing-bridge startup/shutdown reusing resolveWindowsUpdateInstallDirectory and armUpdateInstallExitWatchdog (#66318)
-6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
 1 src/main/warp-themes/auto-discovered-theme-files.ts
 6 src/main/warp-themes/discovery.ts
 1 src/main/warp-themes/index.ts

@@ -37,7 +37,7 @@ const IDLE_SWARM_POLL_MS = 1_000
 const COMMAND_WATCH_RETRY_MS = 3_000
 const PENDING_SPAWN_WINDOW_MS = 20_000
 
-export type AntigravityChildObserverOptions = {
+type AntigravityChildObserverOptions = {
   brainDir?: string
   activePollMs?: number
   idleSwarmPollMs?: number

@@ -280,10 +280,7 @@ export async function activateBackendRuntime(
           desktopHome = home
         }
       )
-    : {
-        accountLaunch: createAccounts(),
-        desktopTerminal: host.desktopTerminal
-      }
+    : { accountLaunch: createAccounts(), desktopTerminal: host.desktopTerminal }
   const { loadAgentSessionClaimSigner } =
     await import('../runtime/agent-session/ownership/agent-session-claim-identity')
   const { createOrcadPairedEnvironmentOptions } =
@@ -378,7 +375,7 @@ export async function activateBackendRuntime(
     profileStore,
     accountLaunch?.prepareCodexSessionResume,
     desktopTerminal,
-    isDesktop
+    isDesktop ? { trustSavedRows: !host.windowRestoresTerminals } : undefined
   )
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.

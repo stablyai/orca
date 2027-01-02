@@ -1864,6 +1864,9 @@
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
       "moreRuns_one": "{{count}} more run",
       "moreRuns_other": "{{count}} more runs",
+      "needsYouCount": "{{count}} need you",
+      "needsYouCount_one": "{{count}} needs you",
+      "needsYouCount_other": "{{count}} need you",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -2359,6 +2362,7 @@
         "autoMergeAlreadyMergeable": "This pull request can already be merged. Use Merge instead of auto-merge.",
         "autoMergeDisableFailed": "Failed to disable auto-merge for pull request: {{detail}}",
         "autoMergeEnableFailed": "Failed to enable auto-merge for pull request: {{detail}}",
+        "checksHeadChanged": "The pull request updated to a newer commit. Review the latest checks before rerunning.",
         "issuePermissionDenied": "You don't have permission to edit this issue. Check your GitHub token scopes.",
         "issuesDisabled": "Issues are disabled on this repository.",
         "mergeQueueAddFailed": "Failed to add pull request to the merge queue: {{detail}}",
@@ -2777,7 +2781,7 @@
         "contextFull": "Context is full.",
         "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
-        "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+        "conversationOpenElsewhere": "This chat is open in another app, terminal or chat. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "couldNotRestart": "{{agent}} couldn't restart.",
         "couldNotStart": "{{agent}} couldn't start.",
@@ -2853,6 +2857,7 @@
         "signInThenSend": "Sign in, then send your message again.",
         "startFolderNotPrivate": "The {{folder}} folder in Orca's data folder isn't private.",
         "startFolderNotPrivateStep": "Let only the user who runs Orca own and open it, then send your message again.",
+        "startModelProviderMissing": "{{agent}} can't find this chat's model provider. Add it back to config.toml, or start a new chat.",
         "startNoAnswer": "The computer running this chat took too long.",
         "startNoAnswerHint": "On Linux, its user service (systemd) may not be answering.",
         "startNoAnswerStep": "Check whether it is overloaded, then send your message again.",
@@ -3180,6 +3185,9 @@
         "elsewhereRow_other": "{{chat}}, {{count}} workers running, opens chat",
         "elsewhereSpoken_one": "{{count}} worker running in other chats",
         "elsewhereSpoken_other": "{{count}} workers running in other chats",
+        "needsYouCount": "{{count}} need you",
+        "needsYouCount_one": "{{count}} needs you",
+        "needsYouCount_other": "{{count}} need you",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
         "subagentCount_one": "{{count}} subagent",
@@ -4206,6 +4214,11 @@
     "hiddenProjects": {
       "sectionTitle_one": "Hiding {{count}} project",
       "sectionTitle_other": "Hiding {{count}} projects"
+    },
+    "windowMarker": {
+      "aggregateNeedsYou": "{{count}} need you",
+      "aggregateNeedsYou_one": "{{count}} needs you",
+      "aggregateNeedsYou_other": "{{count}} need you"
     },
     "windowMenu": {
       "andMore_one": "and {{count}} more",

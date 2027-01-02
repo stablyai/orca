@@ -62,13 +62,14 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
     summary: 'List the provider model IDs installed agents can use at launch',
     rootHelp: {
       section: 'Agents',
-      summary: 'List provider model IDs for --model in agent launch and worker-start'
+      summary: 'List provider model IDs installed agents accept with --model'
     },
     usage: 'orca agent models [--agent <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree'],
     notes: [
       'Omit --agent to list models across every installed agent that supports model listing, grouped by agent. Pass --agent <id> to query one agent (find IDs with `orca agent installed`).',
-      'Use a listed model ID with --model in `orca agent launch` or `orca orchestration worker-start`.',
+      '--agent also takes a custom ACP agent by ID or unique name, for workspaces on the connected Orca host; not over SSH, in WSL or on another server. Without --agent, custom ACP agents are left out.',
+      'Use a listed model ID with --model in `orca agent launch` or bot setup, and for built-in agents also in `orca orchestration worker-start`. A custom ACP worker in `orca orchestration worker-start` takes the custom ACP agent ID (not display name), uses its configured chat settings, and refuses --model and --effort.',
       'Pass --worktree to read the catalog where that workspace runs agents. An Orca terminal uses its caller workspace by default. Other shells and explicitly selected remote servers use the connected host catalog.',
       'On the first query, Orca waits for the provider to list models. Some providers open a temporary discovery session. With --agent, JSON includes result.models[].id, the catalog origin and its timestamp; without --agent, JSON returns an array of `{ agent, models }` entries.'
     ],

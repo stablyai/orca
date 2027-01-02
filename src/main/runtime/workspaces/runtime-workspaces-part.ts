@@ -90,6 +90,12 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
     return this.recipeRemovals.owns(...args)
   }
 
+  trackRelayedWorkspaceRemoval(
+    ...args: Parameters<RecipeWorkspaceRemovals['trackRelayed']>
+  ): ReturnType<RecipeWorkspaceRemovals['trackRelayed']> {
+    return this.recipeRemovals.trackRelayed(...args)
+  }
+
   removeRecipeWorkspace(
     ...args: Parameters<RecipeWorkspaceRemovals['remove']>
   ): ReturnType<RecipeWorkspaceRemovals['remove']> {
