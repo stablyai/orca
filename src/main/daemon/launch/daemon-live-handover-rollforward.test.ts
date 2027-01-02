@@ -1,4 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -561,6 +562,8 @@ describe.skipIf(process.platform === 'win32')(
           })
           await client.request('createOrAttach', { sessionId: 'counter', ...shell })
           await client.request('createOrAttach', { sessionId: 'exits', ...shell })
+          // Ended through the host alone, as on Windows; elsewhere a session also signals its pid.
+          const closed = await getActiveRustPtyHostClient()?.spawnPty('/bin/sh', [], { env })
           const write = (sessionId: string, data: string): Promise<unknown> =>
             client.request('write', { sessionId, data: `${data}\n` })
           await write('exits', `while [ ! -f ${dir}/go ]; do sleep 0.02; done; exit 7`)
@@ -596,7 +599,19 @@ describe.skipIf(process.platform === 'win32')(
           let said = ''
           running.stdout.on('data', (chunk) => (said += chunk))
           running.stderr.on('data', (chunk) => (said += chunk))
+          if (stopAt === 'claimed') {
+            // Blocks this daemon, so it ends a terminal before it can see that the host dropped it.
+            const deadline = Date.now() + 10_000
+            while (!existsSync(join(dir, 'stopped')) && Date.now() < deadline) {
+              Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+            }
+            expect(getActiveRustPtyHostClient()?.isClosed).toBe(false)
+            closed?.kill()
+          }
           await vi.waitFor(() => expect(said).toContain('stopped'), { timeout: 10_000 })
+          if (stopAt !== 'claimed') {
+            closed?.kill()
+          }
           running.kill('SIGSTOP')
           const wake = (): void => {
             running.stdin.write('go\n')
@@ -636,6 +651,7 @@ describe.skipIf(process.platform === 'win32')(
           }
 
           await resized
+          await vi.waitFor(() => expect(closed?.hasExited).toBe(true))
           await vi.waitFor(() => expect(output).toContain('N400.'), { timeout: 15_000 })
           await write('counter', 'stty size')
           await vi.waitFor(() => expect(output).toContain('30 120'), { timeout: 5_000 })
@@ -644,8 +660,10 @@ describe.skipIf(process.platform === 'win32')(
           expect(new Set(lines).size).toBe(lines.length)
           if (stopAt !== 'resumed') {
             expect(lines).toHaveLength(400)
-            expect(source.host.listSessions().map((s) => s.sessionId)).toEqual(['counter'])
           }
+          await vi.waitFor(() =>
+            expect(source.host.listSessions().map((s) => s.sessionId)).toEqual(['counter'])
+          )
           // Outlasts the owner recheck.
           await new Promise((resolve) => setTimeout(resolve, 1_200))
           expect(await readFile(ownerFilePath, 'utf8')).toMatch(/^daemon-source pid:\d+\n$/)

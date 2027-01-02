@@ -87,9 +87,9 @@ export class RustPtyHandle implements pty.IPty {
   }
 
   /** A successor claimed the host. Listeners stay until this PTY is taken back or detached. */
-  suspend(): void {
+  suspend(unconfirmed: readonly Record<string, unknown>[] = []): void {
     if (!this.disposed && !this.exited) {
-      this.missed ??= new Map()
+      this.missed ??= new Map(unconfirmed.map((command) => [command.op, command]))
     }
   }
 
