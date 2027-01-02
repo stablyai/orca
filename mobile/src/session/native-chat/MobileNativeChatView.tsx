@@ -279,7 +279,7 @@ export function MobileNativeChatView({
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
-  const heldBot = useContext(MobileHeldBotContext)
+  const botHeld = useContext(MobileHeldBotContext) !== null
   const drawsChangedFilesCard = showsTurnDiffs && turnBot === null
   const firstScreen = useMobileBotFirstScreen(
     messages,
@@ -392,7 +392,6 @@ export function MobileNativeChatView({
         lockReason={offlineQueue.lockReason}
         waitingText={composerPlaceholder}
         hostOutage={hostOutage}
-        movingBot={heldBot}
       />
       <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
@@ -426,7 +425,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...{ ...offlineQueue.composerLock, ...Install.mobileInstallComposerLock(agentInstall) }}
-          sendDisabled={heldBot !== null || (!structuredActivityUi && hasPrompt)}
+          sendDisabled={botHeld || (!structuredActivityUi && hasPrompt)}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}

@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { CloudOff, MonitorUp } from 'lucide-react-native'
 import { Presence } from '../../../../components/motion/AutoHeight'
@@ -6,6 +7,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
 import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { stylesSheet } from '../../mobile-native-chat-view-styles'
+import { MobileHeldBotContext } from '../../use-mobile-held-bot'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import type { MobileNativeChatHostOutage } from '../../status/mobile-native-chat-host-outage'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -14,29 +16,27 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 export function MobileNativeChatInputLockStatus({
   lockReason,
   waitingText,
-  hostOutage,
-  movingBot = null
+  hostOutage
 }: {
   lockReason: MobileNativeChatInputLockReason | null
   waitingText: string
   hostOutage: MobileNativeChatHostOutage | null
-  /** The chat's bot, which says so while it is on its way to another computer. */
-  movingBot?: { name: string; movingTo?: string } | null
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const type = chatMetaType(useNativeChatFontScale())
+  const heldBot = useContext(MobileHeldBotContext)
   const outage =
     lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
       ? hostOutage
       : null
-  const moving = !outage && movingBot?.movingTo
+  const moving = !outage && heldBot?.movingTo
   const text = moving
     ? t(
         'bots.move.phone.moving',
         '{{name}} is moving to {{computer}}. You can write to it there in a moment.',
-        { name: movingBot.name, computer: moving }
+        { name: heldBot.name, computer: moving }
       )
     : lockReason === 'waiting'
       ? waitingText
