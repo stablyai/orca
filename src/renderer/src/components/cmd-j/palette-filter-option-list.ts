@@ -1,8 +1,7 @@
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
-  type ComposedSearchQuery,
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { compareDisplayName } from '#shared/worktree/display-name-order'
 import type { PaletteFilterOption } from './palette-filter-options'
@@ -25,18 +24,6 @@ type RankedPaletteFilterOptions = {
   unselectedIds: readonly string[]
   /** Selected rows omitted from ordered because there were too many to pin. */
   selectedCollapsed: boolean
-}
-
-const SEARCH_WORD_SEPARATOR = /\s+/
-
-function toSearchWords(query: string): readonly ComposedSearchQuery[] {
-  const trimmed = query.trim()
-  if (trimmed.length === 0) {
-    return []
-  }
-  return [...new Set(foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))].map(
-    toComposedSearchQuery
-  )
 }
 
 export function buildPaletteFilterOptionSearchText(label: string, detail: string): string {
@@ -72,7 +59,6 @@ export function rankPaletteFilterOptions({
     // Selected rows must stay reachable for unchecking even when they miss the query.
     if (
       !isSelected &&
-      searchWords.length > 0 &&
       !searchWords.every((word) => includesComposedSearchText(option.searchText, word))
     ) {
       continue
