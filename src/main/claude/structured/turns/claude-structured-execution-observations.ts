@@ -57,7 +57,9 @@ function observeClaudeExecutionModel(
   }
   session.reportedOptions.model = model
   session.reportedModelMutation = session.optionMutationSequence
-  return previous !== model ? { model } : null
+  const owed = session.turnModelOwed
+  delete session.turnModelOwed
+  return owed || previous !== model ? { model } : null
 }
 
 /** A session-scope refusal fallback swaps Claude's session model; a local one (subagent, /btw) does not. */

@@ -96,23 +96,19 @@ it.each([
     (store: Store) =>
       store
         .getState()
-        .removeWorktree({ id: WORKTREE, executionHostId: HOST, checkoutId: null }, false, {
-          mode: 'forget-local'
-        })
+        .removeWorktree({ id: WORKTREE, executionHostId: HOST }, false, { mode: 'forget-local' })
   ],
   [
     'a worktree with the ones nested in it',
     [WORKTREE, NESTED],
     (store: Store) =>
-      store
-        .getState()
-        .removeWorktree({ id: WORKTREE, executionHostId: HOST, checkoutId: null }, true, {
-          mode: 'forget-local',
-          approvedNestedWorktrees: [
-            { path: '/srv/feature/nested', head: 'a', branch: 'nested' },
-            { path: '/srv/feature', head: 'b', branch: 'feature' }
-          ]
-        })
+      store.getState().removeWorktree({ id: WORKTREE, executionHostId: HOST }, true, {
+        mode: 'forget-local',
+        approvedNestedWorktrees: [
+          { path: '/srv/feature/nested', head: 'a', branch: 'nested' },
+          { path: '/srv/feature', head: 'b', branch: 'feature' }
+        ]
+      })
   ],
   [
     'a folder workspace',
@@ -202,11 +198,9 @@ it('returns the same refusal for a Git worktree after Delete Anyway', async () =
     }
   })
   expect(
-    await store
-      .getState()
-      .removeWorktree({ id: WORKTREE, executionHostId: 'local', checkoutId: null }, false, {
-        allowFailedArchiveHook: true
-      })
+    await store.getState().removeWorktree({ id: WORKTREE, executionHostId: 'local' }, false, {
+      allowFailedArchiveHook: true
+    })
   ).toMatchObject({ ok: false, error: kept })
   expect(Object.values(store.getState().deleteStateByWorktreeId)).toEqual([
     expect.objectContaining({ error: kept, canForceDelete: false })

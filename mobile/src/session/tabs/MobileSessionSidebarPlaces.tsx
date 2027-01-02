@@ -135,7 +135,10 @@ export function MobileSessionSidebarPlaces({
           key={item.key}
           accessibilityLabel={
             item.badge
-              ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', { count: item.badge })
+              ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
+                  count: item.badge,
+                  defaultValue_one: 'Items, {{count}} needs you'
+                })
               : item.label
           }
           current={item.current}

@@ -71,7 +71,9 @@ export async function startGitCommonNarrowWatch(
     ['supervisor_crash_fuse', 'process_unavailable', 'subscribe_timeout'].includes(error.code)
 
   const reportWatchIssue = (error: Error): void =>
-    onWatchError ? onWatchError(error) : onEvents([{ type: 'update', path: worktreesDir }])
+    onWatchError
+      ? onWatchError(error)
+      : onEvents([{ type: 'update', path: worktreesDir, resync: true }])
 
   const disableNativeUpgradeIfTimeout = (error: unknown): void => {
     if (isWatcherProcessFailure(error) && error.code === 'subscribe_timeout') {
@@ -133,7 +135,7 @@ export async function startGitCommonNarrowWatch(
       await fallback?.unsubscribe().catch(() => {})
       await reconciliation.ensureStarted()
       // Resync past the polling window now that native events resume.
-      onEvents([{ type: 'update', path: worktreesDir }])
+      onEvents([{ type: 'update', path: worktreesDir, resync: true }])
     } finally {
       subscribing = false
     }

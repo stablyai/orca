@@ -17,6 +17,7 @@ import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
 import { readMobileWebBundleErrorCode } from './mobile-web-bundle-operations'
 import { decodeMobileWebBundleRange } from './mobile-web-bundle-range-decode'
 import type { MobileWebBundleAssetRead } from './mobile-web-bundle-reply-schemas'
+import { MOBILE_WEB_BUNDLE_WINDOW_STALL_MS, nextStallCheck } from './mobile-web-bundle-stall'
 
 const MAX_CONCURRENT_UNPACK_WORKERS = 4
 
@@ -63,7 +64,6 @@ type MobileWebBundlePackFetchArgs = {
   client: RpcClient
   buildId: string
   entries: readonly MobileWebBundleAssetRead[]
-  stallMs: number
   signal?: AbortSignal
   onActivity: () => void
   onFrameBytes: (bytes: number) => void
@@ -196,7 +196,7 @@ function handlePackControlEvent(event: unknown, ctx: PackStreamEventContext): vo
 }
 
 export function fetchMobileWebBundlePackStream(args: MobileWebBundlePackFetchArgs): Promise<void> {
-  const { client, buildId, entries, stallMs, signal } = args
+  const { client, buildId, entries, signal } = args
   if (entries.length === 0) {
     return Promise.resolve()
   }
@@ -251,7 +251,10 @@ export function fetchMobileWebBundlePackStream(args: MobileWebBundlePackFetchArg
         resolve()
       }
     }
-    const armStallTimer = (): void => {
+    const armStallTimer = (
+      delayMs = MOBILE_WEB_BUNDLE_WINDOW_STALL_MS,
+      quietSince = Date.now()
+    ): void => {
       if (stallTimer !== null) {
         clearTimeout(stallTimer)
       }
@@ -259,13 +262,19 @@ export function fetchMobileWebBundlePackStream(args: MobileWebBundlePackFetchArg
         return
       }
       stallTimer = setTimeout(() => {
-        const message = `mobile web bundle pack stream stalled: no frame arrived in ${stallMs}ms`
+        // Another fetch's windows say nothing about this stream, so only its own frames and the link count.
+        const next = nextStallCheck(client, quietSince, 0)
+        if (next !== null) {
+          armStallTimer(next.delayMs, next.quietSince)
+          return
+        }
+        const message = `mobile web bundle pack stream stalled: no frame arrived in ${Date.now() - quietSince}ms`
         finishError(
           !receivedAnyFrame && client.getState() === 'connected'
             ? new PackStreamFallbackError(message)
             : markRpcDeliveryUnknown(new Error(message))
         )
-      }, stallMs)
+      }, delayMs)
     }
     const onCallerAbort = (): void =>
       finishError(new MobileWebBundleFetchError('fetch-stopped', 'mobile web bundle fetch aborted'))

@@ -37,7 +37,6 @@ export function hasWorkspaceCleanupRiskEscalated(
   approvedCandidate: WorkspaceCleanupCandidate
 ): boolean {
   return (
-    isOtherCheckout(candidate, approvedCandidate) ||
     (shouldForceWorkspaceCleanupRemoval(candidate) &&
       !shouldForceWorkspaceCleanupRemoval(approvedCandidate)) ||
     (approvedCandidate.git.missingCheckout === true && candidate.git.missingCheckout !== true) ||
@@ -46,14 +45,6 @@ export function hasWorkspaceCleanupRiskEscalated(
       hasNewConcreteRisk(blockers, approvedCandidate.git.blockersByRepo?.[repo])
     )
   )
-}
-
-/** Reuses the refusal that says to refresh, which also brings the new id. */
-function isOtherCheckout(
-  { checkoutId }: WorkspaceCleanupCandidate,
-  approved: WorkspaceCleanupCandidate
-): boolean {
-  return !!checkoutId && !!approved.checkoutId && checkoutId !== approved.checkoutId
 }
 
 function hasNewConcreteRisk(
