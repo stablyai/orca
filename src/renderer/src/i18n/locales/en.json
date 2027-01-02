@@ -2184,6 +2184,10 @@
       "agentStatusHooks": {
         "wslDescription": "Show when agents are working, waiting or done. Turning this off stops Orca’s status hooks on this WSL host; hook entries shared with the Windows bridge stay in place."
       },
+      "codexAppVisibility": {
+        "title": "Hide Codex chats from the ChatGPT app",
+        "description": "Keep new Codex chats out of the Codex and ChatGPT apps' chat lists. Bot and worker chats always stay out."
+      },
       "codexHistorySharing": {
         "title": "Share Codex history across accounts",
         "description": "Resume chats across Codex accounts, including ~/.codex. Turning this off leaves shared history intact.",

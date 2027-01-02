@@ -2183,6 +2183,10 @@
       "agentStatusHooks": {
         "wslDescription": "顯示代理程式工作中、等待中與完成的狀態。關閉後會停止此 WSL 主機上的 Orca 狀態掛鉤；與 Windows 橋接共用的掛鉤項目仍會保留。"
       },
+      "codexAppVisibility": {
+        "title": "在 ChatGPT 應用程式中隱藏 Codex 聊天",
+        "description": "新的 Codex 聊天不會出現在 Codex 和 ChatGPT 應用程式的聊天清單中。機器人和 worker 聊天一律不會出現"
+      },
       "codexHistorySharing": {
         "title": "在帳戶之間共用 Codex 歷史記錄",
         "description": "跨 Codex 帳戶繼續聊天，包括 ~/.codex。關閉後仍會保留已共用的記錄。",

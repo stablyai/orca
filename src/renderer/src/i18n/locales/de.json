@@ -2183,6 +2183,10 @@
       "agentStatusHooks": {
         "wslDescription": "Anzeigen, wenn Agenten arbeiten, warten oder fertig sind. Deaktivieren stoppt Orcas Status-Hooks auf diesem WSL-Host; Hook-Einträge, die mit der Windows-Bridge geteilt werden, bleiben bestehen."
       },
+      "codexAppVisibility": {
+        "title": "Codex-Chats in der ChatGPT-App ausblenden",
+        "description": "Neue Codex-Chats erscheinen nicht in den Chatlisten der Codex- und ChatGPT-App. Bot- und Worker-Chats bleiben immer ausgeblendet."
+      },
       "codexHistorySharing": {
         "title": "Codex-Verlauf zwischen Konten teilen",
         "description": "Chats über Codex-Konten hinweg fortsetzen, einschließlich ~/.codex. Beim Deaktivieren bleibt der geteilte Verlauf erhalten.",

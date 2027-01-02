@@ -838,6 +838,10 @@
       "agentStatusHooks": {
         "wslDescription": "에이전트의 작업 중, 대기 중, 완료 상태를 표시합니다. 끄면 이 WSL 호스트에서 Orca의 상태 훅이 중지되며, Windows 브리지와 공유된 훅 항목은 그대로 유지됩니다."
       },
+      "codexAppVisibility": {
+        "title": "ChatGPT 앱에서 Codex 채팅 숨기기",
+        "description": "새 Codex 채팅을 Codex 및 ChatGPT 앱의 채팅 목록에 표시하지 않습니다. 봇과 워커 채팅은 항상 표시되지 않습니다."
+      },
       "codexHistorySharing": {
         "title": "계정 간 Codex 기록 공유",
         "description": "~/.codex를 포함한 여러 Codex 계정에서 채팅을 이어갑니다. 꺼도 공유된 기록은 유지됩니다.",
