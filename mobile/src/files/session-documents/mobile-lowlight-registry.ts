@@ -1,3 +1,4 @@
+import oneC from 'highlight.js/lib/languages/1c'
 import { common, createLowlight } from 'lowlight'
 
 export type LowlightInstance = ReturnType<typeof createLowlight>
@@ -97,7 +98,11 @@ function isCommonLanguageName(language: string): language is CommonLanguageName 
   return Object.hasOwn(common, language)
 }
 
-export function resolveCommonGrammarName(language: string): CommonLanguageName | null {
+// 1C is shipped separately from Lowlight's common grammar set.
+export function resolveMobileGrammarName(language: string): CommonLanguageName | '1c' | null {
+  if (language === '1c') {
+    return language
+  }
   if (isCommonLanguageName(language)) {
     return language
   }
@@ -123,11 +128,17 @@ function registerGrammarWithDependencies(
 }
 
 export function ensureLowlightLanguage(language: string): LowlightInstance | null {
-  const canonical = resolveCommonGrammarName(language)
+  const canonical = resolveMobileGrammarName(language)
   if (!canonical) {
     return null
   }
   const engine = getLowlight()
-  registerGrammarWithDependencies(engine, canonical)
+  if (canonical === '1c') {
+    if (!engine.registered(canonical)) {
+      engine.register(canonical, oneC)
+    }
+  } else {
+    registerGrammarWithDependencies(engine, canonical)
+  }
   return engine
 }

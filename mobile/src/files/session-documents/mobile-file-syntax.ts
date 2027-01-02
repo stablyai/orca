@@ -1,6 +1,6 @@
 import {
   ensureLowlightLanguage,
-  resolveCommonGrammarName,
+  resolveMobileGrammarName,
   type LowlightInstance
 } from './mobile-lowlight-registry'
 import { detectMobileFileLanguage, mobileSyntaxAlias } from './mobile-file-language'
@@ -43,7 +43,7 @@ const MAX_DIFF_LINE_HIGHLIGHT_SEGMENTS = 96
 export function resolveMobileSyntaxLanguage(filePath: string, preferredLanguage?: string): string {
   const detected = detectMobileFileLanguage(filePath, preferredLanguage)
   const normalized = mobileSyntaxAlias(detected)
-  return resolveCommonGrammarName(normalized) ? normalized : 'plaintext'
+  return resolveMobileGrammarName(normalized) ? normalized : 'plaintext'
 }
 
 export function highlightMobileCode(
