@@ -10,20 +10,20 @@ import { IPV4_PATTERN } from '#shared/browser/navigation/http-default-local-host
 import { parseLocalFileUrl } from '#shared/file-links/html-file-url'
 import { createListenerSet } from '#shared/collections/listener-set'
 
-const HOST_FILE_EXTENSIONS = new Set([
-  'css',
-  'html',
-  'js',
-  'jsx',
-  'json',
-  'md',
-  'py',
-  'toml',
-  'ts',
-  'tsx',
-  'yaml',
-  'yml'
-])
+// Real top-level domains (`bun.sh`, `docs.rs`) stay hosts, except `.md`, `.py` and `.java`.
+const HOST_FILE_EXTENSIONS = new Set(
+  `abap adoc apex astro bash bat bazel bzl cfg cjs clj cls cmake cmd conf config
+    containerfile cpp cs cscfg csdef cshtml csproj css csv cts cuh cxx dart dbproj diff
+    dockerfile ebuild eclass edn entitlements env erl ex excalidraw exs fs fsproj gemspec
+    geojson gjs go gql gradle graphql groovy gsh gts gvy hbs hcl hh hml hpp hrl hs htm html
+    hxx ini inl ino ipp ipynb java jenkinsfile jl js json jsonc jsonl jsp jspf jsx just ksh kt
+    kts lean less liquid lock log lua make markdown md mdx mermaid mjs mmd mod mts ndjson nim
+    nimble nims nix nuspec patch php phtml plist podspec prisma proj projitems proto pubxml
+    pug py pyi pyw qmd rake rb resw resx rmarkdown rmd rss rst sass sbt scala scss shproj sln
+    slnx smk sol sql sqlproj storyboard sum svelte svg svh swift tex tfstate tfvars toml tpp
+    trigger ts tsv tsx twig txt typ vb vbproj vcxproj vh vue webmanifest wixproj wsdl xcscheme
+    xhtml xib xml xsd xsl yaml yml zig zsh`.split(/\s+/)
+)
 
 const DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i
 const HTTP_SCHEME_PATTERN = /^https?:\/\//i

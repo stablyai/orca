@@ -106,6 +106,20 @@ describe('tab create entry file:// classification', () => {
   })
 })
 
+describe('tab create entry bare dotted names', () => {
+  it('treats source and text file names as files, but public and private domains as hosts', () => {
+    for (const fileName of ['main.go', 'App.vue', 'notes.txt', 'next.config.mjs']) {
+      expect(classifyTabEntryQuery(fileName, EMPTY_FILES).kind, fileName).toBe('new-file')
+    }
+    for (const host of ['bun.sh', 'docs.rs', 'wiki.corp', 'example.com']) {
+      expect(classifyTabEntryQuery(host, EMPTY_FILES), host).toEqual({
+        kind: 'host-url',
+        url: `https://${host}/`
+      })
+    }
+  })
+})
+
 describe('tab create entry .local / .localhost folder file creation', () => {
   it('does not offer create-file for bare local hosts, public/loopback URLs, explicit schemes, ports, queries, fragments, unsafe paths, loading/error states, or without a workspace', async () => {
     await ensureListedDomainParserLoaded()
@@ -218,15 +232,15 @@ describe('tab create entry file locations', () => {
       expect(first).toMatchObject({ kind: 'existing-file', relativePath })
       expect(first).not.toHaveProperty('location')
     }
-    // `.java`, `.rs` and `.go` names also read as web addresses.
-    for (const [query, relativePath, url] of [
-      ['Main.java:12', 'src/Main.java', 'https://main.java:12/'],
-      ['main.rs:12', 'src/main.rs', 'https://main.rs:12/'],
-      ['cart.go:12', 'src/cart.go', 'https://cart.go:12/']
-    ]) {
+    // `.rs` names also read as web addresses.
+    for (const [query, relativePath, next] of [
+      ['Main.java:12', 'src/Main.java', { kind: 'search' }],
+      ['main.rs:12', 'src/main.rs', { kind: 'host-url', url: 'https://main.rs:12/' }],
+      ['cart.go:12', 'src/cart.go', { kind: 'search' }]
+    ] as const) {
       expect(optionsFor(query)).toMatchObject([
         { kind: 'existing-file', relativePath, location: { line: 12 } },
-        { kind: 'host-url', url }
+        next
       ])
     }
     expect(optionsFor('localhost:3000')).toMatchObject([
