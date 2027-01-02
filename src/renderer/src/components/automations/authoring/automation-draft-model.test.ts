@@ -110,6 +110,15 @@ describe('botTargetPatch', () => {
     })
   })
 
+  it('saves turning the bot’s fallback agents on or off, and keeps a concurrent change of it', () => {
+    const on: AutomationBotTarget = { ...agent, useBotFallback: true }
+    expect(botTargetPatch(agent, on, agent)).toEqual({ bot: on })
+    expect(botTargetPatch(on, agent, on)).toStrictEqual({ bot: agent })
+    expect(botTargetPatch(agent, { ...agent, resultsTo: 'none' }, on)).toEqual({
+      bot: { ...on, resultsTo: 'none' }
+    })
+  })
+
   it('saves the local agent over a different agent selected concurrently', () => {
     expect(botTargetPatch(opened, agent, { ...opened, agentSetup: { agent: 'claude' } })).toEqual({
       bot: agent

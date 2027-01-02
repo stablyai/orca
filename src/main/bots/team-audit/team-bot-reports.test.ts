@@ -346,6 +346,11 @@ describe('what a team’s audit log is told of its bots', () => {
     )
     // What Orca keeps for itself is no setting.
     as(undefined, () => host.edited(bot, { ...bot, launchRevision: 3, sidebarOrder: 1 }))
+    const moved = { from: 'claude', to: 'codex', at: 3, sessionId: 'chat' } as const
+    const hold = { sessionId: 'chat', botAgent: 'claude', to: 'codex' } as const
+    host.edited(bot, { ...bot, lastFallback: moved, fallbackHolds: [hold] })
+    as(undefined, () => host.edited(bot, { ...bot, fallbackMode: 'shared' }))
+    as(undefined, () => host.edited(bot, { ...bot, fallbackMode: 'off' }))
     // Nor is a change that did not reach the disk one.
     as(undefined, () =>
       host.edited(bot, { ...bot, paused: true }, () => Promise.reject(new Error('disk full')))
@@ -362,7 +367,8 @@ describe('what a team’s audit log is told of its bots', () => {
       { action: 'settings_changed', actor: OWNER, settings: ['who_can_ask'] },
       { action: 'app_removed', actor: OWNER, app: 'github' },
       { action: 'settings_changed', actor: OWNER, settings: ['who_can_ask'] },
-      { action: 'app_removed', actor: OWNER, app: 'github' }
+      { action: 'app_removed', actor: OWNER, app: 'github' },
+      { action: 'settings_changed', actor: OWNER, settings: ['model'] }
     ])
   })
 

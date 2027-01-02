@@ -1,4 +1,5 @@
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
+import { returnedCardTargetFields } from '../journal-sql-turn-pick'
 import type Database from '../../../sqlite/sync-database'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -268,7 +269,7 @@ function holdUnsent(
                 ...(optsAgent ? { optionsAgent: optsAgent } : {})
               }
             : {}),
-          ...(submission.targetSelection ? { targetSelection: submission.targetSelection } : {})
+          ...returnedCardTargetFields(submission)
         }
         insertJournalDomainQueueRow(db, target, card)
         const sequence = step.cursor.sequence + 1

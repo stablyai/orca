@@ -25,6 +25,7 @@ import {
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { turnPickedByPerson } from './journal-sql-turn-picked-by-person'
 import {
   consumeJournalCutRow,
   hasPendingJournalSubmission,
@@ -44,7 +45,9 @@ export function latestRequestBoundary(
   floor: number,
   budget?: JournalCutRowBudget,
   switchingFrom?: string,
-  includeReports = false
+  includeReports = false,
+  /** Also reopens a failed turn without a limit whose fallback moves never started. */
+  reopensFailed = false
 ):
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
@@ -84,12 +87,17 @@ export function latestRequestBoundary(
     return item && (!floor || item.sequence > floor) ? item.body : null
   })
   const maxRows = budget?.remaining
-  // Only one refused host Continue may separate the latest request from its limit.
+  // Only one refused host Continue may separate the latest request from its limit; moves to a
+  // fallback agent, which name it, may be several.
   let retry: AgentJournalSubmission | undefined
+  let continued = false
   const skipUnsent = (send: AgentJournalSubmission) => {
-    if (retry || !unsentContinueTag(send)) {
+    const tag = unsentContinueTag(send)
+    const moves = reopensFailed || send.targetSelection !== undefined
+    if (!tag || (retry && unsentContinueTag(retry) !== tag) || (continued && !moves)) {
       return false
     }
+    continued ||= !moves
     retry = send
     return true
   }
@@ -127,7 +135,7 @@ export function latestRequestBoundary(
       return { kind: 'bounded' }
     }
     const limit = readJournalSqlTurnUsageLimit(state, item.itemId, floor)
-    if (!limit || !matchesLimit(retry, item.itemId, limit)) {
+    if ((!limit && !reopensFailed) || !matchesLimit(retry, item.itemId, limit ?? {})) {
       return { kind: 'none' }
     }
   }
@@ -203,6 +211,7 @@ function usageLimitCutForTurn(
       ...(latest.retryUnsent && { retryUnsent: true }),
       ...(retry && matchesLimit(retry, turnItemId, limit) && { retryStoppedCommands: true }),
       ...chainResult,
+      ...(turnPickedByPerson(state, latest.item) ? { explicitPick: true as const } : {}),
       ...(fence === undefined ? {} : { fence }),
       ...(model !== undefined ? { model } : {}),
       ...(startedAt === undefined ? {} : { turnStartedAt: startedAt }),
@@ -257,7 +266,8 @@ function matchesLimit(
   const resetsAt =
     limit.resetsAt ??
     (ptr?.resetFromSwitch && ptr.turnItemId === turnItemId ? ptr.resetsAt : undefined)
-  return resetsAt !== undefined && tag === usageLimitContinueTag({ turnItemId, resetsAt })
+  // A limit with no reset still chains: only a fallback move tags its continue without one.
+  return tag === usageLimitContinueTag({ turnItemId, resetsAt })
 }
 
 /** Follow only the automatic opener joins; unrelated requests end the chain. */

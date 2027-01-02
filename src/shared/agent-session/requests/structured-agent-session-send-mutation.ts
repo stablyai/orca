@@ -25,6 +25,8 @@ export type StructuredAgentSessionSendControl = {
   targetSelection?: StructuredAgentSessionTargetSelection
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
+  /** A fallback move's continue also takes a failed turn that ended interrupted or cancelled. */
+  failedTurnStopped?: true
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
 }
 
@@ -57,6 +59,7 @@ export function agentSessionSendControlFields(
     ...(send.failedTurnContinuationOfTurnItemId
       ? { failedTurnContinuationOfTurnItemId: send.failedTurnContinuationOfTurnItemId }
       : {}),
+    ...(send.failedTurnStopped ? { failedTurnStopped: true as const } : {}),
     ...(send.usageLimitContinuation ? { usageLimitContinuation: send.usageLimitContinuation } : {})
   }
 }

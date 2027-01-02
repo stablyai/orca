@@ -27,6 +27,16 @@ export function clearChatWorkerModelWaitStalls(state: ChatWorkerModelWaitReportS
   state.clearStalls.clear()
 }
 
+/** When a planned sleep that outlasts `silentSince` ends, or ended; it writes no journal row. */
+export function chatSleepEndAfter(
+  deps: ChatWorkerModelWaitDeps,
+  sessionId: string,
+  silentSince: number
+): number | undefined {
+  const sleepEnd = deps.chatSleepingUntil?.(sessionId) ?? 0
+  return sleepEnd > silentSince ? sleepEnd : undefined
+}
+
 type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
@@ -35,6 +45,8 @@ type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   lastRetry?: string
   earlyWaitingReported: boolean
   quietReported: boolean
+  /** The last tool scan failed: no tool seen running proves no hang. */
+  toolsUnread?: boolean
 }
 
 export function reportChatWorkerModelWaitElapsed(
@@ -50,6 +62,7 @@ export function reportChatWorkerModelWaitElapsed(
     state.earlyWaitingReported &&
     waitedMs >= WORKER_MODEL_WAIT_FOLLOWUP_MS
   clearChatWorkerModelWaitStalls(state)
+  const { silentSince } = state
   if (
     !toolName &&
     waitedMs < BACKGROUND_COMMAND_WAIT_MS &&
@@ -65,6 +78,8 @@ export function reportChatWorkerModelWaitElapsed(
     since: state.silentSince,
     waitedMs,
     ...(toolName ? { toolName } : followup ? {} : { lastSeen: state.lastRetry }),
+    stillSilent: () => chatSleepEndAfter(deps, sessionId, silentSince) === undefined,
+    ...(state.toolsUnread ? { toolsUnread: true as const } : {}),
     onStallRecorded: (clear) => state.clearStalls.add(clear)
   })
   if (!toolName && !followup && sent) {

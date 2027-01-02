@@ -322,3 +322,31 @@ it('publishes status after delayed options-reported commits an owed turn model',
   await eventually(() => expect(events.at(-1)?.model).toBe('gpt-6.3-astra'))
   expect(current.host.readStatusSummary(SESSION)?.model).toBe('gpt-6.3-astra')
 })
+
+it('keeps an effort a person set with a command as their pick until the agent changes it', async () => {
+  const current = await createQueuedMessageTestRig({
+    attach: { options: { model: 'gpt-6.3-astra', effort: 'low' } }
+  })
+  rig = current
+  const clientMessageId = await current.workingSend()
+  current.dispatch.mock.calls.at(-1)![0].onModelCommandAdmitted?.()
+  const previous = { model: 'gpt-6.3-astra', effort: 'low' }
+  await current.host.handleAdapterEvent({
+    type: 'options-reported',
+    sessionId: SESSION,
+    fence: 1,
+    acquisitionGeneration: 'generation-1',
+    reportedOptions: { model: 'gpt-6.3-astra', effort: 'high' },
+    commandSelection: { clientMessageId, previous, next: { effort: 'high' } }
+  })
+  const record = () => current.store.getRecord(SESSION)
+  await eventually(() => expect(record()?.options?.effort).toBe('high'))
+  expect(record()?.effortPicked).toBe(true)
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: 1,
+    options: previous,
+    now: NOW
+  })
+  expect(record()).not.toHaveProperty('effortPicked')
+})
