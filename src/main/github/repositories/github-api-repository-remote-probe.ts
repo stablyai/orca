@@ -17,7 +17,7 @@ import {
   getEnterpriseGitHubRepoSlugForRemoteUrl
 } from './github-enterprise-repository'
 import { classifyGitHubOwnerRepoFromRemoteUrl } from './github-ssh-host-alias-resolution'
-import { parseGitHubRemoteIdentity } from './github-remote-identity-parsing'
+import { parseGitHubRemoteCandidate } from './github-remote-identity-parsing'
 import {
   githubApiRepositoryProbeCacheKey,
   resolveGitHubApiRepositoryProbe
@@ -173,7 +173,7 @@ export async function findGitHubRemoteNameForRepository(
   const wantedPath = githubRepoIdentityKey({ owner: repository.owner, repo: repository.repo })
   for (const [remoteName, url] of parseGitRemoteFetchUrls(verbose)) {
     // Only a remote with this owner/repo is worth resolving its host.
-    const identity = parseGitHubRemoteIdentity(url)
+    const identity = parseGitHubRemoteCandidate(url)
     if (
       identity &&
       githubRepoIdentityKey({ owner: identity.owner, repo: identity.repo }) === wantedPath &&

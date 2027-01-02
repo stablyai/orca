@@ -7,6 +7,7 @@ import {
   parseGitHubOwnerRepo,
   parseGitHubOwnerRepoWithResolvedSshHostname,
   parseGitHubRemoteIdentity,
+  parseGitHubRemoteCandidate,
   rawSshTransportHost,
   remoteUrlUsesSshTransport
 } from './github-remote-identity-parsing'
@@ -170,6 +171,19 @@ describe('parseGitHubOwnerRepo', () => {
 })
 
 describe('scp-style remotes without a user', () => {
+  it('keeps a userless Enterprise candidate and its SSH alias separate from github.com', () => {
+    const remote = 'Git.Example.com:team/repo.git'
+    expect(parseGitHubRemoteCandidate(remote)).toEqual({
+      host: 'git.example.com',
+      sshAlias: 'Git.Example.com',
+      owner: 'team',
+      repo: 'repo'
+    })
+    expect(parseGitHubOwnerRepo(remote)).toBeNull()
+    expect(parseGitHubRemoteCandidate('gcrypt::team/repo.git')).toBeNull()
+    expect(parseGitHubRemoteCandidate('C:/team/repo.git')).toBeNull()
+  })
+
   it('reads github.com:owner/repo as GitHub over SSH and leaves every other user-less remote alone', () => {
     const ownerRepo = { owner: 'owner', repo: 'repo' }
     expect(parseGitHubOwnerRepo('github.com:owner/repo.git')).toEqual(ownerRepo)

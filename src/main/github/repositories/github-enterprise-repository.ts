@@ -13,9 +13,8 @@ import {
   type LocalGitExecOptions
 } from './github-repository-identity'
 import {
-  parseGitHubRemoteIdentity,
-  effectiveGitHubRemoteHost,
-  gitHubSshConfigHostAlias
+  parseGitHubRemoteCandidate,
+  effectiveGitHubRemoteHost
 } from './github-remote-identity-parsing'
 
 import { resolveSshConfigHostname } from './github-ssh-host-alias-resolution'
@@ -241,12 +240,12 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
   batch?: GitHubHostAuthBatch
 ): Promise<GitHubEnterpriseRepoSlug | null | undefined> {
   const context = githubRepoContext(repoPath, connectionId, localGitOptions)
-  const identity = parseGitHubRemoteIdentity(remoteUrl)
+  const identity = parseGitHubRemoteCandidate(remoteUrl)
   if (!identity) {
     return null
   }
   let effectiveHost = identity.host
-  const aliasHost = gitHubSshConfigHostAlias(remoteUrl)
+  const aliasHost = identity.sshAlias
   if (aliasHost) {
     const { hostname, resolved } = await resolveSshConfigHostname(aliasHost, context)
     if (!resolved || !hostname) {

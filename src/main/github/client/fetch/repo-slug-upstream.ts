@@ -7,8 +7,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import {
-  parseGitHubRemoteIdentity,
-  gitHubSshConfigHostAlias,
+  parseGitHubRemoteCandidate,
   effectiveGitHubRemoteHost,
   rawSshTransportHost,
   remoteUrlUsesSshTransport
@@ -180,7 +179,7 @@ export async function probeRepoUpstream(
       if (url === null) {
         return { upstream: undefined, origin }
       }
-      const parsed = parseGitHubRemoteIdentity(url)
+      const parsed = parseGitHubRemoteCandidate(url)
       if (!parsed) {
         return { upstream: null, origin }
       }
@@ -189,7 +188,7 @@ export async function probeRepoUpstream(
       }
       let host = parsed.host
       let hostResolved = true
-      const alias = gitHubSshConfigHostAlias(url)
+      const alias = parsed.sshAlias
       if (alias) {
         const resolved = await resolveSshConfigHostname(alias, context)
         if (resolved.resolved && resolved.hostname) {

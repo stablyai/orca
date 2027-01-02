@@ -93,6 +93,19 @@ export function gitHubSshConfigHostAlias(remoteUrl: string): string | null {
   return rawSshTransportHost(remoteUrl) ?? identity.host
 }
 
+/** A candidate only: the caller must resolve SSH aliases and verify the Enterprise host. */
+export function parseGitHubRemoteCandidate(
+  remoteUrl: string
+): (GitHubRemoteIdentity & { sshAlias: string | null }) | null {
+  const scp = parseScpRemoteUrl(remoteUrl)
+  if (scp && scp.user === null && foldGitHubWwwRemoteHost(scp.host) !== 'github.com') {
+    const path = parseGitHubRemotePath(scp.path)
+    return path ? { ...path, host: foldGitHubWwwRemoteHost(scp.host), sshAlias: scp.host } : null
+  }
+  const identity = parseGitHubRemoteIdentity(remoteUrl)
+  return identity ? { ...identity, sshAlias: gitHubSshConfigHostAlias(remoteUrl) } : null
+}
+
 export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdentity | null {
   const trimmed = remoteUrl.trim()
   const sshMatch = parseUserScpRemote(trimmed)
