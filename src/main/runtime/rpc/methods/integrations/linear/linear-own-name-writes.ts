@@ -18,6 +18,7 @@ import {
   LinearOwnNameChange,
   LinearOwnNameComment,
   LinearOwnNameIssue,
+  LinearOwnNameSubIssue,
   type LinearOwnNameWork
 } from '#shared/connectors/linear-own-name'
 import {
@@ -83,36 +84,40 @@ export async function commentUnderOwnName(
 
 export async function createUnderOwnName(
   own: LinearOwnName,
-  request: LinearCreateRequest
+  request: LinearCreateRequest,
+  runtime: OrcaRuntimeService
 ): Promise<LinearCreateResult> {
   const { title, body, state, assignee, labels, priority, writeId = randomUUID() } = request
   const { parentInput, parentCurrent, projectInput, estimate, dueDate } = request
   const isMe = assignee?.trim().toLowerCase() === 'me'
-  if (parentInput || parentCurrent || projectInput || estimate !== undefined || dueDate || isMe) {
+  if (projectInput || estimate !== undefined || dueDate || isMe) {
     throw notUnderOwnName(own)
   }
   const team = request.teamInput ?? request.teamKey
+  const fields = {
+    title,
+    writeId,
+    ...(body ? { body: checkedBody(body) } : {}),
+    ...(state ? { state } : {}),
+    ...(assignee ? { assignee } : {}),
+    ...(labels?.length ? { labels } : {}),
+    ...(priority === undefined ? {} : { priority })
+  }
+  const meta = { workspaceId: own.workspace.id, writeId, deduplicated: false }
+  if (parentInput || parentCurrent) {
+    const named = { input: parentInput, current: parentCurrent, context: request.context }
+    const { identifier } = await issueNamed(own, named, runtime)
+    const { issue, parent } = await own.ask(
+      { op: 'create_sub_issue', parent: identifier, ...(team ? { team } : {}), ...fields },
+      LinearOwnNameSubIssue
+    )
+    return { issue: { ...issue, parent }, meta }
+  }
   if (!team) {
     throw linearError('linear_team_required', 'Pass --team.')
   }
-  const { issue } = await own.ask(
-    {
-      op: 'create',
-      team,
-      title,
-      writeId,
-      ...(body ? { body: checkedBody(body) } : {}),
-      ...(state ? { state } : {}),
-      ...(assignee ? { assignee } : {}),
-      ...(labels?.length ? { labels } : {}),
-      ...(priority === undefined ? {} : { priority })
-    },
-    LinearOwnNameIssue
-  )
-  return {
-    issue: { ...issue, parent: null },
-    meta: { workspaceId: own.workspace.id, writeId, deduplicated: false }
-  }
+  const { issue } = await own.ask({ op: 'create', team, ...fields }, LinearOwnNameIssue)
+  return { issue: { ...issue, parent: null }, meta }
 }
 
 type Fields = Omit<Extract<LinearOwnNameWork, { op: 'set' }>, 'op' | 'issue'>

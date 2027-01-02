@@ -377,7 +377,7 @@ function unconfirmed(work: Change, workspaceId: string, message?: string): Error
   const retry =
     work.op === 'set'
       ? `Run \`orca linear issue ${work.issue} --workspace ${workspaceId} --json\` and check it before retrying.`
-      : `Retry once with the same text and options as \`orca linear ${work.op === 'create' ? 'create' : `comment add ${work.issue}`} --workspace=${workspaceId} --write-id=${work.writeId}\`: that makes no second one.`
+      : `Retry once with the same text and options as \`orca linear ${work.op === 'comment' ? `comment add ${work.issue}` : 'create'} --workspace=${workspaceId} --write-id=${work.writeId}\`: that makes no second one.`
   return linearError(
     'linear_write_unconfirmed',
     message ?? 'Linear may have applied the write, but Orca could not confirm it.',
@@ -390,9 +390,12 @@ function unconfirmed(work: Change, workspaceId: string, message?: string): Error
   )
 }
 
-type Change = Extract<LinearOwnNameWork, { op: 'comment' | 'create' | 'set' }>
+type Change = Extract<LinearOwnNameWork, { op: 'comment' | 'create' | 'create_sub_issue' | 'set' }>
 const isChange = (work: LinearOwnNameWork): work is Change =>
-  work.op === 'comment' || work.op === 'create' || work.op === 'set'
+  work.op === 'comment' ||
+  work.op === 'create' ||
+  work.op === 'create_sub_issue' ||
+  work.op === 'set'
 
 const REFUSAL_CODES: Readonly<Record<string, LinearErrorCode>> = {
   unavailable: 'linear_network_error',
@@ -411,7 +414,7 @@ function refused(
   const isNamed = refusal === 'not_found' || refusal === 'ambiguous'
   // A team, status, person or label of a change: only the message says which.
   const named =
-    work.op === 'create' || work.op === 'set'
+    work.op === 'create' || work.op === 'create_sub_issue' || work.op === 'set'
       ? 'linear_write_failed'
       : 'issue' in work
         ? 'linear_issue_not_found'
@@ -424,6 +427,6 @@ function refused(
 export function notUnderOwnName({ bot }: Pick<LinearOwnName, 'bot'>): Error {
   return linearError(
     'linear_permission_denied',
-    `${bot.name} works in Linear under its own name, as no account is connected for it. That way \`orca linear\` can do only: issue, search, team list, list-issues (--team, --query, --limit, --cursor), comment add, create (without --parent, --project, --estimate, --due-date and --assignee me), status set, assignee set --to-id, assignee clear, label add and label remove.`
+    `${bot.name} works in Linear under its own name, as no account is connected for it. That way \`orca linear\` can do only: issue, search, team list, list-issues (--team, --query, --limit, --cursor), comment add, create (without --project, --estimate, --due-date and --assignee me), status set, assignee set --to-id, assignee clear, label add and label remove.`
   )
 }

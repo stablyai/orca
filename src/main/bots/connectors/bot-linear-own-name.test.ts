@@ -506,6 +506,40 @@ it("says in Linear who a worker's comment is for, and never to try a lasting ref
   })
 })
 
+it("makes a sub-issue under the bot's own name, and says so when the cloud can't yet", async () => {
+  onTeam = true
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  const parent = { id: 'i0', identifier: 'ENG-9' }
+  const bodies: object[] = []
+  asked.mockImplementation(async (_path, { do: work }) => {
+    bodies.push(work)
+    return { ok: true, value: { ok: true, result: { issue: ISSUE, parent } } }
+  })
+  const params = { title: 'Add a test', parentInput: 'ENG-9' }
+  expect(await command('linear.issueCreate', params)).toMatchObject({ outcome: 'done', sent: 0 })
+  expect(bodies).toEqual([
+    {
+      op: 'create_sub_issue',
+      parent: 'ENG-9',
+      title: 'Add a test',
+      writeId: expect.any(String)
+    }
+  ])
+  // An older cloud refuses the whole command, so no top-level issue is made in its place.
+  asked.mockResolvedValue({ ok: false, status: 400, error: 'invalid_request' })
+  expect(await command('linear.issueCreate', params)).toMatchObject({
+    outcome: 'linear_permission_denied',
+    works: ['create_sub_issue'],
+    sent: 0
+  })
+  // A lost answer: the retry keeps its id.
+  asked.mockResolvedValue({ ok: false, status: null, error: null })
+  expect(await command('linear.issueCreate', params)).toMatchObject({
+    outcome: 'linear_write_unconfirmed',
+    data: { writeId: expect.any(String) }
+  })
+})
+
 it('begins no change late, and answers before the command line gives up', async () => {
   onTeam = true
   turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
