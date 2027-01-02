@@ -96,7 +96,7 @@ export async function getUntrackedPushRemoteNames(
   if (reviewSnapshot.probeFailed || !resolver || resolver.remoteNames.length === 0) {
     return []
   }
-  if (!resolver.hasTrackingConfig(branchName)) {
+  if (reviewSnapshot.gitConfigSignature && !resolver.hasTrackingConfig(branchName)) {
     return resolver.remoteNames
   }
   const trackedSnapshot = await getTrackedUpstreamSnapshot(
@@ -124,14 +124,16 @@ async function isProvenUntrackedByCachedReviewSource(
   const route = getTrackedUpstreamRoute(repoPath, connectionId, localGitOptions)
   const cached = reviewBranchSourceSnapshotStore.cache.get(route.cacheKey)
   if (
+    !route.signed ||
     !cached ||
+    !cached.gitConfigSignature ||
     cached.expiresAt <= Date.now() ||
     !cached.reviewSourceResolver ||
     cached.reviewSourceResolver.hasTrackingConfig(branchName)
   ) {
     return false
   }
-  const valid = await doesTrackedUpstreamCacheConfigSignatureMatch(cached, repoPath, route, true)
+  const valid = await doesTrackedUpstreamCacheConfigSignatureMatch(cached, repoPath, route, false)
   if (getTrackedUpstreamRoute(repoPath, connectionId, localGitOptions).runsIn !== route.runsIn) {
     return false
   }

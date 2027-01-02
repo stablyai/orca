@@ -30,6 +30,7 @@ vi.mock('../../../git/command-runner/git-exec-file', () => ({
 }))
 
 vi.mock('../../repositories/local-git-config-signature', () => ({
+  isNonGitHostDirectory: () => Promise.resolve(false),
   readLocalGitConfigSignature: () =>
     h.holdSignatures
       ? new Promise<string | undefined>((resolve) => h.signatureGates.push(resolve))
@@ -41,7 +42,11 @@ vi.mock('../../../git/remotes/effective-git-config-signature', () => ({
 }))
 
 import { setLocalGitRuntimeRouter } from '../../../git/command-runner/host-routing/local-git-runtime-route'
-import { getReviewBranchSource, getTrackedUpstreamBranch } from './tracked-upstream-branch'
+import {
+  getReviewBranchSource,
+  getTrackedUpstreamBranch,
+  getUntrackedPushRemoteNames
+} from './tracked-upstream-branch'
 import {
   getTrackedUpstreamRoute,
   reviewBranchSourceSnapshotStore,
@@ -232,5 +237,24 @@ describe('tracked upstream snapshot concurrency', () => {
     expect(entryFor()?.rawUpstreamsByBranchName?.get('feature')).toBe(
       'refs/remotes/fork/fork-feature'
     )
+  })
+
+  it('never lets an unsigned review snapshot override a newer tracked snapshot', async () => {
+    h.signature = undefined
+    const reviewLookup = getReviewBranchSource(REPO, 'feature')
+    await answerResolver()
+    await expect(reviewLookup).resolves.toMatchObject({ remoteName: 'origin' })
+    expect(reviewEntryFor()?.gitConfigSignature).toBeUndefined()
+
+    const forcedTracked = getTrackedUpstreamBranch(REPO, 'feature', null, {}, true)
+    await answerRefs('refs/remotes/origin/feature')
+    await expect(forcedTracked).resolves.toEqual({ remoteName: 'origin', branchName: 'feature' })
+
+    await expect(getTrackedUpstreamBranch(REPO, 'feature')).resolves.toEqual({
+      remoteName: 'origin',
+      branchName: 'feature'
+    })
+    await expect(getUntrackedPushRemoteNames(REPO, 'feature')).resolves.toEqual([])
+    expect(h.pending).toEqual([])
   })
 })

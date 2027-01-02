@@ -218,8 +218,8 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
 
     await expect(getTrackedUpstreamBranch(repoPath, 'untracked-branch')).resolves.toBeNull()
     await expect(getUntrackedPushRemoteNames(repoPath, 'untracked-branch')).resolves.toEqual([
-      'origin',
-      'fork'
+      'fork',
+      'origin'
     ])
     expect(callsIn(repoPath)).toEqual([])
 
