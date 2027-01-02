@@ -108,7 +108,8 @@ export class ChatAgentWatchdog {
           !this.isAgentGone(pane.paneKey) &&
           this.runningSeen.get(pane.paneKey) === seen
         ) {
-          return this.recordExit(pane, exitCode)
+          // A later command's code is not the agent's: the finish kept for the agent decides.
+          return this.recordExit(pane, agentsOwn ? exitCode : null)
         }
         return undefined
       })

@@ -9,11 +9,10 @@ type Finish = { exitCode: number | null; at: number; endedStopped?: true }
 export class ChatAgentShellFinishes {
   private readonly byPty = new Map<string, Finish>()
 
-  /** A suspension outlives later finishes: an unrelated command's code (`kill %1`'s 0 too) cannot tell how the
-   *  stopped agent ended. Only `forget` (the agent running again) or `endSuspension` clears it. */
+  /** The first finish is the agent's own and outlives later ones: an unrelated command's code (`kill %1`'s 0 too)
+   *  cannot tell how the agent ended. Only `take`, `forget` (the agent running again) or `endSuspension` clears it. */
   note(ptyId: string, exitCode: number | null, at: number): void {
-    const current = this.byPty.get(ptyId)
-    if (!current || (!isChatAgentSuspension(current.exitCode) && !current.endedStopped)) {
+    if (!this.byPty.has(ptyId)) {
       this.byPty.set(ptyId, { exitCode, at })
     }
   }

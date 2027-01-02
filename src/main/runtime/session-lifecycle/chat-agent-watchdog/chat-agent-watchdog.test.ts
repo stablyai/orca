@@ -400,6 +400,43 @@ describe('ChatAgentWatchdog when the heartbeat sees the shell before the finish'
       exit: { cause: 'gone' }
     })
   })
+
+  it('keeps a clean quit when a later shell command fails before the heartbeat confirms the exit', async () => {
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: null
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'shell',
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: () => () => {}
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    watchdog.noteCommandFinished(pane.ptyId, 0)
+    watchdog.noteCommandFinished(pane.ptyId, 1)
+    await watchdog.tick()
+
+    expect(watchdog.recordOf(pane.paneKey)?.state).toMatchObject({
+      phase: 'exited',
+      exit: { exitCode: 0, cause: 'clean' }
+    })
+  })
 })
 
 describe('ChatAgentWatchdog when the same session runs again before a finish is confirmed', () => {
