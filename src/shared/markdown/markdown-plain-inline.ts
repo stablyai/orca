@@ -42,6 +42,14 @@ function scanRunEnd(text: string, start: number, ch: string): number {
   return end
 }
 
+function scanMarksEnd(text: string, start: number): number {
+  let end = start
+  while (end < text.length && '*_~'.includes(text[end])) {
+    end += 1
+  }
+  return end
+}
+
 /** Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs stay verbatim. */
 function literalAt(text: string, index: number, prevCh: string): string {
   const ch = text[index]
@@ -245,7 +253,7 @@ function inlineTokens(
         angle.replacement !== '&' ||
         (angle.end >= literalEnd && text[index - 1] !== ';')
       ) {
-        pending.entities.push({ index: tokens.length, value: angle.replacement })
+        pending.deferred.push({ index: tokens.length, value: angle.replacement })
       }
       tokens.push(text.slice(index, angle.end))
     } else {
@@ -265,12 +273,10 @@ function inlineTokens(
     }
     const marker: DelimToken | null = classifyDelimiter(text, index, runEnd, ch)
     if (marker?.canClose && index < literalEnd) {
-      if (text[runEnd] === '(' && text[index - 1] !== '=') {
+      if ((text[runEnd] === '(' || text[runEnd] === '[') && text[index - 1] !== '=') {
         inQuery = false
       }
-      pending ??= { start: literalStart, entities: [] }
-      // A later candidate leaves intervening references inside the ambiguous URL tail.
-      pending.entities.length = 0
+      pending ??= { start: literalStart, deferred: [] }
       marker.literal = pending
     }
     tokens.push(marker ?? text.slice(index, runEnd))
@@ -287,7 +293,7 @@ function inlineTokens(
       index += literal.length
       if (index >= literalEnd) {
         literalStart = index - literal.length
-        literalEnd = literalTailEnd(text, index)
+        literalEnd = literalTailEnd(text, scanMarksEnd(text, index))
         inQuery = false
       }
       inQuery ||= index < literalEnd && URL_PARAMETERS.test(literal)
@@ -320,11 +326,12 @@ function inlineTokens(
     if ((ch === '!' && text[index + 1] === '[') || ch === '[') {
       const openBracket = ch === '!' ? index + 1 : index
       const rawClose = closeBracket.get(openBracket)
-      if (rawClose !== undefined) {
+      // Brackets inside a bare URL belong to it, unless an emphasis mark may have ended it.
+      if (rawClose !== undefined && (index >= literalEnd || pending)) {
         const linkEnd = linkEndOf(text, openBracket, rawClose, links, lastStopIndex, refDefs)
         if (linkEnd !== -1) {
           const labelClose = closeIndexOf(rawClose)
-          tokens.push(
+          const label =
             depth < 8
               ? stripInlineMarkdown(
                   source.slice(openBracket + 1, labelClose),
@@ -333,7 +340,12 @@ function inlineTokens(
                   isWholeSource
                 )
               : text.slice(openBracket + 1, labelClose)
-          )
+          if (pending && index < literalEnd) {
+            pending.deferred.push({ index: tokens.length, value: label })
+            tokens.push(text.slice(index, linkEnd))
+          } else {
+            tokens.push(label)
+          }
           index = linkEnd
           continue
         }

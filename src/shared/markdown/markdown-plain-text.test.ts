@@ -14,6 +14,33 @@ it('resolves shortcut references only when they are defined', () => {
   expect(markdownPlainText(source)).toBe('Read Guide, Logo, [TODO], [^1] and [Guide][missing].')
 })
 
+// Why: a defined `[0]` was resolved inside an address, so the preview showed a different address.
+it.each([
+  'https://example.org/?items[0]=a',
+  'https://example.org/[0]/a',
+  'http://[::1]/',
+  'http://[::1]:8080/[0]/a?b[1]=c&d[0]=e',
+  'https://example.org/?a![0]',
+  'https://example.org/?a[0][]=1',
+  'https://example.org/?a[0][1]=1',
+  'https://example.org/[0](x)/b',
+  'https://example.org/?a_[0]=1',
+  'https://example.org/?a[0]=b_&c[1]=2'
+])('keeps defined labels inside the bare address %s', (url) => {
+  const defs = '\n\n[0]: /a\n[1]: /b\n[::1]: /c\n[guide]: /g'
+  expect(markdownPlainText(`See ${url} then [Guide].${defs}`)).toBe(`See ${url} then Guide.`)
+})
+
+it('resolves links that directly follow an emphasized address', () => {
+  const defs = '\n\n[0]: /a\n[guide]: /g'
+  expect(markdownPlainText(`**https://example.org/?a[0]=1**[Guide]${defs}`)).toBe(
+    'https://example.org/?a[0]=1Guide'
+  )
+  expect(markdownPlainText(`_**https://example.org/[0]**[Guide](/g)_${defs}`)).toBe(
+    'https://example.org/[0]Guide'
+  )
+})
+
 it('preserves quoted file patterns with wildcard extensions', () => {
   // Why: `"*.test.*"` was not held as a glob, so its two stars read as emphasis and the command lost them.
   expect(markdownPlainText('**Found** tests with rg -g "*.test.*"')).toBe(
