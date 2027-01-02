@@ -3,7 +3,7 @@ import type { WebContents } from 'electron'
 import { captureOversizedViewportScreenshot } from './cdp-full-page-screenshot'
 import { captureScreenshot } from './cdp-screenshot'
 import type { CapturePaintHold } from '../debugger/guest-paint-hold'
-import { buildPrintToPdfOptions, CdpPdfStreamStore } from './cdp-print-to-pdf'
+import { buildPrintToPdfOptions, CdpPdfStreamStore, printPageToPdf } from './cdp-print-to-pdf'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { errorMessage } from '#shared/errors/error-message'
@@ -36,7 +36,7 @@ export class CdpPageCaptureCommands {
     }
     try {
       const pdf = await readRemoteCliAdmittedPage(this.webContents.id, () =>
-        this.webContents.printToPDF(buildPrintToPdfOptions(params))
+        printPageToPdf(this.webContents, buildPrintToPdfOptions(params))
       )
       // Printing can finish after disconnect; avoid orphaning a stream after client cleanup.
       if (!this.responder.isActiveClient(client)) {

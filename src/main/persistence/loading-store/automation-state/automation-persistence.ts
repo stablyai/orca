@@ -88,9 +88,14 @@ export class AutomationPersistence {
     private readonly preferences: ProfilePreferences
   ) {}
 
-  /** Its bot is on its way to another computer: it stays due, here or there. */
+  /** Its bot is on its way to another computer or owner: it stays due, here or there. */
   leavesWithBot({ bot }: Pick<Automation, 'bot'>): boolean {
-    return bot !== undefined && departureOf(this.runtime.state, bot.botId) !== undefined
+    const { state } = this.runtime
+    return (
+      bot !== undefined &&
+      (departureOf(state, bot.botId) ?? Reflect.get(state, `botOldOwner:${bot.botId}`)) !==
+        undefined
+    )
   }
 
   listAutomations(): Automation[] {

@@ -5,15 +5,17 @@ import type { AgentSessionLatestTurn } from '../../agent-session/agent-session-w
 import type { AgentJournalSubmission } from '../../agent-session/journal/agent-session-journal-types'
 import { nativeChatBotCardsOf } from '../../native-chat/bot-cards/native-chat-bot-card-kind'
 import { agentSessionFailureDetails } from '../../agent-session/failures/agent-session-start-problem-words'
-import type { BotSetupRefusal } from './bot-setup-steps'
+import type { BotSetupRefusal } from './bot-setup-status'
 import { readAgentSessionFailureFact } from '../../agent-session/failures/agent-session-failure'
 import type { AgentSessionAccountKind } from '../../agent-session/failures/agent-session-availability'
 import { isUnansweredStructuredAgentSessionDispatch } from '../../agent-session/requests/structured-agent-session-unanswered-dispatch'
 
-/** `failed`: the first turn ended without a word. `turn` is what it did, for its checklist.
+/** `failed`: the first turn ended without a word. `turn` is what it did, for its line.
  *  `refused`: why the host refused the kickoff before any turn opened (its agent did not start). */
 export type NativeChatFirstScreen = {
   phase: 'starting' | 'failed'
+  /** The kickoff's message; Try again sends another. */
+  kickoffId: string
   turn: readonly NativeChatMessage[]
   refused: BotSetupRefusal | null
 }
@@ -64,7 +66,7 @@ export function nativeChatFirstScreen(
   if (spoke) {
     return null
   }
-  return { phase: turnEnded ? 'failed' : 'starting', turn, refused }
+  return { phase: turnEnded ? 'failed' : 'starting', kickoffId: messages[notice].id, turn, refused }
 }
 
 export type KickoffSession = {
@@ -84,7 +86,7 @@ export function nativeChatKickoffRefusal(session: KickoffSession): BotSetupRefus
   return {
     reason: latest.reason ?? '',
     ...(providerDetail ? { providerDetail } : {}),
-    ...(fact ? { kind: fact.kind } : {}),
+    ...(fact ? { kind: fact.kind, failure: fact } : {}),
     ...(fact?.kind === 'notSignedIn'
       ? { notSignedIn: fact.account ? { account: fact.account } : {} }
       : {})
