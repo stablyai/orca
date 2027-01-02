@@ -14,7 +14,7 @@ import {
   selectOnboardingSettled,
   selectProactiveSurfaceBusy
 } from '@/store/onboarding/onboarding-settled-gate'
-import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
+import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 import type { WorktreeCardsIntroChoice } from '@/store/slices/ui/ui-slice-contract-contextual'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { trackWorktreeCardsIntroAction } from './worktree-card-style-telemetry'
@@ -61,9 +61,10 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     ['persistedUIReady', 'onboardingSettled'],
     selectOnboardingSettled
   )
-  const hiddenByRailPage = useAppStoreFields(
-    ['settings', 'activeView', 'appRailIntroStage'],
-    selectRailPageHidesWorkspaceList
+  // Off-screen behind a rail page or auto-hidden: the notice points at rows, so it waits for a docked list.
+  const listHidden = !useAppStoreFields(
+    ['settings', 'activeView', 'appRailIntroStage', 'sidebarOpen'],
+    selectWorkspaceListOpen
   )
   const railIntroOpen = useAppStoreKey('appRailIntroStage', (stage) => stage != null)
   const proactiveSurfaceBusy = useAppStoreFields(
@@ -77,7 +78,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
       canSwitchCardStyle === false &&
       onboardingSettled &&
       hasRanAgent &&
-      !hiddenByRailPage &&
+      !listHidden &&
       !proactiveSurfaceBusy,
     ['folderWorkspaces', 'worktreesByRepo'],
     ({ folderWorkspaces, worktreesByRepo }) => {
@@ -112,7 +113,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
       canSwitchCardStyle === null ||
       isPairedWebClientWindow() ||
       railIntroOpen ||
-      hiddenByRailPage ||
+      listHidden ||
       proactiveSurfaceBusy
     ) {
       return
@@ -191,7 +192,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     hasRanAgent,
     onboardingSettled,
     hasTwoWorkspaces,
-    hiddenByRailPage,
+    listHidden,
     proactiveSurfaceBusy
   ])
 
@@ -214,7 +215,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     }
   }, [minimalDisplayOpen, savedStyle, canSwitchCardStyle])
 
-  if (savedStyle === null || hiddenByRailPage || proactiveSurfaceBusy) {
+  if (savedStyle === null || listHidden || proactiveSurfaceBusy) {
     return null
   }
   if (savedStyle === 'v2') {

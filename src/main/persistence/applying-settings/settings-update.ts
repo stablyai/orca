@@ -114,6 +114,9 @@ export function updateSettings(
   if ('appRailAutoHide' in updates) {
     sanitizedUpdates.appRailAutoHide = updates.appRailAutoHide === true
   }
+  if ('leftSidebarAutoHide' in updates) {
+    sanitizedUpdates.leftSidebarAutoHide = updates.leftSidebarAutoHide === true
+  }
   if ('experimentalActivityCenter' in updates) {
     const railEnabled =
       'experimentalAppRail' in sanitizedUpdates

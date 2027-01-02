@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import { selectWorkspaceListLive } from '@/components/app-rail/app-rail-layout'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useActivityThreadInputs } from '../../activity/threads/use-agent-pane-threads'
@@ -52,7 +52,7 @@ export function useThreadsEngine({
   const listOpen = useAppStoreFieldsWhen(
     listsTerminals && threadListOnly,
     ['activeView', 'appRailIntroStage', 'settings', 'sidebarOpen'],
-    selectWorkspaceListOpen,
+    selectWorkspaceListLive,
     false
   )
   // A folded thread list keeps its number keys, so its terminals must stay counted.

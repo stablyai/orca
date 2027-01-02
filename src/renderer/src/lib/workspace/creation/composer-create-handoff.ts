@@ -10,6 +10,7 @@ import {
   continueBackgroundWorktreeCreation,
   runBackgroundWorktreeCreation
 } from '@/lib/workspace/creation/worktree-creation-flow'
+import { openWorkspaceListUnlessAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 
 // Why: composer preflight (PR fetch, hook checks, settings writes) can stall on
@@ -139,7 +140,7 @@ export function scheduleComposerCreateHandoff({
           store.updatePendingWorktreeCreation(existingCreationId, { loaderVisible: true })
           store.setActivePendingWorktreeCreation(existingCreationId)
           store.setActiveView('terminal')
-          store.setSidebarOpen(true)
+          openWorkspaceListUnlessAutoHidden(store)
         }
         return
       }

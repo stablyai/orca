@@ -25,7 +25,10 @@ import { useLiveDashboardSnapshot } from './snapshot/useLiveDashboardSnapshot'
 import { useAgentDashboardTelemetry } from './board/use-agent-dashboard-telemetry'
 import { useTranslate } from '@/i18n/use-translate'
 import { resolveSidebarDrawerLeftEdge } from '@/components/sidebar/chrome/sidebar-drawer-left-edge'
-import { selectAppRailWidth, selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import {
+  selectWorkspaceListLeft,
+  selectWorkspaceListLive
+} from '@/components/app-rail/app-rail-layout'
 import { appStoreActions } from '@/store/actions'
 
 // Nested interactive overlays own Escape before the companion sheet; exclude the sheet’s own role=dialog marker.
@@ -106,7 +109,7 @@ export function AgentDashboardDrawer({
   const t = useTranslate()
   const open = useAppStoreKey('agentDashboardDrawerOpen')
   const setOpen = appStoreActions.setAgentDashboardDrawerOpen
-  const sidebarOpen = useAppStore(selectWorkspaceListOpen)
+  const sidebarOpen = useAppStore(selectWorkspaceListLive)
   const sidebarWidth = useAppStoreKey('sidebarWidth')
   const [menuOpen, setMenuOpen] = useState(false)
   const boardRef = useRef<HTMLDivElement | null>(null)
@@ -189,7 +192,7 @@ export function AgentDashboardDrawer({
     return () => document.removeEventListener('keydown', handleKeyDown, true)
   }, [close, open])
 
-  const railWidth = useAppStore(selectAppRailWidth)
+  const railWidth = useAppStore(selectWorkspaceListLeft)
   const { left: drawerLeft, leftCss: drawerLeftCss } = resolveSidebarDrawerLeftEdge({
     sidebarOpen,
     sidebarWidth,

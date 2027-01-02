@@ -73,6 +73,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   leftSidebarAppearanceMode: LeftSidebarAppearanceMode
   leftSidebarTintColor?: string
   leftSidebarTintOpacity?: number
+  /** A collapsed left sidebar waits off-screen and slides over the content on left-edge hover or keyboard focus. */
+  leftSidebarAutoHide?: boolean
   appIcon: AppIconId
   appFontFamily: string
   editorAutoSave: boolean

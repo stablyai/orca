@@ -1,4 +1,5 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { selectWorkspaceListAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 import type { Translate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
@@ -13,7 +14,10 @@ export const WORKSPACE_LIST_REGION_ID = 'workspace-list-region'
 
 // Every field is required so a reader that lists its store keys cannot leave one out.
 type AppRailOnState = {
-  settings: Pick<GlobalSettings, 'experimentalAppRail' | 'appRailAutoHide'> | null
+  settings: Pick<
+    GlobalSettings,
+    'experimentalAppRail' | 'appRailAutoHide' | 'leftSidebarAutoHide'
+  > | null
   appRailIntroStage: AppRailIntroStage | null
 }
 type AppRailLayoutState = AppRailOnState & Pick<UISlice, 'appRailPreview'>
@@ -96,6 +100,29 @@ export function selectWorkspaceListShown(
   state: AppRailPageState & Pick<UISlice, 'sidebarOpen'>
 ): boolean {
   return showsWorkspaceSidebarForView(state.activeView) && selectWorkspaceListOpen(state)
+}
+
+type WorkspaceListState = AppRailPageState & Pick<UISlice, 'sidebarOpen'>
+
+/** The list's rows are mounted: docked open, or auto-hidden and one hover away. */
+export function selectWorkspaceListMounted(
+  state: Pick<WorkspaceListState, 'settings' | 'sidebarOpen'>
+): boolean {
+  return state.sidebarOpen || selectWorkspaceListAutoHidden(state)
+}
+
+/** The list works at its full width, docked or floating. Constant across a peek, so peeking cancels nothing in it. */
+export function selectWorkspaceListLive(state: WorkspaceListState): boolean {
+  return selectWorkspaceListMounted(state) && !selectRailPageHidesWorkspaceList(state)
+}
+
+/** Where the list starts: right of the docked rail, or of the floating rail (6px inset, 48px wide, 6px gap). */
+export function selectWorkspaceListLeft(
+  state: WorkspaceListState & Pick<UISlice, 'appRailPreview'>
+): number {
+  return selectWorkspaceListAutoHidden(state) && selectAppRailAutoHide(state)
+    ? 60
+    : selectAppRailWidth(state)
 }
 
 /** Width the rail and the workspace list take from the window together. */

@@ -23,6 +23,7 @@ import {
   getWorktreeCreationIndeterminate
 } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
+import { openWorkspaceListUnlessAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 
 type CreationSurfaceOptions = {
   /** False once the user is elsewhere: the create goes on in the sidebar. */
@@ -152,7 +153,7 @@ function addPendingCreation(
   if (loaderVisible) {
     store.setActiveView('terminal')
   }
-  store.setSidebarOpen(true)
+  openWorkspaceListUnlessAutoHidden(store)
 }
 
 /** Start creation without blocking the composer; the pending panel owns preparation and errors. */
@@ -170,7 +171,7 @@ export function runBackgroundWorktreeCreation(
       store.updatePendingWorktreeCreation(existingCreationId, { loaderVisible: true })
       store.setActivePendingWorktreeCreation(existingCreationId)
       store.setActiveView('terminal')
-      store.setSidebarOpen(true)
+      openWorkspaceListUnlessAutoHidden(store)
     }
     return existingCreationId
   }
@@ -219,7 +220,7 @@ export function continueBackgroundWorktreeCreation(
   if (options.revealCreationSurface !== false) {
     store.setActivePendingWorktreeCreation(creationId)
     store.setActiveView('terminal')
-    store.setSidebarOpen(true)
+    openWorkspaceListUnlessAutoHidden(store)
   }
   startWorktreeCreation(creationId, request, options)
   return true
@@ -279,7 +280,7 @@ export function retryBackgroundWorktreeCreation(creationId: string): void {
   })
   store.setActivePendingWorktreeCreation(creationId)
   store.setActiveView('terminal')
-  store.setSidebarOpen(true)
+  openWorkspaceListUnlessAutoHidden(store)
   startWorktreeCreation(creationId, request)
 }
 

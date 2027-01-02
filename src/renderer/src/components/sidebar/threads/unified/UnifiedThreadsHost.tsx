@@ -8,7 +8,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'reac
 import { directCopyIdentity } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
-import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
+import {
+  selectWorkspaceListLive,
+  showsWorkspaceSidebarForView
+} from '@/components/app-rail/app-rail-layout'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import { selectSidebarProjectsShown } from '../../worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { CLOSE_WORKSPACE_BOARD_EVENT } from '../../workspace-board/surface/useWorkspaceBoardPanel'
@@ -88,7 +91,8 @@ function useUnifiedThreadSources() {
       'collapsedGroups'
     ],
     (state) =>
-      selectWorkspaceListShown(state) &&
+      showsWorkspaceSidebarForView(state.activeView) &&
+      selectWorkspaceListLive(state) &&
       !selectSidebarShowingAgents(state) &&
       selectSidebarProjectsShown(state)
   )

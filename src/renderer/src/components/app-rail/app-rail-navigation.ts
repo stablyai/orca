@@ -7,6 +7,7 @@ import {
   isLiveEntry,
   isViewEntry
 } from '@/store/slices/ui/workspace-navigation-history'
+import { selectWorkspaceListAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 import { shownStartPage } from '@/store/slices/ui/start-page-state'
 import { selectRailPageHidesWorkspaceList } from './app-rail-layout'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
@@ -123,7 +124,8 @@ function isListRailItemActive(
 
 /**
  * Re-clicking an active list item (Workspaces or Activity) toggles the list; from anywhere else it returns to the
- * list showing that body and never collapses it.
+ * list showing that body and never collapses it. Workspaces clicked on another page leaves an auto-hidden list hidden:
+ * the workspace is what the user went back to, and docking the list would refit its terminals.
  */
 export function activateListRailItem(store: RailNavigationStore, item: ListRailItemId): void {
   const { getState } = store
@@ -131,9 +133,10 @@ export function activateListRailItem(store: RailNavigationStore, item: ListRailI
     getState().toggleSidebar()
     return
   }
+  const returning = item === 'workspaces' && getState().activeView !== 'terminal'
   returnToTerminalView(store)
   getState().setSidebarBody(listRailItemBody(item))
-  if (!getState().sidebarOpen) {
+  if (!getState().sidebarOpen && !(returning && selectWorkspaceListAutoHidden(getState()))) {
     getState().setSidebarOpen(true)
   }
 }
@@ -154,6 +157,9 @@ export function showWorkspaceListThen(store: RailNavigationStore, action?: () =>
     return false
   }
   activateWorkspacesRailItem(store)
+  if (!store.getState().sidebarOpen) {
+    store.getState().setSidebarOpen(true)
+  }
   action?.()
   return true
 }

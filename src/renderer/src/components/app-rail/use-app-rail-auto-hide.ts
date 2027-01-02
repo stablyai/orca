@@ -6,6 +6,8 @@ export const PEEK_OPEN_DELAY_MS = 90
 /** Grace after the pointer leaves, so overshooting the rail by a few pixels does not slam it shut. */
 export const PEEK_HIDE_DELAY_MS = 320
 
+type IsHeld = (keyboardFocused?: boolean) => boolean
+
 export type AppRailAutoHide = {
   /** The auto-hidden rail is floated back over the content. */
   peeking: boolean
@@ -31,33 +33,47 @@ function clearTimer(timerRef: React.RefObject<number | null>): void {
   }
 }
 
+// The workspace list's hover region also holds the titlebar and a docked rail, which stay put and keep their focus.
+function slidingPart(root: HTMLElement): HTMLElement {
+  return root.querySelector<HTMLElement>('[data-floating-workspace-list]') ?? root
+}
+
+// A control the pointer clicked keeps focus after the rail slides away; drop it so nothing focused sits off-screen.
+function hideRail(rail: HTMLElement, setPeeking: (peeking: boolean) => void): void {
+  const active = document.activeElement
+  if (active instanceof HTMLElement && slidingPart(rail).contains(active)) {
+    active.blur()
+  }
+  setPeeking(false)
+}
+
 // Module-level (refs and a state setter in, nothing captured from a render) so the effect that schedules it needs no
 // lint suppression, which would make the React Compiler skip the hook.
 function scheduleHide(
   hideTimerRef: React.RefObject<number | null>,
   pointerInsideRef: React.RefObject<boolean>,
   railRef: React.RefObject<HTMLElement | null>,
-  setPeeking: (peeking: boolean) => void
+  setPeeking: (peeking: boolean) => void,
+  isHeld: IsHeld = (keyboardFocused) => keyboardFocused === true
 ): void {
   clearTimer(hideTimerRef)
   hideTimerRef.current = window.setTimeout(() => {
     hideTimerRef.current = null
     const rail = railRef.current
-    // :hover too, because a rail that slid in under a still pointer may not have had its pointerenter yet.
-    if (!rail || pointerInsideRef.current || rail.matches(':hover')) {
+    if (!rail || pointerInsideRef.current) {
       return
     }
-    // Menus close by many paths, so re-check on the same grace instead of hooking each one.
-    if (railMenuOpen(rail) || keyboardFocusIn(rail)) {
-      scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking)
+    // Menus close by many paths, so re-check on the same grace instead of hooking each one. :hover too: a rail under a
+    // still pointer may not have had its pointerenter yet, and gets none if the pointer leaves right after a menu closed.
+    if (
+      rail.matches(':hover') ||
+      railMenuOpen(rail) ||
+      isHeld(keyboardFocusIn(slidingPart(rail)))
+    ) {
+      scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking, isHeld)
       return
     }
-    // A control the pointer clicked keeps focus after the rail slides away; drop it so nothing focused sits off-screen.
-    const active = document.activeElement
-    if (active instanceof HTMLElement && rail.contains(active)) {
-      active.blur()
-    }
-    setPeeking(false)
+    hideRail(rail, setPeeking)
   }, PEEK_HIDE_DELAY_MS)
 }
 
@@ -65,10 +81,13 @@ function scheduleHide(
  * Dock-style auto-hide for the rail: the left-edge lip opens it after a short hover intent, keyboard focus opens it
  * at once, and it hides once the pointer has left, no menu opened from the rail is still open, and keyboard focus has
  * moved elsewhere. Off, it reports never peeking and does nothing.
+ * The workspace list shares it and passes a stable `isHeld`: more reasons to stay out, and turning auto-hide on (the
+ * user collapsed the list) then hides at once unless one of them holds.
  */
 export function useAppRailAutoHide(
   autoHide: boolean,
-  railRef: React.RefObject<HTMLElement | null>
+  railRef: React.RefObject<HTMLElement | null>,
+  isHeld?: IsHeld
 ): AppRailAutoHide {
   const [peeking, setPeeking] = useState(false)
   const pointerInsideRef = useRef(false)
@@ -86,9 +105,9 @@ export function useAppRailAutoHide(
   const pointerLeft = useCallback((): void => {
     pointerInsideRef.current = false
     if (peeking) {
-      scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking)
+      scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking, isHeld)
     }
-  }, [peeking, railRef])
+  }, [isHeld, peeking, railRef])
 
   useEffect(() => {
     if (!autoHide) {
@@ -100,12 +119,18 @@ export function useAppRailAutoHide(
     }
   }, [autoHide])
 
+  useEffect(() => {
+    if (autoHide && isHeld && !isHeld() && railRef.current) {
+      hideRail(railRef.current, setPeeking)
+    }
+  }, [autoHide, isHeld, railRef])
+
   // A peek that opened with the pointer elsewhere (keyboard focus, or turning auto-hide on) still needs a hide check.
   useEffect(() => {
     if (autoHide && peeking && !pointerInsideRef.current) {
-      scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking)
+      scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking, isHeld)
     }
-  }, [autoHide, peeking, railRef])
+  }, [autoHide, isHeld, peeking, railRef])
 
   // Native, not React: React's enter/leave follow the fiber tree, so a portaled menu still counts as inside the rail.
   useEffect(() => {
@@ -116,6 +141,10 @@ export function useAppRailAutoHide(
     const enter = (): void => {
       pointerInsideRef.current = true
       clearTimer(hideTimerRef)
+      // A rail out only because the list peeks must not leave from under the pointer once the list docks.
+      if (rail.closest('[data-workspace-list-auto-hide="peeking"]')) {
+        setPeeking(true)
+      }
     }
     rail.addEventListener('pointerenter', enter)
     rail.addEventListener('pointerleave', pointerLeft)
@@ -166,11 +195,15 @@ export function useAppRailAutoHide(
         ) {
           clearTimer(hideTimerRef)
           setPeeking(true)
+          // A focused list control that removes itself fires no blur, so the list keeps checking instead of waiting.
+          if (isHeld && !pointerInsideRef.current) {
+            scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking, isHeld)
+          }
         }
       },
       onBlurCapture: () => {
         if (peeking && !pointerInsideRef.current) {
-          scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking)
+          scheduleHide(hideTimerRef, pointerInsideRef, railRef, setPeeking, isHeld)
         }
       }
     }

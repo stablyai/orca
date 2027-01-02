@@ -1,5 +1,6 @@
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { AgentSessionLaunchPlan } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { openWorkspaceListUnlessAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
@@ -131,7 +132,7 @@ export function launchPreparedDirectWorkItemInWindow(args: {
     return { ok: false, message }
   }
   if (args.activate) {
-    useAppStore.getState().setSidebarOpen(true)
+    openWorkspaceListUnlessAutoHidden(useAppStore.getState())
   }
   if (structuredResult.completed) {
     return { ok: true }

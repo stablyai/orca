@@ -7,12 +7,19 @@ export function isPageNavigation(previous: TopLevelView, next: TopLevelView): bo
   return next !== previous && next !== 'terminal'
 }
 
-/** Observes every activeView write (actions, close*Page, history replay). Call once from the store's state creator. */
+/**
+ * Observes every activeView write (actions, close*Page, history replay). Call once from the store's state creator.
+ * Collapsing the sidebar closes the drawer too: an auto-hidden list stays mounted, and an open drawer would hold it out.
+ */
 export function installPageNavigationClosesAgentDrawer(
   api: Pick<ChunkedStoreApi<AppState>, 'setState' | 'subscribeKeys'>
 ): void {
-  api.subscribeKeys(['activeView'], (state, previous) => {
-    if (state.agentDashboardDrawerOpen && isPageNavigation(previous.activeView, state.activeView)) {
+  api.subscribeKeys(['activeView', 'sidebarOpen'], (state, previous) => {
+    const collapsed = previous.sidebarOpen && !state.sidebarOpen
+    if (
+      state.agentDashboardDrawerOpen &&
+      (collapsed || isPageNavigation(previous.activeView, state.activeView))
+    ) {
       api.setState({ agentDashboardDrawerOpen: false })
     }
   })
