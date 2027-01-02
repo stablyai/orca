@@ -120,3 +120,39 @@ export async function moveChatDaemonBack(
     client.disconnect()
   }
 }
+
+/**
+ * Moves a v77 daemon with chats to v76, the one other address it accepts, so that an Orca downgraded
+ * to v77 can start its own there. Returns where it is; refused or unclear, it is used where it was.
+ */
+export async function vacateV77Address(
+  runtimeDir: string,
+  found: ReturnType<typeof endpointAt>
+): Promise<ReturnType<typeof endpointAt>> {
+  if (
+    found.protocolVersion !== 77 ||
+    !(await claimFreeAddress(runtimeDir, 76).catch(() => false))
+  ) {
+    return found
+  }
+  const aside = endpointAt(runtimeDir, 76)
+  const [client, moved] = [new DaemonClient(found), new DaemonClient(aside)]
+  try {
+    await client.ensureConnectedWithin(CONNECT_TIMEOUT_MS)
+    const launchNonce = client.getDaemonIdentity()?.launchNonce
+    const reply = await client
+      .request<RebindEndpointResult>('rebindEndpoint', aside, REBIND_TIMEOUT_MS)
+      .catch(() => null)
+    if (reply) {
+      return reply.rebound ? aside : found
+    }
+    // A lost reply may follow a completed move, so ask at the new address.
+    await moved.ensureConnectedWithin(CONNECT_TIMEOUT_MS)
+    return launchNonce && moved.getDaemonIdentity()?.launchNonce === launchNonce ? aside : found
+  } catch {
+    return found
+  } finally {
+    client.disconnect()
+    moved.disconnect()
+  }
+}

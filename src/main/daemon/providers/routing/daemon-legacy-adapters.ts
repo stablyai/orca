@@ -19,6 +19,7 @@ import {
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
 import type { CrossProtocolHandoverOptions } from '../../launch/daemon-live-handover-gate'
+import { vacateV77Address } from '../../launch/daemon-move-aside'
 import { tryCrossProtocolDaemonHandover } from '../../launch/daemon-live-handover'
 import { isFileMissing } from '#shared/errors/errno-code'
 
@@ -153,7 +154,8 @@ export async function createLegacyDaemonAdapters(
     legacyProtocolVersions ? { protocolVersions: legacyProtocolVersions } : undefined
   )
   const remaining: DaemonPtyAdapter[] = []
-  for (const endpoint of endpoints) {
+  for (const found of endpoints) {
+    const endpoint = currentEndpoint ? await vacateV77Address(runtimeDir, found) : found
     let imported: string | undefined
     if (currentEndpoint && endpoint.protocolVersion >= RUST_PTY_HANDOVER_PROTOCOL_VERSION) {
       let status = await tryCrossProtocolDaemonHandover({
