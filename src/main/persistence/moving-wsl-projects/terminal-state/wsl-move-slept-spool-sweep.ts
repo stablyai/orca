@@ -1,3 +1,5 @@
+import { rm } from 'node:fs/promises'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
@@ -19,7 +21,16 @@ export function sweepOrphanedWslMoveSleptSpools(userDataPath: string): void {
   }
   for (const name of names) {
     if (!live.has(name)) {
-      rmSync(join(userDataPath, WSL_MOVE_SLEPT_SPOOL_DIR, name), { recursive: true, force: true })
+      const path = join(userDataPath, WSL_MOVE_SLEPT_SPOOL_DIR, name)
+      const options = { recursive: true, force: true }
+      // Each new move uses a fresh id. Only the snapshot of orphan names must precede it.
+      if (isDesktopCoreOwnerBackend()) {
+        void rm(path, options).catch((error) =>
+          console.warn('[wsl-move] Could not remove old scrollback:', error)
+        )
+      } else {
+        rmSync(path, options)
+      }
     }
   }
 }
