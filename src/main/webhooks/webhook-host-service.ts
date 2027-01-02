@@ -69,7 +69,7 @@ export type WebhookHostServiceDeps = {
   botExists: (botId: string) => boolean
   /** Bots on agents the previous release can't read; their hooks stay out of the ledger file it reads. */
   newerAgentBotIds: () => ReadonlySet<string>
-  /** Bots whose move here is decided, and that are not saved yet. */
+  /** Bots that are here only with what they bring or left: on their way here and not saved yet, or gone. */
   comingBotIds?: () => ReadonlySet<string>
   bot: (botId: string) => Bot | undefined
   /** The bot's "couldn't finish" notification, on this computer and paired phones; never an agent turn. */
