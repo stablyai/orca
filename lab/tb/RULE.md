@@ -36,3 +36,10 @@ Here the new daemon (protocol 78) already serves the app when it takes over from
 - Whole takeovers: "moved in" does not exist; the time to "old one leaves" takes its place.
 
 Reported as rows of their own for both kinds of update, over all stops but `hold-go`: resized, closed, and ended by itself in the window. Each must be all of them.
+
+## Script fault in 53292806243, found 2 January, before any run was repeated
+
+Linux x64 and arm64 passed whole. On Windows, 0 of 200 whole takeovers, run one at a time, lost a shell, but about 1 in 7 of the stops did, run six at once, at every step, also where the new daemon had died before it touched anything; some "dead" shells were "alive" later. Windows gives process numbers out again at once, and the script ended and judged processes by number alone, so one lane ended another's shells. A process now counts only if it was born before its number was known. Mac numbers also wrap within minutes there.
+Lines seen twice (Windows only, 1 in the answer, gone in the next answer): not explained yet, so the answer's text around them is now kept. The limit stays: nothing twice.
+Mac broke after 70 good takeovers, main and fix alike: the first daemon of a run did not start. The reason is now kept.
+win-off, win-on and mac-arm64 are run again whole, and so are the protocol-changing setups on them. Nothing else changes.

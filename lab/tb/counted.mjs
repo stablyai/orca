@@ -1,5 +1,5 @@
 // LAB ONLY. node counted.mjs DIR HOST OUT: DIR holds main, main2, fix, fix2. First whole takeovers, main and fix in turn; then a stop at each step.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -36,24 +36,79 @@ const app = (lab, ud, version, mode) =>
       try {
         done(JSON.parse(o.trim().split('\n').at(-1)))
       } catch {
-        done({ bad: `${code} ${signal} ${o.slice(-300)} ${e.slice(-600)}` })
+        done({ bad: `${code} ${signal} ${o.slice(-300)} ${e.slice(-1500)}` })
       }
     })
   })
-const alive = (p) => {
+// A process number is used again soon on Windows and Mac, so a process counts as ours only if it was born before we knew its number.
+let ask
+if (process.platform === 'win32') {
+  const sh = spawn(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-Command',
+      `while ($null -ne ($l = [Console]::In.ReadLine())) { $r = @(); foreach ($i in $l.Split(',')) { try { $r += "$i=" + ([DateTimeOffset](Get-Process -Id ([int]$i) -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds() } catch {} }; [Console]::Out.WriteLine('R' + ($r -join ',')) }`
+    ],
+    { windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] }
+  )
+  const waiting = []
+  let text = ''
+  sh.stdout.on('data', (d) => {
+    const l = (text + d).split('\n')
+    text = l.pop()
+    for (const x of l) {
+      waiting.shift()(
+        new Map(
+          x
+            .trim()
+            .slice(1)
+            .split(',')
+            .filter(Boolean)
+            .map((y) => y.split('=').map(Number))
+        )
+      )
+    }
+  })
+  sh.unref()
+  ask = (pids) =>
+    new Promise((ok) => {
+      waiting.push(ok)
+      sh.stdin.write(`${pids.join(',')}\n`)
+    })
+} else if (process.platform === 'darwin') {
+  ask = async (pids) => {
+    const r = spawnSync('ps', ['-o', 'pid=,stat=,lstart=', '-p', pids.join(',')], {
+      encoding: 'utf8',
+      env: { ...process.env, LC_ALL: 'C' }
+    })
+    return new Map(
+      r.stdout
+        .split('\n')
+        .map((l) => /^\s*(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(l))
+        .filter((m) => m && !m[2].startsWith('Z'))
+        .map((m) => [Number(m[1]), Date.parse(m[3])])
+    )
+  }
+} else {
+  ask = async (pids) => new Map(pids.filter(running).map((p) => [p, 0]))
+}
+function running(p) {
   try {
     process.kill(p, 0)
+    return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${p}/stat`, 'utf8'))
   } catch (e) {
     return e.code === 'EPERM'
   }
-  if (process.platform === 'linux') {
-    try {
-      return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${p}/stat`, 'utf8'))
-    } catch {
-      return false
-    }
+}
+/** Of these process numbers, known since these times, the ones whose process still runs. */
+const ours = async (known) => {
+  const list = [...known].filter(([p]) => p && p !== process.pid)
+  if (!list.length) {
+    return []
   }
-  return true
+  const born = await ask(list.map(([p]) => p))
+  return list.filter(([p, t]) => born.has(p) && born.get(p) <= t + 50).map(([p]) => p)
 }
 const read = (f) => {
   try {
@@ -92,17 +147,20 @@ const one = async (step, rep, from, to) => {
   const ud = fs.mkdtempSync(join(tmpdir(), 'tk-')),
     d = join(ud, 'daemon'),
     v = { name, rep, from, to },
-    pids = new Set()
+    pids = new Map(),
+    know = (p, t = Date.now()) => {
+      if (p && !(pids.get(p) <= t)) {
+        pids.set(p, t)
+      }
+    }
   const end = async () => {
     for (const p of points(d)) {
-      pids.add(p.pid)
+      know(p.pid, p.at)
     }
-    for (const p of pids) {
-      if (p && p !== process.pid && alive(p)) {
-        try {
-          process.kill(p, 'SIGKILL')
-        } catch {}
-      }
+    for (const p of await ours(pids)) {
+      try {
+        process.kill(p, 'SIGKILL')
+      } catch {}
     }
     await sleep(300)
     try {
@@ -112,25 +170,43 @@ const one = async (step, rep, from, to) => {
   const a = await app(from, ud, '1.0.0', 'make')
   if (a.bad || !a.pids) {
     v.bad = a.bad ?? JSON.stringify(a).slice(0, 600)
+    if (process.platform === 'darwin') {
+      const all = spawnSync('ps', ['-axo', 'comm='], { encoding: 'utf8' }).stdout.split('\n'),
+        n = {}
+      for (const x of all) {
+        n[x.split('/').at(-1)] = (n[x.split('/').at(-1)] ?? 0) + 1
+      }
+      v.machine = [
+        all.length,
+        Object.entries(n)
+          .toSorted((x, y) => y[1] - x[1])
+          .slice(0, 8)
+      ]
+      v.logs = fs.existsSync(d)
+        ? fs.readdirSync(d).map((f) => [f, f.endsWith('.log') ? read(join(d, f))?.slice(-900) : ''])
+        : 'no folder'
+    }
     keep(v)
     return end()
   }
   const old = a.launch.pid,
     shells = a.pids,
-    living = () =>
-      Object.keys(shells)
-        .filter((k) => alive(shells[k]))
+    living = async () => {
+      const up = await ours(pids)
+      return Object.keys(shells)
+        .filter((k) => up.includes(shells[k]))
         .join('')
+    }
   for (const p of [old, a.hostPid, ...Object.values(shells)]) {
-    pids.add(p)
+    know(p)
   }
   const note = (x) => {
     for (const s of x?.seen ?? []) {
-      pids.add(s.pid)
-      pids.add(s.holder)
+      know(s.pid)
+      know(s.holder)
     }
-    pids.add(x?.launch?.pid)
-    pids.add(x?.respawn?.pid)
+    know(x?.launch?.pid)
+    know(x?.respawn?.pid)
     return x
   }
   const ownerFile = fs.readdirSync(d).find((f) => f.endsWith('.owner')),
@@ -157,11 +233,12 @@ const one = async (step, rep, from, to) => {
     listed: b.alive,
     size: b.size,
     lines: b.lines,
+    twice: b.twice,
     failed: b.failed,
     bad: b.bad,
     said: b.said,
-    old: alive(old),
-    shells: living(),
+    old: (await ours([[old, pids.get(old)]])).length === 1,
+    shells: await living(),
     moved: b.moved,
     respawn: b.respawn,
     server: b.seen?.at(-1)?.holder === old ? 'old' : 'new'
@@ -177,7 +254,7 @@ const one = async (step, rep, from, to) => {
     v.firstLookAfter = Math.round(since)
     if (rep % 2) {
       await wait()
-      v.at75 = living()
+      v.at75 = await living()
     }
     // The next start of the app, which takes over from whoever holds the terminals now.
     const c = note(await app(CROSS ? to : to === 'main' ? 'main2' : 'fix2', ud, '3.0.0', 'open'))
@@ -187,15 +264,16 @@ const one = async (step, rep, from, to) => {
       seen: c.seen?.at(-1),
       listed: c.alive,
       lines: c.lines,
+      twice: c.twice,
       size: c.size,
       bad: c.bad,
-      shells: living(),
+      shells: await living(),
       server: c.seen?.at(-1)?.holder === old ? 'old' : 'new',
       tookOver: points(d).filter((p) => p.n === '7 moved in').length
     }
     if (!(rep % 2)) {
       await wait()
-      v.at75 = living()
+      v.at75 = await living()
     }
   }
   v.log = [d, join(ud, 'logs')]

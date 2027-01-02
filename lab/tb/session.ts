@@ -120,7 +120,9 @@ const holder = async (c: DaemonClient) => {
 const out: Record<string, unknown> = { mode, version }
 if (mode === 'make') {
   out.launch = await go()
-  const c = await connect(),
+  const c = await connect().catch((e) => {
+      throw new Error(`${why(e)}; launch ${JSON.stringify(out.launch)}; ${said.join(' | ')}`)
+    }),
     pids: Record<string, unknown> = {}
   for (const id of ['a', 'b', 'c', 'd', 'e']) {
     pids[id] = (await create(c, id)).pid
@@ -258,6 +260,15 @@ if (mode === 'make') {
       missing: all.slice(1).reduce((s, v, i) => s + Math.max(0, v - all[i] - 1), 0),
       repeated: all.length - new Set(all).size
     }
+    // Where a line stands twice: which part of the answer, and the text around it.
+    const twice = [...new Set(all.filter((v, i) => all.indexOf(v) !== i))].slice(0, 3)
+    out.twice = twice.map((v) =>
+      [...t.matchAll(new RegExp(`N ${v} \\.`, 'g'))].map((m) => ({
+        at: m.index,
+        part: [...t.slice(0, m.index).matchAll(/"(\w+)":/g)].at(-1)?.[1],
+        text: t.slice(Math.max(0, m.index - 90), m.index + 90)
+      }))
+    )
     c.disconnect()
   } catch (e) {
     out.failed = why(e)
