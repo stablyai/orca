@@ -6,7 +6,7 @@ import { appendCrashReportSignatureLines } from './crash-report-signature-lines'
 import { formatCrashReportExitCode } from './crash-report-exit-code'
 import { appendBoundaryAttributionLines } from './crash-report-attribution-lines'
 import type { CrashReportAttribution } from './react-update-depth-attribution'
-import { sanitizeCrashReportString } from './crash-report-redaction'
+import { sanitizeCrashReportNotes, sanitizeCrashReportString } from './crash-report-redaction'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 export type CrashReportStatus = 'pending' | 'sent' | 'dismissed'
@@ -167,7 +167,7 @@ function appendUserNotesLines(lines: string[], notes: string | undefined): void 
   if (!boundedNotes) {
     return
   }
-  const sanitized = sanitizeCrashReportString(boundedNotes, MAX_USER_NOTES_SANITIZE_LENGTH)
+  const sanitized = sanitizeCrashReportNotes(boundedNotes, MAX_USER_NOTES_SANITIZE_LENGTH)
   const wasTruncated = inputWasClamped || sanitized.length > MAX_USER_NOTES_LENGTH
   const formattedNotes = wasTruncated
     ? `${sliceAtCodeUnitLimit(
