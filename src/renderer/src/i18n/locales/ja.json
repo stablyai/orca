@@ -28880,7 +28880,7 @@
       "chatPasteCode": "コードを貼り付け",
       "chatPasteCodeLabel": "サインイン後に Google が表示するコード、またはそのページのアドレス",
       "apiKeyGet": "API キーを取得",
-      "launchesUse": "新しいターミナルはこのアカウントを使用します",
+      "launchesUse": "新しいターミナルで使用",
       "chatsUse": "チャットはこのアカウントを使用します",
       "chatBillingDetail": "従量課金",
       "chatBillingShort": "GCP",

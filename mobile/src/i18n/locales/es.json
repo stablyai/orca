@@ -89,7 +89,7 @@
       "title": "Cuentas",
       "useReset": "Usar un restablecimiento",
       "antigravitySaved": "Cuenta de Google guardada",
-      "antigravityLaunchesUse": "Los nuevos terminales usan esta cuenta",
+      "antigravityLaunchesUse": "Los nuevos terminales la usan",
       "antigravityChatsUse": "Los chats usan esta cuenta",
       "antigravityChanged": "La cuenta de Antigravity cambió. Selecciona una guardada para volver a ella.",
       "antigravitySwitched": "Cambiado a {{account}}. Los chats nuevos ya usan esta cuenta. Los chats con un turno en curso cambian en su próximo mensaje.",
