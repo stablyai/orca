@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useNativeChatQuickCommandsMenu } from '../../native-chat/pane/actions/use-native-chat-quick-commands-menu'
 import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
 import { isGroupFocusedInStore } from './is-group-focused-in-store'
@@ -154,8 +155,39 @@ export function TabGroupPaneActionsMenu({
     return () => observer.disconnect()
   }, [open, setOpen, quickCommandsSlotRef])
 
+  const closeLabel = t(
+    'auto.components.tab.group.TabGroupPanel.closePaneColumn',
+    'Close split pane'
+  )
+
   return (
     <>
+      {/* Why: one click closes a split pane; it gives way before Command does, and ⋯ still offers it. */}
+      {onCloseGroup ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={closeLabel}
+              // Why: a press must not activate this pane first, or its sibling takes focus on close.
+              {...keepFocusPressProps}
+              onClick={(event) => {
+                event.stopPropagation()
+                onCloseGroup()
+              }}
+              className="my-auto flex size-6 shrink-0 items-center justify-center gap-1 rounded-md text-muted-foreground hover:bg-accent/50 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent @min-[481px]/tab-strip:w-auto @min-[481px]/tab-strip:px-1.5 @max-[189px]/tab-strip:hidden group-has-[[data-pinned-home-with-strip]]/tab-strip-row:@max-[229px]/tab-strip:hidden"
+            >
+              <X className="size-4 @min-[481px]/tab-strip:size-3.5" />
+              <span className="text-[12px] font-medium @max-[480px]/tab-strip:hidden">
+                {closeLabel}
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            {closeLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       <Tooltip>
         <DropdownMenu modal={false} open={open} onOpenChange={handleOpenChange}>
           <TooltipTrigger asChild>
