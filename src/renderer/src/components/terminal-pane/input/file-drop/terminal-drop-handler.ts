@@ -13,10 +13,7 @@ import {
   readWorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
 import { captureTerminalDropTarget } from './terminal-drop-target'
-import {
-  isTerminalDropConfirmedShellForeground,
-  resolveTerminalDropTargetShell
-} from './terminal-drop-shell'
+import { resolveTerminalDropTargetShell } from './terminal-drop-shell'
 import { writeTerminalDropPathsToCapturedTarget } from './terminal-drop-path-writer'
 import { resolveInternalTerminalDropPane } from './terminal-drop-pane-resolution'
 import { showTerminalDropWriteFailure } from './terminal-drop-write-failure'
@@ -141,12 +138,7 @@ export async function handleInternalTerminalFileDrop({
     manager,
     paneTransports,
     paths: localWslDrop ? paths.map((path) => toLocalWslDropPath(path, localWslDrop)) : paths,
-    targetShell,
-    separateRawImageFrames: isTerminalDropConfirmedShellForeground({
-      tabId,
-      leafId: pane.leafId,
-      isAlternateBuffer: pane.terminal?.buffer?.active?.type === 'alternate'
-    })
+    targetShell
   })
   showTerminalDropWriteFailure(writeResult)
   const pathCount = writeResult.writtenIndices.length

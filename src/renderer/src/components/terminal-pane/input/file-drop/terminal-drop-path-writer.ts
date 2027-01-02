@@ -4,11 +4,7 @@ import { hasControlByte } from '#shared/shell/launch/startup-command-submission'
 import { shellEscapePath, type TerminalTargetShell } from '#shared/shell/launch/shell-path-quoting'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { wrapTerminalBracketedPasteText } from '#shared/terminal/input/terminal-bracketed-paste-text'
-import {
-  canPasteImageDropPathRaw,
-  formatImageDropPasteText,
-  isImageDropPath
-} from '#shared/terminal/input/image-path-paste'
+import { formatImageDropPasteText, isImageDropPath } from '#shared/terminal/input/image-path-paste'
 import {
   type CapturedTerminalDropTarget,
   getCurrentTerminalDropTransport
@@ -63,8 +59,7 @@ export async function writeTerminalDropPathsToCapturedTarget({
   targetShell,
   operationTimeoutMs = TERMINAL_PASTE_OPERATION_TIMEOUT_MS,
   waitsForReconnect = false,
-  hasTypedDraft,
-  separateRawImageFrames = false
+  hasTypedDraft
 }: {
   dropTarget: CapturedTerminalDropTarget
   manager: PaneManager
@@ -76,8 +71,6 @@ export async function writeTerminalDropPathsToCapturedTarget({
   waitsForReconnect?: boolean
   /** Read before every path: a reconnect can hold one long enough for typing to follow it. */
   hasTypedDraft?: () => boolean
-  /** Confirmed shell foreground ignores paste frame boundaries and needs a space between raw image paths. */
-  separateRawImageFrames?: boolean
 }): Promise<TerminalDropPathWriteResult> {
   // Windows shells have no common control escape. Stripping a byte can name a different file.
   const pending = paths
@@ -109,24 +102,15 @@ export async function writeTerminalDropPathsToCapturedTarget({
       return result(true, 'draft-typed')
     }
     // TUIs detect image attachments from bracketed paths (like clipboard screenshots). Paste safe paths raw and shell-sensitive paths escaped; agents undo escapes. Control-byte paths that framing would alter, and non-images, stay typed and shell-escaped.
-    // Separate adjacent paths when a confirmed shell is in front or either path is not a raw image frame; TUIs self-delimit consecutive raw frames.
+    // Shells ignore paste frame boundaries, so every path needs a separator before the next one.
     const imagePasteText = isImageDropPath(path)
       ? formatImageDropPasteText(path, targetShell)
       : null
-    const pathIsRawPasteImage = imagePasteText === path
-    const nextPath = pending[position + 1]?.path
-    const nextPathIsRawPasteImage =
-      nextPath !== undefined &&
-      isImageDropPath(nextPath) &&
-      canPasteImageDropPathRaw(nextPath, targetShell)
-    const needsSeparatorAfterImage =
-      nextPath !== undefined &&
-      (separateRawImageFrames || !(pathIsRawPasteImage && nextPathIsRawPasteImage))
     const payload =
       imagePasteText !== null
         ? separateImagePasteFromFollowingText(
             wrapTerminalBracketedPasteText(imagePasteText),
-            needsSeparatorAfterImage
+            position < pending.length - 1
           )
         : `${formatDroppedPathForShell(path, targetShell)} `
     // A path held for a reconnect that never delivers it missed its terminal; the terminal did not refuse it.

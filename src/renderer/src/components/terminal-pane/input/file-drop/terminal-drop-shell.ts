@@ -1,4 +1,3 @@
-import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isTerminalDropWindowsPathLike } from '../../../../../../shared/terminal/input/image-path-paste'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { TerminalTargetShell } from '../../../../../../shared/shell/launch/shell-path-quoting'
@@ -56,30 +55,4 @@ function resolveWindowsPaneShell({
   const paneShell = transport.getLocalSessionMetadata?.()?.shellOverride ?? tab?.shellOverride
   const family = resolveWindowsShellStartupFamily(paneShell ?? state.settings?.terminalWindowsShell)
   return family === 'posix' ? 'git-bash' : family
-}
-
-/** True only with confirmed shell-foreground evidence, never on alt-screen or live-agent panes. */
-export function isTerminalDropConfirmedShellForeground({
-  tabId,
-  leafId,
-  isAlternateBuffer
-}: {
-  tabId: string
-  leafId: string
-  isAlternateBuffer: boolean
-}): boolean {
-  if (isAlternateBuffer) {
-    return false
-  }
-  let paneKey: string
-  try {
-    paneKey = makePaneKey(tabId, leafId)
-  } catch {
-    return false
-  }
-  const state = useAppStore.getState()
-  if (isTerminalPaneInputReadByAgent(state, paneKey)) {
-    return false
-  }
-  return state.paneForegroundAgentByPaneKey?.[paneKey]?.shellForeground === true
 }

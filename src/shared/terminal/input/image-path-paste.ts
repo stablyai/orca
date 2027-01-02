@@ -32,7 +32,7 @@ export function isTerminalDropWindowsPathLike(path: string): boolean {
   return isWindowsAbsolutePathLike(path) || path.includes('\\')
 }
 
-export function canPasteImageDropPathRaw(path: string, targetShell: TerminalTargetShell): boolean {
+function canPasteImageDropPathRaw(path: string, targetShell: TerminalTargetShell): boolean {
   // Bash reads an unquoted backslash as an escape.
   if (hasControlByte(path) || targetShell === 'git-bash') {
     return false
