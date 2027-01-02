@@ -47,7 +47,7 @@ function formatTruncation(truncated: SessionSearchResults['truncated']): string[
       : []),
     ...(truncated.query ? ['query was cut'] : []),
     ...(truncated.freshness
-      ? ['freshness wait timed out; these results come from the index as it stood']
+      ? ['index refresh did not complete; these results come from the index as it stood']
       : []),
     ...(truncated.snippets > 0
       ? [
