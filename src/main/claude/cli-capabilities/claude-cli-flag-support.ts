@@ -34,6 +34,13 @@ export const CLAUDE_MCP_SERVERS_INITIALIZE_DELIVERY: ClaudeCliFlag = {
   firstVersion: '2.1.326'
 }
 
+/** Moves cwd, env info and memory paths into the first user message so the system prompt caches
+ *  across folders; SDK sessions before 2.1.268 re-rendered that message each request. */
+export const CLAUDE_EXCLUDE_DYNAMIC_SECTIONS: ClaudeCliFlag = {
+  option: 'excludeDynamicSections',
+  firstVersion: '2.1.268'
+}
+
 export const CLAUDE_EFFORT_FLAG: ClaudeCliFlag = {
   option: '--effort',
   firstVersion: '2.1.38'
