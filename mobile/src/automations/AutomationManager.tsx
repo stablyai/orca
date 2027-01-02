@@ -50,7 +50,7 @@ import { useAutomationCatalog, useStartOnAutomation } from './use-automation-cat
 import { useAutomationSwitches } from './use-automation-switches'
 import { useAutomationTargets } from './use-automation-targets'
 import { useStartOnRun } from './use-start-on-run'
-import { dropAutomationEditorDraft } from './automation-editor-draft-row'
+import { automationEditorDraftKey, dropAutomationEditorDraft } from './automation-editor-draft-row'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useAutomationProjectNames } from './use-automation-project-names'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -143,19 +143,18 @@ export function AutomationManager(props: {
   )
   const missing = unlisted || stack.dropped !== null
   const createAttempt = useAutomationCreateAttempt(
-    catalog.rows,
+    catalog,
     editorOpen && editor !== null && !editor.row,
-    (saved, initialDraft) => {
+    (saved, initialDraft, openExisting) => {
       catalog.setError(null)
-      openDetail(saved)
-      if (initialDraft) {
-        openEditor({ row: saved, initialDraft })
-      } else {
-        setEditorOpen(false)
+      if (!initialDraft && !openExisting) {
+        closeOn(saved)
+        return
       }
+      openDetail(saved)
+      openEditor({ row: saved, initialDraft })
     },
-    catalog.isCurrentSnapshot,
-    () => dropAutomationEditorDraft(props.hostId, props.executionHost)
+    (id) => automationEditorDraftKey(props.hostId, props.executionHost, id)
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
   const projectName = useAutomationProjectNames(
@@ -289,9 +288,9 @@ export function AutomationManager(props: {
               : editing.item
           }
         }
-        await createAttempt.submit(client, draft, targets, catalog.capabilities, current, () =>
-          setupConsent.prepare(client, draft, targets, current)
-        )
+        const { capabilities } = catalog
+        const prepare = () => setupConsent.prepare(client, draft, targets, current)
+        await createAttempt.submit(client, draft, original, targets, capabilities, current, prepare)
         return null
       },
       (saved) => {
@@ -518,6 +517,7 @@ export function AutomationManager(props: {
           void catalog.refresh()
           closeOn(saved)
         }}
+        createConflict={createAttempt.conflict}
       >
         <OrcaHookTrustDrawer {...setupConsent.drawer} />
       </AutomationEditorSheet>

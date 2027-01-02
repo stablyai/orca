@@ -1,4 +1,6 @@
-import { spacing, radii, typography, type } from '../../theme/mobile-theme'
+import { StyleSheet } from 'react-native'
+
+import { spacing, radii, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const mobileSessionReaderStylesSheet = themedStyleSheet((colors) => ({
@@ -36,6 +38,8 @@ export const mobileSessionReaderStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle,
     backgroundColor: colors.bgPanel
   },
   diffNotesTitleRow: {
@@ -56,15 +60,21 @@ export const mobileSessionReaderStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xs
   },
   diffNotesActionButton: {
-    minHeight: 36,
+    minHeight: 30,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.button,
-    backgroundColor: colors.translucentFill
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: radii.control,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.bgRaised
   },
-  diffNotesActionText: { ...type.button, fontSize: 15, color: colors.textPrimary },
+  diffNotesActionText: {
+    color: colors.textSecondary,
+    fontSize: typography.metaSize,
+    fontWeight: '600'
+  },
   diffLineBlock: {
     marginBottom: spacing.xs
   },

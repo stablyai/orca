@@ -88,7 +88,7 @@ export function BotProjectBindingGroup({
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
   const handleProjectChange = (value: string): void => {
-    if (controlsOff || !ready || value === boundProjectId) {
+    if (controlsOff || value === boundProjectId) {
       return
     }
     if (value === STANDALONE_VALUE) {
@@ -96,7 +96,7 @@ export function BotProjectBindingGroup({
       return
     }
     // Only offer projects the host's own catalog knows; a stale or foreign id must not be saved.
-    if (!selectableProjects.some((project) => project.id === value)) {
+    if (!ready || !selectableProjects.some((project) => project.id === value)) {
       return
     }
     // Reset secret grants when switching projects so secrets never carry over implicitly.

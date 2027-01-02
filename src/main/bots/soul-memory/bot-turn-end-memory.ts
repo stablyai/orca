@@ -13,6 +13,7 @@ import {
   isEmptyBotMemoryChange,
   onlyBotMemoryFactsChanged
 } from '#shared/bot-memory-lines'
+import { endedChatTurnRow } from '../../external-conversations/external-conversation-turn-opener'
 import type { TurnEndedRows } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import {
   type BotMemoryTopics,
@@ -44,6 +45,7 @@ import {
 } from '../turns/bot-turn-rows'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { type BotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
+import type { BotSoulRecord } from './bot-soul-record'
 import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 
@@ -55,6 +57,7 @@ export type BotTurnEndMemory = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
+  soul?: Pick<BotSoulRecord, 'hears' | 'look' | 'wrote'> | undefined
   /** Per session, what the chat's agent was given. */
   given: ReadonlyMap<string, Given>
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
@@ -80,6 +83,22 @@ function notePromptEdits(entry: Given, rows: readonly AgentJournalRenderItem[]):
       soul: !files.soulUpdated && turnMayTouchHomeFile(rows, entry.folder, 'SOUL.md')
     })
   }
+}
+
+async function noteSoulEdit(
+  soul: Pick<BotSoulRecord, 'look' | 'wrote'>,
+  { botId, folder }: Given,
+  ended: readonly AgentJournalRenderItem[],
+  { sessionId, turnItemId }: { sessionId: string; turnItemId: string | undefined },
+  alone: () => Promise<boolean>
+): Promise<void> {
+  // Only its edit of the file is proof: another program may have written it meanwhile.
+  if (!writtenHomeFileText(ended, folder, 'SOUL.md')) {
+    soul.look(botId, folder)
+    return
+  }
+  const turn = (await alone()) ? { turnItemId } : {}
+  soul.wrote(botId, folder, { kind: 'chat', sessionId, ...turn })
 }
 
 async function memoryWriter(
@@ -145,7 +164,7 @@ async function memoryWriter(
 // the turn's edit rows.
 /** The turn end's work, for the chat's next read to wait on; null when the session isn't a bot's. */
 export function endBotTurnMemory(
-  { fs, chats, record, given, update, readTopics, compactionGeneration }: BotTurnEndMemory,
+  { fs, chats, record, soul, given, update, readTopics, compactionGeneration }: BotTurnEndMemory,
   sessionId: string,
   turnId: string,
   readItems: (since: number | null) => Promise<TurnEndedRows>,
@@ -191,6 +210,10 @@ export function endBotTurnMemory(
         const windowEdited = edited || (ownRows !== ended && hasEditRow(ownRows))
         if (windowEdited) {
           notePromptEdits(entry, ownRows)
+        }
+        if (edited && soul?.hears(entry.botId)) {
+          const turnItemId = endedChatTurnRow(items, turnId)?.itemId
+          await noteSoulEdit(soul, entry, ended, { sessionId, turnItemId }, alone)
         }
         const topics = edited ? await readTopics(entry.folder) : new Map()
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from

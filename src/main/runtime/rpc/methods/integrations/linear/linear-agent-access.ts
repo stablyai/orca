@@ -8,7 +8,10 @@ import {
   wakingLinearIssue,
   withAskedBy
 } from '../../../../../bots/access/bot-owner-writes'
-import { underLinearOwnName } from '../../../../../bots/connectors/bot-linear-own-name'
+import {
+  inBotsLinearWorkspace,
+  underLinearOwnName
+} from '../../../../../bots/connectors/bot-linear-own-name'
 import { namedIn } from './linear-own-name-methods'
 import {
   commentUnderOwnName,
@@ -68,12 +71,14 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
         context,
         () => params,
         (own) => searchUnderOwnName(own, params),
-        () =>
-          context.runtime.linearSearchForAgents({
-            query: params.query,
-            limit: params.limit,
-            workspaceId: params.workspaceId
-          })
+        async () =>
+          context.runtime.linearSearchForAgents(
+            await inBotsLinearWorkspace(context, {
+              query: params.query,
+              limit: params.limit,
+              workspaceId: params.workspaceId
+            })
+          )
       )
   }),
   defineMethod({
@@ -101,7 +106,8 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
         context,
         () => params,
         teamsUnderOwnName,
-        () => context.runtime.linearTeamListForAgents(params)
+        async () =>
+          context.runtime.linearTeamListForAgents(await inBotsLinearWorkspace(context, params))
       )
   }),
   defineMethod({
@@ -134,7 +140,12 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LinearIssueList,
-    handler: async (params, { runtime, signal }) => runtime.linearIssueListForAgents(params, signal)
+    handler: async (params, context) =>
+      context.runtime.linearIssueListForAgents(
+        // A team is looked for in every workspace.
+        params.teamInput ? params : await inBotsLinearWorkspace(context, params),
+        context.signal
+      )
   }),
   defineMethod({
     name: 'linear.agentProjectList',
@@ -142,8 +153,11 @@ export const LINEAR_AGENT_ACCESS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LinearProjectList,
-    handler: async (params, { runtime, signal }) =>
-      runtime.linearProjectListForAgents(params, signal)
+    handler: async (params, context) =>
+      context.runtime.linearProjectListForAgents(
+        await inBotsLinearWorkspace(context, params),
+        context.signal
+      )
   }),
   defineMethod({
     name: 'linear.resolveCurrentIssue',

@@ -85,8 +85,13 @@ export function useTabGroupWorkspaceModel({
   const terminalId = activeTab?.contentType === 'terminal' ? activeTab.entityId : undefined
   const canExpandTerminal = useAppStoreEntry('canExpandPaneByTabId', terminalId ?? null)
   const splitTerminal = terminalId && canExpandTerminal
-  const workspacePaneId = activeTab?.contentType === 'agent-session' ? activeTab.id : terminalId
-  const workspaceExpansion = useWorkspacePaneExpansion(worktreeId, workspacePaneId)
+  const workspacePaneId = terminalId ?? activeTab?.id
+  const availableExpansion = useWorkspacePaneExpansion(worktreeId, workspacePaneId)
+  // Other content only fills the workspace by pane shortcut, so it offers just the way back.
+  const workspaceExpansion =
+    terminalId || activeTab?.contentType === 'agent-session' || availableExpansion?.expanded
+      ? availableExpansion
+      : undefined
   const expandedId = workspaceExpansion?.expanded && !splitTerminal ? workspacePaneId : undefined
   const expandedPaneByTabId = useMemo(
     () =>

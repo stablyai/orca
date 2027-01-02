@@ -390,7 +390,9 @@
     "windowMarker": {
       "inAnotherWindow": "In another window",
       "inOtherWindows": "In other windows",
-      "aggregateNeedsYou": "{{count}} needs you",
+      "aggregateNeedsYou": "{{count}} need you",
+      "aggregateNeedsYou_one": "{{count}} needs you",
+      "aggregateNeedsYou_other": "{{count}} need you",
       "aggregateFailed": "{{count}} failed",
       "aggregateWorking": "{{count}} working",
       "aggregateDone": "{{count}} done"
@@ -491,6 +493,11 @@
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
         "failed": "Could not save the new sidebar. Try again."
+      },
+      "statusTip": {
+        "title": "Group threads by status",
+        "body": "See at a glance what needs you and what’s done. Change it anytime in Thread options.",
+        "accept": "Group by status"
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -2181,6 +2188,10 @@
       "approveForMe": "approve for me",
       "agentStatusHooks": {
         "wslDescription": "Show when agents are working, waiting or done. Turning this off stops Orca’s status hooks on this WSL host; hook entries shared with the Windows bridge stay in place."
+      },
+      "codexAppVisibility": {
+        "title": "Hide Codex chats from the ChatGPT app",
+        "description": "Keep new Codex chats out of the Codex and ChatGPT apps' chat lists, as bot and worker chats already are. Needs Codex 0.169 or later."
       },
       "codexHistorySharing": {
         "title": "Share Codex history across accounts",
@@ -7366,8 +7377,8 @@
             "b4cdd9314e": "Clear Screen",
             "resetTerminal": "Reset Terminal",
             "8c17d6786d": "Close Pane",
-            "copyTerminalId": "Copy Terminal ID",
-            "2cf85a6a55": "Copy Pane ID",
+            "copyTerminalId": "Terminal ID",
+            "2cf85a6a55": "Pane ID",
             "06c2b0f043": "Equalize Panes",
             "98bccf4fa2": "Split Pane Down",
             "20e565d865": "Split Pane Right",
@@ -7779,9 +7790,7 @@
             "cb3eadefd2": "Blue",
             "20baa43c05": "None",
             "60f958ec75": "Pin Tab",
-            "417722e9c2": "Unpin Tab",
-            "splitTerminalRight": "Split Pane Right",
-            "splitTerminalDown": "Split Pane Down"
+            "417722e9c2": "Unpin Tab"
           },
           "TabBar": {
             "b1a132357f": "New tab",
@@ -7884,13 +7893,10 @@
             "left": "Left",
             "down": "Down",
             "up": "Up",
-            "moveToPaneColumn": "Move Tab to Split"
+            "moveToPaneColumn": "Split"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Close tab"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Split terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Unread agent completion"
@@ -12478,7 +12484,6 @@
           "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces.",
           "7686cb5c36": "Connect to a saved Orca server.",
           "8acf3f22e0": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
-          "a737a4bb22": "Keyboard shortcuts for common actions.",
           "23bf7a1ad4": "Shortcuts",
           "7210ac09c4": "Native desktop notifications for agent activity and terminal events.",
           "9907545fa3": "Notifications",
@@ -12555,7 +12560,6 @@
           "progressComplete": "{{value0}}/{{value1}} complete"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Status",
           "8a1e78c14b": "Shortcut status filters",
           "df8466f3fc": "Clear shortcut search",
           "f733c4b89f": "Search command or keys",
@@ -12571,13 +12575,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "Terminal first",
           "63308571d8": "Orca first",
-          "c43c7ff5f9": "Shortcut priority",
           "0f55c6f15c": "Choose who handles a shortcut when both Orca and the terminal use it.",
           "7d81bebd89": "Terminal shortcuts"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "directly.",
-          "38e86e206a": "Customize shortcuts visually or edit",
           "f0b35b0b2e": "Disabled while a terminal or TUI has keyboard focus.",
           "5c65d5db9d": "Terminal first",
           "dfa8ff612f": "Also runs while a terminal or TUI has keyboard focus.",
@@ -12586,9 +12587,7 @@
           "25b0004fbf": "Terminal active",
           "781cb74d22": "Runs from terminal panes.",
           "cb02e00202": "Terminal",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "Shortcut is no longer available.",
-          "9a3a3ca03d": "Keyboard shortcuts",
           "errors": {
             "disableFailed": "Failed to disable shortcut.",
             "launchFailed": "Could not launch that editor.",
@@ -22857,22 +22856,14 @@
         "expires": "Link expires {{when}}",
         "ArtifactPublishButton": {
           "a4a49da6af": "Share as artifact",
-          "confirmTitle": "Share as artifact",
-          "confirmDescription": "This publishes the current file at a link anyone with the URL can view.",
-          "accountTitle": "Orca account",
-          "accountDescription": "Sign in to create and manage this link.",
-          "signInAgain": "Sign in again",
-          "signIn": "Sign in",
           "publishingOffTitle": "Artifact sharing is off",
           "publishingOffDescription": "Learn about public links and enable sharing in Settings.",
           "openSettings": "Open Artifacts settings",
-          "sharing": "Sharing…",
-          "sharePublicLink": "Generate link",
           "shareAnyway": "Share anyway",
-          "publishedDescription": "Anyone with this link can view the shared file.",
           "checkingLink": "Checking for an existing link…",
           "checkFailed": "Could not check for an existing link.",
-          "tryAgain": "Try again"
+          "tryAgain": "Try again",
+          "shareAndCopy": "Share as artifact and copy public link"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "Artifact sharing is unavailable",
@@ -22888,10 +22879,17 @@
           "29a406be09": "Artifacts must contain text."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Copy link",
           "openLink": "Open link",
-          "updating": "Updating…",
-          "update": "Update shared content"
+          "copied": "Copied",
+          "updateAndCopy": "Update and copy link",
+          "manage": "Manage artifacts",
+          "publishing": "Publishing…",
+          "shared": "This file is shared",
+          "live": "Your link is live",
+          "updated": "Your link is up to date",
+          "copiedDescription": "Copied. Anyone with the link can view it.",
+          "publicDescription": "Anyone with the link can view it.",
+          "copy": "Copy"
         },
         "ArtifactDetailDrawer": {
           "description": "Preview and manage this shared artifact."
@@ -22934,6 +22932,16 @@
           "clear": "Clear",
           "selected_one": "{{count}} selected",
           "selected_other": "{{count}} selected"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Turn on sharing and get link",
+          "getLink": "Get link",
+          "signInAndGet": "Sign in and get link",
+          "noticeTitle": "Some images won’t be included",
+          "title": "Share this file with a link",
+          "description": "Anyone with the link can open it in a browser. No Orca account needed.",
+          "signInStep": "Sign in with your browser. Keep this open to get your link.",
+          "turnOnStep": "Turns on sharing for this device. Agents and the orca CLI can publish public links too. Links stay public until deleted in Artifacts."
         }
       },
       "native": {
@@ -23808,7 +23816,10 @@
         "runCommandWhenDone": "Run /{{command}} when it's done.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
         "attachmentsExpired": "{{names}} expired.",
-        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
+        "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+        "promptAnswerInvalidDate": "\"{{field}}\" needs a valid date (YYYY-MM-DD).",
+        "promptAnswerInvalidDateTime": "\"{{field}}\" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).",
+        "promptAnswerInvalidValue": "\"{{field}}\" isn't a valid answer."
       },
       "writeNotice": {
         "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -23896,7 +23907,8 @@
         "compactAfterSending": "Your earlier message is still being sent. Run /compact once it has gone.",
         "pendingWork": "Wait for pending work and messages to finish before using this command.",
         "reattachFiles": "Remove them and attach them again.",
-        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat."
+        "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
+        "promptAnswerInvalid": "This answer isn't valid."
       },
       "taskList": {
         "title": "Tasks",
@@ -25263,7 +25275,11 @@
         "titleLimitHit": "Account limit hit",
         "titleModelLimitHit": "{{model}} limit hit",
         "titleUnnamedModelLimitHit": "Model limit hit",
-        "titleIsBack": "{{agent}} is back",
+        "titleSessionReset": "{{agent}}'s session limit has reset",
+        "titleWeeklyReset": "{{agent}}'s weekly limit has reset",
+        "titleWeeklyModelReset": "{{agent}}'s weekly model limit has reset",
+        "titleCreditsReset": "{{agent}}'s extra usage limit has reset",
+        "titleLimitReset": "{{agent}}'s limit has reset",
         "backAt": "Back at {{time}}",
         "backOn": "Back {{time}}",
         "autoAt": "Auto at {{time}}",
@@ -25926,7 +25942,9 @@
         "subagentCount_one": "{{count}} subagent",
         "subagentCount_other": "{{count}} subagents",
         "failedCount": "{{count}} failed",
-        "needsYouCount": "{{count}} needs you",
+        "needsYouCount": "{{count}} need you",
+        "needsYouCount_one": "{{count}} needs you",
+        "needsYouCount_other": "{{count}} need you",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
         "waitingOnYouName": "{{name}} · Waiting on you",
@@ -26204,7 +26222,6 @@
           "regenerateTitleFailed": "Couldn't regenerate tab title"
         },
         "BrowserTab": {
-          "moveToSplit": "Move to split",
           "closeOthers": "Close others",
           "muteTab": "Mute",
           "unmuteTab": "Unmute"
@@ -26492,11 +26509,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Copy Session ID",
+        "copySessionId": "Session ID",
         "copySessionIdSuccess": "Session ID copied",
         "copySessionIdError": "Unable to copy session ID",
         "copySessionIdUnavailable": "No session ID to copy",
-        "copyOrcaSessionId": "Copy Orca Session ID",
+        "copyOrcaSessionId": "Orca Session ID",
         "orcaSessionIdTooltip": "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca.",
         "orcaSessionIdCopied": "Orca session ID copied",
         "orcaSessionIdCopyFailed": "Unable to copy Orca session ID",
@@ -26521,8 +26538,8 @@
         "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text."
       },
       "TerminalInteraction": {
-        "animateSplits": "Animate pane changes",
-        "animateSplitsDescription": "Smoothly resize panes when you split, expand or restore them, or close a terminal.",
+        "animateSplits": "Animate terminal splits",
+        "animateSplitsDescription": "Smoothly resize panes when you split or close a terminal.",
         "equalizeSplits": "Equalize terminal splits",
         "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
         "balance": "balance",
@@ -26709,7 +26726,11 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "promptHistoryTitle": "Prompt history",
+        "promptHistoryCopy": "Keep your last 50 new-chat prompts on this device. Turning it off deletes them.",
+        "promptHistorySearchRecent": "recent prompts",
+        "promptHistorySearchPrivacy": "privacy"
       },
       "voice": {
         "setupFailed": "Could not set up dictation.",
@@ -35220,7 +35241,9 @@
       "delete": "Delete chat",
       "open": "Open",
       "actions": "Chat actions",
-      "needsYouCount": "{{count}} needs you",
+      "needsYouCount": "{{count}} need you",
+      "needsYouCount_one": "{{count}} needs you",
+      "needsYouCount_other": "{{count}} need you",
       "personHome": "{{name}}’s Home",
       "hideOlder": "Hide older",
       "noMessages": "No messages yet",
@@ -37061,6 +37084,7 @@
     "noMatches": "No languages match “{{query}}”.",
     "managePacks": "Browse in Plugins",
     "builtIn": "Built in",
+    "officialPacks": "Official language packs",
     "coverage": "{{percent}}% translated",
     "installing": "Installing…",
     "changing": "Changing…",
@@ -37585,8 +37609,8 @@
     "claimFailed": "Could not move floating terminal to this window."
   },
   "tabWindow": {
-    "moveToNewWindow": "Move to New Window",
-    "moveToWindow": "Move to Window",
+    "moveToNewWindow": "New Window",
+    "moveToWindow": "Window",
     "moveGroupToNewWindow": "Move Group to New Window",
     "moveGroupToWindow": "Move Group to Window",
     "busy": "This workspace is already moving between windows.",
@@ -38157,6 +38181,9 @@
     "baseBranchLookupFailedHelp": "Try again, or pick another branch to start from in Options.",
     "missingBaseBranchHelp": "Create an initial commit (for example on main), or pick another branch to start from in Options, then try again.",
     "moreProjects": "+{{count}} more",
+    "pinnedProjects": "Pinned",
+    "pinProject": "Pin project",
+    "unpinProject": "Unpin project",
     "projectOrFolder": "Project or folder",
     "clearProject": "Work without a project",
     "startFrom": "Start from",
@@ -38245,16 +38272,33 @@
       "notSent": "Orca on {{host}} is updated, but your task wasn't sent. Check the choices under it, then send it."
     },
     "alwaysStartNew": "Always start in a new workspace?",
-    "alwaysStartLast": "Always start in your last workspace?"
+    "alwaysStartLast": "Always start in your last workspace?",
+    "promptHistory": {
+      "clear": "Clear prompt history",
+      "turnOff": "Turn off prompt history",
+      "label": "Recent prompts",
+      "search": "Search recent prompts",
+      "noMatches": "No matching prompts",
+      "copy": "Copy prompt",
+      "remove": "Remove from history",
+      "cleared": "Prompt history cleared",
+      "undo": "Undo",
+      "turnedOff": "Prompt history is off",
+      "turnedOffDetail": "Saved prompts were deleted. Turn it back on in Settings > Chat & voice > Chat UI.",
+      "options": "Prompt history options",
+      "changeFailed": "Couldn't change your prompt history",
+      "removed": "Prompt removed from history"
+    }
   },
   "tabMove": {
+    "moveTo": "Move to…",
     "busy": "This tab is still starting. Try again in a moment.",
     "stays": "This tab belongs to its workspace.",
     "unsaved": "Save this file before moving it to another window.",
     "alreadyOpen": "This file is already open in that workspace.",
     "failed": "Could not move the tab to that workspace.",
     "otherHost": "Tabs can only move between workspaces on the same host.",
-    "menuItem": "Move to Workspace"
+    "menuItem": "Workspace"
   },
   "pullRequestSidebar": {
     "changes": "Changes",
