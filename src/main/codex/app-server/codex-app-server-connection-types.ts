@@ -51,8 +51,6 @@ export type CodexAppServerConnection = {
   /** Shared leases receive skill invalidations even while notification delivery is paused. */
   readonly skillGeneration?: number
   readonly closed: boolean
-  /** First exit or transport error observed on this connection, even while stdout still drains. */
-  readonly exitError?: Error | null
   request: (
     method: string,
     params?: Record<string, unknown>,

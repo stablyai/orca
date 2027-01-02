@@ -10,7 +10,6 @@ import * as acqLifecycle from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import { createCodexSessionJournalTranslator } from '../session-lifecycle/codex-structured-session-journal'
-import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import * as connOpener from './codex-structured-connection-opener'
 import { codexSpawnedProcessIdentity } from './codex-structured-owner-identity'
 import * as sessionClose from '../session-lifecycle/codex-structured-session-close'
@@ -19,9 +18,9 @@ import * as sessionState from '../session-lifecycle/codex-structured-session-sta
 import type { CodexStructuredSessionTeardown } from '../session-lifecycle/codex-structured-session-teardown'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
+import type { CodexAcquisitionEvent } from './codex-structured-acquisition-window'
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
 import * as startupOutcome from '../../app-server/codex-startup-outcome'
-import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 import { providerRelayHandedOffAtQuit } from '../../../provider-relay/app-provider-relays'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 import * as authRetirement from '../launch/codex-auth-retirement'
@@ -35,9 +34,8 @@ export async function acquireCodexStructuredSession(input: {
   deliver: (
     acquisition: sessionState.CodexAcquisitionAttempt['window'],
     sessionId: string,
-    event: () => unknown,
-    retainedBytes?: number,
-    onRetire?: () => void
+    event: CodexAcquisitionEvent,
+    retainedBytes?: number
   ) => void
   handleServerRequest: (
     sessionId: string,
@@ -129,7 +127,6 @@ export async function acquireCodexStructuredSession(input: {
     const open = connOpener.codexConnectionOpener(deps, sessionId, launch, startup)
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
     sharedServer = () => connOpener.opensSharedCodexServer(open)
-    const retire = codexStartupRetire(translator, sessionId, () => primaryThreadId)
     const connection = await open(
       {
         command: launch.command,
@@ -146,7 +143,6 @@ export async function acquireCodexStructuredSession(input: {
           primaryThreadId: () => primaryThreadId,
           notificationRetries,
           deliver: input.deliver,
-          ...(retire.notification ? { retire: retire.notification } : {}),
           now: deps.now ?? Date.now
         }),
         onServerRequest: (request) =>
@@ -160,9 +156,17 @@ export async function acquireCodexStructuredSession(input: {
           input.deliver(
             acquisition,
             sessionId,
-            () => input.handleUnhandledFrame(sessionId, kind, payload),
-            Buffer.byteLength(JSON.stringify(payload ?? null), 'utf8'),
-            retire.unhandledFrame?.(kind, payload)
+            (unopened) =>
+              unopened
+                ? unopened.handle({
+                    type: 'provider-frame',
+                    sessionId,
+                    threadId: primaryThreadId ?? '',
+                    kind,
+                    payload
+                  })
+                : input.handleUnhandledFrame(sessionId, kind, payload),
+            Buffer.byteLength(JSON.stringify(payload ?? null), 'utf8')
           ),
         onSpawned: spawnIdentity.onSpawned,
         onClose: (error) => attempt.historyCatchUp?.abort(error),
@@ -253,11 +257,10 @@ export async function acquireCodexStructuredSession(input: {
       disposed = true
       unbindReadingControl?.()
       acquisition.prompts.clear()
-      // Handed-off relays keep running in the daemon, which replays their unread lines on reopen.
-      if (connection.relay?.handedOff?.() === true || providerRelayHandedOffAtQuit(sessionId)) {
-        acquisition.drain()
-      } else if (acquisition.retire()) {
-        translator?.flush()
+      const received = acquisition.drain()
+      // An agent its daemon keeps replays this output at the next open.
+      if (translator && !providerRelayHandedOffAtQuit(sessionId)) {
+        received.forEach((event) => event(translator))
       }
       translator?.dispose()
     }
@@ -317,38 +320,5 @@ export async function acquireCodexStructuredSession(input: {
     throw failure
   } finally {
     attempt.finish()
-  }
-}
-
-function codexStartupRetire(
-  translator: CodexJournalTranslator | null,
-  sessionId: string,
-  primaryThreadId: () => string | null
-) {
-  if (!translator) {
-    return {}
-  }
-  const threadIdOf = (value: unknown): string => readCodexThreadId(value) ?? primaryThreadId() ?? ''
-  return {
-    notification: (event: {
-      method: string
-      params: unknown
-      observedAt?: number
-      dispatchSequenceAtReceipt?: number
-    }) =>
-      translator.handle({
-        type: 'notification',
-        sessionId,
-        threadId: threadIdOf(event.params),
-        ...event
-      }),
-    unhandledFrame: (kind: string, payload: unknown) => () =>
-      translator.handle({
-        type: 'provider-frame',
-        sessionId,
-        threadId: threadIdOf(payload),
-        kind,
-        payload
-      })
   }
 }

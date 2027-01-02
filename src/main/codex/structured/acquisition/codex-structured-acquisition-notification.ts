@@ -2,13 +2,17 @@ import { snapshotCodexViewedImage } from '../items/codex-viewed-image-snapshot'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
-import type { CodexAcquisitionWindow } from './codex-structured-acquisition-window'
+import type {
+  CodexAcquisitionEvent,
+  CodexAcquisitionWindow
+} from './codex-structured-acquisition-window'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import { CODEX_RECEIPT_TIMED_METHODS } from '../session-lifecycle/codex-structured-session-state'
 import {
   codexThreadIsActive,
-  readCodexThreadId
+  readCodexThreadId,
+  readCodexTurnId
 } from '../../app-server/codex-structured-thread-facts'
 
 /** Stamp provider receipt before pre-publication buffering or retry. */
@@ -21,16 +25,9 @@ export function codexAcquisitionNotificationHandler(input: {
   deliver: (
     acquisition: CodexAcquisitionWindow,
     sessionId: string,
-    event: () => unknown,
-    retainedBytes?: number,
-    onRetire?: () => void
+    event: CodexAcquisitionEvent,
+    retainedBytes?: number
   ) => void
-  retire?: (event: {
-    method: string
-    params: unknown
-    observedAt?: number
-    dispatchSequenceAtReceipt?: number
-  }) => void
   now: () => number
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   return (method, params) => {
@@ -63,30 +60,33 @@ export function codexAcquisitionNotificationHandler(input: {
       observedAt === undefined || replayedAtReceipt
         ? null
         : snapshotCodexViewedImage(input.sessionId, method, params, observedAt)
-    const retire = input.retire
     input.deliver(
       input.acquisition,
       input.sessionId,
-      () =>
-        input.notificationRetries.handle(
-          input.sessionId,
-          method,
-          params,
-          observedAt,
-          dispatchSequenceAtReceipt,
-          replayedAtReceipt,
-          preparation
-        ),
-      Buffer.byteLength(JSON.stringify(params ?? null), 'utf8'),
-      retire
-        ? () =>
-            retire({
+      (unopened) => {
+        if (!unopened) {
+          return input.notificationRetries.handle(
+            input.sessionId,
+            method,
+            params,
+            observedAt,
+            dispatchSequenceAtReceipt,
+            replayedAtReceipt,
+            preparation
+          )
+        }
+        // The next open reads turns back from Codex's own history, in order.
+        return readCodexTurnId(params)
+          ? undefined
+          : unopened.handle({
+              type: 'notification',
+              sessionId: input.sessionId,
+              threadId: threadId ?? input.primaryThreadId() ?? '',
               method,
-              params,
-              ...(observedAt !== undefined ? { observedAt } : {}),
-              ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {})
+              params
             })
-        : undefined
+      },
+      Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )
   }
 }

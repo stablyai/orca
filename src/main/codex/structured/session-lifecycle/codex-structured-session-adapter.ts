@@ -29,6 +29,7 @@ import {
 } from './codex-structured-session-state'
 import * as ev from './codex-structured-provider-events'
 import { createCodexStructuredNotificationRetry } from './codex-structured-notification-retry'
+import type { CodexAcquisitionEvent } from '../acquisition/codex-structured-acquisition-window'
 import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
 import * as requestEndWait from '../turns/codex-request-end-wait'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
@@ -130,8 +131,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       sessions: this.sessions,
       acquisitions: this.acquisitions,
       notificationRetries: this.notificationRetries,
-      deliver: (acquisition, sessionId, event, retainedBytes, onRetire) =>
-        this.deliver(acquisition, sessionId, event, retainedBytes, onRetire),
+      deliver: (acquisition, sessionId, event, retainedBytes) =>
+        this.deliver(acquisition, sessionId, event, retainedBytes),
       handleServerRequest: (id, req) =>
         ev.deliverCodexServerRequest(id, this.sessions.get(id), req, (s, e) => this.emit(s, e)),
       handleUnhandledFrame: (id, kind, payload) =>
@@ -152,11 +153,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   private deliver(
     acquisition: CodexAcquisitionAttempt['window'],
     sessionId: string,
-    event: () => unknown,
-    retainedBytes?: number,
-    onRetire?: () => void
+    event: CodexAcquisitionEvent,
+    retainedBytes?: number
   ): void {
-    if (acquisition.buffer(event, retainedBytes, onRetire)) {
+    if (acquisition.buffer(event, retainedBytes)) {
       return
     }
     if (this.sessions.get(sessionId)?.connection === acquisition.connection) {
