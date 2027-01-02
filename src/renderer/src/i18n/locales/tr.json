@@ -24421,7 +24421,7 @@
       },
       "state": {
         "loading": {
-          "label": "Sohbet yükleniyor…",
+          "label": "Sohbet yükleniyor",
           "title": "Konuşma yükleniyor…",
           "subtitle": "Ajan dökümü okunuyor."
         },

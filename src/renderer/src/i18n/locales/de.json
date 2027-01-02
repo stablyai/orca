@@ -24421,7 +24421,7 @@
       },
       "state": {
         "loading": {
-          "label": "Chat wird geladen…",
+          "label": "Chat wird geladen",
           "title": "Unterhaltung wird geladen…",
           "subtitle": "Das Agententranskript wird gelesen."
         },

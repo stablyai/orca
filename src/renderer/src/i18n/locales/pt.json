@@ -25437,7 +25437,7 @@
         "loading": {
           "title": "Carregando conversa…",
           "subtitle": "Lendo a transcrição do agente.",
-          "label": "Carregando chat…"
+          "label": "Carregando chat"
         },
         "error": {
           "title": "Não foi possível carregar a conversa",
