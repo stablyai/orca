@@ -68,7 +68,7 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         PLACE,
         TO_PERSON,
         `A message ref replies to that message (in thread where the group allows it). ${CHAT_WOKEN_NOTE}`,
-        'Mention a person or bot in that chat with <@OPEN_ID>, the ou_… id shown beside their name or by `orca lark find @name`. Anyone outside the chat, @all, and tags in code, `>` quotes or link text stay plain text.',
+        'Mention a person or bot with <@OPEN_ID>, the ou_… id shown beside their name or by `orca lark find @name`. An id Feishu / Lark does not know goes out as plain text, and the answer says so. @all and tags in code, `>` quotes or link text stay plain text.',
         '--everyone puts @All in front and notifies the whole group: use it only when all of them need to see it. Nothing in the text does that. A group can allow it only for its owner and admins; then nothing is posted.',
         'Prints the message ref so you can reply to it, react, edit, or delete it.',
         CHAT_TEXT_FILE_NOTE

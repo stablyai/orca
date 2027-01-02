@@ -25,6 +25,7 @@ import {
   type ParsedLarkRef
 } from './lark-action-refs'
 import { larkMentionText } from './lark-mentions'
+import { sendTaggedLarkCard } from './lark-tagged-card'
 
 type OwnMessageDest = Extract<ParsedLarkRef, { kind: 'message' }>
 
@@ -201,12 +202,13 @@ export async function handleLarkEdit(
     }
     const { client, existing } = owned
     const place = { chatId: existing.chatId ?? owned.dest.chatId }
-    const text = await larkMentionText(client, place, rawText)
+    const text = await larkMentionText(client, place, rawText, { tagUnlisted: true })
     const card = await buildAnswerCard(text)
     const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
     if (aborted) {
       return aborted
     }
+    let note: string | undefined
     if (existing.msgType === 'interactive') {
       if (!cardFits(card)) {
         return {
@@ -216,7 +218,12 @@ export async function handleLarkEdit(
         }
       }
       writeAttempted = true
-      await client.patchCardMessage(owned.dest.messageId, card)
+      ;({ note } = await sendTaggedLarkCard(
+        text,
+        card,
+        (next) => client.patchCardMessage(owned.dest.messageId, next),
+        context.signal
+      ))
     } else if (existing.msgType === 'text') {
       writeAttempted = true
       await updateLarkMessage(client, owned.dest.messageId, 'text', { text: text.message })
@@ -239,7 +246,8 @@ export async function handleLarkEdit(
             owned.dest.threadId
           ),
           label: 'edited'
-        }
+        },
+        note
       }
     }
   } catch (error) {
