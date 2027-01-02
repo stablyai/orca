@@ -8,6 +8,7 @@ import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBa
 import { TaskErrorBanner } from './screen/task-error-banner'
 import { SetUpGitHubBanner } from './screen/set-up-github'
 import { TaskItemToast } from './item-detail/mobile-tasks-item-detail-page'
+import { BAR_BUTTONS_HEIGHT } from './item-detail/start-workspace-bar'
 import { mobileTasksListShowsError } from './task-list/mobile-tasks-list-state'
 import type { ConnectionPresentationModel } from './screen-state/use-mobile-tasks-connection-presentation'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -71,6 +72,7 @@ export function MobileTasksLegacySurface({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
+  const [barButtonsHeight, setBarButtonsHeight] = useState(BAR_BUTTONS_HEIGHT)
   const [tabLists] = useState(newTaskTabLists)
   const addProject = useMobileTasksAddProject(
     { ...boardScreen, ...projectRow },
@@ -109,6 +111,7 @@ export function MobileTasksLegacySurface({
         draft={projectRow.projectRowItem}
         projectTitle={githubProjectTable?.project.title}
         onDraftLeft={projectRow.closeProjectRow}
+        onBarButtonsHeight={setBarButtonsHeight}
       >
         <SafeAreaView style={styles.container} edges={['top']}>
           {renderMobileTasksChrome(boardScreen, tabLists)}
@@ -224,7 +227,7 @@ export function MobileTasksLegacySurface({
         </SafeAreaView>
       </MobileTasksItemDetailPush>
 
-      <TaskItemToast model={screen} />
+      <TaskItemToast model={screen} barButtonsHeight={barButtonsHeight} />
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
       <BottomDrawerModalHost>

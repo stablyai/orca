@@ -9355,7 +9355,7 @@
     },
     "sendTask": {
       "menu": "傳送給 bot…",
-      "title": "在新聊天中傳送給 bot",
+      "title": "傳送給 bot",
       "note": "它要做什麼？",
       "send": "傳送",
       "moreWorkspaceActions": "更多工作區操作",

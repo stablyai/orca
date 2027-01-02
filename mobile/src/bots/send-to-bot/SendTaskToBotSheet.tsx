@@ -94,7 +94,7 @@ export const SendTaskToBotSheet = memo(function SendTaskToBotSheet(props: SheetP
     <View>
       <SheetHeader
         titleAboveActions
-        title={t('bots.sendTask.title', 'Send to bot in a new chat')}
+        title={t('bots.sendTask.title', 'Send to bot')}
         belowTitle={<PickedTask target={target} />}
         leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose, disabled: busy }}
       />

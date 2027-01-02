@@ -9713,7 +9713,7 @@
     },
     "sendTask": {
       "menu": "Bota gönder…",
-      "title": "Yeni bir sohbette bota gönder",
+      "title": "Bota gönder",
       "note": "Bot ne yapmalı?",
       "send": "Gönder",
       "moreWorkspaceActions": "Diğer çalışma alanı işlemleri",
