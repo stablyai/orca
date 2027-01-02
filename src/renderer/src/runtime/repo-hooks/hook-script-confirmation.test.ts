@@ -97,6 +97,26 @@ it('lets Run once cover only the same issue command text', async () => {
 })
 
 describe('desktop setup trust', () => {
+  it('pins only the inspected setup for a new VM even when the source repo is trusted', async () => {
+    const state = stateWith('git', { r1: { ...setupApproved.r1, all: { approvedAt: 2 } } })
+    const approval = await confirmWorkspaceSetupDecision(
+      state,
+      'r1',
+      'run',
+      'local',
+      () => false,
+      undefined,
+      undefined,
+      'vm',
+      { scripts: { setup: 'echo fixture' } }
+    )
+    expect(approval).toEqual({
+      setupDecision: 'run',
+      trustDecision: 'run',
+      approvedSetupHash: 'd1c14b5d0a82d735762af44c27b4d28cccd066c56c44226696e267023cde858c'
+    })
+  })
+
   it('requires inspection even when another hook has been approved', () => {
     const state = stateWith('folder', { r1: { archive: setupApproved.r1.setup } })
     expect(isDesktopHookRepoTrusted(state, 'r1', 'workspace', 'setup')).toBe(false)

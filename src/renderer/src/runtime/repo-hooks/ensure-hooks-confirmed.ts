@@ -253,11 +253,11 @@ export async function ensureHooksApproved(
           scriptKind,
           inspectedHostId
         )
-    if (alreadyTrusted) {
+    if (alreadyTrusted && !(context === 'vm' && scriptKind === 'setup')) {
       return RUN_ANY
     }
 
-    const content = await readHookScriptContentForApproval({
+    const inspection = readHookScriptContentForApproval({
       state,
       repoId,
       scriptKind,
@@ -265,10 +265,44 @@ export async function ensureHooksApproved(
       groupId: group?.id,
       createSource,
       preinspectedHooks,
+      signal,
       pairing: paired.pairing
     })
+    const content = await raceHookTrustAbort(inspection, signal)
+    if (content === HOOK_TRUST_ABORTED || isCancelled() || signal?.aborted) {
+      return skipHookApproval('cancelled')
+    }
     if (!content.ok) {
       return content.approval
+    }
+    if (alreadyTrusted) {
+      // A new VM has no copy of the source repo's trust. Pin only what we just inspected.
+      const approvedContentHash = await hashOrcaHookScript(content.scriptContent)
+      const current = await readPairedTrustOrSkip(
+        inspectedHostId,
+        signal,
+        isCancelled,
+        paired.pairing
+      )
+      if (current.skip) {
+        return current.skip
+      }
+      if (isCancelled() || signal?.aborted) {
+        return skipHookApproval('cancelled')
+      }
+      const latest = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
+      const repos = reposForPairedHookTrustHost(latest.repos, inspectedHostId)
+      if (
+        !findHookRepo(latest, repoId, inspectedHostId) ||
+        !canUseRepoWideTrust(current.trust ?? latest.trustedOrcaHooks, repos, repoId)
+      ) {
+        return skipHookApproval('inspection-failed')
+      }
+      return {
+        ...RUN_ANY,
+        approvedContentHash,
+        ...(content.unreadable ? { unreadable: true } : {})
+      }
     }
 
     const approval = await confirmScriptContent(

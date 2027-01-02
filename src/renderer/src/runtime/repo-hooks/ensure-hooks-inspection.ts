@@ -23,6 +23,7 @@ export async function readHookScriptContentForApproval(args: {
   groupId?: string
   createSource?: SetupHooksCreateSource
   preinspectedHooks?: OrcaHooks | null
+  signal?: AbortSignal
   pairing?: { isCurrent: () => boolean }
 }): Promise<
   | { ok: true; scriptContent: string; unreadable?: true }
@@ -59,11 +60,12 @@ export async function readHookScriptContentForApproval(args: {
     if (args.preinspectedHooks !== undefined) {
       yamlHooks = args.preinspectedHooks
     } else {
-      const options =
-        args.scriptKind === 'setup' && args.createSource ? { createSource: args.createSource } : {}
       const result = args.groupId
         ? await checkRuntimeGroupHooks(args.inspectedHostId, args.groupId)
-        : await checkRuntimeHooks(args.inspectedHostId, args.repoId, options)
+        : await checkRuntimeHooks(args.inspectedHostId, args.repoId, {
+            createSource: args.scriptKind === 'setup' ? args.createSource : undefined,
+            signal: args.signal
+          })
       if ((args.pairing && !args.pairing.isCurrent()) || result.status === 'error') {
         return { ok: false, approval: skipHookApproval('inspection-failed') }
       }
