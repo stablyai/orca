@@ -1,6 +1,7 @@
 import { classifyClaudeBackgroundTaskKind } from './claude-background-task-kind'
 import { isAgentChildWorkKind } from '../../../../agent-status/child-work/agent-status-child-work-liveness'
 import { runsOrcaOrchestrationWait } from '../../../../cli/orca-cli-invocations'
+import { redactCommandLine } from '../../../../observability/command-line-redaction'
 import { redactString } from '../../../../observability/redactor'
 
 const CLAUDE_TERMINAL_BACKGROUND_TASK_STATUSES = new Set([
@@ -125,6 +126,8 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
       const command = [obj.command, obj.description].find(
         (text): text is string => typeof text === 'string' && text.trim().length > 0
       )
+      // Why: a description shown in place of the command is prose, so its line stays hidden whole.
+      const redact = command === obj.command ? redactCommandLine : redactString
       runningNonAgentTasks.push({
         ...((kind === 'command' || kind === 'monitor') &&
           !workerWait && { interruptible: true as const }),
@@ -132,7 +135,7 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
         // Why: these reach worker status, the CLI and the orchestration DB, so credentials never leave here.
         ...(workerWait
           ? {}
-          : { command: command ? redactString(command.trim()) : 'background task' })
+          : { command: command ? redact(command.trim()) : 'background task' })
       })
     }
     if (!isAgentTask) {
