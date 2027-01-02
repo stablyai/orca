@@ -93,12 +93,19 @@ function matchesCreateTargetPath(
   )
 }
 
-function matchesAdminEntryBaseKey(entryKey: string, baseKey: string): boolean {
+function matchesAdminEntryBaseKey(
+  entryKey: string,
+  baseKey: string,
+  allowCollisionSuffix: boolean
+): boolean {
   if (!baseKey) {
     return false
   }
   if (entryKey === baseKey) {
     return true
+  }
+  if (!allowCollisionSuffix) {
+    return false
   }
   // Git resolves admin-dir collisions with positive decimal suffixes; sanitized `.lock`/`..` names safely bypass.
   return (
@@ -206,7 +213,8 @@ export async function runOrcaWorktreeMutation<T>(
 function matchesCreateTarget(
   hold: WorktreeMutationHold,
   attribution: Exclude<WatchedWorktreeStructureAttribution, { kind: 'external' }>,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  allowAdminSuffix: boolean
 ): boolean {
   if (attribution.kind === 'worktree-path') {
     if (attribution.isDelete) {
@@ -225,8 +233,27 @@ function matchesCreateTarget(
     return false
   }
   return hold.targets.some((target) =>
-    target.adminBaseKeys.some((baseKey) => matchesAdminEntryBaseKey(attribution.entryKey, baseKey))
+    target.adminBaseKeys.some((baseKey) =>
+      matchesAdminEntryBaseKey(attribution.entryKey, baseKey, allowAdminSuffix)
+    )
   )
+}
+
+function findOwnCreateEchoHoldId(
+  repoId: string,
+  attribution: WatchedWorktreeStructureAttribution,
+  now: number,
+  platform: NodeJS.Platform,
+  allowAdminSuffix: boolean
+): number | null {
+  if (attribution.kind === 'external') {
+    return null
+  }
+  const hold = liveHold(repoId, now)
+  if (!hold || !isHoldWithinCap(hold, now) || hold.targets.length === 0) {
+    return null
+  }
+  return matchesCreateTarget(hold, attribution, platform, allowAdminSuffix) ? hold.id : null
 }
 
 /** Hold id when a concrete structural watcher event matches an active/settling target-scoped Orca create. */
@@ -236,14 +263,7 @@ export function matchOwnCreateEchoHoldId(
   now = Date.now(),
   platform: NodeJS.Platform = process.platform
 ): number | null {
-  if (attribution.kind === 'external') {
-    return null
-  }
-  const hold = liveHold(repoId, now)
-  if (!hold || !isHoldWithinCap(hold, now) || hold.targets.length === 0) {
-    return null
-  }
-  return matchesCreateTarget(hold, attribution, platform) ? hold.id : null
+  return findOwnCreateEchoHoldId(repoId, attribution, now, platform, false)
 }
 
 /** True when a concrete structural watcher event does not match any active/settling Orca create target. */
@@ -253,7 +273,7 @@ export function isWatchedWorktreeStructureExternalToCreate(
   now = Date.now(),
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  return matchOwnCreateEchoHoldId(repoId, attribution, now, platform) === null
+  return findOwnCreateEchoHoldId(repoId, attribution, now, platform, true) === null
 }
 
 /** How a watch should flush notices that matched only own create echoes of `holdId`. */

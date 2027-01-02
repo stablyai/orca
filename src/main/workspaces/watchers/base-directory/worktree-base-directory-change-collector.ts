@@ -2,7 +2,10 @@ import {
   classifyWorktreeBaseChange,
   type WorktreeBaseWatchTarget
 } from './worktree-base-directory-event-filter'
-import { matchOwnCreateEchoHoldId } from '../../catalog/orca-worktree-mutation-echo'
+import {
+  isWatchedWorktreeStructureExternalToCreate,
+  matchOwnCreateEchoHoldId
+} from '../../catalog/orca-worktree-mutation-echo'
 import {
   EMPTY_HEAD_IDENTITY_SCOPE,
   mergeHeadIdentityScopes,
@@ -18,6 +21,7 @@ type WorktreeBaseWatcherEvent = {
 export type WorktreeBaseCollectedChanges = {
   structureRepoIds: string[]
   externalStructureRepoIds?: string[]
+  nonOwnCreateEchoRepoIds?: string[]
   ownCreateEchoHoldIds?: ReadonlyMap<string, number>
   gitStatusRepoIds: string[]
   headIdentityRepoIds: string[]
@@ -72,8 +76,10 @@ function addMatchingChange(
     if (change.structureAttribution) {
       const holdId = matchOwnCreateEchoHoldId(repoId, change.structureAttribution)
       if (holdId === null) {
-        buckets.externalStructureRepoIds.add(repoId)
         buckets.nonOwnCreateEchoRepoIds.add(repoId)
+        if (isWatchedWorktreeStructureExternalToCreate(repoId, change.structureAttribution)) {
+          buckets.externalStructureRepoIds.add(repoId)
+        }
       } else {
         const existing = buckets.ownCreateEchoHoldIds.get(repoId)
         if (existing !== undefined && existing !== holdId) {
@@ -116,6 +122,7 @@ function toCollectedChanges(buckets: ChangeBuckets): WorktreeBaseCollectedChange
   return {
     structureRepoIds: [...buckets.structureRepoIds],
     externalStructureRepoIds: [...buckets.externalStructureRepoIds],
+    nonOwnCreateEchoRepoIds: [...buckets.nonOwnCreateEchoRepoIds],
     ownCreateEchoHoldIds,
     gitStatusRepoIds: [...buckets.gitStatusRepoIds],
     headIdentityRepoIds: [...buckets.headIdentityRepoIds],

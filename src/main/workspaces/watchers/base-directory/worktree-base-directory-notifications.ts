@@ -184,7 +184,7 @@ function recordPendingExternalStructure(
 function recordPendingOwnCreateEchoes(
   watch: WorktreeBaseNotificationWatch,
   structureRepoIds: readonly string[],
-  externalStructureRepoIds: readonly string[] | undefined,
+  nonOwnStructureRepoIds: readonly string[] | undefined,
   ownCreateEchoHoldIds: ReadonlyMap<string, number> | undefined
 ): void {
   if (structureRepoIds.length === 0) {
@@ -194,13 +194,13 @@ function recordPendingOwnCreateEchoes(
   pendingNonOwnCreateEchoRepoIds.set(watch, nonOwn)
   const ownHolds = pendingOwnCreateEchoHoldIds.get(watch) ?? new Map<string, number>()
   pendingOwnCreateEchoHoldIds.set(watch, ownHolds)
-  const externalSet =
-    externalStructureRepoIds && externalStructureRepoIds.length > 0
-      ? new Set(externalStructureRepoIds)
+  const nonOwnSet =
+    nonOwnStructureRepoIds && nonOwnStructureRepoIds.length > 0
+      ? new Set(nonOwnStructureRepoIds)
       : null
   for (const repoId of structureRepoIds) {
     // Direct callers (watcher error, overflow, unattributed notice) omit ownCreateEchoHoldIds and stay non-own.
-    if (!ownCreateEchoHoldIds || externalSet?.has(repoId)) {
+    if (!ownCreateEchoHoldIds || nonOwnSet?.has(repoId)) {
       nonOwn.add(repoId)
       ownHolds.delete(repoId)
       continue
@@ -347,7 +347,7 @@ export function scheduleWorktreeBaseNotification(
   recordPendingOwnCreateEchoes(
     watch,
     changes.structureRepoIds ?? [],
-    changes.externalStructureRepoIds,
+    changes.nonOwnCreateEchoRepoIds ?? changes.externalStructureRepoIds,
     changes.ownCreateEchoHoldIds
   )
   for (const repoId of changes.gitStatusRepoIds ?? []) {

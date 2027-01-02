@@ -251,6 +251,7 @@ it('preserves concurrent HEAD, packed-refs, logs/HEAD, status, commit, and resyn
     expect(worktreeListRuns.count - before).toBe(1)
 
     await vi.advanceTimersByTimeAsync(1_000)
+    const statusEventsBeforeBurst = gitStatusEvents.length
     await git(['checkout', '-qb', 'sibling-moved'], siblingPath)
     emitGitCommon([
       { type: 'delete', path: join(gitCommon, 'worktrees', 'announced-gc', 'locked') },
@@ -258,7 +259,7 @@ it('preserves concurrent HEAD, packed-refs, logs/HEAD, status, commit, and resyn
       { type: 'update', path: join(gitCommon, 'worktrees', 'sibling', 'index') }
     ])
     await settleWatch(300)
-    expect(gitStatusEvents).toContain(repo.id)
+    expect(gitStatusEvents.length).toBeGreaterThan(statusEventsBeforeBurst)
     expect(headIdentityEvents.some((id) => id.branch === 'refs/heads/sibling-moved')).toBe(true)
     expect(remoteHeadsPatched).toContain(repo.id)
     expect(worktreeListRuns.count - before).toBe(1)
@@ -360,6 +361,34 @@ it('preserves concurrent HEAD, packed-refs, logs/HEAD, status, commit, and resyn
     emitGitCommon([{ type: 'update', path: join(gitCommon, 'worktrees'), resync: true }])
     await settleWatch(300)
     expect(worktreeListRuns.count).toBe(scansAfterResyncCreate + 1)
+
+    // 5. Numeric-suffix admin entry stays held during settle and flushes at release (not suppressed).
+    const announcedSuffixPath = join(scratchDir, 'announced-suffix')
+    await runOrcaWorktreeMutation(
+      repo.id,
+      () => addWorktree(repo.path, announcedSuffixPath, 'announced-suffix', 'HEAD'),
+      { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS, targetPaths: [announcedSuffixPath] }
+    )
+    announceCreate()
+    await settleWatch(100)
+    const scansAfterSuffixCreate = worktreeListRuns.count
+
+    await vi.advanceTimersByTimeAsync(500)
+    emitGitCommon([
+      { type: 'delete', path: join(gitCommon, 'worktrees', 'announced-suffix', 'locked') }
+    ])
+    await settleWatch(300)
+    const externalSuffixPath = join(scratchDir, 'announced-suffix1')
+    await addWorktree(repo.path, externalSuffixPath, 'announced-suffix1', 'HEAD')
+    emitGitCommon([
+      { type: 'create', path: join(gitCommon, 'worktrees', 'announced-suffix1') },
+      { type: 'create', path: join(gitCommon, 'worktrees', 'announced-suffix1', 'gitdir') }
+    ])
+    await settleWatch(300)
+    expect(worktreeListRuns.count).toBe(scansAfterSuffixCreate)
+    await settleWatch(4_000)
+    expect(worktreeListRuns.count).toBe(scansAfterSuffixCreate + 1)
+    expect(rendererLists.at(-1)).toContain('refs/heads/announced-suffix1')
   } finally {
     clearTimeout(gitCommonWatch.notifyTimer ?? undefined)
     disposeWorktreeHeadIdentityRefreshState(gitCommonWatch.headIdentityRefresh)
