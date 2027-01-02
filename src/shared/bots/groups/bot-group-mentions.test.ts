@@ -175,11 +175,27 @@ it.each([
   '- > log line\n@Alice check',
   '@Alice review these examples:\n\n- > @everyone please reply',
   '1. > @Bob check this\n2. @Alice review',
-  '@Alice review\n- > @Bob “example\n@everyone please reply\n”'
+  '@Alice review\n- > @Bob “example\n@everyone please reply\n”',
+  '<!-- @Bob --> @Alice check',
+  '<!--\n@everyone\n--> @Alice check',
+  '<!-- " @Bob --> @Alice check',
+  '<code>@Bob here</code> @Alice check',
+  '<pre class="log">@everyone here</pre> @Alice check',
+  '<code>" @Bob here</code> @Alice check'
 ])('reaches only Alice beside code and quotes that name others: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
+})
+
+it('ignores HTML comments and code tags in reply handoffs while keeping later mentions and unclosed tags', () => {
+  const reply = 'Skip <code>@Alice</code>, <pre>@Alice</pre> and <!-- @Alice -->; ask @Alice'
+  expect(botGroupReplyMentions(reply, group, bots, 'bot-bob')).toEqual([
+    { id: 'bot-alice', start: reply.lastIndexOf('@Alice') }
+  ])
+  for (const text of ['<!-- @Alice', '<code>@Alice', '<code/> @Alice', '\\<!-- @Alice -->']) {
+    expect(botGroupAudience(text, group, bots)).toEqual(['bot-alice'])
+  }
 })
 
 it.each([
