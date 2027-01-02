@@ -1,10 +1,11 @@
 import '../../daemon/pty-subprocess/testing/mock-descendant-sweep'
 import { spawnSync } from 'node:child_process'
-import { rm } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
 import {
   providerRelayStartsCovered,
+  retainProviderRelay,
   trackManagedProviderRelayOwnership
 } from '../../provider-relay/provider-relay-ownership'
 import { spawnSettlingUnanswered } from '../../provider-relay/provider-relay-unanswered-spawn'
@@ -18,17 +19,21 @@ import { DaemonPtyRouter } from '../../daemon/providers/routing/daemon-pty-route
 import type { ListSessionsResult } from '../../daemon/protocol/daemon-rpc-contract'
 import {
   disconnectDaemon,
+  installDaemonProvider,
   replaceDaemonProvider
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
 import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { rollbackRecountRefusal } from '../../managed-server/lifecycle/orcad-rollback-admission'
-import { countOrcadTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import {
+  countOrcadTerminals,
+  OrcadTerminalCensusSchema
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { retireOrcadDaemonIfIdle } from '../daemon/orcad-daemon-retirement'
 import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import { DaemonRequestTimeoutError } from '../../daemon/protocol/daemon-errors'
 import { cleanupDaemonForProtocol } from '../../daemon/launch/daemon-protocol-cleanup'
-import { getDaemonPidPath } from '../../daemon/launch/daemon-spawner'
+import { getDaemonPidPath, getDaemonTokenPath } from '../../daemon/launch/daemon-spawner'
 
 const cleanups: (() => Promise<void>)[] = []
 async function daemon(...options: Parameters<typeof createRelayCensusDaemon>) {
@@ -121,7 +126,14 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     })
     handoff = true
     const census = await collectOrcadTerminalCensus(0)
-    expect(census).toMatchObject({ liveSessions: null, liveRelays: null })
+    expect(census).toMatchObject({
+      liveSessions: null,
+      liveRelays: null,
+      unverifiableCause: {
+        stage: 'relay_inventory_mismatch',
+        protocolVersion: PROTOCOL_VERSION - 1
+      }
+    })
     expect(rollbackRecountRefusal(census, false)).toMatchObject({ outcome: 'refused' })
     expect((await request<ListSessionsResult>('listSessions', undefined)).sessions).toMatchObject([
       { sessionId: 'handoff-pty', isAlive: true }
@@ -209,7 +221,13 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     })
 
     await newer.stop()
-    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
+      liveSessions: null,
+      unverifiableCause: {
+        stage: 'held_newer_relay_failed',
+        protocolVersion: PROTOCOL_VERSION + 1
+      }
+    })
     const replacement = await retained.start()
     await replacement.spawn('different-relay-with-same-count')
     await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
@@ -278,7 +296,10 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
       })
     ).resolves.toMatchObject({ idleOutcome: 'retired' })
     replaceDaemonProvider((await crashing.start()).adapter)
-    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
+      liveSessions: null,
+      unverifiableCause: { stage: 'owned_relay_start_uncovered', protocolVersion: null }
+    })
   })
 
   it('refuses atomic retirement for a relay admitted after the stop census', async () => {
@@ -303,5 +324,113 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     await expect(current.client.request('relayList', {})).resolves.toMatchObject({
       relays: [{ relayId: admitted, exit: null }]
     })
+  })
+
+  it('attributes unexited legacy errors and retires exited ones without split-brain', async () => {
+    const current = await (await daemon()).start()
+    const legacyFixture = await daemon(PROTOCOL_VERSION - 1, stubSubprocess)
+    const legacy = await legacyFixture.start()
+    const router = new DaemonPtyRouter({ current: current.adapter, legacy: [legacy.adapter] })
+    replaceDaemonProvider(router)
+    const legacyIdentity = legacy.adapter.getLastAuthenticatedDaemonIdentity()
+    const tokenPath = getDaemonTokenPath(legacyFixture.dir, PROTOCOL_VERSION - 1)
+    const token = await readFile(tokenPath, 'utf8')
+
+    await legacy.stop()
+    // Keep the token on disk so reconnect fails at connect ENOENT, matching a dead daemon socket.
+    await writeFile(tokenPath, token)
+    const failed = await collectOrcadTerminalCensus(0)
+    expect(failed).toMatchObject({
+      liveSessions: null,
+      liveRelays: null,
+      inProcessSessions: 0,
+      unverifiableCause: {
+        stage: 'generation_inventory_failed',
+        protocolVersion: PROTOCOL_VERSION - 1
+      }
+    })
+    const causeKeys = Object.keys(failed.unverifiableCause ?? {}).sort()
+    expect(causeKeys).toEqual(['protocolVersion', 'stage'])
+
+    const exitedPid = spawnSync(process.execPath, ['--version']).pid
+    if (!legacyIdentity || typeof exitedPid !== 'number') {
+      throw new Error('Expected legacy identity and exited pid')
+    }
+    const identitySpy = vi
+      .spyOn(legacy.adapter, 'getLastAuthenticatedDaemonIdentity')
+      .mockReturnValue({ ...legacyIdentity, pid: exitedPid })
+    const recovered = await collectOrcadTerminalCensus(0)
+    expect(recovered).toMatchObject({ liveSessions: 0, liveRelays: 0 })
+    expect(recovered.unverifiableCause).toBeUndefined()
+    // Restore the live PID before listing so success requires ownerResolver.dropProvider().
+    identitySpy.mockRestore()
+    await expect(router.listProcesses()).resolves.toEqual([])
+  })
+
+  it('covers chat-only retained relays without reconnecting or disconnecting them', async () => {
+    const ownership = trackManagedProviderRelayOwnership()
+    cleanups.unshift(async () => ownership())
+    const current = await (await daemon()).start()
+    const chatOnly = await (await daemon(PROTOCOL_VERSION - 1)).start()
+    const kept = await chatOnly.spawn('retained-chat')
+    retainProviderRelay(chatOnly.launchNonce, kept.relayId)
+    installDaemonProvider(null, current.adapter, new Set([chatOnly.client]))
+
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
+      liveSessions: 1,
+      liveRelays: 1,
+      daemonProtocolVersion: PROTOCOL_VERSION - 1,
+      daemonProtocolVersions: [PROTOCOL_VERSION - 1],
+      inProcessSessions: 0
+    })
+    expect(chatOnly.client.isConnected()).toBe(true)
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({
+      retirement: 'live',
+      liveSessions: 1
+    })
+
+    await chatOnly.client.request('relayClose', { relayId: kept.relayId })
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
+      liveSessions: 0,
+      liveRelays: 0,
+      daemonProtocolVersions: []
+    })
+    await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
+
+    chatOnly.client.disconnect()
+    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({
+      liveSessions: null,
+      liveRelays: null,
+      unverifiableCause: {
+        stage: 'retained_relay_inventory_failed',
+        protocolVersion: PROTOCOL_VERSION - 1
+      }
+    })
+    expect(chatOnly.client.isConnected()).toBe(false)
+  })
+})
+
+it('tolerates unknown future unverifiableCause stages when parsing census payloads', () => {
+  const base = {
+    liveSessions: null,
+    startedSinceActivation: null,
+    daemonProtocolVersion: null,
+    inProcessSessions: 0,
+    liveRelays: null
+  }
+  const unknown = OrcadTerminalCensusSchema.parse({
+    ...base,
+    unverifiableCause: { stage: 'future_stage_v99', protocolVersion: 99 }
+  })
+  expect(unknown).toMatchObject(base)
+  expect(unknown.unverifiableCause).toBeUndefined()
+  expect(
+    OrcadTerminalCensusSchema.parse({
+      ...base,
+      unverifiableCause: { stage: 'generation_inventory_failed', protocolVersion: 68 }
+    })
+  ).toMatchObject({
+    ...base,
+    unverifiableCause: { stage: 'generation_inventory_failed', protocolVersion: 68 }
   })
 })

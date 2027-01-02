@@ -82,3 +82,83 @@ it('requires separate consent for a legacy handoff and still protects a late dir
     code: 'orcad_update_strands_live_terminals'
   })
 })
+
+it('unblocks answered uncounted censuses under full force after verifying live daemons', () => {
+  const uncounted: OrcadTerminalCensus = {
+    liveSessions: null,
+    liveRelays: null,
+    startedSinceActivation: null,
+    daemonProtocolVersion: null,
+    inProcessSessions: 0,
+    chatSessions: 0,
+    answered: true
+  }
+  const planUncounted = (
+    census: OrcadTerminalCensus,
+    force?: OrcadUpdateForce,
+    hostDaemonProtocols?: readonly number[]
+  ) =>
+    planOrcadUpdate({
+      record: { ...emptyOrcadActivationRecord(), active: '1.4.292' },
+      candidateVersion: '1.4.331',
+      candidateDaemonProtocol: { protocolVersion: 82, previousProtocolVersions: [69] },
+      census,
+      ...(hostDaemonProtocols === undefined ? {} : { hostDaemonProtocols }),
+      ...(force === undefined ? {} : { force })
+    })
+
+  // Plain update and bare --force ('live-terminals') defer with forceable: true (need --yes).
+  expect(
+    planUncounted({
+      ...uncounted,
+      unverifiableCause: { stage: 'generation_inventory_failed', protocolVersion: 68 }
+    })
+  ).toMatchObject({
+    action: 'defer',
+    code: 'orcad_update_terminal_census_unavailable',
+    forceable: true,
+    reason: expect.stringContaining('generation_inventory_failed, daemon v68')
+  })
+  expect(planUncounted(uncounted, 'live-terminals')).toMatchObject({
+    action: 'defer',
+    code: 'orcad_update_terminal_census_unavailable',
+    forceable: true
+  })
+
+  // Full force checks hostDaemonProtocols: attachable keeps daemons; empty replaces; bad defers.
+  expect(planUncounted(uncounted, true, [69])).toMatchObject({
+    action: 'proceed',
+    preservesLiveDaemon: true
+  })
+  expect(planUncounted(uncounted, true, [])).toMatchObject({
+    action: 'proceed',
+    preservesLiveDaemon: false
+  })
+  expect(planUncounted(uncounted, true, [99])).toMatchObject({
+    action: 'defer',
+    code: 'orcad_update_strands_live_terminals'
+  })
+  const unprobed = planUncounted(uncounted, true)
+  expect(unprobed).toMatchObject({
+    action: 'defer',
+    code: 'orcad_update_daemon_protocol_unverifiable'
+  })
+  expect('forceable' in unprobed ? unprobed.forceable : undefined).toBeUndefined()
+
+  // Unanswered censuses and legacyChatHandoff guards never proceed even under full force.
+  const unanswered = { ...uncounted, answered: undefined }
+  expect(planUncounted(unanswered, true, [69])).toMatchObject({
+    action: 'defer',
+    code: 'orcad_update_daemon_protocol_unverifiable'
+  })
+  expect(planUncounted({ ...unanswered, daemonProtocolVersion: 69 }, true)).toMatchObject({
+    action: 'defer',
+    code: 'orcad_update_daemon_protocol_unverifiable'
+  })
+  expect(
+    planUncounted({ ...uncounted, daemonProtocolVersion: 69, legacyChatHandoff: true }, true, [69])
+  ).toMatchObject({
+    action: 'defer',
+    code: 'orcad_update_daemon_protocol_unverifiable'
+  })
+})

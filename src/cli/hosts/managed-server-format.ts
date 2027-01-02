@@ -1,17 +1,26 @@
 import type { OrcadManagedRuntimeStatus } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { countOrcadTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import {
+  countOrcadTerminals,
+  formatOrcadTerminalCensusFailure
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { environmentFlag } from './remote-server-selection'
 
-function count(value: number | null): string {
-  return value === null ? 'unverifiable' : String(value)
+function formatLiveTerminals(terminals: OrcadManagedRuntimeStatus['terminals']): string {
+  const live = countOrcadTerminals(terminals)
+  if (live !== null) {
+    return String(live)
+  }
+  return terminals.unverifiableCause
+    ? `unverifiable (${formatOrcadTerminalCensusFailure(terminals.unverifiableCause)})`
+    : 'unverifiable'
 }
 
 export function formatManagedServerStatus(status: OrcadManagedRuntimeStatus): string {
   const lines = [
     `Active version: ${status.activeVersion ?? 'none'}${status.activeAppVersion ? ` (Orca ${status.activeAppVersion})` : ''}`,
     `Previous version: ${status.previousVersion ?? 'none'}${status.rollbackAvailable ? ' (rollback available)' : ''}`,
-    `Live terminals: ${count(countOrcadTerminals(status.terminals))}`
+    `Live terminals: ${formatLiveTerminals(status.terminals)}`
   ]
   const environment = environmentFlag(status.environmentId)
   if (status.recovery) {

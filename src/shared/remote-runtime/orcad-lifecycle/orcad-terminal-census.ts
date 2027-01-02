@@ -5,6 +5,34 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 const CountSchema = lazyZodSchema(() => z.number().int().nonnegative().nullable())
 
+const ORCAD_TERMINAL_CENSUS_FAILURE_STAGES = [
+  'no_daemon_provider',
+  'current_daemon_unavailable',
+  'budget_exceeded',
+  'generation_inventory_failed',
+  'generation_identity_missing',
+  'relay_inventory_failed',
+  'relay_inventory_mismatch',
+  'retained_relay_inventory_failed',
+  'held_newer_relay_failed',
+  'owned_relay_start_uncovered',
+  'census_snapshot_changed',
+  'in_process_count_failed'
+] as const
+
+export type OrcadTerminalCensusFailureStage = (typeof ORCAD_TERMINAL_CENSUS_FAILURE_STAGES)[number]
+
+export type OrcadTerminalCensusFailure = {
+  stage: OrcadTerminalCensusFailureStage
+  protocolVersion?: number | null
+}
+
+export function formatOrcadTerminalCensusFailure(cause: OrcadTerminalCensusFailure): string {
+  return typeof cause.protocolVersion === 'number'
+    ? `${cause.stage}, daemon v${cause.protocolVersion}`
+    : cause.stage
+}
+
 export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
   z.object({
     /** Sessions the live daemon owns right now. */
@@ -25,7 +53,15 @@ export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
     updateBlockingChats: CountSchema.optional(),
     firstBlockingChatTitle: z.string().optional(),
     /** Admission-fence expiry, epoch ms; 0 means reopened. Absence never proves older servers fenced admission. */
-    admissionClosedUntil: z.number().finite().nonnegative().optional()
+    admissionClosedUntil: z.number().finite().nonnegative().optional(),
+    /** First failing census stage when counts are unverifiable; closed enum + integer protocol. */
+    unverifiableCause: z
+      .object({
+        stage: z.enum(ORCAD_TERMINAL_CENSUS_FAILURE_STAGES),
+        protocolVersion: z.number().int().positive().nullable().optional()
+      })
+      .optional()
+      .catch(undefined)
   })
 )
 

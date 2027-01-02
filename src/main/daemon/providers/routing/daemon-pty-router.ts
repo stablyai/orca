@@ -221,6 +221,18 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
     return this.ownerResolver.hasProvenWslPty(id, expectedIncarnationId)
   }
 
+  dropAlreadyRetiredLegacyAdapters(): void {
+    this.drainedLegacy.dropAlreadyRetired()
+  }
+
+  retireExitedLegacyAdapter(adapter: DaemonPtyAdapter, error: unknown): ExitedLegacyVerdict {
+    const verdict = this.retireExitedLegacy(adapter, error)
+    if (verdict !== 'not-exited') {
+      this.ownerResolver.dropProvider(adapter)
+    }
+    return verdict
+  }
+
   private retireExitedLegacy(adapter: DaemonPtyAdapter, error: unknown): ExitedLegacyVerdict {
     const { current, legacy, legacyExitProof: exitProof, subscriptions } = this
     const args = { adapter, error, current, legacy, exitProof, subscriptions }
