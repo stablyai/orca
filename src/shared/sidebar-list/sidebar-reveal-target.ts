@@ -12,13 +12,15 @@ import {
 } from '../worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 
+export type SidebarBotHiddenReason = 'bot-hidden' | 'bot-unpinned'
+
 export type SidebarRevealNoneReason =
   | 'no-workspace'
   | 'full-page-view'
   | 'archived'
   | 'bots-off'
   | 'projects-hidden'
-  | 'bot-hidden'
+  | SidebarBotHiddenReason
 
 type WorkerRef = Pick<Worktree, 'id' | 'hostId'>
 
@@ -114,6 +116,8 @@ export type SidebarWorkspaceOwnerInputs = {
   hideBotCreatedWorkspaces: boolean
   owners: readonly SidebarRevealOwner[]
   isHidden: (owner: SidebarRevealOwner) => boolean
+  /** More specific reason when an owner is hidden; defaults to `'bot-hidden'`. */
+  hiddenReason?: (owner: SidebarRevealOwner) => SidebarBotHiddenReason | null
   isHostDown: (hostId: ExecutionHostId) => boolean
   getWorkerOwners: () => ReadonlyMap<string, BotWorkerOwnership>
 }
@@ -121,7 +125,7 @@ export type SidebarWorkspaceOwnerInputs = {
 export type SidebarWorkspaceOwner =
   | { section: 'projects' }
   | Omit<SidebarBotsRevealTarget, 'chatId'>
-  | { section: 'none'; reason: 'bots-off' | 'bot-hidden' }
+  | { section: 'none'; reason: 'bots-off' | SidebarBotHiddenReason }
 
 function ownerOfHome(
   owners: readonly SidebarRevealOwner[],
@@ -171,13 +175,16 @@ export function resolveSidebarWorkspaceOwner(
   workspaceId: string,
   hostId: ExecutionHostId | null
 ): SidebarWorkspaceOwner {
+  const hiddenReasonOf = (owner: SidebarRevealOwner): SidebarBotHiddenReason | null =>
+    input.hiddenReason ? input.hiddenReason(owner) : input.isHidden(owner) ? 'bot-hidden' : null
   const home = ownerOfHome(input.owners, workspaceId, hostId)
   if (home) {
     if (!input.botsEnabled) {
       return { section: 'none', reason: 'bots-off' }
     }
-    if (input.isHidden(home)) {
-      return { section: 'none', reason: 'bot-hidden' }
+    const reason = hiddenReasonOf(home)
+    if (reason) {
+      return { section: 'none', reason }
     }
     return { section: 'bots', entryKey: home.entryKey, hostDown: input.isHostDown(home.hostId) }
   }
@@ -190,8 +197,9 @@ export function resolveSidebarWorkspaceOwner(
     return { section: 'projects' }
   }
   const owner = input.owners.find((candidate) => candidate.entryKey === worker.entryKey)
-  if (!owner || input.isHidden(owner)) {
-    return { section: 'none', reason: 'bot-hidden' }
+  const reason = owner ? hiddenReasonOf(owner) : 'bot-hidden'
+  if (!owner || reason) {
+    return { section: 'none', reason: reason ?? 'bot-hidden' }
   }
   return {
     section: 'bots',

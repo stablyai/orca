@@ -37,8 +37,17 @@ function keepRowFocus(list: HTMLElement | null, ids: readonly (string | undefine
     if (document.querySelector('[role="menu"]') && performance.now() < until) {
       requestAnimationFrame(step)
     } else if (focusFellToNothing()) {
+      const hiddenSlot = list?.closest('[data-bot-sidebar-list-under-results]')
+      if (hiddenSlot) {
+        hiddenSlot.parentElement
+          ?.querySelector<HTMLElement>('[data-bot-sidebar-search] input[type="search"]')
+          ?.focus({ preventScroll: true })
+        return
+      }
       const places = ids.map((id) => `[data-bot-row="${CSS.escape(id ?? '')}"]`)
-      const place = [...places, '[data-bot-pins-header]'].find((each) => list?.querySelector(each))
+      const place = [...places, '[data-bot-pins-header]', '[data-bot-filter-hint]'].find((each) =>
+        list?.querySelector(each)
+      )
       const stop = ':is([data-worktree-title-inline-rename],button,[tabindex="0"])'
       list?.querySelector<HTMLElement>(`${place} ${stop}`)?.focus({ preventScroll: true })
     }
@@ -59,7 +68,7 @@ export function BotFolderProvider({
   onNewBotInFolder
 }: {
   startWithFolder?: boolean
-  children: ReactNode
+  children?: ReactNode
   enabled: boolean
   list: ReturnType<typeof useBotSidebarList>
   /** The entries a write may place, also those in other windows, so it keeps their places. */

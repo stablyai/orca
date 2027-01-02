@@ -38,6 +38,11 @@ function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
       )
     case 'bot-hidden':
       return t('sidebar.revealCurrent.botHidden', 'This bot is paused and hidden by Bot options')
+    case 'bot-unpinned':
+      return t(
+        'sidebar.revealCurrent.botUnpinned',
+        'This bot isn’t pinned and is hidden by Pinned only'
+      )
   }
 }
 

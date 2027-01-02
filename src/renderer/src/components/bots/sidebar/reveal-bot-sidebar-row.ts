@@ -1,5 +1,11 @@
-import { unfoldBotFolder } from '../folders/bot-folder-storage'
-import { hydrateBotPins, isBotPin } from './ordering/bot-pins'
+import { readBotFolders, unfoldBotFolder } from '../folders/bot-folder-storage'
+import {
+  canPin,
+  hydrateBotPins,
+  isBotEntryPinned,
+  isBotPin,
+  readBotPins
+} from './ordering/bot-pins'
 import { useAppStore } from '@/store'
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
@@ -147,13 +153,18 @@ export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
  * the current view options, and the sidebar's own search isn't showing results. When false, nothing changes.
  */
 export function canRevealBotSidebarEntry(entry: RevealableEntry, sidebarKey: string): boolean {
+  hydrateBotPins()
   const state = useAppStore.getState()
+  const pins = readBotPins()
+  const pinnedOnlyHidden =
+    canPin() && pins.pinnedOnly && !isBotEntryPinned(sidebarKey, pins, readBotFolders())
   const hidesPaused = state.botSidebarView.hidePausedBots && !isBotPin(sidebarKey)
   return (
     state.sidebarOpen &&
     !botsFolded(state) &&
     !selectSidebarShowingAgents(state) &&
     selectBotsListed(state) &&
+    !pinnedOnlyHidden &&
     !(entry.kind === 'bot' && entry.paused && hidesPaused) &&
     !(
       entry.kind === 'bot' &&

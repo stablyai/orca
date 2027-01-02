@@ -11,9 +11,9 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderLayoutHere, withoutFoldersElsewhere } from '../folders/bot-folder-partial-view'
 import type { BotAskPanes } from '../folders/bot-folder-attention'
-import { arrangeFolders } from '../folders/bot-sidebar-folders'
+import { arrangeFolders, type FolderRow } from '../folders/bot-sidebar-folders'
 import { askSet } from '@/lib/bot-catalog-attention'
-import { arrangePins, canPin, useBotPins } from './ordering/bot-pins'
+import { arrangePins, canPin, hasPinnedSidebarEntry, useBotPins } from './ordering/bot-pins'
 import { botSidebarEntryKey, poppedOutBotEntryKeys } from '../hosts/bot-sidebar-entry-keys'
 import {
   botPreviewSignal,
@@ -30,6 +30,29 @@ import { useBotPreviewFacts } from './rows/BotCollapsedPreview'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 const emptyIds: ReadonlySet<string> = new Set()
+
+function projectPinnedRows<T extends { id: string; kind: string }>(
+  pinned: ReturnType<typeof arrangePins<T>>,
+  grouped: { visible: T[]; rows: (T | FolderRow<T>)[] } | null,
+  arranged: T[],
+  all: T[],
+  pinnedOnly: boolean
+) {
+  if (pinnedOnly) {
+    return {
+      entries: pinned?.visible ?? [],
+      rows: pinned?.rows ?? [],
+      arrangedEntries: pinned?.reached ?? []
+    }
+  }
+  const entries = pinned?.visible ?? grouped?.visible ?? arranged
+  return {
+    entries,
+    rows: pinned?.rows ?? grouped?.rows ?? entries,
+    arrangedEntries: all
+  }
+}
+
 export function useBotSidebarList(
   savedEntries: BotSidebarSelectionEntry[],
   botWorkspaceId: string | null,
@@ -138,20 +161,31 @@ export function useBotSidebarList(
     [arranged, layout, shownLayout, manual]
   )
   const all = grouped?.all ?? arranged
+  const pinSupported = foldersEnabled && canPin()
+  const pinnedOnly = pinSupported && pins.pinnedOnly
   const pinned = useMemo(
     () => (pins.keys.length ? arrangePins(grouped?.rows ?? arranged, all, pins) : null),
     [pins, grouped, arranged, all]
   )
-  const entries = pinned?.visible ?? grouped?.visible ?? arranged
-  const rows = pinned?.rows ?? grouped?.rows ?? entries
-  const facts = all.flatMap((entry) => factById.get(entry.id) ?? [])
+  const hasPinnedEntries = useMemo(
+    () => hasPinnedSidebarEntry(savedEntries, pins, shownLayout.folders),
+    [pins, savedEntries, shownLayout.folders]
+  )
+  const { entries, rows, arrangedEntries } = projectPinnedRows(
+    pinned,
+    grouped,
+    arranged,
+    all,
+    pinnedOnly
+  )
+  const facts = arrangedEntries.flatMap((entry) => factById.get(entry.id) ?? [])
   const savedIds = useMemo(
     () => (layout.folders.length ? new Set(savedEntries.map((e) => e.id)) : emptyIds),
     [savedEntries, layout.folders]
   )
   return {
     homeWorkers,
-    arranged: all,
+    arranged: arrangedEntries,
     showOrder,
     layout: shownLayout,
     sharedLayout,
@@ -159,11 +193,13 @@ export function useBotSidebarList(
     rows,
     grouped,
     pinned,
+    pinnedOnly,
+    hasPinnedEntries,
     shown: rows.length > 0 || pinned !== null,
     topCount: pinned?.topCount ?? 0,
     /** The folder a row is drawn in; a separate pin is drawn in none. */
     folderOf: (id: string) => (pinned?.own.has(id) ? undefined : grouped?.byKey.get(id)),
-    canPin: foldersEnabled && canPin(),
+    canPin: pinSupported,
     manual,
     facts,
     elsewhere: new Map(savedEntries.map(({ id }, i) => [id, homeWorkers[i]!.elsewhere])),
