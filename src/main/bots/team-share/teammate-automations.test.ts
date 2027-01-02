@@ -120,7 +120,7 @@ function host(member: boolean, onTeam = false) {
       }
     )
   const becomes = (now: 'member' | 'full') => (access = now)
-  return { call, mint, becomes, saved: (id: string) => automations.show(id) }
+  return { automations, call, mint, becomes, saved: (id: string) => automations.show(id) }
 }
 
 beforeEach(() => {
@@ -224,4 +224,24 @@ it('takes from their app what it takes from them in chat: no check command, new 
     ok: false,
     error: { message: 'Automation not found.' }
   })
+})
+
+it('tells of one made automation once, however often the same create is sent', async () => {
+  const { automations } = host(false)
+  const told = vi.fn()
+  automations.changed = told
+  const create = () =>
+    automations.create({
+      creationKey: 'k1',
+      name: 'Weekly notes',
+      prompt: 'Write the notes',
+      agentId: 'codex',
+      bot: target,
+      rrule: '0 9 * * *',
+      dtstart: 1
+    })
+  const [one, same] = await Promise.all([create(), create()])
+  const again = await create()
+  expect([same.id, again.id]).toEqual([one.id, one.id])
+  expect(told.mock.calls.map(([before, after]) => [before, after.id])).toEqual([[null, one.id]])
 })

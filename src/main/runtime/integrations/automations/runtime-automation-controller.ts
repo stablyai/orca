@@ -156,8 +156,12 @@ export class RuntimeAutomationController {
     beforeWrite?.()
     const { on: rules, bot: botTarget } = await botAutomationCreateRules(this, bot, input)
     const chosen = destination ?? input.destination
+    let isRepeat = false
     const made = await this.webhooks.save(bot && { botId: bot.id }, rules, async (on, id) => {
       assertAutomationBotAtWrite(store, botTarget, pendingOfferBotId)
+      // Asked right at the write, which then returns the one a first try made.
+      const { creationKey } = input
+      isRepeat = !!creationKey && this.list().some((one) => one.creationKey === creationKey)
       const automation = store.createAutomation(
         {
           creationKey: input.creationKey,
@@ -192,7 +196,9 @@ export class RuntimeAutomationController {
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
       return automation
     })
-    this.changed(null, made)
+    if (!isRepeat) {
+      this.changed(null, made)
+    }
     return made
   }
 
