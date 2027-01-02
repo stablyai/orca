@@ -1,4 +1,4 @@
-// The last line of an item's Activity on the phone: what goes on now (botItemNow, in the desktop's
+// The line at the end of an item's Activity on the phone: what goes on now (botItemNow, in the desktop's
 // words), or what a Waiting item waits on, where the desktop has its card.
 import { useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
@@ -25,8 +25,13 @@ import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 
 const ICON = 10
 
-/** `client`: null while the host can't be asked, so nothing is known. */
-export function useMobileBotItemNow(client: RpcClient | null, item: BotItem): BotItemNow | null {
+/** `client`: null while the host can't be asked, so nothing is known. `commentDue`: a comment is on its
+ *  way to the chat. */
+export function useMobileBotItemNow(
+  client: RpcClient | null,
+  item: BotItem,
+  commentDue: boolean
+): BotItemNow | null {
   const t = useMobileTranslation()
   const now = useSharedNow(60_000)
   const capabilities = useOptionalHostProtocolGates()?.hostCapabilities
@@ -40,9 +45,11 @@ export function useMobileBotItemNow(client: RpcClient | null, item: BotItem): Bo
     [feed]
   )
   const read = (): boolean =>
-    !item.chat.gone && isBotItemChatQuiet(feed?.getSnapshot().get(item.chat.id))
+    !item.chat.gone && isBotItemChatQuiet(feed?.getSnapshot().get(item.chat.id), now)
   const chatQuiet = useSyncExternalStore(subscribe, read, read)
-  return client ? botItemNow(item, botItemOpenPrRows(item.links), chatQuiet, now, t) : null
+  return client
+    ? botItemNow(item, botItemOpenPrRows(item.links), chatQuiet && !commentDue, now, t)
+    : null
 }
 
 function LastLine({

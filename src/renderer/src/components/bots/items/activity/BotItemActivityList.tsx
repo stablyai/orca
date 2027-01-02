@@ -287,7 +287,12 @@ export function BotItemActivityList({
   const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
   const askId = item.waitingAsk ?? item.question?.eventId
   const wait = item.status === 'waiting' ? item.wait : null
-  const nowLine = useBotItemNow(bot, item, current && !offline)
+  const nowLine = useBotItemNow(
+    bot,
+    item,
+    current && !offline,
+    pending?.shown.some((comment) => !comment.failed) ?? false
+  )
   const rows = shown.map((entry) => ({
     key: entry.key,
     estimate:
@@ -456,6 +461,7 @@ export function BotItemActivityList({
               item={item}
               comment={unanswered}
               held={unanswered.id !== openedOn}
+              room={nowLine === null}
               onShown={onWaitShown}
             />
           </div>

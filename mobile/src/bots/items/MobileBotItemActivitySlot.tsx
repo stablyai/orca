@@ -39,8 +39,8 @@ export function MobileBotItemActivitySlot({
       ) : (
         <MobileStateView loading title={t('bots.activity.loading', 'Loading activity…')} />
       )}
-      {pending}
       {wait ? <MobileBotItemWaitLine wait={wait} /> : null}
+      {pending}
     </>
   )
 }

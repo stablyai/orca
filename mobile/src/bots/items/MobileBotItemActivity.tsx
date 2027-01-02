@@ -111,10 +111,14 @@ export function MobileBotItemActivity({
   const unanswered = pending.shown.at(-1)?.event ?? botItemUnansweredComment(events)
   const [openedOn] = useState(unanswered?.id)
   const entries = botItemActivity(item, events)
-  // Its move shows as the last line while the item waits.
+  // Its move shows after the other entries while the item waits.
   const waitKey = botItemWaitEntryKey(item, entries)
   const wait = item.status === 'waiting' ? item.wait : null
-  const nowLine = useMobileBotItemNow(current ? attachments.client : null, item)
+  const nowLine = useMobileBotItemNow(
+    current ? attachments.client : null,
+    item,
+    pending.shown.some((comment) => !comment.failed)
+  )
   const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
   const liveAsk = botItemLiveAskKey(visibleEntries)
   const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(
@@ -315,6 +319,7 @@ export function MobileBotItemActivity({
         />
       ) : null}
       {shownEntries.map(renderEntry)}
+      {wait ? <MobileBotItemWaitLine wait={wait} /> : null}
       <MobileBotItemPendingComments
         {...{ viewer, item, attachments, botAvatar, pending, sent }}
         quoteOf={(comment) => {
@@ -330,9 +335,9 @@ export function MobileBotItemActivity({
           comment={unanswered}
           botAvatar={botAvatar}
           held={unanswered.id !== openedOn}
+          room={nowLine === null}
         />
       ) : null}
-      {wait ? <MobileBotItemWaitLine wait={wait} /> : null}
       {nowLine ? <MobileBotItemNowLine line={nowLine} /> : null}
       {entries.length > 0 || pending.shown.length > 0 || wait || nowLine ? null : (
         <Text style={[styles.line, styles.none]}>

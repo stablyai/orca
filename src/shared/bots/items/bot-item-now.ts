@@ -3,6 +3,7 @@
 import type { AgentSessionStatusSummary } from '../../agent-session/agent-session-wire'
 import { structuredAgentSessionAgentStatus } from '../../agent-session/view/structured-agent-session-agent-status'
 import type { BotChatTranslate as Translate } from '../chat-tree/bot-chat-tree'
+import { usageLimitStopOf } from '../core/bot-usage-limit-stop'
 import { botItemGitHubRef, botItemLinkRows, type BotItemGitHubRow } from './bot-item-link-rows'
 import { isBotItemLive, isBotItemSnoozed, type BotItem, type BotItemLinkView } from './bot-items'
 
@@ -19,20 +20,27 @@ export function botItemOpenPrRows(links: readonly BotItemLinkView[]): BotItemGit
   )
 }
 
-/** The chat's turn is over and nothing it started still runs. */
-export function isBotItemChatQuiet(chat: AgentSessionStatusSummary | undefined): boolean {
+/** The chat's turn is over, nothing it started still runs, and nothing is due to start it again. */
+export function isBotItemChatQuiet(
+  chat: AgentSessionStatusSummary | undefined,
+  now: number
+): boolean {
   return (
     chat?.status === 'idle' &&
     chat.hostExecutionPhase !== 'starting' &&
+    chat.restartResume?.phase !== 'queued' &&
+    chat.restartResume?.phase !== 'starting' &&
+    usageLimitStopOf(chat, now) === null &&
     structuredAgentSessionAgentStatus({
       status: chat.status,
+      awaitsAnswer: chat.awaitsAnswer,
       childWork: chat.children ?? chat.backgroundTasks
     }).state === 'done'
   )
 }
 
 export function botItemNow(
-  item: Pick<BotItem, 'status' | 'links' | 'snoozedUntil'>,
+  item: Pick<BotItem, 'status' | 'links' | 'snoozedUntil' | 'commentMail'>,
   prs: readonly BotItemGitHubRow[],
   chatQuiet: boolean,
   now: number,
@@ -72,6 +80,7 @@ export function botItemNow(
   }
   const mayMoveOn =
     open.length > 0 ||
+    (item.commentMail !== undefined && !item.commentMail.read) ||
     item.links.some(
       (link) =>
         (link.kind === 'automation' && link.active) ||

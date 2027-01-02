@@ -16,20 +16,26 @@ import {
 } from '#shared/bots/items/bot-item-now'
 import { WorkerStateIcon } from '../../chat-tree/BotChatTreeWorkerRow'
 import { useBotItemNewestPrs } from '../links/use-bot-item-live-pr'
-import { botItemChatTarget } from '../opening/bot-item-chat-target'
 import { BOT_ITEM_RAIL_ICON, BOT_ITEM_RAIL_ROW } from './bot-item-activity-rail'
 
-/** `known`: the host's latest read of the item landed, and the host answers. */
-export function useBotItemNow(bot: Bot, item: BotItem, known: boolean): BotItemNow | null {
+/** `known`: the host's latest read of the item landed, and the host answers. `commentDue`: a comment is
+ *  on its way to the chat. */
+export function useBotItemNow(
+  bot: Bot,
+  item: BotItem,
+  known: boolean,
+  commentDue: boolean
+): BotItemNow | null {
   const t = useTranslate()
   const now = useNow(60_000)
   const prs = useBotItemNewestPrs(useMemo(() => botItemOpenPrRows(item.links), [item.links]))
-  const sessionId = botItemChatTarget(bot, item).sessionId ?? ''
+  const sessionId = item.chat.id
   const { feed, subscribe } = useSessionFeed(sessionId, botTarget(bot))
-  const chatQuiet = useSyncExternalStore(subscribe, () =>
-    isBotItemChatQuiet(feed.getSnapshot().get(sessionId))
+  const chatQuiet = useSyncExternalStore(
+    subscribe,
+    () => !item.chat.gone && isBotItemChatQuiet(feed.getSnapshot().get(sessionId), now)
   )
-  return known ? botItemNow(item, prs, chatQuiet, now, t) : null
+  return known ? botItemNow(item, prs, chatQuiet && !commentDue, now, t) : null
 }
 
 export function BotItemNowRow({ line }: { line: BotItemNow }): React.JSX.Element {

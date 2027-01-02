@@ -68,9 +68,10 @@ function prReads(cache: AppState['prCache']): ReadonlyMap<string, PrRead> {
   return reads
 }
 
-/** The host's row, or this window's read of the PR when that is newer. */
+/** The host's row, or this window's read of the PR unless that is older: a check run again changes the
+ *  window's read without a new time. */
 function newestPrRow(row: BotItemGitHubRow, read: PrRead | null): BotItemGitHubRow {
-  const newer = read !== null && (row.checkedAt === null || read.at > row.checkedAt)
+  const newer = read !== null && (row.checkedAt === null || read.at >= row.checkedAt)
   const fresh = newer
     ? {
         ...row,

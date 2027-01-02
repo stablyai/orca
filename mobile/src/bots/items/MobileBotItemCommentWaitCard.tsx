@@ -69,7 +69,8 @@ export function MobileBotItemCommentWaitCard({
   item,
   comment,
   botAvatar,
-  held
+  held,
+  room
 }: {
   client: RpcClient | null
   item: BotItem
@@ -77,6 +78,8 @@ export function MobileBotItemCommentWaitCard({
   botAvatar: MobileBotAvatarSource
   /** The comment was sent in this view: the card's room is there with it, so nothing moves later. */
   held: boolean
+  /** Whether its room stays while it says nothing: not above another line, which would leave a hole. */
+  room: boolean
 }) {
   const styles = useThemedStyles(botItemCommentCardStyles)
   const text = useCommentWait(client, item, comment, held)
@@ -87,7 +90,7 @@ export function MobileBotItemCommentWaitCard({
   // A page covered by another, or the app in the background, moves nothing.
   const routeShown = useRouteShown()
   const visible = useAppActive() && routeShown
-  return held || shown ? (
+  return text !== null || (room && (held || shown)) ? (
     <View
       style={[styles.card, text === null && styles.empty]}
       accessibilityLiveRegion="polite"
