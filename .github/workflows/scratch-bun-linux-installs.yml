@@ -1,0 +1,32 @@
+# SCRATCH, never merged: gain of freeing start-only pages per install type. Diagnosis, not judged.
+name: scratch bun linux installs
+on:
+  push:
+    branches: [nwparker/scratch-bun-linux-pages]
+    paths: [lab/installs.json]
+permissions: { contents: read }
+jobs:
+  installs:
+    strategy: { fail-fast: false, matrix: { arch: [x64, arm64], kind: [deb, rpm, appimage] } }
+    name: ${{ matrix.kind }} ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 110
+    env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with: { install: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts > /tmp/pnpm.log; pnpm rebuild bun; pnpm run build:packages; mkdir -p ~/pkg ~/out
+          case ${{ matrix.kind }}-${{ matrix.arch }} in deb-x64) F='*_amd64.deb';; deb-arm64) F='*_arm64.deb';; rpm-x64) F='*.x86_64.rpm';; rpm-arm64) F='*.aarch64.rpm';; appimage-x64) F=orca-linux.AppImage;; *) F=orca-linux-arm64.AppImage;; esac
+          gh release download v1.4.329 -R stablyai/orca -p "$F" -D ~/pkg; ls -l ~/pkg; uname -r
+      - run: |
+          bash lab/installs.sh ${{ matrix.kind }} 2>&1 | tee ~/out/log.txt; ! grep -q '^FAILED' ~/out/log.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'install-${{ matrix.kind }}-${{ matrix.arch }}', path: ~/out, retention-days: 14 }
