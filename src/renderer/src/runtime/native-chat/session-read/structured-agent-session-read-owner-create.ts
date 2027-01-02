@@ -1,6 +1,6 @@
 import { tellChatReadListeners } from './chat-read-listener-guard'
 import { createReadOwnerTransport } from './structured-agent-session-read-owner-transport'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { createStructuredAgentSessionPRLinkObserver } from './structured-agent-session-pr-link-observer'
 import { createReadOwnerCommandCredit } from './structured-agent-session-read-owner-command-credit'
 import { createReadOwnerReplyTextInterest } from './structured-agent-session-reply-text-interest'
@@ -12,7 +12,8 @@ import {
   createStructuredAgentSessionReadSnapshotStore
 } from './structured-agent-session-read-snapshot-store'
 import { NATIVE_CHAT_INITIAL_LIMIT } from './native-chat-pagination'
-import { hasExcessStructuredAgentSessionHistory } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-history-retention'
+import { ownItemLimitFrom } from '#shared/agent-session/view/structured-agent-session-item-retention'
+import { hasExcessStructuredAgentSessionHistory } from '#shared/agent-session/view/live-read/structured-agent-session-history-retention'
 import type {
   StructuredAgentSessionReadOwner,
   StructuredAgentSessionReadEffects,
@@ -52,6 +53,14 @@ export function createReadOwner(
     store,
     flushPending: () => transport.flushPending()
   })
+  // A page left at the end can take more rows than the initial window when folded; a journal reset ends it.
+  let leftPage: { epoch: string | null; sequence: number } | null = null
+  const releasedOwnLimit = (): number => {
+    const { epoch, items } = getWorkingSnapshot().state
+    return leftPage?.epoch === epoch
+      ? Math.max(NATIVE_CHAT_INITIAL_LIMIT, ownItemLimitFrom(items, leftPage.sequence))
+      : NATIVE_CHAT_INITIAL_LIMIT
+  }
   const activity = createStructuredAgentSessionReadActivity(
     () => !disposed,
     () => getWorkingSnapshot().state,
@@ -83,8 +92,8 @@ export function createReadOwner(
     if (isUnused()) {
       const keepWarm = !disposed && shownAsTranscript && getWorkingSnapshot().state.epoch !== null
       if (keepWarm) {
-        // Kept without a reader: only the initial window, so each kept chat stays small.
-        trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+        // Kept without a reader: only the page last shown, so each kept chat stays small.
+        trimUnusedHistory(releasedOwnLimit())
       }
       forgetStructuredReadOwner(key, owner, keepWarm)
     }
@@ -151,7 +160,7 @@ export function createReadOwner(
       return
     }
     if (isUnused()) {
-      trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+      trimUnusedHistory(releasedOwnLimit())
     } else if (!getWorkingSnapshot().initialHistoryAutoLoad) {
       trimUnusedHistory()
     }
@@ -260,22 +269,42 @@ export function createReadOwner(
           trimUnusedHistory()
         }
       ),
+    keepPageFrom: (sequence) =>
+      fwd.whenActiveVoid(
+        (c) => c.keepPageFrom(sequence),
+        () => {
+          // The page's epoch is the published one, which a staged reset can already be past.
+          const { epoch } = store.getSnapshot().state
+          leftPage = sequence === null ? null : { epoch, sequence }
+        }
+      ),
     // Match trimStructuredAgentSessionHistory so shallow chats with child rows never displace deep parked chats.
     isParked: () =>
       parked &&
-      hasExcessStructuredAgentSessionHistory(getWorkingSnapshot().state, NATIVE_CHAT_INITIAL_LIMIT),
+      hasExcessStructuredAgentSessionHistory(getWorkingSnapshot().state, releasedOwnLimit()),
     trimReleasedHistory: () => {
       if (!disposed) {
         parked = false
         if (isUnused()) {
-          trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+          trimUnusedHistory(releasedOwnLimit())
         }
       }
     },
-    createWarmSnapshot: () =>
-      !disposed && shownAsTranscript
-        ? buildCompactWarmReadSnapshot({ ...getWorkingSnapshot(), preserveInitialPage })
-        : null,
+    createWarmSnapshot: () => {
+      if (disposed || !shownAsTranscript) {
+        return null
+      }
+      const snapshot = getWorkingSnapshot()
+      const preferredOwnLimit =
+        leftPage !== null && leftPage.epoch === snapshot.state.epoch
+          ? ownItemLimitFrom(snapshot.state.items, leftPage.sequence)
+          : undefined
+      return buildCompactWarmReadSnapshot(
+        { ...snapshot, preserveInitialPage },
+        undefined,
+        preferredOwnLimit
+      )
+    },
     retainHistory: () =>
       fwd.whenActive(
         () => () => {},

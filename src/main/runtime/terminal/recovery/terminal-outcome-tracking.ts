@@ -6,12 +6,13 @@ import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { NoSubscriptionStop } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
 } from '../../../pty/pane/terminal-pane-account-registry'
-import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import { claudeLimitTurnEnd, type Turn } from './claude-terminal-limit'
@@ -74,6 +75,7 @@ export type ActiveTerminalOnward = PendingTerminalOnward & {
   signedOutAt: number
   cause?: AutomaticSwitchOnwardCause
   resetsAt?: number
+  noSubscription?: NoSubscriptionStop
 }
 
 export const isManagedQuota = (pending: ActiveTerminalOnward) =>
@@ -82,6 +84,7 @@ export const isManagedQuota = (pending: ActiveTerminalOnward) =>
 export type TerminalOutcomeEntry = {
   // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
   dispatchId?: string | null
+  liveFailureAt?: number
   onward?: ActiveTerminalOnward | null
   stateStartedAt: number
   turnEndedAt: number
@@ -95,7 +98,8 @@ type OutcomeByPane = Map<string, TerminalOutcomeEntry>
 
 type OutcomeRow = Turn & {
   stateStartedAt: number
-  mainAgent?: { stateStartedAt?: number }
+  state?: string
+  mainAgent?: { stateStartedAt?: number; outcome?: string }
 }
 
 export const terminalRowTurnEndedAt = (row: OutcomeRow): number =>
@@ -153,7 +157,10 @@ export const isTerminalOutcomeHandled = (
   if (!entry || !row) {
     return false
   }
-  const end = claudeLimitTurnEnd(row)
+  const end =
+    row.state === 'working' && row.mainAgent?.outcome === 'failure'
+      ? terminalRowTurnEndedAt(row)
+      : claudeLimitTurnEnd(row)
   if (end !== undefined && end !== entry.turnEndedAt) {
     return false
   }
@@ -170,14 +177,16 @@ export const isTerminalOutcomeHandled = (
 export const canRetryTerminalWarm = (
   current: TerminalOutcomeEntry | undefined,
   retry: TerminalOutcomeEntry,
-  row: { stateStartedAt: number } | null,
-  phase: AgentPhase
+  row: OutcomeRow | null,
+  atRest: boolean
 ): boolean =>
   current === retry &&
   retry.unhydrated === true &&
   !retry.superseded &&
-  row?.stateStartedAt === retry.stateStartedAt &&
-  (phase === 'rest' || phase === 'done')
+  row !== null &&
+  (row.stateStartedAt === retry.stateStartedAt || row.state === 'done') &&
+  terminalRowTurnEndedAt(row) === retry.turnEndedAt &&
+  atRest
 
 export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: number) => ({
   kind: 'seeded' as const,

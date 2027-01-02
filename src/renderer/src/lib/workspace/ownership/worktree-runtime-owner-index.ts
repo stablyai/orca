@@ -3,13 +3,10 @@ import {
   resolveUniqueWorktreeOwnerEntry
 } from './workspace-catalog-owner-index'
 
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Worktree } from '#shared/worktree/types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 
 type WorktreeOwnerRecord = Pick<
   Worktree,
@@ -89,7 +86,7 @@ export function findIndexedWorktreeOwnerForHost<T extends WorktreeOwnerRecord>(
     : (worktreesByRepo[entry.bucket]?.[entry.position] ?? null)
 }
 
-export type IndexedWorktreeOwnerResolution =
+type IndexedWorktreeOwnerResolution =
   | { kind: 'resolved'; owner: WorktreeOwnerRecord }
   | { kind: 'missing' }
   | { kind: 'ambiguous' }

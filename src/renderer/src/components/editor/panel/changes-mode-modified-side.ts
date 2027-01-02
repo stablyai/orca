@@ -1,5 +1,5 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitDiffTextResult } from '../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitDiffTextResult } from '#shared/git/diff/git-diff-compare-types'
 
 export function getChangesModeModifiedSide({
   diff,

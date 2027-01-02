@@ -61,7 +61,7 @@ On first launch Orca will:
 
 ## Updates
 
-Orca checks the **stable** channel for updates. Under **Settings → General → Updates**, choose **Check** to check without automatic installation, **Install** to download, install, and relaunch automatically, or **Off** to stop background checks. Check is the default for existing installs. With Off, you can still check manually unless a team policy disables it; required team updates can override the local setting. Automatic installation follows your check cadence, channel, and update delay. Orca waits if installation would terminate a live or launching in-process terminal, a WSL move is active, or window state cannot be saved. Agent CLI update checks have a separate switch under **Settings → Agents**.
+Orca checks the **stable** channel for updates. Under **Settings → General → Updates**, choose **Check** to check without automatic installation, **Install** to download eligible updates in the background, or **Off** to stop background checks. Install is the default when no update preference is saved; existing preferences are kept. On macOS and AppImage, downloaded updates can install when you quit Orca; on Windows, use **Restart to Update**. With Off, you can still check manually unless a team policy disables it; required team updates can override the local setting. Automatic installation follows your check cadence, channel, and update delay. Orca waits if installation would terminate a live or launching in-process terminal, a WSL move is active, or window state cannot be saved. Agent CLI update checks have a separate switch under **Settings → Agents**.
 
 When agents need to resume or updates need attention, the status bar shows a pill. Open it to find agent resume actions and updates for Orca, servers, skills, and agent CLIs.
 
@@ -69,7 +69,7 @@ Stable releases are vetted; **RC (release candidate)** builds ship new features 
 
 On Linux, whether Orca can apply an update itself depends on which package you installed. See [Linux](#linux) before you pick one.
 
-There is no permanent in-app opt-in for the RC channel. Modifier clicks on **Check for Updates** ([Settings → General → Updates](/docs/settings), or the app / Help menu):
+There is no permanent in-app opt-in for the RC channel. Modifier clicks on **Check** in [Settings → General → Updates](/docs/settings), **Check for Updates...** in the app / Help menu, or **Check for Updates** in the sidebar Help menu:
 
 | Modifier                                               | Effect                                                                         |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
@@ -121,7 +121,7 @@ The AppImage has a stable download link per architecture — [`orca-linux.AppIma
 
 #### How updating works
 
-**The AppImage self-updates.** Choose it if you want automatic updates. Orca checks for a new release, you click **Update**, and it replaces the AppImage in place — the same flow as macOS and Windows.
+**The AppImage self-updates.** Orca can download an eligible update in the background and apply it when you quit, or you can use **Restart to Update**.
 
 **The `.deb` and `.rpm` do not self-update.** Orca still notices the new version and downloads the package, then gives you a **Copy command** button. Copy it rather than retyping it: Orca resolves every program to an absolute path in a trusted system directory and single-quotes the package path, so what you paste looks like this:
 
@@ -135,11 +135,7 @@ Which package manager appears depends on what your system actually has: `apt`, e
 
 **A distro-managed build is left alone.** If you are running a repackaged Orca — an AUR build, a Nix derivation — Orca sees that no package manager it can drive owns this install and stops offering a download it could never apply. It still reports that a new version exists, so you can update the way you normally would.
 
-<Callout title="Planned: a signed apt/yum repository">
-  [#18086](https://github.com/stablyai/orca/issues/18086) tracks publishing a signed repository so
-  your OS package manager owns Orca updates the way it owns everything else. It does not exist yet —
-  today, `.deb` and `.rpm` updates are the manual step described above.
-</Callout>
+Stable `.deb` and `.rpm` packages also attempt to register a signed Orca package source during installation. Existing source or key configurations are left in place. Package updates remain managed by your system package manager.
 
 #### The CLI command is `orca-ide`
 

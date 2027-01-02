@@ -73,7 +73,7 @@ function findPwsh(options: WindowsPowerShellResolveOptions): string | null {
   return firstPreview
 }
 
-export function getWindowsCmdPath(env: NodeJS.ProcessEnv = process.env): string {
+function getWindowsCmdPath(env: NodeJS.ProcessEnv = process.env): string {
   const comspec = readWindowsEnv([env], ['ComSpec', 'COMSPEC'])
   if (comspec) {
     return comspec
@@ -83,7 +83,7 @@ export function getWindowsCmdPath(env: NodeJS.ProcessEnv = process.env): string 
 }
 
 /** Null when neither a real executable nor safe Store package target resolves; callers try the next shell. */
-export function resolveWindowsPowerShellExecutablePath(
+function resolveWindowsPowerShellExecutablePath(
   family: PowerShellFamily,
   options: WindowsPowerShellResolveOptions = {}
 ): string | null {

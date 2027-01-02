@@ -1,17 +1,21 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
-import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import {
+  hasNoClaudePlan,
+  usageLoginRefusedAt,
+  usageSignedOutAt
+} from '#shared/agent-usage/rate-limits/usage-sign-out'
 import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
-} from '../../../shared/agent-accounts/codex/codex-auth-errors'
+} from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
-} from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
+} from '#shared/agent-usage/status-copy/usage-waiting-for-cli'
 import {
   isWslDistroNotRunningRefusal,
   wslNotRunningRefusalDistro
@@ -30,11 +34,14 @@ export function hasKnownProvenanceChange(
 ): boolean {
   const previousProvenance = previous?.usageMetadata?.authProvenance
   const freshProvenance = fresh.usageMetadata?.authProvenance
+  const previousLogin = previous?.usageMetadata?.loginIdentity
+  const freshLogin = fresh.usageMetadata?.loginIdentity
   const previousSlot =
     previous?.usageMetadata?.readingAccount ?? previous?.usageMetadata?.attemptedAccount
   const freshSlot = fresh.usageMetadata?.attemptedAccount
   const refusedDistro = wslNotRunningRefusalDistro(fresh.error)
   return (
+    (previousLogin !== undefined && freshLogin !== undefined && previousLogin !== freshLogin) ||
     (previousProvenance !== undefined &&
       freshProvenance !== undefined &&
       previousProvenance !== freshProvenance &&
@@ -88,6 +95,29 @@ export function applyStalePolicy(
   return withSignOutVerdict(mergeWithPrevious(fresh, previous), fresh, previous)
 }
 
+/** A failed read says nothing about usage, so a switch still sees a full account until its reset. */
+export function keepKnownFullReading(
+  failed: ProviderRateLimits,
+  previous: ProviderRateLimits | null
+): ProviderRateLimits {
+  const now = Date.now()
+  if (
+    failed.status !== 'error' ||
+    previous?.status !== 'ok' ||
+    usageLoginRefusedAt(failed, now) !== undefined ||
+    hasKnownProvenanceChange(previous, failed) ||
+    ![previous.session, previous.weekly, previous.monthly, previous.fableWeekly].some(
+      (window) => window && window.usedPercent >= 100 && (window.resetsAt ?? 0) > now
+    )
+  ) {
+    return failed
+  }
+  const retryAtMs = failed.usageMetadata?.retryAtMs
+  return retryAtMs === undefined
+    ? previous
+    : { ...previous, usageMetadata: { ...previous.usageMetadata, retryAtMs } }
+}
+
 function mergeWithPrevious(
   fresh: ProviderRateLimits,
   previous: ProviderRateLimits | null
@@ -103,11 +133,12 @@ function mergeWithPrevious(
     }
   }
 
-  // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
+  // Unavailability, a signed-out, plan-less or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
   const stoppedDistro = isWslDistroNotRunningRefusal(fresh.error)
   if (
     (fresh.status === 'unavailable' && !stoppedDistro) ||
-    (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
+    (fresh.provider === 'claude' &&
+      (fresh.usageMetadata?.failureKind === 'missing-credentials' || hasNoClaudePlan(fresh))) ||
     isCodexUsageSignInRequired(fresh) ||
     isCodexUsageUnavailable(fresh) ||
     isClaudeNonSubscriptionUsage(fresh)
@@ -120,10 +151,19 @@ function mergeWithPrevious(
   }
 
   const failureKind = fresh.usageMetadata?.failureKind
+  const freshLogin = fresh.usageMetadata?.loginIdentity
+  const isSameKnownLogin =
+    freshLogin !== undefined && freshLogin === previous.usageMetadata?.loginIdentity
+  if (
+    fresh.usageMetadata?.grokPlanRefused &&
+    (!isSameKnownLogin || previous.usageMetadata?.lastSuccessfulSource === 'cli')
+  ) {
+    return fresh
+  }
   // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
   const staleThresholdMs =
     failureKind === 'rate-limited' ||
-    ((fresh.provider === 'kimi' || fresh.provider === 'mistral-vibe') &&
+    ((fresh.provider === 'kimi' || fresh.provider === 'mistral-vibe' || isSameKnownLogin) &&
       failureKind === 'delegated-refresh-required') ||
     isClaudeUsageWaitingForClaude(fresh) ||
     isCodexUsageWaitingForCodex(fresh)
@@ -147,6 +187,8 @@ function mergeWithPrevious(
     usageMetadata: {
       ...previous.usageMetadata,
       ...fresh.usageMetadata,
+      // The kept windows still belong to the login that was read, not to the one that failed.
+      loginIdentity: previous.usageMetadata?.loginIdentity,
       // Error kind and attempt belong to this failure, not an older snapshot.
       ...(stoppedDistro && previous.usageMetadata?.authProvenance
         ? { authProvenance: previous.usageMetadata.authProvenance }

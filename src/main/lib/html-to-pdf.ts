@@ -31,6 +31,55 @@ const A4_WIDTH_IN = 8.27
 const A4_HEIGHT_IN = 11.69
 const PAGE_MARGIN_IN = 0.75
 const PDF_MAX_PAGE_HEIGHT_IN = 200
+// One is enough for a plain grid; nested tables and column spans need more.
+const MAX_TABLE_FIT_ROUNDS = 5
+
+// Printing shrinks an overflowing document only so far, then drops what is still past the page edge.
+const FIT_WIDE_TABLES_SCRIPT = `
+(() => {
+  const tables = Array.from(document.querySelectorAll('table')).filter(
+    (table) => !table.parentElement.closest('table')
+  )
+  if (tables.length === 0) return
+  document.body.style.width = '${A4_WIDTH_IN - 2 * PAGE_MARGIN_IN}in'
+  const wide = tables
+    .map((table) => {
+      let container = table.parentElement
+      // An inline parent such as <sub> has no width of its own.
+      while (getComputedStyle(container).display === 'inline') container = container.parentElement
+      const { paddingLeft, paddingRight } = getComputedStyle(container)
+      const room = container.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
+      const borders = (table.rows[0]?.cells.length ?? 0) + 1
+      return { table, room, borders, width: table.getBoundingClientRect().width, zoom: 1 }
+    })
+    .filter(({ room, width }) => width > room + 1)
+  wide.forEach(({ table, width }) => {
+    table.style.width = width + 'px'
+  })
+  // Borders print at least one CSS pixel wide but can be thinner on a dense screen, so measure at density 1.
+  const density = window.devicePixelRatio
+  if (wide.length > 0) document.documentElement.style.zoom = String(1 / density)
+  let tooWide = wide
+  for (let round = 0; round < ${MAX_TABLE_FIT_ROUNDS} && tooWide.length > 0; round += 1) {
+    tooWide.forEach((entry) => {
+      // Only what is between the borders shrinks. Two pixels of slack keep the outer border on the page.
+      const target = Math.max(1, entry.room - 2 - entry.borders)
+      entry.zoom *= target / Math.max(target, entry.width - entry.borders)
+      entry.table.style.zoom = String(entry.zoom)
+    })
+    tooWide.forEach((entry) => {
+      entry.width = entry.table.getBoundingClientRect().width * density
+    })
+    tooWide = tooWide.filter(({ room, width }) => width > room - 1)
+  }
+  wide.forEach(({ table, zoom }) => {
+    // Zoom scales the margin too; this keeps the 1em gap that EXPORT_CSS gives every table.
+    table.style.marginBottom = 1 / zoom + 'em'
+  })
+  document.documentElement.style.zoom = ''
+  document.body.style.width = ''
+})()
+`
 
 // Shrinking a diagram taller than A4 makes its labels unreadable and splitting it cuts through nodes, so its page grows instead.
 const SIZE_PAGES_FOR_TALL_DIAGRAMS_SCRIPT = `
@@ -118,6 +167,10 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
         javascript: true
       }
     })
+    // The exported document must not open windows or navigate; loadFile does not fire these events.
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.on('will-navigate', (event) => event.preventDefault())
+    win.webContents.on('will-redirect', (event) => event.preventDefault())
 
     let timer: NodeJS.Timeout | undefined
     let removeAbortListener: (() => void) | undefined
@@ -162,6 +215,9 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
         await Promise.all([win.loadFile(tempPath), loadPromise])
         signal?.throwIfAborted()
         await win.webContents.mainFrame.executeJavaScript(WAIT_FOR_IMAGES_SCRIPT, true)
+        signal?.throwIfAborted()
+        // Runs first: a scaled table changes the heights the diagram pages are measured from.
+        await win.webContents.mainFrame.executeJavaScript(FIT_WIDE_TABLES_SCRIPT, true)
         signal?.throwIfAborted()
         await win.webContents.mainFrame.executeJavaScript(SIZE_PAGES_FOR_TALL_DIAGRAMS_SCRIPT, true)
         signal?.throwIfAborted()

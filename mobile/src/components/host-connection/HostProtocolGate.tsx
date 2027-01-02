@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
-import { isRemoteExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
+import { isRemoteExecutionHostId } from '#shared/execution-host/execution-host'
+import { SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { firstParam } from '../../navigation/route-param-reader'
 import { ScreenSideArea } from '../../layout/screen-side-area'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
@@ -12,7 +12,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { HostSettingsChangeEventsContext } from '../../query/settings-query-signal'
-import { HostStatusGatesContext } from './host-protocol-gates-context'
+import { HostProtocolCoveredContext, HostStatusGatesContext } from './host-protocol-gates-context'
 import { ProtocolBlockScreen } from './ProtocolBlockScreen'
 
 type Props = {
@@ -85,7 +85,7 @@ export function HostProtocolGate({
           color={colors.textSecondary}
           accessibilityLabel={t(
             'components.hostProtocolGate.checkingCompatibility',
-            'Checking host compatibility'
+            'Checking computer'
           )}
         />
       </View>
@@ -113,7 +113,7 @@ export function HostProtocolGate({
           importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         >
           <HostSettingsChangeEventsContext.Provider value={settingsEventsSupported}>
-            {children}
+            <HostProtocolCoveredContext value={covered}>{children}</HostProtocolCoveredContext>
           </HostSettingsChangeEventsContext.Provider>
         </View>
         {covered ? (
@@ -129,7 +129,7 @@ export function HostProtocolGate({
               color={colors.textSecondary}
               accessibilityLabel={t(
                 'components.hostProtocolGate.checkingCompatibility',
-                'Checking host compatibility'
+                'Checking computer'
               )}
             />
           </View>

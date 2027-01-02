@@ -1,11 +1,8 @@
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { isMissingTranscriptPathError } from '../../discovery/session-path-absence'
-import type {
-  AiVaultScanIssue,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildOpenCodeSqliteCandidatePath } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type { AiVaultScanIssue, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { buildOpenCodeSqliteCandidatePath } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { scopedSessionRows } from '../session-scanner-sqlite-scope-rows'
 import { createAccumulator, finalizeSession } from '../../parsing/session-scanner-accumulator'
@@ -16,7 +13,7 @@ import {
   extractContentText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import type { FileWithMtime, SessionFileCandidate } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
@@ -232,7 +229,9 @@ export function parseDevinSqliteSession(args: {
 }
 
 export function captureDevinSqliteSession(
-  args: Omit<Parameters<typeof parseDevinSqliteSession>[0], 'messages'>
+  args: Omit<Parameters<typeof parseDevinSqliteSession>[0], 'messages'> & {
+    keepOrcaContext?: boolean
+  }
 ) {
   let incomplete: true | undefined
   const { result, messages } = captureWithTextBudget('Devin', (sink) =>
@@ -240,6 +239,7 @@ export function captureDevinSqliteSession(
       ...args,
       messages: {
         ...sink,
+        keepOrcaContext: args.keepOrcaContext,
         markIncomplete: () => {
           incomplete = true
         }

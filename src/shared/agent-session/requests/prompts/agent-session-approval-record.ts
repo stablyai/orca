@@ -26,7 +26,7 @@ export type OwnApprovalRecordSentence =
   | 'youDenied'
   | 'youAnswered'
 
-export type OwnApprovalRecord = {
+type OwnApprovalRecord = {
   tone: WorkerApprovalRecordTone
   sentence: OwnApprovalRecordSentence
   tool: string

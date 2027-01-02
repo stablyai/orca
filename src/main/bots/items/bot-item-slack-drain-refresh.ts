@@ -3,14 +3,20 @@ import type {
   ConnectorItemAskContent,
   ConnectorItemAskSyncRequest,
   ConnectorItemAskTerminalReason
-} from '#shared/connector-item-ask-contract'
+} from '#shared/connectors/connector-item-ask-contract'
+import { formatBotItemNumber } from '#shared/bots/items/bot-items'
 import {
   sanitizeSlackItemAskPayload,
   type SlackItemAskSanitizeResult
 } from '../../connector-cloud/connector-slack-text'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
 import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
-import type { DrainPassCtx, DrainRuntime, SlackDrainLiveLink } from './bot-item-slack-drain-confirm'
+import {
+  botWantsNoCards,
+  type DrainPassCtx,
+  type DrainRuntime,
+  type SlackDrainLiveLink
+} from './bot-item-slack-drain-confirm'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
@@ -95,13 +101,15 @@ export async function slackCardOf(
   if (!bot) {
     return { kind: 'none', reason: 'canceled' }
   }
-  if (bot.paused || bot.notifications?.needsPermission === false) {
+  if (botWantsNoCards(bot)) {
     return { kind: 'unwanted' }
   }
-  const [item, link, [ev]] = await Promise.all([
+  const [item, link, [ev], title] = await Promise.all([
     store.get(i.itemUid),
     rt.deps.linkOfChat(i.botId, i.rootChatId),
-    store.events(i.itemUid, i.desiredEvent - 1, 1)
+    store.events(i.itemUid, i.desiredEvent - 1, 1),
+    // As it was asked, so an open card and a closed one keep the same words.
+    store.titleWhen(i.itemUid, i.desiredEvent)
   ])
   if (!item) {
     return { kind: 'none', reason: 'canceled' }
@@ -123,7 +131,11 @@ export async function slackCardOf(
   ) {
     return { kind: 'off', item }
   }
-  const clean = sanitizeSlackItemAskPayload({ title: item.title, questionData: ev.data })
+  const words = {
+    title: title?.trim() || `Item ${formatBotItemNumber(item.number)}`,
+    questionData: ev.data
+  }
+  const clean = sanitizeSlackItemAskPayload(rt.deps.local?.mask(words) ?? words)
   return clean.ok
     ? { kind: 'card', item, link, title: clean.title, content: clean.content }
     : { kind: 'unclear', item, why: clean.reason }
@@ -151,7 +163,8 @@ async function refreshOne(ctx: DrainPassCtx, i: Intent, canContinue: () => boole
   }
   const res = await rt.deps.sync(
     openSyncRequest(i, card.item.number, card.title, card.content, true),
-    signal
+    signal,
+    i
   )
   if (rt.stale(epoch, signal)) {
     return

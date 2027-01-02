@@ -8,12 +8,9 @@ import {
   botGroupRoomMembers,
   findBotGroupRoomOfSession,
   isBotGroupMemberSession
-} from '../../../../../../shared/bots/groups/bot-group'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { AgentSessionAttentionEdge } from '../../../../../../shared/agent-session/view/agent-session-attention'
+} from '#shared/bots/groups/bot-group'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { AgentSessionAttentionEdge } from '#shared/agent-session/view/agent-session-attention'
 import { readBotBackgroundSessionTabs } from '../../../bots/chats/bot-background-sessions'
 import { isBotBackgroundChatNews } from '../../../bots/chats/bot-background-chat-news'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
@@ -44,9 +41,8 @@ export function isTablessBotChatNews(
   tab: StructuredTab,
   edge: AgentSessionAttentionEdge
 ): boolean {
-  // Stand-ins are this app's own host's sessions, so only its bot owns one; a paired server's bot
-  // can share the folder id.
-  const { hostId } = ownBotHost()
+  // Stand-ins carry the host that owns them, so a paired server's bot can share the folder id.
+  const hostId = tab.executionHostId ?? ownBotHost().hostId
   const bot = bots.find(
     (candidate) =>
       candidate.hostId === hostId &&

@@ -4,16 +4,16 @@ import type Database from '../../../sqlite/sync-database'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnBody,
   readAgentJournalTurn
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
 import type { JournalCommandOpenResult } from '../journal-store-contracts'
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
@@ -189,7 +189,7 @@ export function applyJournalDomainCommandTurn(
               ownerFence: stored?.ownerFence ?? dispatch.fence,
               turnScope: mutation.turnScope
             },
-            item: stored ? journalItemRevisionValue(stored.item, next) : next,
+            item: stored ? journalItemRevisionValue(stored.item, next, savedAt) : next,
             ...(stored ? { previous: stored } : {}),
             stopSettle,
             hidden: stored?.hidden ?? false,

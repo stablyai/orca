@@ -10,6 +10,7 @@ import {
   automationLaunchWorkspace
 } from './automation-launch-surface'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { currentFocusTarget, returnFocusFromBody } from '@/components/languages/focus-return'
 import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
@@ -92,7 +93,11 @@ type AutomationEditBaseline = { draftKey: string; hostKey: string | null }
 
 function automationDraftKey(draft: AutomationDraft): string {
   // Leaving Custom keeps its cron text, which no longer affects a non-custom schedule.
-  return JSON.stringify(draft.preset === 'custom' ? draft : { ...draft, customSchedule: '' })
+  return JSON.stringify({
+    ...draft,
+    ...(draft.preset === 'custom' ? {} : { customSchedule: '' }),
+    eventsOnly: draft.eventsOnly === true
+  })
 }
 
 type AutomationEditorDialogProps = {
@@ -168,8 +173,10 @@ export function AutomationEditorDialog({
     trigger: HTMLElement | null
     afterDiscard?: () => void
   } | null>(null)
+  const openerRef = React.useRef<HTMLElement>(null)
   const lastEditorFocus = React.useRef<HTMLElement>(null)
   const templateButtonRef = React.useRef<HTMLButtonElement>(null)
+  const nameRef = React.useRef<HTMLTextAreaElement>(null)
   const promptRef = React.useRef<{ focus: () => void }>(null)
   const dialogContentRef = React.useRef<HTMLDivElement>(null)
   const isCreateMode = !isEditing
@@ -250,6 +257,7 @@ export function AutomationEditorDialog({
     <Dialog open={open} onOpenChange={requestOpenChange}>
       <DialogContent
         busy={isSaving}
+        data-unsaved-draft={isDirty || undefined}
         surface="opaque-panel"
         className="@container flex h-[min(880px,90vh)] w-[min(1080px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-[1080px]"
         aria-describedby={undefined}
@@ -263,7 +271,12 @@ export function AutomationEditorDialog({
         onInteractOutside={guardOutsideDismiss}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
+          openerRef.current = currentFocusTarget()
+          // A named automation keeps its name safe from stray keys, as New bot does with a template's.
+          const first = draft.name ? dialogContentRef : nameRef
+          first.current?.focus()
         }}
+        onCloseAutoFocus={() => returnFocusFromBody(openerRef.current)}
         onEscapeKeyDown={(event) => {
           // Radix listens on document; scope editor lookup through the dialog ref rather than currentTarget.
           const dialog =
@@ -304,6 +317,7 @@ export function AutomationEditorDialog({
           className="flex min-h-0 flex-1 flex-col scrollbar-sleek @max-[35rem]:overflow-y-auto @min-[35rem]:flex-row"
         >
           <AutomationEditorPromptSection
+            nameRef={nameRef}
             promptRef={promptRef}
             invalid={attempted && !draft.prompt.trim()}
             draft={draft}
@@ -350,7 +364,8 @@ export function AutomationEditorDialog({
         <AutomationEditorDialogFooter
           isEditing={isEditing}
           isSaving={isSaving}
-          canSave={canSave && (surface !== 'chat' || chatSupported === true)}
+          // The form keeps its text while it fades out, so a double click must not save it twice.
+          canSave={open && canSave && (surface !== 'chat' || chatSupported === true)}
           hasProjects={repos.length > 0 || draft.bot !== null}
           onOpenChange={requestOpenChange}
           onSave={() => {

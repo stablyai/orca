@@ -23,6 +23,7 @@ import { SourceControlOperationRow } from './panel-operation-row'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
 import { Collapse } from '@/components/ui/collapse'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { canUnstageStatusEntry } from '#shared/source-control/listing/source-control-entry-actions'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const { currentWorktreeId, model, worktreePath } = props
@@ -31,7 +32,6 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     branchLineTotal,
     branchSummary,
     bulkStagePaths,
-    bulkUnstagePaths,
     clearSelection,
     compareBaseRef,
     deleteDiffComment,
@@ -40,6 +40,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     diffCommentsExpanded,
     diffCommentsForActive,
     filterExpanded,
+    flatEntriesByKey,
     filterQuery,
     gitIdentityDisplay,
     handleBulkStage,
@@ -69,6 +70,14 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
     suppressedGitHubPRState,
     visibleCreatePrHeaderAction
   } = model
+  // Why: a staged rename unstages two paths but is one selected file; count rows, as Stage does.
+  let unstageableCount = 0
+  for (const key of selectedKeys) {
+    const row = flatEntriesByKey.get(key)
+    if (row && canUnstageStatusEntry(row.entry)) {
+      unstageableCount += 1
+    }
+  }
   // One probe per panel: the header Graph button and the scope menu's Graph item share it.
   const scope = useSourceControlScope()
   const graphSupport = useGitGraphSupport(
@@ -228,7 +237,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           <BulkActionBar
             selectedCount={selectedKeys.size}
             stageableCount={bulkStagePaths.length}
-            unstageableCount={bulkUnstagePaths.length}
+            unstageableCount={unstageableCount}
             onStage={handleBulkStage}
             onUnstage={handleBulkUnstage}
             onClear={clearSelection}

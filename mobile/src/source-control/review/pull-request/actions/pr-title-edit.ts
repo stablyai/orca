@@ -1,15 +1,15 @@
-import type { PRState } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { PRState } from '#shared/github/pull-requests/pull-request-types'
 
 export function canEditPRTitle(state: PRState | null | undefined): boolean {
   return state === 'open' || state === 'draft'
 }
 
-export function isSubmittablePRTitle(draft: string, current: string): boolean {
+function isSubmittablePRTitle(draft: string, current: string): boolean {
   const next = draft.trim()
   return next.length > 0 && next !== current.trim()
 }
 
-export type UpdatePRTitleParams = { prNumber: number; title: string }
+type UpdatePRTitleParams = { prNumber: number; title: string }
 
 export function buildUpdatePRTitleParams(
   prNumber: number,
@@ -22,7 +22,7 @@ export function buildUpdatePRTitleParams(
   return { prNumber, title: draft.trim() }
 }
 
-export type UpdatePRBodyParams = { prNumber: number; body: string }
+type UpdatePRBodyParams = { prNumber: number; body: string }
 
 // An empty description is a valid edit; only an unchanged one is skipped.
 export function buildUpdatePRBodyParams(
@@ -30,7 +30,7 @@ export function buildUpdatePRBodyParams(
   draft: string,
   current: string
 ): UpdatePRBodyParams | null {
-  return draft.trim() === current.trim() ? null : { prNumber, body: draft.trim() }
+  return draft === current ? null : { prNumber, body: draft }
 }
 
 // Save resolves after its reread, so only the latest edit may close the editor: a newer keystroke, Save or

@@ -1,30 +1,60 @@
+import type { TerminalRestoreStep } from '#shared/backend/backend-desktop-core-contract'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+
 type LegacyWorkerRendererRecoveryOptions = {
   firstWindowStartupServicesReady: Promise<void>
   managedWslCliStartupBarrierReady: Promise<void>
   localPtyProviderStartupReady: Promise<void>
-  reconcile: () => Promise<unknown> | undefined
-  onDeferredRecoveryError: (error: unknown) => void
 }
 
-export async function recoverLegacyWorkerTerminalsForRendererStartup(
-  options: LegacyWorkerRendererRecoveryOptions
+export async function restoreTerminalsForWindow(
+  runtime: Pick<OrcaRuntimeService, 'parts'>,
+  step: TerminalRestoreStep,
+  startup?: LegacyWorkerRendererRecoveryOptions
 ): Promise<void> {
-  const providerStartupResult = options.localPtyProviderStartupReady.then(
-    () => ({ ok: true as const }),
-    (error: unknown) => ({ ok: false as const, error })
-  )
-  const [providerResult] = await Promise.all([
-    providerStartupResult,
-    options.firstWindowStartupServicesReady,
-    options.managedWslCliStartupBarrierReady
-  ])
-  if (!providerResult.ok) {
-    options.onDeferredRecoveryError(providerResult.error)
+  if (step === 'prepare') {
+    await runtime.parts.chats.prepareStructuredAgentSessionStartupRestoration()
     return
   }
   try {
-    await options.reconcile()
-  } catch (error) {
-    options.onDeferredRecoveryError(error)
+    if (startup) {
+      const providerStartupResult = startup.localPtyProviderStartupReady.then(
+        () => ({ ok: true as const }),
+        (error: unknown) => ({ ok: false as const, error })
+      )
+      const [providerResult] = await Promise.all([
+        providerStartupResult,
+        startup.firstWindowStartupServicesReady,
+        startup.managedWslCliStartupBarrierReady
+      ])
+      if (!providerResult.ok) {
+        console.warn(
+          '[orchestration] legacy worker provider-ready recovery failed',
+          providerResult.error
+        )
+        return
+      }
+    }
+    try {
+      await reconcile(runtime)
+    } catch (error) {
+      console.warn('[orchestration] legacy worker provider-ready recovery failed', error)
+    }
+  } finally {
+    if (step === 'afterReconnect') {
+      runtime.parts.orchestration.startupWorkerAuthority.finish()
+      void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
+    }
+  }
+}
+
+async function reconcile(runtime: Pick<OrcaRuntimeService, 'parts'>): Promise<void> {
+  try {
+    await runtime.parts.recovery.refreshRestoredOrchestrationAuthority()
+    await runtime.parts.recovery.reconcileLegacyWorkerTerminals({ materializeRenderer: true })
+  } finally {
+    const { placeUnshownLiveTerminalsBestEffort } =
+      await import('../../runtime/terminal/adoption/unshown-live-terminal-placement')
+    await placeUnshownLiveTerminalsBestEffort(runtime.parts.queries)
   }
 }

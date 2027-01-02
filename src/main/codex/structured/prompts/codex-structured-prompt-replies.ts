@@ -25,7 +25,10 @@ export function prepareCodexPromptAnswer(
   response: AgentSessionPromptResponse
 ): CodexPreparedAnswer {
   if (prompt.formReply) {
-    return { kind: 'reply', reply: Object.assign({}, prompt.formReply(response), { _meta: null }) }
+    return {
+      kind: 'reply',
+      reply: Object.assign({ content: null }, prompt.formReply(response), { _meta: null })
+    }
   }
   if (prompt.method !== CODEX_USER_INPUT_METHOD) {
     if (response.kind !== 'option') {
@@ -85,7 +88,7 @@ function codexMcpElicitationReply(
 }
 
 /** Accumulate answers until Codex's single reply can include every question. */
-export function applyCodexPromptAnswer(
+function applyCodexPromptAnswer(
   prompt: CodexPendingPrompt,
   prepared: CodexPreparedAnswer
 ): Record<string, unknown> | null {

@@ -1,11 +1,11 @@
 import { createLocalPtyStartupPromises } from './provider/local-startup-promises'
 
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
+import type { TerminalStartupCwdMissingDirFallback } from '#shared/shell/launch/terminal-startup-cwd'
 import { inProcessProvider } from './provider/in-process'
 import { finishPtyShutdown } from './provider/liveness'
 import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from '../../pty/host-env/types'
@@ -33,7 +33,7 @@ import {
 import {
   setInvalidatePendingPtyDrainPolicy,
   setInvalidatePendingPtyDrainPriority
-} from './delivery/visibility-state'
+} from '../../pty/delivery/visibility-state'
 import { setRebindProviderListeners } from '../../providers/pty/local-provider-listeners'
 import { setDidFinishLoadHandler } from './provider/listener-lifecycle'
 import { clearDidFinishLoadHandler } from './delivery/lifecycle-reset'
@@ -59,7 +59,7 @@ import {
   stripSequencedStartupResumeArgv
 } from '../../pty/host-env/codex-resume'
 import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/launchers/linux-terminal-orca-cli-shim'
-import { bindTerminalPaneStatusLifecycle } from './pane/terminal-pane-status-lifecycle'
+import { bindTerminalPaneStatusLifecycle } from '../../pty/pane/terminal-pane-status-lifecycle'
 
 export type InstallPtyIpcArgs = {
   runtime?: OrcaRuntimeService

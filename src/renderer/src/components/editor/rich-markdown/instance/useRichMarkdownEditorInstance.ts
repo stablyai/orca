@@ -2,11 +2,16 @@ import { useMemo, useState } from 'react'
 import { useEditor, type Editor } from '@tiptap/react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { encodeLoadedMarkdownForRichEditor } from '../raw-source/raw-markdown-html'
+import { handleRichMarkdownLargeTextPaste } from '../clipboard/rich-markdown-large-text-paste'
+import { useRichMarkdownSourcePaste } from '../clipboard/rich-markdown-source-paste'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import {
   createRichMarkdownEditorConfig,
   type EditorConfigParams
 } from './rich-markdown-editor-config'
+
+const pasteLargeText = (editor: Editor, text: string): boolean =>
+  handleRichMarkdownLargeTextPaste(editor, new ClipboardEvent('paste'), { plainTextOverride: text })
 
 export function useRichMarkdownEditorInstance(params: EditorConfigParams): Editor | null {
   const readParams = useLatestHandler(() => params)
@@ -16,16 +21,18 @@ export function useRichMarkdownEditorInstance(params: EditorConfigParams): Edito
       htmlSuperscriptLinks: true
     })
   )
+  const sourcePaste = useRichMarkdownSourcePaste(params.codec, params.editorRef, pasteLargeText)
   const extensions = useMemo(
     () =>
       createRichMarkdownExtensions({
         codec: params.codec,
         includePlaceholder: true,
+        pageTitleMode: params.pageTitleMode,
         hidesIndentation: true,
         htmlSuperscriptLinks: true,
         htmlSuperscriptLinkContext: params.htmlSuperscriptLinkContext
       }),
-    [params.codec, params.htmlSuperscriptLinkContext]
+    [params.codec, params.htmlSuperscriptLinkContext, params.pageTitleMode]
   )
   const {
     codec,
@@ -54,7 +61,8 @@ export function useRichMarkdownEditorInstance(params: EditorConfigParams): Edito
         isMac,
         richMarkdownSpellcheckEnabled,
         runtimeTarget,
-        fileId
+        fileId,
+        sourcePaste
       })
     }),
     [
@@ -70,6 +78,7 @@ export function useRichMarkdownEditorInstance(params: EditorConfigParams): Edito
       richMarkdownSpellcheckEnabled,
       runtimeEnvironmentId,
       runtimeTarget,
+      sourcePaste,
       worktreeId,
       worktreeRoot
     ]

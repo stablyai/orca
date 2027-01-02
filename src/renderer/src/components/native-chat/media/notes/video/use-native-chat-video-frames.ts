@@ -30,7 +30,7 @@ export type NativeChatVideoCaptureResult = 'held' | 'failed' | 'full' | 'covered
 
 /** A held frame comes with its label: the time of the picture captured, which the playhead was
  *  moved to and which a note on it takes. */
-export type NativeChatVideoCapture =
+type NativeChatVideoCapture =
   | { result: 'held'; time: number }
   | { result: Exclude<NativeChatVideoCaptureResult, 'held'> }
 

@@ -1,10 +1,7 @@
 import { getPinchZoomFactor, shouldHandleImageZoomWheel } from './image-viewer-zoom'
+import { clamp } from '#shared/numbers/clamp'
 
 export type PdfScalePreference = 'page-width' | number
-
-export function clampPdfScale(scale: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, scale))
-}
 
 // Why: fit-width can lie outside the bounds, where a plain clamp would reverse the zoom.
 function clampPdfZoom(
@@ -12,7 +9,7 @@ function clampPdfZoom(
   next: number,
   bounds: { min: number; max: number }
 ): number {
-  const clamped = clampPdfScale(next, bounds.min, bounds.max)
+  const clamped = clamp(next, bounds.min, bounds.max)
   return (clamped - previous) * (next - previous) > 0 ? clamped : previous
 }
 
@@ -22,7 +19,7 @@ export function applyPdfScalePreference(
   bounds: { min: number; max: number }
 ): void {
   if (typeof preference === 'number') {
-    viewer.currentScale = clampPdfScale(preference, bounds.min, bounds.max)
+    viewer.currentScale = clamp(preference, bounds.min, bounds.max)
     return
   }
   viewer.currentScaleValue = 'page-width'

@@ -1,13 +1,13 @@
 // A paired computer's answers as Home draws them: each computer's latest good answer, fresh or kept.
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { KeptComputerAnswer, KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
 import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { HomeComputerBots } from './home-bots-query'
 
 /** How Home holds a computer's answer: read on this connection, kept while it may answer again, or
  *  kept while it (or the route to it) is down. */
-export type HomeComputerMode = 'live' | 'pending' | 'offline'
+type HomeComputerMode = 'live' | 'pending' | 'offline'
 
 export type HomeComputerEntry = KeptComputerAnswer & {
   mode: HomeComputerMode
@@ -99,6 +99,8 @@ export function foldComputerRead(
       answers.push(retained)
       entries.push({
         ...retained,
+        // Not in `answers`: a kept reason would outlive the state it describes.
+        downServer: entry.downServer,
         ...(entry.answer.kind === 'unreadable' ? { readFailed: true as const } : {}),
         mode: entry.answer.kind === 'unreachable' ? 'offline' : 'pending'
       })

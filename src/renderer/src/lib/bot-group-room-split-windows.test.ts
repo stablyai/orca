@@ -205,6 +205,28 @@ describe('opening a room', () => {
     expect(useAppStore.getState().activeWorktreeId).not.toBe(WS)
   })
 
+  it('drops a remembered thread return when another workspace opens during the folder read', async () => {
+    openWindow({ snapshot: HOME_HERE, terminals: [], drawsRoom: 'bot-group-thread-1' })
+    standOn('before')
+    const reading = Promise.withResolvers<void>()
+    const folders = Promise.withResolvers<void>()
+    useAppStore.setState({
+      fetchFolderWorkspaces: () => {
+        reading.resolve()
+        return folders.promise
+      }
+    })
+
+    const opening = openBotGroup(group)
+    await reading.promise
+    activateAndRevealFolderWorkspace('picked')
+    folders.resolve()
+
+    const opened = await opening
+    expect(useAppStore.getState().activeWorktreeId).toBe('folder:picked')
+    expect(opened).toBeNull()
+  })
+
   it('leaves the home down when the person moves on before main answers', async () => {
     openWindow({ snapshot: SPLIT_HOME_HERE })
     const answer = Promise.withResolvers<Awaited<ReturnType<typeof applyLayout>>>()
@@ -473,6 +495,21 @@ describe('the window main hands a room to', () => {
 
     await applyBotOpenRequest(requestFor('deleted-thread'))
     expect(reported).toHaveBeenCalledExactlyOnceWith('Something went wrong. Try again.')
+  })
+
+  it('says so when it cannot load the bot of a request, and only then', async () => {
+    openWindow({ key: HOME_WINDOW, kind: 'workspace', snapshot: HOME_ELSEWHERE })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const reported = vi.spyOn(toast, 'error').mockReturnValue('toast')
+    const open = (uid: string) =>
+      applyBotOpenRequest({ ...requestFor(), botId: 'bot-gone', target: { kind: 'item', uid } })
+
+    await open('item-1')
+    expect(reported).not.toHaveBeenCalled()
+    await open('wish:request-1')
+    expect(reported).toHaveBeenCalledExactlyOnceWith("Orca couldn't open that. Try again.", {
+      id: 'open-request-failed'
+    })
   })
 
   it('stays with a workspace the person picks while it is still restoring', async () => {

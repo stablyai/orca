@@ -8,11 +8,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { TeamRole } from '#shared/bots/sharing/bot-share-role'
 import { removeBotTeamShare } from './bot-team-share-rpc'
 
 export type RemovableTeammate = { shareId: string; name: string }
 
-export type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
+type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
 
 export type TeammateAccessRemoval = {
   copy: (person: RemovableTeammate) => RemoveAccessCopy
@@ -25,7 +26,11 @@ export type TeammateAccessRemoval = {
 }
 
 export function useRemoveTeammateAccess(
-  bot: Pick<Bot, 'id' | 'hostId' | 'name'>
+  bot: Pick<Bot, 'id' | 'hostId' | 'name'>,
+  /** By share, whom the team that has the agent has too: it offers it to them again. */
+  teamRoles?: Readonly<Record<string, TeamRole>>,
+  /** An Admin removes them: whose computer it is, by name. */
+  owner?: string
 ): TeammateAccessRemoval {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
@@ -36,15 +41,32 @@ export function useRemoveTeammateAccess(
         title: t('bots.teamShare.removeAccess.title', 'Remove {{name}}’s access?', {
           name: person.name
         }),
-        description: t(
-          'bots.teamShare.removeAccess.body',
-          '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
-          { firstName, agent: bot.name }
-        ),
+        description: [
+          owner
+            ? t(
+                'bots.teamShare.removeAccess.bodyOf',
+                '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on {{owner}}’s computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+                { firstName, agent: bot.name, owner }
+              )
+            : t(
+                'bots.teamShare.removeAccess.body',
+                '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+                { firstName, agent: bot.name }
+              ),
+          teamRoles?.[person.shareId]
+            ? t(
+                'bots.teamShare.removeAccess.stillTeam',
+                '{{firstName}} can get {{agent}} again through the team.',
+                { firstName, agent: bot.name }
+              )
+            : ''
+        ]
+          .join(' ')
+          .trim(),
         confirmLabel: t('bots.teamShare.removeAccess.confirm', 'Remove access')
       }
     },
-    [bot.name, t]
+    [bot.name, owner, t, teamRoles]
   )
   const remove = useCallback(
     (person: RemovableTeammate, dontAskAgain = false): Promise<boolean> => {

@@ -9,7 +9,7 @@ type Point = { x: number; y: number }
  * Maps a point of an app drawn portrait or landscape to the portrait frame serve-sim taps use, or
  * null when the device's rotation does not say which way the app is turned.
  */
-export function mapAxPointToDevice(
+function mapAxPointToDevice(
   { x, y }: Point,
   appOrientation: AxOrientation,
   deviceOrientation: SimulatorOrientation | null

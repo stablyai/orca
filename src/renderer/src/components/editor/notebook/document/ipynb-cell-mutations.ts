@@ -1,4 +1,4 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 import { editIpynbJson, type CellEdits } from './ipynb-json-edit'
 import { getIpynbCellKey } from './ipynb-source-drafts'
@@ -36,14 +36,6 @@ function rawCellIndex(notebook: ParsedIpynb, index: number): number {
   return raw
 }
 
-export function updateIpynbCellSource(
-  content: NotebookSource,
-  index: number,
-  source: string
-): string {
-  return updateIpynbCellSources(content, [{ index, source }])
-}
-
 export function updateIpynbCellSources(
   content: NotebookSource,
   updates: { index: number; source: string }[]
@@ -69,8 +61,9 @@ export function updateIpynbCellKind(
   kind: IpynbCellKind
 ): string {
   const notebook = readNotebook(content)
+  const cell = notebook.cells[index]
   // Why: converting a cell's type mutates its content and metadata, so it requires editable permission.
-  if (notebook.cells[index]?.editable === false) {
+  if (cell?.editable === false || cell?.kind === kind) {
     return notebook.sourceText
   }
   const changes =
@@ -237,18 +230,6 @@ function storeRun({ outputs, executionCount }: RunUpdate) {
     ),
     execution_count: executionCount
   }
-}
-
-export function updateIpynbCellRun(
-  content: NotebookSource,
-  index: number,
-  outputs: Record<string, unknown>[],
-  executionCount: number | null
-): string {
-  const notebook = readNotebook(content)
-  const edits: CellEdits = []
-  edits[rawCellIndex(notebook, index)] = storeRun({ index, outputs, executionCount })
-  return editIpynbJson(notebook, edits)
 }
 
 export function updateIpynbCellRuns(content: NotebookSource, updates: RunUpdate[]): string {

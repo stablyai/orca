@@ -1,7 +1,7 @@
 import { Check, Star } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotItemQuickReply } from '../../../../../../shared/bots/items/bot-item-ask'
+import type { BotItemQuickReply } from '#shared/bots/items/bot-item-ask'
 import {
   MULTI_REPLY_ROW,
   MULTI_REPLY_SECONDARY,

@@ -45,7 +45,7 @@ export function botStartingPermission(
 export type BotAccessApprovers = 'asker' | 'owner' | 'people-only'
 
 /** The lines under a permission, in order: the fallback, Codex's sandbox (only Codex sets one), the caveat. */
-export function botPermissionNotes(
+function botPermissionNotes(
   agent: string,
   permission: BotStartingPermission,
   approvers: BotAccessApprovers = 'asker'
@@ -81,6 +81,7 @@ export type BotAccessConnector =
   | 'teams'
   | 'telegram'
   | 'lark'
+  | 'plugin'
 
 export type BotReachLine =
   | { kind: 'computer' }
@@ -156,7 +157,8 @@ export const CONNECTOR_REACH_COPY: Record<BotAccessConnector, BotAccessCopyId> =
   discord: 'reachDiscord',
   teams: 'reachTeams',
   telegram: 'reachTelegram',
-  lark: 'reachLark'
+  lark: 'reachLark',
+  plugin: 'reachChatApp'
 }
 
 /** The access confirm's line for the connector itself. */
@@ -183,7 +185,8 @@ export type BotAccessConfirmRow =
  *  access, a starting mode this side can't read (it may never ask), or Google; else `medium` (amber). */
 export function botAccessConfirm(input: {
   permission: BotStartingPermission
-  connector: BotAccessConnector
+  /** None where the bot can't work in it there yet. */
+  connector: BotAccessConnector | null
   google: boolean
 }): { tone: 'high' | 'medium'; rows: BotAccessConfirmRow[] } {
   const { mode } = input.permission
@@ -201,20 +204,20 @@ export function botAccessConfirm(input: {
               : 'approves'
       },
       ...(input.google ? [{ kind: 'google' as const }] : []),
-      { kind: 'connector', connector: input.connector }
+      ...(input.connector ? [{ kind: 'connector' as const, connector: input.connector }] : [])
     ]
   }
 }
 
-export type BotAccessFix = 'only-me' | 'google-off' | 'ask-for-approval'
+type BotAccessFix = 'google-off' | 'ask-for-approval'
 
-export type BotAccessAdvice = {
+type BotAccessAdvice = {
   /** Someone else can ask, and the setup reaches far: Full access, or Google on and signed in. */
   open: boolean
   fixes: BotAccessFix[]
 }
 
-/** Advice only once someone else can ask and the setup is open; Keep only me always comes first.
+/** Advice only once someone else can ask and the setup is open.
  *  `google`: Google reaches something through the bot (or may, where that can't be read). */
 export function botAccessAdvice(input: {
   others: number
@@ -228,7 +231,7 @@ export function botAccessAdvice(input: {
   if (!open) {
     return { open, fixes: [] }
   }
-  const fixes: BotAccessFix[] = ['only-me']
+  const fixes: BotAccessFix[] = []
   if (input.google && input.canTurnOffGoogle !== false) {
     fixes.push('google-off')
   }

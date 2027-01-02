@@ -9,7 +9,7 @@ const GIT_LOCK_CONTENTION_PATTERNS = [
 
 export const GIT_LOCK_CONTENTION_RETRY_DELAYS_MS: readonly number[] = [50, 150, 400]
 
-export function isGitLockContentionFailure(error: unknown): boolean {
+function isGitLockContentionFailure(error: unknown): boolean {
   const text = readGitCommandFailureText(error)
   return GIT_LOCK_CONTENTION_PATTERNS.some((pattern) => pattern.test(text))
 }

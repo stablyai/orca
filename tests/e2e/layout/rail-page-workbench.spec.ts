@@ -1,5 +1,5 @@
 import { expect, type Page } from '@stablyai/playwright-test'
-import type { ArtifactListItem } from '../../../src/shared/artifacts/artifacts'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
 import {
   bands,

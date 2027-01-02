@@ -1,8 +1,8 @@
-import { normalizeJiraStatusSelection } from '../../../../../shared/jira/jira-quick-filters'
+import { normalizeJiraStatusSelection } from '#shared/jira/jira-quick-filters'
 import { jiraListIssuesForTarget, jiraSearchIssues } from '@/runtime/jira/runtime-jira-client'
 import { rowLessSourceTarget } from '@/runtime/hosts/selection/default-creation-host'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
-import type { JiraIssue, JiraSiteSelection } from '../../../../../shared/jira/jira-types'
+import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
+import type { JiraIssue, JiraSiteSelection } from '#shared/jira/jira-types'
 import type { JiraSlice } from './jira-slice-contract'
 import {
   canWriteJiraReadResult,
@@ -14,7 +14,6 @@ import {
   inflightSearchRequests,
   isFreshJiraCacheEntry,
   looksLikeJiraAuthError,
-  markJiraConnectionLost,
   scopedJiraCacheKey,
   shouldRefreshJiraStatusAfterRead,
   type InflightJiraReadRequest,
@@ -43,23 +42,21 @@ function handleJiraCollectionReadError(
   scope: JiraReadScope,
   siteId: JiraSiteSelection | null | undefined,
   mutationGeneration: number,
-  set: AppStoreSet,
   get: AppStoreGet,
   options: { abortable?: boolean; currentRequest: boolean }
 ): JiraIssue[] {
-  const canWrite =
-    options.currentRequest && canWriteCollectionResult(scope, mutationGeneration, get)
-  if (isIntegrationCredentialDecryptionError(error) && canWrite) {
-    if (!shouldRefreshJiraStatusAfterRead(siteId, get().jiraStatus, options)) {
-      void get().checkJiraConnection()
-    }
-  } else if (looksLikeJiraAuthError(error) && canWrite) {
-    markJiraConnectionLost(set, scope)
+  if (!isIntegrationCredentialDecryptionError(error) && !looksLikeJiraAuthError(error)) {
+    throw error
   }
-  if (isIntegrationCredentialDecryptionError(error) || looksLikeJiraAuthError(error)) {
-    return []
+  // Only the host knows whether the login is unreadable, refused or gone.
+  if (
+    options.currentRequest &&
+    canWriteCollectionResult(scope, mutationGeneration, get) &&
+    !shouldRefreshJiraStatusAfterRead(siteId, get().jiraStatus, options)
+  ) {
+    void get().checkJiraConnection()
   }
-  throw error
+  return []
 }
 
 export function createJiraCollectionReadActions(
@@ -123,7 +120,6 @@ export function createJiraCollectionReadActions(
             scope,
             siteId,
             requestMutationGeneration,
-            set,
             get,
             {
               abortable,
@@ -214,7 +210,6 @@ export function createJiraCollectionReadActions(
             scope,
             siteId,
             requestMutationGeneration,
-            set,
             get,
             { currentRequest: inflightListRequests.get(cacheKey) === entry }
           )

@@ -4,14 +4,11 @@ import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-o
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
-import type {
-  buildFolderStatusMap,
-  buildStatusMap
-} from '../../../../../../shared/git/status/git-path-decoration'
+import type { buildFolderStatusMap, buildStatusMap } from '#shared/git/status/git-path-decoration'
 import { useWorktreeGitStatusMaps } from '@/lib/source-control/paths/use-worktree-git-status-maps'
 import { useFileDeletion } from '../mutations/useFileDeletion'
 import { useFileExplorerDragDrop } from '../mutations/useFileExplorerDragDrop'
@@ -198,11 +195,12 @@ export function useFileExplorerTreePaneState({
   useFileExplorerWatch({
     worktreePath: listeningFilesWorktreePath,
     activeWorktreeId,
+    reconcilePaused: listeningFilesWorktreePath !== null && visibleFilesWorktreePath === null,
     dirCache,
     setDirCache,
     expanded,
     displayRootPath:
-      visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null,
+      listeningFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null,
     setSelectedPath: setSingleSelectedPath,
     refreshDir,
     refreshDirGroup: tree.refreshDirGroup,

@@ -2,8 +2,8 @@ import type { SidebarInputsPart } from '../../sidebar-inputs/sidebar-inputs-part
 import type { AgentWorkersPart } from '../../orchestration/workers/agent-workers-part'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
-import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
-import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import type { DelegatedPhone } from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import {
   pendingVmCheckouts,
   publishPendingVmCheckoutRepoChanges
@@ -38,7 +38,10 @@ type PairedServerRelayHost = {
   >
   sidebar: Pick<SidebarInputsPart, 'ownershipRows' | 'pairedServerRows'>
   workers: Pick<AgentWorkersPart, 'activeWorkspaceContext'>
-  workspaces: Pick<RuntimeWorkspacesPart, 'describeRecipeWorkspaceEnvironments'>
+  workspaces: Pick<
+    RuntimeWorkspacesPart,
+    'describeRecipeWorkspaceEnvironments' | 'trackRelayedWorkspaceRemoval'
+  >
   window: Pick<RuntimeWindowPart, 'windowOwnership'>
   runtime: {
     parts: {
@@ -96,6 +99,8 @@ export class PairedServerRelay {
           relayedPhoneServers: new RelayedPhoneServers(this.host.userDataPath),
           // Share local stream allocator so relayed ids cannot collide on phone sockets.
           allocateStreamId: allocateTerminalSubscriptionStreamId,
+          trackWorkspaceRemoval: (id, sshTargetId) =>
+            this.host.workspaces.trackRelayedWorkspaceRemoval(id, sshTargetId),
           nativeChatDefault: (agent) => this.host.nativeChatDefault(agent),
           sourceControlAiSettings: () => this.host.runtime.parts.host.requireStore().getSettings(),
           phoneConnectionMode: (deviceId) =>

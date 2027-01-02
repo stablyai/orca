@@ -23,14 +23,14 @@ export type LinearClientOptions = RequestInit & {
   apiUrl?: string
 }
 
-export type LinearRawResponse<Data> = {
+type LinearRawResponse<Data> = {
   data?: Data
   extensions?: Record<string, unknown>
   headers: Headers
   status: number
 }
 
-export type LinearConnectionPage<TNode> = {
+type LinearConnectionPage<TNode> = {
   nodes: TNode[]
   pageInfo: { hasNextPage: boolean; endCursor?: string | null }
   fetchNext: () => Promise<LinearConnectionPage<TNode>>
@@ -41,7 +41,7 @@ type RawConnection<TNode> = {
   pageInfo: { hasNextPage: boolean; endCursor?: string | null }
 }
 
-export type LinearViewerNode = {
+type LinearViewerNode = {
   id: string
   displayName: string
   name?: string | null
@@ -50,9 +50,9 @@ export type LinearViewerNode = {
   organization: Promise<{ id: string; name: string; urlKey?: string | null }>
 }
 
-export type LinearTeamNode = { id: string; name: string; key: string }
-export type LinearTeamLabelNode = { id: string; name: string; color: string; isGroup: boolean }
-export type LinearTeamMemberNode = {
+type LinearTeamNode = { id: string; name: string; key: string }
+type LinearTeamLabelNode = { id: string; name: string; color: string; isGroup: boolean }
+type LinearTeamMemberNode = {
   id: string
   displayName: string
   name?: string | null
@@ -67,7 +67,7 @@ export type LinearTeamHandle = {
   members: (variables?: { first?: number }) => Promise<LinearConnectionPage<LinearTeamMemberNode>>
 }
 
-export class LinearGraphQLClient {
+class LinearGraphQLClient {
   private readonly apiUrl: string
   private readonly baseHeaders: Headers
   private readonly requestInit: RequestInit

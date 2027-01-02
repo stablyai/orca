@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { getWorktreeCardModeUpdates } from '../../../../src/shared/worktree/row-display/card-properties'
+import { toggleProjectFilter } from '../../../../src/shared/sidebar-list/sections/project-filter-entries'
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import {
   useSerializedStoredState,
@@ -23,7 +24,7 @@ import {
 const LOADING_VIEW = { ...DEFAULT_HOME_WORKSPACE_VIEW }
 const workspaceWrites: StoredWriteQueue<HomeWorkspaceView> = {}
 
-export type HomeWorkspaceSettings = WorkspaceOptionsModel['settings'] & {
+type HomeWorkspaceSettings = WorkspaceOptionsModel['settings'] & {
   setGroupBy: (groupBy: MobileViewState['groupBy'] | 'computer') => void
   setVisibleComputers: (ids: readonly string[] | null) => void
   toggleCollapsed: (key: string) => void
@@ -89,13 +90,11 @@ export function useHomeWorkspaceView(): {
   const settings = useMemo<HomeWorkspaceSettings>(
     () => ({
       setFilter,
-      toggleRepoFilter: (repoId) => {
-        const current = latest.current.view.filters.filterRepoIds
+      toggleProjectFilter: (repoIds) =>
         setFilter(
           'filterRepoIds',
-          current.includes(repoId) ? current.filter((id) => id !== repoId) : [...current, repoId]
-        )
-      },
+          toggleProjectFilter(latest.current.view.filters.filterRepoIds, repoIds)
+        ),
       clearFilters: () =>
         update((current) => ({
           ...current,

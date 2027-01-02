@@ -14,7 +14,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { syncSimulatorKeyboardLayout, typeEmulatorText } from './emulator-keyboard-runtime'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
-import type { ServeSimKeyboardFrame } from '../../../../../shared/emulator/emulator-keyboard-frame'
+import type { ServeSimKeyboardFrame } from '#shared/emulator/emulator-keyboard-frame'
 import type { EmulatorKeyboardCapture } from './emulator-keyboard-submenu'
 import { sendAndroidKey } from './android-keyboard-input'
 import {

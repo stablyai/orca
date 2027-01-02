@@ -1,5 +1,6 @@
 import type { AgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   AutomaticSwitchAdapter,
@@ -7,6 +8,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 
 export type UsageLimitAccountSwitching = {
+  savedAntigravityUsage?: (id: string) => ProviderRateLimits | undefined | null
   manualSwitchAt?: (provider: string) => number
   /** Whether stopped chats may follow the host onto the saved account it is on now. */
   followsPickedAccount?: (provider: string) => boolean
@@ -26,6 +28,14 @@ export type UsageLimitAccountUsage = {
 
 export type UsageLimitAccountScope = {
   scope: string
+  earlyReading?: (
+    cut: { chain?: number; resetsAt: number },
+    now: number
+  ) => ProviderRateLimits | undefined | null
+  /** A saved Antigravity account's cached usage, at any age. */
+  savedReading?: () => ProviderRateLimits | undefined | null
+  /** The model the next turn runs, which may have been picked after the stop. */
+  nextDemand?: AccountQuotaDemand
   nonSubscription?: boolean
   account?: UsageLimitAccountUsage
   bootstrap?: (notWithinMs?: number) => boolean
@@ -38,6 +48,7 @@ export type UsageLimitAccountLabel = {
 }
 
 export type UsageLimitAccountVerdict = {
+  spentHost?: boolean
   resetsAt: number
   unknownReset: boolean
   awaitingReading: boolean
@@ -45,6 +56,7 @@ export type UsageLimitAccountVerdict = {
   /** A room reading, rather than a reset time, made this cut eligible. */
   releasedByRoom: boolean
   early?: 'named' | 'unnamed'
+  staleRefusalAt?: number
   /** The saved account the chat moved to, out of quota until `resetsAt`; '' when it has no name. */
   limitedAccount?: string
   limitedAccountMethod?: UsageLimitAccountLabel['method']

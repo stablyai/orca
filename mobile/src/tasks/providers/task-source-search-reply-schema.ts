@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import { prMergeMethodSettings } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
 import { linearIssueRowSchema } from '../item-detail/task-item-detail-reply-schema'
 
@@ -53,10 +53,17 @@ export const taskGitLabWorkItemListSchema = z.looseObject({
   )
 })
 
-// Linear search returns arrays and list returns items envelopes; both reuse the detail row’s mapping/sort requirements.
+// Older hosts and search return bare arrays. A list envelope can include failures alongside rows.
+const linearIssueRows = salvagingArray(linearIssueRowSchema)
 export const taskLinearIssueListSchema = z.union([
-  salvagingArray(linearIssueRowSchema),
-  z.looseObject({ items: salvagingArray(linearIssueRowSchema) }).transform((reply) => reply.items)
+  linearIssueRows.transform((items) => ({ items, errors: undefined })),
+  z.looseObject({
+    items: linearIssueRows,
+    errors: salvagedOptional(
+      'errors',
+      salvagingArray(z.looseObject({ type: itemText('type'), message: z.string() }))
+    )
+  })
 ])
 
 // Preserve null when no work item matches; use the same provider row as lists, whose number supplies GitLab iid params.
