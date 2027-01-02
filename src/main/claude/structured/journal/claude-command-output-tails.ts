@@ -131,7 +131,7 @@ export class ClaudeCommandOutputTails {
     const identity = claudeToolIdentity(sessionId, tool.id)
     // Whole as it stands: there is no fuller text to fetch before the command ends.
     const output = journalPayload(read.cut ? `…${read.text}` : read.text)
-    const body = { ...claudeToolBody({ tool }), output }
+    const body = { ...claudeToolBody({ tool }), output, commandPreview: true } as const
     this.deps.sink.appendItem(identity, body, this.deps.stampFor(tool.id)(identity, body))
     this.deps.sink.publish()
   }
