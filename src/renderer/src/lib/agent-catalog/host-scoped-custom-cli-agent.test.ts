@@ -9,6 +9,7 @@ import {
   UNRESOLVED_OWNER_HOST_ID
 } from '#shared/execution-host/execution-host'
 import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
+import { emitRuntimeClientWindowEvent } from '@/app-shell/ipc-events/runtime-events/runtime-client-window-events'
 import {
   forgetHostAgentLaunchPreferences,
   hostAgentAvailabilityChanged,
@@ -17,7 +18,10 @@ import {
   subscribeHostCustomCliCatalog,
   warmHostAgentLaunchPreferences
 } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
-import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
+import {
+  ensureAgentLaunchPreferences,
+  readAnsweredAgentLaunchPreferencesForWorkspace
+} from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import {
   forgetHostStructuredAgents,
   loadHostStructuredAgents
@@ -378,5 +382,75 @@ describe('host-scoped custom CLI agent labels and icons (STA-44350)', () => {
     await vi.waitFor(() => {
       expect(readHostCustomCliAgents(PAIRED_HOST_ID)).toEqual([])
     })
+  })
+
+  it('discards an in-flight warm reply when defaultTuiAgent changes on the paired host (STA-44441)', async () => {
+    const customCliId = 'team-runner'
+    const pairedCli: CustomCliAgentConfig = {
+      id: customCliId,
+      name: 'Build Helper',
+      command: 'team-runner',
+      args: []
+    }
+    const workspace = { kind: 'git-worktree' as const, executionHostId: PAIRED_HOST_ID }
+    setPairedRuntimeId('rt-1')
+
+    const firstStarted = Promise.withResolvers<void>()
+    const firstReply = Promise.withResolvers<void>()
+    const secondStarted = Promise.withResolvers<void>()
+    const secondReply = Promise.withResolvers<void>()
+    let readCount = 0
+
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: unknown) => {
+      if (method === 'settings.get') {
+        readCount += 1
+        if (readCount === 1) {
+          firstStarted.resolve()
+          await firstReply.promise
+          return {
+            settings: {
+              defaultTuiAgent: 'claude',
+              disabledTuiAgents: [],
+              customCliAgents: [pairedCli]
+            }
+          }
+        }
+        secondStarted.resolve()
+        await secondReply.promise
+        return {
+          settings: {
+            defaultTuiAgent: 'codex',
+            disabledTuiAgents: [],
+            customCliAgents: [pairedCli]
+          }
+        }
+      }
+      throw new Error(`Unexpected RPC method: ${String(method)}`)
+    })
+
+    warmHostAgentLaunchPreferences(PAIRED_ENV_ID, 'rt-1')
+    await firstStarted.promise
+
+    emitRuntimeClientWindowEvent(PAIRED_ENV_ID, {
+      type: 'settingsChanged',
+      keys: ['defaultTuiAgent']
+    })
+    firstReply.resolve()
+    // Let the superseded warm reply settle before checking that it did not pollute the cache.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+    expect(
+      readAnsweredAgentLaunchPreferencesForWorkspace(useAppStore.getState(), workspace)
+    ).toBeNull()
+
+    const ensured = ensureAgentLaunchPreferences(useAppStore.getState(), workspace)
+    await secondStarted.promise
+    secondReply.resolve()
+    expect((await ensured).defaultTuiAgent).toBe('codex')
+    expect(
+      readAnsweredAgentLaunchPreferencesForWorkspace(useAppStore.getState(), workspace)
+        ?.defaultTuiAgent
+    ).toBe('codex')
+    expect(getAgentLabel(customCliId, PAIRED_HOST_ID)).toBe('Build Helper')
   })
 })
