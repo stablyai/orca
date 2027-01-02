@@ -44,6 +44,7 @@ export class Buffer extends Disposable implements IBuffer {
   public savedOriginMode: boolean = false;
   public savedWraparoundMode: boolean = true;
   public markers: Marker[] = [];
+  public conptyCursor: IBuffer['conptyCursor'];
   private _nullCell: ICellData = CellData.fromCharData([0, NULL_CELL_CHAR, NULL_CELL_WIDTH, NULL_CELL_CODE]);
   private _whitespaceCell: ICellData = CellData.fromCharData([0, WHITESPACE_CELL_CHAR, WHITESPACE_CELL_WIDTH, WHITESPACE_CELL_CODE]);
   private _cols: number;
@@ -128,6 +129,8 @@ export class Buffer extends Disposable implements IBuffer {
   }
 
   public setWrapped(absrow: number, value: boolean): void {
+    // Column edits can reset wrapping without moving the cursor or replacing its row.
+    this.conptyCursor = undefined;
     const line = this.lines.get(absrow);
     if (line) (line as BufferLine)._isWrapped = value;
   }
@@ -149,6 +152,7 @@ export class Buffer extends Disposable implements IBuffer {
    * Clears the buffer to its initial state, discarding all previous data.
    */
   public clear(): void {
+    this.conptyCursor = undefined;
     this.ydisp = 0;
     this.ybase = 0;
     this.y = 0;
@@ -167,6 +171,8 @@ export class Buffer extends Disposable implements IBuffer {
    * @param newRows The new number of rows.
    */
   public resize(newCols: number, newRows: number): void {
+    const tail = this._prepareConptyReflow(newCols);
+
     // store reference to null cell with default attrs
     const nullCell = this.getNullCell(DEFAULT_ATTR_DATA);
 
@@ -265,7 +271,7 @@ export class Buffer extends Disposable implements IBuffer {
     this.scrollBottom = newRows - 1;
 
     if (this._isReflowEnabled) {
-      this._reflow(newCols, newRows);
+      this._reflow(newCols, newRows, tail !== undefined);
 
       // Trim the end of the line off if cols shrunk
       if (this._cols > newCols) {
@@ -273,6 +279,17 @@ export class Buffer extends Disposable implements IBuffer {
           // +boolean for fast 0 or 1 conversion
           dirtyMemoryLines += +this.lines.get(i)!.resize(newCols, nullCell);
         }
+      }
+
+      if (tail !== undefined) {
+        // Restore the cursor by counting cells back from the new end, including wide character wraps.
+        let x = this.lines.get(this.ybase + this.y)!.getTrimmedLength() - tail;
+        while (x < 0 && this.y > 0 && this.lines.get(this.ybase + this.y)!.isWrapped) {
+          this.y--;
+          x += this._wrappedRowLength(this.ybase + this.y, newCols);
+        }
+        this.x = Math.max(0, x);
+        this.conptyCursor = { line: this.lines.get(this.ybase + this.y)!, x: this.x, base: this.ybase, tail };
       }
 
       // Orca: re-compact scrollback lines after reflow/resize so unpacked or sliced
@@ -330,39 +347,80 @@ export class Buffer extends Disposable implements IBuffer {
     return this._hasScrollback;
   }
 
-  private _reflow(newCols: number, newRows: number): void {
+  private _wrappedRowLength(row: number, cols: number): number {
+    return getWrappedLineTrimmedLength([this.lines.get(row), this.lines.get(row + 1)] as BufferLine[], 0, cols);
+  }
+
+  // Orca: ConPTY reflows progress after CR, but pulling existing history into a repaint loses text.
+  private _prepareConptyReflow(newCols: number): number | undefined {
+    const { windowsPty, reflowCursorLine } = this._optionsService.rawOptions;
+    const previous = this.conptyCursor;
+    this.conptyCursor = undefined;
+    if (reflowCursorLine || !this._hasScrollback || windowsPty?.backend !== 'conpty' || (windowsPty.buildNumber ?? 0) < 21376) {
+      return;
+    }
+    const row = this.ybase + this.y;
+    const line = this.lines.get(row);
+    if (!line || this.x >= line.getTrimmedLength()) {
+      return;
+    }
+    const continuing = previous?.line === line && previous.x === this.x && previous.base === this.ybase;
+    // Earlier lines can enter scrollback before this one needs to wrap on a later shrink.
+    const progress = this.ybase === 0 && this.x === 0 && newCols !== this._cols && (line.isWrapped || newCols < this._cols);
+    if (!continuing && !progress) {
+      return;
+    }
+    const { last } = this.getWrappedRangeForLine(row);
+    if (!continuing && row !== last) {
+      return;
+    }
+    for (let i = last + 1; i < this.lines.length; i++) {
+      if (this.lines.get(i)!.getTrimmedLength()) {
+        return;
+      }
+    }
+    // Resize discards rows below the cursor as blank. Keep the entire wrapped line above that cutoff.
+    this.y = last - this.ybase;
+    // The cursor may have been clamped to the viewport on a very narrow intermediate resize.
+    return continuing ? previous.tail : line.getTrimmedLength();
+  }
+
+  private _reflow(newCols: number, newRows: number, trackCursor: boolean): void {
     if (this._cols === newCols) {
       return;
     }
 
     // Iterate through rows, ignore the last one as it cannot be wrapped
     if (newCols > this._cols) {
-      this._reflowLarger(newCols, newRows);
+      this._reflowLarger(newCols, newRows, trackCursor);
     } else {
-      this._reflowSmaller(newCols, newRows);
+      this._reflowSmaller(newCols, newRows, trackCursor);
     }
   }
 
-  private _reflowLarger(newCols: number, newRows: number): void {
-    const reflowCursorLine = this._optionsService.rawOptions.reflowCursorLine;
+  private _reflowLarger(newCols: number, newRows: number, trackCursor: boolean): void {
+    const reflowCursorLine = trackCursor || this._optionsService.rawOptions.reflowCursorLine;
     const toRemove: number[] = reflowLargerGetLinesToRemove(this.lines, this._cols, newCols, this.ybase + this.y, this.getNullCell(DEFAULT_ATTR_DATA), reflowCursorLine);
     if (toRemove.length > 0) {
       const newLayoutResult = reflowLargerCreateNewLayout(this.lines, toRemove);
+      // Keep complete lines above the original ConPTY viewport out of its repaint area.
+      const top = trackCursor && this.ybase > 0 ? this.getWrappedRangeForLine(this.ybase).first : 0;
+      const minBase = top ? newLayoutResult.layout.lastIndexOf(top, top) : 0;
       reflowLargerApplyNewLayout(this.lines, newLayoutResult.layout);
-      this._reflowLargerAdjustViewport(newCols, newRows, newLayoutResult.countRemoved);
+      this._reflowLargerAdjustViewport(newCols, newRows, newLayoutResult.countRemoved, minBase);
     }
   }
 
-  private _reflowLargerAdjustViewport(newCols: number, newRows: number, countRemoved: number): void {
+  private _reflowLargerAdjustViewport(newCols: number, newRows: number, countRemoved: number, minBase: number): void {
     const nullCell = this.getNullCell(DEFAULT_ATTR_DATA);
     // Adjust viewport based on number of items removed
     let viewportAdjustments = countRemoved;
     while (viewportAdjustments-- > 0) {
-      if (this.ybase === 0) {
+      if (this.ybase === minBase) {
         if (this.y > 0) {
           this.y--;
         }
-        if (this.lines.length < newRows) {
+        if (this.lines.length < newRows + minBase) {
           // Add an extra row at the bottom of the viewport
           this.lines.push(new BufferLine(newCols, nullCell, false));
         }
@@ -376,8 +434,8 @@ export class Buffer extends Disposable implements IBuffer {
     this.savedY = Math.max(this.savedY - countRemoved, 0);
   }
 
-  private _reflowSmaller(newCols: number, newRows: number): void {
-    const reflowCursorLine = this._optionsService.rawOptions.reflowCursorLine;
+  private _reflowSmaller(newCols: number, newRows: number, trackCursor: boolean): void {
+    const reflowCursorLine = trackCursor || this._optionsService.rawOptions.reflowCursorLine;
     const nullCell = this.getNullCell(DEFAULT_ATTR_DATA);
     // Gather all BufferLines that need to be inserted into the Buffer here so that they can be
     // batched up and only committed once
@@ -410,8 +468,9 @@ export class Buffer extends Disposable implements IBuffer {
       const lastLineLength = wrappedLines[wrappedLines.length - 1].getTrimmedLength();
       const destLineLengths = reflowSmallerGetNewLineLengths(wrappedLines, this._cols, newCols);
       const linesToAdd = destLineLengths.length - wrappedLines.length;
+      const useBlankRows = this.ybase === 0 || (trackCursor && y + wrappedLines.length > this.ybase);
       let trimmedLines: number;
-      if (this.ybase === 0 && this.y !== this.lines.length - 1) {
+      if (useBlankRows && this.ybase + this.y !== this.lines.length - 1) {
         // If the top section of the buffer is not yet filled
         trimmedLines = Math.max(0, this.y - this.lines.maxLength + linesToAdd);
       } else {
@@ -475,7 +534,7 @@ export class Buffer extends Disposable implements IBuffer {
       // Adjust viewport as needed
       let viewportAdjustments = linesToAdd - trimmedLines;
       while (viewportAdjustments-- > 0) {
-        if (this.ybase === 0 && this.y < newRows - 1) {
+        if (useBlankRows && this.y < newRows - 1) {
           this.y++;
           this.lines.pop();
         } else {
