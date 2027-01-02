@@ -11,6 +11,7 @@ import {
   type AutomationListRow
 } from './automation-list-row-identity'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
+import { automationRowExecutionHostId } from './automation-list-agent-filter'
 import {
   automationListSearchIndexMatches,
   buildAutomationListSearchFingerprint,
@@ -21,6 +22,8 @@ import {
 } from './automation-list-search'
 import { getExternalProviderLabel } from '../external/external-automation-display'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
+
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 /** Row identity is the authority-qualified row key / external key, so reorders invalidate the index. */
 export type AutomationListSearchRowSource = {
@@ -76,7 +79,7 @@ export function buildAutomationSearchFields(
       path: repo?.path
     }),
     workspace: buildAutomationWorkspaceSearchText(automation, context.worktreeMap),
-    agent: automationAgentLabel(automation),
+    agent: automationAgentLabel(automation, automationRowExecutionHostId(row)),
     // Use the row’s own host; bare-ID lookup would give colliding authorities the same search label.
     host: row.hostLabel,
     prompt: automation.prompt
@@ -132,10 +135,12 @@ export function matchAutomationListSearchRowKeys(
   activeQuery: string
 ): string[] {
   // Why: project paths and workspace names macOS stores decomposed (NFD) must match a composed query.
-  const query = toComposedSearchQuery(foldLatinAccents(foldSearchText(activeQuery)))
+  const words = activeQuery
+    .split(SEARCH_WORD_SEPARATOR)
+    .map((word) => toComposedSearchQuery(foldLatinAccents(foldSearchText(word))))
   const keys: string[] = []
   for (const row of rows) {
-    if (automationListSearchIndexMatches(row.index, query)) {
+    if (words.every((word) => automationListSearchIndexMatches(row.index, word))) {
       keys.push(row.key)
     }
   }

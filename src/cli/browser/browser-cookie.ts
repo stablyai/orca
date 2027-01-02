@@ -2,7 +2,6 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printBrowserResult } from './browser-result-output'
 import {
-  getOptionalStringFlag,
   getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag,
@@ -27,10 +26,19 @@ function getOptionalCookieExpiry(flags: Map<string, string | boolean>): number |
   return expires
 }
 
+function getOptionalCookieGetUrl(flags: Map<string, string | boolean>): string | undefined {
+  // Preserve trailing non-ASCII whitespace (e.g. U+00A0) so URL.parse encodes the path instead of querying another path.
+  const url = getPresentStringFlag(flags, 'url')
+  if (url !== undefined && url.trim().length === 0) {
+    throw new RuntimeClientError('invalid_argument', 'Missing value for --url')
+  }
+  return url
+}
+
 export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
   ...BROWSER_COOKIE_IMPORT_HANDLERS,
   'cookie get': async ({ flags, client, cwd, json }) => {
-    const url = getOptionalStringFlag(flags, 'url')
+    const url = getOptionalCookieGetUrl(flags)
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.cookie.get', {
       url,

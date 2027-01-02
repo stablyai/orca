@@ -59,8 +59,10 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const forceReconnect = useForceReconnect()
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const executionHost = useWorkspaceExecutionHost()
+  const commitDraftScope = { hostId, executionHost, worktreeId }
   // The message waits through leaving the screen and the app being killed; a commit clears it.
-  const commitDraftKey = workspaceDraftRowKey('commit', { hostId, executionHost, worktreeId }, '')
+  const commitDraftKey = workspaceDraftRowKey('commit', commitDraftScope, '')
+  const sentCommitDraftKey = workspaceDraftRowKey('commit', commitDraftScope, 'sent')
   const [commitMessage, setCommitMessage] = useDurableDraftField(commitDraftKey, 'message')
   const [generatingMessage, setGeneratingMessage] = useState(false)
   const [showBranchPicker, setShowBranchPicker] = useState(false)
@@ -189,7 +191,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   })
   const { sendGitRequest, runGitSyncSteps } = gitRequests
   const { sentCommit, sendCommitRequest, recoverCommitRequest } = useSentCommit(
-    commitDraftKey,
+    { sentKey: sentCommitDraftKey, messageKey: commitDraftKey },
     gitRequests
   )
 

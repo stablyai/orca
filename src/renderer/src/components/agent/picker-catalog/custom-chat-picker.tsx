@@ -1,7 +1,8 @@
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toComposedSearchQuery,
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { DynamicAgentIcon } from '../icons/AgentIcon'
 import type { AgentPickerChoice } from '../agent-picker-search-rows'
@@ -39,14 +40,12 @@ function customChatNameMatches(name: string, query: string): boolean {
 }
 
 export function customChatFoldedWordsMatch(haystack: string, query: string): boolean {
-  const trimmed = query.trim()
-  if (!trimmed) {
+  const words = toSearchWords(query)
+  if (words.length === 0) {
     return true
   }
   const folded = foldSearchText(haystack)
-  return foldSearchText(trimmed)
-    .split(/\s+/)
-    .every((word) => includesComposedSearchText(folded, toComposedSearchQuery(word)))
+  return words.every((word) => includesComposedSearchText(folded, word))
 }
 
 export type CustomChatPicker = {

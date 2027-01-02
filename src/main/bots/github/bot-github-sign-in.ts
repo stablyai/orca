@@ -12,7 +12,7 @@ import {
   type GitHubWorksAs
 } from '#shared/connectors/connector-works-as'
 import type { z } from 'zod'
-import { knownGhLogin, readGhSignIn } from '../connectors/bot-local-sign-ins'
+import { hasGitLogin, knownGhLogin, readGhSignIn } from '../connectors/bot-local-sign-ins'
 
 type CloudSignIn = z.infer<typeof ConnectorGitHubBotSignIn>
 type AppSignIn = Extract<BotGitHubSignIn, { as: 'app' }>
@@ -101,7 +101,11 @@ export async function gitHubWorksAs(
   }
   return takesAppSignIn(bot.agent) &&
     (await botWorksAsApp({ ...deps, ghSignIn: async () => gh }, bot.id))
-    ? { kind: 'bot', canSignIn: gh === 'signed-out' }
+    ? {
+        kind: 'bot',
+        canSignIn: gh === 'signed-out',
+        ...((await hasGitLogin()) ? { pushesAsPerson: true } : {})
+      }
     : undefined
 }
 

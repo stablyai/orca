@@ -48,6 +48,7 @@ export type PtySpawnLaunchOptionsInput = {
     command?: string
     commandDelivery?: PtySpawnOptions['commandDelivery']
     startupCommandDelivery?: PtySpawnOptions['startupCommandDelivery']
+    userWroteCommand?: PtySpawnOptions['userWroteCommand']
     worktreeId?: string
     trustWorktreeId?: string
     tabId?: unknown
@@ -207,6 +208,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     ...(input.isNewSession ? { isNewSession: true } : {}),
     ...(rootLaunch ? { startupNotice: rootLaunch.notice } : {}),
     ...(args.commandDelivery !== undefined ? { commandDelivery: args.commandDelivery } : {}),
+    ...(args.userWroteCommand ? { userWroteCommand: true } : {}),
     ...(args.worktreeId !== undefined ? { worktreeId: args.worktreeId } : {}),
     ...(startupIngress ? { startupIngress } : {}),
     envToDelete: input.envToDelete
