@@ -297,10 +297,11 @@ export class AcpTurnFlight {
     }
   }
 
-  /** agy never answers a steer whose running request hits the usage limit. It keeps the message in
-   *  the conversation, so the turn ends here with every waiting steer in it. A reply that broke off
-   *  may already have opened the steer's own turn, which then ends too unless a Stop is ending it. */
-  endAtUsageLimit(): void {
+  /** agy retries silently and reports a failure only when it gives up, then never answers a steer
+   *  sent during that request. It keeps the message in the conversation, so the turn ends here with
+   *  every waiting steer in it. A reply that broke off may already have opened the steer's own turn,
+   *  which then ends too unless a Stop is ending it. */
+  endAtFailureNotice(): void {
     const { active } = this
     const { newest } = this.waiting
     if (!active || this.ctx.isEnded()) {

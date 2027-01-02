@@ -119,6 +119,19 @@ export function pinnedWebsiteHost(url: string): string {
   }
 }
 
+/** Whether two addresses refer to the same document, differing at most in their `#` fragment. */
+export function isSamePinnedWebsiteDocument(a: string, b: string): boolean {
+  try {
+    const left = new URL(a)
+    const right = new URL(b)
+    left.hash = ''
+    right.hash = ''
+    return left.href === right.href
+  } catch {
+    return false
+  }
+}
+
 /** The address without its scheme, `www.` or a bare trailing slash. */
 export function pinnedWebsiteDisplayUrl(url: string): string {
   return withoutWww(url.replace(/^https?:\/\//i, '')).replace(/^([^/?#]+)\/$/, '$1')
