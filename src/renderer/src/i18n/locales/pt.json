@@ -1010,6 +1010,9 @@
       "inAnotherWindow": "Em outra janela",
       "inOtherWindows": "Em outras janelas",
       "aggregateNeedsYou": "{{count}} precisa de você",
+      "aggregateNeedsYou_one": "{{count}} precisa de você",
+      "aggregateNeedsYou_other": "{{count}} precisam de você",
+      "aggregateNeedsYou_many": "{{count}} precisam de você",
       "aggregateFailed": "{{count}} falhou",
       "aggregateWorking": "{{count}} trabalhando",
       "aggregateDone": "{{count}} concluído"

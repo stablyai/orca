@@ -29075,6 +29075,9 @@
       "inAnotherWindow": "En otra ventana",
       "inOtherWindows": "En otras ventanas",
       "aggregateNeedsYou": "{{count}} te necesita",
+      "aggregateNeedsYou_one": "{{count}} te necesita",
+      "aggregateNeedsYou_other": "{{count}} te necesitan",
+      "aggregateNeedsYou_many": "{{count}} te necesitan",
       "aggregateFailed": "{{count}} fallido",
       "aggregateWorking": "{{count}} trabajando",
       "aggregateDone": "{{count}} completado"
