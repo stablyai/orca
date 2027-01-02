@@ -18,11 +18,11 @@ import { AddWslHostDialogBody } from '../wsl/AddWslHostDialogBody'
 import { remoteServerPairingFailureMessage } from '@/lib/remote-pairing/remote-server-pairing-error-copy'
 import {
   addAllSshConfigHostsToOrca,
-  loadSshConfigHostsForPicker,
   prefillFormFromSshConfigHost,
   type SshFieldError,
   saveNewSshHostFromForm
 } from './add-remote-host-ssh-actions'
+import { useSshConfigHostSearch } from './use-ssh-config-host-search'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
@@ -54,22 +54,17 @@ export function AddRemoteHostDialog({
   }
   const [sshForm, setSshForm] = useState<EditingTarget>(EMPTY_FORM)
   const [sshView, setSshView] = useState<SshDialogView>('form')
-  const [configHosts, setConfigHosts] = useState<SshConfigHostSummary[]>([])
-  const [configHostCount, setConfigHostCount] = useState(0)
-  const [newConfigHostCount, setNewConfigHostCount] = useState(0)
-  const [configHostMatchesTruncated, setConfigHostMatchesTruncated] = useState(false)
-  const [isLoadingConfigHosts, setIsLoadingConfigHosts] = useState(false)
+  const configSearch = useSshConfigHostSearch()
+  // Taken out here: these never change, the object does with every search.
+  const { clear: clearConfigSearch, load: searchConfigHosts, reloadCurrent } = configSearch
   const [resolvingConfigAlias, setResolvingConfigAlias] = useState<string | null>(null)
   const [isBulkImporting, setIsBulkImporting] = useState(false)
-  const [configHostsError, setConfigHostsError] = useState<string | null>(null)
   const [preferAdvancedOpen, setPreferAdvancedOpen] = useState(false)
   const [configFilledAlias, setConfigFilledAlias] = useState<string | null>(null)
   const [serverName, setServerName] = useState('')
   const [pairingCode, setPairingCode] = useState('')
   const [allowLoopback, setAllowLoopback] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-  const configSearchGeneration = useRef(0)
-  const configSearchQuery = useRef('')
   const configResolveGeneration = useRef(0)
   const parsedServerLink = useMemo(() => parseHostAccessLink(pairingCode), [pairingCode])
   const serverFormCanSubmit =
@@ -93,12 +88,7 @@ export function AddRemoteHostDialog({
   const reset = () => {
     setSshForm(EMPTY_FORM)
     setSshView('form')
-    setConfigHosts([])
-    setConfigHostCount(0)
-    setNewConfigHostCount(0)
-    setConfigHostMatchesTruncated(false)
-    setConfigHostsError(null)
-    configSearchQuery.current = ''
+    clearConfigSearch()
     invalidatePendingConfigResolve()
     setPreferAdvancedOpen(false)
     setConfigFilledAlias(null)
@@ -139,35 +129,10 @@ export function AddRemoteHostDialog({
     )
   }
 
-  const loadSshConfigHosts = async (query = '', options?: { refresh?: boolean }) => {
-    configSearchQuery.current = query
-    const generation = configSearchGeneration.current + 1
-    configSearchGeneration.current = generation
-    setIsLoadingConfigHosts(true)
-    setConfigHostsError(null)
-    const result = await loadSshConfigHostsForPicker(window.api.ssh, {
-      query,
-      ...(options?.refresh ? { refresh: true } : {})
-    })
-    if (generation !== configSearchGeneration.current) {
-      return
-    }
-    if (result.ok) {
-      setConfigHosts(result.result.hosts)
-      setConfigHostCount(result.result.totalHostCount)
-      setNewConfigHostCount(result.result.newHostCount)
-      setConfigHostMatchesTruncated(result.result.hasMore)
-    } else {
-      setConfigHosts([])
-      setConfigHostsError(result.error)
-    }
-    setIsLoadingConfigHosts(false)
-  }
-
   const openSshConfigPicker = async () => {
     setSshView('config-picker')
     // Refresh SSH config on open; filtering reuses that parse.
-    await loadSshConfigHosts('', { refresh: true })
+    await searchConfigHosts('', { refresh: true })
   }
 
   const leaveSshConfigPicker = () => {
@@ -236,7 +201,7 @@ export function AddRemoteHostDialog({
         }
         if (result.kind === 'already-synced') {
           // Reuse the loader to retain filtering and generation guards against in-flight searches.
-          await loadSshConfigHosts(configSearchQuery.current)
+          await reloadCurrent()
         }
       },
       () => setIsBulkImporting(false)
@@ -327,17 +292,17 @@ export function AddRemoteHostDialog({
         {showSshConfigPicker ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <AddRemoteHostSshConfigPicker
-              hosts={configHosts}
-              totalHostCount={configHostCount}
-              newHostCount={newConfigHostCount}
-              matchesTruncated={configHostMatchesTruncated}
-              isLoading={isLoadingConfigHosts}
+              hosts={configSearch.hosts}
+              totalHostCount={configSearch.totalHostCount}
+              newHostCount={configSearch.newHostCount}
+              matchesTruncated={configSearch.matchesTruncated}
+              isLoading={configSearch.isLoading}
               isBulkImporting={isBulkImporting}
               resolvingAlias={resolvingConfigAlias}
-              loadError={configHostsError}
+              loadError={configSearch.loadError}
               onSelect={(host) => void selectSshConfigHost(host)}
-              onQueryChange={(query) => void loadSshConfigHosts(query)}
-              onRetry={() => void loadSshConfigHosts(configSearchQuery.current, { refresh: true })}
+              onQueryChange={(query) => void searchConfigHosts(query)}
+              onRetry={() => void reloadCurrent({ refresh: true })}
               onBack={leaveSshConfigPicker}
               onAddAllToOrca={() => void addAllConfigHostsToOrca()}
             />
