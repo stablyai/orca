@@ -4,10 +4,11 @@ import { createElement, type ReactNode } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   NativeChatViewTabContext,
   releaseNativeChatViewTabs
-} from '../../pane/ownership/native-chat-view-memory'
+} from '@/components/native-chat/pane/ownership/native-chat-view-memory'
 import { useNativeChatFork } from './use-native-chat-fork'
 import type { NativeChatForkOutcome } from '@/components/native-chat/messages/actions/native-chat-fork-launch'
 
@@ -40,6 +41,19 @@ const ROOM_SURFACE = {
   precedingTabIds: [TAB.tabId]
 }
 const NO_ITEMS: [] = []
+const journalItem = (
+  itemId: string,
+  sequence: number,
+  role: 'user' | 'assistant'
+): AgentJournalRenderItem => ({
+  itemId,
+  revision: 1,
+  sequence,
+  observedAt: sequence,
+  body: { kind: 'message', role, blocks: [{ type: 'text', text: itemId }] }
+})
+const FIRST_TURN = [journalItem('prompt-a', 1, 'user'), journalItem('reply-a', 2, 'assistant')]
+const NEXT_TURN = [...FIRST_TURN, journalItem('prompt-b', 3, 'user')]
 
 const inRoom = ({ children }: { children: ReactNode }) =>
   createElement(NativeChatViewTabContext, { value: TAB }, children)
@@ -75,6 +89,28 @@ afterEach(() => {
   cleanup()
   releaseNativeChatViewTabs([TAB.tabId])
   vi.resetAllMocks()
+})
+
+it('drops an earlier reply from tip-only eligibility once the next turn starts', () => {
+  const view = renderHook(
+    ({ items }: { items: readonly AgentJournalRenderItem[] }) =>
+      useNativeChatFork({
+        sessionId: 'member-a',
+        tabId: TAB.tabId,
+        agent: 'claude',
+        target: { kind: 'local' },
+        worktreeId: 'bot-a-workspace',
+        items,
+        epoch: null,
+        contextFloor: undefined,
+        sessionForkSupport: 'supported'
+      }),
+    { initialProps: { items: FIRST_TURN } }
+  )
+  expect([...(view.result.current?.latestTurnForkableItemIds ?? [])]).toEqual(['reply-a'])
+
+  view.rerender({ items: NEXT_TURN })
+  expect([...(view.result.current?.latestTurnForkableItemIds ?? [])]).toEqual([])
 })
 
 it('opens two room members beside the group without sharing another bot’s pending fork', async () => {

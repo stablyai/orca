@@ -22,7 +22,7 @@ function SideChatTurn({ withSideChat = true }: { withSideChat?: boolean }): Reac
         pendingItemId: null,
         contextFloorSequence: 0,
         forkableItemIds: new Set([reply.itemId]),
-        latestForkableItemId: reply.itemId,
+        latestTurnForkableItemIds: new Set([reply.itemId]),
         inheritedThroughSequence: 0,
         request: async () => ({})
       } satisfies React.ComponentProps<typeof BotGroupSideChatAction>['sideChat'] & object)

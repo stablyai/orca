@@ -315,6 +315,7 @@ export function BotGroupChat({
                 botWorkspaceId={turn.botWorkspaceId}
                 roomWorkspaceId={folderWorkspaceKey(group.folderWorkspaceId)}
                 tabId={tabId}
+                chosen={turn.sessionId === chosenId}
                 visible={isVisible}
                 report={report}
               />

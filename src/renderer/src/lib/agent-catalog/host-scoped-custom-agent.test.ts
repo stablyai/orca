@@ -472,7 +472,7 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
             ...forkRowAction,
             contextFloorSequence: 0,
             forkableItemIds: new Set(),
-            latestForkableItemId: null,
+            latestTurnForkableItemIds: new Set(),
             rowAction: forkRowAction,
             forkLatest: () => 'none'
           },

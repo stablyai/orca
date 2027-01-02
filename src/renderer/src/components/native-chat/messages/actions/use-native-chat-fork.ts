@@ -26,6 +26,7 @@ import {
   nativeChatForkRequiresInheritedOriginal,
   nativeChatForkSupport,
   nativeChatLatestForkItemId,
+  nativeChatLatestTurnForkableItemIds,
   type NativeChatForkSupport
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-fork-offer'
 import {
@@ -59,8 +60,8 @@ export type NativeChatForkLatestOutcome = 'started' | 'pending' | 'none'
 export type NativeChatForkSurface = NativeChatForkRowAction & {
   contextFloorSequence: number
   forkableItemIds: ReadonlySet<string>
-  /** The newest response still in context a fork can copy now. */
-  latestForkableItemId: string | null
+  /** Responses in the newest turn, whose fork a tip-only agent accepts without inherited history. */
+  latestTurnForkableItemIds: ReadonlySet<string>
   inheritedThroughSequence?: number
   /** Handed to offered rows, so a change in which rows offer it re-renders only those rows. */
   rowAction: NativeChatForkRowAction
@@ -188,13 +189,13 @@ export function useNativeChatFork(input: {
   useLayoutEffect(() => {
     forkableRef.current = forkableItemIds
   }, [forkableItemIds])
-  const latestForkableItemId = useMemo(
+  const latestTurnForkableItemIds = useMemo(
     () =>
-      nativeChatLatestForkItemId(structure, {
-        contextFloorSequence,
-        forkableItemIds: inventory.forkableItemIds
-      }) ?? null,
-    [contextFloorSequence, inventory, structure]
+      nativeChatLatestTurnForkableItemIds(structure, inventory.forkableItemIds, {
+        submissions: input.submissions ?? [],
+        latestTurn: input.latestTurn
+      }),
+    [input.latestTurn, input.submissions, inventory, structure]
   )
   const forkLatest = useCallback((): NativeChatForkLatestOutcome => {
     if (inFlight.current || readPending() !== null) {
@@ -233,7 +234,7 @@ export function useNativeChatFork(input: {
             ...rowAction,
             contextFloorSequence,
             forkableItemIds,
-            latestForkableItemId,
+            latestTurnForkableItemIds,
             inheritedThroughSequence,
             rowAction,
             forkLatest
@@ -241,7 +242,7 @@ export function useNativeChatFork(input: {
     [
       contextFloorSequence,
       forkableItemIds,
-      latestForkableItemId,
+      latestTurnForkableItemIds,
       forkLatest,
       inheritedThroughSequence,
       input.agent,

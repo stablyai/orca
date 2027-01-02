@@ -35,7 +35,8 @@ import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history
 import {
   useNativeChatFork,
   type NativeChatForkSurface
-} from '../../native-chat/messages/actions/use-native-chat-fork'
+} from '@/components/native-chat/messages/actions/use-native-chat-fork'
+import { botGroupSideChatLaunch } from './bot-group-side-chat-launch'
 
 /** The question a member asked without stopping, as its own chat would show it. */
 export type BotGroupMemberAsyncQuestion = {
@@ -139,6 +140,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   botWorkspaceId,
   roomWorkspaceId,
   tabId,
+  chosen = false,
   visible,
   report
 }: {
@@ -154,6 +156,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   /** The room's workspace and tab, where its side chats open beside it. */
   roomWorkspaceId?: string
   tabId: string
+  chosen?: boolean
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): React.JSX.Element {
@@ -166,7 +169,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     isVisible: visible,
     readRailOutline: false,
     // A member with a room turn offers side chat, so its session needs the fork support read.
-    readComposerOptions: botWorkspaceId !== undefined && turn.operationIds.length > 0,
+    readComposerOptions: chosen || (botWorkspaceId !== undefined && turn.operationIds.length > 0),
     queueFollowUps: true,
     holdsStreamedReply: true,
     ...structuredAgentSessionHostExecutionArgs(hostExecution)
@@ -233,17 +236,17 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     () => agentSessionComposerStartFailureFacts(structure),
     [structure]
   )
-  const sideChatSurface = useMemo(
-    () => (roomWorkspaceId ? { worktreeId: roomWorkspaceId, tabId } : undefined),
-    [roomWorkspaceId, tabId]
+  const sideChatLaunch = useMemo(
+    () => botGroupSideChatLaunch(target.kind, botWorkspaceId, roomWorkspaceId, tabId),
+    [botWorkspaceId, roomWorkspaceId, tabId, target.kind]
   )
   const sideChat = useNativeChatFork({
     sessionId: turn.sessionId,
     tabId,
     agent: activeAgent,
     target,
-    worktreeId: botWorkspaceId && roomWorkspaceId ? botWorkspaceId : null,
-    surface: sideChatSurface,
+    worktreeId: sideChatLaunch?.worktreeId ?? null,
+    surface: sideChatLaunch?.surface,
     pendingKey: `bot-group-side-chat:${turn.sessionId}`,
     items: controller.journalItems,
     submissions: controller.submissions,
