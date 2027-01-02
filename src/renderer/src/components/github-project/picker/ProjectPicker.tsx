@@ -315,6 +315,7 @@ export default function ProjectPicker({
           <ProjectPickerBrowse
             {...browse}
             browseHost={browseHost}
+            sourceTarget={sourceTarget}
             filteredBrowse={filteredBrowse}
             projectSettings={projectSettings}
             query={query}

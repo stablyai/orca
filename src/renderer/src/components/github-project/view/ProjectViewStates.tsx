@@ -12,6 +12,7 @@ import {
 } from '../../../../../shared/github/projects/project-types'
 
 import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { VisibleProjectTable } from './project-row-filtering'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -146,11 +147,13 @@ export function ProjectViewErrorState({
   error,
   totalCount,
   host,
+  sourceTarget,
   onOpenInGitHub
 }: {
   error: GitHubProjectViewError
   totalCount?: number
-  host?: string
+  host: string
+  sourceTarget: RuntimeClientTarget
   onOpenInGitHub: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -160,6 +163,7 @@ export function ProjectViewErrorState({
         <GhAuthErrorHelp
           error={error as GitHubProjectViewError & { type: 'auth_required' | 'scope_missing' }}
           host={host}
+          sourceTarget={sourceTarget}
         />
         <OpenInGitHubButton onClick={onOpenInGitHub} />
       </div>

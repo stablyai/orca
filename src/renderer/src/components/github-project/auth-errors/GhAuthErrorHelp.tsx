@@ -6,6 +6,7 @@ import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
 import type { GhAuthDiagnostic } from '#shared/github/accounts/auth-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   ghAuthLoginCommand,
   ghAuthRefreshCommand
@@ -334,11 +335,14 @@ export function buildRemediation(
 /** Diagnoses again for each new failure, keeping the last answer meanwhile so the help does not flicker. */
 export function useGhAuthDiagnostic(
   error: GhAuthError | null,
-  host: string | undefined
+  host: string | undefined,
+  sourceTarget: RuntimeClientTarget
 ): GhAuthDiagnostic | null {
+  // This computer's `gh` says nothing about the server that did the read.
+  const readHere = sourceTarget.kind === 'local'
   const [diag, setDiag] = useState<GhAuthDiagnostic | null>(null)
   useEffect(() => {
-    if (!error) {
+    if (!error || !readHere) {
       setDiag(null)
       return
     }
@@ -349,26 +353,33 @@ export function useGhAuthDiagnostic(
       }
     }
     // Diagnostic is best-effort; never block the error UI on it.
-    window.api.gh.diagnoseAuth(host ? { host } : undefined).then(settle, () => settle(null))
+    window.api.gh.diagnoseAuth(host ? { host } : undefined).then(
+      // The web client answers with an "unavailable" result instead of a diagnosis.
+      (next) => settle('ghAvailable' in next ? next : null),
+      () => settle(null)
+    )
     return () => {
       cancelled = true
     }
-  }, [host, error])
+  }, [host, error, readHere])
   return diag
 }
 
 export function GhAuthErrorHelp({
   error,
   variant = 'block',
-  host
+  host,
+  sourceTarget
 }: {
   error: GhAuthError
   variant?: 'block' | 'banner'
   /** GHES host the failing surface talks to; scopes the diagnosis per host. */
   host?: string
+  /** Where the failed read ran. */
+  sourceTarget: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
-  const diag = useGhAuthDiagnostic(error, host)
+  const diag = useGhAuthDiagnostic(error, host, sourceTarget)
 
   const remedy = buildRemediation(
     projectViewErrorMessage(error, { host }, t),

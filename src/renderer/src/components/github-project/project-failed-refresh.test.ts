@@ -8,7 +8,12 @@ import { registerWorkspaceHttpLinkBrowserOpener } from '@/lib/browser/navigation
 import { useAppStore } from '@/store/index'
 import type { GhAuthDiagnostic } from '#shared/github/accounts/auth-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { projectRelationsTableFixture } from '#shared/github/projects/project-relations.test-fixture'
 import type {
@@ -108,12 +113,12 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'api')
 })
 
-async function openProject(): Promise<void> {
+async function openProject(sourceHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID): Promise<void> {
   render(
     createElement(
       TooltipProvider,
       null,
-      createElement(ProjectViewWrapper, { selectedRepoIds, sourceHostId: LOCAL_EXECUTION_HOST_ID })
+      createElement(ProjectViewWrapper, { selectedRepoIds, sourceHostId })
     )
   )
   await screen.findByRole('button', { name: 'Refresh' })
@@ -152,7 +157,7 @@ it.each([
   const input = await typeInCell(shown, label, draft)
   failure = { type: 'network_error', message: 'offline' }
 
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await pressWithMouse('Refresh')
   await screen.findByText("Couldn't refresh from GitHub.")
   expect(screen.getByLabelText(label)).toBe(input)
   expect(input.value).toBe(draft)
@@ -171,7 +176,7 @@ it('keeps a half-typed cell while copying the login command and retrying signed 
   await openProject()
   const input = await typeInCell('old note', 'Notes', 'half-typed note')
   failure = { type: 'auth_required', message: 'signed out' }
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await pressWithMouse('Refresh')
 
   await screen.findByText('You’re not signed in to GitHub via `gh`.')
   await pressWithMouse('Copy login command')
@@ -200,7 +205,7 @@ it('opens Docs outside Orca so a half-typed cell stays open', async () => {
   await openProject()
   const input = await typeInCell('old note', 'Notes', 'half-typed note')
   failure = { type: 'auth_required', message: 'gh missing' }
-  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await pressWithMouse('Refresh')
 
   await screen.findByRole('button', { name: 'Docs' })
   await pressWithMouse('Docs')
@@ -211,6 +216,69 @@ it('opens Docs outside Orca so a half-typed cell stays open', async () => {
   expect(input.value).toBe('half-typed note')
   expect(save).not.toHaveBeenCalled()
 })
+
+it('diagnoses github.com for a saved project that names no host', async () => {
+  useAppStore.setState(({ settings }) => ({
+    settings: {
+      ...settings!,
+      githubProjects: { ...settings!.githubProjects!, activeProject: project }
+    }
+  }))
+  await openProject()
+  failure = { type: 'auth_required', message: 'signed out' }
+  await pressWithMouse('Refresh')
+
+  await screen.findByText('You’re not signed in to GitHub via `gh`.')
+  await pressWithMouse('Copy login command')
+  expect(copied).toEqual(['gh auth login'])
+})
+
+it.each(['the web client', 'a server'])(
+  'shows the read error when `gh` cannot be checked from %s',
+  async (reader) => {
+    const server = 'server-1'
+    const { gh } = window.api
+    Object.assign(window.api, {
+      runtimeEnvironments: {
+        call: async ({ method }: { method: string }) =>
+          method === 'status.get'
+            ? createCompatibleRuntimeStatusResponse(server)
+            : {
+                ok: true,
+                id: method,
+                result:
+                  method === 'github.project.viewTable'
+                    ? await gh.getProjectViewTable({
+                        owner: project.owner,
+                        ownerType: project.ownerType,
+                        projectNumber: project.number
+                      })
+                    : { ok: true, views: [] },
+                _meta: { runtimeId: server }
+              }
+      }
+    })
+    Object.assign(gh, {
+      diagnoseAuth: async () =>
+        reader === 'a server'
+          ? { ...diagnostic, ghAvailable: false }
+          : { ok: false, message: 'Unavailable in the web client.' }
+    })
+    await openProject(
+      reader === 'a server' ? toRuntimeExecutionHostId(server) : LOCAL_EXECUTION_HOST_ID
+    )
+    failure = { type: 'auth_required', message: 'signed out' }
+    await pressWithMouse('Refresh')
+
+    const notice = await screen.findByText("Couldn't refresh from GitHub.")
+    expect(notice.title).toBe(
+      'Sign in to GitHub to load project tasks. Run `gh auth login --hostname github.com`.'
+    )
+    // Let a wrong diagnosis land before checking that none did.
+    await act(async () => {})
+    expect(screen.queryByRole('button', { name: 'Docs' })).toBeNull()
+  }
+)
 
 it('offers the fix for the cause that applies first', () => {
   const account = {

@@ -79,7 +79,8 @@ export default function ProjectViewWrapper({
           // An open item page says so in its own notice.
           tableState.table && !rowActions.resolvedDialogRepoItem ? tableState.error : null
         }
-        host={tableState.activeProject?.host}
+        host={githubProjectHost(tableState.activeProject?.host)}
+        sourceTarget={tableState.sourceTarget}
         retrying={tableState.loading}
         onRetry={tableState.refresh}
       />
@@ -133,7 +134,8 @@ function ProjectViewBody({
       <ProjectViewErrorState
         error={error.error}
         totalCount={error.totalCount}
-        host={activeProject.host}
+        host={githubProjectHost(activeProject.host)}
+        sourceTarget={tableState.sourceTarget}
         onOpenInGitHub={() => {
           // A failed first load has no table to take the address from.
           const ownerPath = `${activeProject.ownerType === 'organization' ? 'orgs' : 'users'}/${activeProject.owner}`

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   buildRemediation,
   isGhAuthError,
@@ -17,17 +18,19 @@ import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 export function ProjectRefreshFailedNotice({
   failure,
   host,
+  sourceTarget,
   retrying,
   onRetry
 }: {
   failure: { error: GitHubProjectViewError; totalCount?: number } | null
-  host: string | undefined
+  host: string
+  sourceTarget: RuntimeClientTarget
   retrying: boolean
   onRetry: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const authError = failure && isGhAuthError(failure.error) ? failure.error : null
-  const diag = useGhAuthDiagnostic(authError, host)
+  const diag = useGhAuthDiagnostic(authError, host, sourceTarget)
   const errorMessage = failure
     ? projectViewErrorMessage(failure.error, { host, totalCount: failure.totalCount }, t)
     : undefined

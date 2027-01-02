@@ -131,9 +131,19 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
           <Button
             variant="outline"
             size="icon"
-            className="h-7 w-7 cursor-pointer disabled:pointer-events-auto disabled:cursor-wait"
-            onClick={refresh}
-            disabled={loading}
+            className="h-7 w-7 cursor-pointer aria-disabled:cursor-wait"
+            // Focus stays in an open cell, whose draft is saved on leave; a typed search still applies on leave.
+            onMouseDown={(event) => {
+              if (!document.activeElement?.matches('[data-github-project-search-input]')) {
+                event.preventDefault()
+              }
+            }}
+            onClick={() => {
+              if (!loading) {
+                refresh()
+              }
+            }}
+            aria-disabled={loading}
             aria-busy={loading}
             aria-label={refreshLabel}
             title={refreshLabel}
