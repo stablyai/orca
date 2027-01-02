@@ -165,9 +165,9 @@ export class TerminalTextSends {
     }
     const { ptyGenerations } = this.deps.records
     const generation = ptyGenerations.of(ptyId)
+    const isKey = (action.text?.length ?? 0) <= 1
     return (
-      // No pending watch: not a fresh launch, or its watch already settled.
-      ((await this.deps.startupPrompts().launchComposerReady(ptyId)) ?? true) &&
+      (await this.deps.startupPrompts().launchComposerReady(ptyId, isKey)) !== false &&
       // A held send must not land in a replacement process or outlive its cancelled request.
       ptyGenerations.of(ptyId) === generation &&
       options.signal?.aborted !== true

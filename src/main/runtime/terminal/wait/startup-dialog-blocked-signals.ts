@@ -19,9 +19,9 @@ const CODEX_RESTRICTED_FOLDER_MENU_RE = /1\.\s?open\s?(?:restricted|existing\s?t
 // Claude 2.1.316 menus shown before its first prompt; mid-session pickers share the key row, not these headings.
 const CLAUDE_STARTUP_MENU_HEADING_RE =
   /new\s*mcp\s*servers?\s*found|detected\s*a\s*custom\s*api\s*key|running\s*in\s*bypass\s*permissions\s*mode|allow\s*external\s*claude\.md\s*file\s*imports/g
-// The multi-server .mcp.json select has its own key row.
+// The multi-server .mcp.json select has its own key row; 2.1.358 uses reject (MCP) and disable (CLAUDE.md).
 const CLAUDE_STARTUP_MENU_KEY_ROW_RE =
-  /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*cancel|space\s*to\s*select\s*\u00B7\s*esc\s*to\s*reject\s*all/
+  /enter\s*to\s*confirm\s*\u00B7\s*esc\s*to\s*(?:cancel|reject|disable)|space\s*to\s*select\s*\u00B7\s*esc\s*to\s*reject\s*all/
 // Code Mode's heading is also its status banner, so its option row and own footer stand in (2.1.332).
 const CLAUDE_CODE_MODE_OPTION_RE = /yes,\s*turn\s*on\s*code\s*mode/g
 const CLAUDE_CODE_MODE_KEY_ROW_RE =

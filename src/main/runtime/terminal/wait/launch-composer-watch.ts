@@ -3,6 +3,7 @@ import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/re
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 import { readFreshComposerHold } from './launched-agent-composer-readiness'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { AgentPromptBlockedError } from '../input/agent-prompt-permission-hold'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import {
   waitForWorktreeStartupDraft,
@@ -18,15 +19,22 @@ const SUBMIT_WAITS_FOR_LAUNCH_COMPOSER: ReadonlySet<TuiAgent> = new Set([
 /** A startup dialog or hold anchor on the pane's tail or screen vetoes a ready signal. */
 export function readPtyFreshComposerHold(
   pty: Pick<RuntimePtyWorktreeRecord, 'tailBuffer' | 'tailPartialLine' | 'tailPreview'> | undefined,
-  screenLines: readonly string[] | null
-): 'dialog' | 'starting' | null {
-  return pty ? readFreshComposerHold(readTerminalWaitText(pty), screenLines) : null
+  readLines: () => readonly string[] | null,
+  writeChain?: Promise<void>
+): 'dialog' | 'starting' | null | Promise<'dialog' | 'starting' | null> {
+  const read = () => (pty ? readFreshComposerHold(readTerminalWaitText(pty), readLines()) : null)
+  const hold = read()
+  // A dialog erased in the same chunk as a ready signal can linger on the unawaited screen grid.
+  return hold === 'dialog' && writeChain ? writeChain.then(read) : hold
 }
 
 export type FreshComposerPtyHost = {
   readiness: WorktreeStartupReadinessHost
-  readHold: (ptyId: string) => 'dialog' | 'starting' | null
+  readHold: (ptyId: string) => 'dialog' | 'starting' | null | Promise<'dialog' | 'starting' | null>
   readForeground: (ptyId: string, agent: TuiAgent) => Promise<LaunchedAgentForeground>
+  /** `agent` only when `agent` itself is in front. */
+  readNamedForeground: (ptyId: string, agent: TuiAgent) => Promise<LaunchedAgentForeground>
+  showsReadySign: (ptyId: string) => boolean
 }
 
 /** An agent ready signal on one PTY with no startup dialog and no shell in front; null on timeout or stop. */
@@ -50,8 +58,8 @@ export function waitForFreshComposerOnPty(
       signal: stop.signal,
       isShellInFront: async (ownerPtyId) =>
         (await host.readForeground(ownerPtyId, agent)) === 'shell',
-      accept: (readyPtyId) => {
-        const hold = host.readHold(readyPtyId)
+      accept: async (readyPtyId) => {
+        const hold = await host.readHold(readyPtyId)
         if (hold === 'dialog' && options.stopOnDialog) {
           stop.abort()
         }
@@ -61,17 +69,21 @@ export function waitForFreshComposerOnPty(
   )
 }
 
+export type LaunchComposerWatch = { admit(isKey: boolean): Promise<boolean>; cancel(): void }
+
 /** Watched from launch: the replay buffer loses the startup marker on a busy pane, so a send cannot check it later. */
 export function watchLaunchComposer(
-  watches: Map<string, Promise<boolean>>,
+  watches: Map<string, LaunchComposerWatch>,
   host: FreshComposerPtyHost,
   ptyId: string,
   agent: TuiAgent | null
 ): void {
-  // A new launch on a reused PTY id replaces its predecessor's watch.
   if (!agent || !SUBMIT_WAITS_FOR_LAUNCH_COMPOSER.has(agent)) {
     return
   }
+  // A new launch on a reused PTY id replaces its predecessor's watch.
+  watches.get(ptyId)?.cancel()
+  watches.delete(ptyId)
   const stop = new AbortController()
   const ready = waitForFreshComposerOnPty(
     host,
@@ -84,10 +96,40 @@ export function watchLaunchComposer(
     (readyPtyId) => readyPtyId !== null || stop.signal.aborted,
     () => false
   )
-  watches.set(ptyId, ready)
-  void ready.then(() => {
-    if (watches.get(ptyId) === ready) {
-      watches.delete(ptyId)
+  let settled = false
+  const drop = () => watches.get(ptyId) === watch && watches.delete(ptyId)
+  const blocked = async () =>
+    !host.showsReadySign(ptyId) && (await host.readHold(ptyId)) === 'dialog'
+  const watch: LaunchComposerWatch = {
+    cancel: () => stop.abort(),
+    admit: async (isKey) => {
+      if (
+        !settled &&
+        !host.showsReadySign(ptyId) &&
+        (await host.readHold(ptyId)) !== 'dialog' &&
+        !(await ready) &&
+        (await host.readForeground(ptyId, agent)) === 'shell'
+      ) {
+        return false
+      }
+      if (isKey) {
+        return true
+      }
+      if (
+        (await blocked()) &&
+        (await host.readNamedForeground(ptyId, agent)) === 'agent' &&
+        (await blocked())
+      ) {
+        throw new AgentPromptBlockedError('screen')
+      }
+      stop.abort()
+      drop()
+      return true
     }
+  }
+  watches.set(ptyId, watch)
+  void ready.then(async () => {
+    settled = true
+    return !(await blocked()) && drop()
   })
 }

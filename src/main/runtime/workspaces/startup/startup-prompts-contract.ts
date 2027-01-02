@@ -31,7 +31,8 @@ export type StartupPrompts = {
   >[]
   readonly startupPlans: WorktreeStartupPlans
 
-  launchComposerReady(ptyId: string): Promise<boolean> | undefined
+  /** Holds a submit to a fresh launch, then lets it in or rejects. A key may answer a question: never rejected. */
+  launchComposerReady(ptyId: string, isKey?: boolean): Promise<unknown> | undefined
   forgetLaunchComposer(ptyId: string): void
   pasteStartupDraftWhenReady(
     handle: string,
