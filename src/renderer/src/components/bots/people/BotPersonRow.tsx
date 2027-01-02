@@ -20,12 +20,12 @@ import {
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { cn } from '@/lib/class-names'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
+import type { TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
   nameWithEmail,
   teamSharePersonName,
   teamShareResendable,
-  teamShareWaitingStatus,
-  type TeamSharePerson
+  teamShareWaitingStatus
 } from '../team-share/bot-team-share-people'
 import { LevelChoices, personLevel } from '../team-share/BotTeamShareLevels'
 import { BotConnectorPageRow } from '../connectors/BotConnectorPageRow'

@@ -3,11 +3,11 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { mascotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
 import type { BotShareLevel } from '#shared/bots/sharing/bot-share-role'
+import type { TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
   teamShareSuggestions,
   teamSharePersonName,
   type TeamShareOwner,
-  type TeamSharePerson,
   type TeamShareSuggestion
 } from './bot-team-share-people'
 import { BotTeamShareDialog } from './BotTeamShareDialog'

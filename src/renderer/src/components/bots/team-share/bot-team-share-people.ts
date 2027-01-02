@@ -1,49 +1,15 @@
 // What the Share dialog draws: the Orca people the agent is shared with, and what the Add field found.
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
-import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
+import { listedOwnLevel, type TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import type { useTranslate } from '@/i18n/use-translate'
 import { foldSearchText } from '#shared/locale-lowercase-index'
-import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
-import {
-  botShareOwnLevel,
-  isTeamShareId,
-  type BotShareLevel
-} from '#shared/bots/sharing/bot-share-role'
+import type { BotShareLevel } from '#shared/bots/sharing/bot-share-role'
 import { teamAccessNow, type BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import {
   BotShareEmailSchema,
-  botShareUnemailed,
   normalizeShareEmail,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
-
-/** An Orca account's answer to the share: not yet, Accept, or Decline. */
-type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
-
-export type TeamSharePerson = {
-  /** What they may do; unset reads as a Member's. */
-  level?: BotShareLevel
-  /** They have it through the team alone, so there is nothing of theirs to remove. */
-  fromTeam?: true
-} & (
-  | {
-      kind: 'account'
-      key: string
-      name: string
-      email: string
-      /** Their answer to the share; unset reads as accepted. */
-      answer?: TeamShareAnswer
-      /** Its invite email never went out, so Resend still sends it. */
-      emailed?: false
-    }
-  | {
-      kind: 'invite'
-      key: string
-      email: string
-      /** The invite email went out; else only Resend sends it. */
-      emailed: boolean
-    }
-)
 
 /** What a row's menu does. */
 export type TeamSharePersonActions = {
@@ -63,11 +29,6 @@ export type TeamShareSuggestion = { kind: 'invite'; key: string; email: string }
 export type TeamShareOwner = {
   name: string
   email: string
-}
-
-/** Asked and not in yet, or declined: nothing to take back, so removing them needs no confirm. */
-export function teamSharePersonWaiting(person: TeamSharePerson): boolean {
-  return person.kind === 'invite' || (person.answer ?? 'accepted') !== 'accepted'
 }
 
 /** An invite, or an account not in yet whose invite email never went out. */
@@ -131,41 +92,6 @@ export function teamSharePersonLabel(
     people.filter((other) => foldSearchText(teamSharePersonName(other)) === same).length > 1
     ? nameWithEmail(name, person.email)
     : name
-}
-
-/** The level of somebody's own, as the owner's lists take it. With the levels off, somebody from the
- *  team stands there as before, whatever was saved while they were on. */
-export const listedOwnLevel = (share: BotShare): BotShareLevel | undefined =>
-  isBotLevelsReleased() || !isTeamShareId(share.shareId) ? botShareOwnLevel(share) : undefined
-
-/** The bot's share list as rows, keyed by shareId: an account with its answer, an invite for an email. */
-export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSharePerson[] {
-  return (shares ?? []).map((share): TeamSharePerson => {
-    const own = listedOwnLevel(share)
-    const level = own ? { level: own } : { level: 'member' as const, fromTeam: true as const }
-    return share.kind === 'account'
-      ? {
-          ...level,
-          kind: 'account',
-          key: share.shareId,
-          name: botAccountDisplayName(share) ?? share.email,
-          email: share.email,
-          answer:
-            share.declinedAt !== undefined
-              ? 'declined'
-              : share.acceptedAt !== undefined
-                ? 'accepted'
-                : 'pending',
-          ...(botShareUnemailed(share) ? { emailed: false } : {})
-        }
-      : {
-          ...level,
-          kind: 'invite',
-          key: share.shareId,
-          email: share.email,
-          emailed: share.emailedAt !== undefined
-        }
-  })
 }
 
 /** What the Add field offers: an invite for a typed email not on the list yet, else no match. */
