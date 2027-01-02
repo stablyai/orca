@@ -35,12 +35,6 @@ import {
   setLocalSshBrowserRouteRuntime
 } from './local-ssh-browser-route'
 
-type LocalSshPartitionIdentity = {
-  targetId: string
-  browserProfileId: string
-  skipProbe?: boolean
-}
-
 type PreparedLocalSshPartition = {
   partition: string
   targetId: string
@@ -107,22 +101,25 @@ export function localSshBrowserProfileIdForSession(webSession: Session): string 
   return profileId && browserSessionRegistry.getProfile(profileId) ? profileId : null
 }
 
-const targetInvalid = () => new Error('browser_local_route_target_invalid')
-const partitionIdentityKey = (i: LocalSshPartitionIdentity): string =>
-  JSON.stringify([i.targetId, i.browserProfileId, i.skipProbe === true])
-const endedBySignal = (error: unknown, signal?: AbortSignal): boolean =>
-  signal?.aborted === true &&
-  (error === signal.reason ||
-    (error instanceof Error && error.message === 'browser_local_route_ssh_unavailable'))
+type LocalSshPartitionIdentity = {
+  targetId: string
+  browserProfileId: string
+  /** The error card's "Try anyway" bypasses the forwarding probe. */
+  skipProbe?: boolean
+}
 
-/** Live prepared partition's last confirmed target generation, or null if not prepared. */
+function partitionIdentityKey(input: LocalSshPartitionIdentity): string {
+  return JSON.stringify([input.targetId, input.browserProfileId, input.skipProbe === true])
+}
+
 export function preparedLocalSshPartitionGeneration(
   input: LocalSshPartitionIdentity
 ): { generation?: number } | null {
   const partition = preparedByIdentityKey.get(partitionIdentityKey(input))?.storage.partition
-  return partition && isLocalSshBrowserPartition(partition)
-    ? { generation: preparedByPartition.get(partition)?.generation }
-    : null
+  if (!partition || !isLocalSshBrowserPartition(partition)) {
+    return null
+  }
+  return { generation: preparedByPartition.get(partition)?.generation }
 }
 
 // Verify the proxy before exposing the partition to the renderer.
@@ -152,34 +149,35 @@ export async function prepareLocalSshBrowserPartition(
       }
     })
   }
-  const prepared = await pending.promise.catch((error: unknown) => {
+  let prepared: PreparedLocalSshPartition
+  try {
+    prepared = await pending.promise
+  } catch (error) {
+    // A later pane can still have time left when the first pane's deadline expires.
+    const timedOut =
+      pending.signal?.aborted &&
+      (error === pending.signal.reason ||
+        (error instanceof Error && error.message === 'browser_local_route_ssh_unavailable'))
     if (
-      retrySharedTimeout &&
       existing &&
-      hasHostedSshBrowserRouteFactory() &&
+      retrySharedTimeout &&
+      timedOut &&
       !input.signal?.aborted &&
-      endedBySignal(error, pending.signal)
+      hasHostedSshBrowserRouteFactory()
     ) {
-      if (preparedByIdentityKey.get(identityKey) === pending) {
-        preparedByIdentityKey.delete(identityKey)
-      }
-      return null
+      return prepareLocalSshBrowserPartition(input, false)
     }
     throw error
-  })
-  if (!prepared) {
-    return prepareLocalSshBrowserPartition(input, false)
   }
   if (hasHostedSshBrowserRouteFactory()) {
     if (existing) {
       await confirmHostedPartition(identityKey, pending, prepared, input.signal)
     }
     if (preparedByIdentityKey.get(identityKey) !== pending) {
-      throw targetInvalid()
+      throw new Error('browser_local_route_target_invalid')
     }
-    const live =
-      input.targetGeneration !== undefined ? preparedByPartition.get(prepared.partition) : undefined
-    if (live) {
+    const live = preparedByPartition.get(prepared.partition)
+    if (live && input.targetGeneration !== undefined) {
       live.generation = input.targetGeneration
     }
   }
@@ -193,36 +191,43 @@ async function confirmHostedPartition(
   prepared: PreparedLocalSshPartition,
   signal?: AbortSignal
 ): Promise<void> {
-  const requireLive = () => {
-    const live =
-      preparedByIdentityKey.get(identityKey) === pending
-        ? preparedByPartition.get(prepared.partition)
-        : undefined
-    if (!live) {
-      throw targetInvalid()
-    }
-    return live
-  }
   const current = (pending.confirm ?? Promise.resolve())
     .catch(() => {})
     .then(async () => {
-      requireLive()
-      const endpoint = await retainLocalSshBrowserRoute(pending.targetId, undefined, signal).catch(
-        (error: unknown) => {
-          if (error instanceof Error && error.message === 'browser_local_route_target_invalid') {
-            throw targetInvalid()
-          }
-          return null
-        }
-      )
-      const live = requireLive()
-      if (endpoint) {
-        live.proxyEndpoint = latestEndpointByTarget.get(pending.targetId) ?? endpoint
-        await applyCurrentProxy(live)
+      const liveNow = () =>
+        preparedByIdentityKey.get(identityKey) === pending
+          ? preparedByPartition.get(prepared.partition)
+          : undefined
+      if (!liveNow()) {
+        throw new Error('browser_local_route_target_invalid')
       }
+      let endpoint: BrowserRouteProxyEndpoint
+      try {
+        endpoint = await retainLocalSshBrowserRoute(pending.targetId, undefined, signal)
+      } catch (error) {
+        if (
+          (error instanceof Error && error.message === 'browser_local_route_target_invalid') ||
+          !liveNow()
+        ) {
+          throw new Error('browser_local_route_target_invalid')
+        }
+        return
+      }
+      const live = liveNow()
+      if (!live) {
+        throw new Error('browser_local_route_target_invalid')
+      }
+      live.proxyEndpoint = latestEndpointByTarget.get(pending.targetId) ?? endpoint
+      await applyCurrentProxy(live)
     })
   pending.confirm = current
-  return current.finally(() => void (pending.confirm === current && (pending.confirm = undefined)))
+  try {
+    await current
+  } finally {
+    if (pending.confirm === current) {
+      pending.confirm = undefined
+    }
+  }
 }
 
 async function applyCurrentProxy(state: PreparedLocalSshPartition): Promise<void> {
@@ -253,7 +258,9 @@ async function applyCurrentProxy(state: PreparedLocalSshPartition): Promise<void
           throw error
         }
       })
-      .finally(() => (state.applying = undefined))
+      .finally(() => {
+        state.applying = undefined
+      })
     await state.applying
     if (preparedByPartition.get(state.partition) !== state) {
       return
@@ -269,14 +276,17 @@ async function applyLocalSshBrowserProxy(
   await Promise.all(
     [...preparedByPartition.values()]
       .filter((state) => state.targetId === targetId)
-      .map((state) => ((state.proxyEndpoint = endpoint), applyCurrentProxy(state)))
+      .map((state) => {
+        state.proxyEndpoint = endpoint
+        return applyCurrentProxy(state)
+      })
   )
 }
 
 export async function restorePinnedLocalSshBrowserProxies(): Promise<void> {
   const seen = new Set<string>()
-  const restore = async (state?: PreparedLocalSshPartition): Promise<void> => {
-    if (!state?.proxyEndpoint.certificate || seen.has(state.partition)) {
+  const restore = async (state: PreparedLocalSshPartition): Promise<void> => {
+    if (!state.proxyEndpoint.certificate || seen.has(state.partition)) {
       return
     }
     seen.add(state.partition)
@@ -292,7 +302,12 @@ export async function restorePinnedLocalSshBrowserProxies(): Promise<void> {
   await Promise.all([
     ...[...preparedByPartition.values()].map(restore),
     ...[...preparedByIdentityKey.values()].map((pending) =>
-      pending.promise.then((p) => restore(preparedByPartition.get(p.partition))).catch(() => {})
+      pending.promise
+        .then((p) => {
+          const live = preparedByPartition.get(p.partition)
+          return live ? restore(live) : undefined
+        })
+        .catch(() => {})
     )
   ])
 }

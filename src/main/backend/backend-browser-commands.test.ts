@@ -444,10 +444,10 @@ function fakeSshBackend(
     },
     backend: {
       getConnectionState: () => state,
-      onConnectionStateChanged: (l: (next: typeof state) => void) => (
-        listeners.add(l),
-        () => listeners.delete(l)
-      ),
+      onConnectionStateChanged: (listener: (next: typeof state) => void) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
       callRuntimeControl: async (_method: string, params: unknown) => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private hosted browser call shape in test.
         const req = params as { op: string; targetId?: string }
@@ -465,9 +465,12 @@ it('discards stale SSH route replies, isolates hosts, and clears only confirmed 
   let callsA = 0
   const { setConn, backend } = fakeSshBackend(true, async (req) => {
     if (req.targetId === 'host-a') {
-      return ++callsA === 1
-        ? (staleSent.resolve(), staleReply.promise)
-        : { host: '127.0.0.1', port: 41002, certificate: cert('B') }
+      callsA += 1
+      if (callsA === 1) {
+        staleSent.resolve()
+        return staleReply.promise
+      }
+      return { host: '127.0.0.1', port: 41002, certificate: cert('B') }
     }
     if (req.targetId === 'host-b') {
       return { host: '127.0.0.1', port: 41003, certificate: cert('C') }
@@ -480,17 +483,25 @@ it('discards stale SSH route replies, isolates hosts, and clears only confirmed 
   const gone = { a: 0, unavailable: 0, missing: 0 }
   const noop = async () => {}
   const routeA = hostedSshRoute(backend, 'host-a', {
-    onEndpoint: async (ep) => void appliedA.push(ep.port),
-    onGone: () => void gone.a++
+    onEndpoint: async (ep) => {
+      appliedA.push(ep.port)
+    },
+    onGone: () => {
+      gone.a += 1
+    }
   })
   const routeB = hostedSshRoute(backend, 'host-b', { onEndpoint: noop, onGone: () => {} })
   const routeUnavail = hostedSshRoute(backend, 'unavail', {
     onEndpoint: noop,
-    onGone: () => void gone.unavailable++
+    onGone: () => {
+      gone.unavailable += 1
+    }
   })
   const routeMissing = hostedSshRoute(backend, 'missing', {
     onEndpoint: noop,
-    onGone: () => void gone.missing++
+    onGone: () => {
+      gone.missing += 1
+    }
   })
   try {
     const openingA = routeA.listen()
@@ -524,8 +535,9 @@ it('waits or fails closed when the backend is away and pins replacement proxy ce
   } = {}
   const session = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test inspects only the installed cert verifier.
-    setCertificateVerifyProc: ((p: typeof certCheck.fn) =>
-      void (certCheck.fn = p)) as Electron.Session['setCertificateVerifyProc'],
+    setCertificateVerifyProc: ((verify: typeof certCheck.fn) => {
+      certCheck.fn = verify
+    }) as Electron.Session['setCertificateVerifyProc'],
     setProxy: async (cfg: { proxyRules: string; proxyBypassRules: string }) => {
       rules = cfg.proxyRules
       bypass = cfg.proxyBypassRules
@@ -534,11 +546,12 @@ it('waits or fails closed when the backend is away and pins replacement proxy ce
     resolveProxy: async () => rules.replace('https://', 'HTTPS ')
   }
   let boot = 0
-  const { setConn, backend } = fakeSshBackend(false, async () =>
-    ++boot === 1
+  const { setConn, backend } = fakeSshBackend(false, async () => {
+    boot += 1
+    return boot === 1
       ? { host: '127.0.0.1', port: 42001, certificate: cert1 }
       : { host: '127.0.0.1', port: 42002, certificate: cert2 }
-  )
+  })
   const route = hostedSshRoute(backend, 'host-a', {
     onEndpoint: async (ep) => {
       await setBrowserRouteProxy(session, ep, 'own-computer')

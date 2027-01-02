@@ -1,4 +1,7 @@
-import { backendRoleMessages } from '#shared/backend/backend-service-constants'
+import {
+  BACKEND_RUNTIME_UNAVAILABLE_CODE,
+  coreIpcError
+} from '#shared/backend/backend-document-ipc'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { persistedStore } from '../../../ssh/application/ssh-application-context'
 import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
@@ -10,10 +13,12 @@ export type BrowserSshTargets = {
 
 let backend: BrowserSshTargets | undefined
 let lastTargetIds = new Set<string>()
-export const setBrowserSshTargets = (source?: BrowserSshTargets): void => (
-  (backend = source),
+
+export function setBrowserSshTargets(source: BrowserSshTargets | undefined): void {
+  backend = source
   lastTargetIds.clear()
-)
+}
+
 export async function browserSshTarget(
   id: string,
   signal?: AbortSignal
@@ -27,25 +32,30 @@ export async function browserSshTarget(
   }
   return target
 }
-const isNoBackendAnswer = (error: unknown): boolean =>
-  error instanceof Error &&
-  (error.name === 'AbortError' ||
-    error.name === 'TimeoutError' ||
-    (!('code' in error) &&
-      [
-        ...Object.values(backendRoleMessages('runtime')),
-        'Orca disconnected. Try again after it reconnects.'
-      ].includes(error.message)))
+
 export async function isRegisteredSshTarget(id: string, signal?: AbortSignal): Promise<boolean> {
   try {
     return (await browserSshTarget(id, signal)) !== undefined
   } catch (error) {
-    if (backend && !signal?.aborted && isNoBackendAnswer(error)) {
+    if (!backend || signal?.aborted || !(error instanceof Error)) {
+      throw error
+    }
+    if (error.name === 'AbortError' || error.name === 'TimeoutError') {
+      return false
+    }
+    // Preserve explicit backend failures. Only normalize uncoded transport errors.
+    const failure = 'code' in error ? error : coreIpcError(error)
+    if (
+      failure instanceof Error &&
+      'code' in failure &&
+      failure.code === BACKEND_RUNTIME_UNAVAILABLE_CODE
+    ) {
       return false
     }
     throw error
   }
 }
+
 export async function browserSshTargetIds(
   signal?: AbortSignal,
   fallbackToLast = false

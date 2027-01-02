@@ -172,26 +172,21 @@ export function registerBrowserHandlers(
         ])
       const route = { targetId: args.targetId, browserProfileId, skipProbe }
       const signal = hasHostedSshBrowserRouteFactory() ? AbortSignal.timeout(60_000) : undefined
-      let target: Awaited<ReturnType<typeof browserSshTarget>>
-      let answered = false
+      let target: { generation?: number } | undefined
+      let targetGeneration: number | undefined
       try {
         target = await browserSshTarget(args.targetId, signal)
-        answered = true
+        targetGeneration = target?.generation
       } catch (error) {
         const prepared = signal ? partitions.preparedLocalSshPartitionGeneration(route) : null
         if (!prepared) {
           throw error
         }
-        requireLocalSshBrowserRouteTarget(
-          { generation: prepared.generation ?? Number.NaN },
-          args.expectedSshTargetGeneration
-        )
+        target = prepared
       }
-      if (answered) {
-        requireLocalSshBrowserRouteTarget(target, args.expectedSshTargetGeneration)
-      }
+      requireLocalSshBrowserRouteTarget(target, args.expectedSshTargetGeneration)
       return partitions.prepareLocalSshBrowserPartition({
-        ...(signal ? { signal, targetGeneration: target?.generation } : {}),
+        ...(signal ? { signal, targetGeneration } : {}),
         ...route
       })
     }
