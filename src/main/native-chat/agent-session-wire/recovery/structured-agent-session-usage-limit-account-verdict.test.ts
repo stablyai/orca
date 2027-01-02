@@ -8,109 +8,128 @@ import {
   recordQuotaDemand
 } from './structured-agent-session-usage-limit-account-verdict'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
-import { record, SESSION } from './testing/structured-agent-session-restart-resume.test-fixture'
+import { SESSION } from './testing/structured-agent-session-restart-resume.test-fixture'
 
-it.each(['claude', 'codex'] as const)(
-  'only releases a deadline-only %s stop on fresh room after redemption',
-  (provider) => {
-    const now = 1_800_000_000_000
-    const resetsAt = now + 3_600_000
-    const turnEndedAt = now - 120_000
-    const redeemedAt = now - 60_000
-    const updatedAt = now - 30_000
-    const session = { usedPercent: 0, windowMinutes: 300, resetsAt, resetDescription: null }
-    const weekly = { ...session, usedPercent: 70, windowMinutes: 10080 }
-    const reading: ProviderRateLimits = {
-      provider,
-      session,
-      weekly,
-      updatedAt,
-      status: 'ok',
-      error: null
-    }
-    const deadline = (
-      reset?: number,
-      changes?: Partial<ProviderRateLimits>,
-      window?: 'weeklyModel' | 'credits'
-    ) =>
-      accountHoldVerdict({
-        cut: { turnItemId: 'turn', resetsAt, turnEndedAt, window },
-        movedCut: false,
-        awaitingRoom: false,
-        relaunched: false,
-        scope: {
-          scope: 'host',
-          account: {
-            key: 'login',
-            redeemedAt: reset,
-            read: () => ({ ...reading, ...changes }),
-            refresh: () => false
-          }
-        },
-        hold: { cut: 'turn' },
-        demand: recordQuotaDemand({ provider }),
-        now,
-        roomAt: () => undefined
-      }).resetsAt
-    expect(deadline(redeemedAt)).toBe(updatedAt)
-    expect(deadline()).toBe(resetsAt)
-    expect(deadline(turnEndedAt)).toBe(resetsAt)
-    expect(deadline(redeemedAt, { updatedAt: redeemedAt - 1 })).toBe(resetsAt)
-    expect(deadline(redeemedAt, { usageMetadata: { source: 'live-session' } })).toBe(resetsAt)
-    expect(deadline(redeemedAt, { weekly: { ...weekly, usedPercent: 100 } })).toBe(resetsAt)
-    expect(deadline(redeemedAt, { session: null })).toBe(resetsAt)
-    expect(deadline(redeemedAt, {}, 'weeklyModel')).toBe(resetsAt)
-    expect(deadline(redeemedAt, {}, 'credits')).toBe(resetsAt)
-  }
-)
-
-it('keeps a stop on several windows held after a redemption', async () => {
+it('handles a Claude Fable week stop and keeps unmetered limits waiting for their date', () => {
   const now = 1_800_000_000_000
   const resetsAt = now + 3_600_000
+  const turnEndedAt = now - 120_000
   const updatedAt = now - 30_000
   const session = { usedPercent: 0, windowMinutes: 300, resetsAt, resetDescription: null }
+  const weekly = { ...session, usedPercent: 60, windowMinutes: 10_080 }
+  const fable = usageLimitFromBlockers([{ provider: 'claude', scope: 'fableWeekly', resetsAt }])!
+  const ordinary = usageLimitFromBlockers([
+    { provider: 'claude', scope: 'ordinaryWeekly', resetsAt }
+  ])!
+  const verdict = (
+    cutExtra: Partial<Parameters<typeof accountHoldVerdict>[0]['cut']>,
+    readingExtra?: Partial<ProviderRateLimits>,
+    model?: string
+  ) =>
+    accountHoldVerdict({
+      cut: { turnItemId: 'turn', resetsAt, turnEndedAt, ...cutExtra },
+      movedCut: false,
+      awaitingRoom: false,
+      relaunched: false,
+      scope: {
+        scope: 'host',
+        account: {
+          key: 'login',
+          read: () => ({
+            provider: 'claude',
+            session,
+            weekly,
+            fableWeekly: { ...weekly, usedPercent: 60 },
+            updatedAt,
+            status: 'ok',
+            error: null,
+            ...readingExtra
+          }),
+          refresh: () => false
+        }
+      },
+      hold: { cut: 'turn' },
+      demand: recordQuotaDemand({ provider: 'claude', options: model ? { model } : undefined }),
+      now,
+      roomAt: () => undefined
+    })
+
+  // Fable week at 60% goes on; 100% or absent Fable meter waits.
+  expect(verdict(fable, undefined, 'claude-fable')).toMatchObject({
+    resetsAt: updatedAt,
+    early: 'named'
+  })
+  expect(verdict(fable)).toMatchObject({ resetsAt: updatedAt, early: 'named' })
+  expect(verdict(fable, { fableWeekly: { ...weekly, usedPercent: 100 } }).resetsAt).toBe(resetsAt)
+  expect(verdict(fable, { fableWeekly: null }).resetsAt).toBe(resetsAt)
+  // Unmetered limits always wait for their date.
+  expect(verdict(ordinary).resetsAt).toBe(resetsAt)
+  expect(verdict({ window: 'weeklyModel' }).resetsAt).toBe(resetsAt)
+  expect(verdict({ window: 'credits' }).resetsAt).toBe(resetsAt)
+})
+
+it('allows at most two early tries per block and keeps the date try and later blocks', () => {
+  const now = 1_800_000_000_000
+  const resetsAt = now + 4 * DAY
+  const turnEndedAt = now - 60_000
+  const updatedAt = now - 30_000
+  const launchAccount = {
+    fence: 1,
+    route: 'managed' as const,
+    accountId: 'a',
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR' as const, path: '/a' }
+  }
   const reading: ProviderRateLimits = {
-    provider: 'codex',
-    session,
-    weekly: { ...session, usedPercent: 0, windowMinutes: 10080 },
+    provider: 'claude',
+    session: usageWindow(0, 300, now + 2 * HOUR),
+    weekly: usageWindow(60, 10_080, resetsAt),
     updatedAt,
     status: 'ok',
     error: null
   }
-  const deadlineOnly = { turnItemId: 'turn', turnEndedAt: now - 120_000, resetsAt }
-  const holds = new UsageLimitAccountHolds()
-  await holds.attribute(
-    SESSION,
-    {
-      store: { getRecord: () => record() },
-      usageLimitAutoContinue: {
-        isEnabled: () => true,
-        subscribe: () => () => {},
-        isWorkspaceAsleep: () => false,
-        accountUsage: async () => ({
-          scope: 'host',
-          account: {
-            key: 'login',
-            redeemedAt: now - 60_000,
-            read: () => reading,
-            refresh: () => false
-          }
-        })
-      }
-    },
-    deadlineOnly,
-    now
-  )
-  const severalWindows = usageLimitFromBlockers([
-    { provider: 'codex', scope: 'window', minutes: 300, resetsAt },
-    { provider: 'codex', scope: 'window', minutes: 10080, resetsAt }
-  ])
+  const check = (
+    chain: number,
+    refused: NonNullable<Parameters<typeof accountHoldVerdict>[0]['cut']['refused']>
+  ) =>
+    accountHoldVerdict({
+      cut: { turnItemId: 'turn', resetsAt, turnEndedAt, chain, launchAccount, refused },
+      movedCut: false,
+      awaitingRoom: false,
+      relaunched: false,
+      scope: {
+        scope: 'host',
+        account: { key: 'a', read: () => reading, refresh: () => false }
+      },
+      hold: { cut: 'turn' },
+      demand: recordQuotaDemand({ provider: 'claude' }),
+      now,
+      roomAt: () => undefined
+    })
 
-  expect(holds.verdict(SESSION, deadlineOnly, now).resetsAt).toBe(updatedAt)
-  expect(severalWindows?.window).toBeUndefined()
-  expect(holds.verdict(SESSION, { ...deadlineOnly, ...severalWindows }, now).resetsAt).toBe(
-    resetsAt
+  // One earlier refusal in the same block still permits the second early try.
+  expect(check(1, [{ id: 'a', turnEndedAt: turnEndedAt - 60_000, resetsAt }]).resetsAt).toBe(
+    updatedAt
   )
+  // Two earlier refusals in the same block wait for the date.
+  expect(
+    check(2, [
+      { id: 'a', turnEndedAt: turnEndedAt - 60_000, resetsAt },
+      { id: 'a', turnEndedAt: turnEndedAt - 120_000, resetsAt }
+    ]).resetsAt
+  ).toBe(resetsAt)
+  // Earlier refusals whose own reset already passed start a new block with fresh early tries.
+  expect(
+    check(3, [
+      { id: 'a', turnEndedAt: turnEndedAt - 2 * HOUR, resetsAt: turnEndedAt - MINUTE },
+      { id: 'a', turnEndedAt: turnEndedAt - 3 * HOUR, resetsAt: turnEndedAt - MINUTE },
+      { id: 'a', turnEndedAt: turnEndedAt - 4 * HOUR, resetsAt: turnEndedAt - MINUTE }
+    ]).resetsAt
+  ).toBe(updatedAt)
+  // Chain 4 always reserves the final automatic continue for the reset date.
+  expect(
+    check(4, [{ id: 'a', turnEndedAt: turnEndedAt - 2 * HOUR, resetsAt: turnEndedAt - MINUTE }])
+      .resetsAt
+  ).toBe(resetsAt)
 })
 
 const MINUTE = 60_000
@@ -138,35 +157,36 @@ type EarlyCase = {
 }
 const longStop = { wait: 4 * DAY, fiveHour: 0, weekly: 0, continues: false }
 it.each<EarlyCase>([
-  { ...longStop, name: 'long stop, week at 50', weekly: 50, continues: true },
-  { ...longStop, name: 'long stop, week at 51', weekly: 51 },
-  { ...longStop, name: 'long stop, week at 99', weekly: 99 },
+  { ...longStop, name: 'long stop, week at 60 after upgrade', weekly: 60, continues: true },
+  { ...longStop, name: 'long stop, week at 99', weekly: 99, continues: true },
+  { ...longStop, name: 'long stop, week at 100', weekly: 100 },
   { ...longStop, name: 'long stop, 5 hours busy', fiveHour: 60, weekly: 10, continues: true },
   { ...longStop, name: 'long stop, 5 hours spent', fiveHour: 100, weekly: 10 },
-  { name: 'short stop at 50', wait: 2 * HOUR, fiveHour: 50, weekly: 10, continues: true },
-  { name: 'short stop at 51', wait: 2 * HOUR, fiveHour: 51, weekly: 10, continues: false },
-  { name: 'short stop, week busy', wait: 2 * HOUR, fiveHour: 0, weekly: 60, continues: true },
+  { name: 'short stop at 60', wait: 2 * HOUR, fiveHour: 60, weekly: 10, continues: true },
+  { name: 'short stop at 100', wait: 2 * HOUR, fiveHour: 100, weekly: 10, continues: false },
+  { name: 'short stop, week busy', wait: 2 * HOUR, fiveHour: 0, weekly: 99, continues: true },
   { name: 'short stop, week spent', wait: 2 * HOUR, fiveHour: 0, weekly: 100, continues: false },
-  { name: 'only a week at 40', wait: 2 * HOUR, fiveHour: null, weekly: 40, continues: true },
-  { name: 'only a week at 60', wait: 2 * HOUR, fiveHour: null, weekly: 60, continues: false },
-  { ...longStop, name: 'long stop, no weekly meter', weekly: null },
+  { name: 'only a week at 60', wait: 2 * HOUR, fiveHour: null, weekly: 60, continues: true },
+  { name: 'only a week at 100', wait: 2 * HOUR, fiveHour: null, weekly: 100, continues: false },
+  { ...longStop, name: 'no current meters', fiveHour: null, weekly: null },
   {
     name: 'named week at 60, 2 hours left',
     window: 'weekly',
     wait: 2 * HOUR,
     fiveHour: 0,
     weekly: 60,
-    continues: false
-  },
-  {
-    name: 'named week at 40, 2 hours left',
-    window: 'weekly',
-    wait: 2 * HOUR,
-    fiveHour: 60,
-    weekly: 40,
     continues: true
   },
-  { ...longStop, name: 'refused once', chain: 1 },
+  {
+    name: 'named week at 100, 2 hours left',
+    window: 'weekly',
+    wait: 2 * HOUR,
+    fiveHour: 0,
+    weekly: 100,
+    continues: false
+  },
+  { ...longStop, name: 'refused once allows second early try', chain: 1, continues: true },
+  { ...longStop, name: 'refused twice waits for date', chain: 2 },
   { ...longStop, name: 'reading at the stop', readAfter: 0 },
   { ...longStop, name: 'reading over a day old', checkedAfter: 25 * HOUR },
   {
@@ -217,13 +237,90 @@ it.each<EarlyCase>([
       roomAt: () => undefined
     }).early
   }
-  const expected = row.continues ? 'unnamed' : undefined
-  const named = row.continues && row.window ? 'named' : expected
+  const expected = row.continues ? (row.window ? 'named' : 'unnamed') : undefined
   expect({
     claude: early('claude'),
     codex: early('codex'),
     antigravity: early('antigravity')
-  }).toEqual({ claude: named, codex: named, antigravity: expected })
+  }).toEqual({ claude: expected, codex: expected, antigravity: expected })
+})
+
+it('continues Antigravity early after switching away and back by hand', async () => {
+  const now = STOPPED_AT + 5 * MINUTE
+  const resetsAt = STOPPED_AT + 4 * DAY
+  const home = { variable: 'GEMINI_HOME', path: '/homes/a' }
+  const chat = agentSessionRecordFixture({
+    sessionId: SESSION,
+    provider: 'antigravity',
+    location: { executionHostId: 'local' },
+    accountHome: home,
+    launchedAccount: { accountId: 'a', accountHome: home, route: 'managed', fence: 1 },
+    providerHandleChain: [
+      {
+        linkId: SESSION,
+        origin: 'created',
+        mintedAtFence: 1,
+        observedAt: STOPPED_AT,
+        handle: {
+          agent: 'antigravity',
+          transport: 'acp',
+          nativeId: SESSION,
+          resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: 'gemini-2.5-pro' })
+        }
+      }
+    ]
+  })
+  const cut = {
+    turnItemId: 'turn',
+    turnEndedAt: STOPPED_AT,
+    resetsAt,
+    window: 'weekly' as const,
+    chain: 0,
+    fence: 1
+  }
+  let selected = 'b'
+  let usedPercent = 60
+  const holds = new UsageLimitAccountHolds()
+  const host = {
+    store: { getRecord: () => chat },
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      subscribe: () => () => {},
+      isWorkspaceAsleep: () => false,
+      launchAccountId: () => selected,
+      automaticSwitchAdapters: new Map([
+        [
+          'antigravity' as const,
+          {
+            provider: 'antigravity' as const,
+            label: 'Antigravity',
+            // Switching away and back sets the manual floor past the stop.
+            after: () => STOPPED_AT + 2 * MINUTE,
+            idle: () => true,
+            stateKey: () => '',
+            switch: async () => undefined
+          }
+        ]
+      ]),
+      savedAntigravityUsage: () => ({
+        provider: 'antigravity' as const,
+        status: 'ok' as const,
+        error: null,
+        updatedAt: STOPPED_AT + 3 * MINUTE,
+        session: null,
+        weekly: null,
+        buckets: [
+          { ...usageWindow(usedPercent, 10_080, resetsAt), id: 'gemini-weekly', name: 'Gemini' }
+        ]
+      })
+    }
+  }
+  await holds.attribute(SESSION, host, cut, STOPPED_AT + MINUTE)
+  selected = 'a'
+  await holds.attribute(SESSION, host, cut, now)
+  expect(holds.ready(SESSION, cut, now)).toBe(true)
+  usedPercent = 100
+  expect(holds.ready(SESSION, cut, now)).toBe(false)
 })
 
 it.each([

@@ -53,29 +53,28 @@ export const makeLimitFailure = (
 }
 
 const mixedReadings = [
-  [10, 99, true],
-  [99, 10, true],
-  [10, 40, false],
-  [10, undefined, true],
-  [undefined, 10, true]
+  [10, 100, true],
+  [100, 10, true],
+  [10, 60, false],
+  [undefined, undefined, true]
 ] as const
 
 export const retryCases = [
   ['claude', 'both refuse', 99, 2, undefined],
   ['codex', 'b signs out', 99, 2, undefined],
-  ['codex', 'new period', 99, 2, undefined],
-  ['claude', 'new period', 8, 2, undefined],
+  ['codex', 'new period', 100, 2, undefined],
+  ['claude', 'new period', 60, 2, undefined],
   ['codex', 'person picked', 99, 2, undefined],
   ['codex', 'host moved', 99, 3, undefined],
   ['codex', 'fresh chat joins', 99, 2, undefined],
-  ['codex', 'upgrade', 50, 2, undefined],
+  ['codex', 'upgrade', 60, 2, undefined],
   ...[undefined, 3, 60].flatMap((hours) =>
     mixedReadings.map(
       ([session, weekly, blocked]) =>
         [
           'claude',
           `unnamed limit (${hours ? `${hours}h` : 'no end'}, ${session ?? '-'}/${weekly ?? '-'})`,
-          99,
+          100,
           2,
           { session, weekly, blocked, hours }
         ] as const

@@ -17,6 +17,7 @@ import type { UsageLimitContinueDeps } from './structured-agent-session-usage-li
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import { usageLimitBlockStartedAt } from './structured-agent-session-usage-limit-account-verdict'
 import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
 
 /** Whether the connector requests a usage-limit cut owes still wait for its automatic continue. */
@@ -283,7 +284,7 @@ export function resolvePublishedUsageLimitState(args: {
       ? args.auto?.earliestSwitchResetAt?.(
           hold.spentHost ? { ...args.record, launchedAccount: undefined } : args.record,
           args.now,
-          cut.turnEndedAt
+          usageLimitBlockStartedAt(cut, args.record.provider) ?? cut.turnEndedAt
         )
       : undefined
   return earlier &&

@@ -431,7 +431,7 @@ it.each([
     stop('second')
     stop('cancelled')
     stop('new-message')
-    stop('refused', model, 1)
+    stop('refused', model, 2)
     const { deps } = makeTestHarness({ records, cuts, superseded: new Set() })
     let now = RESET_AT
     let accounts: AntigravityAccountUsage[] = []
@@ -510,11 +510,9 @@ it.each([
       await pass()
       read('a', now, 50, true)
       await pass()
-      for (const used of [100, 99, 51]) {
-        read('a', now, used)
-        await pass()
-        expect.soft(sent).toEqual([])
-      }
+      read('a', now, 100)
+      await pass()
+      expect.soft(sent).toEqual([])
       read('a', now)
       await controller.tick()
       read('a', now, 100)
@@ -525,18 +523,18 @@ it.each([
       deps.sessions = loaded
       controller = new StructuredAgentSessionUsageLimitContinue(deps)
       now += 86_400_000
-      read('a', ended + 1, 50)
+      read('a', ended + 1, 60)
       await pass()
       expect(sent).toEqual([])
-      read('a', now, 50)
+      read('a', now, 60)
       stop('undated')
       now += 1_000
       cuts.set('undated', { turnItemId: 'undated', turnEndedAt: now, chain: 0, fence: 1 })
       await pass()
       await pass()
       expect(sent.sort()).toEqual(['chat', 'second'])
-      cuts.set('chat', { turnItemId: 'again', turnEndedAt: now, resetsAt, chain: 1, fence: 1 })
-      read('a', now + 1, 50)
+      cuts.set('chat', { turnItemId: 'again', turnEndedAt: now, resetsAt, chain: 2, fence: 1 })
+      read('a', now + 1, 60)
       stop('other-group', other)
       stop('unknown', 'other')
       records.forEach((record, id) => loaded.set(id, record))

@@ -10,6 +10,7 @@ import {
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
 import { modelFallbackBlocked } from '../../../providers/accounts/automatic-switch-onward'
+import { usageLimitBlockStartedAt } from './structured-agent-session-usage-limit-account-verdict'
 import { sameAccountHome } from './structured-agent-session-usage-limit-relaunch'
 import type {
   AutomaticAccountSwitchCut,
@@ -181,7 +182,9 @@ export function createAccountSwitchController(
         for (const { provider, adapter, cuts: batch } of switchBatches(adapters, cuts)) {
           const currentAfter = adapter.after()
           const candidates = batch.filter((candidate) => {
-            const current = candidate.cut.turnEndedAt > currentAfter && check(candidate)
+            const startedAt =
+              usageLimitBlockStartedAt(candidate.cut, provider) ?? candidate.cut.turnEndedAt
+            const current = startedAt > currentAfter && check(candidate)
             if (current === 'defer') {
               deferredKeys.add(switchVerdictCutKey(candidate.id, candidate.cut))
             }
@@ -302,7 +305,8 @@ export function createAccountSwitchController(
           const decided = takeDeferredSwitchCuts(result, candidates, candidateKeys, deferredKeys)
           const report = limits.batch(result, stopped, failed, context.now)
           const canNote = (cut: AutomaticAccountSwitchCut) =>
-            cut.cut.turnEndedAt > adapter.after() &&
+            (usageLimitBlockStartedAt(cut.cut, provider) ?? cut.cut.turnEndedAt) >
+              adapter.after() &&
             isCurrent(cut) &&
             (!!moved || attributionCurrent(cut.id))
           const wroteReasons =

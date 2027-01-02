@@ -625,13 +625,14 @@ it('refuses a continue when startup proves a new launch before the journal accep
 }, 90_000)
 
 it.each(['off', 'cancelled', 'enabled'])(
-  'holds Antigravity mail until Continue succeeds (auto-continue %s)',
+  'holds Antigravity mail while Continue is on, and releases it on clear room when %s',
   async (mode) => {
     let clock = NOW
     const resetsAt = NOW + 4 * 86_400_000
     const home = { variable: 'GEMINI_HOME', path: '/homes/a' }
     const current = await createQueuedMessageTestRig({
       now: () => clock,
+      restartable: true,
       accountKey: () => 'a',
       acquiredAccountHome: () => home,
       attach: {
@@ -661,7 +662,7 @@ it.each(['off', 'cancelled', 'enabled'])(
           buckets: ['gemini', '3p'].map((group) => ({
             id: `${group}-weekly`,
             name: group,
-            usedPercent: 50,
+            usedPercent: 60,
             resetsAt,
             windowMinutes: 10080,
             resetDescription: null
@@ -685,7 +686,16 @@ it.each(['off', 'cancelled', 'enabled'])(
     }
     const mail = await current.send('waiting mail', 'queue-if-active', {
       internal: true,
-      from: { kind: 'agent', senders: [], orchestration: null }
+      from: {
+        kind: 'agent',
+        senders: [],
+        orchestration: {
+          message: 'mail-notice',
+          mailbox: 'fixture',
+          dispatchId: null,
+          messages: []
+        }
+      }
     }).result
     if (!mail.ok || !('queued' in mail.value)) {
       throw new Error('Expected waiting mail')
@@ -695,15 +705,23 @@ it.each(['off', 'cancelled', 'enabled'])(
     await controller.tick()
     const state = controller.readState(SESSION, cut)
     expect.soft(state?.continueAt ?? state?.resetsAt).toBe(resetsAt)
+    if (mode !== 'enabled') {
+      expect(journal.queuedMessages.releasedMailTurn).toBe(cut.turnItemId)
+      await eventually(async () =>
+        expect((await current.handoff(card))?.handedOverAt).toBeDefined()
+      )
+      expect(
+        (await journal.reads.pendingSubmissions()).filter(
+          ({ origin, queuedMessageId }) => origin === 'host' && !queuedMessageId
+        )
+      ).toEqual([])
+      return
+    }
     clock += 30_000
     await controller.tick()
     expect(journal.queuedMessages.releasedMailTurn).toBeUndefined()
     expect(await current.handoff(card)).toBeUndefined()
     const pending = await journal.reads.pendingSubmissions()
-    if (mode !== 'enabled') {
-      expect(pending).toEqual([])
-      return
-    }
     expect(pending).toHaveLength(1)
     const id = pending[0]!.clientMessageId
     await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())

@@ -1,12 +1,15 @@
+import {
+  canonicalCooldownPayerId,
+  effectiveCutCooldownResetAt
+} from '#shared/agent-accounts/account-cooldown-codec'
 import * as demandEval from '#shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
-  NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
-  type NativeChatUsageLimitCut
-} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { legacyBlockerWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
-import type { UsageLimitHoldCut } from './structured-agent-session-usage-limit-chain'
+  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
+  type UsageLimitHoldCut
+} from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
@@ -36,131 +39,150 @@ const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
 const REFUSAL_RECHECK_MS = 60_000
 const UNKNOWN_RESET_ASK_MS = 10 * 60_000
-const SESSION_WINDOW_MS = 5 * 60 * 60 * 1000
-// A reading can still lag a little under 100% right after a limit; a plan upgrade drops far below.
-const RECOVERED_MAX_USED_PERCENT = 50
-// Codex's text drops the seconds, so its date is read as the end of that minute.
-const TEXT_RESET_ROUNDING_MS = 60_000
+const MAX_EARLY_TRIES_PER_BLOCK = 2
 
-/** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
-export const stoppingWindowRecovered = (
-  cut: Omit<UsageLimitHoldCut, 'turnItemId'>,
-  reading: ProviderRateLimits,
-  allowUnnamed: boolean
-) => {
-  // Its account-wide windows mix the model groups; recoveredGroup reads the one that stopped.
-  if (reading.provider === 'antigravity') {
-    return false
+const normAccountId = (id: string | null, provider?: string) =>
+  id !== null && provider === 'antigravity' ? canonicalCooldownPayerId('antigravity', id) : id
+
+const cutAccountId = (
+  cut: Pick<UsageLimitHoldCut, 'launchAccount'>,
+  provider?: string
+): string | null | undefined => {
+  const launch = cut.launchAccount
+  if (!launch) {
+    return undefined
   }
-  // Codex lacks a limit name when its own numbers read low, so only Claude guesses from the date.
-  const windows = cut.window
-    ? [cut.window]
-    : !allowUnnamed
-      ? [undefined]
-      : cut.blockers?.length
-        ? cut.blockers.map(legacyBlockerWindow)
-        : reading.provider === 'claude' && cut.turnEndedAt !== undefined
-          ? [cut.resetsAt - cut.turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session']
-          : [undefined]
-  return windows.every(
-    (window) =>
-      (window === 'session' || window === 'weekly') &&
-      (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+  if (launch.route === 'system') {
+    return null
+  }
+  return launch.accountId ? normAccountId(launch.accountId, provider) : undefined
+}
+
+/** Earlier refusals in this chain on the same account whose own reset had not come. */
+function usageLimitBlockRefusals(
+  cut: Pick<UsageLimitHoldCut, 'turnEndedAt' | 'launchAccount' | 'refused'>,
+  provider: string | undefined,
+  now: number
+) {
+  const id = cutAccountId(cut, provider)
+  if (id === undefined || !cut.refused?.length) {
+    return []
+  }
+  const at = cut.turnEndedAt ?? now
+  return cut.refused.filter(
+    (entry) =>
+      normAccountId(entry.id, provider) === id && effectiveCutCooldownResetAt(entry, at) > at
   )
 }
 
-/** One chain-0 fallback when a stop names no window or the account reports no 5-hour meter. */
-const likelyWindowRecovered = (
-  { window, blockers, codexModelLimit, resetsAt, turnEndedAt = resetsAt }: UsageLimitHoldCut,
-  reading: ProviderRateLimits | null | undefined,
-  current: ProviderRateLimits,
-  allowUnnamed: boolean
-) => {
-  const meter =
-    !reading?.session || resetsAt - turnEndedAt > SESSION_WINDOW_MS ? 'weekly' : 'session'
-  return (
-    allowUnnamed &&
-    (current.provider === 'claude' || (current.provider === 'codex' && !codexModelLimit)) &&
-    (!window || window === 'session') &&
-    (blockers?.length ?? 0) <= (window ? 1 : 0) &&
-    (current[meter]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
+/** When this account's current usage-limit block first began, across refused early retries. */
+export function usageLimitBlockStartedAt(
+  cut: Pick<UsageLimitHoldCut, 'turnEndedAt' | 'launchAccount' | 'refused'>,
+  provider: string | undefined
+): number | undefined {
+  if (cut.turnEndedAt === undefined) {
+    return undefined
+  }
+  return usageLimitBlockRefusals(cut, provider, cut.turnEndedAt).reduce(
+    (earliest, entry) => Math.min(earliest, entry.turnEndedAt),
+    cut.turnEndedAt
   )
 }
 
-/** Codex names no window once its own numbers read low, so an earlier refusal in the chain names it. */
-const chainStoppingWindow = (cut: UsageLimitHoldCut) => {
-  const { window, blockers, chain, refused, resetsAt, launchAccount } = cut
-  // Once per chain: every early try spends one of the few continues that later resets need.
-  const earlier = !window && !blockers?.length && chain === 1 ? refused?.[0] : undefined
-  const accountId = launchAccount?.route === 'system' ? null : launchAccount?.accountId
-  return earlier?.resetsAt !== undefined &&
-    earlier.id === accountId &&
-    Math.abs(resetsAt - earlier.resetsAt) <= TEXT_RESET_ROUNDING_MS
-    ? earlier.window
-    : window
+/** True when a stop names a limit that the reading does not carry (Opus/Sonnet week, credits, Codex per-model). */
+export function usageLimitUnmetered(
+  cut: Pick<UsageLimitHoldCut, 'window' | 'blockers' | 'codexModelLimit'>,
+  reading?: ProviderRateLimits | null
+): boolean {
+  if (
+    cut.codexModelLimit ||
+    cut.window === 'credits' ||
+    (cut.window === 'weeklyModel' && !cut.blockers?.length)
+  ) {
+    return true
+  }
+  return Boolean(
+    cut.blockers?.some(
+      (b) =>
+        b.scope === 'credits' ||
+        (b.provider === 'claude' &&
+          (b.scope === 'ordinaryWeekly' ||
+            (b.scope === 'fableWeekly' && reading !== undefined && !reading?.fableWeekly)))
+    )
+  )
 }
 
-/** Some refusals only name a deadline. Room alone cannot identify their stopping window. */
-const deadlineOnlyStopRecovered = (
-  { window, blockers }: Pick<NativeChatUsageLimitCut, 'window' | 'blockers'>,
-  turnEndedAt: number,
-  reading: ProviderRateLimits,
-  redeemedAt: number | undefined
-) =>
-  !window &&
-  !blockers?.length &&
-  redeemedAt !== undefined &&
-  redeemedAt > turnEndedAt &&
-  reading.updatedAt >= redeemedAt &&
-  (reading.session?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT &&
-  (reading.weekly?.usedPercent ?? 100) < 100
+function earlyTriesInBlock(
+  cut: UsageLimitHoldCut,
+  provider: string | undefined,
+  now: number
+): number {
+  const id = cutAccountId(cut, provider)
+  if (id === undefined || ((cut.chain ?? 0) > 0 && !cut.refused?.length)) {
+    return cut.chain ?? 0
+  }
+  return usageLimitBlockRefusals(cut, provider, now).length
+}
 
 // A headless host may still have the reading that prompted a refused early continue.
 function staleRefusalAt(
   cut: UsageLimitHoldCut,
   reading: ProviderRateLimits | null | undefined,
-  demand: demandEval.AccountQuotaDemand | undefined,
   now: number
 ) {
   const earlier = cut.refused?.[0]
   return !cut.window &&
-    !cut.codexModelLimit &&
     !cut.resetFromSwitch &&
     cut.turnEndedAt !== undefined &&
     now < cut.resetsAt &&
     earlier &&
     reading &&
-    reading.usageMetadata?.source !== 'live-session' &&
     reading.updatedAt > earlier.turnEndedAt &&
-    reading.updatedAt <= cut.turnEndedAt &&
-    demandEval.demandReadingShowsRoom(reading, demand, now)
+    reading.updatedAt <= cut.turnEndedAt
     ? cut.turnEndedAt
     : undefined
 }
 
-function recoveredGroup(
-  { window, resetsAt, turnEndedAt = resetsAt }: UsageLimitHoldCut,
+function earlyContinueCheck(
+  cut: UsageLimitHoldCut,
   reading: ProviderRateLimits | null | undefined,
+  currentReading: ProviderRateLimits | null | undefined,
   demand: demandEval.AccountQuotaDemand | undefined,
-  scope: UsageLimitAccountScope | undefined,
-  unnamedTry: boolean,
+  scopeNext: demandEval.AccountQuotaDemand | undefined,
+  spentSeenAt: number | undefined,
   now: number
-) {
-  const next = scope?.nextDemand
-  return (
-    unnamedTry &&
-    reading?.provider === 'antigravity' &&
-    reading.error === null &&
-    demand &&
-    demandEval.antigravityGroupRecovered(
-      reading,
-      withoutResetWindows(reading, now),
-      demand,
-      window === 'weekly' || resetsAt - turnEndedAt > SESSION_WINDOW_MS ? 10_080 : 300,
-      RECOVERED_MAX_USED_PERCENT
-    ) &&
-    (!next || next.scope === 'unknown' || demandEval.demandReadingShowsRoom(reading, next, now))
+): { sameAccountRoom: boolean; staleRefusalAt?: number } {
+  const provider = reading?.provider ?? demand?.provider
+  if (
+    cut.resetFromSwitch ||
+    cut.turnEndedAt === undefined ||
+    now >= cut.resetsAt ||
+    (cut.chain ?? 0) >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT - 1 ||
+    earlyTriesInBlock(cut, provider, now) >= MAX_EARLY_TRIES_PER_BLOCK ||
+    usageLimitUnmetered(cut, currentReading)
+  ) {
+    return { sameAccountRoom: false }
+  }
+  const hasFableStop =
+    provider === 'claude' &&
+    (cut.blockers?.some((b) => b.provider === 'claude' && b.scope === 'fableWeekly') ||
+      demandEval.isFableModel(cut.model))
+  const stoppedDemand =
+    hasFableStop && demand?.provider === 'claude' ? { ...demand, scope: 'fable' as const } : demand
+  const nextDemand = scopeNext ?? (stoppedDemand !== demand ? demand : undefined)
+  const clear = Boolean(
+    reading &&
+    demandEval.demandReadingClear(reading, stoppedDemand, now) &&
+    (!nextDemand ||
+      nextDemand.scope === 'unknown' ||
+      demandEval.demandReadingClear(reading, nextDemand, now))
   )
+  if (!clear) {
+    return { sameAccountRoom: false }
+  }
+  return reading!.updatedAt > Math.max(cut.turnEndedAt, spentSeenAt ?? Number.NEGATIVE_INFINITY)
+    ? { sameAccountRoom: true }
+    : { sameAccountRoom: false, staleRefusalAt: staleRefusalAt(cut, reading, now) }
 }
 
 export function accountHoldVerdict({
@@ -169,7 +191,7 @@ export function accountHoldVerdict({
   overdueFrom = cut.resetsAt,
   awaitingRoom,
   relaunched,
-  unnamedAfter = 0,
+  noEarly = false,
   scope,
   hold,
   demand,
@@ -181,7 +203,7 @@ export function accountHoldVerdict({
   overdueFrom?: number
   awaitingRoom: boolean
   relaunched: boolean
-  unnamedAfter?: number
+  noEarly?: boolean
   scope: UsageLimitAccountScope | undefined
   hold: UsageLimitAccountHold
   demand?: demandEval.AccountQuotaDemand
@@ -268,25 +290,20 @@ export function accountHoldVerdict({
       hold.unknownReset = false
     }
   }
-  const window = reading?.provider === 'codex' ? chainStoppingWindow(cut) : cut.window
-  const unnamedTry =
-    cut.turnEndedAt !== undefined && cut.chain === 0 && cut.turnEndedAt > unnamedAfter
-  const recovered = Boolean(
-    currentReading && stoppingWindowRecovered({ ...cut, window }, currentReading, unnamedTry)
-  )
-  const namedRoom = Boolean(window && recovered)
-  const agyRecovered = recoveredGroup(cut, reading, demand, scope, unnamedTry, now)
-  // A plan upgrade frees the same account's window while its reset stays the same.
-  const sameAccountRoom =
-    !movedCut &&
-    cut.turnEndedAt !== undefined &&
-    currentReading &&
-    currentReading.updatedAt >
-      Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
-    (agyRecovered ||
-      recovered ||
-      likelyWindowRecovered(cut, reading, currentReading, unnamedTry) ||
-      deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
+  // One rule for all agents: a newer reading with every current limit for the model below 100%.
+  const early =
+    !noEarly && !movedCut && !relaunched
+      ? earlyContinueCheck(
+          cut,
+          reading,
+          currentReading,
+          demand,
+          scope?.nextDemand,
+          hold.spentSeenAt,
+          now
+        )
+      : { sameAccountRoom: false }
+  const { sameAccountRoom } = early
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
@@ -294,7 +311,7 @@ export function accountHoldVerdict({
     currentReading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
     now - currentReading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
-    (agyRecovered || demandEval.demandReadingShowsRoom(currentReading, demand, now))
+    (sameAccountRoom || demandEval.demandReadingShowsRoom(currentReading, demand, now))
       ? currentReading.updatedAt
       : roomAt(account?.key, reading, demand)
   // Room read since a relaunch outranks any earlier spending, as it does for a resetless cut.
@@ -325,12 +342,9 @@ export function accountHoldVerdict({
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom,
-    staleRefusalAt:
-      namedRoom && !movedCut && !relaunched
-        ? staleRefusalAt(cut, currentReading, demand, now)
-        : undefined,
-    ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
-      ? { early: namedRoom ? 'named' : 'unnamed' }
+    staleRefusalAt: early.staleRefusalAt,
+    ...(roomReleases && sameAccountRoom
+      ? { early: cut.window || cut.blockers?.length ? 'named' : 'unnamed' }
       : {})
   }
 }

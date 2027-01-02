@@ -191,6 +191,7 @@ export type UsageLimitHoldCut = Pick<
   | 'blockers'
   | 'refused'
   | 'launchAccount'
+  | 'model'
   | 'codexModelLimit'
 > & { resetsAt: number; chain?: number } & SwitchReset
 

@@ -113,26 +113,31 @@ const demandWins = (r: ProviderRateLimits, d?: Demand) => {
     ? (r.buckets ?? []).filter((b) => agyHit(b, d.scope))
     : [r.session, r.weekly, r.monthly, fw]
 }
-/** `minutes` is the meter the stop's date points to; a group without a 5-hour meter uses its weekly one. */
-export function antigravityGroupRecovered(
-  raw: ProviderRateLimits,
-  current: ProviderRateLimits,
-  d: Demand,
-  minutes: number,
-  maxUsed: number
-) {
-  const scopes =
-    d.scope === 'gemini' || d.scope === '3p' ? ([d.scope] as const) : (['gemini', '3p'] as const)
-  return scopes.every((scope) => {
-    const has5h = demandWins(raw, { ...d, scope }).some((w) => w?.windowMinutes === 300)
-    const windows = demandWins(current, { ...d, scope })
-    const stopped = windows.filter((w) => w?.windowMinutes === (has5h ? minutes : 10_080))
-    return (
-      stopped.length > 0 &&
-      stopped.every((w) => w && w.usedPercent <= maxUsed) &&
-      windows.every((w) => w && w.usedPercent < 100)
-    )
-  })
+/** Every current limit for the model is below 100% used, with at least one present. */
+export function demandReadingClear(r: Reading, d: Demand | undefined, now: number): boolean {
+  if (
+    !r ||
+    r.status !== 'ok' ||
+    r.usageMetadata?.hydrated ||
+    r.usageMetadata?.source === 'live-session' ||
+    (r.provider === 'antigravity' && r.error !== null)
+  ) {
+    return false
+  }
+  const cur = withoutResetWindows(r, now)
+  const provider = d?.provider ?? r.provider
+  if (provider === 'antigravity') {
+    const scopes =
+      d?.scope === 'gemini' || d?.scope === '3p'
+        ? ([d.scope] as const)
+        : (['gemini', '3p'] as const)
+    return scopes.every((scope) => {
+      const ws = demandWins(cur, { provider: 'antigravity', scope }).filter((w) => w != null)
+      return ws.length > 0 && ws.every((w) => w.usedPercent < 100)
+    })
+  }
+  const ws = demandWins(cur, d).filter((w) => w != null)
+  return ws.length > 0 && ws.every((w) => w.usedPercent < 100)
 }
 // Preserve windowless replies, but don't let expiry alone turn a reading into a release.
 export const hasOnlyElapsedDemandWindows = (

@@ -21,17 +21,13 @@ export type UsageLimitAccountSwitching = {
 
 export type UsageLimitAccountUsage = {
   key: string
-  redeemedAt?: number
   read: () => ProviderRateLimits | null
   refresh: (notWithinMs?: number) => boolean
 }
 
 export type UsageLimitAccountScope = {
   scope: string
-  earlyReading?: (
-    cut: { chain?: number; resetsAt: number },
-    now: number
-  ) => ProviderRateLimits | undefined | null
+  earlyReading?: (cut: { resetsAt: number }, now: number) => ProviderRateLimits | undefined | null
   /** A saved Antigravity account's cached usage, at any age. */
   savedReading?: () => ProviderRateLimits | undefined | null
   /** The model the next turn runs, which may have been picked after the stop. */

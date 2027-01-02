@@ -52,6 +52,7 @@ type ObservedCut = {
   turnEndedAt?: number
   /** Automatic continues already spent before this stop. */
   chain?: number
+  retryUnsent?: true
   resetsAt?: number
   signedOut?: unknown
   switchOnly?: true
@@ -61,6 +62,7 @@ type ObservedCut = {
 type WaitingChat = {
   turnItemId: string
   resetsAt: number
+  retryUnsent?: true
   /** When the reset was first seen to have passed. */
   dueSince?: number
   /** When the chat was first seen without its stop. */
@@ -156,7 +158,7 @@ export class NativeChatResetContinueTracker {
       const resetsAt = readResetTime(cut)
       if (!chat) {
         if (register && cut && resetsAt !== undefined && resetsAt > now) {
-          this.startWaiting(id, cut.turnItemId, resetsAt)
+          this.startWaiting(id, cut.turnItemId, resetsAt, cut.retryUnsent)
         }
         return
       }
@@ -172,6 +174,9 @@ export class NativeChatResetContinueTracker {
         return
       }
       chat.missingSince = undefined
+      if (cut.retryUnsent) {
+        chat.retryUnsent = true
+      }
       if (now >= chat.resetsAt) {
         chat.dueSince ??= now
       }
@@ -190,7 +195,7 @@ export class NativeChatResetContinueTracker {
     }
   }
 
-  private startWaiting(id: string, turnItemId: string, resetsAt: number): void {
+  private startWaiting(id: string, turnItemId: string, resetsAt: number, retryUnsent?: true): void {
     if (this.disposed) {
       return
     }
@@ -202,6 +207,7 @@ export class NativeChatResetContinueTracker {
     this.waitingChats.set(id, {
       turnItemId,
       resetsAt,
+      ...(retryUnsent ? { retryUnsent: true } : {}),
       provider: isNativeChatAgent(record.provider) ? record.provider : 'other',
       bot: isBotHome?.(record.location.workspaceId) === true || isBotGroupMemberSession(id),
       heldReported: false
@@ -211,6 +217,7 @@ export class NativeChatResetContinueTracker {
   report = (id: string, gateOrReader: GateOrReader, kind?: 'named' | 'unnamed'): void =>
     neverThrow(() => {
       const chat = this.waitingChats.get(id)
+      const priorEarly = this.earlyContinues.get(id)
       if (gateOrReader === 'sent') {
         this.earlyContinues.delete(id)
       }
@@ -230,6 +237,7 @@ export class NativeChatResetContinueTracker {
       const now = this.now()
       this.settle(id, chat, gate, now)
       if (gate === 'sent' && kind && now < chat.resetsAt) {
+        const sameTry = priorEarly?.turnItemId === chat.turnItemId || chat.retryUnsent === true
         const early = {
           turnItemId: chat.turnItemId,
           sentAt: now,
@@ -237,7 +245,9 @@ export class NativeChatResetContinueTracker {
           named: kind === 'named'
         }
         this.earlyContinues.set(id, early)
-        emitEarlyContinue(early, 'sent')
+        if (!sameTry) {
+          emitEarlyContinue(early, 'sent')
+        }
       }
     })
 
