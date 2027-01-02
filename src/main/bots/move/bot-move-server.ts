@@ -13,8 +13,9 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 export type BotMarkStore = Pick<RuntimeStore, 'getBots'> &
   StorePartsPick<{ bots: 'getBotOfferRow' | 'saveBotOfferRow' | 'getBotMarks' | 'hasBotId' }>
 
-/** Marks by bot. `deleted`: of those a person deleted here, each with the mark it had then. The cloud's answer
- *  has the newer `marks` of the bots listed, and the `deleted` it has read. */
+/** Marks by bot. `deleted`: of those a person deleted here, each with the mark it had then, or '' if this
+ *  computer knew none. The cloud's answer has the newer `marks` of the bots listed or deleted, and the
+ *  `deleted` it has read. */
 export type BotMarkNotes = {
   marks?: Record<string, string>
   deleted?: Record<string, string>
@@ -48,8 +49,10 @@ export function botMarksHeard(
   for (const [botId, mark] of Object.entries(answer.deleted ?? {})) {
     const row = bots.getBotOfferRow('botMark', botId)
     if (row?.deleted && row.account === account && row.mark === mark) {
-      // Done, or the bot went on since and isn't this computer's to delete.
-      bots.saveBotOfferRow('botMark', botId)
+      // Done, or the bot went on since and isn't this computer's to delete. One deleted without its
+      // mark is still here for the cloud if that names it: the next list deletes it with that.
+      const named = mark === '' ? answer.marks?.[botId] : undefined
+      bots.saveBotOfferRow('botMark', botId, named ? { ...row, mark: named } : undefined)
     }
   }
   for (const [botId, mark] of Object.entries(answer.marks ?? {})) {
@@ -85,6 +88,11 @@ export async function stepBotMove(
   step?: 'open' | 'take' | 'cancel'
 ): Promise<BotMoveAnswer> {
   const account = cloud.signedInAccount()
+  const row = store.parts.bots.getBotOfferRow('botMark', botId)
+  if (step === 'take' && row?.deleted && row.mark === '') {
+    // Else a list that is on its way could learn the mark of the stay that begins now, and delete the bot.
+    store.parts.bots.saveBotOfferRow('botMark', botId)
+  }
   const result = await cloud.call(
     `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/moves/${moveId}`,
     step && { v: 1, step },
