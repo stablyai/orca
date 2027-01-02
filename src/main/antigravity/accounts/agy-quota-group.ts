@@ -105,9 +105,7 @@ export function readAgySwitchBackups(
   paused: ReadonlySet<string>,
   now: number
 ) {
-  const source = !vault.pendingAutomaticSelection
-    ? vault.accounts.find((account) => account.id === vault.selectedAccountId)
-    : undefined
+  const source = vault.accounts.find((account) => account.id === vault.selectedAccountId)
   if (!source || !vault.selectedAccountId) {
     return undefined
   }
