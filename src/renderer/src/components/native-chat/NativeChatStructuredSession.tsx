@@ -1,5 +1,6 @@
 import { useWithEndedChatShares } from '@/components/bots/chat-tree/use-ended-chat-share-notices'
 import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
+import { useBotMoveNotice } from '../bots/move/use-bot-move-notice'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -139,6 +140,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     agentLabel
   )
   const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
+  const botMove = useBotMoveNotice(home)
   const pausedReason = usePausedBotSendHold(home, props.sessionId)
   const hostSendGate = useNativeChatHostSendGate(
     props.target,
@@ -307,7 +309,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     kickoffSignIn: bot.signInOwed,
     fork: forks.fork
   })
-  const notices = useWithEndedChatShares(movedPlace?.notices ?? paneNotices, home, props.sessionId)
+  const notices = useWithEndedChatShares(
+    botMove ? [botMove, ...paneNotices] : (movedPlace?.notices ?? paneNotices),
+    home,
+    props.sessionId
+  )
   const usageProviderProps = {
     recovery: controller,
     pane: activeProps,

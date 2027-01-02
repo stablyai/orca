@@ -25,11 +25,6 @@ import {
   structuredAgentPermissionModes,
   savedChatPermissionMode
 } from '#shared/agent-launch/permissions/agent-chat-permission-support'
-import {
-  readAgentSessionExecutionOptions,
-  withChatModel
-} from '#shared/agent-session/options/protocol/agent-session-execution-options'
-import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import type {
   ChatMoveCheckParams,
   ChatMoveCheckResult,
@@ -231,11 +226,7 @@ async function checkSource(
       await tryMoveBundle(match.tree.path, params.trial, trialFolder(host), signal)
     }
   }
-  const options = filterSupportedSwitchOptions(
-    host.deps.agents,
-    agent,
-    readAgentSessionExecutionOptions(record.options) ?? undefined
-  )
+  const options = filterSupportedSwitchOptions(host.deps.agents, agent, record.options)
   const cleared = Boolean(
     record.providerContextBoundary || host.deps.store.latestClearedFrom(sessionId)
   )
@@ -335,16 +326,6 @@ async function checkTarget(
     return { reason: listing.unavailable.reason === 'notSignedIn' ? 'signed-out' : 'not-installed' }
   }
   let options = filterSupportedSwitchOptions(host.deps.agents, agent, params.options)
-  const modelChanged = Boolean(
-    options?.model &&
-    listing &&
-    !listing.unavailable &&
-    listing.origin !== 'unknown' &&
-    !listedModelDescribing(listing.models, undefined, options.model)
-  )
-  if (modelChanged) {
-    options = withChatModel(options, undefined)
-  }
   const modes = structuredAgentPermissionModes(agent, definition.permissionModes)
   const mode = modes && savedChatPermissionMode(modes, permissionMode)
   if (mode) {
@@ -359,7 +340,7 @@ async function checkTarget(
     folder: repo?.path ?? null,
     options,
     automatic: Boolean(mode && mode !== 'own' && mode === permissionMode),
-    modelChanged
+    modelChanged: false
   }
 }
 
