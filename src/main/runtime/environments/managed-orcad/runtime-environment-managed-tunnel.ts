@@ -18,6 +18,7 @@ import {
 } from '../../../ssh/host-server/ssh-host-server-status'
 import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
 import { connectionManager } from '../../../ssh/application/ssh-application-context'
+import { explainedSshConnectError } from '../../../ssh/connection/explained-ssh-connect-error'
 import {
   getWslHostPhoneGate,
   getWslHostService
@@ -28,7 +29,7 @@ import {
   phoneWakeFor,
   type PhoneWake,
   wslHostPhoneRefusal
-} from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
+} from '../../../wsl/host-lifecycle/connecting/wsl-host-phone-reach'
 import type { RelayedClientAudience } from '#shared/remote-runtime/relay/relayed-client-audience'
 import { broadcastSshState } from '../../../ssh/application/ssh-renderer-broadcast'
 import { restoreManagedHostPortForwards } from '../../../ssh/port-forwarding/ssh-managed-port-forward-restore'
@@ -93,7 +94,9 @@ export async function prepareManagedRuntimeRequest(
       break
     case 'network':
     case 'ssh':
-      await prepareNetworkServerForCall(userDataPath, environment)
+      await prepareNetworkServerForCall(userDataPath, environment).catch((error: unknown) => {
+        throw explainedSshConnectError(error)
+      })
       break
   }
   const prepared = await resolveEnvironment(userDataPath, environment.id)

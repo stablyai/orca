@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import { setsEqual } from '#shared/collections/sets-equal'
 import { subscribeChromiumAccessibility } from './chromium-accessibility-state'
 import {
   extractLanguageFromClassList,
@@ -67,18 +68,6 @@ function getViewportVerticalBounds(scrollRoot: HTMLElement | null): {
     top: Math.max(0, rect.top),
     bottom: Math.min(winHeight, rect.bottom)
   }
-}
-
-function setsEqual(a: Set<HTMLElement>, b: Set<HTMLElement>): boolean {
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const el of a) {
-    if (!b.has(el)) {
-      return false
-    }
-  }
-  return true
 }
 
 function mergeWindowRanges(windows: readonly CachedCodeBlockWindow[]): Map<number, StaticRange[]> {

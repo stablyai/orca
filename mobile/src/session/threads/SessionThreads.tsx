@@ -18,6 +18,7 @@ import { useSideRailStrip } from '../../layout/side-rail'
 import { useOpenHomeTab } from '../../navigation/home-tab-request'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { useRouteShown } from '../../navigation/route-shown'
+import { workspaceExecutionHostsMatch } from '../../navigation/route-param-reader'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { useNativeLauncher } from '../../new-workspace/use-native-launcher'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
@@ -64,9 +65,9 @@ export function SessionThreads({
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
   const shown = useRouteShown()
   const { client, state } = useHostClient(hostId)
-  // The gates in reach are those of the computer the session runs on, so from another one's a card only opens.
-  const relayed = useWorkspaceExecutionHost() !== undefined
-  const { threads, readAt, failed } = useSessionThreads(hostId)
+  // The gates in reach are those of the computer the session runs on, so a card across two of them only opens.
+  const executionHost = useWorkspaceExecutionHost()
+  const { threads, servers, readAt, failed } = useSessionThreads(hostId)
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HostInstance>(null)
   const router = useRouteHandoff()
@@ -82,22 +83,25 @@ export function SessionThreads({
       openWorkspace({
         worktreeId: entry.worktreeId,
         name: entry.workspaceName,
-        paneKey: entry.agent.paneKey
+        paneKey: entry.agent.paneKey,
+        executionHost: entry.executionHost?.id
       })
     }
   }
-  const needYou = threads.filter(
-    (row) => rowNeedsYou(row) && row.entry.agent.paneKey !== openPaneKey
-  )
+  const isOpen = ({ entry }: AgentListRow): boolean =>
+    entry.agent.paneKey === openPaneKey &&
+    workspaceExecutionHostsMatch(entry.executionHost?.id, executionHost)
+  const needYou = threads.filter((row) => rowNeedsYou(row) && !isOpen(row))
   const composing = useMobileComposerFocused(
     mobileNativeChatScopeKey(hostId, worktreeId, controller.tabState.activeSessionTabId)
   )
   const { isStarting, isRecording, isProcessing } = controller.dictationControls.dictation
-  const ownAsk = threads.some((row) => rowNeedsYou(row) && row.entry.agent.paneKey === openPaneKey)
+  const ownAsk = threads.some((row) => rowNeedsYou(row) && isOpen(row))
   const { asking, dismiss, keep } = useNewlyWaiting({
     threads,
+    servers,
     readAt,
-    openPaneKey,
+    isOpen,
     // Its own request stands where the card would.
     quiet:
       composing ||
@@ -159,7 +163,7 @@ export function SessionThreads({
               row={lastCard}
               visible={card !== undefined}
               answer={answer(waitKey(lastCard))}
-              client={relayed ? null : client}
+              client={executionHost || lastCard.entry.executionHost ? null : client}
               strip={strip}
               onNotNow={dismiss}
               onOpen={() => {
@@ -186,10 +190,10 @@ export function SessionThreads({
                 ? t('common.loadError.generic', 'Something went wrong. Try again.')
                 : null
         }
-        openPaneKey={openPaneKey}
+        isOpen={isOpen}
         onOpen={(row) => {
           setOpen(false)
-          if (row.entry.agent.paneKey !== openPaneKey) {
+          if (!isOpen(row)) {
             openThread(row)
           }
         }}
@@ -229,7 +233,7 @@ function useLeaving(card: AgentListRow | undefined): AgentListRow | undefined {
     if (card !== undefined) {
       return
     }
-    const timer = setTimeout(drop, MOTION_ROLES.menuClose.scaleMs)
+    const timer = setTimeout(drop, MOTION_ROLES.menuClose.opacityMs)
     return () => clearTimeout(timer)
   }, [card, drop])
   return card ?? last

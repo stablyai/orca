@@ -1,10 +1,8 @@
 import { ListFilter, X } from 'lucide-react-native'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { NavRailSlot, useNavRail } from '../layout/nav-rail'
-import { useBottomBarSpace } from '../components/nav-bar/above-tab-bar'
-import { glassSurface } from '../components/glass/glass-surface'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
@@ -12,7 +10,7 @@ import { radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
-export const ACTIVITY_UNREAD_TOGGLE_HEIGHT = 48
+export const ACTIVITY_UNREAD_TOGGLE_HEIGHT = 38
 
 /** Shows only what is unread or waiting; floats bottom-right over the list. */
 export function MobileActivityUnreadToggle(props: {
@@ -23,7 +21,6 @@ export function MobileActivityUnreadToggle(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const reduceMotion = useReduceMotion()
-  const bottom = useBottomBarSpace() + spacing.lg
   if (useNavRail()) {
     return (
       <NavRailSlot slot="tools">
@@ -38,7 +35,7 @@ export function MobileActivityUnreadToggle(props: {
     )
   }
   return (
-    <View style={[styles.anchor, { bottom }]} pointerEvents="box-none">
+    <View style={styles.anchor} pointerEvents="box-none">
       <Pressable
         accessibilityRole="switch"
         accessibilityState={{ checked: props.on }}
@@ -53,7 +50,7 @@ export function MobileActivityUnreadToggle(props: {
             style={[
               styles.pill,
               props.on && styles.pillOn,
-              pressFeedbackStyle('glass', pressed, {
+              pressFeedbackStyle('surface', pressed, {
                 fill: colors.translucentFill,
                 reduceMotion: reduceMotion !== false
               })
@@ -74,8 +71,8 @@ export function MobileActivityUnreadToggle(props: {
   )
 }
 
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
-  anchor: { position: 'absolute', maxWidth: '90%', right: spacing.lg },
+const stylesSheet = themedStyleSheet((colors) => ({
+  anchor: { position: 'absolute', maxWidth: '90%', right: spacing.lg, bottom: spacing.lg },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -83,13 +80,14 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     paddingHorizontal: spacing.lg,
     height: ACTIVITY_UNREAD_TOGGLE_HEIGHT,
     borderRadius: radii.pill,
-    ...glassSurface('control', scheme, {
-      backgroundColor: colors.sheetGroup,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.composerBorder
-    })
+    backgroundColor: colors.textPrimary,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 10,
+    elevation: 4
   },
-  pillOn: { backgroundColor: colors.accentBlue, borderColor: 'transparent' },
-  label: { ...type.button, flexShrink: 1, color: colors.textPrimary },
+  pillOn: { backgroundColor: colors.accentBlue },
+  label: { ...type.buttonCompact, flexShrink: 1, color: colors.bgBase },
   labelOn: { color: colors.onAccent }
 }))

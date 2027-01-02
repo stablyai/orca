@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useWslHostsEnabled } from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { useWslHostsEnabled } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 
 const WslMoveDialogController = lazy(() => import('../WslMoveDialogController'))
 

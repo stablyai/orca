@@ -7,8 +7,8 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botLinearWorkspaces } from '#shared/bot-types'
 import { botsExpect } from '../../bot-catalog-snapshot'
 import { botLinearCalls } from '../../bot-connector-host-calls'
-import { connectorReturnUrl } from '../../browser-return-watch'
-import { createConnectorHostState } from '../../connector-host-state'
+import { connectorReturnUrl } from './browser-return-watch'
+import { createConnectorHostState } from './connector-host-state'
 
 /** `off`: the cloud has no Linear yet, so every Linear surface reads "Coming soon". */
 export type BotLinearView =
@@ -69,8 +69,9 @@ const linear = createConnectorHostState<BotLinearView>({
     const linked = new Set(workspaces.map(({ workspaceId }) => workspaceId))
     if (
       workspaces.some(({ installed }) => !installed) ||
-      // The computer's sign-ins change elsewhere, such as in Settings, and show at the next look.
-      view.linear.worksAs?.length ||
+      // The computer's sign-ins change elsewhere, such as in Settings, and show at the next look; so does
+      // one that couldn't be read, which is left out.
+      (view.linear.worksAs && workspaces.length > 0) ||
       botsExpect(hostId, (bot) =>
         botLinearWorkspaces(bot).some(({ workspaceId }) => !linked.has(workspaceId))
       )

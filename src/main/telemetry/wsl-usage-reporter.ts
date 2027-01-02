@@ -28,7 +28,7 @@ import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-
 import {
   wslBridgeHoldDetails,
   wslBridgeHoldReasons
-} from '../wsl/host-lifecycle/wsl-host-setup-failures'
+} from '../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 import {
   wslBridgeOfflineState,
   wslBridgeStaysOnReason

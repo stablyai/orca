@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { botGitHubOf } from '../../bots/github/bot-github-runtime'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot, BotAgent } from '#shared/bot-types'
@@ -28,6 +29,9 @@ import type { BotShareDownloadPolicy } from '../../bots/sharing/bot-share-receiv
 import type { BotShareService } from '../../bots/sharing/bot-share-service'
 import type { BotInviteCloudCall } from '../../bots/team-share/bot-invite-email'
 import type { BotTeamEveryone } from '../../bots/team-share/bot-team-everyone'
+import { TeamBotReports } from '../../bots/team-audit/team-bot-reports'
+import { teamSharingOn } from '../../bots/team-share/team-sharing-switch'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { ConnectorGitHubInstallations } from '../../connector-cloud/connector-github-installations'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
@@ -52,7 +56,7 @@ import type { RuntimeWorktreeLineageController } from '../workspaces/lineage/run
 import { AgentQuestionChecks } from './bots/agent-question-checks'
 import type { BotWishes } from '../../bots/wishes/bot-wishes'
 import { runtimeBotWishes } from '../../bots/wishes/runtime-bot-wishes'
-import { BotAnnouncements } from './bots/bot-announcements'
+import { BotAnnouncements, type BotChatShareChange } from './bots/bot-announcements'
 import { botAttentionRules } from './bots/bot-attention-rules'
 import { createBotRecords } from './bots/bot-records'
 import { forgetDeletedBot, leaveBotGroups, type BotMessagingHosts } from './bots/bot-removal'
@@ -86,6 +90,12 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   chatAppHostLifecycle: InstalledChatAppHost | null = null
 
   readonly records: BotController
+  /** What a team's audit log is told of who has its bots. */
+  readonly teamBotReports = new TeamBotReports({
+    file: () => join(getProfileUserDataPath(), 'team-bot-reports.json'),
+    on: () => teamSharingOn() && isBotLevelsReleased(),
+    cloud: () => this.getConnectorCloud()
+  })
   readonly unsettledBotSessions = new UnsettledBotSessions()
   readonly lookAround: BotLookAroundStore
   readonly pairedBotRosters: RuntimeBots['pairedBotRosters']
@@ -128,7 +138,8 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
         await botGitHubOf(this).disconnect(botId)
         await this.chatAppHostLifecycle?.forgetBot(botId)
       },
-      servedProfileId: () => this.servedOrcaProfileId
+      servedProfileId: () => this.servedOrcaProfileId,
+      teamBotReports: this.teamBotReports
     })
     this.announcements = new BotAnnouncements(deps, this.records, () =>
       this.botItems.needsYouCounts(Date.now())
@@ -196,6 +207,13 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   onBotsWritten(listener: () => void): () => void {
     return this.announcements.onWritten(listener)
   }
+
+  onChatSharesChanged(listener: (change: BotChatShareChange) => void): () => void {
+    return this.announcements.onChatSharesChanged(listener)
+  }
+
+  readonly chatSharesChanged = (change: BotChatShareChange): void =>
+    this.announcements.chatSharesChanged(change)
 
   agentListChangedBotIds(paneKeys: ReadonlySet<string> | null): string[] | undefined {
     return this.workspaces.botsShownIn(paneKeys)

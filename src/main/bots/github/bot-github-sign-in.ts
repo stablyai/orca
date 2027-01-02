@@ -12,7 +12,7 @@ import {
   type GitHubWorksAs
 } from '#shared/connectors/connector-works-as'
 import type { z } from 'zod'
-import { knownGhLogin, readGhSignIn } from '../connectors/bot-local-sign-ins'
+import { hasGitLogin, knownGhLogin, readGhSignIn } from '../connectors/bot-local-sign-ins'
 
 type CloudSignIn = z.infer<typeof ConnectorGitHubBotSignIn>
 type AppSignIn = Extract<BotGitHubSignIn, { as: 'app' }>
@@ -21,6 +21,8 @@ type AppSignIn = Extract<BotGitHubSignIn, { as: 'app' }>
 const RENEW_BEFORE_MS = 10 * 60_000
 // Somebody may be allowing code on GitHub right now.
 const KEEP_WITHOUT_CODE_MS = 60_000
+// The cloud hears of a new bot right after it is made, mostly within a second: 9.5 seconds in all.
+const ASK_AGAIN_AFTER_MS = [500, 1_000, 2_000, 3_000, 3_000]
 
 const NAME_ONE =
   'The bot signs in to GitHub for one repository at a time. Run this in its folder, or put GH_REPO=owner/name before the command.'
@@ -99,7 +101,11 @@ export async function gitHubWorksAs(
   }
   return takesAppSignIn(bot.agent) &&
     (await botWorksAsApp({ ...deps, ghSignIn: async () => gh }, bot.id))
-    ? { kind: 'bot', canSignIn: gh === 'signed-out' }
+    ? {
+        kind: 'bot',
+        canSignIn: gh === 'signed-out',
+        ...((await hasGitLogin()) ? { pushesAsPerson: true } : {})
+      }
     : undefined
 }
 
@@ -135,14 +141,19 @@ export class BotGitHubSignIns {
     if (repository === null) {
       return { as: 'nobody', message: NAME_ONE, ...never }
     }
-    const key = JSON.stringify([this.deps.account(), bot.id, repository.toLowerCase()])
+    const account = this.deps.account()
+    const key = JSON.stringify([account, bot.id, repository.toLowerCase()])
     const now = (this.deps.now ?? Date.now)()
     const kept = this.kept.get(key)
     if (kept && kept.until > now) {
       return kept.signIn
     }
     this.kept.delete(key)
-    const answer = await this.deps.ask(bot.id, repository)
+    const answer = await this.askOfNewBot(bot.id, repository, account)
+    // Somebody signed in to Orca as another account meanwhile: the answer may be for that one.
+    if (this.deps.account() !== account) {
+      return { as: 'nobody', message: refusalText('unavailable', repository, onTeam), ...never }
+    }
     if (!answer.ok) {
       return answer.error === 'bot_own_name_off'
         ? { as: 'computer' }
@@ -157,6 +168,26 @@ export class BotGitHubSignIns {
     const until = code === 'write' ? renewAt : Math.min(renewAt, now + KEEP_WITHOUT_CODE_MS)
     this.kept.set(key, { signIn, until })
     return signIn
+  }
+
+  /** Again only while the cloud doesn't know the bot yet; any other answer stands. */
+  private async askOfNewBot(
+    botId: string,
+    repository: string,
+    account: string | null
+  ): ReturnType<BotGitHubSignInDeps['ask']> {
+    let answer = await this.deps.ask(botId, repository)
+    for (const ms of ASK_AGAIN_AFTER_MS) {
+      if (answer.ok || answer.error !== 'unknown_bot') {
+        break
+      }
+      await new Promise((resolve) => setTimeout(resolve, ms))
+      if (this.deps.account() !== account) {
+        break
+      }
+      answer = await this.deps.ask(botId, repository)
+    }
+    return answer
   }
 }
 

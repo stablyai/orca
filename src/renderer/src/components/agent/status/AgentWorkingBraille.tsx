@@ -4,15 +4,20 @@ import {
   GRID_COLUMNS,
   GRID_ROWS,
   FRAMES,
+  LARGE_FRAMES,
+  LARGE_STILL,
   STILL
 } from '#shared/agent-status/presentation/agent-working-braille'
-import React from 'react'
+import React, { createContext, useContext } from 'react'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import { handleBrailleSpinnerAnimationStart } from '@/components/ui/shared-animation-clock'
 
+/** True inside the sidebar, whose dense rows need larger dots to stay legible. */
+export const LargeWorkingDots = createContext(false)
+
 // Share the SVG between marks. Build the larger sheet only if someone turns it on.
-function dots(columns: number, paths: string[]) {
+function dots(columns: number, paths: string[], still: string): React.JSX.Element {
   return (
     <span
       style={{ width: `${100 * columns}%`, height: `${100 * GRID_ROWS}%` }}
@@ -32,21 +37,31 @@ function dots(columns: number, paths: string[]) {
           />
         ))}
         {/* Reduced motion lights every dot so the still mark looks intentional (#9515). */}
-        <path d={STILL} className="motion-safe:hidden" />
+        <path d={still} className="motion-safe:hidden" />
       </svg>
     </span>
   )
 }
 
-const DOTS = dots(GRID_COLUMNS, [FRAMES.lit, FRAMES.half])
-let smoothDots: React.JSX.Element | undefined
-function getSmoothDots(): React.JSX.Element {
-  if (!smoothDots) {
-    const { columns, paths } = brailleSheet(10)
-    smoothDots = dots(columns, paths)
+function dotsForSize(large: boolean) {
+  const frames = large ? LARGE_FRAMES : FRAMES
+  const still = large ? LARGE_STILL : STILL
+  const standard = dots(GRID_COLUMNS, [frames.lit, frames.half], still)
+  let smoothDots: React.JSX.Element | undefined
+  return (smooth: boolean): React.JSX.Element => {
+    if (!smooth) {
+      return standard
+    }
+    if (!smoothDots) {
+      const { columns, paths } = brailleSheet(10, large)
+      smoothDots = dots(columns, paths, still)
+    }
+    return smoothDots
   }
-  return smoothDots
 }
+
+const regularDots = dotsForSize(false)
+const largeDots = dotsForSize(true)
 
 /** The "New agent loader": every braille frame sits in one grid stepped on the compositor
  *  (main.css), so each mark costs a single animation and no JS. */
@@ -59,6 +74,7 @@ export function AgentWorkingBraille({
   className?: string
   style?: React.CSSProperties
 }): React.JSX.Element {
+  const large = useContext(LargeWorkingDots)
   return (
     <span
       ref={observeOffscreenAnimation}
@@ -68,7 +84,7 @@ export function AgentWorkingBraille({
       style={style}
       className={cn('relative block shrink-0 overflow-hidden', className)}
     >
-      {smooth ? getSmoothDots() : DOTS}
+      {large ? largeDots(smooth) : regularDots(smooth)}
     </span>
   )
 }

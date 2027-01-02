@@ -37,6 +37,9 @@ function parseReviewReference(input: string, provider: PrSidebarProvider): numbe
     if (link) {
       return link.type === 'mr' && isPositiveSafeInteger(link.number) ? link.number : null
     }
+    if (!/^!?\d+$/.test(input.trim())) {
+      return null
+    }
     const number = parseGitLabIssueOrMRNumber(input)
     return isPositiveSafeInteger(number) ? number : null
   }
@@ -113,7 +116,6 @@ export function MobileLinkPrForm({
         }
         leading={{
           label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: () => {
             if (!submittingRef.current) {
               onCancel()

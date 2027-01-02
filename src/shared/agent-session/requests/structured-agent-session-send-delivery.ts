@@ -1,4 +1,7 @@
-import type { StructuredAgentSessionTargetSelection } from './structured-agent-session-send-mutation'
+import type {
+  StructuredAgentSessionSendControl,
+  StructuredAgentSessionTargetSelection
+} from './structured-agent-session-send-mutation'
 
 /** A message picked for another agent than the chat runs. */
 export function structuredAgentSessionSendSwitchesAgent(
@@ -24,17 +27,24 @@ export function structuredAgentSessionSendDelivery(input: {
 export function structuredAgentSessionSendWire(input: {
   requested: 'queue-if-active' | undefined
   queueSupported: boolean
+  /** The chat is working, so a queued message is drawn as a waiting card. */
+  isWorking: boolean
+  behindTurnSupported: boolean
   targetSelection: StructuredAgentSessionTargetSelection | undefined
   currentAgent: string
-}): { delivery?: 'queue-if-active'; targetSelection?: StructuredAgentSessionTargetSelection } {
+}): Pick<StructuredAgentSessionSendControl, 'delivery' | 'writtenBehindTurn' | 'targetSelection'> {
   const queues =
+    input.queueSupported &&
     structuredAgentSessionSendDelivery({
       requested: input.requested,
       targetAgent: input.targetSelection?.agent,
       currentAgent: input.currentAgent
     }) === 'queue'
   return {
-    ...(queues && input.queueSupported ? { delivery: 'queue-if-active' as const } : {}),
+    ...(queues ? { delivery: 'queue-if-active' as const } : {}),
+    ...(queues && input.isWorking && input.behindTurnSupported
+      ? { writtenBehindTurn: true as const }
+      : {}),
     ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
   }
 }

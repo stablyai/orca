@@ -1,4 +1,4 @@
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { WslBridgeRemovalNoticeCard } from './WslBridgeRemovalNotices'
 
 const notice = (cohort: 'declined' | 'switch-off', projects: number, wslBridgeOffline: boolean) =>

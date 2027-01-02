@@ -9,6 +9,7 @@
 1 src/main/acp/process/acp-agent-connection.ts
 1 src/main/acp/shared-server/acp-shared-server-process.ts # one-shot: spawns one shared ACP server per account/launch key via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/acp/text-task/acp-text-task.ts
+1 src/main/acp/text-task/grok-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
 3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
@@ -79,7 +80,7 @@
 2 src/main/backend/core-runtime.ts
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
-5 src/main/bots/chat-tree/bot-chat-tree-host.ts # a team Member's tree reads whose its chats and workers are, two indexed reads per build
+6 src/main/bots/chat-tree/bot-chat-tree-host.ts # a team Member's tree reads whose its chats and workers are and which are shared with them, indexed reads per build
 1 src/main/bots/chats/bot-chat-close-request.ts
 4 src/main/bots/chats/bot-chat-replacement.ts
 3 src/main/bots/chats/bot-chat-search-host.ts # a team Member's search reads that same tree
@@ -106,6 +107,7 @@
 1 src/main/bots/sharing/bot-share-picks-store.ts
 3 src/main/bots/sharing/bot-share-sources.ts
 1 src/main/bots/soul-memory/bot-memory-history.ts
+1 src/main/bots/team-audit/team-bot-reports.ts # as connector-turn-outbox-file: Windows only, the addon load once per process and a DACL read per staged file, when who has a team's bot changes; I/O is async
 1 src/main/bots/team-share/bot-share-chats.ts
 1 src/main/bots/team-share/bot-share-phone-credentials.ts # per phone key removal writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/bots/team-share/bot-share-roles.ts # writeSecureFileAsync: only its rename, when a team list is saved (every 5 minutes at most); all else is async
@@ -192,7 +194,6 @@
 1 src/main/claude-accounts/service.ts
 1 src/main/claude-accounts/sign-in/claude-account-folder.ts
 7 src/main/claude-accounts/sign-in/claude-command-process.ts
-2 src/main/claude-usage/store.ts
 2 src/main/claude-usage/transcript-file-discovery.ts
 13 src/main/claude/agent-view/agent-view-install.ts # rmSync became removeTreeKeepingLinkTargetsSync
 2 src/main/claude/agent-view/agent-view-plugin.ts
@@ -258,8 +259,6 @@
 1 src/main/codex-accounts/runtime-home/wsl/legacy-wsl-auth-drains.ts
 1 src/main/codex-accounts/service.ts
 5 src/main/codex-cli/command.ts
-1 src/main/codex-usage/codex-usage-provider.ts
-1 src/main/codex-usage/store.ts
 1 src/main/codex/app-server/codex-app-server-connection.ts
 2 src/main/codex/app-server/codex-app-server-session.ts
 1 src/main/codex/app-server/shared-servers/codex-shared-server-windows-job.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check)
@@ -515,7 +514,6 @@
 1 src/main/google/pdf/google-pdf-text-client.ts
 1 src/main/google/pdf/google-pdf-text-worker-entry.ts
 1 src/main/grok-accounts/status.ts
-1 src/main/grok/grok-text-task.ts
 16 src/main/grok/hook-service.ts
 1 src/main/hang-watchdog/hang-detection-marker.ts
 1 src/main/hang-watchdog/main-thread-hang-watchdog.ts
@@ -525,9 +523,7 @@
 4 src/main/hermes/hermes-default-home.ts
 10 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change); writeFileAtomically takes over two writeFileSync calls (sync-fs row 8 -> 7) and runs only when a plugin file changed
 30 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change); rmSync became removeTreeKeepingLinkTargetsSync
-2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
-1 src/main/host/secret-protection-report.ts
 10 src/main/index.ts # one-shot Linux AppImage exit hook registered before preflight can exit (moved from crashpad-capture.ts, net -1 across startup/crashpad; #18200)
 2 src/main/ipc/accounts/codex-accounts.ts
 1 src/main/ipc/accounts/codex-config-sync.ts
@@ -655,8 +651,6 @@
 2 src/main/mcp-servers/terminal/terminal-mcp-wsl-servers.ts # resolves the managed WSL CLI launcher (getManagedWslCliDir) once per data folder per run
 1 src/main/memory/hydrate-local-pty-registry.ts
 13 src/main/mimo/hook-service.ts
-1 src/main/muse-usage/muse-usage-provider.ts
-1 src/main/muse-usage/store.ts
 1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/muse/hook-service.ts
 1 src/main/muse/msp/msp-connection.ts # one-shot: spawns one muse serve process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
@@ -691,7 +685,6 @@
 4 src/main/observability/index.ts
 4 src/main/observability/local-file-sink.ts
 2 src/main/omp/omp-transcript-import.ts
-2 src/main/opencode-usage/store.ts # scanOpenCodeUsageDatabasesViaWorker moved here from the deleted opencode-usage-provider.ts; net-neutral, matches claude-usage/store.ts
 1 src/main/opencode/model-launch/opencode-launch-model-context.ts
 2 src/main/opencode/opencode-private-server.ts
 2 src/main/opencode/opencode-pty-launch.ts
@@ -747,7 +740,7 @@
 7 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
 7 src/main/orcad/credentials/orcad-secret-key-record.ts
 13 src/main/orcad/credentials/orcad-secret-key-resolution.ts # one-shot orcad startup: adopts the pre-machine-id key record once
-2 src/main/orcad/credentials/orcad-secret-store-startup.ts
+1 src/main/orcad/credentials/orcad-secret-store-startup.ts
 3 src/main/orcad/credentials/orcad-secret-store.ts
 3 src/main/orcad/daemon/orcad-daemon-supervision.ts
 7 src/main/orcad/diagnostics/orcad-health.ts
@@ -1036,7 +1029,7 @@
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 1 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
 1 src/main/runtime/orchestration/db/dispatch-context/dispatch-progress.ts
-8 src/main/runtime/orchestration/db/dispatch-context/dispatch-worker-reads.ts
+7 src/main/runtime/orchestration/db/dispatch-context/dispatch-worker-reads.ts
 1 src/main/runtime/orchestration/db/dispatch-context/presentation-completion-source.ts # scoped revision lookup replaces database-wide data_version invalidation
 4 src/main/runtime/orchestration/db/dispatch-context/task-dispatch-reconciliation.ts # one Task unblock shared by a federated start and a local start seen only late, inside orchestration DB writes that were already synchronous
 3 src/main/runtime/orchestration/db/dispatch-context/worker-follow-up-lineage.ts
@@ -1288,6 +1281,7 @@
 2 src/main/runtime/rpc/methods/bots-update.ts
 2 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
+1 src/main/runtime/rpc/methods/bots/chats/chat-share.ts # only when somebody shares a chat
 2 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts
 1 src/main/runtime/rpc/methods/bots/items/items-add.ts
 1 src/main/runtime/rpc/methods/bots/items/owner-methods.ts
@@ -1501,7 +1495,7 @@
 1 src/main/startup/backend-updates.ts # Same one-shot deferred updater startup milestone as normal desktop, writes stderr only with startup diagnostics enabled.
 9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
-8 src/main/startup/desktop-start-shared.ts # One-shot profile, deferred secret report, Windows install repair and AppImage preparation shared by both desktop startup paths.
+7 src/main/startup/desktop-start-shared.ts # One-shot profile, deferred secret report, Windows install repair and AppImage preparation shared by both desktop startup paths.
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
 11 src/main/startup/gpu-recovery/gpu-lifecycle.ts
@@ -1582,7 +1576,6 @@
 1 src/main/updater/update-install-exit-watchdog.ts
 2 src/main/updater/updater-events.ts
 2 src/main/updater/windows-bridge-onehop/startup.ts # one-shot Windows signing-bridge startup/shutdown reusing resolveWindowsUpdateInstallDirectory and armUpdateInstallExitWatchdog (#66318)
-6 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
 1 src/main/warp-themes/auto-discovered-theme-files.ts
 6 src/main/warp-themes/discovery.ts
 1 src/main/warp-themes/index.ts
@@ -1648,12 +1641,12 @@
 8 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts # +3 one-shot startup, only with a journaled move: a moved terminal's own small meta.json
 8 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
 1 src/main/wsl/filesystem/wsl-unc-delete.ts
-1 src/main/wsl/host-lifecycle/wsl-host-account-migration.ts # per user Connect of an unpinned host after a mismatch: one root wsl.exe transport; its only sync step is the cached wsl.exe existsSync
-1 src/main/wsl/host-lifecycle/wsl-host-automation-wake-store.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 2 -> 1): one small JSON save per host connect, 15-min relearn, forget or due wake, never per keystroke or stream chunk
+5 src/main/wsl/host-lifecycle/add-and-remove/wsl-host-kept-for-peers.ts
+2 src/main/wsl/host-lifecycle/add-and-remove/wsl-host-removal.ts
+1 src/main/wsl/host-lifecycle/add-and-remove/wsl-host-uninstall-server-stop.ts
+1 src/main/wsl/host-lifecycle/automations/wsl-host-automation-wake-store.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 2 -> 1): one small JSON save per host connect, 15-min relearn, forget or due wake, never per keystroke or stream chunk
+1 src/main/wsl/host-lifecycle/connecting/wsl-host-account-migration.ts # per user Connect of an unpinned host after a mismatch: one root wsl.exe transport; its only sync step is the cached wsl.exe existsSync
 2 src/main/wsl/host-lifecycle/wsl-host-connector.ts
-5 src/main/wsl/host-lifecycle/wsl-host-kept-for-peers.ts
-2 src/main/wsl/host-lifecycle/wsl-host-removal.ts
-1 src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
 1 src/main/wsl/host-lifecycle/wsl-hosts-policy-live-update.ts
 1 src/main/wsl/orcad/connection/wsl-orcad-connection.ts
 1 src/main/wsl/orcad/liveness/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync

@@ -26,8 +26,8 @@ import {
 } from '../activation/orcad-activation-record'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
-import type * as PreflightModule from '../install/orcad-remote-preflight'
-import type * as InstallLockModule from '../install/remote-install-lock'
+import type * as PreflightModule from '../install/launch/orcad-remote-preflight'
+import type * as InstallLockModule from '../install/install-lock/remote-install-lock'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import type * as BunDeployModule from './orcad-bun-deploy'
 import { wakeManagedOrcadUnlessCrashLooping } from './orcad-managed-crash-loop'
@@ -200,13 +200,13 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
     return answer
   }
 }))
-vi.mock('../install/remote-install-lock', async (original) => ({
+vi.mock('../install/install-lock/remote-install-lock', async (original) => ({
   ...(await original<typeof InstallLockModule>()),
   acquireInstallLock: async (...args: Parameters<typeof InstallLockModule.acquireInstallLock>) => {
     remote.host?.acquireFence(args[3])
   }
 }))
-vi.mock('../install/orcad-remote-preflight', async (original) => ({
+vi.mock('../install/launch/orcad-remote-preflight', async (original) => ({
   ...(await original<typeof PreflightModule>()),
   preflightInstalledOrcad: async () => ({})
 }))

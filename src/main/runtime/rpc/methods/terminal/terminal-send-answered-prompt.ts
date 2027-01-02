@@ -34,7 +34,7 @@ const SUBMIT_TAB_FOOTER_RE = /enter\s+to\s+(?:select|submit)|esc\s+to\s+cancel|t
 
 type PendingAnswer = { shown: string; at: number; send: object }
 
-export type AnsweredPromptGuard = {
+type AnsweredPromptGuard = {
   beforeWrite?: (ptyId?: string) => void | Promise<void>
   afterWrite?: (ptyId: string) => void
   forget: () => void

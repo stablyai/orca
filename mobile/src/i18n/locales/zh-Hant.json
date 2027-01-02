@@ -1030,7 +1030,11 @@
       "switchAccount": "切換帳戶",
       "accounts": "帳戶",
       "accountUnavailable": "此聊天無法移到其他帳戶。請改為交接給其他代理程式。",
-      "metaReset": "已重設",
+      "sessionHasReset": "{{agent}} 的工作階段上限已重設",
+      "weeklyHasReset": "{{agent}} 的每週上限已重設",
+      "weeklyModelHasReset": "{{agent}} 的模型每週上限已重設",
+      "creditsHasReset": "{{agent}} 的額外用量上限已重設",
+      "limitHasReset": "{{agent}} 的上限已重設",
       "metaResets": "{{time}} 重設",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自動繼續",
@@ -1220,7 +1224,9 @@
     },
     "selectionQuote": {
       "action": "引用",
-      "hint": "將所選文字作為引用加入訊息"
+      "hint": "將所選文字作為引用加入訊息",
+      "reply": "回覆",
+      "replyHint": "在訊息中引用所選文字並開啟鍵盤"
     },
     "botCards": {
       "step": {
@@ -1256,7 +1262,6 @@
         "notConnected": "未連線",
         "declined": "已拒絕",
         "waitingOn": "正在等待 {{computer}} 上的核准",
-        "couldNotReach": "無法聯絡 {{name}}",
         "waiting": "等待回覆"
       },
       "offer": {
@@ -1891,6 +1896,12 @@
       "download": "只需下載一次，共 {{size}} MB。執行此聊天的電腦上，所有 {{agent}} 聊天皆可共用。",
       "downloadNoSize": "只需下載一次。執行此聊天的電腦上，所有 {{agent}} 聊天皆可共用。",
       "downloadShort": "下載 {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "繼續 {{bot}} 之前，它不會接收訊息。",
+      "unpaired": "{{host}} 不再接受這支手機。",
+      "savedAt": "聊天內容截至 {{time}}",
+      "sentence": "{{text}}。"
     }
   },
   "common": {
@@ -2150,6 +2161,7 @@
       "pairingTemporarilyUnavailable": "配對暫時無法使用",
       "unlockHint": "解鎖手機後，點一下以重試",
       "worktreeAccessibilitySummary": "{{summary}}，{{activeCount}} 個使用中",
+      "tapToConnect": "點一下以連線",
       "tapToPairAgain": "點一下重新配對",
       "serverTooLarge": "{{name}}：工作區過多，無法列出"
     },
@@ -2467,6 +2479,7 @@
       },
       "botRequest": {
         "asked": "已詢問",
+        "answered": "已回答",
         "handedTo": "已交給"
       },
       "clientAsk": {
@@ -4618,10 +4631,11 @@
       "startNoAnswerStep": "請檢查它是否負載過高，然後重新傳送你的訊息。",
       "startNoAnswerHint": "如果是 Linux，可能是其使用者服務 (systemd) 沒有回應。",
       "startServiceRestarted": "此聊天啟動時，Orca 的背景服務重新啟動了。",
+      "startModelProviderMissing": "{{agent}} 找不到此聊天的模型供應商。請將其重新加入 config.toml，或開始新的聊天。",
       "startServerLog": "更多資訊請查看該電腦上 Orca 資料目錄中的伺服器記錄 logs/orcad.trace.ndjson。",
       "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
       "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 「Codex CLI 登入」的資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
-      "conversationOpenElsewhere": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。",
+      "conversationOpenElsewhere": "此聊天已在其他應用程式、終端機或聊天中開啟。請先在該處關閉，然後再試一次。",
       "conversationHeldByOrcaServer": "Orca 自己的 Codex 伺服器仍佔用此對話。請關閉其他 Codex 聊天，等待約兩分鐘後再試一次。",
       "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。",
       "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。"
@@ -4658,7 +4672,9 @@
       "itemsNeedYou": "項目，{{count}} 個需要你",
       "quickCommands": "快速命令",
       "items": "項目",
-      "tabsAndFiles": "分頁與檔案"
+      "tabsAndFiles": "分頁與檔案",
+      "notPaired": "未配對",
+      "limitReached": "已達上限"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史記錄",
@@ -5071,7 +5087,7 @@
       "historyUnusable": "無法載入此聊天。",
       "hostReconciling": "Orca 重啟後仍在檢查此聊天。",
       "messageNotSaved": "無法儲存你的訊息。",
-      "messageTooLarge": "已超過每則訊息 256 KB 的上限。",
+      "messageTooLarge": "訊息過長。",
       "messagesUnsettled": "你之前傳送的一則訊息尚未確認。",
       "notAvailable": "此聊天中無法使用此功能。",
       "notDoneAnswer": "你的回答未傳送。",
@@ -5106,7 +5122,7 @@
       "savedByNewerOrca": "這些聊天由更新版本的 Orca 儲存。",
       "sendOutcomeLost": "Orca 無法確認你的訊息已送達代理程式。請檢視聊天，如有需要請重新傳送。",
       "settleEarlierMessage": "請等待之前的訊息送達，或重試該訊息。",
-      "shortenMessage": "請縮短或分割內容後再重新傳送。",
+      "shortenMessage": "請縮短或分割。",
       "shrinkQueue": "請刪除一則排隊的訊息，或等待其送達，然後重試。",
       "startNewChat": "請開始新的聊天以繼續。",
       "terminalAgentHoldsChat": "此聊天仍在終端機代理程式中開啟。",
@@ -6574,7 +6590,8 @@
       "connectLinear": "連線 Linear",
       "source": "建立於",
       "linearTeamsFailed": "無法載入 Linear 團隊。",
-      "linearTeamsEmpty": "找不到任何 Linear 團隊。請檢查電腦上的 Linear 連線。"
+      "linearTeamsEmpty": "找不到任何 Linear 團隊。請檢查電腦上的 Linear 連線。",
+      "draftLoadFailed": "無法載入草稿"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白終端機"
@@ -7039,6 +7056,10 @@
       "discardChangesMessage": "對此自動化所做的未儲存編輯將會遺失。",
       "discard": "捨棄",
       "keepEditing": "繼續編輯",
+      "replaceUnsavedEditsTitle": "取代未儲存的編輯？",
+      "replaceUnsavedEditsMessage": "「{{name}}」已建立，且有其他未儲存的編輯。開啟新的草稿將會取代衝突的編輯。",
+      "replaceEdits": "取代編輯",
+      "openExistingEdits": "開啟現有編輯",
       "on": "開啟",
       "repeats": "重複",
       "moreActions": "更多操作",
@@ -8432,6 +8453,7 @@
     },
     "list": {
       "updateOrcaOn": "更新 {{host}} 上的 Orca",
+      "openInFeed": "在「動態」中開啟 {{host}} 即可連線。",
       "cantReach": "無法連線至 {{host}}。恢復連線後會顯示其 bots。",
       "waitingFor": "正在等待 {{host}}…",
       "notConnected": "{{host}} 未連線。請在電腦上檢查。",
@@ -10297,6 +10319,7 @@
         "expired": "代碼已過期。",
         "denied": "登入已在 GitHub 上取消。",
         "failed": "無法連線至 GitHub。",
+        "notSaved": "Orca 無法儲存帳戶。",
         "newCode": "取得新代碼",
         "useTitle": "已登入為 @{{login}}",
         "useNote": "要將此帳戶用於 {{bot}} 嗎？",
@@ -10327,6 +10350,7 @@
       "turnOnShort": "啟用"
     },
     "google": {
+      "cleanupUnconfirmed": "已刪除 bot。主機上可能仍保留部分 Google 設定資料。",
       "isOn": "{{name}} 已啟用 Google",
       "continuesInChat": "Google 的設定會在 {{name}} 的聊天中繼續。",
       "file": {
@@ -10469,6 +10493,7 @@
       "backToBots": "返回 Bots",
       "newChat": "新聊天",
       "yourChats": "你的聊天",
+      "backLabel": "Bots",
       "reconnecting": "正在重新連線至 {{owner}} 的電腦…"
     },
     "newAgentChatUnavailable": "無法使用",
@@ -10522,6 +10547,18 @@
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+    },
+    "people": {
+      "title": "人員",
+      "admin": "管理員",
+      "member": "成員",
+      "declined": "已拒絕",
+      "emailNotSent": "未寄出電子郵件",
+      "invited": "已邀請"
+    },
+    "member": {
+      "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
+      "adminOnly": "只有管理員可以執行此操作。"
     }
   },
   "hostMutation": {

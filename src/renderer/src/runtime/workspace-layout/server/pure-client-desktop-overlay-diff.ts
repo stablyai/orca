@@ -214,6 +214,46 @@ function collectNonDesktopAnnotations(options: {
   }
 }
 
+/** The browser profile of each tab whose pages are sent, where it changed or ended. */
+function diffBrowserTabMeta(
+  browserTabsByWorktree: AppState['browserTabsByWorktree'] | undefined,
+  pageWorktreeByTabId: ReadonlyMap<string, string>,
+  sentMeta: Map<string, PureClientDesktopBrowserTabMeta>
+): {
+  browserTabMetaSet: Record<string, PureClientDesktopBrowserTabMeta>
+  browserTabMetaRemove: string[]
+} {
+  const browserTabMetaSet: Record<string, PureClientDesktopBrowserTabMeta> = {}
+  const browserTabMetaRemove: string[] = []
+  const activeMetaIds = new Set<string>()
+  for (const worktreeId of new Set(pageWorktreeByTabId.values())) {
+    for (const tab of browserTabsByWorktree?.[worktreeId] ?? []) {
+      if (!pageWorktreeByTabId.has(tab.id)) {
+        continue
+      }
+      if (tab.sessionProfileId === undefined && tab.sessionPartition === undefined) {
+        continue
+      }
+      const meta: PureClientDesktopBrowserTabMeta = {
+        ...(tab.sessionProfileId !== undefined ? { sessionProfileId: tab.sessionProfileId } : {}),
+        ...(tab.sessionPartition !== undefined ? { sessionPartition: tab.sessionPartition } : {})
+      }
+      activeMetaIds.add(tab.id)
+      if (!sameTabMeta(sentMeta.get(tab.id), meta)) {
+        sentMeta.set(tab.id, meta)
+        browserTabMetaSet[tab.id] = meta
+      }
+    }
+  }
+  for (const wsId of sentMeta.keys()) {
+    if (!activeMetaIds.has(wsId)) {
+      sentMeta.delete(wsId)
+      browserTabMetaRemove.push(wsId)
+    }
+  }
+  return { browserTabMetaSet, browserTabMetaRemove }
+}
+
 export function diffBrowserOverlayEntries(
   state: AppState,
   environmentId: string,
@@ -235,8 +275,6 @@ export function diffBrowserOverlayEntries(
 > {
   const browserPagesSet: Record<string, readonly BrowserPage[]> = {}
   const browserPagesRemove: string[] = []
-  const browserTabMetaSet: Record<string, PureClientDesktopBrowserTabMeta> = {}
-  const browserTabMetaRemove: string[] = []
   const browserAnnotationsSet: Record<string, PureClientBrowserAnnotations> = {}
   const activePageWorktreeById = new Map<string, string>()
   const activeAnnotationPageIds = new Set<string>()
@@ -302,32 +340,11 @@ export function diffBrowserOverlayEntries(
       browserPagesRemove.push(wsId)
     }
   }
-  const activeMetaIds = new Set<string>()
-  for (const worktreeId of new Set(activePageWorktreeById.values())) {
-    for (const tab of state.browserTabsByWorktree?.[worktreeId] ?? []) {
-      if (!activePageWorktreeById.has(tab.id)) {
-        continue
-      }
-      if (tab.sessionProfileId === undefined && tab.sessionPartition === undefined) {
-        continue
-      }
-      const meta: PureClientDesktopBrowserTabMeta = {
-        ...(tab.sessionProfileId !== undefined ? { sessionProfileId: tab.sessionProfileId } : {}),
-        ...(tab.sessionPartition !== undefined ? { sessionPartition: tab.sessionPartition } : {})
-      }
-      activeMetaIds.add(tab.id)
-      if (!sameTabMeta(sentMeta.get(tab.id), meta)) {
-        sentMeta.set(tab.id, meta)
-        browserTabMetaSet[tab.id] = meta
-      }
-    }
-  }
-  for (const wsId of sentMeta.keys()) {
-    if (!activeMetaIds.has(wsId)) {
-      sentMeta.delete(wsId)
-      browserTabMetaRemove.push(wsId)
-    }
-  }
+  const { browserTabMetaSet, browserTabMetaRemove } = diffBrowserTabMeta(
+    state.browserTabsByWorktree,
+    activePageWorktreeById,
+    sentMeta
+  )
   const browserAnnotationsRemove = collectRemovedAnnotationPageIds(
     sentAnnotations,
     activeAnnotationPageIds,

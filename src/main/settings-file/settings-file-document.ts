@@ -14,7 +14,7 @@ import type { SettingsFileEntries, SettingsFileRename } from './settings-file-na
 
 const BYTE_ORDER_MARK = '\uFEFF'
 
-export type ParsedSettingsFile =
+type ParsedSettingsFile =
   | { ok: true; entries: SettingsFileEntries }
   | { ok: false; mistake: SettingsFileMistake }
 
