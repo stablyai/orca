@@ -160,7 +160,7 @@ export function openServeBundlePark(input: {
   const registrationPath = join(supervisorsDir(dir), `${process.pid}.json`)
   const evaluateHold = (requireStopRunning: boolean): boolean => {
     const record = readServeParkRecordSync(dir)
-    if (requireStopRunning && record?.blockNewOnly === true) {
+    if (requireStopRunning && record?.phase === 'park' && record.blockNewOnly === true) {
       return false
     }
     return (

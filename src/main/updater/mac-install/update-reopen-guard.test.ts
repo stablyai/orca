@@ -331,6 +331,17 @@ describe('decideMacUpdateReopenGuard', () => {
       // While the automatic block-new-only park is active, new launches are held without stopping existing children.
       expect(servePark!.holds()).toBe(true)
       expect(servePark!.stopsRunningChild?.()).toBe(false)
+      // Once committed for the native install, blockNewOnly clears so late-started helpers are stopped.
+      await commitServeSupervisorPark(
+        async () => [],
+        () => now,
+        { sourceVersion: '1.0.0', targetVersion: '1.1.0' }
+      )
+      const committedOnDisk: unknown = JSON.parse(readFileSync(fixture.parkPath, 'utf8'))
+      expect(committedOnDisk).toMatchObject({ phase: 'commit' })
+      expect(committedOnDisk).not.toHaveProperty('blockNewOnly')
+      expect(servePark!.holds()).toBe(true)
+      expect(servePark!.stopsRunningChild?.()).toBe(true)
       await releaseServeSupervisorPark()
       rmSync(fixture.parkPath, { force: true })
 

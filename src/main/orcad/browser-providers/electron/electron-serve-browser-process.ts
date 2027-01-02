@@ -73,19 +73,29 @@ export class ElectronServeBrowserProcess {
     private readonly orcadUserDataPath: string
   ) {}
 
-  async start(signal?: AbortSignal): Promise<void> {
+  async start(
+    signal?: AbortSignal,
+    options?: { isSpawnHeld?: () => boolean | Promise<boolean> }
+  ): Promise<void> {
     this.sidecarCapabilities = []
     this.defaultProfileCache.reset()
     signal?.throwIfAborted()
     await launchOnElectronSidecarProfile(
       this.orcadUserDataPath,
-      (profile) => this.launch(profile, signal),
+      (profile) => this.launch(profile, signal, options?.isSpawnHeld),
       // Retry only an app that exited on its own, after this attempt is cleaned up.
-      async () => (this.pid() === null && !signal?.aborted ? this.stop().then(() => true) : false)
+      async () =>
+        this.pid() === null && !signal?.aborted && !(await options?.isSpawnHeld?.())
+          ? this.stop().then(() => true)
+          : false
     )
   }
 
-  private async launch(profile: ElectronSidecarProfile, signal?: AbortSignal): Promise<void> {
+  private async launch(
+    profile: ElectronSidecarProfile,
+    signal?: AbortSignal,
+    isSpawnHeld?: () => boolean | Promise<boolean>
+  ): Promise<void> {
     this.sidecarProfile = profile
     const launched = await launchElectronSidecarRuntime({
       executablePath: this.executablePath,
@@ -94,6 +104,7 @@ export class ElectronServeBrowserProcess {
       onSpawn: (child) => {
         this.child = child
       },
+      isSpawnHeld,
       signal
     })
     this.sidecarCapabilities = launched.capabilities

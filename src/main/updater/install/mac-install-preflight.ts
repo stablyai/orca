@@ -45,12 +45,16 @@ export async function preflightMacInstall(
   } catch {
     handoff.reset()
     status.notifyWindow('updater:quitAndInstallAborted')
-    requiredRestart.sendInstallFailure({
-      state: 'error',
-      version: pendingVersion,
-      retryAction: 'install',
-      ...updaterCodedMessage('runningInstancesCheckFailed')
-    })
+    if (currentTrigger() === 'automatic') {
+      updater.preparation.holdAutomaticInstall(pendingVersion)
+    } else {
+      requiredRestart.sendInstallFailure({
+        state: 'error',
+        version: pendingVersion,
+        retryAction: 'install',
+        ...updaterCodedMessage('runningInstancesCheckFailed')
+      })
+    }
     recordUpdaterLifecycle('macos_running_instances_check_failed')
     return false
   }

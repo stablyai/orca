@@ -97,6 +97,26 @@ describe('createSupervisedParkWatch', () => {
         settled: { status: 'fulfilled', value: 0 }
       })
 
+      // A committed park stops any late-running child even if blockNewOnly was set.
+      writePark({
+        phase: 'commit',
+        blockNewOnly: true,
+        commitDeadlineAt: baseNow + 60_000
+      })
+      const commitPromise = watch.during(
+        () =>
+          new Promise<number>((resolve) => {
+            finishChild = resolve
+          })
+      )
+      tick()
+      expect(stop).toHaveBeenCalledTimes(1)
+      finishChild(0)
+      expect(await commitPromise).toEqual({
+        parked: true,
+        settled: { status: 'fulfilled', value: 0 }
+      })
+
       // A normal (manual/team) park still stops the running child.
       writePark({ supervisorPids: [process.pid] })
       const manualPromise = watch.during(
@@ -106,7 +126,7 @@ describe('createSupervisedParkWatch', () => {
           })
       )
       tick()
-      expect(stop).toHaveBeenCalledTimes(1)
+      expect(stop).toHaveBeenCalledTimes(2)
       finishChild(0)
       expect(await manualPromise).toEqual({
         parked: true,

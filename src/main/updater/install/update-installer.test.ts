@@ -881,3 +881,84 @@ it('resumes automatic restart if re-enabled during a pending backend read or pre
   expect(nativeMocks.quitAndInstall).toHaveBeenCalledTimes(1)
   expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(true, true)
 })
+
+it('retries automatic restarts when macOS running-instance check fails while keeping manual and promoted errors', async () => {
+  vi.useFakeTimers()
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+  const outcomes: AppUpdateOutcome[] = []
+  setUpdaterOutcomeSink((outcome) => outcomes.push(outcome))
+  nativeMocks.getMacUpdateRunningInstances.mockRejectedValueOnce(new Error('osascript timeout'))
+
+  const auto = createUpdaterCollaborators()
+  const autoNotifySpy = vi.spyOn(auto.status, 'notifyWindow')
+  auto.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => true
+  })
+  auto.quitTimeInstall.setSupported(true)
+  auto.available.offer('2.0.0')
+  auto.available.beginDownload('2.0.0', true)
+  auto.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+
+  expect(autoNotifySpy).toHaveBeenCalledWith('updater:quitAndInstallAborted')
+  expect(nativeMocks.quitAndInstall).not.toHaveBeenCalled()
+  expect(auto.status.current).toMatchObject({
+    state: 'downloaded',
+    version: '2.0.0',
+    automaticInstallHeld: true
+  })
+  expect(outcomes).toContainEqual({
+    stage: 'install',
+    trigger: 'background',
+    result: 'deferred',
+    reason: 'running_instances'
+  })
+
+  // Next retry succeeds once the running-instance probe recovers.
+  nativeMocks.getMacUpdateRunningInstances.mockResolvedValue([])
+  await vi.advanceTimersByTimeAsync(AUTO_RESTART_IDLE_RETRY_INITIAL_MS + QUIT_AND_INSTALL_DELAY_MS)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledTimes(1)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(true, true)
+
+  // Manual restart still surfaces the runningInstancesCheckFailed error.
+  nativeMocks.quitAndInstall.mockReset()
+  nativeMocks.getMacUpdateRunningInstances.mockRejectedValueOnce(new Error('osascript timeout'))
+  const manual = createUpdaterCollaborators()
+  manual.available.offer('2.0.0')
+  manual.status.send({ state: 'downloaded', version: '2.0.0' })
+  manual.installs.request('manual')
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(manual.status.current).toMatchObject({
+    state: 'error',
+    version: '2.0.0',
+    retryAction: 'install',
+    messageCode: 'runningInstancesCheckFailed'
+  })
+
+  // An automatic attempt promoted to manual while getMacUpdateRunningInstances is pending also surfaces the error.
+  let rejectProbe!: (error: Error) => void
+  nativeMocks.getMacUpdateRunningInstances.mockImplementationOnce(
+    () => new Promise<number[]>((_resolve, reject) => (rejectProbe = reject))
+  )
+  const promoted = createUpdaterCollaborators()
+  promoted.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => true
+  })
+  promoted.quitTimeInstall.setSupported(true)
+  promoted.available.offer('2.0.0')
+  promoted.available.beginDownload('2.0.0', true)
+  promoted.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(promoted.installs.request('manual')).toEqual({ accepted: true, deferred: true })
+
+  rejectProbe(new Error('osascript timeout'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(promoted.status.current).toMatchObject({
+    state: 'error',
+    version: '2.0.0',
+    retryAction: 'install',
+    messageCode: 'runningInstancesCheckFailed'
+  })
+})

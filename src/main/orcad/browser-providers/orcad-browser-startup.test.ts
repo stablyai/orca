@@ -1,5 +1,20 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  bundleCoordinationDir,
+  macCoordinationRoot,
+  ORCAD_BROWSER_PARK_LABEL,
+  parkRecordPath,
+  type ServeParkRecord
+} from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import {
+  openServeBundlePark,
+  readMacBundleIdentitySync,
+  resolveRealMacAppBundleSync
+} from '#shared/remote-runtime/serve-supervisor/serve-bundle-park'
 import type { RuntimeBrowserCommandHost } from '../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../runtime/browser/commands/browser-commands'
 import {
@@ -8,6 +23,11 @@ import {
   setRuntimeBrowserCommandsFactory,
   setRuntimeBrowserUnavailableCause
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
+import {
+  ElectronSidecarSpawnHeldError,
+  launchElectronSidecarRuntime
+} from './electron/electron-sidecar-launch'
+import { watchOrcadBrowserInstallPark } from './orcad-browser-install-park'
 import * as browserProviderModule from './orcad-browser-provider'
 import { startOrcadBrowserProvider } from './orcad-browser-startup'
 
@@ -216,5 +236,88 @@ describe('orcad browser startup recovery', () => {
 
     await handle.stop()
     expect(stop).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps an already-running browser helper alive during blockNewOnly park but stops it once commit lands', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-browser-park-'))
+    tempDirs.push(root)
+    const macUserDataRoot = macCoordinationRoot(join(root, 'home'))
+    const bundlePath = join(root, 'Orca.app')
+    const execPath = join(bundlePath, 'Contents', 'MacOS', 'Orca')
+    mkdirSync(join(bundlePath, 'Contents', 'MacOS'), { recursive: true })
+    writeFileSync(execPath, '')
+    writeFileSync(join(bundlePath, 'Contents', 'Info.plist'), '<plist>v1.0.0</plist>')
+    const realBundle = resolveRealMacAppBundleSync(execPath)!
+    const coordDir = bundleCoordinationDir(realBundle, macUserDataRoot)
+    const baseNow = 1_700_000_000_000
+    const writePark = (overrides: Partial<ServeParkRecord>): void => {
+      mkdirSync(coordDir, { recursive: true })
+      const record: ServeParkRecord = {
+        schemaVersion: 1,
+        attemptId: 'attempt-1',
+        installerPid: process.pid,
+        phase: 'park',
+        createdAt: baseNow,
+        parkDeadlineAt: baseNow + 60_000,
+        commitDeadlineAt: null,
+        bundleBefore: readMacBundleIdentitySync(realBundle),
+        supervisorPids: [],
+        ...overrides
+      }
+      writeFileSync(parkRecordPath(coordDir), JSON.stringify(record))
+    }
+
+    const park = openServeBundlePark({
+      executable: execPath,
+      label: ORCAD_BROWSER_PARK_LABEL,
+      platform: 'darwin',
+      userDataRoot: macUserDataRoot,
+      now: () => baseNow
+    })!
+    let tick!: () => void
+    const stop = vi.fn(async () => undefined)
+    const start = vi.fn(async () => undefined)
+    const watcher = watchOrcadBrowserInstallPark(
+      { pid: () => 8801, start, stop },
+      {
+        park,
+        parked: false,
+        setRepeating: (callback) => {
+          tick = callback
+          return () => {}
+        },
+        now: () => baseNow
+      }
+    )
+    try {
+      // Preflight automatic probe (phase: 'park', blockNewOnly: true) leaves a running helper alone.
+      writePark({ phase: 'park', blockNewOnly: true })
+      tick()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(stop).not.toHaveBeenCalled()
+
+      // Committed install stops a late-started helper even if blockNewOnly is present.
+      writePark({ phase: 'commit', blockNewOnly: true, commitDeadlineAt: baseNow + 60_000 })
+      tick()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(stop).toHaveBeenCalledTimes(1)
+
+      // Pre-spawn hold check aborts launch before spawning when an install hold appears mid-startup.
+      const onSpawn = vi.fn()
+      await expect(
+        launchElectronSidecarRuntime({
+          executablePath: execPath,
+          profile: { path: join(root, 'profile'), persistent: true },
+          request: async () => ({}),
+          onSpawn,
+          isSpawnHeld: () => park.holds()
+        })
+      ).rejects.toBeInstanceOf(ElectronSidecarSpawnHeldError)
+      expect(onSpawn).not.toHaveBeenCalled()
+    } finally {
+      await watcher.close()
+    }
   })
 })

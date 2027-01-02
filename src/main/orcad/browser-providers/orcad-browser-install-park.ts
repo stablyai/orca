@@ -159,7 +159,7 @@ export function watchOrcadBrowserInstallPark(
       restartDelayMs = RESTART_RETRY_MIN_MS
       stopPollingIfEventDriven()
     } catch (error) {
-      if (controller.signal.aborted) {
+      if (controller.signal.aborted || (await park.holds())) {
         return
       }
       restartAt = now() + restartDelayMs

@@ -246,8 +246,10 @@ export async function commitServeSupervisorPark(
     await releaseServeSupervisorPark()
     throw new Error('Paused Orca serve services resumed before the install began.')
   }
+  // Commit only runs after verifying zero blockers; drop blockNewOnly so late-started helpers are stopped.
+  const { blockNewOnly: _blockNewOnly, ...parkRecord } = activePark.record
   const record: ServeParkRecord = {
-    ...activePark.record,
+    ...parkRecord,
     phase: 'commit',
     commitDeadlineAt: nowMs + SERVE_COMMIT_DEADLINE_MS,
     ...(desktopRestart
