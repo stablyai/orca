@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 
 const TAILSCALE_MAGIC_DNS = '100.100.100.100'
 const CACHE_TTL_MS = 5 * 60 * 1000
@@ -13,6 +13,7 @@ type CacheEntry = {
 }
 
 let cache: CacheEntry | null = null
+let inFlight: Promise<DnsDiagnostic | null> | null = null
 
 // Prefer locale-independent error codes; broad candidates only reread cached state, while misses hide useful hints.
 const NETWORK_LOOKUP_FAILURE_RE =
@@ -55,28 +56,35 @@ export function parseMacTailscaleDnsDiagnostic(scutilOutput: string): DnsDiagnos
   return { globalNameservers: nameservers }
 }
 
-function readMacTailscaleDnsDiagnostic(now = Date.now()): DnsDiagnostic | null {
+function readMacTailscaleDnsDiagnostic(now = Date.now()): Promise<DnsDiagnostic | null> {
   if (process.platform !== 'darwin') {
-    return null
+    return Promise.resolve(null)
   }
   if (cache && cache.expiresAt > now) {
-    return cache.diagnostic
+    return Promise.resolve(cache.diagnostic)
+  }
+  if (inFlight) {
+    return inFlight
   }
 
-  let diagnostic: DnsDiagnostic | null = null
-  try {
-    const output = execFileSync('/usr/sbin/scutil', ['--dns'], {
-      encoding: 'utf8',
-      timeout: 1500,
-      stdio: ['ignore', 'pipe', 'ignore']
-    })
-    diagnostic = parseMacTailscaleDnsDiagnostic(output)
-  } catch {
-    diagnostic = null
-  }
-
-  cache = { diagnostic, expiresAt: now + CACHE_TTL_MS }
-  return diagnostic
+  const probe = new Promise<DnsDiagnostic | null>((resolve) => {
+    execFile(
+      '/usr/sbin/scutil',
+      ['--dns'],
+      { encoding: 'utf8', timeout: 1500 },
+      (error, stdout) => {
+        const diagnostic = error ? null : parseMacTailscaleDnsDiagnostic(stdout)
+        cache = { diagnostic, expiresAt: Date.now() + CACHE_TTL_MS }
+        resolve(diagnostic)
+      }
+    )
+  }).finally(() => {
+    if (inFlight === probe) {
+      inFlight = null
+    }
+  })
+  inFlight = probe
+  return probe
 }
 
 // Provider-owned transports prevent direct repair; explain the macOS resolver state instead.
@@ -94,12 +102,28 @@ export function withMacTailscaleDnsHintForDiagnostic(
     : message
 }
 
-export function withMacTailscaleDnsHint(message: string, detail?: string | null): string {
+export async function withMacTailscaleDnsHint(
+  message: string,
+  detail?: string | null
+): Promise<string> {
   if (process.platform !== 'darwin') {
     return message
   }
   if (!isMacTailscaleDnsHintCandidate(message, detail)) {
     return message
   }
-  return appendMagicDnsHint(message, readMacTailscaleDnsDiagnostic())
+  return appendMagicDnsHint(message, await readMacTailscaleDnsDiagnostic())
+}
+
+/** Appends the macOS MagicDNS hint to a failed CLI result; clears coded fields since the hint is English-only. */
+export async function withMacTailscaleDnsHintForFailure<
+  T extends { success: true } | { success: false; error?: string; errorCode?: unknown }
+>(code: number | null, result: T, stderr: string): Promise<T> {
+  if (code === 0 || result.success || !result.error) {
+    return result
+  }
+  const hinted = await withMacTailscaleDnsHint(result.error, stderr)
+  return hinted === result.error
+    ? result
+    : { ...result, error: hinted, errorCode: undefined, errorParams: undefined }
 }

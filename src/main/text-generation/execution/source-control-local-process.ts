@@ -1,5 +1,6 @@
 import { StringDecoder } from 'node:string_decoder'
 import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
+import { withMacTailscaleDnsHintForFailure } from '../../network/macos-tailscale-dns-diagnostic'
 import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
@@ -214,12 +215,10 @@ export function runLocalSourceControlPlan(
         return
       }
       if (outputLimitExceeded) {
-        finalize({ success: false, ...textGenerationFailure('outputTooLarge', labelValue) })
-        return
+        return finalize({ success: false, ...textGenerationFailure('outputTooLarge', labelValue) })
       }
       if (child.outcomeLost) {
-        finalize({ success: false, ...agentHostFailure(plan.label) })
-        return
+        return finalize({ success: false, ...agentHostFailure(plan.label) })
       }
       let outputResult: InternalTextGenerationResult
       try {
@@ -240,7 +239,7 @@ export function runLocalSourceControlPlan(
           ...textGenerationFailure('agentReportedError', labelValue)
         }
       }
-      finalize(outputResult)
+      void withMacTailscaleDnsHintForFailure(code, outputResult, stderr).then(finalize)
     }
     child.stdin?.on?.('error', (error: Error) => {
       if (active()) {

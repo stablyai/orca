@@ -1,6 +1,7 @@
 import { StringDecoder } from 'node:string_decoder'
 import { isMissingProviderExecutable } from '../../provider-process/provider-executable-missing'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
+import { withMacTailscaleDnsHintForFailure } from '../../network/macos-tailscale-dns-diagnostic'
 import type { CommandTemplateBackslash } from '../../../shared/source-control/ai/generation/commit-message-prompt'
 import {
   getAgentModelProbeSpec,
@@ -256,13 +257,14 @@ async function discoverModelsOnce(
         if (!settled && !outputLimitExceeded) {
           failedExit = { exitCode: code, stdout, stderr }
         }
-        finish(
-          outputLimitExceeded
-            ? { success: false, error: `${spec.label} returned too much model data.` }
-            : listing
-              ? listingFailure(code)
-              : finalizeModelDiscoveryOutput(spec, stdout, stderr, code)
-        )
+        if (outputLimitExceeded) {
+          finish({ success: false, error: `${spec.label} returned too much model data.` })
+          return
+        }
+        const result = listing
+          ? listingFailure(code)
+          : finalizeModelDiscoveryOutput(spec, stdout, stderr, code)
+        void withMacTailscaleDnsHintForFailure(code, result, stderr).then(finish)
       }
       const listingFailure = (code: number | null): DiscoverCommitMessageModelsResult => {
         console.error('[commit-message] Model discovery failed:', {

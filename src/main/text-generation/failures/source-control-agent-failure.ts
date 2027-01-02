@@ -3,7 +3,6 @@ import {
   excerptAgentFailureOutput,
   sanitizeAgentFailureDetail
 } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
-import { withMacTailscaleDnsHint } from '../../network/macos-tailscale-dns-diagnostic'
 import {
   captureAgentGenerationFailureOutput,
   type AgentGenerationFailureOutput
@@ -90,12 +89,7 @@ function agentCliFailure(
             detail
           })
         : textGenerationFailure('cliFailed', { label, exitCode })
-  if (options?.includeLocalMacDnsHint === false) {
-    return failure
-  }
-  const hinted = withMacTailscaleDnsHint(failure.error, detail)
-  // The appended DNS hint is English-only, so a hinted message stays uncoded.
-  return hinted === failure.error ? failure : { error: hinted }
+  return failure
 }
 
 export function userFacingUnsafeWindowsBatchArgs(label: string): TextGenerationFailureFields {
@@ -174,7 +168,7 @@ export function finalizeFromAgentOutput(args: {
     return {
       success: false,
       ...(args.outputFormat === 'kimi-stream-json'
-        ? formatKimiGenerationFailure(findKimiGenerationFailure(stdout), stderr, code, options)
+        ? formatKimiGenerationFailure(findKimiGenerationFailure(stdout), stderr, code)
         : agentCliFailure(
             label,
             stdout,

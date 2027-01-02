@@ -1,5 +1,4 @@
 import { stripAnsiControlSequences } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
-import { withMacTailscaleDnsHint } from '../../network/macos-tailscale-dns-diagnostic'
 import {
   textGenerationFailure,
   type TextGenerationFailureFields
@@ -42,21 +41,15 @@ function isKimiOptionError(line: string): boolean {
 export function formatKimiGenerationFailure(
   declared: TextGenerationFailureFields | null,
   stderr: string,
-  code: number | null,
-  options: { includeLocalMacDnsHint?: boolean }
+  code: number | null
 ): TextGenerationFailureFields {
   if (declared) {
     return declared
   }
-  const failure =
+  return (
     stderrDiagnosis(stripAnsiControlSequences(stderr)) ??
     textGenerationFailure(code === null ? 'kimiInterrupted' : 'kimiFailed')
-  if (options.includeLocalMacDnsHint === false) {
-    return failure
-  }
-  const hinted = withMacTailscaleDnsHint(failure.error, stderr)
-  // The appended DNS hint is English-only, so a hinted message stays uncoded.
-  return hinted === failure.error ? failure : { error: hinted }
+  )
 }
 
 function stderrDiagnosis(stderr: string): TextGenerationFailureFields | null {

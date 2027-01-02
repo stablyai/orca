@@ -15,7 +15,6 @@
 1 src/main/emulator/serve-sim-runtime-materializer.ts
 3 src/main/filesystem/atomic-file-publication.ts
 1 src/main/ipc/worktrees/paths/worktree-logic.ts
-1 src/main/network/macos-tailscale-dns-diagnostic.ts
 1 src/main/opencode/status-hooks/legacy-plugin-acl-retry.ts
 1 src/main/orcad/instance-lock/orcad-data-root-privacy.ts
 2 src/main/orcad/native-runtime/node-pty-precondition.ts

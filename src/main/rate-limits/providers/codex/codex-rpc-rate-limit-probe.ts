@@ -233,10 +233,10 @@ function codexRpcErrorResult(
   }
 }
 
-function formatCodexRpcFailure(
+async function formatCodexRpcFailure(
   response: Exclude<CodexAppServerRpcResult, { kind: 'ok' | 'aborted' | 'timeout' }>,
   codexCommand: string
-): { message: string; missingBinary: boolean } {
+): Promise<{ message: string; missingBinary: boolean }> {
   let rawMessage: string
   if (response.kind === 'exit') {
     rawMessage = describeCodexRpcExit(response.code, response.signal, response.stderr)
@@ -250,7 +250,7 @@ function formatCodexRpcFailure(
     rawMessage = response.message
   }
   return {
-    message: withMacTailscaleDnsHint(rawMessage, response.stderr),
+    message: await withMacTailscaleDnsHint(rawMessage, response.stderr),
     missingBinary: false
   }
 }
@@ -273,7 +273,7 @@ export async function readCodexRateLimitsViaRpc(
   if (response.kind === 'timeout') {
     return codexRpcErrorResult('RPC timeout')
   }
-  const { message, missingBinary } = formatCodexRpcFailure(response, options.codexCommand)
+  const { message, missingBinary } = await formatCodexRpcFailure(response, options.codexCommand)
   const failureKind =
     response.kind === 'rpc-error' ? classifyCodexRpcErrorFailureKind(response.message) : undefined
   return codexRpcErrorResult(message, missingBinary ? 'unavailable' : 'error', failureKind)
@@ -300,7 +300,7 @@ export async function consumeCodexResetCreditViaRpc(
   ) {
     throw new CodexRpcMethodUnsupportedError(response.message)
   }
-  const { message } = formatCodexRpcFailure(response, options.codexCommand)
+  const { message } = await formatCodexRpcFailure(response, options.codexCommand)
   throw new Error(response.kind === 'rpc-error' ? `Codex reset failed: ${message}` : message)
 }
 
