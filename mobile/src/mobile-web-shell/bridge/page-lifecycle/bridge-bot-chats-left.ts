@@ -4,7 +4,7 @@ import * as z from 'zod'
 export const BRIDGE_BOT_CHATS_LEFT_GRANT = 'botChatsLeft'
 export const BRIDGE_BOT_CHATS_LEFT_NOTIFY = 'botChatsLeft'
 
-export const BotChatsLeftSchema = z.object({
+const BotChatsLeftSchema = z.object({
   /** Read only from an app page, which serves many computers. */
   hostId: z.string().min(1).max(256),
   message: z.string().min(1).max(1_000)
