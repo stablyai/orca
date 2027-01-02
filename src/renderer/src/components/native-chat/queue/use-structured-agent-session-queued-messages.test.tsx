@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
@@ -19,6 +19,7 @@ import {
   retainUnconfirmed
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
 import { takeStructuredAgentSessionSendSlot } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
+import { NativeChatQueueHeader } from './NativeChatQueueHeader'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
 
 afterEach(() => {
@@ -343,4 +344,59 @@ it('keeps a queued send drawn between the host reply and the list that holds its
     queuedMessages: [{ ...messages[1], messageId: entry.clientMessageId }]
   })
   expect(drawn()).toEqual([entry.clientMessageId])
+})
+
+it('never deletes the queue with a click left over from a Resume that went away', () => {
+  // The test DOM has no layout: Resume, the only element measured, always reports this area.
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 10, 80, 24))
+  const onClearAll = vi.fn()
+  const header = (limitHeld: boolean, queuePending: 'resume' | null = null) => (
+    <NativeChatQueueHeader
+      foldRef={null}
+      count={2}
+      attentionCaption={null}
+      pause={{ reason: 'stopped' }}
+      limit={null}
+      limitHeld={limitHeld}
+      queuePending={queuePending}
+      clearable
+      clearCapable
+      expanded
+      listId="queue"
+      onToggle={() => {}}
+      onClearAll={onClearAll}
+      resumeHeld={false}
+      onResume={() => {}}
+    />
+  )
+  const view = render(header(false))
+  const clearAll = () => view.getByRole('button', { name: 'Clear all' })
+  const still = { clientX: 140, clientY: 20 }
+  const resumeGoes = () => {
+    view.rerender(header(true))
+    fireEvent.pointerOver(clearAll(), still)
+  }
+
+  fireEvent.pointerMove(view.getByRole('button', { name: 'Resume' }), still)
+  resumeGoes()
+  fireEvent.click(clearAll(), { ...still, detail: 1 })
+  expect(onClearAll).not.toHaveBeenCalled()
+  // Enter and Space click with no detail; a screen reader clicks the button's center.
+  fireEvent.click(clearAll(), { detail: 0 })
+  expect(onClearAll).toHaveBeenCalledTimes(1)
+  fireEvent.click(clearAll(), { clientX: 130, clientY: 22, detail: 1 })
+  expect(onClearAll).toHaveBeenCalledTimes(2)
+  fireEvent.pointerMove(clearAll(), { clientX: 90, clientY: 20 })
+  fireEvent.click(clearAll(), { clientX: 90, clientY: 20, detail: 1 })
+  expect(onClearAll).toHaveBeenCalledTimes(3)
+
+  // Pressed: Resume greys out and takes no pointer events, so only the header sees them.
+  view.rerender(header(false, 'resume'))
+  fireEvent.pointerMove(clearAll(), still)
+  resumeGoes()
+  fireEvent.click(clearAll(), { ...still, detail: 1 })
+  expect(onClearAll).toHaveBeenCalledTimes(3)
+  fireEvent.pointerLeave(clearAll())
+  fireEvent.click(clearAll(), { ...still, detail: 1 })
+  expect(onClearAll).toHaveBeenCalledTimes(4)
 })

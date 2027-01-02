@@ -103,14 +103,14 @@ export function NativeChatUsageLimitCard({
   const scheduled: ScheduledAutoContinue | null = auto?.kind === 'scheduled' ? auto : null
   // When Continue applies: the provider's reset, or earlier once the chat moved accounts.
   const manualAt = validResetAt(view.usageLimitContinueAt ?? limit?.resetsAt) ?? undefined
-  const passed = useUsageLimitContinueClock(manualAt)
+  const passed = useUsageLimitContinueClock(manualAt, view.usageLimitClockOffsetMs)
   // Continue can apply before the provider's reset (an account switch); only the reset itself
   // says the limit has reset. Also wake on local day/zone changes for schedule-only cards.
   const resetAt = validResetAt(limit?.resetsAt) ?? undefined
   const resetIsManual = resetAt === manualAt
   const secondaryWakeAt =
     manualAt === undefined ? scheduled?.resetsAt : resetIsManual ? undefined : resetAt
-  const resetPassedAlone = useUsageLimitContinueClock(secondaryWakeAt)
+  const resetPassedAlone = useUsageLimitContinueClock(secondaryWakeAt, view.usageLimitClockOffsetMs)
   const usageAgain = resetIsManual ? passed : resetAt !== undefined && resetPassedAlone
   // This machine's setting configures only its own chats: a remote host offers just a published
   // schedule to cancel, and a local host without the feature offers nothing.

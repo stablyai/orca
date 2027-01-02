@@ -1,11 +1,13 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { usageLimitLocalWake } from '../queue/structured-agent-session-queue-request'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 
-/** Whether Continue applies yet. One wake at `at`; focus and visibility recheck a changed clock. */
+/** Whether Continue applies yet. One local wake; focus and visibility recheck a changed clock. */
 // The subscription only invalidates the view; fresh wall time decides on every read.
-export function useUsageLimitContinueClock(at: number | undefined): boolean {
+export function useUsageLimitContinueClock(deadline: number | undefined, offsetMs = 0): boolean {
+  const at = usageLimitLocalWake(deadline, offsetMs)
   const subscribe = useCallback(
     (invalidate: () => void) => {
       if (at === undefined) {

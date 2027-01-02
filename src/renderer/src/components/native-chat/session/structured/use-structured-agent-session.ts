@@ -303,6 +303,7 @@ export function useStructuredAgentSession(
     forkSupport: transportEnabled ? options.forkSupport : undefined,
     /** The host's newest turn record, which places a live turn whose record is not loaded. */
     latestTurn: transportState.latestTurn,
+    hostClock: transportEnabled ? state.hostClock : undefined,
     /** The host's prompts still waiting on the person and its working answer. */
     hostWork: transportState.hostWork,
     /** Client minus host clock, for background work that outlives its turn. */
