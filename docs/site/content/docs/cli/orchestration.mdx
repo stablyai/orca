@@ -39,6 +39,8 @@ If one of these commands fails before Orca returns a receipt, for example a bad 
 
 If you validate `--full --json` output against Orca's runtime response envelope, where `ok: false` always comes with `error`, also accept `ok: false` with `result` for these commands.
 
+Since v1.4.246, `run-show`, `run-current`, and `run-use` omit `result.run` from concise JSON. Read `result.runId` for the ID. If your script reads `result.run.coordinator_handle`, pass `--full --json`. With these flags, `run-current` returns `null` for `result.run` when no Run is bound. A Run without a coordinator terminal has a `null` handle.
+
 ## Core model
 
 - **Run** — durable namespace and home inbox. Never schedules or places workers.
