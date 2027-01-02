@@ -12,7 +12,8 @@ import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   matchComposedSearchText,
-  toComposedSearchQuery
+  toComposedSearchQuery,
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 export type DirEntry = {
@@ -33,12 +34,11 @@ export function filterEntries(entries: DirEntry[], filter: string): DirEntry[] {
   if (isRemoteFileBrowserFilterQueryTooLarge(filter)) {
     return []
   }
-  const trimmedFilter = filter.trim()
-  if (!trimmedFilter) {
-    return entries
-  }
-  const query = toComposedSearchQuery(foldSearchText(trimmedFilter))
-  return entries.filter((e) => includesComposedSearchText(foldSearchText(e.name), query))
+  const words = toSearchWords(filter)
+  return entries.filter((e) => {
+    const folded = foldSearchText(e.name)
+    return words.every((word) => includesComposedSearchText(folded, word))
+  })
 }
 
 // Enter prefers a unique folder; otherwise a unique file shows a hint, and ambiguous matches do nothing.
