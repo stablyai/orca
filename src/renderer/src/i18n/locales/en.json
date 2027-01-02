@@ -1687,6 +1687,7 @@
         "noSpaceHint": "No space included — double-click will select across spaces."
       },
       "fontSize": {
+        "zoomStep": "Terminal zoom shortcut step",
         "decrease": "Decrease font size",
         "increase": "Increase font size"
       },

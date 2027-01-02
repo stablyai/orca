@@ -373,6 +373,7 @@
         "noSpaceHint": "未包含空格，双击会跨空格选择"
       },
       "fontSize": {
+        "zoomStep": "终端快捷键缩放步长",
         "decrease": "减小字体大小",
         "increase": "增大字体大小"
       },

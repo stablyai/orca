@@ -8,6 +8,7 @@ import { getPaneOwnedActiveHelperTextarea } from '../input/focus/regular-termina
 import {
   clearTerminalFontSizeOverride,
   getTerminalFontSizeOverride,
+  nextTerminalFontSize,
   setTerminalFontSizeOverride
 } from './terminal-font-size-overrides'
 
@@ -15,7 +16,7 @@ type FontZoomDeps = {
   isActive: boolean
   containerRef: React.RefObject<HTMLElement | null>
   managerRef: React.RefObject<PaneManager | null>
-  settingsRef: React.RefObject<{ terminalFontSize?: number } | null>
+  settingsRef: React.RefObject<{ terminalFontSize?: number; terminalFontZoomStep?: number } | null>
 }
 
 export function useTerminalFontZoom({
@@ -28,9 +29,6 @@ export function useTerminalFontZoom({
     if (!isActive) {
       return
     }
-    const MIN_FONT_SIZE = 8
-    const MAX_FONT_SIZE = 32
-    const FONT_SIZE_STEP = 1
 
     return subscribeTerminalZoom((direction) => {
       const container = containerRef.current
@@ -54,10 +52,11 @@ export function useTerminalFontZoom({
         nextSize = globalSize
         clearTerminalFontSizeOverride(pane.leafId)
       } else {
-        nextSize =
-          direction === 'in'
-            ? Math.min(MAX_FONT_SIZE, currentSize + FONT_SIZE_STEP)
-            : Math.max(MIN_FONT_SIZE, currentSize - FONT_SIZE_STEP)
+        nextSize = nextTerminalFontSize(
+          currentSize,
+          direction,
+          settingsRef.current?.terminalFontZoomStep
+        )
         setTerminalFontSizeOverride(pane.leafId, nextSize)
       }
 

@@ -3182,6 +3182,7 @@
         "noSpaceHint": "Nenhum espaço incluído — a seleção por clique duplo atravessará os espaços."
       },
       "fontSize": {
+        "zoomStep": "Passo de zoom dos atalhos do terminal",
         "decrease": "Diminuir tamanho da fonte",
         "increase": "Aumentar tamanho da fonte"
       },

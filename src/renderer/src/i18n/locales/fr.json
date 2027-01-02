@@ -1157,6 +1157,7 @@
         "noSpaceHint": "Aucun espace inclus — le double-clic sélectionnera au-delà des espaces."
       },
       "fontSize": {
+        "zoomStep": "Pas de zoom des raccourcis du terminal",
         "decrease": "Réduire la taille de police",
         "increase": "Augmenter la taille de police"
       },

@@ -351,6 +351,7 @@
         "noSpaceHint": "공백이 없습니다. 더블클릭하면 공백을 넘어 선택됩니다."
       },
       "fontSize": {
+        "zoomStep": "터미널 확대/축소 단축키 간격",
         "decrease": "글꼴 크기 줄이기",
         "increase": "글꼴 크기 늘리기"
       },

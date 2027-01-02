@@ -1699,6 +1699,7 @@
         "deferred": "Wenn du dieses Limit änderst, startet der Terminal-Daemon."
       },
       "fontSize": {
+        "zoomStep": "Zoomschritt für Terminal-Tastenkürzel",
         "decrease": "Schrift verkleinern",
         "increase": "Schrift vergrößern"
       },

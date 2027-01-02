@@ -83,6 +83,20 @@ describe('settings.json', () => {
     expect(service.getStatus()).toMatchObject({ state: 'ok', pendingCount: 0 })
   })
 
+  it('keeps the old terminal zoom step until a half-pixel step is saved', async () => {
+    writeFileSync(path, '{"terminal.fontSize": 10}')
+    const { store, service } = await launch()
+    expect(store.getSettings().terminalFontZoomStep).toBe(1)
+
+    store.updateSettings({ terminalFontZoomStep: 0.5 })
+    await service.flush()
+    expect(fileValues()).toEqual({ 'terminal.fontSize': 10, 'terminal.fontZoomStep': 0.5 })
+    await quit()
+
+    const reopened = await launch()
+    expect(reopened.store.getSettings().terminalFontZoomStep).toBe(0.5)
+  })
+
   it('lets an existing file win over the profile and adds the choices it lacks', async () => {
     openProfile().updateSettings({ terminalFontSize: 19, theme: 'dark' })
     await saveProfile()

@@ -25,7 +25,7 @@ import { getTerminalConfigImportSearchEntries } from '../configuration/terminal-
 import { getTerminalPaneAppearanceSearchEntries } from './terminal-pane-appearance-search'
 import { getTerminalWindowSearchEntries } from './terminal-window-search'
 import { Button } from '../../../ui/button'
-import { SettingsRow } from '../../form-controls/SettingsFormControls'
+import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { FontAutocomplete } from '../../appearance/fonts/FontAutocomplete'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -93,6 +93,7 @@ export function TerminalAppearanceSection({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: TerminalAppearanceSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const pixelUnit = t('auto.components.settings.TerminalFontSizeSetting.9b5252c85a', 'px')
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const [previewFontFamily, setPreviewFontFamily] = useState<string | null>(null)
@@ -128,7 +129,7 @@ export function TerminalAppearanceSection({
     !isSearching || themeCatalogMatches || (!onServer && previewAdvancedMatches)
   const primaryTypographyMatches = matchesSettingsSearch(
     searchQuery,
-    terminalTypographyEntries.slice(0, 2)
+    terminalTypographyEntries.slice(0, 3)
   )
   const configImportMatches =
     showDesktopThemeImports && matchesSettingsSearch(searchQuery, configImportEntries)
@@ -257,6 +258,27 @@ export function TerminalAppearanceSection({
                   onRequestSuggestions={onRequestFontSuggestions}
                   onChange={(value) => updateSettings({ terminalFontFamily: value })}
                   onPreviewFontFamily={setPreviewFontFamily}
+                />
+              }
+            />
+          </SearchableSetting>
+
+          <SearchableSetting
+            title={terminalTypographyEntries[2].title}
+            keywords={terminalTypographyEntries[2].keywords}
+            forceVisible={forceVisiblePrimary}
+          >
+            <SettingsRow
+              label={terminalTypographyEntries[2].title}
+              control={
+                <SettingsSegmentedControl<0.5 | 1>
+                  ariaLabel={terminalTypographyEntries[2].title}
+                  value={settings.terminalFontZoomStep ?? 1}
+                  onChange={(step) => updateSettings({ terminalFontZoomStep: step })}
+                  options={[
+                    { value: 1, label: `1 ${pixelUnit}` },
+                    { value: 0.5, label: `0.5 ${pixelUnit}` }
+                  ]}
                 />
               }
             />

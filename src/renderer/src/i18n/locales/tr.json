@@ -1699,6 +1699,7 @@
         "noSpaceHint": "Boşluk ayırıcı olarak eklenmedi. Çift tıklama, boşlukla ayrılan sözcükleri birlikte seçer."
       },
       "fontSize": {
+        "zoomStep": "Terminal yakınlaştırma kısayolu adımı",
         "decrease": "Yazı boyutunu küçült",
         "increase": "Yazı boyutunu büyüt"
       },

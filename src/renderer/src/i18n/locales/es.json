@@ -373,6 +373,7 @@
         "noSpaceHint": "No se incluye el espacio: el doble clic seleccionará a través de los espacios."
       },
       "fontSize": {
+        "zoomStep": "Paso de zoom con atajos del terminal",
         "decrease": "Reducir el tamaño de fuente",
         "increase": "Aumentar el tamaño de fuente"
       },

@@ -1,10 +1,11 @@
+import type { SettingsSearchEntry } from '../../search/settings-search'
 import { getTerminalBoldFontWeightSearchEntry } from './terminal-bold-font-weight-search'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getTerminalImageSearchEntries } from './terminal-image-search'
 
-const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
+const getTypographyCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.terminal.search.8afdce471f', 'Font size'),
     description: translate(
@@ -27,6 +28,13 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
       ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
       ['auto.components.settings.terminal.search.103cdb862f', 'typography'],
       ['auto.components.settings.terminal.search.b0bb76ae6b', 'font']
+    ])
+  },
+  {
+    title: translate('settings.terminal.fontSize.zoomStep', 'Terminal zoom shortcut step'),
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+      ['auto.components.settings.terminal.search.33031c1465', 'text size']
     ])
   },
   {
@@ -77,11 +85,11 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
 ])
 
 export const getTerminalTypographySearchEntries = createLocalizedCatalog(() => [
-  ...getTerminalTypographySearchEntryCatalog()
+  ...getTypographyCatalog()
 ])
 
 export const getTerminalAdvancedTypographySearchEntries = createLocalizedCatalog(() =>
-  getTerminalTypographySearchEntryCatalog().slice(2)
+  getTypographyCatalog().slice(3)
 )
 
 export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [

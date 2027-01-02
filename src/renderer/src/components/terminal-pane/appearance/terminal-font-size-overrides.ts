@@ -12,3 +12,12 @@ export function setTerminalFontSizeOverride(leafId: string, fontSize: number): v
 export function clearTerminalFontSizeOverride(leafId: string): void {
   fontSizeByLeafId.delete(leafId)
 }
+
+export function nextTerminalFontSize(
+  currentSize: number,
+  direction: 'in' | 'out',
+  configuredStep?: number
+): number {
+  const step = configuredStep === 0.5 ? 0.5 : 1
+  return direction === 'in' ? Math.min(32, currentSize + step) : Math.max(8, currentSize - step)
+}

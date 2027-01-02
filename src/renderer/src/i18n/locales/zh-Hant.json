@@ -1696,6 +1696,7 @@
         "noSpaceHint": "未包含空格 — 按兩下會跨越空格選取。"
       },
       "fontSize": {
+        "zoomStep": "終端機快捷鍵縮放步長",
         "decrease": "減小字型大小",
         "increase": "增大字型大小"
       },

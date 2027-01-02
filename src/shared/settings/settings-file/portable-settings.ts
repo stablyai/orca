@@ -98,6 +98,7 @@ const PORTABLE_SETTINGS = {
 
   // Terminal
   terminalFontSize: setting('terminal.fontSize', range(4, 100)),
+  terminalFontZoomStep: setting('terminal.fontZoomStep', (value) => value === 1 || value === 0.5),
   terminalFontFamily: setting('terminal.fontFamily', text),
   terminalFontWeight: setting('terminal.fontWeight', range(1, 1000)),
   terminalFontWeightBold: setting('terminal.boldFontWeight', range(1, 1000)),

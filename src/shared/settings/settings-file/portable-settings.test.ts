@@ -89,6 +89,8 @@ describe('portable settings', () => {
   it('rejects values that would break the app', () => {
     expect(isValidPortableSetting('terminalFontSize', -1)).toBe(false)
     expect(isValidPortableSetting('terminalFontSize', '14')).toBe(false)
+    expect(isValidPortableSetting('terminalFontZoomStep', 0.75)).toBe(false)
+    expect(isValidPortableSetting('terminalFontZoomStep', '0.5')).toBe(false)
     expect(isValidPortableSetting('theme', 'neon')).toBe(false)
     expect(isValidPortableSetting('theme', null)).toBe(false)
     expect(isValidPortableSetting('uiLanguage', 'xx')).toBe(false)
