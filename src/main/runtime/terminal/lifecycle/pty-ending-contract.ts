@@ -12,6 +12,7 @@ import type { HeadlessScreens } from '../output/headless-screens-contract'
 import type { TerminalOutput } from '../output/terminal-output-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { TerminalStops } from '../stop/terminal-stops-contract'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { TerminalViews } from '../view/terminal-views-contract'
 import type { PtyHost } from './pty-host-contract'
 import type { PtyPruning } from './pty-pruning-contract'
@@ -28,12 +29,14 @@ export type PtyEnding = {
       providerExitObserved?: boolean
       viewShown?: boolean
       hostLost?: boolean
+      hostCrashed?: boolean
       paneRespawning?: boolean
     }
   ): Promise<void>
 }
 
 export type PtyEndingDeps = {
+  mainSurfaces: MainSurfaces
   host: RuntimeHost
   orchestration: RuntimeOrchestration
   records: TerminalRecords

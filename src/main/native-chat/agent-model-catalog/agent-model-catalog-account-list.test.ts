@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import { readClaudeCatalogObservation } from '../../claude/model-catalog/claude-model-catalog-observation'
+import { acpModelCatalogStampWithConfig } from '../../acp/discovery/acp-model-catalog-input-stamp'
+import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
 import { seedAccountList } from './agent-model-catalog-account-list'
+import { createAgentModelCatalogService } from './agent-model-catalog-service'
 import type { AgentModelCatalogServiceDeps } from './agent-model-catalog-service-contract'
 import { AgentModelCatalogStore, type AgentModelCatalogSuccess } from './agent-model-catalog-store'
 
@@ -31,6 +34,27 @@ function seed(store: AgentModelCatalogStore): void {
     'claude'
   )
 }
+
+it('keeps a chat default through a miss but rejects settings first observed after launch', () => {
+  const store = new AgentModelCatalogStore()
+  const launch = store.captureCatalogInputs()
+  launch.observe('account', 'before')
+  const lookup = store.captureCatalogInputs()
+
+  store.observeInputs('account', undefined)
+  expect(lookup.observe('account', 'before')).toBe(false)
+  expect(launch.currentLaunchDefault('account')).toBe(true)
+
+  const delayed = store.captureCatalogInputs()
+  delayed.observe('account', 'after', undefined, true)
+  expect(delayed.currentDefault('account')).toBe(false)
+  expect(launch.currentDefault('account')).toBe(false)
+  delayed.observe('cold', 'first', undefined, true)
+  expect(delayed.currentLaunchDefault('cold')).toBe(false)
+  delayed.release()
+  lookup.release()
+  launch.release()
+})
 
 it('seeds the account list from what a signed-out probe reported, never from a listing it only kept', () => {
   const store = new AgentModelCatalogStore({ now: () => 1000 })
@@ -108,4 +132,96 @@ it('clears an ordinary failure on a settled incomplete listing', () => {
 
   recordProbe(store, { origin: 'probe', complete: false, models: models(['claude-sonnet']) })
   expect(store.failure('exact')).toBeNull()
+})
+
+it.each([
+  {
+    order: 'folder first',
+    readers: ['/workspace', undefined],
+    runs: ['/workspace'],
+    answers: [{ models: [{ id: 'folder-model' }] }, { models: [{ id: 'folder-model' }] }]
+  },
+  {
+    order: 'account first',
+    readers: [undefined, '/workspace'],
+    runs: ['', '/workspace'],
+    answers: [{ origin: 'unknown', listingInProgress: true }, { models: [{ id: 'folder-model' }] }]
+  },
+  {
+    order: 'folder, then a chat in the home folder',
+    readers: ['/workspace', '/test-home'],
+    runs: ['/workspace'],
+    answers: [{ models: [{ id: 'folder-model' }] }, { models: [{ id: 'folder-model' }] }]
+  }
+])('gives a folder reader its own list and lets an account reader join it: $order', async (row) => {
+  const store = new AgentModelCatalogStore()
+  const started = Promise.withResolvers<void>()
+  const listed = Promise.withResolvers<void>()
+  const runs: string[] = []
+  const list = async (folder: string) => {
+    runs.push(folder)
+    started.resolve()
+    await listed.promise
+    return { ...signedIn, models: models([folder ? 'folder-model' : 'account-model']) }
+  }
+  const service = createAgentModelCatalogService({
+    store,
+    getConversation: () => undefined,
+    getRecord: () => undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: async () => ({ variable: 'XDG_DATA_HOME', path: '/account' }),
+    probes: {
+      kilo: Object.assign(async () => list(''), {
+        resolve: async (_home: unknown, folder: string) => ({
+          identity: folder,
+          ...(await acpModelCatalogStampWithConfig(KILO_LAUNCH_SPEC, {
+            command: '/test-home/kilo',
+            prefixArgs: [],
+            env: {},
+            homePath: '/test-home',
+            workspace: folder
+          })),
+          run: () => list(folder)
+        })
+      })
+    }
+  })
+  try {
+    const [first, second] = row.readers.map((workspacePath) => ({
+      agent: 'kilo',
+      waitForListing: true,
+      workspacePath
+    }))
+    const firstRead = service.read(first)
+    await started.promise
+    const secondRead = service.read(second)
+    await service.demandAndRead({ ...second, waitForListing: undefined })
+    listed.resolve()
+    expect(await Promise.all([firstRead, secondRead])).toMatchObject(row.answers)
+    expect(runs).toEqual(row.runs)
+  } finally {
+    listed.resolve()
+    await service.stop()
+  }
+})
+
+it('re-reads an expired MiMo Code list after 15 minutes without dropping models of an unreachable provider', async () => {
+  let now = 1_000_000
+  const store = new AgentModelCatalogStore({ now: () => now })
+  store.observeInputs('picker', 'setup')
+  const listing = (ids: string[]): AgentModelCatalogSuccess => ({
+    origin: 'probe',
+    complete: true,
+    models: models(ids)
+  })
+  store.recordSuccess('picker', 'mimo-code', listing(['a', 'provider-b/model']), 'discovery')
+  now += 15 * 60_000
+  expect(store.probeDue('picker')).toBe(true)
+
+  await store.refresh('picker', 'mimo-code', async () => listing(['a', 'provider-c/new']))
+  expect(store.get('picker')?.models.map(({ id }) => id)).toEqual([
+    'a',
+    'provider-c/new',
+    'provider-b/model'
+  ])
 })

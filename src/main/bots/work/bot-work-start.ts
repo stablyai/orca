@@ -1,5 +1,5 @@
 // Records a worker a bot started, under the conversation or chat its turn came from.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { botOfHome } from '../workspaces/bot-home-membership'
 import type { BotTurnAddress, BotWorkRecord } from './bot-work-record'
 import type { BotWorkHost } from './bot-work-store'
@@ -12,12 +12,19 @@ import type { BotWorkHost } from './bot-work-store'
 export function prepareBotWorkerStart(
   runtime: {
     bots: { list: () => readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[] }
-    botWork: Pick<BotWorkRecord, 'turnOf' | 'started'>
+    botWork: Pick<BotWorkRecord, 'turnOf' | 'started'> &
+      Partial<Pick<BotWorkRecord, 'reopenSuperseded'>>
     /** 'local', or the paired server a Dispatch runs on. */
     hostOf: (dispatchId: string) => BotWorkHost
   },
   callerSession: { sessionId: string; workspaceId: string } | undefined
-): (start: { taskId: string; dispatchId: string }) => Promise<void> {
+): (start: {
+  taskId: string
+  dispatchId: string
+  reusedTerminal?: boolean
+  followUpDispatchIds?: readonly string[]
+  resolveFollowUpLineage?: () => Promise<readonly string[]>
+}) => Promise<void> {
   const turn = Promise.resolve()
     .then(async (): Promise<BotTurnAddress | null> => {
       const bot = botOfHome(runtime.bots, callerSession)
@@ -33,17 +40,40 @@ export function prepareBotWorkerStart(
       )
     })
     .catch(warnUnrecorded)
-  return ({ taskId, dispatchId }) =>
-    turn
-      .then(async (address) => {
-        if (address) {
-          const host = runtime.hostOf(dispatchId)
-          await runtime.botWork.started(address, { taskId, dispatchId, host })
+  return async ({
+    taskId,
+    dispatchId,
+    reusedTerminal,
+    followUpDispatchIds,
+    resolveFollowUpLineage
+  }) => {
+    try {
+      const hasBots = runtime.bots.list().length > 0
+      const seedReopened =
+        hasBots && followUpDispatchIds && followUpDispatchIds.length > 0
+          ? runtime.botWork.reopenSuperseded?.(followUpDispatchIds)
+          : undefined
+      const [address, lineageIds] = await Promise.all([
+        turn,
+        hasBots && resolveFollowUpLineage ? resolveFollowUpLineage() : undefined,
+        seedReopened
+      ])
+      if (hasBots && lineageIds && lineageIds.length > 0) {
+        const extra = followUpDispatchIds
+          ? lineageIds.filter((id) => !followUpDispatchIds.includes(id))
+          : lineageIds
+        if (extra.length > 0) {
+          await runtime.botWork.reopenSuperseded?.(extra)
         }
-      })
-      .catch((error: unknown) => {
-        warnUnrecorded(error)
-      })
+      }
+      if (address && !reusedTerminal) {
+        const host = runtime.hostOf(dispatchId)
+        await runtime.botWork.started(address, { taskId, dispatchId, host })
+      }
+    } catch (error: unknown) {
+      warnUnrecorded(error)
+    }
+  }
 }
 
 function warnUnrecorded(error: unknown): null {

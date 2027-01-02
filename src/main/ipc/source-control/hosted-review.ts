@@ -22,7 +22,8 @@ import {
   getLocalProjectGhExecOptions,
   getLocalProjectWorktreeGitOptions
 } from '../../workspaces/execution-host/project-runtime-git-options'
-import { getInteractiveSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { getHostedReviewCreationOptions } from '../../runtime/workspaces/source-control/hosted-review-checkouts'
+import { countPR } from '../../stats/count-pr'
 import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -37,7 +38,8 @@ async function resolveHostedReviewWorktreePath(
   store: Store,
   worktreePath: string | undefined,
   /** Read-only checks may trust a fresh catalog; creating a review re-lists Git first. */
-  membership: 'cached-ok' | 'live'
+  membership: 'cached-ok' | 'live',
+  keepDistrosStopped = false
 ): Promise<string> {
   if (!worktreePath) {
     return repo.path
@@ -65,7 +67,10 @@ async function resolveHostedReviewWorktreePath(
   ) {
     return resolvedWorktreePath
   }
-  const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const localGitOptions = {
+    ...getLocalProjectWorktreeGitOptions(store, repo),
+    ...(keepDistrosStopped ? { keepDistrosStopped } : {})
+  }
   // Why: a write refuses on a failed listing with Git's own error, not a false "does not belong".
   const listing = { strict: membership === 'live' }
   const repoWorktrees = await listRepoWorktreeGraph(
@@ -89,24 +94,32 @@ export function registerHostedReviewHandlers(
     async (_event, args: HostedReviewCreationEligibilityArgs) => {
       const repo = assertRegisteredRepoForBranch(args, store)
       const localGitOptions = getLocalProjectGhExecOptions(store, repo)
+      const wake = args.wakeWslDistro === true
       // Source Control asks on mount; only the user's Create PR may start a stopped distro.
       return guardWslUncPathAccess(
         repo.path,
-        async () => {
-          const worktreePath = await resolveHostedReviewWorktreePath(
-            repo,
-            store,
-            args.worktreePath,
-            'cached-ok'
-          )
-          return getHostedReviewCreationEligibility({
-            ...args,
-            repoPath: worktreePath,
-            executionHostId: getStoredRepoExecutionHostId(repo),
-            localGitExecOptions: { ...localGitOptions, admissionTier: 'interactive' as const }
-          })
-        },
-        { wake: args.wakeWslDistro === true, wslDistro: localGitOptions.wslDistro }
+        () =>
+          // The worktree may be in a distro its project isn't in.
+          guardWslUncPathAccess(
+            args.worktreePath ?? repo.path,
+            async () => {
+              const worktreePath = await resolveHostedReviewWorktreePath(
+                repo,
+                store,
+                args.worktreePath,
+                'cached-ok',
+                !wake
+              )
+              return getHostedReviewCreationEligibility({
+                ...args,
+                repoPath: worktreePath,
+                executionHostId: getStoredRepoExecutionHostId(repo),
+                localGitExecOptions: { ...localGitOptions, admissionTier: 'interactive' as const }
+              })
+            },
+            { wake }
+          ),
+        { wake, wslDistro: localGitOptions.wslDistro }
       )
     }
   )
@@ -119,25 +132,12 @@ export function registerHostedReviewHandlers(
       args.worktreePath,
       'live'
     )
-    const localGitOptions = {
-      ...getLocalProjectGhExecOptions(store, repo),
-      admissionTier: 'interactive' as const
-    }
-    // Exclude Orca-owned symlinks from local dirty checks; remote paths must never read or cache unrelated local orca.yaml files (#10451).
-    const sharedLinkPaths = getRepoSshConnectionId(repo)
-      ? []
-      : await getInteractiveSharedLinkPaths(repo, 'review')
-    const executionOptions =
-      Object.keys(localGitOptions).length > 0 || sharedLinkPaths.length > 0
-        ? {
-            ...(Object.keys(localGitOptions).length > 0
-              ? { localGitExecOptions: localGitOptions }
-              : {}),
-            ...(sharedLinkPaths.length > 0
-              ? { sharedLinks: { repoPath: repo.path, paths: sharedLinkPaths } }
-              : {})
-          }
-        : undefined
+    const executionOptions = await getHostedReviewCreationOptions(repo, {
+      localGitExecOptions: {
+        ...getLocalProjectGhExecOptions(store, repo),
+        admissionTier: 'interactive'
+      }
+    })
     const input = {
       provider: args.provider,
       base: args.base,
@@ -148,16 +148,9 @@ export function registerHostedReviewHandlers(
       ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
     }
     const executionHostId = getStoredRepoExecutionHostId(repo)
-    const result = executionOptions
-      ? await createHostedReview(worktreePath, input, executionHostId, executionOptions)
-      : await createHostedReview(worktreePath, input, executionHostId)
-    if (result.ok && !stats.hasCountedPR(result.url)) {
-      stats.record({
-        type: 'pr_created',
-        at: Date.now(),
-        repoId: repo.id,
-        meta: { prNumber: result.number, prUrl: result.url }
-      })
+    const result = await createHostedReview(worktreePath, input, executionHostId, executionOptions)
+    if (result.ok) {
+      countPR(stats, repo.id, result)
     }
     return result
   })
@@ -170,19 +163,12 @@ export function registerHostedReviewHandlers(
       args.worktreePath,
       'live'
     )
-    const localGitOptions = {
-      ...getLocalProjectGhExecOptions(store, repo),
-      admissionTier: 'interactive' as const
-    }
-    const sharedLinkPaths = getRepoSshConnectionId(repo)
-      ? []
-      : await getInteractiveSharedLinkPaths(repo, 'review')
-    const executionOptions = {
-      ...(Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}),
-      ...(sharedLinkPaths.length > 0
-        ? { sharedLinks: { repoPath: repo.path, paths: sharedLinkPaths } }
-        : {})
-    }
+    const executionOptions = await getHostedReviewCreationOptions(repo, {
+      localGitExecOptions: {
+        ...getLocalProjectGhExecOptions(store, repo),
+        admissionTier: 'interactive'
+      }
+    })
     const input = {
       provider: args.provider,
       base: args.base,
@@ -198,13 +184,8 @@ export function registerHostedReviewHandlers(
       getStoredRepoExecutionHostId(repo),
       executionOptions
     )
-    if (result.ok && !stats.hasCountedPR(result.url)) {
-      stats.record({
-        type: 'pr_created',
-        at: Date.now(),
-        repoId: repo.id,
-        meta: { prNumber: result.number, prUrl: result.url }
-      })
+    if (result.ok) {
+      countPR(stats, repo.id, result)
     }
     return result
   })

@@ -1,7 +1,7 @@
 import { readFile, readlink } from 'node:fs/promises'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
-import { getProcessOutputFields } from '../../shared/process-observation/process-output-field-scanner'
+import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
+import { getProcessOutputFields } from '#shared/process-observation/process-output-field-scanner'
 import { loadWindowsProcessMetadata } from './windows-listener-metadata'
 import { runPortScanCommand } from './port-scan-command-client'
 import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
@@ -19,6 +19,8 @@ import {
 import { dedupeRawPorts, parseAddressWithPort } from './local-workspace-port-address'
 import { parseProcNetTcp, type ProcNetListener } from './linux-proc-net-listeners'
 import { resolveLinuxSocketOwners } from './linux-socket-owners'
+import { findLinuxListenerTerminals } from './linux-listener-terminals'
+import { hasRegisteredPtyWithPid } from '../memory/pty-registry'
 
 export function parseLsofListeningOutput(output: string): RawListeningPort[] {
   const ports: RawListeningPort[] = []
@@ -247,6 +249,14 @@ async function scanLinuxProcPorts(
     })
   }
 
+  // Stop passes a deadline and compares raw start ticks, so its rows must get no start time here.
+  if (options.deadline === undefined && hasRegisteredPtyWithPid()) {
+    const terminals = await findLinuxListenerTerminals([...metadata.keys()])
+    for (const port of rawPorts) {
+      Object.assign(port, terminals.get(port.pid ?? -1))
+    }
+  }
+
   return { ports: dedupeRawPorts(rawPorts), metadataAvailable: true }
 }
 
@@ -269,7 +279,8 @@ async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
   ])
   return {
     processName: comm?.trim() || undefined,
-    commandLine: cmdline?.split('\u0000').join(' ').trim() || undefined,
+    // NULs between arguments stay: a space inside one is part of its path.
+    commandLine: cmdline?.split('\0').filter(Boolean).join('\0').trim() || undefined,
     cwd
   }
 }

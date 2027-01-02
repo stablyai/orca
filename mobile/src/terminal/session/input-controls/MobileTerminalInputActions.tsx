@@ -8,6 +8,7 @@ import {
   type ViewStyle
 } from 'react-native'
 import { ChevronDown, Keyboard as KeyboardIcon, Plus } from 'lucide-react-native'
+import { ArrivalFade } from '../../../components/motion/ArrivalFade'
 import { ActionSheetModal } from '../../../components/sheets/ActionSheetModal'
 import { mobileNativeChatAttachActions } from '../../../session/native-chat/composer/attachments/mobile-native-chat-attach-actions'
 import { stylesSheet as sessionStylesSheet } from '../../../session/mobile-session-styles'
@@ -18,7 +19,11 @@ import {
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
-import { keepHeldPressThroughLongPress } from '../../../platform/held-press-long-press'
+import { AppColorScheme } from '../../../theme/AppColorScheme'
+import {
+  heldPressDelay,
+  keepHeldPressThroughLongPress
+} from '../../../platform/held-press-long-press'
 import { dictationControlsCopy } from '../../../dictation/mobile-dictation-controls-copy'
 import { useMobileDictationCancelDrop } from '../../../dictation/use-mobile-dictation-cancel-drop'
 import {
@@ -26,6 +31,7 @@ import {
   MobileDictationRetryButton
 } from '../../../dictation/MobileDictationLiveControls'
 import { MobileDictationLiveContext } from '../../../dictation/mobile-dictation-live-context'
+import { KeyReach } from '../accessory-keys/KeyReach'
 
 type DictationState = {
   readonly isStarting: boolean
@@ -137,15 +143,17 @@ export function MobileTerminalLeadingButton({
         )}
       </Pressable>
       {/* Uploads go through host RPC, so remote and SSH terminals attach the same way as local ones. */}
-      <ActionSheetModal
-        visible={attachOpen}
-        onClose={() => setAttachOpen(false)}
-        actions={mobileNativeChatAttachActions({
-          onPhotos: onAttachImage,
-          onFiles: onAttachFile,
-          t
-        })}
-      />
+      <AppColorScheme>
+        <ActionSheetModal
+          visible={attachOpen}
+          onClose={() => setAttachOpen(false)}
+          actions={mobileNativeChatAttachActions({
+            onPhotos: onAttachImage,
+            onFiles: onAttachFile,
+            t
+          })}
+        />
+      </AppColorScheme>
     </>
   )
 }
@@ -187,6 +195,7 @@ export function MobileTerminalKeyboardToggle({
           : t('session.terminalToolbar.showKeyboard', 'Show keyboard')
       }
     >
+      <KeyReach top={COMPOSER_CONTROL_HIT_SLOP} bottom={COMPOSER_CONTROL_HIT_SLOP} />
       {keyboardUp ? (
         <View style={sessionStyles.keyboardDismissGlyph}>
           <KeyboardIcon size={18} color={colors.textPrimary} strokeWidth={2} />
@@ -224,6 +233,7 @@ function MobileTerminalDictationButton({
     onDictationCancel,
     onDictationPressOut
   )
+  const [shownAtMount] = useState(dictationEnabled)
   if (!dictationEnabled) {
     return null
   }
@@ -231,43 +241,46 @@ function MobileTerminalDictationButton({
   // Dictation outlives a reconnect, so its stop and cancel must too; only starting needs the connection.
   const micDisabled = !canSend && !dictationActive && !dictation.isProcessing
   return (
-    <Pressable
-      style={({ pressed }) => [
-        buttonStyle,
-        pressed && composerInputStyles.pressed,
-        micDisabled && disabledButtonStyle
-      ]}
-      disabled={micDisabled}
-      hitSlop={COMPOSER_CONTROL_HIT_SLOP}
-      onPress={dictationMode === 'toggle' ? onDictationToggle : undefined}
-      onPressIn={dictationMode === 'hold' ? onDictationPressIn : undefined}
-      onPressOut={dictationMode === 'hold' ? release : undefined}
-      onLongPress={
-        dictationMode === 'toggle'
-          ? () => {
-              if (dictation.isStarting || dictation.isRecording || dictation.isProcessing) {
-                onDictationCancel()
+    <ArrivalFade animate={!shownAtMount}>
+      <Pressable
+        style={({ pressed }) => [
+          buttonStyle,
+          pressed && composerInputStyles.pressed,
+          micDisabled && disabledButtonStyle
+        ]}
+        disabled={micDisabled}
+        onPress={dictationMode === 'toggle' ? onDictationToggle : undefined}
+        {...(dictationMode === 'hold' && heldPressDelay)}
+        onPressIn={dictationMode === 'hold' ? onDictationPressIn : undefined}
+        onPressOut={dictationMode === 'hold' ? release : undefined}
+        onLongPress={
+          dictationMode === 'toggle'
+            ? () => {
+                if (dictation.isStarting || dictation.isRecording || dictation.isProcessing) {
+                  onDictationCancel()
+                }
               }
-            }
-          : keepHeldPressThroughLongPress
-      }
-      accessibilityRole="button"
-      aria-busy={dictation.isStarting || dictation.isProcessing}
-      accessibilityLabel={dictationControlsCopy.mic(
-        {
-          starting: dictation.isStarting,
-          active: dictationActive,
-          processing: dictation.isProcessing
-        },
-        t
-      )}
-    >
-      <MobileDictationMicIcon
-        active={dictationActive}
-        processing={dictation.isProcessing}
-        micSize={17}
-        micStroke={2.4}
-      />
-    </Pressable>
+            : keepHeldPressThroughLongPress
+        }
+        accessibilityRole="button"
+        aria-busy={dictation.isStarting || dictation.isProcessing}
+        accessibilityLabel={dictationControlsCopy.mic(
+          {
+            starting: dictation.isStarting,
+            active: dictationActive,
+            processing: dictation.isProcessing
+          },
+          t
+        )}
+      >
+        <KeyReach top={COMPOSER_CONTROL_HIT_SLOP} bottom={COMPOSER_CONTROL_HIT_SLOP} />
+        <MobileDictationMicIcon
+          active={dictationActive}
+          processing={dictation.isProcessing}
+          micSize={17}
+          micStroke={2.4}
+        />
+      </Pressable>
+    </ArrivalFade>
   )
 }

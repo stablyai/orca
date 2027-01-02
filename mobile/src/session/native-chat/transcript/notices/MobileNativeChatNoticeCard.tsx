@@ -1,7 +1,7 @@
 // A notice from Orca or the host. One with a fix is a card: the chat waits on you. Any other is its
 // sentence as a line, and only its mark is coloured. Long words clamp to three lines; the whole sentence
 // and the host's own words open in a sheet.
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { Text, View } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -22,6 +22,10 @@ import {
 import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatEventSheet } from '../messages/MobileNativeChatEventSheet'
 import { MobileNativeChatLongPressContent } from '../message-content/MobileNativeChatLongPressContent'
+import {
+  MobileNativeChatDockedContext,
+  MobileNativeChatStateCard
+} from '../../status/MobileNativeChatStateCard'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 
 /** Words this short read as a card's heading. */
@@ -38,7 +42,7 @@ function mayClip(text: string, fontScale: number): boolean {
   return rows > 3
 }
 
-export type MobileNativeChatNoticeCardProps = {
+type MobileNativeChatNoticeCardProps = {
   icon: LucideIcon
   tone: MobileNativeChatStatusTone
   /** Settled or resolved: a neutral tile and quieter words. */
@@ -74,11 +78,19 @@ export function MobileNativeChatNoticeCard({
   const ink = mobileNativeChatToneInk(useMobileColors(), muted ? 'neutral' : tone)
   // A heading takes no full stop.
   const heading = text.length > HEADING ? text : text.replace(/[.。]$/u, '')
+  const docked = useContext(MobileNativeChatDockedContext)
   const line = <Icon size={NOTIFICATION_MARK} strokeWidth={2} color={ink} />
   const show = details || (!action && mayClip(text, fontScale)) ? () => setOpen(true) : undefined
   return (
     <MobileNativeChatLongPressContent onLongPress={onLongPress} style={undefined}>
-      {action ? (
+      {docked ? (
+        <MobileNativeChatStateCard
+          icon={Icon}
+          text={[text, actionNote].filter(Boolean).join(' ')}
+          actions={action ? [action] : undefined}
+          onOpen={show}
+        />
+      ) : action ? (
         <MobileNativeChatCard
           icon={<Icon size={CHAT_CARD_ICON} strokeWidth={2} color={ink} />}
           title={heading}

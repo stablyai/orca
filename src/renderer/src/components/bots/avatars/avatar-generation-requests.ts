@@ -1,17 +1,17 @@
 // Avatar generation runs and the pictures they made, kept outside React: both outlive the picker that
 // asked. A picture made waits here for its bot until it is used, discarded, or replaced by a newer one.
 import { useSyncExternalStore } from 'react'
-import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type { Bot } from '#shared/bot-types'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type {
   AvatarGenerationFailure,
   AvatarImageAgent,
   GeneratedAvatarImage
-} from '../../../../../shared/avatar-generation/avatar-generation-contract'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/avatar-generation/avatar-generation-contract'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { avatarPngFromBlob } from './bot-avatar-intake'
 import { avatarGenerationApi, setAvatarAgentStatus } from './avatar-generation-capability-store'
 import { rememberGeneratedPicture } from './generated-avatar-descriptions'

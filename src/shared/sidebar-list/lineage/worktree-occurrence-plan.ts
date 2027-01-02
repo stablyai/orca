@@ -33,6 +33,145 @@ export type WorktreeOccurrencePlan<Row> = {
   preferredByIdentity: ReadonlyMap<string, WorktreeOccurrence<Row>>
 }
 
+type PlacedSection<Row> = {
+  key: string
+  items: readonly Row[]
+  sectionPath: OccurrenceSectionPath
+  placement: 'pinned' | 'natural'
+}
+
+type PlaceOccurrence<Row> = (
+  section: PlacedSection<Row>,
+  row: Row,
+  identity: string,
+  isLastChild: boolean,
+  childCount: number,
+  parent?: WorktreeOccurrence<Row>
+) => WorktreeOccurrence<Row>
+
+function hasLineageChild<Row>(
+  items: readonly Row[],
+  parentByIdentity: ReadonlyMap<string, string>,
+  identityOf: (row: Row) => string
+): boolean {
+  for (const row of items) {
+    if (parentByIdentity.has(identityOf(row))) {
+      return true
+    }
+  }
+  return false
+}
+
+/** A section without children: every row once, in order. */
+function planFlatSection<Row>(
+  section: PlacedSection<Row>,
+  identityOf: (row: Row) => string,
+  place: PlaceOccurrence<Row>
+): WorktreeOccurrence<Row>[] {
+  const { items } = section
+  if (items.length === 1) {
+    return [place(section, items[0], identityOf(items[0]), true, 0)]
+  }
+  const occurrences: WorktreeOccurrence<Row>[] = []
+  const emitted = new Set<string>()
+  const lastIndex = items.length - 1
+  for (let i = 0; i < items.length; i += 1) {
+    const row = items[i]
+    const identity = identityOf(row)
+    if (emitted.has(identity)) {
+      continue
+    }
+    emitted.add(identity)
+    occurrences.push(place(section, row, identity, i === lastIndex, 0))
+  }
+  return occurrences
+}
+
+/** A section with children: each root directly followed by its descendants. */
+function planLineageSection<Row>(
+  section: PlacedSection<Row>,
+  parentByIdentity: ReadonlyMap<string, string>,
+  identityOf: (row: Row) => string,
+  place: PlaceOccurrence<Row>
+): WorktreeOccurrence<Row>[] {
+  const { roots, children } = groupByParent(section.items, parentByIdentity, identityOf)
+  const occurrences: WorktreeOccurrence<Row>[] = []
+  const emitted = new Set<string>()
+  const pending: { row: Row; parent?: WorktreeOccurrence<Row>; isLastChild: boolean }[] = []
+  const emitTree = (root: Row, isLastRoot: boolean): void => {
+    pending.push({ row: root, isLastChild: isLastRoot })
+    while (pending.length > 0) {
+      const next = pending.pop()
+      if (!next) {
+        continue
+      }
+      const identity = identityOf(next.row)
+      if (emitted.has(identity)) {
+        continue
+      }
+      emitted.add(identity)
+      const descendants = children.get(identity)
+      const occurrence = place(
+        section,
+        next.row,
+        identity,
+        next.isLastChild,
+        descendants ? descendants.length : 0,
+        next.parent
+      )
+      occurrences.push(occurrence)
+      if (descendants) {
+        for (let i = descendants.length - 1; i >= 0; i -= 1) {
+          pending.push({
+            row: descendants[i],
+            parent: occurrence,
+            isLastChild: i === descendants.length - 1
+          })
+        }
+      }
+    }
+  }
+  const lastRootIndex = roots.length - 1
+  for (let i = 0; i < roots.length; i += 1) {
+    emitTree(roots[i], i === lastRootIndex)
+  }
+  // Why: malformed older-peer cycles must not erase the entire list.
+  for (const row of section.items) {
+    if (!emitted.has(identityOf(row))) {
+      emitTree(row, true)
+    }
+  }
+  return occurrences
+}
+
+/** A row whose parent is not in the section counts as a root. */
+function groupByParent<Row>(
+  items: readonly Row[],
+  parentByIdentity: ReadonlyMap<string, string>,
+  identityOf: (row: Row) => string
+): { roots: Row[]; children: Map<string, Row[]> } {
+  const members = new Set<string>()
+  for (const row of items) {
+    members.add(identityOf(row))
+  }
+  const children = new Map<string, Row[]>()
+  const roots: Row[] = []
+  for (const row of items) {
+    const parent = parentByIdentity.get(identityOf(row))
+    if (parent === undefined || !members.has(parent)) {
+      roots.push(row)
+      continue
+    }
+    const siblings = children.get(parent)
+    if (siblings) {
+      siblings.push(row)
+    } else {
+      children.set(parent, [row])
+    }
+  }
+  return { roots, children }
+}
+
 /** Compute placement/disclosure before collapse removes occurrences. */
 export function buildWorktreeOccurrencePlan<
   Row,
@@ -65,29 +204,25 @@ export function buildWorktreeOccurrencePlan<
   }
   const bySection = new Map<string, readonly WorktreeOccurrence<Row>[]>()
   const preferredByIdentity = new Map<string, WorktreeOccurrence<Row>>()
-  const makeFlatOccurrence = (
-    sectionKey: string,
-    placement: 'pinned' | 'natural',
-    sectionPath: OccurrenceSectionPath,
-    isPinnedSection: boolean,
-    row: Row,
-    identity: string,
-    isLastChild: boolean
-  ): WorktreeOccurrence<Row> => {
+  const place: PlaceOccurrence<Row> = (section, row, identity, isLastChild, childCount, parent) => {
     const occurrence: WorktreeOccurrence<Row> = {
-      key: `${sectionKey}:${identity}`,
+      key: `${section.key}:${identity}`,
       row,
       owningSectionKey: owningSectionKeyOf?.(row),
-      sectionKey,
-      placement,
-      sectionPath,
-      parent: undefined,
-      depth: 0,
-      childCount: 0,
+      sectionKey: section.key,
+      placement: section.placement,
+      sectionPath: section.sectionPath,
+      parent,
+      depth: parent ? parent.depth + 1 : 0,
+      childCount,
       isLastChild,
-      showProjectName: false
+      showProjectName:
+        parent !== undefined &&
+        args.projectIdOf !== undefined &&
+        args.projectIdOf(row) !== args.projectIdOf(parent.row)
     }
-    if (!isPinnedSection || !preferredByIdentity.has(identity)) {
+    // A natural occurrence wins over a pinned one of the same workspace.
+    if (section.placement !== 'pinned' || !preferredByIdentity.has(identity)) {
       preferredByIdentity.set(identity, occurrence)
     }
     return occurrence
@@ -98,158 +233,18 @@ export function buildWorktreeOccurrencePlan<
       bySection.set(section.key, EMPTY_OCCURRENCES)
       continue
     }
-    const sectionPath = section.revealPath ?? { key: section.key }
-    const placement = section.placement ?? 'natural'
-    const isPinnedSection = section.placement === 'pinned'
-    let sectionHasLineageChild = false
-    if (parentByIdentity) {
-      for (const row of items) {
-        if (parentByIdentity.has(identityOf(row))) {
-          sectionHasLineageChild = true
-          break
-        }
-      }
+    const placed: PlacedSection<Row> = {
+      key: section.key,
+      items,
+      sectionPath: section.revealPath ?? { key: section.key },
+      placement: section.placement ?? 'natural'
     }
-    if (!parentByIdentity || !sectionHasLineageChild) {
-      if (items.length === 1) {
-        const row = items[0]
-        bySection.set(section.key, [
-          makeFlatOccurrence(
-            section.key,
-            placement,
-            sectionPath,
-            isPinnedSection,
-            row,
-            identityOf(row),
-            true
-          )
-        ])
-        continue
-      }
-      const occurrences: WorktreeOccurrence<Row>[] = []
-      const emitted = new Set<string>()
-      const lastIndex = items.length - 1
-      for (let i = 0; i < items.length; i += 1) {
-        const row = items[i]
-        const identity = identityOf(row)
-        if (emitted.has(identity)) {
-          continue
-        }
-        emitted.add(identity)
-        occurrences.push(
-          makeFlatOccurrence(
-            section.key,
-            placement,
-            sectionPath,
-            isPinnedSection,
-            row,
-            identity,
-            i === lastIndex
-          )
-        )
-      }
-      bySection.set(section.key, occurrences)
-      continue
-    }
-    const occurrences: WorktreeOccurrence<Row>[] = []
-    const emitted = new Set<string>()
-    const members = new Set<string>()
-    for (const row of section.items) {
-      members.add(identityOf(row))
-    }
-    const children = new Map<string, Row[]>()
-    const roots: Row[] = []
-    for (const row of section.items) {
-      const parent = parentByIdentity.get(identityOf(row))
-      if (parent !== undefined && members.has(parent)) {
-        const siblings = children.get(parent)
-        if (siblings) {
-          siblings.push(row)
-        } else {
-          children.set(parent, [row])
-        }
-      } else {
-        roots.push(row)
-      }
-    }
-    const pending: { row: Row; parent?: WorktreeOccurrence<Row>; isLastChild: boolean }[] = []
-    const emit = (): void => {
-      while (pending.length > 0) {
-        const next = pending.pop()
-        if (!next) {
-          continue
-        }
-        const identity = identityOf(next.row)
-        if (emitted.has(identity)) {
-          continue
-        }
-        emitted.add(identity)
-        const descendants = children.get(identity)
-        const occurrence: WorktreeOccurrence<Row> = {
-          key: `${section.key}:${identity}`,
-          row: next.row,
-          owningSectionKey: owningSectionKeyOf?.(next.row),
-          sectionKey: section.key,
-          placement,
-          sectionPath,
-          parent: next.parent,
-          depth: next.parent ? next.parent.depth + 1 : 0,
-          childCount: descendants ? descendants.length : 0,
-          isLastChild: next.isLastChild,
-          showProjectName:
-            next.parent !== undefined &&
-            args.projectIdOf !== undefined &&
-            args.projectIdOf(next.row) !== args.projectIdOf(next.parent.row)
-        }
-        occurrences.push(occurrence)
-        if (!isPinnedSection || !preferredByIdentity.has(identity)) {
-          preferredByIdentity.set(identity, occurrence)
-        }
-        if (descendants) {
-          for (let i = descendants.length - 1; i >= 0; i -= 1) {
-            pending.push({
-              row: descendants[i],
-              parent: occurrence,
-              isLastChild: i === descendants.length - 1
-            })
-          }
-        }
-      }
-    }
-    const lastRootIndex = roots.length - 1
-    for (let i = 0; i < roots.length; i += 1) {
-      const row = roots[i]
-      const identity = identityOf(row)
-      if (emitted.has(identity)) {
-        continue
-      }
-      const descendants = children.get(identity)
-      if (!descendants || descendants.length === 0) {
-        emitted.add(identity)
-        occurrences.push(
-          makeFlatOccurrence(
-            section.key,
-            placement,
-            sectionPath,
-            isPinnedSection,
-            row,
-            identity,
-            i === lastRootIndex
-          )
-        )
-        continue
-      }
-      pending.push({ row, isLastChild: i === lastRootIndex })
-      emit()
-    }
-    // Why: malformed older-peer cycles must not erase the entire list.
-    for (const row of section.items) {
-      if (!emitted.has(identityOf(row))) {
-        pending.push({ row, isLastChild: true })
-        emit()
-      }
-    }
-    bySection.set(section.key, occurrences)
+    bySection.set(
+      section.key,
+      parentByIdentity && hasLineageChild(items, parentByIdentity, identityOf)
+        ? planLineageSection(placed, parentByIdentity, identityOf, place)
+        : planFlatSection(placed, identityOf, place)
+    )
   }
   return { sections, bySection, preferredByIdentity }
 }

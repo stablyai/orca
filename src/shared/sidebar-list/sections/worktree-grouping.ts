@@ -25,6 +25,19 @@ import type {
 
 const EMPTY_NOTICE_REPOS: readonly (readonly [string, Repo])[] = []
 
+/** A repo id keeps one registration for every host, but an empty project's header must act on the listed one. */
+function withPlaceholderRegistrations(
+  repoMap: Map<string, Repo>,
+  placeholderRepos: ReadonlyMap<string, Repo>
+): Map<string, Repo> {
+  for (const [repoId, repo] of placeholderRepos) {
+    if (repoMap.get(repoId) !== repo) {
+      return new Map([...repoMap, ...placeholderRepos])
+    }
+  }
+  return repoMap
+}
+
 export function buildOrderedGroups(args: {
   groupBy: WorktreeGroupBy
   naturalWorktrees: readonly Worktree[]
@@ -34,13 +47,14 @@ export function buildOrderedGroups(args: {
   doneLaneOrder?: readonly string[]
   projectIndex: ProjectGroupingIndex | null
   displayRootByIdentity?: ReadonlyMap<string, Worktree>
-  placeholderRepoIds: ReadonlySet<string>
+  placeholderRepos: ReadonlyMap<string, Repo>
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
   repoOrder: Map<string, number> | undefined
   projectOrderBy: ProjectOrderBy
   folderWorkspaces?: readonly RenderableFolderWorkspace[]
+  activityOnlyWorktrees?: readonly Worktree[]
 }): OrderedGroupEntry[] {
   const {
     groupBy,
@@ -51,7 +65,7 @@ export function buildOrderedGroups(args: {
     doneLaneOrder,
     projectIndex,
     displayRootByIdentity,
-    placeholderRepoIds,
+    placeholderRepos,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo,
     pendingByRepo,
@@ -64,11 +78,11 @@ export function buildOrderedGroups(args: {
     let noticeRepos: readonly (readonly [string, Repo])[] = EMPTY_NOTICE_REPOS
     if (importedWorktreesByRepo.size > 0 || newExternalWorktreesInboxByRepo.size > 0) {
       const pairs: (readonly [string, Repo])[] = []
-      for (const [repoId, candidate] of importedWorktreesByRepo) {
-        pairs.push([repoId, candidate.repo])
+      for (const candidate of importedWorktreesByRepo.values()) {
+        pairs.push([candidate.repo.id, candidate.repo])
       }
-      for (const [repoId, candidate] of newExternalWorktreesInboxByRepo) {
-        pairs.push([repoId, candidate.repo])
+      for (const candidate of newExternalWorktreesInboxByRepo.values()) {
+        pairs.push([candidate.repo.id, candidate.repo])
       }
       noticeRepos = pairs
     }
@@ -78,13 +92,14 @@ export function buildOrderedGroups(args: {
       repoIdOf: (worktree) => worktree.repoId,
       displayRepoIdOf: (worktree) =>
         (displayRootByIdentity?.get(getWorktreeHostIdentity(worktree)) ?? worktree).repoId,
-      repoMap,
+      repoMap: withPlaceholderRegistrations(repoMap, placeholderRepos),
       projectIndex,
-      placeholderRepoIds,
+      placeholderRepoIds: placeholderRepos.keys(),
       noticeRepos,
       pendingRepoIds: pendingByRepo.keys(),
       repoOrder,
-      projectOrderBy
+      projectOrderBy,
+      activityOnlyItems: args.activityOnlyWorktrees
     })
   }
 

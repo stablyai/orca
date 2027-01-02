@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type KeyedPresenceCounter = {
   add: (key: string) => void
@@ -58,6 +59,17 @@ function createKeyedPresenceCounter(): KeyedPresenceCounter {
 
 const heldPages = createKeyedPresenceCounter()
 const heldWorktrees = createKeyedPresenceCounter()
+/** Pages with an unanswered prompt, held or on screen. */
+const askingPages = createKeyedPresenceCounter()
+
+export const recordAskingBrowserPage = (browserPageId: string): void =>
+  askingPages.add(browserPageId)
+
+export const releaseAskingBrowserPage = (browserPageId: string): void =>
+  askingPages.remove(browserPageId)
+
+export const isBrowserPageAsking = (browserPageId: string): boolean =>
+  askingPages.has(browserPageId)
 
 export function recordHeldBrowserPagePrompt(
   browserPageId: string,
@@ -97,6 +109,7 @@ export function moveHeldBrowserPagePromptWorktree(
 export function clearHeldBrowserPagePrompts(): void {
   heldPages.clear()
   heldWorktrees.clear()
+  askingPages.clear()
 }
 
 export function hasHeldBrowserPagePrompt(browserPageId: string): boolean {
@@ -132,8 +145,6 @@ export function useBrowserPagesHaveHeldPrompt(
   return useSyncExternalStore(subscribe, getSnapshot, () => false)
 }
 
-const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const getFalse = (): boolean => false
 
 export function useWorktreeHasHeldBrowserPrompt(worktreeId: string, enabled = true): boolean {

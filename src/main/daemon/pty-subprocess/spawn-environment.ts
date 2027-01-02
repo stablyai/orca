@@ -19,7 +19,7 @@ import {
   gitCredentialPromptGuardEnv,
   mergeGitConfigEnvProtocol
 } from '../../../shared/git/commands/git-credential-prompt-env'
-import { TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV } from '../../../shared/shell/launch/terminal-git-credential-guard'
+import { TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV } from '#shared/git/commands/terminal-git-credential-guard'
 import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
 import { expandWindowsPathEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
 import { applyScrubSafeAgentEnvAliases } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
@@ -37,6 +37,8 @@ const PANE_IDENTITY_ENV_KEYS = [
   'ORCA_TAB_ID',
   'ORCA_WORKTREE_ID',
   'ORCA_AGENT_LAUNCH_TOKEN',
+  'ORCA_CUSTOM_CLI_AGENT_ID',
+  'ORCA_CUSTOM_CLAUDE_OWN_LOGIN',
   // Not identity but equally per-spawn: an inherited copy names another launch's CLI.
   'ORCA_WSL_CLI_DIR',
   'JCODE_RUNTIME_DIR',
@@ -240,6 +242,8 @@ export function finalizeDaemonPtyEnvironment(
     if (
       upper === 'ORCA_AGENT_HOOK_NODE' ||
       upper === 'ORCA_TERMINAL_HOST_BIN' ||
+      upper === 'ORCA_APPIMAGE_GENERATION_ROOT' ||
+      upper === 'ORCA_APPIMAGE_APP_VERSION' ||
       upper === 'ORCA_APP_RESOURCES_PATH'
     ) {
       delete env[key]

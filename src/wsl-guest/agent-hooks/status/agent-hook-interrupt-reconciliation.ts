@@ -1,23 +1,24 @@
 import { randomUUID } from 'node:crypto'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
-import { normalizeAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { normalizeHostTurnRevision } from '../../../shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import { statusHarnessOf } from '#shared/agent-status/contracts/agent-status-types'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { normalizeHostTurnRevision } from '#shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
 import {
   opensNewTurn,
   restatesAnotherPrompt,
   resolveCancelVerdictLatch,
   type CancelVerdictLatchDecision
-} from '../../../shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
+} from '#shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
 import {
   markClaudeLeadTurnInterrupted,
   setClaudeMainAgentTurnState
-} from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
-import { claudeRowHasUnlistedLiveWork } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-pane-hold-evidence'
-import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
+import { claudeRowHasUnlistedLiveWork } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-pane-hold-evidence'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import type { CachedPaneEnvelopeMeta } from './agent-hook-cached-pane-status'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type RelayInterruptHost = {
   state: HookListenerState
@@ -61,7 +62,7 @@ export function inferRelayClaudeInterrupt(host: RelayInterruptHost, request: unk
     row.providerSessionOnly ||
     row.isReplay ||
     row.agentPresence?.ended ||
-    row.payload.agentType !== 'claude' ||
+    statusHarnessOf(row.payload) !== 'claude' ||
     row.payload.state !== 'working' ||
     row.payload.mainAgent?.state !== 'working'
   ) {
@@ -108,7 +109,8 @@ export function reconcileRelayClaudeCancel(
 ): CancelVerdictLatchDecision {
   if (
     source === 'claude' &&
-    previous?.payload.agentType === 'claude' &&
+    previous !== undefined &&
+    statusHarnessOf(previous.payload) === 'claude' &&
     previous.launchToken === incoming.launchToken &&
     previous.providerSession?.id === incoming.providerSession?.id &&
     previous.providerSession?.key === incoming.providerSession?.key

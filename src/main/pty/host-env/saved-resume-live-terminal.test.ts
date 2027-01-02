@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import { agentHookRuntimeDeps } from '../../agent-hooks/runtime/agent-hook-runtime-deps'
 import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { ProviderSessionStatusRows } from '../../agent-hooks/server/rows/provider-session-status-rows'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { makePty, makeRow } from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
@@ -12,7 +14,7 @@ import {
 
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
-vi.mock('../../../shared/agent-status/process/agent-process-presence-probe', () => ({
+vi.mock('#shared/agent-status/process/agent-process-presence-probe', () => ({
   probeAgentProcessPresence: async () => 'exited'
 }))
 
@@ -27,6 +29,8 @@ type OtherPane = {
   startedAt?: number
   /** The other pane cold-restored in this run, under the decision made for it then. */
   coldRestored?: true
+  /** The other pane was asked to restore this session, which had moved into the one compared. */
+  movedFrom?: string
 }
 
 async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookServer) {
@@ -38,7 +42,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     getPaneAgentIdentity: status?.getPaneAgentIdentity,
     checkHookAgentPresence: status?.checkHookAgentPresence ?? (async () => other.presence ?? null)
   })
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     getForegroundProcess: async () => null,
     write: () => true,
     kill: () => true,
@@ -58,7 +62,7 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
     })
   })
   if (other.startedAt !== undefined) {
-    runtime.terminalRunFacts.recordSpawnCommit({
+    runtime.parts.records.terminalRunFacts.recordSpawnCommit({
       id: 'pty-other',
       spawnRequestedAt: other.startedAt
     })
@@ -71,7 +75,20 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
       null
     )
     expect(decision?.verdict).toBe('admitted')
-    runtime.rememberSavedTerminalLaunchResult('pty-other', savedResumeResult(decision))
+    runtime.parts.launches.rememberSavedTerminalLaunchResult(
+      'pty-other',
+      savedResumeResult(decision)
+    )
+  }
+  if (other.movedFrom) {
+    runtime.parts.launches.rememberSavedTerminalLaunchResult('pty-other', {
+      savedResumeDecision: {
+        agent: 'claude',
+        providerSession: { key: 'session_id', id: other.movedFrom },
+        verdict: 'admitted'
+      },
+      resumeProviderSession: providerSession
+    })
   }
   const fresh = await admitResumeSpawn(
     runtime,
@@ -103,7 +120,11 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
 it.each<[string, OtherPane]>([
   ['is live', { live: true }],
   ['cannot be checked', { live: null }],
-  ['was itself restored into it', { live: true, startedAt: 2_000, coldRestored: true }]
+  ['was itself restored into it', { live: true, startedAt: 2_000, coldRestored: true }],
+  [
+    'was restored into the session it moved to',
+    { live: true, startedAt: 2_000, movedFrom: '10000000-0000-4000-8000-000000000001' }
+  ]
 ])('never resumes a conversation whose other terminal %s', async (_name, other) => {
   expect(await verdicts(other)).toEqual(['unverifiable', 'unverifiable'])
 })
@@ -114,4 +135,20 @@ it.each<[string, OtherPane]>([
   ['shell only replaced the one that ran it', { live: true, startedAt: 2_000 }]
 ])('restores a conversation when the other %s', async (_name, other) => {
   expect(await verdicts(other)).toEqual(['admitted', 'admitted'])
+})
+
+it('finds a custom Claude agent that still runs the conversation its record saved as Claude', async () => {
+  syncCustomCliProcessConfigs([
+    { id: 'claude-work', name: 'Work', command: 'claude', args: [], hookPreset: 'claude-hooks' }
+  ])
+  try {
+    const row = makeRow({ paneKey: OTHER, providerSession, agentType: 'claude-work' })
+    const rows = new ProviderSessionStatusRows({
+      snapshot: () => [row],
+      snapshotForPane: () => [row]
+    })
+    expect(rows.forSession('claude', providerSession)).toEqual([row])
+  } finally {
+    syncCustomCliProcessConfigs([])
+  }
 })

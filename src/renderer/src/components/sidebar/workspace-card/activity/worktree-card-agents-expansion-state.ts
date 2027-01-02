@@ -1,9 +1,10 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type WorktreeAgentExpansionState = {
   // Child lists start collapsed so spawning subagents cannot grow the card and shift the sidebar.
@@ -120,8 +121,6 @@ export type WorktreeAgentExpansionControls = {
   toggleCompactRootList: () => void
 }
 
-const noopUnsubscribe = (): void => {}
-const subscribeToNothing = (): (() => void) => noopUnsubscribe
 const getDefaultExpansionState = (): WorktreeAgentExpansionState => DEFAULT_EXPANSION_STATE
 
 /** Restore each worktree’s disclosures across virtualizer and sibling-lineage remounts. */

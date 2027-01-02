@@ -10,9 +10,9 @@ on:
       - converted_to_draft
     paths:
       - 'mobile/**'
-      # Route shared edits to mobile’s imports/RPC recordings/typecheck; root lockfile changes affect those modules’ root-resolved packages.
+      # Route shared edits to mobile’s imports/typecheck; root lockfile changes affect those modules’ root-resolved packages.
       - 'src/shared/**'
-      # Mobile's Node RPC recording tools import this package.
+      # Mobile's Node scripts import this package.
       - 'src/packages/process-host/**'
       - 'pnpm-lock.yaml'
       # Mobile launch contracts exercise the real host dispatcher and durable receipt store.
@@ -28,6 +28,7 @@ on:
       - 'src/main/runtime/session-tabs/chat/agent-session-tab-layout.ts'
       - 'src/main/runtime/agent-session/ownership/agent-session-*.ts'
       - 'src/main/runtime/agent-session/records/agent-session-*.ts'
+      - 'src/main/runtime/agent-session/records/recovery/agent-session-*.ts'
       # The phone/host contract program's unmocked desktop sources and its declaration owner's inputs.
       - 'src/main/runtime/integrations/github/runtime-github-repository-query-commands.ts'
       - 'src/main/github/issues/issue-field-options.ts'
@@ -56,15 +57,7 @@ on:
       - 'src/main/codex/structured/journal/codex-goal-journal-rows.ts'
       - 'src/main/codex/__fixtures__/codex-hook-outcomes.jsonl'
       - 'src/main/ai-vault/session-scanner-*.ts'
-      - 'src/main/ai-vault/discovery/agent-session-directories.ts'
-      - 'src/main/ai-vault/discovery/session-file-discovery.ts'
-      - 'src/main/ai-vault/discovery/session-json-file.ts'
-      - 'src/main/ai-vault/discovery/session-path-absence.ts'
-      - 'src/main/ai-vault/discovery/session-scanner-agent-sources.ts'
-      - 'src/main/ai-vault/discovery/session-scanner-candidates.ts'
-      - 'src/main/ai-vault/discovery/session-scanner-discovery.ts'
-      - 'src/main/ai-vault/discovery/session-scanner-roots.ts'
-      - 'src/main/ai-vault/discovery/session-scanner-source-discovery.ts'
+      - 'src/main/ai-vault/discovery/**'
       - 'src/main/ai-vault/parsing/session-json-object.ts'
       - 'src/main/ai-vault/parsing/session-record-fields.ts'
       - 'src/main/ai-vault/parsing/session-record-time.ts'
@@ -101,6 +94,7 @@ on:
       # Rerun the only Fastfile-loading checks for release-workflow/Fastfile edits.
       - '.github/workflows/mobile.yml'
       - 'config/mobile-ci.vitest.config.mjs'
+      - 'config/scripts/mobile-web/check-entry/check-phone-shared-packages.mjs'
       - 'config/scripts/mobile-web/check-entry/run-mobile-ci-tests.mjs'
       # Mobile typechecks run through the root compiler selection.
       - 'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
@@ -149,6 +143,7 @@ on:
       - 'src/main/runtime/session-tabs/chat/agent-session-tab-layout.ts'
       - 'src/main/runtime/agent-session/ownership/agent-session-*.ts'
       - 'src/main/runtime/agent-session/records/agent-session-*.ts'
+      - 'src/main/runtime/agent-session/records/recovery/agent-session-*.ts'
       # The phone/host contract program's unmocked desktop sources and its declaration owner's inputs.
       - 'src/main/runtime/integrations/github/runtime-github-repository-query-commands.ts'
       - 'src/main/github/issues/issue-field-options.ts'
@@ -177,15 +172,7 @@ on:
       - 'src/main/codex/structured/journal/codex-goal-journal-rows.ts'
       - 'src/main/codex/__fixtures__/codex-hook-outcomes.jsonl'
       - 'src/main/ai-vault/session-scanner-*.ts'
-      - 'src/main/ai-vault/discovery/agent-session-directories.ts'
-      - 'src/main/ai-vault/discovery/session-file-discovery.ts'
-      - 'src/main/ai-vault/discovery/session-json-file.ts'
-      - 'src/main/ai-vault/discovery/session-path-absence.ts'
-      - 'src/main/ai-vault/discovery/session-scanner-agent-sources.ts'
-      - 'src/main/ai-vault/discovery/session-scanner-candidates.ts'
-      - 'src/main/ai-vault/discovery/session-scanner-discovery.ts'
-      - 'src/main/ai-vault/discovery/session-scanner-roots.ts'
-      - 'src/main/ai-vault/discovery/session-scanner-source-discovery.ts'
+      - 'src/main/ai-vault/discovery/**'
       - 'src/main/ai-vault/parsing/session-json-object.ts'
       - 'src/main/ai-vault/parsing/session-record-fields.ts'
       - 'src/main/ai-vault/parsing/session-record-time.ts'
@@ -359,6 +346,11 @@ jobs:
         background: true
         run: node ../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --compiler=bun --bun-threads=2 --project=mobile/tsconfig.json
 
+      # The root install above hides a missing package from the typecheck; release builds do not have it.
+      - name: Check that the phone finds the packages src/shared imports
+        working-directory: .
+        run: node config/scripts/mobile-web/check-entry/check-phone-shared-packages.mjs
+
       # Check mobile import cycles after Expo deps install; pre-install pr.yml cannot load its tsconfig.
       - name: Lint mobile imports with mobile dependencies installed
         working-directory: .
@@ -370,7 +362,6 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
-      # Run bridged recording corpus unconditionally: reject growing/unclassified divergence and changed verdicts among 103 C1 goldens. Share worker time instead of a separate skippable env-gated step.
       - name: Detect mobile test inputs
         id: test-scope
         shell: bash
@@ -410,12 +401,6 @@ jobs:
 
       # The Ruby checks below read the completed fastlane install.
       - wait: ruby-tools
-
-      # Decode hash-addressed golden behavior changes for review, including after failed tests; advisory only.
-      - name: Summarize RPC recording changes
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        run: pnpm run rpc:diff HEAD^1 --summary "$GITHUB_STEP_SUMMARY"
 
       # Load/list Fastfile lanes without Apple credentials/network to catch syntax/require/constants before release; ios-distribute failed six days without this guard.
       - name: Smoke-check the Fastfile
@@ -498,7 +483,6 @@ jobs:
         background: true
         run: node scripts/check-tests-typecheck-ratchet.mjs
 
-      # Run all golden consumers, including mutant/page-bridge suites; failures name the recording and rpc:record command.
       - name: Find installed Bun
         id: installed-bun
         shell: bash

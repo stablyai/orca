@@ -28,6 +28,7 @@ import {
   openRelayedCodexAppServer,
   type CodexAppServerRelayAs
 } from './codex-app-server-relay'
+import { readCodexLaunchLoginKey } from './codex-launch-login'
 
 // Structured chat needs a persistent transport for approvals and streamed turns.
 export type CodexAppServerLaunch = ProviderProcessLaunch
@@ -44,9 +45,12 @@ async function connectCodexAppServer(
 ): Promise<CodexAppServerConnection> {
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let requestFloor = Number.POSITIVE_INFINITY
+  // Started before the spawn: a later sign-in to the same home isn't this server's.
+  const startLogin = initialize ? undefined : readCodexLaunchLoginKey(launch)
   const relayed = relayAs
-    ? await openRelayedCodexAppServer(launch, relayAs, () => requestFloor)
+    ? await openRelayedCodexAppServer(launch, { ...relayAs, login: startLogin }, () => requestFloor)
     : null
+  const launchLogin = relayed?.reattached ? Promise.resolve(relayed.keptLogin ?? null) : startLogin
   const direct = () =>
     spawnManagedProviderProcess(launch, { spawnImpl, site: 'codex-app-server-teardown' })
   const admit = admission.directProviderSpawnAdmission()
@@ -59,12 +63,16 @@ async function connectCodexAppServer(
     delete launch.beforeSpawn
   }
   const { child } = managed
+  const dedicatedWindows = process.platform === 'win32' && !handlers.sharedServer
   // The daemon reaps a relayed agent's group itself.
   const tree = relayed
     ? undefined
     : createClaudeChildTreeReaper(child, {
         site: 'codex-app-server-child-close',
         exited: () => managed.rootVerdict === 'exited',
+        ...(dedicatedWindows
+          ? { windowsRootExit: managed.exitPromise, captureBeforeEof: true }
+          : {}),
         supervised: managed.supervised
       })
   const keptInitialize = relayed?.reattached === true ? keptInitializeResult(relayed.child) : null
@@ -277,6 +285,13 @@ async function connectCodexAppServer(
     pauseReading: recordReader.pause,
     resumeReading: recordReader.resume,
     close,
+    ...(dedicatedWindows
+      ? {
+          captureBeforeDelete: () =>
+            relayed ? relayed.child.captureBeforeDelete() : tree!.capture()
+        }
+      : {}),
+    ...(launchLogin ? { launchLogin } : {}),
     ...(relayed ? { relay: relayed.connectionRelay } : {})
   }
 

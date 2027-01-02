@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
+import { isWindowsFileLinkHost } from '#shared/file-links/file-uri-path'
 import {
   extractTerminalFileLinkReadings,
   extractTerminalFileLinks
-} from '../../../../../../shared/terminal/links/terminal-links'
+} from '#shared/terminal/links/terminal-links'
 import {
   resolveFileLinkPath,
   resolveFileLinkTarget,

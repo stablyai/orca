@@ -27,7 +27,7 @@ export type LiveTerminalPlacementPorts = {
     workspaceIds: ReadonlySet<string>
   } | null>
   ptys: () => Iterable<PlacementPty>
-  /** A spawn still binding its pane (its workspace's spawn lock is held): not proven to have none. */
+  /** A spawn still binding its pane (its workspace's spawn lock is held), or a close still stopping it: not proven to have none. */
   isStillBinding: (pty: PlacementPty) => boolean
   paneOf: PtyPaneOf
   hostIds: () => readonly ExecutionHostId[]
@@ -166,10 +166,10 @@ async function applyPlacement(
 
 /** Placement failures must never block startup or client attachment. */
 export async function placeUnshownLiveTerminalsBestEffort(
-  runtime: { placeUnshownLiveTerminals?: () => Promise<unknown> } | null | undefined
+  queries: { placeUnshownLiveTerminals: () => Promise<unknown> } | undefined
 ): Promise<void> {
   try {
-    await runtime?.placeUnshownLiveTerminals?.()
+    await queries?.placeUnshownLiveTerminals()
   } catch (error) {
     console.warn('[layout] showing live terminals failed:', errorMessage(error))
   }

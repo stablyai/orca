@@ -1,7 +1,14 @@
-import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
-import { unescapeLsofName } from '../../shared/process-observation/lsof-name-unescape'
+import { hasRegisteredPtyWithPid, listRegisteredPtys } from '../memory/pty-registry'
+import { getCheapProcessTableSnapshot } from '#shared/process-observation/tables/cheap-process-table-snapshot-reader'
+import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
+import { unescapeLsofName } from '#shared/process-observation/lsof-name-unescape'
 import { runPortScanCommand } from './port-scan-command-client'
 import type { ProcessMetadata } from './local-workspace-port-scan-state'
+import {
+  findOwningTerminalPty,
+  terminalsByRootPid,
+  type AncestorProcessRow
+} from './listener-terminal-pty'
 
 export async function loadDarwinProcessMetadata(
   pids: Set<number>,
@@ -58,5 +65,38 @@ export async function loadDarwinProcessMetadata(
     })
   }
 
+  // A Stop check passes a deadline and never uses the terminal, so it must not wait for this read.
+  if (deadline === undefined && hasRegisteredPtyWithPid()) {
+    await addOwningTerminalPtys(result)
+  }
+
   return result
+}
+
+async function addOwningTerminalPtys(metadata: Map<number, ProcessMetadata>): Promise<void> {
+  const rows = await getCheapProcessTableSnapshot().catch(() => [])
+  const rowsByPid = new Map<number, AncestorProcessRow & { startedAtMs?: number }>()
+  for (const { pid, ppid, startTime, startedAtMs } of rows) {
+    const creationTimeMs = Date.parse(startTime ?? '')
+    rowsByPid.set(pid, {
+      pid,
+      ppid,
+      startedAtMs,
+      ...(Number.isFinite(creationTimeMs) ? { creationTimeMs } : {})
+    })
+  }
+  const terminalsByPid = terminalsByRootPid(listRegisteredPtys())
+  for (const [pid, entry] of metadata) {
+    const terminal = findOwningTerminalPty({
+      startPid: pid,
+      rowsByPid,
+      terminalsByPid
+    })
+    if (terminal) {
+      // The snapshot may predate a reused PID, so it only refines a start time ps reported, never moves it earlier.
+      const creationTimeMs =
+        entry.creationTimeMs && Math.max(entry.creationTimeMs, rowsByPid.get(pid)?.startedAtMs ?? 0)
+      metadata.set(pid, { ...entry, creationTimeMs, terminalPtyId: terminal.ptyId })
+    }
+  }
 }

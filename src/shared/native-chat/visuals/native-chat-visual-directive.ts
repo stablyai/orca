@@ -3,6 +3,7 @@
 // (no quote/backslash/control characters). file is required; title optional; reject duplicate keys, ignore unknown keys for newer agents.
 
 import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-id-pattern'
+import { NATIVE_CHAT_VISUAL_IMAGE_EXTENSION } from './native-chat-visual-image-extension'
 
 export const NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER = '::orca-visual{'
 // ::orca-webhook{hook="wh_…"}: the webhook card. Only the hook id is in the line; the card reads the rest from the host.
@@ -31,15 +32,32 @@ export type NativeChatVisualDirective = {
 export type NativeChatWebhookDirective = { hookId: string }
 
 // Why: any script's letters/marks/digits; separators (incl. full-width), controls and format chars stay out.
-const FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*\.html$/u
+const FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*$/u
 // Why: Windows maps these base names to devices whatever the extension.
 const WINDOWS_DEVICE_BASE_NAME =
   /^(?:con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]|conin\$|conout\$)$/i
 const ATTRIBUTE_PATTERN = /^([a-z]+)="([^"]*)"/
 const LINE_SPACE = /^[ \t]*/
 
-/** One scratch-folder .html basename; reject directories, traversal, drive/UNC/device/stream forms. */
+/** One scratch-folder basename, a page or an image; reject directories, traversal, drive/UNC/device/stream forms. */
 export function isNativeChatVisualFileName(name: string): boolean {
+  return isNativeChatVisualPageFileName(name) || isNativeChatVisualImageFileName(name)
+}
+
+export function isNativeChatVisualPageFileName(name: string): boolean {
+  return name.endsWith('.html') && isScratchBaseName(name)
+}
+
+/** Agents often name a screenshot directly; the host answers with a page that shows it. */
+export function isNativeChatVisualImageFileName(name: string): boolean {
+  return (
+    name.length <= NATIVE_CHAT_VISUAL_FILE_MAX_LENGTH &&
+    NATIVE_CHAT_VISUAL_IMAGE_EXTENSION.test(name) &&
+    isScratchBaseName(name)
+  )
+}
+
+function isScratchBaseName(name: string): boolean {
   if (
     name.length === 0 ||
     name.length > NATIVE_CHAT_VISUAL_FILE_MAX_LENGTH ||
@@ -217,6 +235,15 @@ export function withLegacyNativeChatIdeasAsList(text: string): string {
 
 /** Remove visual and webhook directives for plain-text previews/copy/notifications. Preserve fenced code and surrounding indentation/spacing. */
 export function withoutNativeChatVisualDirectiveLines(text: string): string {
+  return withoutDirectiveLines(text, isNativeChatDirectiveLine)
+}
+
+/** Keeps the visuals, for a place that draws pages but no webhook cards. */
+export function withoutNativeChatWebhookDirectiveLines(text: string): string {
+  return withoutDirectiveLines(text, (line) => parseNativeChatWebhookDirectiveLine(line) !== null)
+}
+
+function withoutDirectiveLines(text: string, drops: (line: string) => boolean): string {
   if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
     return text
   }
@@ -238,7 +265,7 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
       kept.push(line)
       continue
     }
-    if (isNativeChatDirectiveLine(line)) {
+    if (drops(line)) {
       // Drop one blank neighbour too, so the gap closes; every other line keeps its spacing.
       const previous = kept.at(-1)
       skipBlank = previous === undefined || previous.replace(/\r$/, '').trim().length === 0
@@ -254,18 +281,36 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
     .replace(/\r$/, '')
 }
 
-/** Collect visual filenames referenced outside fenced code blocks in message text. */
-export function collectNativeChatVisualFiles(text: string, out: Set<string>): void {
+/** The lines that name a visual, outside fenced code blocks. */
+export function nativeChatVisualDirectiveLines(text: string): string[] {
+  let fence: string | null = null
+  return text.split('\n').filter((line) => {
+    const step = fenceStep(fence, line.replace(/\r$/, ''))
+    fence = step.fence
+    return !step.code && parseNativeChatVisualDirectiveLine(line) !== null
+  })
+}
+
+/** Collect the visual filenames one message shows, least recently shown first. */
+export function collectNativeChatVisualFiles(
+  text: string,
+  out: Set<string>,
+  maxPerMessage = NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
+): void {
   if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
     return
   }
-  let fence: string | null = null
-  for (const line of text.split('\n')) {
-    const step = fenceStep(fence, line.replace(/\r$/, ''))
-    fence = step.fence
-    const parsed = step.code ? null : parseNativeChatVisualDirectiveLine(line)
+  let counted = 0
+  for (const line of nativeChatVisualDirectiveLines(text)) {
+    if (counted >= maxPerMessage) {
+      return
+    }
+    const parsed = parseNativeChatVisualDirectiveLine(line)
     if (parsed) {
+      out.delete(parsed.file)
       out.add(parsed.file)
+      // Desktop doesn't count one nested in a list, so an indented line must not displace a shown one.
+      counted += line.startsWith(' ') ? 0 : 1
     }
   }
 }

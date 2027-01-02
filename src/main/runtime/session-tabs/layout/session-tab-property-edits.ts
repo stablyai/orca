@@ -35,13 +35,13 @@ export class SessionTabPropertyEdits {
     const snapshot = tabs.mobileSessionTabsByWorktree.get(worktreeId)
     const hostTabId =
       (snapshot && resolveMobileSessionHostTabId(snapshot, requested.tabId)) ?? requested.tabId
-    this.refuseBotHomePin(worktreeId, snapshot, hostTabId, requested.isPinned)
 
     const { color, isPinned, viewMode, customTitle } = requested
     const edit = { color, isPinned, viewMode, customTitle }
     if (await tabs.mainLayoutRenames.setTabProps(worktreeId, hostTabId, edit)) {
       return { updated: true }
     }
+    this.refuseBotHomePin(worktreeId, snapshot, hostTabId, requested.isPinned)
     // Attached renderers own and republish props; headless writes would be overwritten.
     const windowHoldsLayout = windowOwns(worktreeId) && window.hasAuthoritativeWindow()
     if (windowHoldsLayout) {
@@ -81,7 +81,7 @@ export class SessionTabPropertyEdits {
     return { updated: true }
   }
 
-  // Every client, CLI and older Orca reaches this; Home stays pinned and side chats never pin.
+  // Tabs main's layout does not hold: Home stays pinned and side chats never pin.
   private refuseBotHomePin(
     worktreeId: string,
     snapshot: RuntimeMobileSessionTabsSnapshot | undefined,
@@ -98,7 +98,7 @@ export class SessionTabPropertyEdits {
   private save(worktreeId: string, hostTabId: string, props: SessionTabProps): void {
     const { host, sessions, browser } = this.deps
     const session = sessions.getWorkspaceSessionForWorktree(worktreeId)
-    if (!session || !host.store?.parts?.sessionSnapshots?.setWorkspaceSession) {
+    if (!session || !host.store) {
       return
     }
     // A browser row is named by its page; a window keys the tab's props by the saved tab.

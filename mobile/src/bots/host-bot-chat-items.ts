@@ -16,11 +16,9 @@ import type { MobileBotChatLineFacts } from './host-bot-row-facts'
 import type { HostBotWorkerBranch } from './work/host-bot-worker-lines'
 import type { HostBotChatTree } from './chat-tree/bot-chat-tree-reads'
 
-/** The bot's chat rows and their lines; null while it has no chats read (an older host, or not yet),
- *  so the bot keeps its flat workspace lines. */
 export function hostBotChatItems(args: {
   ownChats?: readonly BotRowLineChat[]
-  tree: HostBotChatTree | undefined
+  tree: HostBotChatTree
   /** The bot's shown workers in the list's order, placed (host pills, dimming). */
   branches: readonly HostBotWorkerBranch[]
   /** The bot's home row, which its chat and paging rows are drawn over. */
@@ -33,11 +31,8 @@ export function hostBotChatItems(args: {
   dimmed: boolean
   /** The reader's own live workers; one whose chat is not listed shows under Home Chat. */
   lineLive?: BotLineLive
-}): WorkspaceListItem[] | null {
+}): WorkspaceListItem[] {
   const { tree, home, hostKey, botId } = args
-  if (!tree || tree.chats.length === 0) {
-    return null
-  }
   const ownTree = botOwnChatTree(tree)
   const dim = args.dimmed ? { dimmed: true as const } : {}
   const keyOf = (chatId: string) => botChatFoldKey(hostKey, botId, chatId)

@@ -1,26 +1,29 @@
 import { access } from 'node:fs/promises'
-import { isTerminalOscLinkRanges } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
-import { readTerminalHistoryJsonAsync } from '../storage/terminal-history-file-reader'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { isTerminalOscLinkRanges } from '#shared/terminal/links/terminal-osc-link-ranges'
+import {
+  isTerminalHistoryContentError,
+  readTerminalHistoryJsonAsync
+} from '../storage/terminal-history-file-reader'
 import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from '../storage/terminal-history-file-limits'
 import { isValidTerminalHistorySize } from './terminal-history-dimensions'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import type { TerminalModes } from '../../protocol/terminal-modes'
-import { parseTerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
+import { parseTerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
+import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
-export type TerminalHistoryCheckpointRead =
-  | { status: 'missing' }
+type TerminalHistoryCheckpointRead =
+  | { status: 'missing'; couldNotRead?: true }
   | { status: 'readable'; checkpoint: TerminalCheckpointFile }
-  | { status: 'unreadable' }
+  | { status: 'unreadable'; couldNotRead?: true }
 
 export async function readTerminalHistoryCheckpoint(
   path: string
 ): Promise<TerminalHistoryCheckpointRead> {
-  const exists = await access(path).then(
-    () => true,
-    () => false
-  )
-  if (!exists) {
-    return { status: 'missing' }
+  try {
+    await access(path)
+  } catch (error) {
+    return { status: 'missing', ...(isFileMissing(error) ? {} : { couldNotRead: true }) }
   }
   try {
     const value = await readTerminalHistoryJsonAsync<unknown>(
@@ -30,8 +33,11 @@ export async function readTerminalHistoryCheckpoint(
     return isTerminalCheckpointFile(value)
       ? { status: 'readable', checkpoint: value }
       : { status: 'unreadable' }
-  } catch {
-    return { status: 'unreadable' }
+  } catch (error) {
+    return {
+      status: 'unreadable',
+      ...(isTerminalHistoryContentError(error) ? {} : { couldNotRead: true })
+    }
   }
 }
 
@@ -77,8 +83,4 @@ function isTerminalModes(value: unknown): value is TerminalModes {
     (modes.sgrMousePixelsMode === undefined || typeof modes.sgrMousePixelsMode === 'boolean') &&
     (modes.kittyKeyboardFlags === undefined || isNonNegativeSafeInteger(modes.kittyKeyboardFlags))
   )
-}
-
-function isNonNegativeSafeInteger(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0
 }

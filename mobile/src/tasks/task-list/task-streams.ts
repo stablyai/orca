@@ -5,6 +5,9 @@ import {
   type PersistedHostQueryKey
 } from '../../query/host-query-persistence'
 import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
+import { parseJiraIssueUrl } from '../../../../src/shared/jira/jira-issue-url'
+import { parseGitLabIssueOrMRLink } from '../../../../src/shared/new-workspace/gitlab-links'
+import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../src/shared/new-workspace/smart-workspace-linear-intent'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
 import type { GitLabFilter, GitLabView } from '../mobile-tasks-view-state-types'
@@ -104,13 +107,26 @@ function forYouStreams(input: StreamInput): TaskStream[] {
 
 /** What a tab reads besides GitHub's own paged list: every source's share of For you, else the other sources. */
 export function taskStreams(input: StreamInput): TaskStream[] {
-  const { tab, sources, searchText: query } = input
+  const { tab } = input
+  let { sources, searchText: query } = input
   if (tab === 'for-you') {
     return forYouStreams(input)
   }
-  // `label:bug` is GitHub's language; the others would look for those words.
   if (hasSearchQualifier(query)) {
-    return []
+    // The tab adds its GitHub scope even to a pasted link, whose scheme looks like a qualifier.
+    query = query.replace(/^is:(?:issue|pr) /, '').trim()
+    if (!/^https?:\/\/\S+$/i.test(query)) {
+      return []
+    }
+    if (parseGitLabIssueOrMRLink(query)) {
+      sources = sources.filter((source) => source === 'gitlab')
+    } else if (parseJiraIssueUrl(query)) {
+      sources = sources.filter((source) => source === 'jira')
+    } else if (parseBoundedSmartWorkspaceLinearIssueUrlIntent(query)) {
+      sources = sources.filter((source) => source === 'linear')
+    } else {
+      return []
+    }
   }
   const closed = input.state !== 'open'
   const gitlabFilter = input.state === 'open' ? 'opened' : input.state
@@ -165,14 +181,15 @@ export function taskStreams(input: StreamInput): TaskStream[] {
 
 const EMPTY_GITHUB_REPO_SOURCES: Record<string, GitHubRepoSources> = {}
 
-export type HeldTaskStreams = {
+type HeldTaskStreams = {
   rows: (TaskItem[] | undefined)[]
   githubRepoSources: Record<string, GitHubRepoSources>
   hasMoreByStream: boolean[]
 }
 
 export function combineHeldTaskStreams(
-  results: readonly { data: unknown; dataUpdatedAt: number }[]
+  results: readonly { data: unknown; dataUpdatedAt: number }[],
+  base?: Record<string, GitHubRepoSources>
 ): HeldTaskStreams {
   const rows: (TaskItem[] | undefined)[] = []
   const hasMoreByStream: boolean[] = []
@@ -190,7 +207,7 @@ export function combineHeldTaskStreams(
     }
   }
   if (!sourcesByTime) {
-    return { rows, githubRepoSources: EMPTY_GITHUB_REPO_SOURCES, hasMoreByStream }
+    return { rows, githubRepoSources: base ?? EMPTY_GITHUB_REPO_SOURCES, hasMoreByStream }
   }
   if (sourcesByTime.length > 1) {
     sourcesByTime.sort((a, b) => a.updatedAt - b.updatedAt)
@@ -199,20 +216,8 @@ export function combineHeldTaskStreams(
   for (const entry of sourcesByTime) {
     Object.assign(githubRepoSources, entry.sources)
   }
+  Object.assign(githubRepoSources, base)
   return { rows, githubRepoSources, hasMoreByStream }
-}
-
-export function mergeGitHubRepoSources(
-  base: Record<string, GitHubRepoSources> | undefined,
-  fromStreams: Record<string, GitHubRepoSources>
-): Record<string, GitHubRepoSources> {
-  if (Object.keys(fromStreams).length === 0) {
-    return base ?? EMPTY_GITHUB_REPO_SOURCES
-  }
-  if (!base || Object.keys(base).length === 0) {
-    return fromStreams
-  }
-  return { ...fromStreams, ...base }
 }
 
 export function persistedTaskStreamKeys(

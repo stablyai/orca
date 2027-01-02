@@ -1,13 +1,17 @@
-import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { terminalExitError } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { terminalExitError } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { agentStartupBlockedMessage } from '../../../../../../terminal/wait/agent-startup-blocked-message'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { waitForWorkerAgentReady } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import { awaitSetupHandOff, watchSetupEnd, type SetupEndWatch } from './worker-setup-end-watch'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 import { persistWorkerSetupWaitOutcome, type WorkerSetupStageArgs } from './worker-setup-gate'
 import { continueWorkerStartInBackground } from './awaiting-worker-start-receipt'
 import { tearDownFailedWorkerStart } from './failed-worker-start-teardown'
+import { isRefusedOverDraft, readHandOverHold } from './reused-terminal-person-hold'
 import {
   readinessStillPending,
   workerPanePtyId,
@@ -25,8 +29,10 @@ type PlacedWorkerReadiness = {
   workerChat: boolean
   /** False for an agent opened after its worktree was made, which no wait-for-setup wrapper holds. */
   inStartupTerminal: boolean
+  briefOnResume?: boolean
   setupStage: WorkerSetupStageArgs
   readiness: WorkerReadinessWaitArgs
+  reusedProcess?: AgentPromptExpectedBinding
   timeoutMs: number
   readinessDeadline: number
   onSetupFailed: () => void
@@ -34,25 +40,25 @@ type PlacedWorkerReadiness = {
 
 /** Hands the brief over once the placed worker can take it: now when ready within the caller's
  *  budget, else from the background wait, returning the receipt that says so. */
-export async function handOverWhenReady(
+export async function handOverWhenReady<Receipt>(
   args: PlacedWorkerReadiness & {
     launchedAt: number
     receipt: Pick<
       Parameters<typeof continueWorkerStartInBackground>[0],
       'runId' | 'taskId' | 'launch' | 'mode' | 'warning'
     >
-    handOver: (deliveryDeadline?: number) => Promise<unknown>
+    handOver: (deliveryDeadline?: number) => Promise<Receipt>
     bindTerminal: () => void
     onHandedOver: (outcome: unknown) => void
     fail: (error: unknown, failedStage?: string) => Promise<unknown>
   }
-): Promise<unknown> {
+): Promise<Receipt | WorkerStartReceipt> {
   const { setupStage } = args
   const setupEnd = watchLaunchSetupEnd(args)
   // A structured worker's one Setup wait: the background wait takes it over if the budget ends first.
   const setupWatch = args.structuredSession
     ? watchStructuredWorkerSetup({
-        runtime: args.runtime,
+        workspaceCreation: args.runtime.parts.workspaceCreation,
         setup: setupStage.setup,
         effects: setupStage.effects
       })
@@ -66,9 +72,26 @@ export async function handOverWhenReady(
     throw error
   }
   if (!pending) {
+    const hold = await readHandOverHold({
+      runtime: args.runtime,
+      terminalHandle: setupStage.terminalHandle,
+      readiness: args.readiness,
+      reusedProcess: args.reusedProcess
+    })
+    pending = hold && { blockedReason: hold }
+  }
+  // A resume already has its pointer. A timeout leaves delivery unconfirmed, never waiting to paste.
+  if (!pending || (args.briefOnResume && !pending.blockedReason)) {
     setupEnd?.dispose()
     setupWatch?.dispose()
-    return args.handOver()
+    try {
+      return await args.handOver()
+    } catch (error) {
+      if (!isRefusedOverDraft(args.reusedProcess, error)) {
+        throw error
+      }
+      pending = { blockedReason: 'agent-unexpected-composer-text' }
+    }
   }
   return continueWorkerStartInBackground({
     ...args.receipt,
@@ -77,6 +100,7 @@ export async function handOverWhenReady(
     dispatchId: setupStage.dispatchId,
     terminalHandle: setupStage.terminalHandle,
     readiness: args.readiness,
+    reusedProcess: args.reusedProcess,
     setup: setupStage.setup,
     effects: setupStage.effects,
     timeoutMs: args.timeoutMs,
@@ -92,7 +116,14 @@ export async function handOverWhenReady(
         // A fresh budget; a structured agent only starts now, under its host's own startup ceiling.
         return args.handOver(Date.now() + args.timeoutMs)
       })()
-      args.onHandedOver(await handedOver.catch((error: unknown) => args.fail(error)))
+      args.onHandedOver(
+        await handedOver.catch((error: unknown) => {
+          if (isRefusedOverDraft(args.reusedProcess, error)) {
+            throw error
+          }
+          return args.fail(error)
+        })
+      )
     },
     bindTerminal: args.bindTerminal,
     fail: async (error, failedStage) => {
@@ -115,7 +146,7 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
     return null
   }
   const ptyId = workerPanePtyId(args.runtime, terminalHandle, args.readiness)
-  return ptyId ? watchSetupEnd(args.runtime, ptyId) : null
+  return ptyId ? watchSetupEnd(args.runtime.parts.output, ptyId) : null
 }
 
 /** Waits, within the caller's budget, for the placed worker to take its brief. Null: it can now. Else
@@ -207,21 +238,26 @@ async function awaitPlacedSetupHandOff(
 }
 
 /** A reused slept agent resumes in place first, so readiness, authority and custody are its woken
- *  process's; returns the stopped process whose custody passes to the resume. */
+ *  process's; returns the stopped process whose custody passes to the resume, and its agent. */
 export async function wakeReusedSleptAgent(
   runtime: OrcaRuntimeService,
   placed: Pick<PlacedWorkerReadiness, 'structuredSession'> & { terminalHandle: string },
   workerChat: unknown,
   timeoutMs: number
-): Promise<string | null> {
+): Promise<{ processIncarnation: string | null; agent: TuiAgent | null } | null> {
   if (placed.structuredSession || workerChat) {
     return null
   }
-  const incarnation = runtime.sleptAgents.paneForHandle(placed.terminalHandle)
-    ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
+  const processIncarnation = runtime.parts.resume.sleptAgents.paneForHandle(placed.terminalHandle)
+    ? runtime.parts.records.getTerminalProcessIncarnation(placed.terminalHandle)
     : null
-  await runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
-  return incarnation
+  const wake = runtime.parts.resume.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
+  if (!wake) {
+    return null
+  }
+  const agent = runtime.parts.resume.sleptAgentWakes.agentOf(placed.terminalHandle)
+  await wake
+  return { processIncarnation, agent }
 }
 
 /** Records the wait's Setup outcome; one that left the worker unready fails the start. */
@@ -240,7 +276,11 @@ async function settleReadinessWait(
   }
   throw terminalExitError(
     wait.blockedReason
-      ? await agentStartupBlockedMessage(runtime, setupStage.terminalHandle, wait.blockedReason)
+      ? await agentStartupBlockedMessage(
+          runtime.parts.queries,
+          setupStage.terminalHandle,
+          wait.blockedReason
+        )
       : unobserved
         ? `Orca lost sight of Setup (${wait.reason}), so it never sent the brief; Setup may still be running.`
         : structuredSession

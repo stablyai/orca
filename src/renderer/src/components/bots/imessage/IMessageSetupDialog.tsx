@@ -7,8 +7,9 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useTranslate } from '@/i18n/use-translate'
-import { canonicalPeer } from '../../../../../shared/imessage-address'
-import type { Bot } from '../../../../../shared/bot-types'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import { canonicalPeer } from '#shared/imessage-address'
+import type { Bot } from '#shared/bot-types'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
 import { ConnectorSetupHeader } from '../connectors/connector-connect-parts'
 import { Access } from './IMessageAccess'
@@ -83,6 +84,9 @@ export default function IMessageSetupDialog({ bot, close }: { bot: Bot; close: (
       service={t('bots.imessage.name', 'iMessage')}
       botName={name}
       waiting={false}
+      onInteractOutside={preventOutsideDismissWhenDirty(
+        () => access !== null && separate && owner.trim() !== ''
+      )}
     >
       <div data-imessage-setup="" className="-m-1 grid min-w-0 gap-5 p-1">
         <ConnectorSetupHeader

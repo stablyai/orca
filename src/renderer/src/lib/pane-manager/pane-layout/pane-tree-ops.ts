@@ -209,7 +209,7 @@ export function wrapInSplit(
   newContainer: HTMLElement,
   isVertical: boolean,
   divider: HTMLElement,
-  opts?: { ratio?: number; newPaneFirst?: boolean }
+  opts?: { ratio?: number; newPaneFirst?: boolean; atomicMove?: boolean }
 ): void {
   const parent = existingContainer.parentElement
   if (!parent) {
@@ -242,10 +242,15 @@ export function wrapInSplit(
     newContainer.style.flex = `${1 - ratio} 1 0%`
   }
 
-  parent.replaceChild(split, existingContainer)
-  if (opts?.newPaneFirst) {
-    split.append(newContainer, divider, existingContainer)
+  parent.insertBefore(split, existingContainer)
+  if (opts?.atomicMove) {
+    split.moveBefore(existingContainer, null)
   } else {
-    split.append(existingContainer, divider, newContainer)
+    split.append(existingContainer)
+  }
+  if (opts?.newPaneFirst) {
+    split.prepend(newContainer, divider)
+  } else {
+    split.append(divider, newContainer)
   }
 }

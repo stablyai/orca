@@ -1,18 +1,18 @@
 // Spread near-minimum placements so one empty rolled cell cannot serialize an entire drain’s follow-ups; reorder only, keeping least-loaded fallback and never refusing candidates.
 
 // Cells within this share of capacity of the least-loaded one are equals.
-export const PLACEMENT_LOAD_BAND = 0.05
+const PLACEMENT_LOAD_BAND = 0.05
 // A minute, so a director at the 1,200 s drain pace (~0.5 picks/s) still
 // holds enough picks for the share, not the floor, to decide.
-export const PLACEMENT_INTAKE_WINDOW_MS = 60_000
+const PLACEMENT_INTAKE_WINDOW_MS = 60_000
 // A cell over this share of its pool's recent placements yields to the rest.
-export const PLACEMENT_INTAKE_SHARE = 0.4
+const PLACEMENT_INTAKE_SHARE = 0.4
 // Below this many recent picks a cell is never skipped, so quiet traffic
 // still goes to the least-loaded cell.
-export const PLACEMENT_INTAKE_FLOOR = 2
-export const PLACEMENT_LOAD_BAND_SUMMARY_MS = 60_000
+const PLACEMENT_INTAKE_FLOOR = 2
+const PLACEMENT_LOAD_BAND_SUMMARY_MS = 60_000
 
-export type LoadBandCandidate = { cellId: string; loadRatio: number }
+type LoadBandCandidate = { cellId: string; loadRatio: number }
 
 type LoadBandSummary = {
   picks: number

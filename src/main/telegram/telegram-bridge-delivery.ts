@@ -1,21 +1,36 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { botPausedSentence } from '#shared/connectors/connector-failure-copy'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
-import { canActOnLocalConversation } from '../local-connectors/sender-role'
+import { localItemCards, parseBotItemCardKey } from '../bots/items/bot-item-local-cards'
+import {
+  promptCardPressed,
+  type ConnectorPromptCards
+} from '../external-conversations/connector-prompt-cards'
+import { canActOnLocalConversation, refusedText } from '../local-connectors/sender-role'
 import type { StopTarget } from '../local-connectors/turn-ui'
 import {
   isPrivateTelegramChatId,
   telegramConversationExternalId,
   telegramReplyAccount,
   type TelegramConversationTarget,
-  type TelegramRoutedCallback
+  type TelegramDispatchOutcome,
+  type TelegramRoutedCallback,
+  type TelegramRoutedMessage
 } from './telegram-addressing'
-import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import {
+  TelegramApiError,
+  type TelegramInlineKeyboardMarkup,
+  type TelegramMessage
+} from './telegram-api-types'
+import {
+  cutTelegramPrompt,
   promptWithStatus,
   retireTelegramPrompts,
+  telegramItemCardRef,
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
 import type { TelegramBotApiClient } from './telegram-bot-api'
@@ -28,21 +43,32 @@ import {
   TELEGRAM_MAX_MESSAGE_CHARS
 } from './telegram-format'
 import { sendReplyDocument } from './telegram-media'
+import { pressTelegramChoice } from './telegram-reply-choices'
 import type { TelegramStateStore } from './telegram-state-store'
 
 export { telegramReplyAccount } from './telegram-addressing'
 export {
   buildStopKeyboard,
   handleTelegramPromptSeamEvent,
+  putTelegramItemCard,
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
 
 function callbackExternalId(botId: string, msg: TelegramMessage, store?: TelegramStateStore) {
   const { id: chatId } = msg.chat
   if (isPrivateTelegramChatId(chatId)) {
-    return telegramConversationExternalId({ telegramBotId: botId, chatId, kind: 'dm' })
+    const threadId =
+      msg.is_topic_message && msg.message_thread_id !== undefined && msg.message_thread_id !== 1
+        ? msg.message_thread_id
+        : undefined
+    return telegramConversationExternalId(
+      threadId !== undefined
+        ? { telegramBotId: botId, chatId, kind: 'topic', threadId }
+        : { telegramBotId: botId, chatId, kind: 'dm' }
+    )
   }
-  if (msg.message_thread_id !== undefined) {
+  const chain = store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
+  if (!chain && msg.message_thread_id !== undefined) {
     return (
       store?.findThreadByTopic(botId, chatId, msg.message_thread_id)?.conversationId ??
       telegramConversationExternalId({
@@ -53,7 +79,21 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
       })
     )
   }
-  return store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
+  return chain
+}
+
+const answerItemCard = async (cb: TelegramRoutedCallback): Promise<boolean | undefined> => {
+  const { message } = cb.query
+  return localItemCards()?.answer({
+    key: cb.token,
+    index: cb.optionIndex ?? -1,
+    ref: message ? telegramItemCardRef(message.chat.id, message.message_id) : '',
+    account: telegramReplyAccount(cb.botRef.telegramBotId),
+    botId: cb.bot.id,
+    userId: cb.senderId,
+    name: cb.senderName,
+    role: cb.role === 'owner' ? 'owner' : 'member'
+  })
 }
 
 export async function resolveTelegramCallback(params: {
@@ -64,11 +104,15 @@ export async function resolveTelegramCallback(params: {
   resolveStop: (token: string) => StopTarget | undefined
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
-  stateStore?: TelegramStateStore
+  stateStore: TelegramStateStore
+  dispatch: (message: TelegramRoutedMessage) => Promise<TelegramDispatchOutcome>
 }): Promise<void> {
   const { cb, client, seam, host, resolveStop, prompts, answering, stateStore } = params
   const answer = (text?: string, showAlert?: boolean) =>
-    client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
+    // It only shows a pop-up, so the tap counts without it: Telegram takes no answer to a late one.
+    client
+      .answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
+      .catch(() => undefined)
   const allowed = canActOnLocalConversation(
     cb.bot,
     'telegram',
@@ -78,7 +122,7 @@ export async function resolveTelegramCallback(params: {
   )
   if (cb.action === 'stop') {
     if (!allowed) {
-      await answer('Only the owner or invited people can stop this.', true)
+      await answer(refusedText('stop this'), true)
       return
     }
     const target = resolveStop(cb.token)
@@ -86,13 +130,28 @@ export async function resolveTelegramCallback(params: {
       await answer('No active turn to stop.')
       return
     }
-    await answer('Stopping…')
     const key = { source: 'telegram' as const, externalId: target.externalId }
-    await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
+    // Together, so a slow answer doesn't let the Stop reach newer work.
+    await Promise.all([
+      answer('Stopping…'),
+      seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
+    ])
+    return
+  }
+  if (cb.bot.paused) {
+    await answer(botPausedSentence(cb.bot.name, cb.role === 'owner'), true)
     return
   }
   if (!allowed) {
-    await answer('Only the owner or invited people can answer this.', true)
+    await answer(refusedText('answer'), true)
+    return
+  }
+  if (cb.action === 'choice') {
+    await pressTelegramChoice({ ...params, answer })
+    return
+  }
+  if (parseBotItemCardKey(cb.token)) {
+    await answer((await answerItemCard(cb)) ? undefined : 'This prompt is no longer pending.')
     return
   }
   const pending = prompts.find(cb.token)
@@ -103,29 +162,30 @@ export async function resolveTelegramCallback(params: {
       return
     }
     const msg = cb.query.message
+    // A card from before masking still shows its token.
+    const shown = redactPostText(msg?.text ?? '')
     const extId = msg ? callbackExternalId(cb.botRef.telegramBotId, msg, stateStore) : null
     const open =
-      extId && msg?.text
+      extId && shown
         ? await seam
             ?.openAsyncQuestion?.(host(), { source: 'telegram', externalId: extId })
             .catch(() => null)
         : null
-    const expected = open
-      ? sliceAtCodeUnitLimit(
-          open.header ? `${open.header}\n\n${open.text}` : open.text,
-          TELEGRAM_MAX_MESSAGE_CHARS
-        )
-      : null
+    const asked = open ? (open.header ? `${open.header}\n\n${open.text}` : open.text) : ''
+    // Up to v1.4.324 a long question was cut without a line that says so.
+    const cuts = [cutTelegramPrompt(asked), sliceAtCodeUnitLimit(asked, TELEGRAM_MAX_MESSAGE_CHARS)]
     const status =
-      expected && msg?.text?.trim() === expected.trim() ? 'Reply in this chat to answer.' : closed
+      open && cuts.some((cut) => cut.trim() === shown.trim())
+        ? 'A question is still open. Reply in this chat to answer it.'
+        : closed
     await answer(status)
     prompts.markSettled(cb.token)
-    if (msg?.text && !msg.text.endsWith(status)) {
+    if (msg && shown && !shown.endsWith(status)) {
       await client
         .editMessageText({
           chatId: msg.chat.id,
           messageId: msg.message_id,
-          text: promptWithStatus(msg.text, status),
+          text: promptWithStatus(shown, status),
           parseMode: 'HTML'
         })
         .catch(() => undefined)
@@ -137,7 +197,7 @@ export async function resolveTelegramCallback(params: {
     await answer('Invalid option.')
     return
   }
-  // Held while submitting so a double tap is not sent twice; a failed ack leaves the card open.
+  // Held while submitting so a double tap is not sent twice.
   answering.add(cb.token)
   const key = { source: 'telegram' as const, externalId: pending.externalId }
   const answerMeta = {
@@ -174,8 +234,10 @@ export async function resolveTelegramCallback(params: {
     return
   }
   prompts.drop(pending)
-  const verb = pending.isApproval ? opt.label : `Selected: ${opt.label}`
-  const text = promptWithStatus(pending.promptText, `✓ ${verb} by ${cb.senderName}`)
+  const text = promptWithStatus(
+    pending.promptText,
+    promptCardPressed(opt.label, cb.senderName, pending.isApproval)
+  )
   const { chatId, messageId } = pending
   await client.editMessageText({ chatId, messageId, text, parseMode: 'HTML' }).catch(() => {})
 }
@@ -191,7 +253,7 @@ export function isTelegramFileRefusedError(error: unknown): error is TelegramApi
   )
 }
 
-export async function deliverTelegramAnswer(p: {
+type TelegramAnswer = {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
   externalId: string
@@ -200,21 +262,32 @@ export async function deliverTelegramAnswer(p: {
   botName: string
   replyToMessageId?: number
   durationSec?: number
+  /** Goes under the last chunk. */
+  replyMarkup?: TelegramInlineKeyboardMarkup
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
   onChunkSent?: () => void | Promise<void>
-}): Promise<TelegramMessage[]> {
-  const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
+}
+
+export function formatTelegramAnswer(
+  p: Pick<TelegramAnswer, 'target' | 'markdown' | 'botName' | 'durationSec'>
+): { html: string; footer: string } {
+  const dur = p.durationSec !== undefined ? ` · ${formatNativeChatDuration(p.durationSec)}` : ''
   const footer = isPrivateTelegramChatId(p.target.chatId)
     ? ''
     : `
 
 <i>${escapeTelegramHtml(p.botName)}${dur}</i>`
-  const chunks = chunkTelegramHtml(
-    `${markdownToTelegramHtml(p.markdown)}${footer}`,
-    TELEGRAM_MAX_MESSAGE_CHARS
-  )
-  const messageThreadId = p.target.kind === 'topic' ? p.target.threadId : undefined
+  const formatted = markdownToTelegramHtml(p.markdown)
+  // Why: Markdown can format to nothing (a bare `>`), and a reply never sent must not count as sent.
+  const body = stripTelegramHtml(formatted).trim() ? formatted : escapeTelegramHtml(p.markdown)
+  return { html: `${body}${footer}`, footer }
+}
+
+export async function deliverTelegramAnswer(p: TelegramAnswer): Promise<TelegramMessage[]> {
+  const { html: answer, footer } = formatTelegramAnswer(p)
+  const chunks = chunkTelegramHtml(answer, TELEGRAM_MAX_MESSAGE_CHARS)
+  const messageThreadId = p.target.threadId
   let chatId = p.target.chatId
   let replyId =
     p.replyToMessageId ?? (p.target.kind === 'chain' ? p.target.rootMessageId : undefined)
@@ -233,7 +306,13 @@ export async function deliverTelegramAnswer(p: {
       return await post(chatId, undefined)
     }
   }
-  if ((p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
+  // The new chat numbers its messages itself: such a number in the old conversation names another one.
+  const noteInThread = async ({ message_id: id }: TelegramMessage): Promise<void> => {
+    if (chatId === p.target.chatId) {
+      await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, id)
+    }
+  }
+  if (!p.replyMarkup && (p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
     let docMsg: TelegramMessage | null = null
     try {
       docMsg = await send((id, reply) =>
@@ -246,7 +325,7 @@ export async function deliverTelegramAnswer(p: {
       console.warn('[telegram-bridge] reply.md refused; falling back to text:', error.description)
     }
     if (docMsg) {
-      await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, docMsg.message_id)
+      await noteInThread(docMsg)
       return [docMsg]
     }
   }
@@ -260,12 +339,13 @@ export async function deliverTelegramAnswer(p: {
         plainFallback: stripTelegramHtml(html),
         disableWebPagePreview: true,
         messageThreadId,
-        replyToMessageId: i === 0 ? reply : undefined
+        replyToMessageId: i === 0 ? reply : undefined,
+        replyMarkup: i === chunks.length - 1 ? p.replyMarkup : undefined
       })
     )
     await p.onChunkSent?.()
     sent.push(msg)
-    await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
+    await noteInThread(msg)
   }
   return sent
 }

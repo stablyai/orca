@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { link, lstat, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readManagedHookProcessIdentity } from './managed-hook-owner-identity'
-import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 const UUID_PATTERN = '[\\da-f]{8}-[\\da-f]{4}-[1-5][\\da-f]{3}-[89ab][\\da-f]{3}-[\\da-f]{12}'
 const OWNER_FILE_PATTERN = new RegExp(
@@ -38,7 +38,7 @@ export type ManagedHookLockClaim = {
   processIdentity: string
 }
 
-export type ManagedHookLockState =
+type ManagedHookLockState =
   | { kind: 'missing' }
   | { kind: 'owned'; owner: ManagedHookLockOwner }
   | { kind: 'unknown' }

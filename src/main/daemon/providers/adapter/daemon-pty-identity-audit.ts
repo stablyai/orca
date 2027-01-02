@@ -10,7 +10,7 @@ import {
 import type {
   DaemonAuditTrigger,
   DaemonEvidenceSource
-} from '../../../../shared/terminal/daemon/daemon-audit-eligibility'
+} from '#shared/terminal/daemon/daemon-audit-eligibility'
 import {
   exactDaemonIncarnationForPidRecord,
   sameEndpointIdentity
@@ -31,10 +31,10 @@ import type { DaemonIdentityChangeEvent } from './daemon-pty-adapter-options'
 type IdentityAuditParts = {
   client: Pick<
     DaemonClient,
-    'getDaemonIdentity' | 'hasObservedAuthenticatedDisconnect' | 'tokenPath'
+    'getDaemonIdentity' | 'hasObservedAuthenticatedDisconnect' | 'socketPath' | 'tokenPath'
   >
   pidPath: string | null
-  auditContext: DaemonAuditContext
+  auditContext: Omit<DaemonAuditContext, 'endpoint'>
   /** Runs once a different daemon answers, before anyone else learns of it. */
   onDaemonReplaced: () => void
 }
@@ -170,10 +170,12 @@ export class DaemonPtyIdentityAudit {
     additionalEvidenceSources: readonly DaemonEvidenceSource[] = [],
     endpointGoneProof?: 'windows_named_pipe_missing'
   ): void {
+    // Taken before the lookup: a respawn meanwhile may move the socket away from this incarnation.
+    const context = this.auditContext()
     void this.resolveExactDaemonIncarnation(this.exactDaemonIncarnation)
       .then((resolvedIncarnation) => {
         this.cacheExactDaemonIncarnation(resolvedIncarnation)
-        return classifyDaemonAuditFailure(this.parts.auditContext, trigger, resolvedIncarnation, {
+        return classifyDaemonAuditFailure(context, trigger, resolvedIncarnation, {
           additionalEvidenceSources,
           endpointGoneProof
         })
@@ -184,8 +186,13 @@ export class DaemonPtyIdentityAudit {
 
   observeInventoryAnswered(): void {
     this.publishAuditObservation(
-      recordAuthenticatedInventory(this.parts.auditContext, this.exactDaemonIncarnation)
+      recordAuthenticatedInventory(this.auditContext(), this.exactDaemonIncarnation)
     )
+  }
+
+  /** Read per observation: a respawned daemon's socket may have moved. */
+  private auditContext(): DaemonAuditContext {
+    return { ...this.parts.auditContext, endpoint: this.parts.client.socketPath }
   }
 
   private publishAuditObservation(observation: DaemonAuditObservation): void {

@@ -4,8 +4,9 @@ import { Pause, Play } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Translate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+import { automationBotPausedLabel } from '@/components/automations/details/automation-when-label'
+import type { Bot } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import { botErrorMessage } from '../core/bot-presentation'
 import { BotRowIconButton, type BotRowMenuItem, type BotRowState } from '../panel/BotPanelRow'
 
@@ -15,10 +16,18 @@ export function updateBotReporting(bot: Bot, updates: BotUpdateParams['updates']
   void updateBot(bot, updates).catch((error: unknown) => toast.error(botErrorMessage(error)))
 }
 
-export const paused = (t: Translate): BotRowState => ({
+const paused = (t: Translate): BotRowState => ({
   kind: 'paused',
   label: t('bots.automations.paused', 'Paused')
 })
+
+/** Off itself, or on with `pausedBot` stopping it; null while it can run. */
+export function pausedState(t: Translate, on: boolean, pausedBot: Bot | null): BotRowState | null {
+  if (!on) {
+    return paused(t)
+  }
+  return pausedBot ? { kind: 'paused', label: automationBotPausedLabel(pausedBot.name, t) } : null
+}
 
 /** "Won’t run: needs the Slack connector" as a state and its reason; a label with no colon is all state. */
 export function wontFireState(label: string): BotRowState {

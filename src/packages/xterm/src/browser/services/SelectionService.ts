@@ -6,6 +6,7 @@
 import { IBufferRange, ILinkifier2 } from '../Types';
 import { getCoordsRelativeToElement } from '../input/Mouse';
 import { moveToCellSequence } from '../input/MoveToCell';
+import { withKittyCellsAsSpaces } from '../selection/KittyCellsAsSpaces';
 import { SelectionModel } from '../selection/SelectionModel';
 import { ISelectionRedrawRequestEvent, ISelectionRequestScrollLinesEvent } from '../selection/Types';
 import { ICoreBrowserService, IMouseCoordsService, IRenderService, ISelectionService } from './Services';
@@ -137,8 +138,9 @@ export class SelectionService extends Disposable implements ISelectionService {
     // Init listeners
     this._mouseMoveListener = event => this._handleMouseMove(event as MouseEvent);
     this._mouseUpListener = event => this._handleMouseUp(event as MouseEvent);
-    this._coreService.onUserInput(() => {
-      if (this.hasSelection) {
+    this._coreService.onUserInput(isMouseReport => {
+      // Orca: mouse reports keep a selection the user made, but not a word picked by right-click.
+      if (this.hasSelection && (!isMouseReport || this._model.isRightClickWord)) {
         this.clearSelection();
       }
     });
@@ -178,8 +180,11 @@ export class SelectionService extends Disposable implements ISelectionService {
    * are enabled.
    */
   public disable(): void {
-    this.clearSelection();
-    this._enabled = false;
+    // Orca: a TUI can reassert mouse tracking during a modifier drag or before the user copies it.
+    if (this._enabled) {
+      this.clearSelection();
+      this._enabled = false;
+    }
   }
 
   /**
@@ -214,7 +219,8 @@ export class SelectionService extends Disposable implements ISelectionService {
       return '';
     }
 
-    const buffer = this._bufferService.buffer;
+    // Orca: image cells copy as spaces, not as their coordinate characters.
+    const buffer = withKittyCellsAsSpaces(this._bufferService.buffer);
     const result: string[] = [];
 
     if (this._activeSelectionMode === SelectionMode.COLUMN) {
@@ -376,6 +382,7 @@ export class SelectionService extends Disposable implements ISelectionService {
    * Selects all text within the terminal.
    */
   public selectAll(): void {
+    this._model.isRightClickWord = false;
     this._model.isSelectAllActive = true;
     this.refresh();
     this._onSelectionChange.fire();
@@ -494,6 +501,7 @@ export class SelectionService extends Disposable implements ISelectionService {
 
     // Reset drag scroll state
     this._dragScrollAmount = 0;
+    this._model.isRightClickWord = false;
 
     if (this._enabled && event.shiftKey) {
       this._handleIncrementalClick(event);
@@ -832,6 +840,7 @@ export class SelectionService extends Disposable implements ISelectionService {
   public rightClickSelect(ev: MouseEvent): void {
     if (!this._isClickInSelection(ev)) {
       if (this._selectWordAtCursor(ev, false)) {
+        this._model.isRightClickWord = true;
         this.refresh(true);
       }
       this._fireEventIfSelectionChanged();
@@ -902,7 +911,7 @@ export class SelectionService extends Disposable implements ISelectionService {
       }
 
       // Expand the string in both directions until a space is hit
-      while (startCol > 0 && startIndex > 0 && !this._isCharWordSeparator(bufferLine.loadCell(startCol - 1, this._workCell))) {
+      while (startCol > 0 && startIndex > 0 && !this._isWordSeparatorAt(bufferLine, startCol - 1)) {
         bufferLine.loadCell(startCol - 1, this._workCell);
         const length = this._workCell.getChars().length;
         if (this._workCell.getWidth() === 0) {
@@ -965,7 +974,7 @@ export class SelectionService extends Disposable implements ISelectionService {
     if (followWrappedLinesAbove) {
       if (start === 0 && bufferLine.getCodePoint(0) !== 32 /* ' ' */) {
         const previousBufferLine = buffer.lines.get(coords[1] - 1);
-        if (previousBufferLine && bufferLine.isWrapped && previousBufferLine.getCodePoint(this._bufferService.cols - 1) !== 32 /* ' ' */) {
+        if (previousBufferLine && bufferLine.isWrapped && !this._isWordSeparatorAt(previousBufferLine, this._bufferService.cols - 1)) {
           const previousLineWordPosition = this._getWordAt([this._bufferService.cols - 1, coords[1] - 1], false, true, false);
           if (previousLineWordPosition) {
             const offset = this._bufferService.cols - previousLineWordPosition.start;
@@ -980,7 +989,7 @@ export class SelectionService extends Disposable implements ISelectionService {
     if (followWrappedLinesBelow) {
       if (start + length === this._bufferService.cols && bufferLine.getCodePoint(this._bufferService.cols - 1) !== 32 /* ' ' */) {
         const nextBufferLine = buffer.lines.get(coords[1] + 1);
-        if (nextBufferLine?.isWrapped && nextBufferLine.getCodePoint(0) !== 32 /* ' ' */) {
+        if (nextBufferLine?.isWrapped && !this._isWordSeparatorAt(nextBufferLine, 0)) {
           const nextLineWordPosition = this._getWordAt([0, coords[1] + 1], false, false, true);
           if (nextLineWordPosition) {
             length += nextLineWordPosition.length;
@@ -1050,6 +1059,15 @@ export class SelectionService extends Disposable implements ISelectionService {
       return false;
     }
     return this._optionsService.rawOptions.wordSeparator.indexOf(cell.getChars()) >= 0;
+  }
+
+  /**
+   * Orca: whether the character covering a column is a word separator.
+   * The right half of a wide character is empty, so this checks the left half.
+   */
+  private _isWordSeparatorAt(bufferLine: IBufferLine, col: number): boolean {
+    const charCol = col > 0 && bufferLine.getWidth(col) === 0 ? col - 1 : col;
+    return this._isCharWordSeparator(bufferLine.loadCell(charCol, this._workCell));
   }
 
   /**

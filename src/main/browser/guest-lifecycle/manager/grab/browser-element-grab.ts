@@ -18,10 +18,10 @@ import {
 import { clampGrabPayload } from '../../../element-grab/browser-grab-payload'
 import { captureSelectionScreenshot as captureGrabSelectionScreenshot } from '../../../element-grab/browser-grab-screenshot'
 import { captureCleanDocumentPage } from '../../../element-grab/grab-clean-page-capture'
-import type { BrowserCleanPageCapture } from '../../../../../shared/browser/element-grab/browser-grab-clean-capture'
+import type { BrowserCleanPageCapture } from '#shared/browser/element-grab/browser-grab-clean-capture'
 import { BrowserGrabSessionController } from '../../../element-grab/browser-grab-session-controller'
 import { readDocPreviewGuestDocumentUrl } from '../../../document-preview/doc-preview-guest-policy'
-import type { BrowserDomNavDirection } from '../../../../../shared/browser/element-grab/browser-dom-navigation'
+import type { BrowserDomNavDirection } from '#shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserGrabCancelReason,
   BrowserGrabResult,
@@ -29,7 +29,7 @@ import type {
   BrowserGrabPayload,
   BrowserGrabScreenshot,
   BrowserGrabLabelAvoidArea
-} from '../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { withoutBrowserPinchZoom } from '../../input/browser-pinch-zoom'
 
 const LABEL_SYNC_ATTEMPTS = 4

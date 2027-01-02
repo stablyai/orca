@@ -31,6 +31,7 @@ export const IssueComment = lazyZodSchema(() =>
     number: z.number().int().positive(),
     body: requiredString('Comment body required'),
     type: z.enum(['issue', 'pr']).optional(),
-    prRepo: SlugRepo.nullable().optional()
+    prRepo: SlugRepo.nullable().optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )

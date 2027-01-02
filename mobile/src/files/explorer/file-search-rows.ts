@@ -1,7 +1,8 @@
 import {
-  includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+  createFileNameFilterMatcher,
+  foldFinalSigma,
+  lowerFileNameFilterText
+} from '#shared/file-listing/file-name-filter-tokens'
 import {
   getDirectoryCacheState,
   getMobileFileKind,
@@ -14,8 +15,19 @@ import {
   type TreeNode
 } from './file-tree'
 
+// Extending ΟΣ to ΟΣΚ changes the lowercased prefix from ος to οσ.
+export function continuesFileSearch(query: string, previous: string): boolean {
+  if (query.startsWith(previous)) {
+    return true
+  }
+  const next = foldFinalSigma(query.toLowerCase())
+  const prior = foldFinalSigma(previous.toLowerCase())
+  // A case-only path edit can change the first file. Don't keep the old order for it.
+  return next.startsWith(prior) && (next !== prior || !/[\\/]/.test(query))
+}
+
 /**
- * Paths in folders already listed whose name contains `query`, as the search reports them (folders as `dir/`).
+ * Search listed names, optionally within a copied workspace-relative folder (folders returned as `dir/`).
  * The host's search sees no SSH workspace and none offline; what was opened still answers.
  */
 export function listedPathMatches(
@@ -25,18 +37,58 @@ export function listedPathMatches(
   /** Paths already shown, which take none of the limit. */
   skip: ReadonlySet<string>
 ): string[] {
-  const composedQuery = toComposedSearchQuery(query.trim())
+  const trimmed = query.trim()
+  const literal = matchListedSpelling(cache, trimmed, limit, skip)
+  if (!trimmed.includes('\\') || literal.length >= limit) {
+    return literal
+  }
+  // The host also reads Windows separators. A backslash can be part of a real POSIX name.
+  const path = trimmed.replaceAll('\\', '/')
+  const seen = new Set([...skip, ...literal])
+  return [...literal, ...matchListedSpelling(cache, path, limit - literal.length, seen)]
+}
+
+function matchListedSpelling(
+  cache: DirectoryCache,
+  trimmed: string,
+  limit: number,
+  skip: ReadonlySet<string>
+): string[] {
+  const text = trimmed.replace(/^(?:\.\/)+/, '')
+  if (!text || text.startsWith('/')) {
+    return []
+  }
+  const parts = trimmed.includes('/') ? text.split('/') : null
+  const matcher = createFileNameFilterMatcher([lowerFileNameFilterText(parts?.at(-1) ?? text)])
   const found: string[] = []
-  const visit = (relativePath: string): void => {
+  const visit = (relativePath: string, depth = 0): void => {
     const entries = getDirectoryCacheState(cache, relativePath)?.entries
     if (!entries || found.length >= limit) {
       return
     }
-    for (const entry of visibleDirectoryEntries(entries)) {
+    const visible = visibleDirectoryEntries(entries)
+    if (parts) {
+      // Visit the copied spelling before similar names can fill the result limit.
+      const exact = visible.findIndex((entry) => entry.name === parts[depth])
+      if (exact > 0) {
+        visible.unshift(...visible.splice(exact, 1))
+      }
+    }
+    const folder =
+      parts && depth < parts.length - 1
+        ? lowerFileNameFilterText(parts[depth]).normalize('NFC')
+        : null
+    for (const entry of visible) {
       if (found.length >= limit) {
         return
       }
-      const matches = includesComposedSearchText(entry.name.toLowerCase(), composedQuery)
+      if (folder !== null) {
+        if (entry.isDirectory && lowerFileNameFilterText(entry.name).normalize('NFC') === folder) {
+          visit(joinRelativePath(relativePath, entry.name), depth + 1)
+        }
+        continue
+      }
+      const matches = matcher.matches(lowerFileNameFilterText(entry.name))
       if (!matches && !entry.isDirectory) {
         continue
       }
@@ -45,14 +97,12 @@ export function listedPathMatches(
       if (matches && !skip.has(path)) {
         found.push(path)
       }
-      if (entry.isDirectory) {
+      if (!parts && entry.isDirectory) {
         visit(childPath)
       }
     }
   }
-  if (composedQuery.lower !== '') {
-    visit('')
-  }
+  visit('')
   return found
 }
 

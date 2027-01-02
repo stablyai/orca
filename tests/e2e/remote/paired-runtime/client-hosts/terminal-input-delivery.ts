@@ -5,7 +5,7 @@ import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
   decodeTerminalStreamText
-} from '../../../../../src/shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { readActivePaneConnection } from '../../../terminal/input/active-pane-connection'
 
 type RecordedFrame = { subscriptionId: string; base64: string }

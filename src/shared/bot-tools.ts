@@ -3,8 +3,15 @@
 import * as z from 'zod'
 import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
+import { botToolLauncher, botToolLaunchTarget } from './bots/tools/bot-tool-launch-target'
+import { withoutPastedWindowsPathWrapping } from './file-access/typed-wsl-host-path'
+import type { ToolInputHostCopyCode } from './host-copy/tool-input-host-copy'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
+
+/** Only on the owner's own copy: the bot's host refuses a teammate a tool's saved settings and the
+ *  owner's MCP servers. */
+export const maySetUpBotTools = (bot: { shareViewer?: object }): boolean => !bot.shareViewer
 
 export const BOT_TOOL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const BotToolName = lazyZodSchema(() => z.string().regex(BOT_TOOL_NAME_PATTERN))
@@ -32,7 +39,12 @@ function botToolUrlAuthority(value: string): { userinfo: string; hostPort: strin
 export function botToolUrlOrigin(value: string): string {
   const scheme = /^https?:/i.exec(value)?.[0].toLowerCase() ?? ''
   const hostPort = (botToolUrlAuthority(value)?.hostPort ?? '').toLowerCase()
-  return `${scheme}//${hostPort.replace(scheme === 'https:' ? /:443$/ : /:80$/, '')}`
+  try {
+    // Normalize only the authority: a path `@` (server/@owner/mcp) stays out of the URL parser.
+    return new URL(`${scheme}//${hostPort}`).origin
+  } catch {
+    return `${scheme}//${hostPort.replace(scheme === 'https:' ? /:443$/ : /:80$/, '')}`
+  }
 }
 export const BotToolUrl = lazyZodSchema(() =>
   z
@@ -50,11 +62,11 @@ export const BotToolUrl = lazyZodSchema(() =>
       }
     }, 'Use an HTTP or HTTPS URL without embedded credentials')
 )
+// Spawned without a shell, so pasted "Copy as path" quotes would be part of the file name.
 const Executable = lazyZodSchema(() =>
-  Text.pipe(z.string().min(1).max(1024)).refine(
-    (value) => value.trim() === value && !/[\r\n]/.test(value),
-    'Enter one executable path'
-  )
+  Text.pipe(z.string().min(1).max(1024))
+    .refine((value) => value.trim() === value && !/[\r\n]/.test(value), 'Enter one executable path')
+    .transform((value) => withoutPastedWindowsPathWrapping(value).trim())
 )
 export const BotToolServerSchema = lazyZodSchema(() =>
   z.union([
@@ -114,14 +126,13 @@ export const BotToolInputSchema = lazyZodSchema(() =>
   ])
 )
 export type BotToolInput = z.infer<typeof BotToolInputSchema>
-/** Why the editor can't save `input`, in the reader's words (English for main and the CLI). */
+/** Why the editor can't save `input`, as a code each reader words. */
 export function botToolInputError(
   input: BotToolInput,
-  platform: NodeJS.Platform,
-  t: CopyTranslate = englishTranslate
-): string | null {
+  platform: NodeJS.Platform
+): ToolInputHostCopyCode | null {
   if (!BotToolInputSchema.safeParse(input).success) {
-    return t('bots.tools.input.invalid', 'Enter a valid server name and URL or executable.')
+    return 'toolInputInvalid'
   }
   const remote = 'url' in input
   const rows = remote ? input.headers : input.env
@@ -129,7 +140,7 @@ export function botToolInputError(
     remote || platform === 'win32' ? row.key.toLowerCase() : row.key
   )
   if (new Set(names).size !== rows.length) {
-    return t('bots.tools.input.namesRepeat', 'Each header or environment name must be unique.')
+    return 'toolInputNamesRepeat'
   }
   if (
     rows.some(
@@ -139,10 +150,7 @@ export function botToolInputError(
         (remote && /[\r\n]/.test(row.value ?? ''))
     )
   ) {
-    return t(
-      'bots.tools.input.rowInvalid',
-      'Enter a valid name and value for every row, or remove the row.'
-    )
+    return 'toolInputRowInvalid'
   }
   return null
 }
@@ -185,9 +193,24 @@ export function botToolProblemText(
     : problem?.detail
 }
 
+/** Changes with a tool's real settings, which `detail` redacts; comparable only within one host run. */
+export type BotToolRevision = { hostRun: string; digest: string }
+
+type ListedToolSettings = Pick<ListedBotOwnTool, 'detail' | 'remote' | 'revision'>
+
+/** Whether two listings show the same settings; an older or restarted host's compare as shown. */
+export function sameBotToolSettings(a: ListedToolSettings, b: ListedToolSettings): boolean {
+  const comparable = a.revision && a.revision.hostRun === b.revision?.hostRun
+  return (
+    a.detail === b.detail &&
+    a.remote === b.remote &&
+    (!comparable || a.revision?.digest === b.revision?.digest)
+  )
+}
+
 export type BotOwnTool = {
   name: string
-  /** The URL, or the command line that starts it. */
+  /** The URL, or the command line that starts it with its credentials redacted. */
   detail: string
   /** Signs in in a browser through its agent's CLI (a remote server); a command never does. */
   remote: boolean
@@ -197,12 +220,15 @@ export type BotOwnTool = {
   keyMissing?: true
 }
 
+/** A tool in a list, never in a saved chat card; no `revision` from an older host. */
+export type ListedBotOwnTool = BotOwnTool & { revision?: BotToolRevision }
+
 /** A tool the bot gets from its owner's own config; read-only here. */
 export type BotInheritedTool = { name: string; plugin?: true }
 
 export type BotTools = {
   agent: BotAgent
-  own: BotOwnTool[]
+  own: ListedBotOwnTool[]
   /** The enabled user servers in the owner's own agent config (and Claude Code's plugins). */
   inherited: BotInheritedTool[]
   /** Whether its sessions also take the host's MCP server list; absent from an older host. */
@@ -253,7 +279,7 @@ function nameFromScriptPath(path: string): string {
 }
 
 /** A short name from a URL's host or a command's package: mcp.notion.com → notion. */
-export function botToolNameFrom(detail: string): string {
+export function botToolNameFrom(detail: string, fallback = 'tool'): string {
   let name: string
   try {
     name = meaningful(new URL(detail).hostname.split('.'))
@@ -269,7 +295,20 @@ export function botToolNameFrom(detail: string): string {
       name = meaningful(words) || meaningful([scope ?? ''])
     }
   }
-  return BOT_TOOL_NAME_PATTERN.test(name) ? name : 'tool'
+  return BOT_TOOL_NAME_PATTERN.test(name) ? name : fallback
+}
+
+/** A short name for a start command, from its separate words so a quoted value stays whole. */
+export function botToolNameFromCommand(words: readonly string[]): string {
+  const launcher = botToolLauncher(words)
+  if (!launcher) {
+    return botToolNameFrom(words.join(' '))
+  }
+  if (launcher === 'cmd') {
+    return botToolNameFromCommand(words.slice(2))
+  }
+  const target = botToolLaunchTarget(words)
+  return target ? botToolNameFrom(`${launcher} ${target}`, launcher) : launcher
 }
 
 /** `name`, or the first of name-2, name-3… that nothing in `taken` uses. */

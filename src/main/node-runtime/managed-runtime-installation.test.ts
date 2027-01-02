@@ -15,6 +15,7 @@ import {
   type ManagedRuntime,
   type ManagedRuntimePin
 } from './managed-runtime-release'
+import { installFailureKind } from './managed-runtime-release-install'
 
 const sha256 = (bytes: Buffer | string): string => createHash('sha256').update(bytes).digest('hex')
 
@@ -298,6 +299,30 @@ describe('limits on automatic attempts', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
+  it('still publishes and runs the next install when the result callback throws', async () => {
+    await seedRelease(OLD)
+    const kinds: string[] = []
+    const report: Parameters<ManagedRuntimeInstallation['updateIfBehind']>[0] = (run) => {
+      kinds.push(run.committed ? 'updated' : installFailureKind(run.failure))
+      throw new Error('reporting broke')
+    }
+    // A cut-off body fails its checksum too, but only a whole archive proves a mismatch.
+    const cutOff = installation(serve(PINNED.bytes.subarray(1)))
+    await cutOff.updateIfBehind(report)
+    expect((await settled(cutOff)).operation?.phase).toBe('failed')
+    await rm(recordFile(), { force: true })
+
+    const fetcher = serve(republished())
+    const subject = installation(fetcher)
+    await subject.updateIfBehind(report)
+    expect((await settled(subject)).operation?.phase).toBe('failed')
+    await vi.waitFor(() => expect(kinds).toEqual(['download_failed', 'checksum']))
+    fetcher.mockImplementation(async () => new Response(new Uint8Array(PINNED.bytes)))
+    subject.install()
+    expect((await settled(subject)).operation?.phase).toBe('succeeded')
+    expect(kinds).toHaveLength(2)
+  })
+
   it('sweeps temporaries an interrupted write left, and forgets the record on Remove', async () => {
     await seedRelease(OLD)
     await writeRecord({ attempts: 1, lastAt: Date.now() })
@@ -309,4 +334,27 @@ describe('limits on automatic attempts', () => {
     expect((await settled(subject)).operation?.phase).toBe('succeeded')
     expect(existsSync(recordFile())).toBe(false)
   })
+})
+
+it('names a network failure or the space a full disk needs, so clients can translate it', async () => {
+  const failure = async (subject: ManagedRuntimeInstallation) => {
+    subject.install()
+    return (await settled(subject)).operation?.failure
+  }
+  expect(await failure(installation(refuse()))).toEqual({ code: 'network' })
+  const proxyPage = serve(Buffer.from('<html>sign in</html>'))
+  expect(await failure(installation(proxyPage))).toEqual({ code: 'network' })
+  const offline = runtime({ refreshPin: () => Promise.reject(new Error('fetch failed')) })
+  expect(await failure(installation(serve(), { runtime: offline }))).toEqual({ code: 'network' })
+  const huge = { ...PINNED.pin, archiveBytes: 2 ** 60 }
+  expect(await failure(installation(serve(), { runtime: runtime({ pin: () => huge }) }))).toEqual({
+    code: 'disk',
+    neededBytes: expect.any(Number)
+  })
+  const html = runtime({ refreshPin: async () => void JSON.parse('<html>') })
+  expect(await failure(installation(serve(), { runtime: html }))).toEqual({ code: 'network' })
+  const noBuild = runtime({ refreshPin: () => Promise.reject(new Error('no matching build')) })
+  expect(await failure(installation(serve(), { runtime: noBuild }))).toBeUndefined()
+  const wrong = serve(Buffer.alloc(PINNED.bytes.length))
+  expect(await failure(installation(wrong))).toBeUndefined()
 })

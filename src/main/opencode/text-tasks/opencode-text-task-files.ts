@@ -1,20 +1,14 @@
 import { open } from 'node:fs/promises'
 import path from 'node:path'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type MimeLookup = (path: string) => string | false
-let mimeLookupLoader: Promise<MimeLookup> | null = null
 
-function loadMimeLookup(): Promise<MimeLookup> {
-  mimeLookupLoader ??= import('mime-types')
-    .then((mod) => mod.lookup)
-    .catch((error: unknown) => {
-      mimeLookupLoader = null
-      throw error
-    })
-  return mimeLookupLoader
-}
+const loadMimeLookup = memoizeSuccessfulLoad((): Promise<MimeLookup> =>
+  import('mime-types').then((mod) => mod.lookup)
+)
 
-export async function readTaskFile(file: string, directory: string, signal: AbortSignal) {
+async function readTaskFile(file: string, directory: string, signal: AbortSignal) {
   signal.throwIfAborted()
   const filename = path.resolve(directory, file)
   const handle = await open(filename, 'r')

@@ -14,6 +14,7 @@ import {
   structuredAgentSessionMessageSendMutation,
   type StructuredAgentSessionTargetSelection
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   dispatchPreambleSendOptions,
@@ -41,14 +42,16 @@ export type StructuredSessionTurn = {
   steerIntoTurnItemId?: string
   /** No settings were chosen: a steer joins the running turn on that turn's own. */
   steerWithRunningTurnOptions?: true
+  queueBehindFailure?: true
   delivery: AgentTurnDelivery
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
   beforeRun?: () => void
   /** A pure check asked again inside the admission write, right before it commits; throws to refuse. */
   admitting?: () => void
-  /** Called once the host admitted it, queued or sent, before waiting for the agent to take it. */
-  admitted?: () => void
+  /** Called once the host admitted it, queued or sent, before waiting for the agent to take it. The
+   *  host passes its chat's journal, and awaits this, while the send still holds the chat's lane. */
+  admitted?: (journal?: AgentSessionJournal) => void | Promise<void>
   /** A person's text relayed by the host, so recovery keeps it as theirs. */
   personsMessage?: true
 }
@@ -90,11 +93,12 @@ type TerminalTurnWriteOptions = Pick<
   | 'expectedBinding'
   | 'withholdSubmitOnDialog'
   | 'refuseComposerDraft'
+  | 'assertContinuation'
   | 'onHeldPromptRetry'
 >
 
-/** Method syntax on purpose: the runtime's own signature takes the wider write options. */
-type TerminalAgentTurnRuntime<TReceipt> = {
+/** Method syntax on purpose: the input part's own signature takes the wider write options. */
+type TerminalTurnInput<TReceipt> = {
   sendTerminalAgentPrompt(
     handle: string,
     prompt: string,
@@ -104,7 +108,7 @@ type TerminalAgentTurnRuntime<TReceipt> = {
 
 export type TerminalTurnSend<TReceipt> = {
   kind: 'terminal'
-  runtime: TerminalAgentTurnRuntime<TReceipt>
+  input: TerminalTurnInput<TReceipt>
   handle: string
   turn: TerminalTurn
   /** Runs before each PTY write; throwing refuses it (`createWorkerBriefWriteGuard`). */
@@ -130,8 +134,8 @@ export function sendAgentTurn<TReceipt>(
     case 'structured-session':
       return sendStructuredSessionTurn(send)
     case 'terminal':
-      // Not async: the caller awaits the runtime's own promise.
-      return send.runtime.sendTerminalAgentPrompt(send.handle, send.turn.body, {
+      // Not async: the caller awaits the input part's own promise.
+      return send.input.sendTerminalAgentPrompt(send.handle, send.turn.body, {
         ...terminalTurnOptions(send.turn),
         ...(send.beforeWrite ? { beforeWrite: send.beforeWrite } : {}),
         ...(send.signal ? { signal: send.signal } : {}),
@@ -139,6 +143,7 @@ export function sendAgentTurn<TReceipt>(
         ...(send.expectedBinding ? { expectedBinding: send.expectedBinding } : {}),
         ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {}),
         ...(send.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
+        ...(send.assertContinuation ? { assertContinuation: send.assertContinuation } : {}),
         ...(send.onHeldPromptRetry ? { onHeldPromptRetry: send.onHeldPromptRetry } : {})
       })
   }
@@ -179,6 +184,7 @@ async function sendStructuredSessionTurn(
       ...message,
       ...(turn.steerIntoTurnItemId ? { steerIntoTurnItemId: turn.steerIntoTurnItemId } : {}),
       ...(turn.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
+      ...(turn.queueBehindFailure ? { queueBehindFailure: true } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),
@@ -189,7 +195,7 @@ async function sendStructuredSessionTurn(
   if (!result.ok) {
     return { kind: 'refused', refusal: result.refusal }
   }
-  turn.admitted?.()
+  await turn.admitted?.()
   const admission = {
     clientMessageId: result.value.clientMessageId,
     commandFingerprint: message.envelope.payloadFingerprint

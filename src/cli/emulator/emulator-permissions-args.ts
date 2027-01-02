@@ -1,7 +1,7 @@
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
-export type EmulatorPermissionRequest = {
+type EmulatorPermissionRequest = {
   op: 'grant' | 'revoke' | 'reset'
   packageName?: string
   permission?: string
@@ -17,7 +17,7 @@ export function parseEmulatorPermissionRequest(
   const packageName = getOptionalStringFlag(flags, 'package')
   const permission = getOptionalStringFlag(flags, 'permission')
   if (op === 'reset') {
-    if (packageName || permission) {
+    if (flags.has('package') || flags.has('permission')) {
       throw new RuntimeClientError(
         'invalid_argument',
         'reset does not accept package or permission'

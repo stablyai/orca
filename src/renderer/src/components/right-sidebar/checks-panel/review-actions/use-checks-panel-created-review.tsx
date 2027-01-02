@@ -3,16 +3,19 @@ import { appStoreActions } from '@/store/actions'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
 import { forgetCreateReviewDraft } from '../../source-control/panel/worktree-operation-store'
-import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { matchesCreatedGitLabReview } from '../refresh/checks-panel-git-status-snapshot'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function useChecksPanelCreatedReview({
   workspace,
+  panel,
   review,
   polling,
   reviewActions
-}: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'polling' | 'reviewActions'>) {
+}: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'review' | 'polling' | 'reviewActions'>) {
   const { activeWorktree, activeWorktreeId, branch, operationStore, repo } = workspace
   const {
     fetchHostedReviewForBranch,
@@ -32,6 +35,7 @@ export function useChecksPanelCreatedReview({
   const { refreshLinkedGitHubPullRequest } = reviewActions
   // Read outside the callback so its deps name exactly what it uses.
   const currentHeadOid = activeWorktree?.head ?? null
+  const activeWorktreeHostId = activeWorktree?.hostId
   return useCallback(
     async (
       result: {
@@ -53,7 +57,9 @@ export function useChecksPanelCreatedReview({
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
         if (activeWorktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
+          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree, {
+            executionHostId: activeWorktreeHostId
+          })
         }
         const linkedReviewNumbers = {
           linkedGitHubPR: linkedPR,
@@ -68,6 +74,7 @@ export function useChecksPanelCreatedReview({
           const refreshedReview = await refreshHostedReviewCard(fetchHostedReviewForBranch, {
             repoPath: repo.path,
             repoId: repo.id,
+            repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
             branch,
             currentHeadOid,
             ...linkedReviewNumbers
@@ -81,7 +88,14 @@ export function useChecksPanelCreatedReview({
             mrNumberOverride: result.number,
             headShaOverride: refreshedGitLabReview?.headSha,
             projectRefOverride: refreshedGitLabReview?.gitlabProject,
-            commitAsCurrent: true
+            commitAsCurrent: true,
+            isRequestCurrent: () =>
+              panel.mountedRef.current &&
+              matchesCreatedGitLabReview(
+                panel.panelContextKey,
+                panel.panelContextKeyRef.current,
+                result.number
+              )
           })
           return
         }
@@ -89,6 +103,7 @@ export function useChecksPanelCreatedReview({
           await refreshHostedReviewCard(fetchHostedReviewForBranch, {
             repoPath: repo.path,
             repoId: repo.id,
+            repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
             branch,
             currentHeadOid,
             ...linkedReviewNumbers
@@ -102,6 +117,7 @@ export function useChecksPanelCreatedReview({
     },
     [
       currentHeadOid,
+      activeWorktreeHostId,
       activeWorktreeId,
       branch,
       fallbackGitHubPRNumber,
@@ -113,6 +129,7 @@ export function useChecksPanelCreatedReview({
       linkedGitLabMR,
       linkedPR,
       operationStore,
+      panel,
       refreshLinkedGitHubPullRequest,
       repo,
       setRightSidebarOpen,

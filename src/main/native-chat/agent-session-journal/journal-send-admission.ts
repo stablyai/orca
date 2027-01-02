@@ -13,6 +13,11 @@ export type JournalSendAdmission = {
   steerWithRunningTurnOptions?: true
   deliveryMode: 'queue' | 'steer'
   queueOnly?: true
+  /** A scripted follow-up, or one written before the turn failed, waits behind failed-turn holds; a
+   *  typed recovery can go first. */
+  queueBehindFailure?: true
+  /** Nobody chose a model for this message: queued, it runs on the chat's model at delivery. */
+  followsChatModel?: true
   continuationOfTurnItemId?: string
   continuationMode?: 'usage-limit' | 'failed-turn'
   expectedContinuationLaunch?: JournalContinuationLaunch

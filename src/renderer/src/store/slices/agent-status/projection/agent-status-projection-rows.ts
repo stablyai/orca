@@ -105,7 +105,7 @@ export function stageProjectionRows(
     changedKeys.add(key)
   }
   const prepared = new Map<string, PreparedRow>(),
-    classifier = classifyPaneKeyLiveness(state.terminalLayoutsByTabId, represented)
+    classifier = classifyPaneKeyLiveness(state.terminalLayoutsByTabId, represented, ownerLookup)
   for (const key of changedKeys) {
     const accepted = state.agentStatusByPaneKey.get(key),
       entry = sourceEntry(key)

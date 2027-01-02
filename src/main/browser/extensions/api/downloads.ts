@@ -1,10 +1,11 @@
 import { webContents as allWebContents } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   getChromeExtensionOrigin,
   parseChromeExtensionUrl
-} from '../../../../shared/browser/extensions/browser-extension-url'
+} from '#shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import { getBrowserExtensionContextSignal } from '../api-runtime/browser-extension-context-lifetime'
@@ -61,8 +62,8 @@ function requestedUrl(item: Electron.DownloadItem): string {
 function describeItem(id: number, item: Electron.DownloadItem, extensionId: string) {
   return {
     id,
-    url: requestedUrl(item),
-    finalUrl: item.getURL(),
+    url: redactKagiSessionToken(requestedUrl(item)),
+    finalUrl: redactKagiSessionToken(item.getURL()),
     referrer: '',
     filename: item.getSavePath(),
     incognito: false,

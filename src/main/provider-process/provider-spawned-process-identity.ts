@@ -1,5 +1,5 @@
-import type { AgentSessionJournalIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionProcessIdentity } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
 const START_TIME_READ_ATTEMPTS = 3
@@ -9,6 +9,9 @@ type SpawnedIdentityInput = {
   spawnToken: string
   onSpawned?: (process: AgentSessionProcessIdentity) => Promise<void>
 }
+
+/** The process may already have exited, or the system may be unable to report it. */
+export class ProviderStartTimeUnreadableError extends Error {}
 
 /** Persist pre-handshake spawns through onSpawned so recovery can stop children after a mid-start crash. */
 export function providerSpawnedProcessIdentity(
@@ -29,7 +32,7 @@ export function providerSpawnedProcessIdentity(
   }
 }
 
-export async function providerProcessIdentity(
+async function providerProcessIdentity(
   input: { identity: AgentSessionJournalIdentity; spawnToken: string; pid: number | undefined },
   label: string,
   readStartTime: (pid: number) => Promise<number | null> = readProcessStartTimeMs
@@ -47,7 +50,9 @@ export async function providerProcessIdentity(
   }
   if (processStartTimeMs === null) {
     // A null start time would latch recovery as indeterminate; fail and reap now so it remains retryable.
-    throw new Error(`${label} start time for pid ${input.pid} could not be read`)
+    throw new ProviderStartTimeUnreadableError(
+      `${label} start time for pid ${input.pid} could not be read`
+    )
   }
   return {
     hostId: input.identity.hostId,

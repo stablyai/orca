@@ -1,13 +1,16 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import {
   getCodexAccountErrorDescription,
   isCodexAccountCancellation
 } from './provider-account-action-errors'
+import { beginSignInAttempt } from './sign-in-retry-toast'
 
 /** Sign in again with the Accounts settings login for this account; toast failures and keep cancellation silent. */
 export async function signInToCodexAccount(accountId: string): Promise<boolean> {
+  beginSignInAttempt('codex')
   try {
     await window.api.codexAccounts.reauthenticate({ accountId })
     // Why: the account rows other surfaces read come from settings, which the sign-in rewrote.
@@ -19,11 +22,13 @@ export async function signInToCodexAccount(accountId: string): Promise<boolean> 
   } catch (error) {
     if (!isCodexAccountCancellation(error)) {
       toast.error(
-        translate(
-          'auto.components.settings.AccountsPane.5bf8764953',
-          'Codex account update failed.'
-        ),
-        { description: getCodexAccountErrorDescription(error) }
+        ...uncodedFailureToastText(
+          translate(
+            'auto.components.settings.AccountsPane.5bf8764953',
+            'Codex account update failed.'
+          ),
+          getCodexAccountErrorDescription(error)
+        )
       )
     }
     return false

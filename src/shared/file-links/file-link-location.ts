@@ -23,21 +23,23 @@ export function parseLineColumn(
   return { line, column: line === null ? null : parsePosition(columnDigits) }
 }
 
+export function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | undefined {
+  return zeroBasedDigits === undefined ? undefined : String(Number(zeroBasedDigits) + 1)
+}
+
 /**
  * Where a file link's fragment starts, or -1. Agents leave a `#` in a name as it is (`/src/C#/App.cs`),
  * so one with more of a path after it, or nothing, counts only right after a file name.
  */
 export function fileLinkFragmentIndex(href: string): number {
-  const lastPathMark = Math.max(
-    href.lastIndexOf('/'),
-    href.lastIndexOf('\\'),
-    href.lastIndexOf('.')
-  )
+  // The dot in a number such as `#v1.2` belongs to the fragment; `#3.7z` ends in an extension.
+  const lastPathMark = (/^.*(?:[\\/]|\D\.|\.\D|\.\d+[A-Za-z])/s.exec(href)?.[0].length ?? 0) - 1
   let previous = 0
   let index = href.indexOf('#')
   while (index !== -1 && (index < lastPathMark || index === href.length - 1)) {
     // Starts at the previous `#`, so a link full of them is still read once.
-    const name = href.slice(previous, index).replace(/^.*[\\/]/s, '')
+    const filename = href.slice(previous, index).replace(/^.*[\\/]/s, '')
+    const name = parseFileLinkLocation(filename)?.pathText ?? filename
     if (/\.[A-Za-z]\w*$/.test(name) || isKnownExtensionlessFilename(name)) {
       break
     }
@@ -78,8 +80,20 @@ export function parseLineHashFragment(hash: string): LineHashLocation | null {
   return parseLineColumn(match[1], match[2])
 }
 
+const LINE_RANGE_END = String.raw`\d+(?::\d+)?`
+// With the Unicode flag, keep dates and partial ranges (`:12-18:10text`) out of a link in prose.
+export const PROSE_LINE_RANGE_END = String.raw`-${LINE_RANGE_END}(?![\p{L}\p{N}\p{M}_\\/-]|:\d|\.[\p{L}\p{N}_])`
+
+// The offset in a timestamp filename like 2026-12-28T10:30:00-0500 or 2026-12-28T10:30:00.123-05:00 is part of the name.
+const TIMESTAMP = String.raw`\d{4}-\d\d-\d\d(?:[Tt_ ]|%20)\d\d:\d\d(?::\d\d(?:\.\d+)?)?[+-]\d\d:?\d\d`
+const LINE_SUFFIX_SOURCE = String.raw`:(\d+)(?::(\d+))?(?:-${LINE_RANGE_END})?`
+const FILE_LINK_LOCATION_REGEX = new RegExp(
+  `^(.*?(?:${TIMESTAMP})?)(?:${LINE_SUFFIX_SOURCE})?$`,
+  's'
+)
+
 export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | null {
-  const match = /^(.*?)(?::(\d+))?(?::(\d+))?$/.exec(value)
+  const match = FILE_LINK_LOCATION_REGEX.exec(value)
   const pathText = match?.[1]
   if (!pathText) {
     return null
@@ -88,7 +102,10 @@ export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | n
   return { pathText, ...parseLineColumn(match[2], match[3]) }
 }
 
-const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\]*\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
+const BARE_FILE_LOCATION_PATTERN = new RegExp(
+  String.raw`^[^\s:/\\]*\.[\p{L}\p{N}_+-]+${LINE_SUFFIX_SOURCE}$`,
+  'u'
+)
 
 /** Same-folder file:line text can look like a URL scheme. */
 export function isBareFileLinkLocation(value: string): boolean {
@@ -104,7 +121,7 @@ export function toSameFolderFileLinkHref(href: string): string {
   return isBareFileLinkLocation(href.replace(/[?#].*/s, '')) ? `./${href}` : href
 }
 
-/** Inverse of `parseFileLinkLocation`: `path`, `path:line`, or `path:line:column`. */
+/** Formats the starting position as `path`, `path:line`, or `path:line:column`. */
 export function formatFileLinkLocation(location: {
   pathText: string
   line: number | null

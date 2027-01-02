@@ -5,7 +5,7 @@ import {
   type TopLevelSettingValue
 } from '../toml/config-toml-promoted-setting-values'
 
-export type PromotionCollectionContext = {
+type PromotionCollectionContext = {
   baseline: CodexSettingsBaseline
   runtimeValues: ReadonlyMap<string, TopLevelSettingValue>
   systemValues: ReadonlyMap<string, TopLevelSettingValue>

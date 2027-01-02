@@ -56,7 +56,7 @@ ORCA agent read <orca_session_id:id> --json
 - A reply comes to your own inbox, also from a paired server. Orca wakes you with it, or with a note naming the `check` command to run. To wait in this turn, run `ORCA orchestration check --wait --timeout-ms 60000 --json`. A timeout means no answer yet; do not send again. Never run another agent's `check`.
 - Answer received mail with `reply --id`; it finds its way back, also to another server.
 - For an agent on a paired server, find it with `ORCA agent list --environment <server> --json`, for a terminal agent take its handle from `ORCA terminal list --environment <server> --json`, and send with `--on <server>`, not `--environment`.
-- `ORCA agent read` gives what an agent said, not its screen. No `state` means unknown, not done. To put a message in a chat and follow its turn: `ORCA agent send <id> '<text>' --json`, then `ORCA agent wait <requestId> --json`. Only outcome `success` means it answered; after `timed_out`, wait again.
+- `ORCA agent read` gives what an agent said, not its screen. No `state` means unknown, not done. To put a message in a chat and follow its turn: `ORCA agent send <id> '<text>' --json`, then `ORCA agent wait <requestId> --json`. Only outcome `success` means it answered. After `timed_out`, wait again with the same request ID. If the stage stays `queued`, check whether the chat needs Resume in Orca. Do not resend the message.
 - Mail comes from you, not the user. When an agent needs its user's decision, ask the user to answer that agent directly. If mail is refused, follow the refusal or tell the user; never fall back to `terminal send`.
 
 ## Worktrees

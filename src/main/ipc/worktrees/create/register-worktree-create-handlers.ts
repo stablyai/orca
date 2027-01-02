@@ -5,9 +5,14 @@ import type {
   CreateWorktreeResult,
   AdoptProvisionedRootArgs,
   RunApprovedWorktreeSetupArgs,
-  RunApprovedWorktreeSetupResult
+  RunApprovedWorktreeSetupResult,
+  RunSetupBeforeChatArgs
 } from '../../../../shared/worktree/create-types'
+import type { RuntimeWindowPart } from '../../../runtime/window-ownership/runtime-window-part'
+import type { WorkspaceCreationsPart } from '../../../runtime/workspaces/creation/workspace-creations-part'
+import type { WorkspaceLookupsPart } from '../../../runtime/workspaces/catalog/workspace-lookups-part'
 import { runApprovedCreatedWorktreeSetup } from '../../../runtime/workspaces/creation/created-worktree-approved-setup'
+import { runCreatedWorktreeSetupBeforeChat } from '../../../runtime/workspaces/creation/created-worktree-chat-setup'
 import {
   addWorktreeCreatePhaseAttributes,
   withWorktreeSpan
@@ -35,6 +40,7 @@ import { workspaceLifecycleKey } from '../../../runtime/workspaces/lifecycle/wor
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { beginWorkspaceCreateTelemetry } from '../../../workspaces/creation/workspace-create-telemetry'
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { assertWorkspaceCreateNotInOfflineWsl } from '../../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { applyWorkspaceCreatePluginHook } from '../../../plugins/hooks/workspace-create-plugin-hook'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { createdWorktreeLifecycleIdentity } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
@@ -52,27 +58,30 @@ type WorktreeCreateHost = {
 }
 
 export async function finalizeCreatedWorktreeOwnership(
-  runtime: Pick<
-    WorktreeIpcContext['runtime'],
-    'noteWorkspaceCreated' | 'resolveWorkspaceIdentity' | 'windowOwnership'
-  >,
+  runtime: {
+    parts: {
+      catalog: Pick<WorkspaceLookupsPart, 'resolveWorkspaceIdentity'>
+      window: Pick<RuntimeWindowPart, 'windowOwnership'>
+    }
+  },
+  workspaceCreation: Pick<WorkspaceCreationsPart, 'noteWorkspaceCreated'>,
   host: Pick<WorktreeCreateHost, 'resolveSenderWindow' | 'ownerOf' | 'sendToSenderWindow'>,
   sender: Electron.WebContents,
   repoId: string,
   worktree: CreateWorktreeResult['worktree'],
   hostId: ReturnType<typeof getRepoExecutionHostId>
 ): Promise<string> {
-  await runtime.noteWorkspaceCreated?.(
+  await workspaceCreation.noteWorkspaceCreated(
     worktree.hostId === hostId ? worktree : { ...worktree, hostId }
   )
-  runtime.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
-  const createdWorkspace = runtime.resolveWorkspaceIdentity(worktree.id, hostId)
+  runtime.parts.window.windowOwnership.reconcileNewProjectWorkspacesIfDirty()
+  const createdWorkspace = runtime.parts.catalog.resolveWorkspaceIdentity(worktree.id, hostId)
   const senderWindow = host.resolveSenderWindow(sender)
   const creatorWindowKey = senderWindow?.windowKey ?? MAIN_WINDOW_KEY
   const isSecondarySidebar = senderWindow?.kind === 'workspace' || senderWindow?.kind === 'bot'
   if (isSecondarySidebar && host.ownerOf(createdWorkspace) !== creatorWindowKey) {
     try {
-      await runtime.windowOwnership.claim(
+      await runtime.parts.window.windowOwnership.claim(
         {
           kind: 'workspace',
           hostId,
@@ -121,6 +130,7 @@ export function registerWorktreeCreateHandlers(
           throw new Error(`Repo not found: ${args.repoId}`)
         }
         assertWslMoveRepoWritable(store, repo)
+        assertWorkspaceCreateNotInOfflineWsl(repo, store.getSettings())
         return withProjectWorktreeCreate(repo, async () => {
           const createArgs = await applyWorkspaceCreatePluginHook(args, repo)
 
@@ -133,7 +143,7 @@ export function registerWorktreeCreateHandlers(
             fromExistingBranch: typeof args.baseBranch === 'string' && args.baseBranch.length > 0,
             isFolder: isFolderRepo(repo)
           })
-          const creation = runtime.workspaceLifecycle?.openCreate({
+          const creation = runtime.parts.workspaces.workspaceLifecycle?.openCreate({
             creationId: args.creationId,
             repoId: repo.id,
             keyOf: (worktreeId) => workspaceLifecycleKey(getRepoExecutionHostId(repo), worktreeId)
@@ -189,6 +199,7 @@ export function registerWorktreeCreateHandlers(
           const createdHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
           const ownerWindowKey = await finalizeCreatedWorktreeOwnership(
             runtime,
+            runtime.parts.workspaceCreation,
             host,
             event.sender,
             repo.id,
@@ -211,9 +222,17 @@ export function registerWorktreeCreateHandlers(
     'worktrees:runApprovedSetup',
     (_event, args: RunApprovedWorktreeSetupArgs): Promise<RunApprovedWorktreeSetupResult> =>
       // A click on the trust prompt is the user's act, so it may start the repo's WSL distro.
-      runApprovedCreatedWorktreeSetup(runtime, `id:${args.worktreeId}`, args.approvedSetupHash, {
-        wslUserAct: true
-      })
+      runApprovedCreatedWorktreeSetup(
+        runtime,
+        runtime.parts.workspaceCreation,
+        `id:${args.worktreeId}`,
+        args.approvedSetupHash,
+        { wslUserAct: true }
+      )
+  )
+
+  ipc.handle('worktrees:runSetupBeforeChat', (_event, args: RunSetupBeforeChatArgs) =>
+    runCreatedWorktreeSetupBeforeChat(runtime.parts.workspaceCreation, args)
   )
 
   ipc.handle(
@@ -261,6 +280,7 @@ export function registerWorktreeCreateHandlers(
         const adoptedHostId = result.worktree.hostId ?? getRepoExecutionHostId(repo)
         const ownerWindowKey = await finalizeCreatedWorktreeOwnership(
           runtime,
+          runtime.parts.workspaceCreation,
           host,
           event.sender,
           repo.id,
