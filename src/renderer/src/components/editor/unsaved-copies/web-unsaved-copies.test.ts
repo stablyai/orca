@@ -13,6 +13,8 @@ const browser = vi.hoisted(() => {
     pages: 0,
     pageId: '',
     pending: Array<{ text: string; isBehind: boolean }>(),
+    /** Views that hold something other than \`pending\`. */
+    pendingByView: new Map<string, { text: string; isBehind: boolean }[]>(),
     subscriber: (): void => {},
     state
   }
@@ -35,7 +37,7 @@ vi.mock('@/runtime/workspace-layout/server/held-draft-entries', () => ({
 }))
 vi.mock('@/store/slices/editor/buffers/editor-pending-flush', () => ({
   flushEditorViewsForSave: async () => true,
-  pendingEditorTexts: () => browser.pending,
+  pendingEditorTexts: (viewId: string) => browser.pendingByView.get(viewId) ?? browser.pending,
   subscribePendingEditorInput: () => () => {}
 }))
 vi.mock('../save/queue/editor-save-disk-precondition', () => ({
@@ -122,6 +124,7 @@ beforeEach(() => {
   browser.stored.clear()
   browser.refuses = false
   browser.pending = []
+  browser.pendingByView.clear()
 })
 
 afterEach(() => {
@@ -284,4 +287,21 @@ it('takes what a cell was typed since the last write when its tab closes', async
   setState({ openFiles: [], editorDrafts: {} })
   await settle()
   expect(storedTexts()).toContain('cell typed on')
+})
+
+it('keeps the last keys of one file when another closes with the same text', async () => {
+  await openPage()
+  const other = { ...file, id: 'other', filePath: '/w/other.md', isDirty: true }
+  browser.pendingByView.set('other', [])
+  browser.pending = [{ text: 'cell', isBehind: false }]
+  setState({
+    openFiles: [{ ...file, isDirty: true }, other],
+    editorDrafts: { other: 'cell typed on' }
+  })
+  await settle()
+  browser.pending = [{ text: 'cell typed on', isBehind: false }]
+  setState({ openFiles: [], editorDrafts: {} })
+  await settle()
+  const kept = [...browser.stored.values()].filter((copy) => copy.content === 'cell typed on')
+  expect(kept.map((copy) => copy.filePath).sort()).toEqual([file.filePath, other.filePath].sort())
 })

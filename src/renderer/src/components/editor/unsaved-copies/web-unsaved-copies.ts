@@ -285,11 +285,13 @@ function followStore(state: AppState): void {
     [...texts].flatMap(([key, { content }]) => (before.has(key) ? [] : [content]))
   )
   const leftTexts = new Set<string>()
+  const leftFileTexts = new Set<string>()
   for (const [key, copy] of before) {
     if (texts.has(key)) {
       continue
     }
     leftTexts.add(copy.content)
+    leftFileTexts.add(JSON.stringify([fileKeyPart(key), copy.content]))
     removedIds.push(copy.id)
     // Saved or dropped here: its tab is still open, only clean. A tab gone with its text keeps it.
     if (
@@ -305,7 +307,8 @@ function followStore(state: AppState): void {
   for (const file of openTabs.filter(({ id }) => !ids.has(id))) {
     const key = fileKeyOf(file)
     for (const { text, isBehind } of pendingTextsOf(file)) {
-      if (!leftTexts.has(text) && !strandedTexts.has(JSON.stringify([key, text]))) {
+      const fileText = JSON.stringify([key, text])
+      if (!leftFileTexts.has(fileText) && !strandedTexts.has(fileText)) {
         const copy = copyOf(file, createNonSecureContextUuid(), text)
         written.push(isBehind ? { ...copy, isBehind } : copy)
       }
