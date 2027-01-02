@@ -28,7 +28,6 @@ import { publishMembershipRevocation } from './bot-group-membership-revocation'
 import { closeGroupRoomTabs } from './bot-group-room-tabs'
 import { removeBotGroupHome } from '../workspaces/bot-home-workspace'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { structuredChatHasActiveDispatch } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -222,12 +221,12 @@ function assertNoOpenDispatchInThread(
   const host = getStructuredAgentSessionHost()
   for (const sessionId of sessionIds) {
     const record = host?.deps.store.getRecord(sessionId)
-    if (
-      (record && host?.deps.hasOpenDispatch?.(record) === true) ||
-      structuredChatHasActiveDispatch(groups.db ?? null, sessionId)
-    ) {
+    if (record && host?.deps.hasOpenDispatch?.(record) === true) {
       throw new BotFailureError('groupThreadWorkerOwed')
     }
+  }
+  if (groups.store.hasActiveDispatch(sessionIds)) {
+    throw new BotFailureError('groupThreadWorkerOwed')
   }
 }
 
@@ -251,38 +250,48 @@ export function deleteBotGroupThread(
         ...(thread.formerSessionIds ?? [])
       ])
     ]
+    await groups.runtime.parts.chatHost?.ensureStructuredAgentSessionHost().catch(() => undefined)
     assertNoOpenDispatchInThread(groups, sessionIds)
-    const remainingThreads = (previous.threads ?? []).filter((entry) => entry.id !== input.threadId)
-    const { threads: _threads, ...withoutThreads } = previous
-    const next: BotGroup =
-      remainingThreads.length > 0
-        ? { ...withoutThreads, threads: remainingThreads }
-        : withoutThreads
-    const { deletedOperationIds, deletedRemoteAskIds } = groups.store.deleteThread(
-      next,
-      input.threadId
-    )
-    for (const operationId of deletedOperationIds) {
-      groups.mailTurnChecks.delete(operationId)
-    }
-    const held = groups.db ? heldGroupMail.get(groups.db) : undefined
-    if (held) {
-      for (const sessionId of sessionIds) {
-        held.delete(sessionId)
-      }
-    }
-    if (deletedRemoteAskIds.length > 0 && groups.db) {
-      groups.db.botGroups.retireDeletedBotGroupThreadMail(
-        groups.db,
-        previous.id,
-        deletedRemoteAskIds
+    const endDeletion = groups.beginThreadDeletion(previous.id, input.threadId, sessionIds)
+    try {
+      // Prove every member and former chat stopped before removing the thread, keeping failures retryable.
+      await closeThreadSessions(groups, thread)
+      assertNoOpenDispatchInThread(groups, sessionIds)
+      const remainingThreads = (previous.threads ?? []).filter(
+        (entry) => entry.id !== input.threadId
       )
+      const { threads: _threads, ...withoutThreads } = previous
+      const next: BotGroup =
+        remainingThreads.length > 0
+          ? { ...withoutThreads, threads: remainingThreads }
+          : withoutThreads
+      const { deletedOperationIds, deletedRemoteAskIds } = groups.store.deleteThread(
+        next,
+        input.threadId
+      )
+      for (const operationId of deletedOperationIds) {
+        groups.mailTurnChecks.delete(operationId)
+      }
+      const held = groups.db ? heldGroupMail.get(groups.db) : undefined
+      if (held) {
+        for (const sessionId of sessionIds) {
+          held.delete(sessionId)
+        }
+      }
+      if (deletedRemoteAskIds.length > 0 && groups.db) {
+        groups.db.botGroups.retireDeletedBotGroupThreadMail(
+          groups.db,
+          previous.id,
+          deletedRemoteAskIds
+        )
+      }
+      publishMembershipRevocation(sessionIds.map((sessionId) => ({ botId: '', sessionId })))
+      groups.changed(previous.id)
+      await closeGroupRoomTabs(groups, previous, input.threadId)
+      return next
+    } finally {
+      endDeletion()
     }
-    publishMembershipRevocation(sessionIds.map((sessionId) => ({ botId: '', sessionId })))
-    groups.changed(previous.id)
-    await closeGroupRoomTabs(groups, previous, input.threadId)
-    await closeThreadSessions(groups, thread)
-    return next
   })
 }
 

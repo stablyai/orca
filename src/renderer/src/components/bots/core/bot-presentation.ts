@@ -4,6 +4,7 @@ import {
   isMethodMissing,
   isMethodUnknownToRelay
 } from '#shared/older-versions/hosts-before'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   botFailure,
   botFailureText,
@@ -138,15 +139,26 @@ export function botGroupRenameErrorMessage(error: unknown): string {
 
 /** A thread delete's refusal; a host too old to delete a thread says to update it. */
 export function botGroupDeleteThreadErrorMessage(error: unknown): string {
-  return error instanceof RuntimeRpcCallError &&
-    (isMethodMissing(error, HOSTS_BEFORE.v1_4_331) || isMethodUnknownToRelay(error)) &&
-    error.target
-    ? translate(
-        'bots.groups.deleteThreadNeedsHostUpdate',
-        'Update Orca on {{host}} to delete threads.',
-        { host: structuredAgentSessionTargetPlace(useAppStore.getState(), error.target, translate) }
-      )
-    : botErrorText(error)
+  if (
+    error instanceof RuntimeRpcCallError &&
+    error.target &&
+    (isMethodMissing(error, HOSTS_BEFORE.v1_4_331) || isMethodUnknownToRelay(error))
+  ) {
+    // Relay refusals originate on the paired machine before forwarding to its WSL host.
+    const target =
+      isMethodUnknownToRelay(error) && error.target.kind === 'environment'
+        ? {
+            kind: 'environment' as const,
+            environmentId: pairingEnvironmentId(error.target.environmentId)
+          }
+        : error.target
+    return translate(
+      'bots.groups.deleteThreadNeedsHostUpdate',
+      'Update Orca on {{host}} to delete threads.',
+      { host: structuredAgentSessionTargetPlace(useAppStore.getState(), target, translate) }
+    )
+  }
+  return botErrorText(error)
 }
 
 export function botErrorMessage(error: unknown): string {

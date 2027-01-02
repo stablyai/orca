@@ -174,6 +174,32 @@ export class BotGroupRuntime {
   readonly pendingHomes = new Set<string>()
   /** Operations whose native admission is in flight. */
   readonly deliveries = new Set<string>()
+  /** Threads currently closing sessions before committing deletion; blocks turn admission. */
+  private readonly deletingThreads = new Set<string>()
+  /** Session ids of threads currently closing before deletion; holds incoming mail until settled. */
+  readonly deletingSessionIds = new Set<string>()
+
+  isDeletingThread(groupId: string, threadId: string): boolean {
+    return this.deletingThreads.has(`${groupId}\0${threadId}`)
+  }
+
+  beginThreadDeletion(
+    groupId: string,
+    threadId: string,
+    sessionIds: readonly string[]
+  ): () => void {
+    const key = `${groupId}\0${threadId}`
+    this.deletingThreads.add(key)
+    for (const sessionId of sessionIds) {
+      this.deletingSessionIds.add(sessionId)
+    }
+    return () => {
+      this.deletingThreads.delete(key)
+      for (const sessionId of sessionIds) {
+        this.deletingSessionIds.delete(sessionId)
+      }
+    }
+  }
   /** Mail turns being checked for a dead attempt, last found open, or whose chat answers for them now. */
   readonly mailTurnChecks = new Map<
     string,

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -53,7 +54,10 @@ const AFTER_DELETE: BotGroup = {
   threads: INITIAL_GROUP.threads!.slice(1)
 }
 
-function setupRuntime(onCall: (method: string, params: unknown) => unknown) {
+function setupRuntime(
+  onCall: (method: string, params: unknown) => unknown,
+  onLayoutApply: (params: unknown) => unknown = handleLayoutApply
+) {
   Object.assign(window, {
     api: {
       ownership: {
@@ -67,7 +71,7 @@ function setupRuntime(onCall: (method: string, params: unknown) => unknown) {
           id: 'rpc',
           ok: true,
           result:
-            method === 'layout.apply' ? handleLayoutApply(params) : await onCall(method, params)
+            method === 'layout.apply' ? await onLayoutApply(params) : await onCall(method, params)
         })
       }
     }
@@ -212,10 +216,92 @@ describe('deleteBotGroupThread (renderer catalog & tab cleanup)', () => {
     expect(remaining.map((tab) => tab.entityId)).toEqual([INITIAL_GROUP.id])
   })
 
+  it('preserves user navigation when the user switches workspaces while deletion is in flight', async () => {
+    const openRoomCalls: unknown[] = []
+    let finishDelete!: () => void
+    const deleteGate = new Promise<void>((resolve) => {
+      finishDelete = resolve
+    })
+    setupRuntime(
+      async (method) => {
+        if (method === 'bots.groups.deleteThread') {
+          await deleteGate
+          return { group: AFTER_DELETE }
+        }
+        if (method === 'bots.groups.list') {
+          return { groups: [AFTER_DELETE] }
+        }
+        return {}
+      },
+      (params) => {
+        const command = (params as { command?: { type?: string } } | undefined)?.command
+        if (command?.type === 'openRoomTab') {
+          openRoomCalls.push(params)
+        }
+        return handleLayoutApply(params)
+      }
+    )
+
+    const state = useAppStore.getState()
+    const threadTab = state.createUnifiedTab(WS, 'room', {
+      entityId: THREAD_1,
+      executionHostId: HOST,
+      label: 'Deploy checks'
+    })
+    state.activateTab(threadTab.id, { worktreeId: WS })
+
+    const otherWs = folderWorkspaceKey('other-workspace')
+    const deletion = deleteBotGroupThread(INITIAL_GROUP, THREAD_1)
+    // User switches to another workspace before the delete RPC completes.
+    useAppStore.setState({
+      activeView: 'terminal',
+      activeWorktreeId: otherWs,
+      activeWorkspaceKey: otherWs
+    })
+    finishDelete()
+    await deletion
+    await new Promise((resolve) => afterPendingTab(threadTab.id, resolve))
+
+    expect(useAppStore.getState().activeWorktreeId).toBe(otherWs)
+    expect(openRoomCalls).toEqual([])
+    expect(useAppStore.getState().unifiedTabsByWorktree[WS] ?? []).toEqual([])
+  })
+
+  it('surfaces main-room navigation failure via toast separately from successful thread deletion', async () => {
+    const toastErrorSpy = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-id')
+    setupRuntime(
+      (method) => {
+        if (method === 'bots.groups.deleteThread') {
+          return { group: AFTER_DELETE }
+        }
+        if (method === 'bots.groups.list') {
+          return { groups: [AFTER_DELETE] }
+        }
+        return {}
+      },
+      () => ({ ok: false, code: 'workspace_not_found' })
+    )
+
+    const state = useAppStore.getState()
+    const threadTab = state.createUnifiedTab(WS, 'room', {
+      entityId: THREAD_1,
+      executionHostId: HOST,
+      label: 'Deploy checks'
+    })
+    state.activateTab(threadTab.id, { worktreeId: WS })
+
+    const updated = await deleteBotGroupThread(INITIAL_GROUP, THREAD_1)
+    await new Promise((resolve) => afterPendingTab(threadTab.id, resolve))
+    expect(updated.threads?.map((t) => t.id)).toEqual([THREAD_2])
+    expect(toastErrorSpy).toHaveBeenCalledWith('Thread deleted, but Orca couldn’t open Ops Crew.')
+    expect(useAppStore.getState().unifiedTabsByWorktree[WS] ?? []).toEqual([])
+  })
+
   it('translates older host method_not_found and WSL relay refusals into host-update guidance', () => {
     const remoteEnv = 'work-mac'
+    const pairedWinEnv = 'win-box'
     const relayedWsl = toRelayedWslHostEnvironmentId({
-      pairedEnvironmentId: 'win-box',
+      pairedEnvironmentId: pairedWinEnv,
       hostEnvironmentId: 'ubuntu'
     })
     useAppStore.setState({
@@ -229,6 +315,16 @@ describe('deleteBotGroupThread (renderer catalog & tab cleanup)', () => {
           runtimeId: null,
           endpoints: [],
           preferredEndpointId: remoteEnv
+        },
+        {
+          id: pairedWinEnv,
+          name: 'Windows PC',
+          createdAt: 1,
+          updatedAt: 1,
+          lastUsedAt: null,
+          runtimeId: null,
+          endpoints: [],
+          preferredEndpointId: pairedWinEnv
         },
         {
           id: relayedWsl,
@@ -255,6 +351,18 @@ describe('deleteBotGroupThread (renderer catalog & tab cleanup)', () => {
       'Update Orca on Work Mac to delete threads.'
     )
 
+    const wslGuestMissing = new RuntimeRpcCallError(
+      {
+        id: '1b',
+        ok: false,
+        error: { code: 'method_not_found', message: 'Unknown method bots.groups.deleteThread' }
+      },
+      { kind: 'environment', environmentId: relayedWsl }
+    )
+    expect(botGroupDeleteThreadErrorMessage(wslGuestMissing)).toBe(
+      'Update Orca on Ubuntu (WSL) to delete threads.'
+    )
+
     const relayMissing = new RuntimeRpcCallError(
       {
         id: '2',
@@ -268,7 +376,7 @@ describe('deleteBotGroupThread (renderer catalog & tab cleanup)', () => {
       { kind: 'environment', environmentId: relayedWsl }
     )
     expect(botGroupDeleteThreadErrorMessage(relayMissing)).toBe(
-      'Update Orca on Ubuntu (WSL) to delete threads.'
+      'Update Orca on Windows PC to delete threads.'
     )
 
     const permissionDenied = new RuntimeRpcCallError(

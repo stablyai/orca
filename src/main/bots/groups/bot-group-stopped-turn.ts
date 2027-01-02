@@ -34,6 +34,9 @@ export function isGroupTurnStopped(
   message: BotGroupMessage,
   turn: BotGroupTurn
 ): boolean {
+  if (message.threadId && groups.isDeletingThread?.(message.groupId, message.threadId)) {
+    return true
+  }
   return !groups.store
     .room(message.groupId, message.threadId)
     .members.some(

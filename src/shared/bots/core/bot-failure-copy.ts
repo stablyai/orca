@@ -91,6 +91,8 @@ export const BOT_FAILURE_COPY = {
   groupMainRoomCannotDelete: "The main group chat can't be deleted.",
   groupThreadGone: 'This thread is no longer in the group.',
   groupThreadWorkerOwed: 'An orchestration still waits on a chat in this thread.',
+  groupThreadCloseFailed:
+    "One of this thread's bot chats couldn't be stopped, so the thread wasn't deleted. Try again.",
   groupNeedsLocalBot: 'This group needs at least one bot on this computer.',
   groupNameTaken:
     '{{name}} is already in this group. Members need different names so mentions stay unambiguous.',

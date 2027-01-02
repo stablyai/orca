@@ -33670,7 +33670,8 @@
       "deleteThreadDescription": "This permanently removes this thread’s messages and closes its bot chats. The group and its other threads stay intact.",
       "deletingThread": "Deleting…",
       "deleteThreadConfirm": "Delete thread",
-      "deleteThreadMenu": "Delete thread…"
+      "deleteThreadMenu": "Delete thread…",
+      "deleteThreadOpenMainFailed": "Thread deleted, but Orca couldn’t open {{name}}."
     },
     "google": {
       "cleanupUnconfirmed": "Bot deleted. Some Google setup details may still be saved on the host.",
@@ -35750,6 +35751,7 @@
       "groupMainRoomCannotDelete": "The main group chat can't be deleted.",
       "groupThreadGone": "This thread is no longer in the group.",
       "groupThreadWorkerOwed": "An orchestration still waits on a chat in this thread.",
+      "groupThreadCloseFailed": "One of this thread's bot chats couldn't be stopped, so the thread wasn't deleted. Try again.",
       "groupNeedsLocalBot": "This group needs at least one bot on this computer.",
       "groupNameTaken": "{{name}} is already in this group. Members need different names so mentions stay unambiguous.",
       "groupPostFromHost": "To post in a group with bots on other computers, use {{host}}.",

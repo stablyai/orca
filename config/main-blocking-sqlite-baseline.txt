@@ -80,7 +80,7 @@
 25 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
 25 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
-29 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
+53 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts # thread deletion cleanup, per-room latest tracking, and sidebar latest fallback queries inside existing group transactions
 10 src/main/runtime/orchestration/db/bot-requests/bot-chat-share-store.ts # one small table, read by primary key, or whole when teammates change; written only when somebody shares a chat
 8 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts
 7 src/main/runtime/orchestration/db/bot-requests/bot-request-open-index.ts # one-shot schema and trigger installation after migrations when orchestration.sqlite opens; later updates run inside existing synchronous request/message writes

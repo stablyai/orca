@@ -1933,6 +1933,7 @@
       "groupReplierGone": "Choose a current member under “Replies:”.",
       "groupReplierNotMember": "Choose a room member under Replies: first.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
+      "groupThreadCloseFailed": "One of this thread's bot chats couldn't be stopped, so the thread wasn't deleted. Try again.",
       "groupThreadGone": "This thread is no longer in the group.",
       "groupThreadWorkerOwed": "An orchestration still waits on a chat in this thread.",
       "groupTurnInactive": "This group request or member is no longer active.",

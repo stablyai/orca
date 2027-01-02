@@ -211,7 +211,7 @@ function placeAnswer(
   const showLatest = () => {
     if (isNews && row.read === 0) {
       const latest = { authorName: ask.name, text, at: receivedAt(row) }
-      store.setLatest(groupId, latest, { mail: store.reserveReplyOrder() })
+      store.setLatest(groupId, latest, { mail: store.reserveReplyOrder() }, threadId ?? '')
     }
   }
   if (first && store.roomMessages(groupId, threadId, 1)[0]?.sequence === post.sequence) {

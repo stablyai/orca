@@ -6,12 +6,14 @@ import type { BotGroup, BotGroupRemoteMember, BotGroupTurn } from '#shared/bots/
 import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import * as botSubsystemsSlot from '../../runtime/construction/bot-subsystems-slot'
 import { BOT_GROUP_METHODS } from '../../runtime/rpc/methods/bots/groups/bot-groups'
 import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 import * as botMailChat from '../chats/bot-mail-chat'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { deleteBotGroupThread } from './bot-group-membership'
 import { remoteRoomMailArrived } from './bot-group-remote-answers'
+import { runtimeBotGroups } from './bot-group-runtime'
 import { heldGroupMail } from './bot-group-runtime-registry'
 import { room, setup } from './bot-group-recovery.test-fixture'
 
@@ -45,7 +47,28 @@ afterEach(() => {
 
 describe('deleteBotGroupThread', () => {
   it('deletes only target thread rows atomically, preserves main/sibling threads and sidebarOrder, and recomputes sidebar latest', async () => {
-    const closeSpy = vi.spyOn(botMailChat, 'closeMemberChat').mockResolvedValue(undefined)
+    const closeSpy = vi
+      .spyOn(botMailChat, 'closeMemberChatWithOutcome')
+      .mockResolvedValue({ stopped: true, closeAttempted: true })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow host stub supplies only session lookups checked by closeThreadSessions.
+    setStructuredAgentSessionHost({
+      deps: {
+        store: {
+          getRecord: () => null,
+          getConversation: (id: string) =>
+            id === 'bot-group-member-t1-scout'
+              ? { sessionId: id, location: { workspaceId: folderWorkspaceKey('fw-scout') } }
+              : id === 'bot-group-member-t1-writer'
+                ? { sessionId: id, location: { workspaceId: folderWorkspaceKey('fw-writer') } }
+                : null,
+          listConversations: () => []
+        }
+      },
+      hasSession: () => false,
+      reads: { agentStarting: () => false, startWindingDown: () => false },
+      tabs: { isSessionTabVisible: () => false },
+      publishBackgroundTasks: () => {}
+    } as never)
     const changed = vi.fn()
     const applyLayoutCommand = vi.fn(async () => ({ ok: true }))
     const base = room('group-1')
@@ -154,6 +177,18 @@ describe('deleteBotGroupThread', () => {
     store.bindPeerMail('peer-main', 'op-main')
     store.bindPeerMail('peer-t1', 'op-t1')
     store.bindPeerMail('peer-t2', 'op-t2')
+    store.reserveRemoteHandOff({
+      mailId: 'handoff-mail-t1',
+      groupId: group.id,
+      messageId: t1Msg.id,
+      requestId: 'ask-t1'
+    })
+    store.reserveRemoteHandOff({
+      mailId: 'handoff-mail-t2',
+      groupId: group.id,
+      messageId: t2Msg.id,
+      requestId: 'ask-t2'
+    })
     store.reserveReplyIntent({
       sessionId: 'bot-group-member-main',
       turnId: 'turn-main',
@@ -255,6 +290,8 @@ describe('deleteBotGroupThread', () => {
     expect(store.peerMailOperation('peer-t2')).toBe('op-t2')
     expect(store.remoteAskMessage('ask-t1')).toBeNull()
     expect(store.remoteAskMessage('ask-t2')?.id).toBe('msg-t2')
+    expect(store.hasRemoteHandOff('handoff-mail-t1')).toBe(false)
+    expect(store.hasRemoteHandOff('handoff-mail-t2')).toBe(true)
     expect(store.roomReplies.latestBotGroupReplyId(group.id, 'bot-group-thread-1')).toBe(0)
     expect(store.roomReplies.latestBotGroupReplyId(group.id, 'bot-group-thread-2')).toBeGreaterThan(
       0
@@ -295,7 +332,10 @@ describe('deleteBotGroupThread', () => {
   })
 
   it('opens the main room tab before closing the thread tab when the thread is the sole open host tab', async () => {
-    vi.spyOn(botMailChat, 'closeMemberChat').mockResolvedValue(undefined)
+    vi.spyOn(botMailChat, 'closeMemberChatWithOutcome').mockResolvedValue({
+      stopped: true,
+      closeAttempted: true
+    })
     const commands: { type: string; botGroupId?: string; tabIds?: string[] }[] = []
     const base = room('group-sole-tab')
     const workspace = folderWorkspaceKey(base.folderWorkspaceId)
@@ -345,7 +385,10 @@ describe('deleteBotGroupThread', () => {
   })
 
   it('writes no orphan message or reply intent when a running turn finishes after thread deletion', async () => {
-    vi.spyOn(botMailChat, 'closeMemberChat').mockResolvedValue(undefined)
+    vi.spyOn(botMailChat, 'closeMemberChatWithOutcome').mockResolvedValue({
+      stopped: true,
+      closeAttempted: true
+    })
     const memberSessionId = 'bot-group-member-inflight'
     const base = room('group-inflight')
     const { groups, store } = setup({
@@ -481,7 +524,10 @@ describe('deleteBotGroupThread', () => {
   })
 
   it('settles a late remote answer to a deleted thread ask cleanly without lingering unread mail', async () => {
-    vi.spyOn(botMailChat, 'closeMemberChat').mockResolvedValue(undefined)
+    vi.spyOn(botMailChat, 'closeMemberChatWithOutcome').mockResolvedValue({
+      stopped: true,
+      closeAttempted: true
+    })
     const base = room('group-late-remote')
     const { db, groups, store } = setup()
     store.put({
@@ -551,7 +597,10 @@ describe('deleteBotGroupThread', () => {
   })
 
   it('clears sidebar latest to empty and omits threads when the last thread is deleted and main room has no messages', async () => {
-    vi.spyOn(botMailChat, 'closeMemberChat').mockResolvedValue(undefined)
+    vi.spyOn(botMailChat, 'closeMemberChatWithOutcome').mockResolvedValue({
+      stopped: true,
+      closeAttempted: true
+    })
     const { groups, store } = setup()
     const group: BotGroup = {
       ...room('group-empty-main'),
@@ -591,7 +640,10 @@ describe('deleteBotGroupThread', () => {
   })
 
   it('rejects deleting the main group room, unknown threadId, or unknown groupId without mutating state', async () => {
-    const closeSpy = vi.spyOn(botMailChat, 'closeMemberChat').mockResolvedValue(undefined)
+    const closeSpy = vi.spyOn(botMailChat, 'closeMemberChatWithOutcome').mockResolvedValue({
+      stopped: true,
+      closeAttempted: true
+    })
     const { groups, store } = setup()
     const group: BotGroup = {
       ...room('group-guard'),
@@ -626,7 +678,10 @@ describe('deleteBotGroupThread', () => {
   })
 
   it('refuses deletion when an orchestration dispatch still waits on a session in the thread', async () => {
-    const closeSpy = vi.spyOn(botMailChat, 'closeMemberChat').mockResolvedValue(undefined)
+    const closeSpy = vi.spyOn(botMailChat, 'closeMemberChatWithOutcome').mockResolvedValue({
+      stopped: true,
+      closeAttempted: true
+    })
     const { db, groups, store } = setup()
     const memberSessionId = 'bot-group-member-busy'
     const group: BotGroup = {
@@ -712,7 +767,15 @@ describe('deleteBotGroupThread', () => {
   })
 
   it('serves bots.groups.deleteThread RPC for human owners and refuses non-owner callers', async () => {
-    vi.spyOn(botMailChat, 'closeMemberChat').mockResolvedValue(undefined)
+    vi.spyOn(botMailChat, 'closeMemberChatWithOutcome').mockResolvedValue({
+      stopped: true,
+      closeAttempted: true
+    })
+    // Avoid dynamically loading unrelated bot subsystems (Slack/Telegram/Lark/etc.) inside the RPC unit test.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BOT_GROUP_METHODS only reads runtimeBotGroups from the loaded subsystems slot.
+    vi.spyOn(botSubsystemsSlot, 'loadBotSubsystems').mockResolvedValue({
+      runtimeBotGroups
+    } as never)
     const method = BOT_GROUP_METHODS.find((entry) => entry.name === 'bots.groups.deleteThread')!
     expect(method).toBeDefined()
     expect(() => method.params.parse({ groupId: 'g', threadId: '' })).toThrow()

@@ -113,8 +113,13 @@ export class BotGroupStore {
    * ended; replies after the same post go by the order reserved when each ended, never a clock
    * that can tie. Its text is one short line: the row shows only the start.
    */
-  setLatest(groupId: string, latest: BotGroupLatest, order: BotGroupLatestOrder): boolean {
-    return this.backend.records.setBotGroupLatest(groupId, latest, order)
+  setLatest(
+    groupId: string,
+    latest: BotGroupLatest,
+    order: BotGroupLatestOrder,
+    threadId?: string
+  ): boolean {
+    return this.backend.records.setBotGroupLatest(groupId, latest, order, threadId)
   }
 
   /** Groups saved before groups had homes, which startup migrates. */
@@ -153,6 +158,11 @@ export class BotGroupStore {
   /** The group and everything kept for it: messages, pending sends, operation and worker links. */
   deleteGroup(groupId: string): void {
     this.backend.records.deleteBotGroup(groupId)
+  }
+
+  /** True when an active orchestration dispatch still assigns any of these thread sessions. */
+  hasActiveDispatch(sessionIds: readonly string[]): boolean {
+    return this.backend.records.hasActiveDispatchForSessions(sessionIds)
   }
 
   /** One thread and everything kept for it, leaving the group, main room, and other threads intact. */
@@ -218,7 +228,8 @@ export class BotGroupStore {
       this.setLatest(
         stored.groupId,
         { authorName: null, text: sidebarPreview(stored), at: stored.createdAt },
-        { post: stored.sequence }
+        { post: stored.sequence },
+        stored.threadId ?? ''
       )
     })
     return stored
