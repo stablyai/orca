@@ -22,7 +22,8 @@ export const move = {
   moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
   botId: BOT_ID,
   installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
-  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
+  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1',
+  account: 'ada'
 }
 export const otherMove = { ...move, moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
 export type ArrivedChat = NonNullable<BotArrivalState['chats']>[number]

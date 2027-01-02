@@ -33,7 +33,7 @@ import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-
 import { defineStreamingMethod, type RpcContext } from '../core'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
-async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
+export async function forPerson<T>(ctx: RpcContext, run: () => Promise<T>) {
   if (ctx.plugin || !isPersonCaller(ctx)) {
     throw new Error('chat_move_refused')
   }
@@ -193,7 +193,7 @@ export function streamMove(
   })
 }
 
-async function runStep(
+export async function runStep(
   ctx: RpcContext,
   step: ChatMoveStep,
   signal: AbortSignal

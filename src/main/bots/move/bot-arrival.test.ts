@@ -252,11 +252,25 @@ describe('a bot that moves here', () => {
     expect([await second.arrivals.decision(move), waiting()]).toEqual(['cancelled', []])
   })
 
-  it('makes no room while this computer is signed out of Orca Cloud', async () => {
-    const here = start()
-    Object.assign(here.deps, { accountUserId: () => null })
-    await expect(here.arrivals.arrive(move, input)).rejects.toThrow('bot_move_signed_out')
+  // What a person keeps on one account would come to another's computer.
+  it('makes no room and asks for nothing for another account', async () => {
+    const here = start(() => ({ state: 'taken', here: true }))
+    const signIn = (account: string | null) =>
+      vi.spyOn(here.deps.connectorCloud()!, 'signedInAccount').mockReturnValue(account)
+    for (const account of ['grace', null]) {
+      signIn(account)
+      await expect(here.arrivals.arrive(move, input)).rejects.toThrow('bot_move_other_account')
+    }
     expect(here.store.parts.bots.getBotArrivals()).toEqual([])
+    signIn('ada')
+    await arrive(here)
+    signIn('grace')
+    // The account can change while the bot is on its way.
+    await expect(sendHome(here, 2)).rejects.toThrow('bot_move_other_account')
+    const late = here.arrivals.keepChat(move.moveId, chatOf('one'), take)
+    await expect(late).rejects.toThrow('bot_move_other_account')
+    await expect(here.arrivals.take(move)).rejects.toThrow('bot_move_other_account')
+    expect([here.asked, here.live()]).toEqual([[], []])
   })
 
   it('refuses a name or an id taken here before anything is decided', async () => {
