@@ -468,7 +468,7 @@ function scheduleRecheck(
   const unsettled = [...waiting].some((id) => id !== current)
   // A prepared star request polls from outside the queue, so even a lone card needs usage credit.
   const measuring = current !== null && (memory().showings[current]?.usedMs ?? 0) < NOTICED_AFTER_MS
-  if (unsettled || measuring) {
+  if (unsettled || measuring || recheck === IN_USE_RECHECK_MS) {
     timer = window.setTimeout(() => settle(), Math.max(IN_USE_RECHECK_MS, recheck))
   }
 }
