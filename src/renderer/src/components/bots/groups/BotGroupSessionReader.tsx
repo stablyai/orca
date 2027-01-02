@@ -25,6 +25,9 @@ import { structuredAgentTurnAnchors } from '../../../../../shared/native-chat/tr
 import { agentSessionComposerStartFailureFacts } from '#shared/agent-session/failures/agent-session-composer-start-failure'
 import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useNativeChatStartFailureNotice } from '../../native-chat/messages/notices/use-native-chat-start-failure-notice'
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
 import { useStructuredAgentSessionHostLabel } from '../../native-chat/pane/ownership/use-structured-agent-session-host-label'
@@ -200,10 +203,14 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     activeAgent,
     controller
   )
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const executionHostId = getRuntimeTargetHostId(target)
   const startFailure = useNativeChatStartFailureNotice({
     live: { items: controller.liveJournalItems, submissions: controller.liveSubmissions },
     phase: hostExecution.phase,
-    agentName: structuredAgentLabel(activeAgent),
+    agentName: recomputeOn([agentsVersion], () =>
+      structuredAgentLabel(activeAgent, executionHostId)
+    ),
     host: {
       hostLabel: useStructuredAgentSessionHostLabel(target),
       remoteHost: target.kind === 'environment'

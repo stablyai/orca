@@ -360,7 +360,11 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
     reset,
     async settleConnect<T>(connected: Promise<T>): Promise<T> {
       dropIf(owner.isUnkept())
-      connecting = connected.catch(() => {})
+      // Drops the result, which holds the whole restored screen.
+      connecting = connected.then(
+        () => {},
+        () => {}
+      )
       return connected.finally(() => {
         dropIf(owner.isUnkept())
         dropIfLost()

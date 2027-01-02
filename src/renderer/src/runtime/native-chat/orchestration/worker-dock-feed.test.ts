@@ -394,4 +394,51 @@ describe('WorkerDockFeed paired slow-startup resilience', () => {
     reopened?.onClose()
     expect(feedB.read()).toMatchObject({ available: false, retryingInitialStartup: false })
   })
+
+  it('accepts a lower revision after port loss and keeps a healthy feed live on a failed detail read', async () => {
+    // Backend restart resets in-memory activity counters, so the new host can open at a lower revision.
+    let handlers: RuntimeRpcSubscriptionHandlers | undefined
+    subscribeRuntimeRpcMock.mockImplementationOnce(async (_target, _method, _params, next) => {
+      handlers = next
+      return { unsubscribe: vi.fn() }
+    })
+    const feed = getOrCreateWorkerDockFeed(LOCAL_TARGET, '11111111-1111-4111-8111-111111111120', {
+      revision: 'local-restart:1',
+      open: true
+    })!
+    cleanups.push(feed.subscribe(() => {}, true))
+    await flushMicrotasks()
+
+    handlers?.onEvent(makeSnapshot(50, ['w1']))
+    expect(feed.read().snapshot?.revision).toBe(50)
+    expect(feed.live).toBe(true)
+    // Within one stream epoch, an older revision is still ignored.
+    handlers?.onEvent(makeSnapshot(49, ['stale']))
+    expect(feed.read().snapshot?.identities.map((row) => row.id)).toEqual(['w1'])
+
+    // A failed detail read on a healthy stream leaves feed.live true so a second view does not wait.
+    callRuntimeRpcMock.mockRejectedValueOnce(new Error('timeout'))
+    await feed.window('w1')
+    expect(feed.live).toBe(true)
+
+    // An in-flight detail read that crosses onLost is ignored; lower revision after renewal is accepted.
+    let resolveInFlight!: (value: unknown) => void
+    callRuntimeRpcMock.mockImplementationOnce(
+      () => new Promise((resolve) => (resolveInFlight = resolve))
+    )
+    const pendingRead = feed.window('w1')
+    handlers?.onLost?.()
+    expect(feed.read().available).toBe(false)
+    expect(feed.live).toBe(false)
+    resolveInFlight(makeSnapshot(60, ['stale-read']))
+    await pendingRead
+    expect(feed.read().snapshot?.revision).toBe(50)
+    expect(feed.live).toBe(false)
+
+    handlers?.onEvent(makeSnapshot(10, ['w2']))
+    expect(feed.read().available).toBe(true)
+    expect(feed.live).toBe(true)
+    expect(feed.read().snapshot?.revision).toBe(10)
+    expect(feed.read().snapshot?.identities.map((row) => row.id)).toEqual(['w2'])
+  })
 })
