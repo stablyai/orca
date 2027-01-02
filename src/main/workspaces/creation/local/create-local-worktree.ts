@@ -204,6 +204,7 @@ async function performLocalWorktreeCreate(
   const anchorCheckout = {
     repoPath: repo.path,
     checkoutPath: created.path,
+    branchName: name.branchName,
     checkoutExistingBranch: name.checkoutExistingBranch,
     gitOptions: create.gitOptions
   }

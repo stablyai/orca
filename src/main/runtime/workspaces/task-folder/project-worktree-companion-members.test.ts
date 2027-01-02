@@ -12,6 +12,7 @@ import {
   resolveProjectPrimaryMembersForWorktree,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { materializeTaskFolderAroundAnchor } from '../../../workspaces/creation/worktree-create-task-folder'
 import { taskFolderAnchorBases } from './task-folder-remote-base'
 
 const tempDirs: string[] = []
@@ -145,6 +146,47 @@ describe('materializeCompanionMembersForWorktree', () => {
     expect(() => git(webPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
     expect(() => git(docsPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
   })
+
+  // Runs over a dozen real Git processes, which can take over 5 s on a busy Windows machine.
+  it('a branch that existed before survives a failed create', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const [apiPath, webPath] = ['api', 'web'].map((name) => path.join(root, name))
+    await Promise.all([initRepo(apiPath, {}), initRepo(webPath, {})])
+    git(apiPath, 'checkout', '-b', 'old')
+    git(apiPath, 'commit', '--allow-empty', '-m', 'work only on old')
+    git(apiPath, 'checkout', 'main')
+    const oldTip = git(apiPath, 'rev-parse', 'old')
+    const taskRoot = path.join(root, 'task')
+    const anchorCheckout = path.join(taskRoot, 'api')
+    git(apiPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
+    // What a post-checkout hook can do before the create goes on.
+    git(anchorCheckout, 'checkout', 'old')
+
+    await expect(
+      materializeTaskFolderAroundAnchor(
+        {
+          repoPath: apiPath,
+          checkoutPath: anchorCheckout,
+          branchName: 'feat/x',
+          checkoutExistingBranch: false,
+          gitOptions: {}
+        },
+        {
+          plan: {
+            projectId: 'proj',
+            anchor: member('api', apiPath),
+            companions: [{ ...member('web', webPath), defaultBaseBranch: 'typo-branch' }]
+          },
+          taskRootPath: taskRoot,
+          branchName: 'feat/x'
+        }
+      )
+    ).rejects.toThrow('Base branch "typo-branch" was not found')
+
+    await expect(fs.lstat(anchorCheckout)).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(git(apiPath, 'rev-parse', '--verify', 'refs/heads/old')).toBe(oldTip)
+  }, 30_000)
 
   // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.
   it('keeps a companion whose post-checkout hook fails, with the files the hook wrote', async () => {
