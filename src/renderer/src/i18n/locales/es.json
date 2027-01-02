@@ -934,8 +934,8 @@
     "followSymlinkedDirectories": "Seguir enlaces simbólicos a directorios",
     "followSymlinkedDirectoriesDescription": "Incluye carpetas enlazadas en Apertura rápida y expande enlaces locales en el Explorador de archivos.",
     "accounts": {
-      "codexRemoveHome": "Orca elimina este inicio de sesión y los inicios de sesión de sus herramientas. Tus chats se conservan.",
-      "codexRemoveRemote": "Orca elimina este inicio de sesión y los inicios de sesión de sus herramientas.",
+      "codexRemoveHome": "Orca elimina la carpeta de Codex de esta cuenta en {{host}}, incluidos su inicio de sesión y los inicios de sesión de MCP. Esta acción no se puede deshacer. Si está seleccionada, el próximo Codex que inicies usará el inicio de sesión de Codex CLI.",
+      "codexRemoveKeepsChats": "Orca elimina este inicio de sesión y los inicios de sesión de sus herramientas. Tus chats se conservan.",
       "claudeRemoveProfile": "Orca elimina la carpeta de Claude propia de esta cuenta y el inicio de sesión guardado en ella en {{host}}. Tu inicio de sesión de Claude CLI y el historial de chat compartido con él se conservan. Si está seleccionada, el próximo Claude que inicies usará el inicio de sesión de Claude CLI.",
       "search": {
         "region": "región",

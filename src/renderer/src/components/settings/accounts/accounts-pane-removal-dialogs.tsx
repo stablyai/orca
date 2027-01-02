@@ -99,6 +99,7 @@ export function renderAccountsRemovalDialogs(
   model: AccountsPaneSectionModel,
   removeCodexTarget: RemoveAccountTarget | null,
   removeClaudeTarget: RemoveAccountTarget | null,
+  codexChatsStay: boolean,
   t: Translate = translate
 ): React.JSX.Element {
   const {
@@ -117,16 +118,16 @@ export function renderAccountsRemovalDialogs(
         open={removeCodexTarget !== null}
         title={t('auto.components.settings.AccountsPane.0d47394635', 'Remove Codex Account?')}
         account={removalAccountLabel(codexAccounts.accounts, removeCodexTarget)}
-        // An older Orca on another computer deletes the account's chats too.
         description={
-          accountOwner.kind === 'environment'
+          codexChatsStay
             ? t(
-                'settings.accounts.codexRemoveRemote',
-                'Orca deletes this sign-in and its tool logins.'
+                'settings.accounts.codexRemoveKeepsChats',
+                'Orca deletes this sign-in and its tool logins. Your chats stay.'
               )
             : t(
                 'settings.accounts.codexRemoveHome',
-                'Orca deletes this sign-in and its tool logins. Your chats stay.'
+                "Orca deletes this account's Codex folder on {{host}}, including its sign-in and MCP logins. This cannot be undone. If it is selected, the next Codex you start uses the Codex CLI login.",
+                { host: accountRuntimeSentenceLabel }
               )
         }
         onClose={() => setRemoveCodexTarget(null)}

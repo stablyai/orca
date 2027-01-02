@@ -3187,8 +3187,8 @@
       "teamRequired": "Ekibiniz tarafından zorunlu tutuluyor"
     },
     "accounts": {
-      "codexRemoveHome": "Orca bu oturumu ve araç oturumlarını siler. Sohbetleriniz kalır.",
-      "codexRemoveRemote": "Orca bu oturumu ve araç oturumlarını siler.",
+      "codexRemoveHome": "Orca, bu hesaba ait Codex klasörünü {{host}} üzerinden siler. Kayıtlı oturum açma bilgileri ve MCP oturumları da silinir. Bu işlem geri alınamaz. Bu hesap seçiliyse başlatacağınız bir sonraki Codex, Codex CLI oturumunu kullanır.",
+      "codexRemoveKeepsChats": "Orca bu oturumu ve araç oturumlarını siler. Sohbetleriniz kalır.",
       "claudeRemoveProfile": "Orca, bu hesaba ait Claude klasörünü ve klasörde saklanan oturum açma bilgilerini {{host}} üzerinden siler. Claude CLI oturumunuz ve onunla paylaşılan sohbet geçmişi korunur. Bu hesap seçiliyse başlatacağınız bir sonraki Claude, Claude CLI oturumunu kullanır.",
       "search": {
         "region": "bölge",
