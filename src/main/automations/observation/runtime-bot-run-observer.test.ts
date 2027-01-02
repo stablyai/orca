@@ -249,8 +249,8 @@ it("tells the run's own bot that it is blocked, though the automation moved to a
     {
       parts: {
         orchestration: {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a notice only looks for itself and is written
           getOrchestrationDb: () =>
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a notice only looks for itself and is written
             ({
               inbox: { getMessageById: () => undefined },
               messages: {
