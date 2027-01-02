@@ -29,8 +29,8 @@ export function getTabRootStateClasses(
 }
 
 /**
- * An inactive tab's close button: hidden at rest (keeping its layout slot so activating or hovering never shifts tabs),
- * shown on tab hover or keyboard focus. While hidden, pointer presses pass through to select the tab.
+ * An inactive tab's close button: visually hidden at rest (keeping its layout slot so activating or hovering never shifts tabs),
+ * shown on tab hover or keyboard focus, and always clickable on the first press.
  */
 export const INACTIVE_TAB_CLOSE_BUTTON_CLASSES =
-  'pointer-events-none opacity-0 text-muted-foreground group-hover:pointer-events-auto group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:bg-muted focus-visible:text-foreground'
+  'opacity-0 text-muted-foreground group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:bg-muted focus-visible:text-foreground'

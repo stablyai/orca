@@ -17,7 +17,7 @@ export function EditorFileTabCloseButton({
   const t = useTranslate()
   return (
     <button
-      className={`flex items-center justify-center w-4 h-4 rounded-sm ${
+      className={`relative z-10 flex items-center justify-center w-4 h-4 rounded-sm ${
         // Active or pinned clean tabs keep the button visible; others, and dirty tabs, reveal it on hover/focus.
         (showsSelectionChrome || isPinned) && !fileIsDirty
           ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -28,8 +28,19 @@ export function EditorFileTabCloseButton({
       data-tab-close-button="true"
       aria-label={t('auto.components.tab.bar.EditorFileTabCloseButton.4655cf570e', 'Close tab')}
       {...keepFocusPressProps}
-      onPointerDown={(e) => e.stopPropagation()}
+      onPointerDown={(e) => {
+        if (e.button === 0) {
+          e.stopPropagation()
+        }
+      }}
+      onMouseDown={(e) => {
+        keepFocusPressProps.onMouseDown(e)
+        if (e.button === 0) {
+          e.stopPropagation()
+        }
+      }}
       onClick={(e) => {
+        e.preventDefault()
         e.stopPropagation()
         onClose()
       }}

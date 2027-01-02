@@ -208,15 +208,26 @@ export default function BrowserTab({
       <button
         type="button"
         aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
-        className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
+        className={`relative z-10 flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
           isActive || isPinned
             ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
             : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
         }`}
         data-tab-close-button="true"
         {...keepFocusPressProps}
-        onPointerDown={(e) => e.stopPropagation()}
+        onPointerDown={(e) => {
+          if (e.button === 0) {
+            e.stopPropagation()
+          }
+        }}
+        onMouseDown={(e) => {
+          keepFocusPressProps.onMouseDown(e)
+          if (e.button === 0) {
+            e.stopPropagation()
+          }
+        }}
         onClick={(e) => {
+          e.preventDefault()
           e.stopPropagation()
           onClose()
         }}
