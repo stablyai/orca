@@ -20,11 +20,15 @@ import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatKeybindingList } from '#shared/keybindings/formatting'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import {
   toCodeClipboardText,
   withoutRenderedCodeNewline
 } from '@/lib/clipboard/clipboard-line-endings'
+import {
+  selectionMarkdownSource,
+  type FlowContent
+} from '../../selection-quotes/native-chat-selection-markdown-tree'
 import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 
@@ -40,6 +44,14 @@ export function NativeChatSelectionCopyMenuItem({ text }: { text: string }): Rea
       </DropdownMenuShortcut>
     </DropdownMenuItem>
   )
+}
+
+async function copySelectionMarkdown(blocks: FlowContent[], failureMessage: string): Promise<void> {
+  const isCurrent = beginAsyncClipboardCopy()
+  const text = await selectionMarkdownSource(blocks)
+  if (isCurrent()) {
+    await copyClipboardText({ text, failureMessage })
+  }
 }
 
 function copyText(text: string): void {
@@ -60,12 +72,33 @@ export function NativeChatContextMenuTargetItems({
   rewind: NativeChatRewindSurface | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const { quoteText, link, codeText, messageText, rewindItemId, slackPostedItemId, replyTo } =
-    target
+  const {
+    quoteText,
+    selectionMarkdown,
+    link,
+    codeText,
+    messageText,
+    rewindItemId,
+    slackPostedItemId,
+    replyTo
+  } = target
   const slackMirror = useNativeChatSlackMirrorContext()
   const linkRows = link ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
   return (
     <>
+      {selectionMarkdown ? (
+        <DropdownMenuItem
+          onSelect={() =>
+            void copySelectionMarkdown(
+              selectionMarkdown,
+              t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy')
+            )
+          }
+        >
+          <Copy />
+          {t('components.native-chat.copySelectionAsMarkdown', 'Copy as Markdown')}
+        </DropdownMenuItem>
+      ) : null}
       {quoteText ? (
         <DropdownMenuItem onSelect={() => onQuote(quoteText)}>
           <Quote />

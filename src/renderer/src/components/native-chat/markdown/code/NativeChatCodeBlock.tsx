@@ -102,6 +102,7 @@ export function NativeChatCodeBlock({
       <pre
         ref={content}
         data-native-chat-code-content
+        data-fence-language={language}
         hidden={sourceHidden}
         className={cn(
           'scrollbar-sleek m-0 max-w-full font-mono text-chat-code leading-[1.625] text-chat-code-foreground',

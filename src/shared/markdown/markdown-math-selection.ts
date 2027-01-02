@@ -165,7 +165,7 @@ function serializeRangeWithFormulas(
   return /(^|\n)\t+$/.test(text) ? text.replace(/\n?\t+$/, '') : text
 }
 
-const HIDDEN_SELECTOR =
+export const HIDDEN_SELECTOR =
   '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], button, input, textarea, script, style, svg'
 
 /** Separators are held as pending state so adjacent block edges share one break, like native copy. */

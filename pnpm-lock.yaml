@@ -549,6 +549,9 @@ importers:
       mdast-util-gfm:
         specifier: ^3.1.0
         version: 3.1.0(supports-color@7.2.0)
+      mdast-util-to-markdown:
+        specifier: 2.1.2
+        version: 2.1.2
       micromark-core-commonmark:
         specifier: ^2.0.4
         version: 2.0.4(patch_hash=279bc0999aabf7368201a81155cbedbf2b99b4c04bb35b694f27af00896daeb2)

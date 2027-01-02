@@ -132,7 +132,13 @@ export default function MermaidBlock({
   )
   return (
     <>
-      {className ? <div className={className}>{diagram}</div> : diagram}
+      {className ? (
+        <div className={className} data-mermaid-source={content}>
+          {diagram}
+        </div>
+      ) : (
+        diagram
+      )}
       {view === 'diagram' || view === 'placeholder' ? drawnSource : null}
     </>
   )
