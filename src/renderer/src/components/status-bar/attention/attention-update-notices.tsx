@@ -4,7 +4,6 @@ import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/upd
 import type { SkillUpdateRun } from '../../skills/freshness/skill-update-run-store'
 import { updatedSkillsLabel } from '@/lib/skills/presentation/skill-plan-op-copy'
 import type { AgentCliUpdateHostRow } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
-import { updateOfferTitle } from '../../maintenance/update-card/update-card-visibility'
 import {
   appUpdateFailure,
   type AppUpdateFailure
@@ -60,7 +59,7 @@ function appUpdateNotice(
     return {
       id: 'app',
       name,
-      status: updateOfferTitle(false, t),
+      status: t('auto.components.UpdateCard.aria.statusAvailable', 'Update available'),
       tooltip: t('statusBar.attention.orcaAvailable', 'Orca v{{version}} available', {
         version: status.version
       }),
@@ -116,7 +115,7 @@ function appUpdateNotice(
     return {
       id: 'app',
       name,
-      status: updateOfferTitle(true, t),
+      status: t('auto.components.status.bar.UpdateStatusSegment.57a29c3b0e', 'Update ready'),
       tooltip: t(
         'auto.components.status.bar.UpdateStatusSegment.9d13213a56',
         'Orca v{{value0}} ready to install',

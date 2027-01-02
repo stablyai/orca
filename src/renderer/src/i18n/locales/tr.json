@@ -29779,7 +29779,8 @@
   },
   "updates": {
     "ready": {
-      "cliBusy": "Yerel ajan CLI güncellemesinin tamamlanması bekleniyor"
+      "cliBusy": "Yerel ajan CLI güncellemesinin tamamlanması bekleniyor",
+      "title": "Yeni bir Orca sürümü hazır"
     },
     "releaseNotReady": {
       "title": "Henüz güncelleme yok"
@@ -29877,7 +29878,10 @@
       "deadline": "{{deadline}} öncesinde yeniden başlatın. Orca yeniden başlamadan önce oturumlarınızı kaydeder.",
       "download": "İndirmeleri aç"
     },
-    "remoteUpdateBusy": "Bu sunucu zaten güncelleniyor. Güncelleme tamamlandığında yeniden kontrol edin."
+    "remoteUpdateBusy": "Bu sunucu zaten güncelleniyor. Güncelleme tamamlandığında yeniden kontrol edin.",
+    "available": {
+      "title": "Yeni bir Orca sürümü mevcut"
+    }
   },
   "jira": {
     "connect": {
