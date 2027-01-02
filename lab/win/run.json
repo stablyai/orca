@@ -1,18 +1,15 @@
 {
- "build": [
-  "endsa",
-  "endsb"
- ],
- "from": "",
+ "build": [],
+ "from": "53256312997",
  "jobs": [
   {
-   "cases": "nodefile",
+   "cases": "reopen",
    "script": "ends.mjs",
    "round": 1,
    "defender": "on",
    "trial": "1",
-   "tag": "nodefile",
-   "setup": "endsa"
+   "tag": "reopen",
+   "setup": "fix"
   }
  ]
 }
