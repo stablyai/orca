@@ -34596,7 +34596,8 @@
       "reachOwnName": "Trabalhar no {{service}} como {{name}}",
       "controlBriefAsApp": "Eles podem fazer {{name}} trabalhar no GitHub como {{account}}.",
       "controlBriefIfAddedAsApp": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no GitHub como {{account}}.",
-      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}"
+      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}",
+      "reachGitHubPushAsYou": "Comentar e revisar no GitHub como {{account}}, e fazer push como você"
     },
     "automations": {
       "failed": "Falhou",

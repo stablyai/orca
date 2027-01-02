@@ -33299,7 +33299,8 @@
       "reachOwnName": "Work in {{service}} as {{name}}",
       "controlBriefAsApp": "They can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as {{account}}.",
-      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}"
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
+      "reachGitHubPushAsYou": "Comment and review on GitHub as {{account}}, and push as you"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",

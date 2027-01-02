@@ -35052,7 +35052,8 @@
       "reachOwnName": "以 {{name}} 的身份在 {{service}} 中工作",
       "controlBriefAsApp": "他们可以让 {{name}} 在 GitHub 上以 {{account}} 的身份工作。",
       "controlBriefIfAddedAsApp": "你添加的人可以让 {{name}} 在 GitHub 上以 {{account}} 的身份工作。",
-      "reachGitHubAs": "以 {{account}} 的身份在 GitHub 上评论、评审和推送"
+      "reachGitHubAs": "以 {{account}} 的身份在 GitHub 上评论、评审和推送",
+      "reachGitHubPushAsYou": "以 {{account}} 的身份在 GitHub 上评论和评审，并以你的身份推送"
     },
     "import": {
       "nudgeOne": "在 {{app}} 中发现了一个 bot",

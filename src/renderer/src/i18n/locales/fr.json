@@ -34751,7 +34751,8 @@
       "reachOwnName": "Travailler dans {{service}} en tant que {{name}}",
       "controlBriefAsApp": "Ces personnes peuvent faire travailler {{name}} sur GitHub en tant que {{account}}.",
       "controlBriefIfAddedAsApp": "Toute personne que vous ajoutez peut faire travailler {{name}} sur GitHub en tant que {{account}}.",
-      "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}"
+      "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}",
+      "reachGitHubPushAsYou": "Commenter et soumettre des revues sur GitHub en tant que {{account}}, et pousser du code en votre nom"
     },
     "accessRequest": {
       "toast": "{{person}} a demandé l’accès à {{name}}",

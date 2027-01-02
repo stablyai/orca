@@ -34847,7 +34847,8 @@
       "reachOwnName": "Работать в {{service}} от имени {{name}}",
       "controlBriefAsApp": "Они могут поручать {{name}} работу на GitHub от имени {{account}}.",
       "controlBriefIfAddedAsApp": "Любой, кого вы добавите, сможет поручать {{name}} работу на GitHub от имени {{account}}.",
-      "reachGitHubAs": "Комментировать, делать ревью и отправлять изменения на GitHub от имени {{account}}"
+      "reachGitHubAs": "Комментировать, делать ревью и отправлять изменения на GitHub от имени {{account}}",
+      "reachGitHubPushAsYou": "Комментировать и делать ревью на GitHub от имени {{account}}, а отправлять изменения от вашего имени"
     },
     "automations": {
       "failed": "Ошибка",

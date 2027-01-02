@@ -198,20 +198,25 @@ export function gitHubOwnAccount(
   }
 }
 
-/** The account the bot works as on GitHub, as it is written there; null where it can't work there yet,
- *  undefined where its host doesn't say, or the person's git login is part of it. */
+/** The account the bot works as on GitHub, as it is written there, and the line that says so. */
+export type GitHubReach = { account: string; copy: 'reachGitHubAs' | 'reachGitHubPushAsYou' }
+
+/** Null where the bot can't work there yet, undefined where its host doesn't say. */
 export function gitHubAccountWorkedAs(
   state: ConnectorGitHubState | null,
   botId: string
-): string | null | undefined {
+): GitHubReach | null | undefined {
   const worksAs = gitHubWorksAsOf(state, botId)
   if (worksAs?.kind === 'none') {
     return null
   }
-  if (worksAs?.kind === 'bot' && worksAs.pushesAsPerson) {
-    return undefined
-  }
-  return worksAs && ('name' in worksAs ? `@${worksAs.name}` : 'orca-bots')
+  return (
+    worksAs && {
+      account: 'name' in worksAs ? `@${worksAs.name}` : 'orca-bots',
+      copy:
+        worksAs.kind === 'bot' && worksAs.pushesAsPerson ? 'reachGitHubPushAsYou' : 'reachGitHubAs'
+    }
+  )
 }
 
 /** Linked, with an installation: a bot turned on for GitHub answers there. */

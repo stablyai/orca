@@ -875,6 +875,7 @@
     "bots.access.reachChatApp",
     "bots.access.reachDiscord",
     "bots.access.reachGitHubAs",
+    "bots.access.reachGitHubPushAsYou",
     "bots.access.reachLark",
     "bots.access.reachOwnName",
     "bots.access.reachSlack",

@@ -34661,7 +34661,8 @@
       "reachOwnName": "{{service}} で {{name}} として作業する",
       "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に {{account}} として作業させることができます。",
       "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に {{account}} として作業させることができます。",
-      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする"
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
+      "reachGitHubPushAsYou": "{{account}} として GitHub でコメントとレビューをし、あなたとしてプッシュをする"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",

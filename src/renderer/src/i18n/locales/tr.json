@@ -33470,7 +33470,8 @@
       "reachOwnName": "{{service}} içinde {{name}} olarak çalışma",
       "controlBriefAsApp": "{{name}} botunu GitHub’da {{account}} olarak çalıştırabilirler.",
       "controlBriefIfAddedAsApp": "Eklediğiniz herkes {{name}} botunu GitHub’da {{account}} olarak çalıştırabilir.",
-      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme"
+      "reachGitHubAs": "GitHub’da {{account}} olarak yorum yapma, değişiklikleri inceleme ve kod gönderme",
+      "reachGitHubPushAsYou": "GitHub’da {{account}} olarak yorum yapma ve değişiklikleri inceleme, sizin adınıza kod gönderme"
     },
     "automations": {
       "failed": "Başarısız",

@@ -1,6 +1,5 @@
 // Whether this computer is signed in to the tools a bot works as its owner with: gh, git, and a Linear key.
 import { createHash } from 'node:crypto'
-import { runProcess } from '@orca/process-host'
 import type { LocalSignIns } from '#shared/bots/connectors/bot-connectors-view'
 import { personsGit } from '#shared/bots/connectors/persons-git-login'
 import {
@@ -91,26 +90,19 @@ export function readGhSignIn(): Promise<LocalSignIns['gh']> {
 
 let gitLogin: { read: Promise<boolean>; at: number } | null = null
 
-/** Whether git here has a login for GitHub of its own: a helper's, or an SSH key it has used there.
- *  Asks nobody and not GitHub, so a login that no longer works counts too. */
+/** Whether a helper of git's here has a login for GitHub. Asks nobody and not GitHub, so one that no
+ *  longer works counts too; an SSH key can't be told without asking GitHub, and doesn't. */
 export function hasGitLogin(): Promise<boolean> {
   const now = Date.now()
   if (!gitLogin || now - gitLogin.at >= GH_SIGN_IN_FRESH_MS) {
-    gitLogin = { read: askGitLogin().catch(() => false), at: now }
+    const read = personsGit('fill', 'protocol=https\nhost=github.com\n\n', {
+      anywhere: true,
+      timeoutMs: GIT_LOGIN_TIMEOUT_MS
+    }).then(
+      (login) => login !== null,
+      () => false
+    )
+    gitLogin = { read, at: now }
   }
   return gitLogin.read
-}
-
-async function askGitLogin(): Promise<boolean> {
-  const request = 'protocol=https\nhost=github.com\n\n'
-  if (await personsGit('fill', request, { anywhere: true, timeoutMs: GIT_LOGIN_TIMEOUT_MS })) {
-    return true
-  }
-  // Its known hosts name GitHub once SSH has been there; the keys themselves may sit in any agent.
-  const known = await runProcess({
-    program: 'ssh-keygen',
-    args: ['-F', 'github.com'],
-    timeoutMs: GIT_LOGIN_TIMEOUT_MS
-  })
-  return known.code === 0
 }

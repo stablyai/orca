@@ -9103,6 +9103,7 @@
       "reachSlack": "Publicar en Slack como {{name}}",
       "reachGitHub": "Comentar, revisar y hacer push en GitHub como tú",
       "reachGitHubAs": "Comentar, revisar y hacer push en GitHub como {{account}}",
+      "reachGitHubPushAsYou": "Comentar y revisar en GitHub como {{account}}, y hacer push como tú",
       "reachGoogleEmail": "Leer y enviar tu correo",
       "reachGoogleCalendar": "Usar tu calendario",
       "reachGoogleDrive": "Usar tus archivos de Drive",

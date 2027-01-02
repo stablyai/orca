@@ -16,6 +16,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useHostBots } from '@/lib/bot-catalog'
 import { botMemberSource, type Bot } from '#shared/bot-types'
+import type { GitHubReach } from '#shared/connector-bot-github-contract'
 import {
   botAccessApproval,
   botAccessGrantFacts,
@@ -41,7 +42,7 @@ export type BotAccessConfirm = BotAccessGrant & {
     connector: BotAccessConnector
     workspaceId?: string
     ownNameIn?: string
-    gitHubAs?: string | null
+    gitHubAs?: GitHubReach | null
   }
 }
 
@@ -114,7 +115,9 @@ function connectorRow(
 ): { text: string; Icon: React.ElementType } {
   const ownName =
     connector === 'github' && gitHubAs
-      ? t('bots.access.reachGitHubAs', BOT_ACCESS_COPY.reachGitHubAs, { account: gitHubAs })
+      ? gitHubAs.copy === 'reachGitHubAs'
+        ? t('bots.access.reachGitHubAs', BOT_ACCESS_COPY.reachGitHubAs, gitHubAs)
+        : t('bots.access.reachGitHubPushAsYou', BOT_ACCESS_COPY.reachGitHubPushAsYou, gitHubAs)
       : ownNameIn
         ? t('bots.access.reachOwnName', BOT_ACCESS_COPY.reachOwnName, { name, service: ownNameIn })
         : undefined
