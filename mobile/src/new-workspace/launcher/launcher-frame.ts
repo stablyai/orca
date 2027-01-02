@@ -29,8 +29,13 @@ export type LauncherFrame = {
   position: DrawerPosition
   /** Null where there is no other computer to pick. */
   machine: LauncherMachine | null
-  /** The project follows to a computer that has it too. */
-  project: { carried: string | null; onShown: (project: string | null) => void }
+  /** The project follows to a computer that has it too; `initial` applies once on open. */
+  project: {
+    carried: string | null
+    initial?: string | null
+    onConsumeInitial?: () => void
+    onShown: (project: string | null) => void
+  }
   /** So do its typed name and its issue. */
   source: {
     carried: ComposerSourceState | null

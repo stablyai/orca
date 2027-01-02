@@ -7,6 +7,7 @@ import { isOpeningUnasked } from '../navigation/open-beside'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { threadMenuActions } from './threads/thread-row-actions'
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
@@ -27,9 +28,13 @@ export function useAgentListRowActions(
     allClients: clients,
     applyAgentActivity: applyActivity,
     changeThread
-  }: Pick<MobileHomeData, 'sortedHosts' | 'allClients' | 'applyAgentActivity' | 'changeThread'>,
+  }: Pick<MobileHomeData, 'applyAgentActivity' | 'changeThread'> & {
+    sortedHosts: readonly { id: string; name: string }[]
+    allClients: readonly { hostId: string; client: RpcClient }[]
+  },
   /** Threads is in front, so a thread that takes a while to reopen may still open over it. */
-  focused: boolean
+  focused: boolean,
+  options?: { openSession?: (row: AgentListRow, withPane: boolean) => void }
 ) {
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
@@ -38,18 +43,21 @@ export function useAgentListRowActions(
   const threads = useThreadActions(clients, changeThread, showActionToast)
   const [held, setHeld] = useState<{ row: AgentListRow; asThread: boolean } | null>(null)
 
+  const customOpenSession = options?.openSession
   const open = useCallback(
     (row: AgentListRow, withPane: boolean) =>
-      openMobileSession({
-        hostId: row.hostId,
-        worktreeId: row.entry.worktreeId,
-        name: row.entry.workspaceName,
-        ...(row.entry.executionHost ? { executionHost: row.entry.executionHost.id } : {}),
-        // Home's lists span desktops, so Back returns to them rather than to this desktop's list.
-        standalone: true,
-        ...(withPane ? { paneKey: row.entry.agent.paneKey } : {})
-      }),
-    [openMobileSession]
+      customOpenSession
+        ? customOpenSession(row, withPane)
+        : openMobileSession({
+            hostId: row.hostId,
+            worktreeId: row.entry.worktreeId,
+            name: row.entry.workspaceName,
+            ...(row.entry.executionHost ? { executionHost: row.entry.executionHost.id } : {}),
+            // Home's lists span desktops, so Back returns to them rather than to this desktop's list.
+            standalone: true,
+            ...(withPane ? { paneKey: row.entry.agent.paneKey } : {})
+          }),
+    [customOpenSession, openMobileSession]
   )
   const { takeOutOfDone } = threads
   const opened = useCallback(

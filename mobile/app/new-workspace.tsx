@@ -10,13 +10,16 @@ export default function NewWorkspaceOverlayRoute() {
     hostIds?: string | string[]
     overHost?: string | string[]
     resume?: string | string[]
+    project?: string | string[]
   }>()
   const [offered] = useState(() => readOfferedHostIds(firstParam(params.hostIds)))
+  const initialProject = firstParam(params.project) || undefined
   return (
     <NewWorkspaceOverlay
       offered={offered}
       overHost={firstParam(params.overHost) === '1'}
       resume={firstParam(params.resume) === '1'}
+      initialProject={initialProject}
     />
   )
 }

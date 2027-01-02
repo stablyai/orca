@@ -3,12 +3,16 @@ import { AccessibilityInfo, View } from 'react-native'
 import { CircleAlert } from 'lucide-react-native'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { TransientToast } from '../components/feedback/TransientToast'
+import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useSerializedStoredState } from '../storage/use-serialized-stored-state'
+import { DEFAULT_HOST_LIST_MODE, loadHostListMode, saveHostListMode } from './host-list-mode'
 import { hostScreenStylesSheet as stylesSheet } from './host-screen-styles'
 import { HostBottomBar } from './host-bottom-bar'
 import { HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
+import { HostSessionsList } from './sessions/HostSessionsList'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import { useHostScreenController, type HostScreenController } from './use-host-screen-controller'
 import type { OnRowPatched } from './workspace-actions/use-host-worktree-row-writes'
@@ -79,6 +83,20 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
+  const [sessionMenuActions, setSessionMenuActions] = useState<ActionSheetAction[]>([])
+  const modeStore = useSerializedStoredState(
+    DEFAULT_HOST_LIST_MODE,
+    loadHostListMode,
+    saveHostListMode
+  )
+  const { refresh: refreshMode } = modeStore
+  useEffect(() => refreshMode(), [refreshMode])
+  const listMode = modeStore.value
+  const toggleListMode = useCallback(() => {
+    const next = modeStore.value === 'sessions' ? 'workspaces' : 'sessions'
+    modeStore.setValue(next)
+    modeStore.persist(next)
+  }, [modeStore])
   const botGroupEditor = useMobileBotGroupEditor(controller)
   const sent = useSentWorkspaces()
   if (controller.state.error) {
@@ -93,20 +111,38 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
     )
   }
 
+  const showingSessions = listMode === 'sessions'
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.topChromeSafeArea} edges={['top']}>
-        <HostScreenHeader controller={controller} />
+        <HostScreenHeader
+          controller={controller}
+          listMode={listMode}
+          onToggleListMode={toggleListMode}
+          sessionMenuActions={sessionMenuActions}
+        />
       </SafeAreaView>
-      <HostWorkspaceListWhenVisible
-        // Each computer has its own first open.
-        key={controller.hostId}
-        hidden={controller.hidden}
-        controller={controller}
-        botGroupEditor={botGroupEditor}
-        bottomBarHeight={bottomBarHeight}
-      />
-      <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
+      {showingSessions ? (
+        <HostSessionsList
+          key={`sessions:${controller.hostId}`}
+          controller={controller}
+          bottomBarHeight={bottomBarHeight}
+          onCoveredHeightChange={setBottomBarHeight}
+          onMenuActionsChange={setSessionMenuActions}
+        />
+      ) : (
+        <>
+          <HostWorkspaceListWhenVisible
+            // Each computer has its own first open.
+            key={controller.hostId}
+            hidden={controller.hidden}
+            controller={controller}
+            botGroupEditor={botGroupEditor}
+            bottomBarHeight={bottomBarHeight}
+          />
+          <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
+        </>
+      )}
       <SentWorkspaceTray
         sent={sent}
         bottomInset={bottomBarHeight}

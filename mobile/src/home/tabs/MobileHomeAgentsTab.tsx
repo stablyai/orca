@@ -2,13 +2,17 @@ import { CheckCheck, Ellipsis, Trash2 } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, type HostInstance } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   agentListRowsIn,
   buildAgentList,
   DEFAULT_AGENT_LIST_VIEW,
-  isThreadPlaceSection
+  isThreadPlaceSection,
+  type AgentListSection
 } from '../../agents/agent-list-model'
 import { useMobileRegisteredAgentLabelsVersion } from '../../agents/use-mobile-tui-agent-label'
+import { newWorkspaceOverlayHref } from '../../new-workspace/new-workspace-overlay-route'
 import { loadAgentListView, saveAgentListView } from '../../agents/agent-list-preferences'
 import {
   AGENT_LIST_PAGE,
@@ -151,7 +155,7 @@ export function MobileHomeAgentsTab(props: {
     doneClearable.length > 0 ? () => props.handlers.onClear(doneClearable) : undefined
 
   const searching = filterQuery.trim() !== ''
-  const filtered = view.unreadOnly || view.projects.length > 0
+  const filtered = view.unreadOnly || view.showClosed || view.projects.length > 0
   // A list of threads alone has nothing to clear.
   const clears = clearableRows.length > 0 || !listed.some((row) => row.thread)
   // Nothing is open, but the user put some aside.
@@ -161,6 +165,7 @@ export function MobileHomeAgentsTab(props: {
     view.groupBy,
     view.unreadOnly,
     view.showWorkers,
+    view.showClosed,
     ...view.projects.map((project) => project.key),
     hostFilter,
     refreshes
@@ -284,11 +289,27 @@ export function MobileHomeAgentsTab(props: {
         })}
         awaiting={awaitingDesktop}
         filtered={filtered}
-        onClearFilters={() => setView({ ...view, unreadOnly: false, projects: [] })}
+        onClearFilters={() =>
+          setView({ ...view, unreadOnly: false, showClosed: false, projects: [] })
+        }
       />
     </View>
   )
 
+  const onNewInProject = useCallback(
+    (section: AgentListSection) => {
+      const first = section.rows[0]
+      if (!first) {
+        return
+      }
+      const repoId = splitWorktreeId(first.entry.worktreeId)?.repoId
+      const execHost =
+        first.entry.repoHostId ?? first.entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID
+      const project = repoId ? `checkout:${JSON.stringify([execHost, repoId])}` : undefined
+      data.router.push(newWorkspaceOverlayHref([first.hostId], { project }))
+    },
+    [data.router]
+  )
   const title = t('home.tabs.sessions', 'Threads')
   const listContentStyle = [
     { paddingBottom: barHeight + spacing.sm },
@@ -351,6 +372,7 @@ export function MobileHomeAgentsTab(props: {
         handlers={props.handlers}
         actions={sectionActions}
         onClearDone={clearDone}
+        onNewInProject={props.onNewWorkspace ? onNewInProject : undefined}
         tabTitle={tabTitle}
         holdProps={orderHold.scrollProps}
         header={

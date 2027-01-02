@@ -3784,7 +3784,9 @@
       "automations": "Автоматизации",
       "moreActions": "Дополнительные действия",
       "sharedLinks": "Общие ссылки",
-      "mcpServers": "Серверы MCP"
+      "mcpServers": "Серверы MCP",
+      "showThreads": "Показать обсуждения",
+      "showWorkspaces": "Показать рабочие пространства"
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Удалить «{{name}}» ({{branch}})?",
@@ -10948,7 +10950,8 @@
       "limited": "Ограничено",
       "stopped": "Остановлен",
       "finished": "Закончили",
-      "snoozed": "Отложенные"
+      "snoozed": "Отложенные",
+      "newThreadInProject": "Новое обсуждение в {{project}}"
     },
     "swipe": {
       "read": "Прочитано",
@@ -10968,6 +10971,7 @@
       "allComputers": "Все компьютеры",
       "show": "Показать",
       "workers": "Исполнители",
+      "closedThreads": "Закрытые обсуждения",
       "projects": "Проекты",
       "all": "Все",
       "backToFilter": "Вернуться к фильтру"

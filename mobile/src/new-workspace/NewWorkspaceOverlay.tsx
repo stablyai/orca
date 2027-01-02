@@ -42,7 +42,8 @@ function titleOf(hosts: readonly HostProfile[], id: string | null | undefined): 
 export function NewWorkspaceOverlay({
   offered,
   overHost,
-  resume
+  resume,
+  initialProject
 }: {
   /** The computers it may start on. */
   offered: readonly string[]
@@ -50,6 +51,8 @@ export function NewWorkspaceOverlay({
   overHost: boolean
   /** Opened for no computer in particular, so it starts where the unsent text is. */
   resume: boolean
+  /** Pre-selected project checkout (`checkout:[execHost,repoId]`) when launched from a project section. */
+  initialProject?: string
 }) {
   const t = useMobileTranslation()
   const router = useRouter()
@@ -65,6 +68,7 @@ export function NewWorkspaceOverlay({
     }
   }, [])
   const shownProject = useRef<string | null>(null)
+  const [initial, setInitial] = useState<string | null>(() => initialProject ?? null)
   const [carried, setCarried] = useState<string | null>(null)
   const shownSource = useRef<ComposerSourceState | null>(null)
   const [carriedSource, setCarriedSource] = useState<ComposerSourceState | null>(null)
@@ -113,6 +117,7 @@ export function NewWorkspaceOverlay({
           return
         }
         forgetRestoredSource(launcherDraftField(hostId, '').key)
+        setInitial(null)
         setCarried(moved.project)
         setCarriedSource(shownSource.current)
         setPicked(next)
@@ -150,14 +155,17 @@ export function NewWorkspaceOverlay({
         }
       : null
   }, [offline, hostId, hosts, label, menuOpen, pick, switching, t])
+  const onConsumeInitial = useCallback(() => setInitial(null), [])
   const project = useMemo(
     () => ({
       carried,
+      initial,
+      onConsumeInitial,
       onShown: (shown: string | null) => {
         shownProject.current = shown
       }
     }),
-    [carried]
+    [carried, initial, onConsumeInitial]
   )
   const source = useMemo(
     () => ({

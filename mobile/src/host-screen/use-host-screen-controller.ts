@@ -288,6 +288,7 @@ export function useHostScreenController({
     connState,
     contentMaxWidth,
     displayWorktrees,
+    hostContextOf,
     embedded,
     floatingWorkspaceEnabled,
     hostCapabilities,

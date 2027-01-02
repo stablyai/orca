@@ -30,6 +30,23 @@ import { useDesktopRepos } from './use-desktop-repos'
 const NO_SERVER_CLIENTS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
 const RELAY_SELECTION_WAIT_MS = 1200
 
+function parseInitialProjectExecutionHost(
+  initialProject: string | null | undefined
+): ExecutionHostId | null {
+  if (!initialProject?.startsWith('checkout:')) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(initialProject.slice('checkout:'.length))
+    if (Array.isArray(parsed) && typeof parsed[0] === 'string') {
+      return canonicalExecutionHostId(parsed[0])
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
 function resolvePreferredNewWorkspaceRepo(
   repos: readonly MobileWorkspaceRepo[],
   lastVisitedRepoId: string | null,
@@ -94,6 +111,10 @@ export function useNewWorkspaceRepositories(args: {
   preferLast?: boolean
   /** Picked once it is listed, in place of the last visited repo. */
   initialRepo?: { id: string; executionHostId: ExecutionHostId }
+  /** One-shot checkout requested when opening from a project heading `+`. */
+  initialProject?: string | null
+  /** Called once `initialProject` is matched, superseded by a pick, or repo discovery settles. */
+  onApplyInitialProject?: () => void
   /** The project shown on the computer the launcher was just moved from. */
   movedProject?: string | null
   /** The project the unsent text was written for. */
@@ -127,6 +148,8 @@ export function useNewWorkspaceRepositories(args: {
     hostId,
     visible,
     initialRepo,
+    initialProject,
+    onApplyInitialProject,
     movedProject,
     draftProject,
     defaultWorktreeHostId
@@ -146,9 +169,12 @@ export function useNewWorkspaceRepositories(args: {
       if (repo != null) {
         lockAutoSelection()
       }
+      if (initialProject) {
+        onApplyInitialProject?.()
+      }
       setPickedRepo(repo)
     },
-    [lockAutoSelection]
+    [initialProject, lockAutoSelection, onApplyInitialProject]
   )
   const lastVisitedRepo = useLastVisitedWorktreeRepoId(hostId, visible)
   const desktop = useDesktopRepos({ client, hostId, visible })
@@ -196,21 +222,30 @@ export function useNewWorkspaceRepositories(args: {
       : eligible
   }, [admittedRepo, allRepos, initialRepoHost, initialRepoId])
   // A failed send may restore its checkout after the last visit has locked auto-selection.
-  const restoreProject = draftProject || movedProject
+  const restoreProject = initialProject ? null : draftProject || movedProject
+  const initialProjectMatch = useMemo(
+    () =>
+      !initialRepoId && initialProject
+        ? resolveDraftProject(repos, initialProject, false)
+        : undefined,
+    [initialProject, initialRepoId, repos]
+  )
   const restored = useMemo(
     () =>
-      initialRepoId
+      initialRepoId || initialProject
         ? undefined
         : resolveDraftProject(repos, restoreProject, selectionLocked && !!pickedRepo),
-    [initialRepoId, repos, restoreProject, selectionLocked, pickedRepo]
+    [initialProject, initialRepoId, repos, restoreProject, selectionLocked, pickedRepo]
   )
   // Derive the pick so it follows updated listings and disappears when its host stops listing it.
   const selectedRepo = useMemo(
     () =>
-      restored !== undefined
-        ? restored
-        : refreshMobileNewWorkspaceDialogSelectedRepo(repos, pickedRepo),
-    [pickedRepo, repos, restored]
+      initialProjectMatch !== undefined
+        ? initialProjectMatch
+        : restored !== undefined
+          ? restored
+          : refreshMobileNewWorkspaceDialogSelectedRepo(repos, pickedRepo),
+    [initialProjectMatch, pickedRepo, repos, restored]
   )
   const loadedServerHostIds = useMemo(() => new Set(serverRepos.keys()), [serverRepos])
   const { initialMatch, waitingForRelayServers, selectionSettled } =
@@ -227,13 +262,36 @@ export function useNewWorkspaceRepositories(args: {
       relayWaitTimedOut
     })
 
+  const initialProjectHost = parseInitialProjectExecutionHost(initialProject)
+  const initialProjectIsRelayed =
+    initialProjectHost !== null && parseExecutionHostId(initialProjectHost)?.kind === 'runtime'
+  const initialProjectServerKey = initialProjectIsRelayed
+    ? ([...serverClients.keys()].find(
+        (id) => canonicalExecutionHostId(id) === canonicalExecutionHostId(initialProjectHost)
+      ) ?? null)
+    : null
+  const initialProjectWaitingForRelay =
+    visible &&
+    Boolean(initialProject) &&
+    !initialProjectMatch &&
+    client != null &&
+    initialProjectIsRelayed &&
+    !relayWaitTimedOut &&
+    (initialProjectServerKey === null || !loadedServerHostIds.has(initialProjectServerKey))
+  const initialProjectDiscoverySettled =
+    !client ||
+    (initialProjectIsRelayed
+      ? relayWaitTimedOut ||
+        (initialProjectServerKey !== null && loadedServerHostIds.has(initialProjectServerKey))
+      : desktop.settled)
+
   useEffect(() => {
-    if (!waitingForRelayServers || relayWaitTimedOut) {
+    if (!(waitingForRelayServers || initialProjectWaitingForRelay) || relayWaitTimedOut) {
       return
     }
     const timer = setTimeout(() => setRelayWaitTimedOut(true), RELAY_SELECTION_WAIT_MS)
     return () => clearTimeout(timer)
-  }, [relayWaitTimedOut, waitingForRelayServers])
+  }, [initialProjectWaitingForRelay, relayWaitTimedOut, waitingForRelayServers])
 
   useEffect(() => {
     // An edited form must wait for the same host and repo or an explicit new pick.
@@ -243,6 +301,16 @@ export function useNewWorkspaceRepositories(args: {
     if (initialRepoId) {
       if (!selectedRepo && initialMatch) {
         setPickedRepo(initialMatch)
+      }
+      return
+    }
+    if (initialProject) {
+      if (initialProjectMatch) {
+        setPickedRepo(initialProjectMatch)
+        lockAutoSelection()
+        onApplyInitialProject?.()
+      } else if (initialProjectDiscoverySettled) {
+        onApplyInitialProject?.()
       }
       return
     }
@@ -305,7 +373,12 @@ export function useNewWorkspaceRepositories(args: {
   }, [
     restored,
     initialMatch,
+    initialProject,
+    initialProjectDiscoverySettled,
+    initialProjectMatch,
     initialRepoId,
+    lockAutoSelection,
+    onApplyInitialProject,
     lastVisit,
     lastVisitedRepo.loaded,
     lastVisitedRepo.repoId,
