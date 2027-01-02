@@ -21,7 +21,10 @@ import {
   PROMPT_CARD_FOCUS_TARGET_SELECTOR,
   useNativeChatPromptCardFocus
 } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
-import { useNativeChatApprovalQuietDetail } from './use-native-chat-approval-quiet-detail'
+import {
+  type ApprovalDetailKey,
+  useNativeChatApprovalQuietDetail
+} from './use-native-chat-approval-quiet-detail'
 import { useApprovalCardFrameClasses } from './native-chat-approval-card-frame'
 import { useNativeChatDockRefit } from '../pane/dock/use-native-chat-dock-fit'
 import { openUrlRequestPage, urlOptionLabel } from './NativeChatUrlRequest'
@@ -33,8 +36,8 @@ import type { NativeChatApprovalDeclineWords } from './use-native-chat-approval-
 
 export type NativeChatApprovalCardProps = {
   approval: ChatApproval
-  /** Names this prompt within its chat tab, so a released chat returns with its detail as the reader left it. */
-  memoryKey?: string
+  /** Remember Details for the whole chat session or just this prompt. */
+  memoryKey?: ApprovalDetailKey
   /** Deliver the option's transport-specific response token. */
   onChoose: (option: string) => void
   /** Cancel the active provider turn while this card owns the composer region. */
