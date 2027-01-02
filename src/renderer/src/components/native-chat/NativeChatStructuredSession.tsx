@@ -1,5 +1,6 @@
 import { useWithEndedChatShares } from '@/components/bots/chat-tree/use-ended-chat-share-notices'
 import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
+import { useBotMoveNotice } from '../bots/move/use-bot-move-notice'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -139,6 +140,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     agentLabel
   )
   const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
+  const botMove = useBotMoveNotice(home)
   const pausedReason = usePausedBotSendHold(home, props.sessionId)
   const hostSendGate = useNativeChatHostSendGate(
     props.target,
@@ -286,7 +288,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
 
   const bot = useNativeChatBotHome(session, controller, transport, home, hostExecution)
 
-  const { setup, notices: paneNotices } = useNativeChatStructuredPaneNotices({
+  const {
+    setup,
+    notices: paneNotices,
+    setupFailure
+  } = useNativeChatStructuredPaneNotices({
     props: activeProps,
     ownerWorktreeId,
     provisionalLaunch,
@@ -305,9 +311,14 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostSendGate,
     hostNotice,
     kickoffSignIn: bot.signInOwed,
+    firstScreen: bot.kickoff.firstScreen,
     fork: forks.fork
   })
-  const notices = useWithEndedChatShares(movedPlace?.notices ?? paneNotices, home, props.sessionId)
+  const notices = useWithEndedChatShares(
+    botMove ? [botMove, ...paneNotices] : (movedPlace?.notices ?? paneNotices),
+    home,
+    props.sessionId
+  )
   const usageProviderProps = {
     recovery: controller,
     pane: activeProps,
@@ -400,7 +411,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                     runtimeContext={imageRuntimeContext}
                                     executionHostId={executionHostId}
                                     deliveryNotices={deliveryNotices}
-                                    {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
+                                    {...{
+                                      turnBot,
+                                      botHome: bot.kickoff,
+                                      setupFailure,
+                                      timedRows,
+                                      transport
+                                    }}
                                     workflowAgents={subagents.workflowAgents}
                                     workerChip={<NativeChatWorkerChipSlot />}
                                   />

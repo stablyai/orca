@@ -25,6 +25,8 @@ import type { SubmitFolderWorkspaceCreateParams } from './folder-workspace-compo
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 type AgentStartupPlan = NonNullable<ReturnType<typeof buildAgentStartupPlan>>
+type LaunchPreferencesRequest = ReturnType<typeof ensureAgentLaunchPreferences>
+type LaunchPreferences = Awaited<LaunchPreferencesRequest>
 
 export type FolderWorkspaceLaunchPlan = {
   agentArgs: SubmitFolderWorkspaceCreateParams['agentArgs']
@@ -39,18 +41,16 @@ export type FolderWorkspaceLaunchPlan = {
   hostStartsTerminal: boolean
 }
 
-/** Decides how the chosen agent starts in the new folder; throws when it cannot. */
-export async function planFolderWorkspaceLaunch(
-  params: SubmitFolderWorkspaceCreateParams
-): Promise<FolderWorkspaceLaunchPlan> {
-  const { projectGroup, quickAgent, note, linkedWorkItem, launchChoice, launchInputs } = params
-  const runtimeEnvironmentId = params.runtimeEnvironmentId ?? null
-  const legacyInputs = params.legacyLaunchInputs ?? launchInputs
-  const agentArgs = legacyInputs ? legacyInputs.agentArgs : params.agentArgs
-  const sessionOptions = launchInputs ? launchInputs.sessionOptions : params.sessionOptions
-  const chatSessionOptions = launchInputs
-    ? launchInputs.chatSessionOptions
-    : params.chatSessionOptions
+type FolderWorkspaceLaunchTarget = {
+  launchHost: ReturnType<typeof getFolderWorkspaceAgentLaunchFact>
+  shell: ReturnType<typeof resolveExecutionHostAgentStartupShell>
+}
+
+/** The machine and shell the agent would start on. */
+export function readFolderWorkspaceLaunchTarget({
+  projectGroup,
+  terminalWindowsShell
+}: SubmitFolderWorkspaceCreateParams): FolderWorkspaceLaunchTarget {
   const projectRuntime = getNewFolderWorkspaceProjectRuntime(useAppStore.getState(), projectGroup)
   const launchHost = getFolderWorkspaceAgentLaunchFact(
     useAppStore.getState(),
@@ -60,9 +60,43 @@ export async function planFolderWorkspaceLaunch(
   )
   const shell = resolveExecutionHostAgentStartupShell(
     launchHost,
-    resolveNewTabWindowsShell(params.terminalWindowsShell, projectGroup.parentPath, projectRuntime)
+    resolveNewTabWindowsShell(terminalWindowsShell, projectGroup.parentPath, projectRuntime)
   )
-  const startupPlan = await buildTerminalStartupPlan(params, launchHost, shell, {
+  return { launchHost, shell }
+}
+
+/** Asks the host for its agent settings; undefined when the launch does not need them. */
+export function requestFolderWorkspaceLaunchPreferences({
+  projectGroup,
+  quickAgent,
+  settings,
+  runtimeEnvironmentId = null
+}: SubmitFolderWorkspaceCreateParams): LaunchPreferencesRequest | undefined {
+  return quickAgent && isTuiAgent(quickAgent) && settings
+    ? ensureAgentLaunchPreferences(useAppStore.getState(), {
+        kind: 'folder',
+        runtimeEnvironmentId,
+        executionHostId: getRepoExecutionHostId(projectGroup)
+      })
+    : undefined
+}
+
+/** Decides how the chosen agent starts in the new folder; throws when it cannot. */
+export function planFolderWorkspaceLaunch(
+  params: SubmitFolderWorkspaceCreateParams,
+  target: FolderWorkspaceLaunchTarget,
+  preferences: LaunchPreferences | undefined
+): FolderWorkspaceLaunchPlan {
+  const { projectGroup, quickAgent, note, linkedWorkItem, launchChoice, launchInputs } = params
+  const { launchHost } = target
+  const runtimeEnvironmentId = params.runtimeEnvironmentId ?? null
+  const legacyInputs = params.legacyLaunchInputs ?? launchInputs
+  const agentArgs = legacyInputs ? legacyInputs.agentArgs : params.agentArgs
+  const sessionOptions = launchInputs ? launchInputs.sessionOptions : params.sessionOptions
+  const chatSessionOptions = launchInputs
+    ? launchInputs.chatSessionOptions
+    : params.chatSessionOptions
+  const startupPlan = buildTerminalStartupPlan(params, target, preferences, {
     agentArgs,
     sessionOptions
   })
@@ -117,22 +151,14 @@ export async function planFolderWorkspaceLaunch(
   return { agentArgs, sessionOptions, startupPlan, draftPrompt, chatPlan, hostStartsTerminal }
 }
 
-async function buildTerminalStartupPlan(
+function buildTerminalStartupPlan(
   params: SubmitFolderWorkspaceCreateParams,
-  launchHost: ReturnType<typeof getFolderWorkspaceAgentLaunchFact>,
-  shell: ReturnType<typeof resolveExecutionHostAgentStartupShell>,
+  { launchHost, shell }: FolderWorkspaceLaunchTarget,
+  preferences: LaunchPreferences | undefined,
   { agentArgs, sessionOptions }: Pick<FolderWorkspaceLaunchPlan, 'agentArgs' | 'sessionOptions'>
-): Promise<AgentStartupPlan | null> {
+): AgentStartupPlan | null {
   const { projectGroup, quickAgent, settings, linkedWorkItem, note, agentCmdOverrides, agentEnv } =
     params
-  const preferences =
-    quickAgent && isTuiAgent(quickAgent) && settings
-      ? await ensureAgentLaunchPreferences(useAppStore.getState(), {
-          kind: 'folder',
-          runtimeEnvironmentId: params.runtimeEnvironmentId ?? null,
-          executionHostId: getRepoExecutionHostId(projectGroup)
-        })
-      : undefined
   if (
     !quickAgent ||
     !isTuiAgent(quickAgent) ||

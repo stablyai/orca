@@ -318,7 +318,6 @@ export function useNativeChatTranscriptWindow({
   return {
     newKeys,
     virtualItems,
-    visibleRange: virtualizer.range,
     totalSize: virtualizer.getTotalSize(),
     committedRowSizes: useCallback(() => committedNativeChatRowSizes(virtualizer), [virtualizer]),
     scrollMargin,

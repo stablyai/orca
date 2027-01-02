@@ -7,6 +7,7 @@ import {
   findPrevLiveNonTaskStackHistoryIndex,
   taskHistoryDetail
 } from './workspace-navigation-history'
+import { historyIndexAfterClosingTo } from './closed-page-history-index'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import {
   CROSS_REPO_DISPLAY_LIMIT,
@@ -263,7 +264,11 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
           activeView: state.previousViewBeforeTasks,
           taskPageData: {},
           githubTaskDrawerWorkItem: null,
-          worktreeNavHistoryIndex: nextHistoryIndex
+          worktreeNavHistoryIndex: historyIndexAfterClosingTo(
+            state,
+            state.previousViewBeforeTasks,
+            nextHistoryIndex
+          )
         }
       })
   }
