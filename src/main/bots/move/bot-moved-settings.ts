@@ -80,6 +80,8 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   deleting: 'here',
   // Only in answers, never saved.
   workChoiceDefaults: 'here',
+  belongsTo: 'here',
+  waitsForTool: 'here',
   shareViewer: 'here'
 }
 const goes = (field: string) =>

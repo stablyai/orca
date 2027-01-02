@@ -1,3 +1,4 @@
+import { automaticSwitchNoteClientMessageId } from '#shared/agent-session/journal/automatic-switch-note'
 import { expect, it, vi } from 'vitest'
 import {
   isAutomaticSwitchingOn,
@@ -8,7 +9,10 @@ import { retainedStructuredAgentSessionWork } from '../../delivery/structured-ag
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { claudeProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AutomaticSwitchAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
 import {
@@ -246,6 +250,11 @@ it.each(['send', 'timeout', 'cancel'] as const)(
         expect(checks).toBeGreaterThan(1)
       })
       expect(rig.dispatch).not.toHaveBeenCalled()
+      expect(
+        await ctx.journal.reads.item(
+          agentJournalSubmissionKey(automaticSwitchNoteClientMessageId(turnId))
+        )
+      ).toBeFalsy()
       if (mode !== 'send') {
         for (let n = 0; n < 6; n++) {
           now += 10_000

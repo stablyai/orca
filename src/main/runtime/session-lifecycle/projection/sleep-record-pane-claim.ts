@@ -5,6 +5,7 @@ import {
   type SleepingAgentSessionRecord
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { isAccountOnlyLaunchConfig } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
@@ -142,7 +143,12 @@ export function trackPaneResume(
       try {
         track('terminal_agent_wake_outcome', {
           result: outcome,
-          agent_kind: tuiAgentToAgentKind(sleepWake.agent)
+          agent_kind: tuiAgentToAgentKind(sleepWake.agent),
+          saved_settings: !sleepWake.launchConfig
+            ? 'none'
+            : isAccountOnlyLaunchConfig(sleepWake.launchConfig)
+              ? 'account_only'
+              : 'full'
         })
       } catch {}
     }

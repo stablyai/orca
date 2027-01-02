@@ -1,7 +1,6 @@
 import { hostname } from 'node:os'
 import {
   isOnOrcaCloudOrigin,
-  type OrcaAccountMachinePlatform,
   type OrcaAccountServerStatus,
   type OrcaAccountSignInIntent,
   type OrcaAccountSignInPrompt
@@ -22,8 +21,8 @@ import {
 import { cloudConnectLinkEpoch } from './cloud-auth/profile-cloud-connect-attempts'
 import {
   closeServerSignInRequest,
+  machinePlatform,
   startServerSignInRequest,
-  type ServerSignInMoveContext,
   type ServerSignInRequestBody
 } from './orca-cloud-server-sign-in-requests'
 import {
@@ -48,7 +47,7 @@ export type OrcaServerSignInDeps = {
     OrcaAccountService,
     'getAuthStatus' | 'signInWithCode' | 'selectOrg' | 'signOut' | 'refreshAuth'
   > &
-    Partial<Pick<OrcaAccountService, 'onSignOutStarted' | 'signInContext'>>
+    Partial<Pick<OrcaAccountService, 'onSignOutStarted' | 'signInMove'>>
   probe?: OrcaServerSignInProbe
   env?: NodeJS.ProcessEnv
   machineLabel?: () => string
@@ -159,7 +158,7 @@ async function awaitApproval(
     config,
     binding,
     channel.signal,
-    moveContext(deps)
+    await deps.account.signInMove?.()
   )
   // Only show a link on the Orca Cloud this host signs in to.
   if (!isOnOrcaCloudOrigin(request.verificationUrl, config.authorizeEndpoint)) {
@@ -189,29 +188,6 @@ async function awaitApproval(
   }
 }
 
-/** For the approval page: the account this host was on, and who its bots' links belong to. */
-function moveContext(deps: OrcaServerSignInDeps): ServerSignInMoveContext | undefined {
-  const context = deps.account.signInContext?.()
-  if (!context?.previous && !context?.links) {
-    return undefined
-  }
-  return {
-    ...(context.previous
-      ? { previousUserId: context.previous.userId, previousEmail: context.previous.email }
-      : {}),
-    ...(context.links
-      ? {
-          linkOwnerUserIds: context.links.ownerUserIds.slice(0, MOVE_CONTEXT_MAX_OWNERS),
-          linkedBotNames: context.links.botNames.slice(0, MOVE_CONTEXT_MAX_BOT_NAMES)
-        }
-      : {})
-  }
-}
-
-// Orca Cloud's limits on these fields; the page names five bots at most.
-const MOVE_CONTEXT_MAX_OWNERS = 8
-const MOVE_CONTEXT_MAX_BOT_NAMES = 5
-
 function assertMayStart(deps: OrcaServerSignInDeps, intent: OrcaAccountSignInIntent): void {
   if (intent === 'sign-in' && deps.account.getAuthStatus().state === 'connected') {
     throw new Error('This server is already signed in. Use Switch account to change it.')
@@ -227,10 +203,6 @@ function describeExchangeFailure(error: string): string {
   return /^orca_cloud_request_failed_4\d\d$/.test(error)
     ? "Orca Cloud didn't accept that code. It may have expired or already been used. Start again."
     : error
-}
-
-function machinePlatform(platform: NodeJS.Platform): OrcaAccountMachinePlatform {
-  return platform === 'darwin' ? 'macos' : platform === 'win32' ? 'windows' : 'linux'
 }
 
 function withDeadline<T>(promise: Promise<T>, ms: number, signal: AbortSignal): Promise<T> {

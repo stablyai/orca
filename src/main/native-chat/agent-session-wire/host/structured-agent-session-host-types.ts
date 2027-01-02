@@ -115,6 +115,8 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   phase: Provider.StructuredAgentSessionProviderChildPhase
   /** Models the live agent's CLI is too old for, as their refusals name them. */
   refusedModels?: readonly string[]
+  /** The version those saved before a reattach name. */
+  refusedCliVersion?: string
   /** MCP servers handed to the agent whose session open has not answered yet, memory-only. */
   startingMcpServers?: readonly string[]
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */
@@ -260,6 +262,7 @@ export type StructuredAgentSessionHostDeps = {
     normalizeHitAccountId?: (provider: AgentSessionRecord['provider'], accountId: string) => string
     /** Fallback hit identity for a pre-fix cut whose launch recorded no `accountId`. */
     legacyHitAccountId?: (record: AgentSessionRecord, home: AccountHome) => string | undefined
+    moveAccountLabel?: (provider: string, id: string) => string | undefined
     /** A saved account's name for the person, as the row shows it. */
     accountLabel?: (
       provider: AgentSessionRecord['provider'],

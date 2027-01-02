@@ -96,7 +96,15 @@ function SlotTargetMenuItem({
         <span className="flex justify-center">
           <SlotKindGlyph kind={target.kind} />
         </span>
-        {target.agentType ? <AgentTypeIcon agentType={target.agentType} size={12} /> : <span />}
+        {target.agentType ? (
+          <AgentTypeIcon
+            agentType={target.agentType}
+            executionHostId={target.executionHostId}
+            size={12}
+          />
+        ) : (
+          <span />
+        )}
         <span className="truncate">{targetText(target)}</span>
         <span className="text-3xs text-muted-foreground tabular-nums">
           {target.at === null ? '' : formatUiShortTimeAgo(target.at, intlLocale, now)}

@@ -669,5 +669,33 @@ describe('multi-window ownership write gates and writer attribution', () => {
     expect(store.getWorkspaceSession().browserUrlHistory?.map(({ title }) => title)).toEqual([
       'alpha'
     ])
+
+    // Future-dated rows dropped on an ordinary save or later Clear stay dropped after clock catch-up.
+    otherWindowOpen = true
+    const tBase = Date.now()
+    const skewRow = visit('skew-replay', tBase + 10_000)
+    const peerOnlySkew = visit('peer-only-skew', tBase + 10_000)
+    vi.setSystemTime(tBase + 20_000)
+    await savedTitles('session:patch', main, { browserUrlHistory: [skewRow] })
+    await savedTitles(edit, main, { removed: { id: 'clear-a', since: 0, at: tBase + 20_000 } })
+    await savedTitles(edit, main, {
+      restored: { removalId: 'clear-a', browserUrlHistory: [skewRow], workspaceDocHistory: [] }
+    })
+    vi.setSystemTime(tBase)
+    expect(
+      await savedTitles(edit, main, { removed: { id: 'clear-b', since: 0, at: tBase } })
+    ).toEqual([])
+    expect(
+      await savedTitles('session:patch', other, { browserUrlHistory: [peerOnlySkew] })
+    ).toEqual([])
+    vi.setSystemTime(tBase + 15_000)
+    expect(
+      await savedTitles('session:patch', other, { browserUrlHistory: [peerOnlySkew] })
+    ).toEqual([])
+    expect(
+      await savedTitles(edit, delayed, {
+        captured: { removalId: 'clear-a', browserUrlHistory: [skewRow], workspaceDocHistory: [] }
+      })
+    ).toEqual([])
   })
 })

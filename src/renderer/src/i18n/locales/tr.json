@@ -559,7 +559,9 @@
       "title": "Tarayıcı sayfası durdu",
       "failed": "Tarayıcı sayfası beklenmedik şekilde durdu. Geri yüklemek için yeniden deneyin.",
       "keyringUnavailable": "Anahtarlığınızın kilidini açın ve Orca'yı GNOME Keyring için --password-store=gnome-libsecret veya KWallet için --password-store=kwallet6 ile yeniden başlatın.",
-      "keychainUnavailable": "Sistem anahtar zincirini ayarlayıp kilidini açın, ardından Orca'yı oturum açılmış bir masaüstü oturumundan yeniden başlatın."
+      "keychainUnavailable": "Sistem anahtar zincirini ayarlayıp kilidini açın, ardından Orca'yı oturum açılmış bir masaüstü oturumundan yeniden başlatın.",
+      "pinnedWebsiteProfileRemoved": "Bu web sitesinin tarayıcı profili kaldırıldı. Başka bir profil seçmek için Web sitesini düzenle… seçeneğini açın.",
+      "profileRemoved": "Bu sayfanın tarayıcı profili kaldırıldı. Tarayıcı araç çubuğu menüsünden başka bir profil seçin."
     },
     "claimedDownload": {
       "saved": "{{place}} konumuna kaydedildi"
@@ -1248,6 +1250,11 @@
     },
     "popup": {
       "unknownOrigin": "bilinmeyen"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "\"{{profile}}\" profili kaldırılsın mı?",
+      "pinnedWebsitesDescriptionOne": "Sabitlenmiş web sitesi {{websites}} bu profili kullanıyor. Kaldırdıktan sonra başka bir profil seçmek için Web sitesini düzenle… seçeneğini açın.",
+      "pinnedWebsitesDescriptionMany": "Sabitlenmiş web siteleri ({{websites}}) bu profili kullanıyor. Kaldırdıktan sonra her biri için Web sitesini düzenle… seçeneğini açıp başka bir profil seçin."
     }
   },
   "editor": {
@@ -5322,7 +5329,8 @@
           "antigravityCliTooOld": "Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Kotayı durum çubuğunda görmek için agy CLI'ı güncelleyin.",
           "antigravityCliVersionUnreadable": "agy CLI sürümü okunamadığı için Antigravity kullanımı gösterilemiyor. agy'yi {{minVersion}} veya daha yeni bir sürüme güncelleyin.",
           "antigravityUnifiedSessionCliTooOld": "Etkin birleşik oturumda Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Doğru kotayı görmek için `agy update` komutunu çalıştırın.",
-          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti"
+          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti",
+          "zcodeUnsupportedRules": "ZCode’daki özel kurallar Orca’nın planınızı okumasını engelliyor. Plan API anahtarını aşağıda kaydedin."
         }
       },
       "clientCreationActionPolicy": {
@@ -29090,7 +29098,8 @@
       "projectPlaceholder": "my-project-id",
       "locationPlaceholder": "us-central1",
       "saved": "Kaydedilmiş Google hesabı",
-      "remove": "Kaldır",
+      "removeTitle": "Antigravity Hesabı Kaldırılsın mı?",
+      "removeDescription": "Orca, bu hesap için {{host}} üzerinde kaydettiği oturum açma bilgilerini siler. Antigravity CLI oturumunuz korunur. Bu hesap seçiliyse Antigravity'yi bir sonraki kez Google hesabıyla başlattığınızda Antigravity CLI oturumu kullanılır.",
       "searchDescription": "Çalıştırma ana makinesinde agy'nin kullandığı Google hesaplarını kaydedin ve seçin.",
       "title": "Antigravity",
       "keyword": {
@@ -32927,6 +32936,8 @@
     "row": {
       "runsOn": "{{host}} üzerinde çalışıyor",
       "noLongerShared": "Artık paylaşılmıyor",
+      "belongsTo": "Sahibi: {{name}}",
+      "notReady": "Henüz hazır değil",
       "disconnected": "Bağlantı kesildi",
       "hostFull": "Bağlantı sınırına ulaşıldı",
       "connecting": "Bağlanıyor…",
@@ -36581,6 +36592,7 @@
         "account": "{{name}} taşınamadı: {{from}} ve {{to}} bilgisayarlarında farklı Orca hesaplarıyla oturum açılmış.",
         "signedOut": "{{name}} taşınamadı: {{computer}} bilgisayarında Orca oturumu açık değil. Orada oturum açın, ardından yeniden deneyin.",
         "absent": "{{name}} taşınamadı: {{file}} dosyası eksik.",
+        "unreadable": "{{name}} taşınamadı. Orca, {{file}} dosyasını okuyamıyor.",
         "size": "{{name}} taşınamadı: klasörü 200 MB'den büyük.",
         "update": "{{name}} taşınamadı: önce {{computer}} bilgisayarında Orca'yı güncelleyin.",
         "offline": "{{name}} taşınamadı: {{computer}} yanıt vermedi.",
@@ -36766,11 +36778,10 @@
     "effortDefault": "Varsayılan",
     "chatChoicesNote": "CLI bayrağı olmayan {{agent}} modeli veya çaba seçimleri sohbetlere uygulanır.",
     "composedChoicesNote": "{{agent}} için çaba ve hız seçimleri model argümanına dahil edilir.",
-    "catalogLoadFailed": "{{agent}} modelleri yüklenemedi.",
+    "catalogLoadFailed": "Modeller yüklenemedi",
     "catalogLoading": "Modeller yükleniyor…",
     "catalogSignInToLoad": "Modelleri yüklemek için {{agent}} oturumunuzu açın.",
     "catalogInstallToLoad": "Modelleri yüklemek için bu ana makineye {{agent}} kurun.",
-    "catalogNotLoaded": "{{agent}} modelleri henüz yüklenmedi.",
     "retryModels": "Yeniden dene",
     "searchAgents": "Ajan ara…",
     "agentNotInstalled": "Bu makinede {{agent}} kurulu değil.",
@@ -38752,10 +38763,14 @@
     "checksPassed": "{{count}} geçti",
     "couldNotLoadChanges": "Değiştirilen dosyalar yüklenemedi",
     "couldNotLoadChecks": "Kontroller yüklenemedi",
+    "couldNotLoadDescription": "Açıklama yüklenemedi",
+    "couldNotLoadLabels": "Etiketler yüklenemedi",
+    "couldNotUpdateLabels": "Etiketler güncellenemedi",
     "hiddenLines_one": "{{lines}} gizli satır",
     "hiddenLines_other": "{{lines}} gizli satır",
     "loadingChangedFiles": "Değiştirilen dosyalar yükleniyor",
     "loadingChecks": "Kontroller yükleniyor",
+    "loadingDescription": "Açıklama yükleniyor",
     "noChangedFiles": "Değiştirilen dosya yok",
     "noChecksYet": "Henüz kontrol yok",
     "noTextChanges": "Metin değişikliği yok",
@@ -38783,7 +38798,19 @@
     "linkCopied": "Bağlantı kopyalandı",
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
-    "refreshing": "Yenileniyor…"
+    "refreshing": "Yenileniyor…",
+    "searchLabels": "Etiketleri ara",
+    "couldNotLoadReviewers": "İnceleyenler yüklenemedi",
+    "couldNotUpdateReviewers": "İnceleyenler güncellenemedi",
+    "editReviewers": "İnceleyenleri düzenle",
+    "noReviewers": "İnceleyen yok",
+    "reviewRequested": "İnceleme istendi: {{login}}",
+    "reviewerApproved": "{{login}} onayladı",
+    "reviewerAskedChanges": "{{login}} değişiklik istedi",
+    "reviewerCommented": "{{login}} yorum yaptı",
+    "reviewerDismissed": "{{login}} tarafından yapılan inceleme geçersiz kılındı",
+    "searchReviewers": "İnceleyenleri ara",
+    "someReviewersNotListed": "Bazı inceleyenler listelenmedi"
   },
   "announcements": {
     "dismiss": "Kapat",
@@ -38858,6 +38885,8 @@
     "unpinned": "{{name}} sabitlemesi kaldırıldı",
     "undo": "Geri al",
     "openedInTab": "{{host}} bir tarayıcı sekmesinde açıldı",
-    "rename": "Yeniden adlandır"
+    "openInOrcaNeedsLocalWorkspace": "Bunu bir tarayıcı sekmesinde açmak için yerel bir çalışma alanı seçin.",
+    "rename": "Yeniden adlandır",
+    "removedProfileHint": "Bu web sitesinin tarayıcı profili kaldırıldı. Yeniden açmak için başka bir profil seçip kaydedin."
   }
 }

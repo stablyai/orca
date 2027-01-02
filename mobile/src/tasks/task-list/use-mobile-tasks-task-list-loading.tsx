@@ -31,6 +31,23 @@ function hasMorePagesUp(
   return active !== null && active.pageCount > 1 && source !== null && source.rereads(repos)
 }
 
+/** The rows a finished read puts up. With `keptRowsPerRepo`, GitHub rows loaded past the first page stay. */
+function shownTaskRows(
+  current: readonly TaskItem[],
+  read: Awaited<ReturnType<typeof readTaskListRows>>,
+  { keptRowsPerRepo, left }: { keptRowsPerRepo: number | null; left?: TaskItem }
+): TaskItem[] {
+  const rows =
+    read.github && keptRowsPerRepo !== null
+      ? refreshGitHubTasks(
+          current.filter((item) => item.provider === 'github'),
+          read.items,
+          keptRowsPerRepo
+        )
+      : read.items
+  return left ? rows.filter((item) => !matchesRemovedTask(item, left)) : rows
+}
+
 export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   const {
     appliedQuery,
@@ -226,17 +243,11 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               }
               shown(provider, params, hosted ? repos : undefined, snapshot, keepPages)
               setGithubListFailed(false)
-              const { github, items: read } = snapshot
               setItems((current) =>
-                github && keepPages
-                  ? refreshGitHubTasks(
-                      current.filter((item) => item.provider === 'github'),
-                      snapshot.items,
-                      githubRowsPerRepo(repos.length)
-                    ).filter((item) => !options.left || !matchesRemovedTask(item, options.left))
-                  : options.left
-                    ? read.filter((item) => !matchesRemovedTask(item, options.left!))
-                    : read
+                shownTaskRows(current, snapshot, {
+                  keptRowsPerRepo: keepPages ? githubRowsPerRepo(repos.length) : null,
+                  left: options.left
+                })
               )
               if (snapshot.github) {
                 setGithubPagesShifted(keepPages)

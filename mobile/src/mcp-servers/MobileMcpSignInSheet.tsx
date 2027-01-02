@@ -1,6 +1,6 @@
 // Sign in to a server from the phone: the bots' paste-back page, run by the host's own sign-in for
 // that server. Closing the sheet ends the host's attempt with it.
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { MobileBotToolSignInPage } from '../bots/tools/MobileBotToolSignInPage'
@@ -23,14 +23,15 @@ type Props = {
 }
 
 export function MobileMcpSignInSheet(props: Props) {
+  const [held, setHeld] = useState(false)
   return (
-    <BottomDrawer visible={props.server !== null} onClose={props.onClose}>
-      {props.server ? <SignIn {...props} server={props.server} /> : null}
+    <BottomDrawer visible={props.server !== null} onClose={props.onClose} dismissible={!held}>
+      {props.server ? <SignIn {...props} server={props.server} onHoldChange={setHeld} /> : null}
     </BottomDrawer>
   )
 }
 
-function SignIn(props: Props & { server: McpSignInTarget }) {
+function SignIn(props: Props & { server: McpSignInTarget; onHoldChange: (held: boolean) => void }) {
   const { client, server } = props
   const title = mcpServerTitle(server)
   const owned = useMemo(() => mcpServerSignInOps(server.id), [server.id])
@@ -48,6 +49,7 @@ function SignIn(props: Props & { server: McpSignInTarget }) {
       signIn={signIn}
       disabled={!props.online}
       banner={<RouteOfflineBanner host={{ name: props.hostName, client, online: props.online }} />}
+      onHoldChange={props.onHoldChange}
       onClose={() => {
         signIn.cancel()
         props.onClose()

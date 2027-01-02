@@ -6,6 +6,7 @@ import type { RuntimeCapability } from '../protocol/protocol-version'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
 import {
   formatRemoteRuntimeCloseMessage,
+  sendRemoteRuntimeHello,
   ignoreSettledRemoteRuntimeSocketError
 } from '../remote-runtime-client-handshake'
 import {
@@ -309,7 +310,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
             socketFailure: 'host_silent'
           })
         )
-        ws?.send(handshake.helloText())
+        if (ws) {
+          sendRemoteRuntimeHello(ws, handshake, onError)
+        }
       }
 
       function onError(error: Error): void {

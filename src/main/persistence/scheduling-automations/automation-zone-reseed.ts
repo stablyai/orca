@@ -23,6 +23,21 @@ function sameHourHere(time: number): number {
   ).getTime()
 }
 
+/** The next run here of an automation that came from another computer. `saved`: what the clock there showed,
+ *  as at UTC. It keeps its day, and with several runs that day its hour: an earlier one ran there already. */
+function arrivedSlot({ rrule, dtstart }: Automation, saved: number): number {
+  const at = new Date(saved)
+  const dayFrom = (days: number) =>
+    new Date(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate() + days).getTime()
+  const first = nextAutomationOccurrenceAfter(rrule, dtstart, dayFrom(0) - 1)
+  const isOnly = nextAutomationOccurrenceAfter(rrule, dtstart, first) >= dayFrom(1)
+  // At or before: where the clock there skipped the run's hour, it was saved for an hour later.
+  const same = isOnly
+    ? null
+    : latestAutomationOccurrenceAtOrBefore(rrule, dtstart, sameHourHere(saved))
+  return same !== null && same >= dayFrom(0) ? same : first
+}
+
 /**
  * An automation read in a saved zone (a server's, or one its owner named) whose next run an older
  * Orca saved on the host clock, or one that follows this computer's clock, saved before the
@@ -56,8 +71,14 @@ export function reseedOffZoneNextRuns(
       if (occurrence === nextRunAt) {
         return automation
       }
+      const savedOn = clocks[automation.id]
+      if (timezone === undefined && savedOn !== undefined) {
+        const slot = arrivedSlot(automation, nextRunAt - savedOn * MINUTE_MS)
+        changed ||= slot !== nextRunAt
+        return { ...automation, nextRunAt: slot }
+      }
       // The saved slot on this clock: unknown old zones from UTC-10 to UTC+13 all fit in this one day.
-      const savedOffset = clocks[automation.id] ?? 10 * 60
+      const savedOffset = 10 * 60
       const sameSlot =
         timezone === undefined
           ? nextAutomationOccurrenceAfter(
@@ -74,12 +95,7 @@ export function reseedOffZoneNextRuns(
         return automation
       }
       changed = true
-      if (timezone !== undefined || clocks[automation.id] === undefined) {
-        return { ...automation, nextRunAt: sameSlot }
-      }
-      // From its day's start: the clock it was saved on may have skipped the hour that the schedule names.
-      const day = new Date(sameHourHere(nextRunAt - savedOffset * MINUTE_MS)).setHours(0, 0, 0, 0)
-      return { ...automation, nextRunAt: nextAutomationOccurrenceAfter(rrule, dtstart, day - 1) }
+      return { ...automation, nextRunAt: sameSlot }
     } catch {
       // A schedule with no readable next run is the dispatcher's to report, as before.
       return automation

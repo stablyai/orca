@@ -81,6 +81,7 @@ function failFastView(
     getReconnectAttempt: () => client.getReconnectAttempt(),
     getLastConnectedAt: () => client.getLastConnectedAt(),
     getLastInboundAt: client.getLastInboundAt && (() => client.getLastInboundAt?.() ?? null),
+    getLastBulkPartAt: client.getLastBulkPartAt && (() => client.getLastBulkPartAt?.() ?? null),
     getGeneration: client.getGeneration && (() => client.getGeneration?.() ?? 0),
     getHostScope: client.getHostScope && (() => client.getHostScope?.()),
     carriesRpcEnvelope: client.carriesRpcEnvelope && (() => client.carriesRpcEnvelope?.() ?? true),

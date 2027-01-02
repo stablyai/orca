@@ -1,5 +1,7 @@
 {
   "keys": [
+    "accounts.antigravity.removeDescription",
+    "accounts.antigravity.removeTitle",
     "accounts.directory.loadError",
     "accounts.managedData.add",
     "accounts.managedData.cancel",

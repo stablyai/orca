@@ -3274,6 +3274,8 @@
       "quickCommands": "Quick commands",
       "sourceControl": "Source control",
       "itemsNeedYou": "Items, {{count}} need you",
+      "itemsNeedYou_one": "Items, {{count}} needs you",
+      "itemsNeedYou_other": "Items, {{count}} need you",
       "items": "Items",
       "tabsAndFiles": "Tabs and files",
       "notPaired": "Not paired",
@@ -7302,6 +7304,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
+      "summary_one": "{{title}}, {{total}} bots, {{attention}} needs you, {{unread}} unread, {{working}} working",
+      "summary_other": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
       "loadingStatus": "Loading bots…",
       "loadingShort": "Loading…",
       "newBot": "New bot",
@@ -7976,6 +7980,8 @@
       "needYou_other": "{{count}} need you",
       "working": "{{count}} working",
       "itemsNeedYou": "Items, {{count}} need you",
+      "itemsNeedYou_one": "Items, {{count}} needs you",
+      "itemsNeedYou_other": "Items, {{count}} need you",
       "chats": "Chats",
       "files": "Files",
       "backTo": "Back to {{name}}"
@@ -10544,7 +10550,8 @@
           "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
           "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
           "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
-          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
+          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh",
+          "zcodeUnsupportedRules": "Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below."
         }
       },
       "codex": {

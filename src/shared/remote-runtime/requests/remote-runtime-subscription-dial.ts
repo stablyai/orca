@@ -5,6 +5,7 @@ import { closeRemoteRuntimeSocket } from '../remote-runtime-socket-close'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import {
   formatRemoteRuntimeCloseMessage,
+  sendRemoteRuntimeHello,
   ignoreSettledRemoteRuntimeSocketError
 } from '../remote-runtime-client-handshake'
 import type { RemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
@@ -217,7 +218,9 @@ export function dialRemoteRuntimeSubscription<TResult>({
     }
 
     function onOpen(): void {
-      ws?.send(handshake.helloText())
+      if (ws) {
+        sendRemoteRuntimeHello(ws, handshake, onError)
+      }
     }
 
     function onError(error: Error): void {

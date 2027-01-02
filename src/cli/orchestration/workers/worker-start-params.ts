@@ -13,6 +13,7 @@ import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { getOptionalSizeMibFlag } from '../hosts/size-flags'
+import { resolveCallerHeadBaseBranch } from '../../workspaces/caller-head-base-branch'
 
 /** worker-start's params from its flags (one start; --spread starts several from them). */
 export async function buildWorkerStartParams(
@@ -45,6 +46,8 @@ export async function buildWorkerStartParams(
   const item = getPresentNonBlankStringFlag(flags, 'item')
   const forQuestion = getPresentNonBlankStringFlag(flags, 'for')
   const on = getPresentStringFlag(flags, 'on')
+  const repo = getPresentStringFlag(flags, 'repo')
+  const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
   // With --on the terminal lives on that server, so this Orca's tabs cannot name it.
   const terminal = terminalFlag
     ? await resolveRecipientReference(client, terminalFlag, {
@@ -78,8 +81,11 @@ export async function buildWorkerStartParams(
     queueMs: getOptionalNonNegativeIntegerFlag(flags, 'queue-ms'),
     worktree: getPresentStringFlag(flags, 'worktree'),
     name: getPresentNonBlankStringFlag(flags, 'name'),
-    repo: getPresentStringFlag(flags, 'repo'),
-    baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
+    repo,
+    baseBranch:
+      on || repo || client.isRemote
+        ? baseBranch
+        : await resolveCallerHeadBaseBranch(baseBranch, cwd),
     displayName: getOptionalStringFlag(flags, 'display-name'),
     comment: getOptionalStringFlag(flags, 'comment'),
     setup: getPresentNonBlankStringFlag(flags, 'setup'),

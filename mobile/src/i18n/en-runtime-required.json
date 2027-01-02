@@ -355,12 +355,20 @@
       "topicLines_other": "{{count}} lines"
     },
     "panel": {
+      "itemsNeedYou": "Items, {{count}} need you",
+      "itemsNeedYou_one": "Items, {{count}} needs you",
+      "itemsNeedYou_other": "Items, {{count}} need you",
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you"
     },
     "search": {
       "pausedMatches_one": "{{count}} paused match",
       "pausedMatches_other": "{{count}} paused matches"
+    },
+    "section": {
+      "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
+      "summary_one": "{{title}}, {{total}} bots, {{attention}} needs you, {{unread}} unread, {{working}} working",
+      "summary_other": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working"
     },
     "settings": {
       "memoryFiles_one": "{{count}} file",
@@ -1081,6 +1089,11 @@
     "fileReader": {
       "reviewNotes_one": "{{count}} review note",
       "reviewNotes_other": "{{count}} review notes"
+    },
+    "header": {
+      "itemsNeedYou": "Items, {{count}} need you",
+      "itemsNeedYou_one": "Items, {{count}} needs you",
+      "itemsNeedYou_other": "Items, {{count}} need you"
     },
     "queuedMessageCardRow": {
       "images_one": "{{count}} image",

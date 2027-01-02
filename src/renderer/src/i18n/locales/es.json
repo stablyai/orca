@@ -4057,7 +4057,8 @@
           "antigravityCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior (versión detectada: {{detectedVersion}}). Actualiza la CLI de agy para mostrar la cuota en la barra de estado.",
           "antigravityCliVersionUnreadable": "El uso de Antigravity no está disponible porque no se pudo leer la versión de la CLI de agy. Actualiza agy a {{minVersion}} o posterior.",
           "antigravityUnifiedSessionCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior para la sesión unificada activa (versión detectada: {{detectedVersion}}). Ejecuta `agy update` para mostrar la cuota exacta.",
-          "zcodeAccountChanged": "La cuenta de ZCode Coding Plan cambió durante la actualización"
+          "zcodeAccountChanged": "La cuenta de ZCode Coding Plan cambió durante la actualización",
+          "zcodeUnsupportedRules": "Las reglas personalizadas en ZCode impiden que Orca lea tu plan. Guarda la clave de API del plan abajo."
         }
       },
       "clientCreationActionPolicy": {
@@ -27132,7 +27133,9 @@
       "title": "La página del navegador se detuvo",
       "failed": "La página del navegador se detuvo inesperadamente. Reintenta para restaurarla.",
       "keyringUnavailable": "Desbloquea tu llavero y reinicia Orca con --password-store=gnome-libsecret para GNOME Keyring o --password-store=kwallet6 para KWallet.",
-      "keychainUnavailable": "Configura y desbloquea el llavero del sistema y, después, reinicia Orca desde una sesión de escritorio iniciada."
+      "keychainUnavailable": "Configura y desbloquea el llavero del sistema y, después, reinicia Orca desde una sesión de escritorio iniciada.",
+      "pinnedWebsiteProfileRemoved": "Se eliminó el perfil de navegador de este sitio web. Abre Editar sitio web… para elegir otro perfil.",
+      "profileRemoved": "Se eliminó el perfil de navegador de esta página. Elige otro perfil en el menú de la barra de herramientas del navegador."
     },
     "claimedDownload": {
       "saved": "Guardado en {{place}}"
@@ -27831,6 +27834,11 @@
     },
     "popup": {
       "unknownOrigin": "desconocido"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "¿Eliminar el perfil \"{{profile}}\"?",
+      "pinnedWebsitesDescriptionOne": "El sitio web fijado {{websites}} usa este perfil. Después de eliminarlo, abre Editar sitio web… para elegir otro perfil.",
+      "pinnedWebsitesDescriptionMany": "Los sitios web fijados ({{websites}}) usan este perfil. Después de eliminarlo, abre Editar sitio web… en cada uno para elegir otro perfil."
     }
   },
   "runtimeRpc": {
@@ -28320,10 +28328,11 @@
       "chatFailed": "No se pudo iniciar sesión. Inténtalo de nuevo.",
       "chatReadFailed": "No se pudo comprobar el inicio de sesión en {{host}}.",
       "retry": "Reintentar",
-      "remove": "Eliminar",
       "changed": "La cuenta nativa cambió. Selecciona de nuevo una cuenta guardada antes de iniciar agy.",
       "refresh": "Actualizar cuentas",
       "saved": "Cuenta de Google guardada",
+      "removeTitle": "¿Quitar cuenta de Antigravity?",
+      "removeDescription": "Orca elimina el inicio de sesión que guardó para esta cuenta en {{host}}. Tu inicio de sesión de Antigravity CLI se conserva. Si esta cuenta está seleccionada, la próxima vez que inicies Antigravity con una cuenta de Google se usará el inicio de sesión de Antigravity CLI.",
       "searchDescription": "Guarda y selecciona cuentas nativas de Google de agy en el host de ejecución.",
       "title": "Antigravity",
       "keyword": {
@@ -31706,11 +31715,10 @@
     "effortDefault": "Predeterminado",
     "chatChoicesNote": "Las opciones de modelo o esfuerzo de {{agent}} sin una marca de CLI se aplican a los chats.",
     "composedChoicesNote": "Las opciones de esfuerzo y velocidad de {{agent}} se incluyen en el argumento del modelo.",
-    "catalogLoadFailed": "No se pudieron cargar los modelos de {{agent}}.",
+    "catalogLoadFailed": "No se pudieron cargar los modelos",
     "catalogLoading": "Cargando modelos…",
     "catalogSignInToLoad": "Inicia sesión en {{agent}} para cargar sus modelos.",
     "catalogInstallToLoad": "Instala {{agent}} en este host para cargar sus modelos.",
-    "catalogNotLoaded": "Los modelos de {{agent}} no se han cargado.",
     "retryModels": "Reintentar",
     "searchAgents": "Buscar agentes…",
     "agentNotInstalled": "{{agent}} no está instalado en este equipo.",
@@ -34380,6 +34388,8 @@
       "delete": "Eliminar bot",
       "runsOn": "Se ejecuta en {{host}}",
       "noLongerShared": "Ya no está compartido",
+      "belongsTo": "Pertenece a {{name}}",
+      "notReady": "Aún no está listo",
       "disconnected": "Desconectado",
       "hostFull": "Límite de conexiones alcanzado",
       "idle": "Inactivo",
@@ -37509,6 +37519,7 @@
         "account": "{{name}} no se pudo mover: {{from}} y {{to}} tienen la sesión iniciada en cuentas de Orca diferentes.",
         "signedOut": "{{name}} no se pudo mover: {{computer}} no tiene la sesión iniciada en Orca. Inicia sesión allí y vuelve a intentarlo.",
         "absent": "{{name}} no se pudo mover: falta su {{file}}.",
+        "unreadable": "{{name}} no se pudo mover. Orca no puede leer el archivo {{file}}.",
         "size": "{{name}} no se pudo mover: su carpeta ocupa más de 200 MB.",
         "update": "{{name}} no se pudo mover: primero actualiza Orca en {{computer}}.",
         "offline": "{{name}} no se pudo mover: {{computer}} no respondió.",
@@ -39455,11 +39466,15 @@
     "checksPassed": "Aprobados: {{count}}",
     "couldNotLoadChanges": "No se pudieron cargar los archivos modificados",
     "couldNotLoadChecks": "No se pudieron cargar los checks",
+    "couldNotLoadDescription": "No se pudo cargar la descripción",
+    "couldNotLoadLabels": "No se pudieron cargar las etiquetas",
+    "couldNotUpdateLabels": "No se pudieron actualizar las etiquetas",
     "hiddenLines_one": "{{lines}} línea oculta",
     "hiddenLines_other": "{{lines}} líneas ocultas",
     "hiddenLines_many": "{{lines}} líneas ocultas",
     "loadingChangedFiles": "Cargando archivos modificados",
     "loadingChecks": "Cargando checks",
+    "loadingDescription": "Cargando descripción",
     "noChangedFiles": "No hay archivos modificados",
     "noChecksYet": "Aún no hay checks",
     "noTextChanges": "Sin cambios de texto",
@@ -39487,7 +39502,19 @@
     "linkCopied": "Enlace copiado",
     "notLinked": "Este {{review}} no está vinculado a este espacio de trabajo.",
     "openedAt": "Abierto el {{date}}",
-    "refreshing": "Actualizando…"
+    "refreshing": "Actualizando…",
+    "searchLabels": "Buscar etiquetas",
+    "couldNotLoadReviewers": "No se pudieron cargar los revisores",
+    "couldNotUpdateReviewers": "No se pudieron actualizar los revisores",
+    "editReviewers": "Editar revisores",
+    "noReviewers": "Sin revisores",
+    "reviewRequested": "Revisión solicitada a {{login}}",
+    "reviewerApproved": "{{login}} aprobó",
+    "reviewerAskedChanges": "{{login}} solicitó cambios",
+    "reviewerCommented": "{{login}} comentó",
+    "reviewerDismissed": "Revisión de {{login}} descartada",
+    "searchReviewers": "Buscar revisores",
+    "someReviewersNotListed": "Algunos revisores no aparecen en la lista"
   },
   "announcements": {
     "dismiss": "Descartar",
@@ -39562,6 +39589,8 @@
     "unpinned": "{{name}} desanclado",
     "undo": "Deshacer",
     "openedInTab": "Se abrió {{host}} en una pestaña del navegador",
-    "rename": "Renombrar"
+    "openInOrcaNeedsLocalWorkspace": "Selecciona un espacio de trabajo local para abrir esto en una pestaña del navegador.",
+    "rename": "Renombrar",
+    "removedProfileHint": "Se eliminó el perfil de navegador de este sitio web. Elige otro perfil y guarda para volver a abrirlo."
   }
 }

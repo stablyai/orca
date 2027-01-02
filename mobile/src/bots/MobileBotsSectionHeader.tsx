@@ -106,7 +106,11 @@ export function MobileBotsSectionHeader({
       total: preview.total,
       attention: needsYou,
       unread: preview.unread,
-      working: preview.working
+      working: preview.working,
+      // Only picks the plural form; the text has no {{count}}.
+      count: needsYou,
+      defaultValue_one:
+        '{{title}}, {{total}} bots, {{attention}} needs you, {{unread}} unread, {{working}} working'
     }
   )
   const loadingStatus = t('bots.section.loadingStatus', 'Loading bots…')
