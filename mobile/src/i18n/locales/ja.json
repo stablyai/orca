@@ -533,7 +533,8 @@
       "recommended": "推奨",
       "skip": "スキップ",
       "step": "ステップ {{step}}",
-      "attach": "ファイルを添付"
+      "attach": "ファイルを添付",
+      "takePhoto": "写真を撮る"
     },
     "askRow": {
       "asked": "質問:",

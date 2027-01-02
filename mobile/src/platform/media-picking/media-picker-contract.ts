@@ -79,6 +79,8 @@ export class ImageLibraryPermissionError extends Error {
 export type MediaPicker = {
   pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>
   pickImages: (source: MobileImageSource) => AsyncIterable<PickedMobileImage>
+  /** Opens the camera and answers once a photo is taken, or null. Absent where the page can't open it. */
+  takePhoto?: () => Promise<AsyncIterable<PickedMobileImage> | null>
   pickFiles: () => AsyncIterable<PickedMobileFile>
   /** Absent where the shell can't keep picked files for chunked reads (native screens, older shells). */
   pickStagedFiles?: () => Promise<readonly StagedMobileFile[]>

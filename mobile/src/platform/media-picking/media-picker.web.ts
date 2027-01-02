@@ -1,5 +1,8 @@
 import { useMemo } from 'react'
-import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../src/shared/clipboard/clipboard-image'
+import {
+  assertClipboardImageByteLengthWithinLimit,
+  CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+} from '../../../../src/shared/clipboard/clipboard-image'
 import type {
   BridgeMediaItem,
   BridgeMediaSkipped
@@ -14,6 +17,8 @@ import {
   useNativeVerbs,
   type NativeVerbs
 } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
+import { encodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
+import { hostOs } from '../host-os'
 import {
   ImageLibraryPermissionError,
   MobileFileTooLargeError,
@@ -213,6 +218,29 @@ async function stagedFiles(verbs: NativeVerbs): Promise<readonly StagedMobileFil
   }
 }
 
+async function* readPhoto(photo: File): AsyncGenerator<PickedMobileImage> {
+  assertClipboardImageByteLengthWithinLimit(photo.size)
+  const base64 = encodeBase64Bytes(new Uint8Array(await photo.arrayBuffer()))
+  yield { base64, mime: photo.type }
+}
+
+// Clicks before its first await: WebKit opens the camera only during the tap.
+async function takePhoto(): Promise<AsyncIterable<PickedMobileImage> | null> {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'image/*'
+  input.setAttribute('capture', 'environment')
+  input.style.display = 'none'
+  document.body.append(input)
+  const photo = await new Promise<File | undefined>((resolve) => {
+    input.addEventListener('change', () => resolve(input.files?.[0]))
+    input.addEventListener('cancel', () => resolve(undefined))
+    input.click()
+  })
+  input.remove()
+  return photo ? readPhoto(photo) : null
+}
+
 export function useMediaPicker(): MediaPicker {
   const verbs = useNativeVerbs()
 
@@ -236,6 +264,8 @@ export function useMediaPicker(): MediaPicker {
           throwSkippedImageError(skipped)
         }
       }),
+      // Android's shell has no file chooser, so a file input does nothing there.
+      ...(hostOs() === 'ios' ? { takePhoto } : {}),
       pickFiles: () => ({
         async *[Symbol.asyncIterator]() {
           const items = await pickFileItems(verbs)

@@ -231,7 +231,9 @@ export function useBotDraftImages({
     }
   }
 
-  const attach = async (): Promise<void> => {
+  const attach = async (
+    pickPhotos = (): AsyncIterable<PickedMobileImage> => picker.pickImages('library')
+  ): Promise<void> => {
     if (!client || !sessionId) {
       return
     }
@@ -244,7 +246,7 @@ export function useBotDraftImages({
     pick(draftKey, 1)
     try {
       // Stream one picked photo at a time so multi-select doesn't hold every raw base64 in memory at once.
-      for await (const picked of picker.pickImages('library')) {
+      for await (const picked of pickPhotos()) {
         if (!draft.active || admits?.() === false) {
           return
         }
@@ -287,10 +289,21 @@ export function useBotDraftImages({
     }
   }
 
+  const { takePhoto } = picker
+  /** Counts as a pick only once there is a photo, so a camera that never answers can't hold Send. */
+  const attachFromCamera = async (take: NonNullable<typeof takePhoto>): Promise<void> => {
+    const draft = mobileNativeChatDraftDestination(draftKey)
+    const photo = await take()
+    if (photo && draft.active) {
+      await attach(() => photo)
+    }
+  }
+
   return {
     images,
     uploading: picks > 0 || images.some((image) => !image.path),
-    attach,
+    attach: () => attach(),
+    takePhoto: takePhoto && (() => attachFromCamera(takePhoto)),
     remove,
     /** Sending: these thumbnails go with the words, at once, so a page closed mid-send can't bring them
      *  back; any picked since stay, renumbered. */
