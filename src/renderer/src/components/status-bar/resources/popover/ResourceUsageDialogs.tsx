@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -28,6 +28,14 @@ export function ResourceUsageDialogs({
   popoverRef: React.RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
+  // Kept while the dialog animates closed, so its copy does not change on the way out.
+  const [shownConfirmation, setShownConfirmation] = useState(endAllConfirmation)
+  if (endAllConfirmation && endAllConfirmation !== shownConfirmation) {
+    setShownConfirmation(endAllConfirmation)
+  }
+  const selectionLabel = shownConfirmation?.selection
+    ? t('resourceManager.pty.endCount', 'End {{count}}', { count: shownConfirmation.rows.length })
+    : null
   const { killConfirm, setKillConfirm, killing, runKillConfirmed, daemonActions } = controller
   return (
     <>
@@ -63,28 +71,28 @@ export function ResourceUsageDialogs({
         >
           <DialogHeader>
             <DialogTitle>
-              {t('resourceManager.pty.endAllConfirmTitle', 'End all terminals?')}
+              {selectionLabel ?? t('resourceManager.pty.endAllConfirmTitle', 'End all terminals?')}
             </DialogTitle>
             <DialogDescription>
-              {!!endAllConfirmation?.runningCount && (
+              {!!shownConfirmation?.runningCount && (
                 <>
                   {t(
                     'resourceManager.pty.endAllRunningCount',
                     '{{count}} sessions are running agents or other programs.',
                     {
-                      count: endAllConfirmation.runningCount,
+                      count: shownConfirmation.runningCount,
                       defaultValue_one: '{{count}} session is running an agent or another program.'
                     }
                   )}{' '}
                 </>
               )}
-              {!!endAllConfirmation?.unverifiableCount && (
+              {!!shownConfirmation?.unverifiableCount && (
                 <>
                   {t(
                     'resourceManager.pty.endAllUnverifiableCount',
                     "Couldn't check for running work in {{count}} terminals.",
                     {
-                      count: endAllConfirmation.unverifiableCount,
+                      count: shownConfirmation.unverifiableCount,
                       defaultValue_one: "Couldn't check for running work in {{count}} terminal."
                     }
                   )}{' '}
@@ -111,7 +119,7 @@ export function ResourceUsageDialogs({
                 }
               }}
             >
-              {t('resourceManager.pty.endAll', 'End all')}
+              {selectionLabel ?? t('resourceManager.pty.endAll', 'End all')}
             </Button>
           </DialogFooter>
         </DialogContent>

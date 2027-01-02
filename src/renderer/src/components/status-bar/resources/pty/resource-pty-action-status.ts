@@ -3,6 +3,7 @@ import type { PtyFencedTerminationOutcome } from '#shared/terminal/pty/lifecycle
 export type ResourcePtyEndError =
   | Extract<PtyFencedTerminationOutcome, { outcome: 'refused' }>['reason']
   | 'agent_running'
+  | 'selected_running_work'
 
 type EndingListener = (identities: readonly string[], ending: boolean) => void
 export type ResourcePtyEndingSource = {
