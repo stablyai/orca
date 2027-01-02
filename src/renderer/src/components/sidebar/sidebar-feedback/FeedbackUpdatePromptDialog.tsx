@@ -12,9 +12,10 @@ import { DialogCancel, DialogError, DialogWarning } from '@/components/ui/dialog
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  discardFeedbackPromptCopy,
   getKnownNewerUpdate,
   hasFeedbackTextSavedForRestart,
-  takeFeedbackTextSavedForRestart
+  keepFeedbackDraftUntilRestart
 } from './feedback-update-prompt'
 
 type FeedbackUpdatePromptDialogProps = {
@@ -45,7 +46,8 @@ export function FeedbackUpdatePromptDialog({
     setShownVersion(update.version)
   }
 
-  // An automatic install restarts as soon as the download finishes, so warn while downloading too.
+  const handsOff = update?.state === 'available' && update.selfBuilt
+  // An automatic install can restart as soon as the download finishes.
   const restartAhead = update?.state === 'downloading' || update?.state === 'downloaded'
   const restartToUpdate = (): void => {
     void window.api.updater.quitAndInstall().catch((error: unknown) => {
@@ -55,7 +57,8 @@ export function FeedbackUpdatePromptDialog({
 
   const startUpdate = (): void => {
     void window.api.updater.download()
-    if (update?.state === 'available' && update.selfBuilt) {
+    if (handsOff) {
+      keepFeedbackDraftUntilRestart()
       // The update card takes over, and this dialog would cover it.
       onUpdateCard()
     }
@@ -86,8 +89,7 @@ export function FeedbackUpdatePromptDialog({
       open
       onOpenChange={(open) => {
         if (!open) {
-          // Backing out without restarting must not restore this text later.
-          takeFeedbackTextSavedForRestart()
+          discardFeedbackPromptCopy()
           onClose()
         }
       }}
@@ -131,7 +133,7 @@ export function FeedbackUpdatePromptDialog({
             )}
           </p>
         ) : null}
-        {restartAhead && hasImages ? (
+        {(restartAhead || handsOff) && hasImages ? (
           <DialogWarning>
             {t(
               'auto.components.sidebar.SidebarFeedbackDialog.updateFirstScreenshotsLost',

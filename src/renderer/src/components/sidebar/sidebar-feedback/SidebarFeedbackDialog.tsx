@@ -28,9 +28,11 @@ import { useSidebarFeedbackEnvironmentPrefill } from './use-sidebar-feedback-env
 import { useSidebarFeedbackImages } from './use-sidebar-feedback-images'
 import { FeedbackUpdatePromptDialog } from './FeedbackUpdatePromptDialog'
 import {
+  clearSentFeedbackCopy,
+  discardFeedbackPromptCopy,
   getKnownNewerUpdate,
   saveFeedbackTextForRestart,
-  takeFeedbackTextSavedForRestart,
+  syncFeedbackDraftForRestart,
   useRestoreFeedbackTextAfterUpdate
 } from './feedback-update-prompt'
 import { openHelpLink } from '../chrome/help-link-open'
@@ -149,7 +151,7 @@ export function SidebarFeedbackDialog({
 
   const handleSubmit = async (options?: { skipUpdatePrompt?: boolean }): Promise<void> => {
     setUpdatePromptOpen(false)
-    takeFeedbackTextSavedForRestart()
+    discardFeedbackPromptCopy()
     if (isSubmitting || hasPendingImageReads()) {
       return
     }
@@ -200,6 +202,7 @@ export function SidebarFeedbackDialog({
             stripClientEnvironmentFooter(useAppStore.getState().feedbackDraft.feedback).trim() ===
             userText
           ) {
+            clearSentFeedbackCopy()
             clearFeedbackDraft()
           }
           if (mountedRef.current) {
@@ -340,7 +343,10 @@ export function SidebarFeedbackDialog({
           ref={feedbackTextareaRef}
           {...feedbackError.props}
           value={feedback}
-          onChange={(event) => setFeedbackDraft({ feedback: event.target.value })}
+          onChange={(event) => {
+            setFeedbackDraft({ feedback: event.target.value })
+            syncFeedbackDraftForRestart(event.target.value)
+          }}
           placeholder={t(
             'auto.components.sidebar.SidebarFeedbackDialog.d46ddd66fc',
             'What could we improve?'
