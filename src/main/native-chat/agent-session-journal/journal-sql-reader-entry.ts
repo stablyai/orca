@@ -267,6 +267,12 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         fork = undefined
         reply({ type: 'released', id })
         break
+      case 'chat-file-check': {
+        const { checkReceivedChat } = await import('./forks/chat-move-file-check')
+        checkReceivedChat(operation.chat)
+        reply({ type: 'chat-file-checked', id })
+        break
+      }
       case 'import-state':
         reply({
           type: 'import-state',
