@@ -9,7 +9,9 @@ import {
 } from 'react-native'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useTextInputContentHeight } from '../../platform/text-input/text-input-content-height'
+import { useCaretAfterOpeningText } from '../../platform/text-input/text-input-caret'
 import { fitTextInputHeight } from '../../platform/text-input/text-input-fit-height'
+import { ReadFirst } from '../bottom-drawer/ReadFirst'
 import { ComposerSendButton } from './ComposerSendButton'
 import {
   composerInputStylesSheet as stylesSheet,
@@ -52,6 +54,9 @@ type MessageBoxProps = Omit<
   style?: StyleProp<ViewStyle>
 }
 
+// The box of a field, for a list that keeps it over the keyboard.
+const MESSAGE_BOX = { dataSet: { messageBox: '' } }
+
 // Multi-line text in the chat composer's box, with its controls in a row underneath.
 export function MessageBox({
   value,
@@ -79,6 +84,7 @@ export function MessageBox({
   const colors = useMobileColors()
   const ownRef = useRef<TextInputInstance>(null)
   const ref = inputRef ?? ownRef
+  useCaretAfterOpeningText(ref, inputProps.autoFocus)
   const [fieldHeight, setFieldHeight] = useState(0)
   const contentHeight = useTextInputContentHeight(ref, value)
   const hasActions = leading !== undefined || trailing !== undefined || onSend !== undefined
@@ -91,6 +97,7 @@ export function MessageBox({
   const maxHeight = lines ? linesHeight(lines.max, lineHeight) : MESSAGE_MAX_HEIGHT
   return (
     <View
+      {...MESSAGE_BOX}
       style={[
         styles.box,
         // A box with its own controls is the chat composer; a bare one is a grouped row, like TextField.
@@ -137,7 +144,7 @@ export function MessageBox({
             </View>
           ) : null}
           {trailing || onSend ? (
-            <View style={[styles.trailingActions, !inline && styles.trailingActionsEnd]}>
+            <ReadFirst inBox style={[styles.trailingActions, !inline && styles.trailingActionsEnd]}>
               {trailing}
               {onSend ? (
                 <ComposerSendButton
@@ -147,7 +154,7 @@ export function MessageBox({
                   label={sendAccessibilityLabel}
                 />
               ) : null}
-            </View>
+            </ReadFirst>
           ) : null}
         </View>
       ) : null}

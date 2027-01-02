@@ -13,6 +13,7 @@ import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
 import type { ReplacementPreflightOptions } from './daemon-spawner-types'
 export type { DaemonLaunchPolicy } from './daemon-spawner-types'
+import { mayChangeDaemonRuntime } from './daemon-wanted-runtime'
 import { killStaleDaemon } from './daemon-stale-kill'
 import * as preflightGuard from './daemon-preflight-guard'
 import { waitForUnattributedObservedExit } from './daemon-guard-liveness'
@@ -101,11 +102,15 @@ export async function prepareDaemonReplacement(
     }
     const { pid, startedAtMs, launchNonce } = target
     const expected = { pid, startedAtMs, launchNonce }
-    if (reason === 'different_app_path' || reason === 'stale_bundle') {
+    if (
+      reason === 'different_app_path' ||
+      reason === 'stale_bundle' ||
+      reason === 'runtime_changed'
+    ) {
       return staleReplacement.replaceStaleOrMismatchedDaemon(
         {
           runtimeDir,
-          stalePackagedBundle: reason === 'stale_bundle',
+          reason,
           expectedOwner: expected,
           pidRecordPid: pid,
           isCanceled: () => !mayReplace(),
@@ -214,6 +219,10 @@ export async function prepareDaemonReplacement(
       ))
     if (identity === 'mismatch' || stalePackagedBundle) {
       return retireIdle(stalePackagedBundle ? 'stale_bundle' : 'different_app_path')
+    }
+    const running = { runtimeDir, socketPath, tokenPath, runtime: adoptionIdentity?.runtime }
+    if (await mayChangeDaemonRuntime(running, options.wantedRuntime)) {
+      return retireIdle('runtime_changed')
     }
     if ((await getMacDaemonTccAttributionHealth(runtimeDir, socketPath, tokenPath)) === 'severed') {
       return retireIdle('severed_tcc_attribution')

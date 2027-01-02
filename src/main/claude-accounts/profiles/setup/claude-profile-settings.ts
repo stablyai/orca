@@ -9,9 +9,12 @@ import {
   hookDefinitionHasManagedCommand
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
+import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
 import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
 
 import { privateProfileFiles } from './claude-profile-sharing'
@@ -35,6 +38,7 @@ import {
   privateClaudeEnv,
   selectSharedSettings
 } from './claude-profile-private-settings'
+import { isBlankFileContent } from '#shared/file-content/blank-file-content'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Keep only the account's managed commands alongside the latest personal user commands.
@@ -218,6 +222,7 @@ export async function syncClaudeProfileSettings(
     | { read: string; before: Record<string, unknown> | null; settings: Record<string, unknown> }
     | undefined
   let written: ClaudeProfileSettingsWrite | undefined
+  let kept: string | undefined
   const writeRecord = (value: unknown): void =>
     writeFileAtomically(record, `${JSON.stringify(value)}\n`, { mode: 0o600 })
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.
@@ -237,6 +242,21 @@ export async function syncClaudeProfileSettings(
           ? ''
           : `unparsed:${current.text}`
     if (planned?.read === read) {
+      // A typing mistake must not cost the settings that only this account has. Named by content, so
+      // starts that cannot replace the file do not pile up copies. Read again before replacing.
+      if (
+        current.kind === 'unavailable' &&
+        !isBlankFileContent(current.text ?? '') &&
+        kept !== read
+      ) {
+        const broken = await readFile(target)
+        const digest = createHash('sha256').update(broken).digest('hex')
+        const copy = `${target}.corrupt-${digest.slice(0, 16)}`
+        await writePluginFileAtomically(copy, broken, { mode: 0o600 })
+        console.warn(`[claude-accounts] Claude settings did not parse; kept a copy at ${copy}`)
+        kept = read
+        continue
+      }
       // Resume only touches hooks and statusLine, so no shared key is about to change.
       const pending = mode === 'resume' ? null : pendingSyncRecord(digests, lastSync, legacy)
       if (pending) {

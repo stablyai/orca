@@ -11,6 +11,7 @@ import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
+  ShellOpenFilePathResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
 } from '#shared/shell/opening/shell-open-types'
@@ -32,6 +33,7 @@ import {
   openInDefaultCodeEditor,
   openPathInDefaultApp
 } from '../../external-editors/default-app-location-open'
+import { SYSTEM_OPEN_UNCONFIRMED } from '../../system-default-open-path'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { safeMailtoUrl } from './safe-mailto-url'
 import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
@@ -154,6 +156,9 @@ async function openWithSystemDefault(
       return (await openHtmlFragmentInSystemBrowser(url)) ? 'opened' : 'failed'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
+    if (errorMessage === SYSTEM_OPEN_UNCONFIRMED) {
+      return 'unconfirmed'
+    }
     return errorMessage.length === 0 ? 'opened' : 'failed'
   } catch {
     return 'failed'
@@ -215,9 +220,17 @@ export function registerShellHandlers(
       ownerHostId: unknown,
       location?: RuntimeFileOpenPosition,
       htmlHash?: unknown
-    ): Promise<boolean> =>
-      (await openWithSystemDefault(core, filePath, ownerHostId, false, location, htmlHash)) !==
-      'failed'
+    ): Promise<ShellOpenFilePathResult> => {
+      const result = await openWithSystemDefault(
+        core,
+        filePath,
+        ownerHostId,
+        false,
+        location,
+        htmlHash
+      )
+      return result === 'unconfirmed' ? null : result !== 'failed'
+    }
   )
 
   ipc.handle(

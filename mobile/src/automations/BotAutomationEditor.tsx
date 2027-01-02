@@ -18,12 +18,12 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { loadDurableDraftFields } from '../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../drafts/durable-draft-rows'
 import { useBackClaim } from '../navigation/use-back-claim'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
+import { pairedHostIdOfBotsKey } from '../bots/core/host-bots-read'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { eventLabel } from '../bots/core/mobile-bot-sheet-copy'
 import { readBotAgentChoices } from '../bots/create/new-bot-host-reads'
@@ -38,12 +38,20 @@ import {
   type BotAutomationDraft
 } from './bot-automation-edit-draft'
 import {
+  replacesOtherText,
+  textStarts,
+  useTextStarts,
+  type AutomationTextField
+} from './automation-text-starts'
+import {
   forgetBotAutomationText,
   keepBotAutomationText,
   keptBotAutomationText,
+  loadBotAutomationText,
   runningBotAutomationSave,
   startBotAutomationSave
 } from './bot-automation-kept-text'
+import { SavedTextChanged } from './SavedTextChanged'
 import { BotAutomationTargetRows } from './BotAutomationTargetRows'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import type { PresentAutomationSheet } from './AutomationSheets'
@@ -96,7 +104,10 @@ export function BotAutomationEditor(props: {
   const automationStyles = useThemedStyles(automationStylesSheet)
   const t = useMobileTranslation()
   const [saved, setSaved] = useState<MobileAutomation | null>(null)
+  // As last read, where `saved` stays what the edits are measured from.
+  const [stored, setStored] = useState<MobileAutomation | null>(null)
   const [draft, setDraft] = useState<BotAutomationDraft | null>(null)
+  const [starts, setStarts] = useTextStarts(draft, stored)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [agents, setAgents] = useState<BotAgent[] | null>(null)
@@ -110,13 +121,18 @@ export function BotAutomationEditor(props: {
     []
   )
   const { client, automationId, expectedOwner } = props
-  const textKey = durableDraftRowKey('botAutomation', '', `${props.hostKey}:${automationId}`)
+  const textKey = durableDraftRowKey(
+    pairedHostIdOfBotsKey(props.hostKey) ?? '',
+    'botAutomation',
+    '',
+    `${props.hostKey}:${automationId}`
+  )
 
   useEffect(() => {
     if (!client) {
       return
     }
-    let active = true
+    const reading = new AbortController()
     void runningBotAutomationSave(textKey)
       .then(() =>
         Promise.all([
@@ -124,29 +140,36 @@ export function BotAutomationEditor(props: {
             id: automationId,
             ...(expectedOwner ? { expectedOwner } : {})
           }),
-          loadDurableDraftFields(textKey)
+          loadBotAutomationText(textKey)
         ])
       )
       .then(([reply]) => {
-        if (active) {
+        if (!reading.signal.aborted) {
           const { automation } = automationShowRead.interpret(reply)
           // A new connection re-reads it; the edits and the record they are measured from both stay,
           // so a save sends only what was edited here.
           setSaved((current) => current ?? automation)
-          const typed = keptBotAutomationText(textKey, automation)
-          setDraft((current) => current ?? { ...botAutomationDraft(automation), ...typed })
+          setStored(automation)
+          const kept = keptBotAutomationText(textKey, automation)
+          setDraft((current) => current ?? { ...botAutomationDraft(automation), ...kept.typed })
+          setStarts((current) => ({ ...kept.starts, ...current }))
           setError(null)
         }
       })
       .catch((failure: unknown) => {
-        if (active) {
+        if (!reading.signal.aborted) {
           setError(automationErrorMessage(failure, translate))
         }
       })
-    void readBotAgentChoices(client).then((choices) => active && setAgents(choices))
-    return () => {
-      active = false
-    }
+    void readBotAgentChoices(client, reading.signal).then(
+      (choices) => {
+        if (!reading.signal.aborted) {
+          setAgents(choices)
+        }
+      },
+      () => undefined
+    )
+    return () => reading.abort()
   }, [client, automationId, expectedOwner, textKey, reload])
 
   const listed = error ? undefined : props.sheet?.listed
@@ -188,11 +211,30 @@ export function BotAutomationEditor(props: {
 
   const change = (patch: Partial<BotAutomationDraft>) => {
     setDraft((current) => (current ? { ...current, ...patch } : current))
-    if (saved) {
-      keepBotAutomationText(textKey, saved, patch)
+    if (saved && stored && draft) {
+      keepBotAutomationText(
+        textKey,
+        saved,
+        patch,
+        textStarts({ ...draft, ...patch }, stored, starts)
+      )
     }
     setError(null)
   }
+
+  const changedElsewhere = (field: AutomationTextField) =>
+    saved && stored && draft && replacesOtherText(field, draft, saved, stored, starts) ? (
+      <SavedTextChanged
+        disabled={disabled}
+        onUseSaved={() => {
+          const text = { [field]: stored[field] }
+          setSaved((current) => current && { ...current, ...text })
+          setDraft((current) => current && { ...current, ...text })
+          keepBotAutomationText(textKey, stored, text, {})
+          setError(null)
+        }}
+      />
+    ) : null
 
   const save = async () => {
     if (!client || !saved || !draft) {
@@ -355,6 +397,7 @@ export function BotAutomationEditor(props: {
           editable={!disabled}
           accessibilityLabel={t('automations.mobile.name', 'Name')}
         />
+        {changedElsewhere('name')}
         <SectionHeader title={t('automations.botTarget.prompt', 'What should it do?')} />
         <FieldTextInput
           style={[automationStyles.input, automationStyles.multiline]}
@@ -364,6 +407,7 @@ export function BotAutomationEditor(props: {
           editable={!disabled}
           accessibilityLabel={t('automations.botTarget.prompt', 'What should it do?')}
         />
+        {changedElsewhere('prompt')}
         <SectionHeader title={t('automations.botTarget.when', 'When')} />
         <BotAutomationWhenRows
           draft={form}
@@ -427,6 +471,7 @@ export function BotAutomationEditor(props: {
         ) : null}
         {target && bot ? (
           <BotAutomationTargetRows
+            client={client}
             target={target}
             bot={bot}
             botRow={botRow}

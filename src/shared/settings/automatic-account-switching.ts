@@ -2,6 +2,11 @@ import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   type AutomaticAccountSwitchProvider
 } from '../agent-accounts/automatic-switch-providers'
+import {
+  isActualPlainObject,
+  isReservedPrototypeKey,
+  noReservedDeep
+} from '../validation/settings-object-guards'
 
 export type AutomaticSwitchPreferences = {
   automaticAccountSwitching?: boolean
@@ -28,11 +33,18 @@ export function isAutomaticSwitchingOn(
 export function normalizeSwitchingByProvider(
   raw: AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']
 ): NonNullable<AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']> {
-  const choices: NonNullable<AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']> = {}
-  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
-    if (raw?.[provider] === false) {
-      choices[provider] = false
-    }
+  if (!isActualPlainObject(raw)) {
+    return {}
   }
-  return choices
+  const entries = Object.entries(raw).filter(([k, v]) =>
+    isReservedPrototypeKey(k)
+      ? false
+      : AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.some((p) => p === k)
+        ? v === false
+        : noReservedDeep(v)
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: known providers are narrowed to false and non-reserved future provider keys are preserved.
+  return Object.fromEntries(entries) as NonNullable<
+    AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']
+  >
 }

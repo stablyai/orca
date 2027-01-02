@@ -28,7 +28,7 @@ export type PickerRow = {
   staysOpen?: boolean
   onPick: () => void
 }
-export type PickerSection = {
+type PickerSection = {
   key: string
   /** Shown over rows only. */
   heading?: string

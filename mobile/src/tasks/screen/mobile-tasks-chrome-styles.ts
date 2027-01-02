@@ -87,10 +87,6 @@ export const mobileTasksChromeStylesSheet = themedStyleSheet((colors) => ({
     maxWidth: 280,
     textAlign: 'center'
   },
-  centerActionButton: {
-    marginTop: spacing.md,
-    minWidth: 160
-  },
   repoSectionDot: {
     width: 8,
     height: 8,

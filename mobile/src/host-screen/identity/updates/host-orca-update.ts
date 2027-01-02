@@ -269,18 +269,18 @@ function showImpact(
   )
 }
 
-/** Restarts the computer onto its downloaded update, only after the confirm; or waits again for one. */
+/** Restarts the computer onto its downloaded update, only after the confirm; or waits again for one.
+ *  `accepted` is the list the user agreed to; a sheet reopened meanwhile may refresh the shown one. */
 export async function restartHostOrcaUpdate(
   connections: RpcClientContextValue,
-  hostId: string
+  hostId: string,
+  accepted: HostOrcaRestartImpact | null = read(hostId).impact
 ): Promise<void> {
   const owner = ownerOf(hostId)
   const { entry } = read(hostId)
   if (!entry || (entry.phase !== 'downloaded' && !entry.install)) {
     return
   }
-  // The list the user accepted with this tap; a sheet reopened meanwhile may refresh the shown one.
-  const accepted = read(hostId).impact
   const updated = await runStage(connections, hostId, async (transport) => {
     if (!entry.install) {
       // Anything that would now stop and wasn't on the confirm is shown first, never restarted over.
@@ -387,22 +387,4 @@ export const subscribeHostOrcaUpdate = listeners.subscribeKey
 /** One followed update by key, as last written. */
 export function readHostOrcaUpdateState(key: string): HostOrcaUpdate {
   return read(key)
-}
-
-/** What opening an update sheet starts: a fresh restart list, or following an update the computer already has under way. */
-export function prepareHostOrcaUpdateSheet(
-  connections: RpcClientContextValue,
-  key: string,
-  name: string
-): void {
-  const { entry, snapshot } = read(key)
-  // The confirm names what's running now, not when the download finished.
-  if (entry?.phase === 'downloaded') {
-    void refreshHostOrcaRestartImpact(connections, key)
-  } else if (
-    !entry &&
-    (snapshot?.status.state === 'downloaded' || snapshot?.status.state === 'downloading')
-  ) {
-    void downloadHostOrcaUpdate(connections, key, name)
-  }
 }

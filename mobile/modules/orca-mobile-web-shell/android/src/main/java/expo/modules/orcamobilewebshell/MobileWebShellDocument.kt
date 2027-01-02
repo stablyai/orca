@@ -35,6 +35,9 @@ private class MobileWebShellServed(
   val blockerInDocument: Boolean
 )
 
+/** Chromium hears of a new density from the system by itself, before or after the app does. */
+private const val DENSITY_HEARD_MS = 300L
+
 /** Where a document's reports go: the view showing it, or the spare pool while it is parked. */
 internal interface MobileWebShellDocumentSink {
   fun documentLoadState(payload: Map<String, Any>)
@@ -49,6 +52,7 @@ internal class MobileWebShellDocument(private val context: Context) {
   /** One of the app's own screens, which leaves room for a page kept ready behind it. */
   var isAppPage = false
   private val textScale = context.resources.configuration.fontScale
+  private var density = context.resources.configuration.densityDpi
   private var bridgeInstalled = false
   private val bridgeGate = MobileWebShellBridgeGate()
   // The page sends ready before native replies; volatile proxy state crosses interceptor/UI threads.
@@ -224,11 +228,26 @@ internal class MobileWebShellDocument(private val context: Context) {
     webView?.onPause()
   }
 
-  /** A WebView takes the phone's text size once, as it is made, so a new size needs a new page, as after a lost renderer. */
-  fun followTextSize() {
-    if (webView == null || context.resources.configuration.fontScale == textScale) return
-    destroyWebView()
-    emit(loadState.rendererGone(background = true, crashed = false))
+  /** The phone's text size and display size. The activity outlives a change of either, and a WebView follows neither by itself. */
+  fun followDisplaySettings() {
+    if (webView == null) return
+    val now = context.resources.configuration
+    if (now.fontScale != textScale) {
+      // A WebView takes the text size once, as it is made, so a new size needs a new page, as after a lost renderer.
+      destroyWebView()
+      emit(loadState.rendererGone(background = true, crashed = false))
+    } else if (now.densityDpi != density) {
+      density = now.densityDpi
+      webView?.postDelayed({ measurePageAgain() }, DENSITY_HEARD_MS)
+    }
+  }
+
+  /** Chromium works out how wide the page is only when the WebView's pixels change, which a new display size leaves as they are. */
+  private fun measurePageAgain() {
+    val view = webView ?: return
+    val bottom = view.bottom
+    view.layout(view.left, view.top, view.right, bottom - 1)
+    view.layout(view.left, view.top, view.right, bottom)
   }
 
   /** The view is done with it, or onRenderProcessGone. */

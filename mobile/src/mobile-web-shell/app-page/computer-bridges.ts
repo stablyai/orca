@@ -84,6 +84,7 @@ export function createComputerBridges(args: {
       // Calls to an agent shared with this computer leave over the phone's own link, as on its pages.
       ...sharedAgentBridgeRoutes(client, hostId),
       post: (frame) => args.post({ hostId, frame }),
+      hostId,
       frameOverheadBytes: computerTagBytes(hostId),
       buildId: args.buildId,
       sessionId: `${args.sessionId}.${encodeURIComponent(hostId)}`,

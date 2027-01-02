@@ -77,6 +77,8 @@ const lookup = (options: { active?: boolean; creationBaseBranch?: string }, bran
   getGiteaPullRequestForBranchOrThrow('/repo', branch, null, null, options)
 
 beforeEach(() => {
+  // With a token set, the read does not start this machine's login shell, which would outlive the file.
+  vi.stubEnv('ORCA_GITEA_TOKEN', 'fixture-token')
   vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'https://gitea.example/api/v1')
   serverDefaultBranch = undefined
   getRepoDefaultBranchName.mockResolvedValue('main')

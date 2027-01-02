@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   BotAccessDecision,
   ConnectorAccessRequest
@@ -8,6 +8,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { accessDecideFailureLine } from './bot-access-request-copy'
 import { decideBotAccessRequest, readHostAccessRequests } from './bot-access-request-operations'
 import type { RouteBot } from '../panel/use-route-bot'
+import { withTeamsCompanyNames } from '../connectors/who-can-ask-teams'
 import { failToast } from '../../components/feedback/fail-toast'
 
 export type BotAccessRequests = {
@@ -99,5 +100,7 @@ export function useBotAccessRequests({
     [client, showToast, refreshRoute, t]
   )
 
-  return botId ? { requests, reads, readFailed, deciding, decide } : null
+  const bot = routeBot?.bot
+  const named = useMemo(() => withTeamsCompanyNames(requests, bot, t), [requests, bot, t])
+  return botId ? { requests: named, reads, readFailed, deciding, decide } : null
 }

@@ -1,13 +1,16 @@
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusHarness } from '#shared/agent-status/contracts/agent-status-types'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export function providerSessionIndexKey(
   agent: string | undefined,
-  session: AgentProviderSessionMetadata
+  session: AgentProviderSessionMetadata,
+  harness?: AgentStatusHarness
 ): string {
   return JSON.stringify([
-    agent,
+    conversationAgentOf(agent, harness),
     session.key,
     session.id,
     agent === 'pi' || agent === 'prime-agent' ? session.transcriptPath : null
@@ -35,7 +38,7 @@ export class AgentStatusQueryIndex {
         tabs.add(tabId)
       }
       if (row.providerSession) {
-        sessions.add(providerSessionIndexKey(row.agentType, row.providerSession))
+        sessions.add(providerSessionIndexKey(row.agentType, row.providerSession, row.harness))
         sessionIds.add(row.providerSession.id)
       }
     }

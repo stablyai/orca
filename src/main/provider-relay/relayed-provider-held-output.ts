@@ -4,14 +4,14 @@ const HELD_MAX_CHARS = 64 * 1024 * 1024
 const RELEASE_SLICE_CHARS = 64 * 1024
 
 /** `seq` null is a held request, `request` its pending seq; `line` '' only advances the cursor. */
-export type HeldOutputLine = { seq: number | null; line: string; request?: number }
+type HeldOutputLine = { seq: number | null; line: string; request?: number }
 
 /**
  * A reopen that never finishes can't grow main's memory for good: past the cap the oldest held
  * output goes (one cursor entry still passes it, so it's acked), and what follows continues its
  * items on new rows. Held requests stay, as they must still be answered. Null under the cap.
  */
-export function cutHeldOutput(
+function cutHeldOutput(
   held: readonly HeldOutputLine[],
   chars: number,
   max = HELD_MAX_CHARS

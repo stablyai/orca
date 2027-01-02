@@ -90,7 +90,7 @@ export function settleAcpStoppedSteers(
 }
 
 /** The active prompt ended under a Stop before the newest steer answered. The Stop's cancel may
- *  have landed before the agent took a steer in, so it goes again, as before this change. */
+ *  have landed before the agent took a steer in, so it goes again. */
 export function reissueAcpStopCancel(ctx: AcpTurnFlightContext, waiting: AcpWaitingSteers): void {
   if (ctx.stopCancel() !== null && waiting.newestUnanswered) {
     ctx.deps.withdrawRequests()

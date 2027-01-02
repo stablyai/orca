@@ -2,7 +2,7 @@ import React from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
+import { openConnectorPageByDefault } from '@/lib/bots/connectors/connector-page-browser-open'
 import type { Bot } from '#shared/bot-types'
 import {
   slackAppMessagesUrl,

@@ -131,6 +131,8 @@ it.each([
   { isRemote: false, typedPath: './App.tsx', expected: 'src/App.tsx' },
   { isRemote: false, typedPath: '../README.md', expected: 'README.md' },
   { isRemote: false, typedPath: '..', expected: ROOT_TARGET_ERROR },
+  // Why: a shell `$DIR/file` with DIR ending in `/` doubles the separator; the runtime rejects empty segments.
+  { isRemote: false, typedPath: 'lib//index.ts', expected: 'lib/index.ts' },
   { isRemote: true, typedPath: './App.tsx', expected: 'App.tsx' },
   { isRemote: true, typedPath: '.', expected: ROOT_TARGET_ERROR },
   { isRemote: true, typedPath: './', expected: ROOT_TARGET_ERROR }

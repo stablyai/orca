@@ -6,8 +6,8 @@ import { errorMessage } from '#shared/errors/error-message'
 
 /** #1152: Chromium replaces userData DACL and inherited child ACEs become inherit-only, causing EPERM. Grant explicit root/immediate-child access once per identity; inherited propagation covers descendants (full 28k-file walk measured 62s). Run in the pool; per-write EPERM retries cover startup races. */
 
-export const WINDOWS_ACL_GRANT_MARKER_FILE = 'windows-acl-grant.json'
-export const WINDOWS_ACL_GRANT_SCHEME_VERSION = 1
+const WINDOWS_ACL_GRANT_MARKER_FILE = 'windows-acl-grant.json'
+const WINDOWS_ACL_GRANT_SCHEME_VERSION = 1
 
 type WindowsAclGrantMarker = {
   schemeVersion: number
@@ -15,7 +15,7 @@ type WindowsAclGrantMarker = {
   grantedAt: number
 }
 
-export type WindowsAclGrantResult =
+type WindowsAclGrantResult =
   | { mode: 'marker-hit' }
   | { mode: 'granted' }
   | { mode: 'failed'; reason: string }

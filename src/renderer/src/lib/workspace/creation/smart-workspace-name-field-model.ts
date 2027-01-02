@@ -1,8 +1,10 @@
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type React from 'react'
 import type { useAppStore } from '@/store'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubNumberChoice } from '@/lib/work-items/github/group-github-number-lookup'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
@@ -23,7 +25,7 @@ export type SmartWorkspaceNameFieldProps = {
   repos: readonly RepoOption[]
   selectedRepo?: RepoOption | null
   repoId: string
-  onRepoChange: (repoId: string) => void
+  onRepoChange: (repoId: string, hostId?: ExecutionHostId) => void
   value: string
   onValueChange: (value: string) => void
   pendingEmojiShortcodes: PendingWorkspaceEmojiShortcodes
@@ -50,6 +52,8 @@ export type SmartWorkspaceNameFieldProps = {
   inputRef?: React.RefObject<HTMLInputElement | null>
   inputId?: string
   onPlainEnter?: () => void
+  /** Create found the typed number in several repos, or could not check one of them. */
+  githubNumberChoice?: GitHubNumberChoice | null
   disabled?: boolean
   disabledPlaceholder?: string
   /** The start page's one-line field: short hints and no source tabs. */
@@ -106,6 +110,7 @@ export const RESULT_LIMIT = 12
 
 export type WorkItemSourceSearchProps = Pick<
   SmartWorkspaceNameFieldProps,
+  | 'githubNumberChoice'
   | 'repos'
   | 'selectedRepo'
   | 'repoId'

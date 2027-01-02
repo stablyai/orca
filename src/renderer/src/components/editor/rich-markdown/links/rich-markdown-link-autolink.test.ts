@@ -133,6 +133,57 @@ describe('rich markdown typed urls left unlinked', () => {
     ).toBe('[https://example.com/docs](https://example.com/docs)![](https://example.com/x.png)')
   })
 
+  it.each([
+    ['<a href="https://example.com">https://example.com</a>', '[Guide](https://example.com)'],
+    [
+      '<a href="https://www.example.com/docs/">example.com/docs</a>',
+      '[Guide](http://example.com/docs)'
+    ],
+    [
+      '<a href="https://other.com">https://example.com</a>',
+      '[https://example.com](https://other.com)'
+    ],
+    [
+      '<a href="https://example.com" title="Docs">https://example.com</a>',
+      '[https://example.com](https://example.com "Docs")'
+    ]
+  ])('pasting %s over Guide produces %s', (html, expected) => {
+    const markdown = saved((editor) => {
+      editor.commands.setTextSelection({ from: 1, to: 6 })
+      editor.view.pasteHTML(html)
+    }, 'Guide')
+    expect(markdown).toBe(expected)
+  })
+
+  it('keeps the destination of a labelled link pasted over part of a bare url', () => {
+    const markdown = saved((editor) => {
+      editor.commands.setTextSelection({ from: 9, to: 16 })
+      editor.view.pasteHTML('<a href="https://example.com">README.md</a>')
+    }, 'https://example.com')
+    expect(openedLinks(markdown)).toEqual(['https://README.md.com -> https://example.com'])
+  })
+
+  it('updates a selected link destination when pasting a plain-text URL', () => {
+    const markdown = saved((editor) => {
+      editor.commands.setTextSelection({ from: 1, to: 6 })
+      editor.view.pasteText('example.com')
+    }, '[Guide](https://old.com)')
+    expect(markdown).toBe('[Guide](http://example.com)')
+  })
+
+  it('keeps the destination of a copied link with a URL-like label pasted over selected text', () => {
+    const href = 'https://github.com/stablyai/orca/blob/main/README.md'
+    const html = withEditor(`[README.md](${href})`, (editor) => {
+      editor.commands.selectAll()
+      return editor.view.serializeForClipboard(editor.state.selection.content()).dom.innerHTML
+    })
+    const markdown = saved((editor) => {
+      editor.commands.selectAll()
+      editor.view.pasteHTML(html)
+    }, 'Guide')
+    expect(openedLinks(markdown)).toEqual([`README.md -> ${href}`])
+  })
+
   it('pastes web text without the page style of its links and headings, keeping real formatting', () => {
     const page = `<h2 style="font-weight: 600"><span style="font-weight: bold">Install</span> <i>it</i></h2>
       <p>See <a href="https://example.com/a" style="text-decoration: underline">a <b>b</b></a>,
@@ -142,6 +193,85 @@ describe('rich markdown typed urls left unlinked', () => {
       '## Install *it*\n\nSee [a **b**](https://example.com/a), ' +
         '[c](https://example.com/c), ++d++ and **e**'
     )
+  })
+
+  it('keeps the urls and backticks of pasted inline code, and links the ones beside it', () => {
+    const page = `<p>Run <code>curl -fsSL https://a.b/install.sh | sh</code>, then
+      <code>SELECT \`id\` FROM t</code>. See https://a.b/docs or \`make help\`, and
+      <a href="https://a.b/c"><code>https://a.b</code></a></p>`
+    expect(saved((editor) => editor.view.pasteHTML(page))).toBe(
+      'Run `curl -fsSL https://a.b/install.sh | sh`, then ``SELECT `id` FROM t``. ' +
+        'See [https://a.b/docs](https://a.b/docs) or `make help`, and [`https://a.b`](https://a.b/c)'
+    )
+    const line = 'Run `git clone https://a.b/c.git`, then open'
+    expect(saved((editor) => editor.view.pasteText(`${line} https://a.b/d`))).toBe(
+      `${line} [https://a.b/d](https://a.b/d)`
+    )
+    // The new code can reach the edge of the document.
+    expect(saved((editor) => editor.view.pasteHTML('<ul><li>run `b`</li></ul>'))).toBe('- run `b`')
+  })
+
+  it('keeps a url in inline code closed by hand, and links the ones beside it', () => {
+    // Shortcuts such as the closing backtick only run from the view's text input.
+    const type = (editor: Editor, text: string) => {
+      for (const char of text) {
+        const { from, to } = editor.state.selection
+        const insert = () => editor.state.tr.insertText(char)
+        if (
+          !editor.view.someProp('handleTextInput', (run) =>
+            run(editor.view, from, to, char, insert)
+          )
+        ) {
+          editor.view.dispatch(insert())
+        }
+      }
+    }
+    const url = 'https://a.b/c'
+    expect(saved((editor) => type(editor, `Run \`curl ${url} | sh\`, see ${url} now`))).toBe(
+      `Run \`curl ${url} | sh\`, see [${url}](${url}) now`
+    )
+    const pastedUrl = saved((editor) => {
+      type(editor, 'Run `curl "')
+      editor.view.pasteText(url)
+      type(editor, '"`, then')
+    })
+    expect(pastedUrl).toBe(`Run \`curl "${url}"\`, then`)
+
+    // A link with its own label keeps its destination.
+    const closedInLabel = saved((editor) => {
+      editor.commands.setTextSelection(1 + `See \`${url}`.length)
+      type(editor, '`')
+    }, `[See \\\`${url} here](${url})`)
+    expect(closedInLabel).toBe(`[See \`${url}\` here](${url})`)
+    const editedLabel = saved((editor) => {
+      editor.commands.setTextSelection({ from: url.length, to: url.length + 1 })
+      type(editor, 'd')
+    }, `[${url}\\\`](${url})`)
+    expect(editedLabel).toBe(`[https://a.b/d\\\`](${url})`)
+  })
+
+  it('keeps text typed beside a link out of it, and a replaced label in it', () => {
+    const type = (editor: Editor, text: string) => {
+      for (const char of text) {
+        editor.view.dispatch(editor.state.tr.insertText(char))
+      }
+    }
+    const edited = (markdown: string, from: number, to: number, text: string) =>
+      saved((editor) => {
+        editor.commands.setContent(markdown, { contentType: 'markdown' })
+        editor.commands.setTextSelection({ from, to })
+        type(editor, text)
+      })
+    const url = 'https://a.b/c'
+    const afterPaste = saved((editor) => {
+      editor.view.pasteText(url)
+      type(editor, ', ok')
+    })
+    expect(afterPaste).toBe(`[${url}](${url}), ok`)
+    expect(edited(`- [guide](${url})`, 8, 8, '、次')).toBe(`- [guide](${url})、次`)
+    expect(edited(`- [guide](${url})`, 3, 3, 'The ')).toBe(`- The [guide](${url})`)
+    expect(edited(`- [guide](${url})`, 3, 8, 'docs')).toBe(`- [docs](${url})`)
+    expect(edited(`- [the guide](${url})`, 7, 12, 'docs')).toBe(`- [the docs](${url})`)
   })
 })
 

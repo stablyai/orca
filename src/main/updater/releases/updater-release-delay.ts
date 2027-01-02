@@ -20,7 +20,7 @@ type OlderReleasesInFlightResult =
   | { kind: 'ok'; tags: DatedReleaseTag[]; exhaustive: boolean }
   | { kind: 'error'; codedFailure?: UpdaterCodedMessage }
 
-export type OlderReleaseTagsResult = {
+type OlderReleaseTagsResult = {
   tags: DatedReleaseTag[] | null
   codedFailure?: UpdaterCodedMessage
 }
@@ -34,7 +34,7 @@ export type DatedReleaseTag = {
   releasedAt: number | null
 }
 
-export type HeldRelease = DatedReleaseTag
+type HeldRelease = DatedReleaseTag
 
 export type ReleaseDelayResult = {
   /** Newest newer release still inside the delay window. */

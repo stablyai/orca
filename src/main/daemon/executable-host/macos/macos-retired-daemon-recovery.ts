@@ -14,6 +14,7 @@ import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-pars
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { sendDaemonHello } from '../../transport/client/daemon-client-hello-handshake'
+import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { removeBunDaemonRun } from '../../launch/bun-daemon-run-record'
 import { waitForTargetProcessExit } from '../../launch/daemon-process-exit-probe'
 import { releaseMacDaemonJob } from './macos-daemon-job-state'
@@ -182,11 +183,32 @@ async function sameJob(
   return current?.pid === job.pid && current.launchNonce === job.launchNonce
 }
 
+/** Whether Restart would leave this retired service running to protect the terminals in its host. */
+export async function retiredMacDaemonHoldsTerminalHost(
+  pid: number,
+  runtimeDir: string
+): Promise<boolean> {
+  const snapshot = await captureDescendantSnapshot(pid)
+  return !!snapshot && snapshotContainsDetachedTerminalHost(runtimeDir, snapshot.descendants)
+}
+
 export type MacRecoveryApproval = {
   owner: DaemonEndpointIdentity
   isCanceled: () => boolean
   /** A retired service's start comes directly from ps, without a hello timestamp's rounding error. */
   exactStart?: boolean
+}
+
+/** It gave its address to a successor but still hosts chats, so it may lose its slot and never its life. */
+async function hostsChatsAside(runtimeDir: string, job: RetiredMacDaemonJob): Promise<boolean> {
+  try {
+    const path = getDaemonPidPath(runtimeDir, job.protocolVersion - 1)
+    const aside = parseDaemonPidFile(await readFile(path, 'utf8'))
+    // A record that cannot be read may name this very daemon.
+    return !aside || aside.launchNonce === job.launchNonce
+  } catch (error) {
+    return !isFileMissing(error)
+  }
 }
 
 async function recoverJob(
@@ -201,6 +223,7 @@ async function recoverJob(
     owner.launchNonce !== job.launchNonce ||
     !Number.isFinite(owner.startedAtMs) ||
     owner.startedAtMs <= 0 ||
+    (await hostsChatsAside(runtimeDir, job)) ||
     !(await isRetiredMacDaemonEndpointRetired(job))
   ) {
     return false

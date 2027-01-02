@@ -6,6 +6,11 @@ import {
   FrameSessionEndedError,
   hasFrameCrashed
 } from './cross-site-frame-session-end'
+import {
+  attachOrcaPageSession,
+  frameSessionFor,
+  isOrcaFrameSessionTraffic
+} from './guest-frame-input-sessions'
 
 // #81461: Chromium answers nothing on a crashed frame's session, which held every later input.
 it('ends commands on a crashed frame, whether it crashes before or during the wait', async () => {
@@ -38,4 +43,24 @@ it('ends commands on a crashed frame, whether it crashes before or during the wa
   await expect(probe).rejects.toThrow(FrameSessionEndedError)
   expect(await press).toEqual({})
   expect(guestDebugger.listenerCount('message')).toBe(0)
+})
+
+// A client that saw such a session would move to it, and every ref in the frame would become unknown.
+it.each([
+  ['frame', frameSessionFor],
+  ['page', attachOrcaPageSession]
+])('hides its %s session, which Chromium reports while it takes the attach', async (_, open) => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the key of the session list.
+  const guest = {} as unknown as WebContents
+  const targetInfo = { targetId: 'target' }
+  let hidden: boolean | null = null
+  const send = async (method: string): Promise<unknown> => {
+    if (method === 'Target.attachToTarget') {
+      const attached = { sessionId: 'orca', targetInfo }
+      hidden = isOrcaFrameSessionTraffic(guest, 'Target.attachedToTarget', attached, undefined)
+    }
+    return { sessionId: 'orca', targetInfo }
+  }
+  expect(await open(guest, send, 'target')).toBe('orca')
+  expect(hidden).toBe(true)
 })

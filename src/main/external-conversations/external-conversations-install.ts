@@ -162,6 +162,9 @@ export function installExternalConversations(
         lines.resume((link) => seam?.replyTarget(link.paneKey)?.turnId ?? null)
       },
       replyFill: () => replyOutbox?.fill ?? null,
+      flushSlackHolds: () => replyOutbox?.flushSlackHolds(),
+      slackNotice: (id, turn, hooks) =>
+        replyOutbox?.slackNotice(id, turn, hooks) ?? Promise.resolve('unavailable'),
       enqueueLocalTurnReply: (event, mode) =>
         replyOutbox?.enqueueLocalTurnReply(event, mode) ?? false,
       unwatchedChatHost: runtimeChatHost(runtime),
@@ -250,11 +253,13 @@ function connectorReplyOutbox(
   const localTurnReplies = new LocalTurnReplyQueue({ journal, onSaved: filled })
   const usageLimitDisposition = async (sessionId: string, turnItemId: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
+  const pendingReplyTurn = async (id: string, turn: string) =>
+    getStructuredAgentSessionHost()?.usageLimitContinue.pendingReplyTurn(id, turn)
   const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)
   const fill = conversationReplyFill(
     journal,
     filled,
-    usageLimitReplyPause(journal, usageLimitDisposition, async (sessionId) => {
+    usageLimitReplyPause(journal, pendingReplyTurn, async (sessionId) => {
       const shown = await getStructuredAgentSessionHost()?.readUsageLimitContinue(sessionId)
       return shown?.state === 'scheduled' ? (shown.continueAt ?? shown.resetsAt) : undefined
     }),
@@ -312,6 +317,8 @@ function connectorReplyOutbox(
   })
   boot()
   return {
+    slackNotice: recovery.slackNotice,
+    flushSlackHolds: recovery.flushSlackHolds,
     fill: async (turn: Parameters<typeof fill>[0]) => {
       const filledTurn = await fill(turn)
       recovery.turnEnded(turn.sessionId)

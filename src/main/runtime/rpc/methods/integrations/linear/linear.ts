@@ -1,8 +1,10 @@
+import { commentBodyKeepingBlockIndent } from '#shared/github/comments/comment-body-indent'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { defineMethod } from '../../../core'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { LINEAR_PROJECT_CREATE_METHOD } from './linear-project-create'
 import { LINEAR_ISSUE_LIST_METHOD, LINEAR_MCP_ISSUE_LIST_METHOD } from './linear-issue-list-method'
+import { linearStatusOptions, withoutHiddenRefusals } from './linear-refused-workspaces'
 import {
   Connect,
   CreateIssue,
@@ -57,7 +59,10 @@ export const LINEAR_METHODS = [
     params: SelectWorkspace,
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, LINEAR_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.linearSelectWorkspace(params.workspaceId.trim())
+      return context.runtime.linearSelectWorkspace(
+        params.workspaceId.trim(),
+        linearStatusOptions(context)
+      )
     }
   }),
   defineMethod({
@@ -66,7 +71,7 @@ export const LINEAR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => runtime.linearStatus()
+    handler: async (_params, context) => context.runtime.linearStatus(linearStatusOptions(context))
   }),
   defineMethod({
     name: 'linear.testConnection',
@@ -74,7 +79,7 @@ export const LINEAR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceSelection,
-    // A test replaces the stored key on success and drops one the provider refuses.
+    // A test replaces the stored key on success.
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, LINEAR_ACCESS_CHANGE_REFUSAL)
       return context.runtime.linearTestConnection(params?.workspaceId)
@@ -146,7 +151,7 @@ export const LINEAR_METHODS = [
       rememberClientWrite('linear.addIssueComment', params.clientWriteId, context, async () =>
         context.runtime.linearAddIssueComment(
           params.issueId.trim(),
-          params.body.trim(),
+          commentBodyKeepingBlockIndent(params.body),
           params.workspaceId
         )
       )
@@ -174,8 +179,17 @@ export const LINEAR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: ListProjects,
-    handler: async (params, { runtime }) =>
-      runtime.linearListProjects(params?.query, params?.limit, params?.workspaceId, params?.force)
+    handler: async (params, context) =>
+      withoutHiddenRefusals(
+        context.runtime.linearListProjects(
+          params?.query,
+          params?.limit,
+          params?.workspaceId,
+          params?.force
+        ),
+        params?.workspaceId,
+        context
+      )
   }),
   LINEAR_PROJECT_CREATE_METHOD,
   defineMethod({
@@ -207,8 +221,17 @@ export const LINEAR_METHODS = [
     share: 'not-shared',
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: ListCustomViews,
-    handler: async (params, { runtime }) =>
-      runtime.linearListCustomViews(params.model, params.limit, params.workspaceId, params.force)
+    handler: async (params, context) =>
+      withoutHiddenRefusals(
+        context.runtime.linearListCustomViews(
+          params.model,
+          params.limit,
+          params.workspaceId,
+          params.force
+        ),
+        params.workspaceId,
+        context
+      )
   }),
   defineMethod({
     name: 'linear.getCustomView',

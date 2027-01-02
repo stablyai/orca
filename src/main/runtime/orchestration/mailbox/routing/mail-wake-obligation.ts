@@ -1,5 +1,6 @@
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { isWorkspaceSleepRecord } from '#shared/workspace/lifecycle/workspace-sleep'
 
@@ -46,7 +47,7 @@ export function confirmsMailWake(
     !row.programStatusOnly &&
     (row.observation?.origin === 'hook' || row.observation?.origin === 'osc') &&
     row.observation.kind !== 'snapshot' &&
-    row.agentType === record.agent &&
+    conversationAgentOf(row.agentType) === record.agent &&
     agentProviderSessionsEqual(record.agent, row.providerSession, record.providerSession)
   )
 }

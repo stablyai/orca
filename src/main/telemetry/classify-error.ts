@@ -2,7 +2,7 @@
 
 import type { ErrorClass } from '#shared/telemetry/schemas/telemetry-property-schemas'
 
-export type ClassifiedError = {
+type ClassifiedError = {
   error_class: ErrorClass
 }
 
