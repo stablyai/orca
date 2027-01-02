@@ -36616,11 +36616,11 @@
       },
       "member": "Miembro",
       "level": {
-        "memberLine": "Sus propios chats con {{agent}}.",
-        "adminLine": "Modifica {{agent}} y ve todos los chats.",
+        "memberLine": "Usa {{agent}}. Solo ve sus propios chats.",
+        "adminLine": "Ve todos los chats y puede cambiar {{agent}}.",
         "none": "Sin acceso",
         "admin": "Administrador",
-        "memberLineShared": "Sus propios chats con {{agent}} y los que se compartan con ellos."
+        "memberLineShared": "Usa {{agent}}. Ve sus propios chats y los compartidos con esa persona."
       },
       "accessWarningLevels": "{{name}} siempre usa tu plan, tus archivos y tus cuentas.",
       "addedBy": "Añadido por {{name}}",
@@ -37432,6 +37432,10 @@
       }
     },
     "member": {
+      "otherChat": "No puedes abrir este chat",
+      "otherChatAsk": "Como miembro, solo ves tus propios chats con {{bot}}. Si necesitas algo de este, pregunta a {{owner}}.",
+      "itsOwner": "su propietario",
+      "ownChatsOnly": "Solo ves tus propios chats. Para ver todos los chats o cambiar {{bot}}, pide a {{owner}} que te haga administrador.",
       "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
       "adminOnly": "Solo un administrador puede hacer esto.",
       "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo.",
@@ -37556,6 +37560,13 @@
       "share": "Compartir chat",
       "failed": "No se pudo cambiar con quién se comparte este chat",
       "ended": "«{{title}}» ya no se comparte contigo."
+    },
+    "sharedBotsCard": {
+      "memberLine": "Ahora solo ves tus propios chats. El propietario del bot puede darte más acceso.",
+      "dismiss": "Descartar",
+      "title": "Los bots compartidos ahora tienen permisos",
+      "line": "Elige quién puede ver todos los chats y modificar el bot.",
+      "choose": "Elegir"
     }
   },
   "plugins": {
