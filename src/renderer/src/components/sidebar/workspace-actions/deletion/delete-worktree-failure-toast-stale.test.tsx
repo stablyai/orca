@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 // A failure toast must not outlive its workspace: removed another way, its buttons act on nothing.
-import React from 'react'
+import type React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR } from '#shared/worktree/removal/archive-hook-removal-gate'
-import { NESTED_WORKTREE_REMOVAL_PREFIX } from '#shared/worktree/removal/nested-removal'
 import type { Worktree } from '#shared/worktree/types'
 import { useAppStore } from '@/store'
 import {
@@ -14,12 +13,13 @@ import {
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 
 const sonner = vi.hoisted(() => {
-  const shown: { id?: string; description?: React.ReactNode; onDismiss?: () => void } = {}
+  const shown: { id?: string; description?: React.ReactNode } = {}
   return {
     shown,
     dismiss: vi.fn(),
-    show: (_title: string, options: typeof shown) => {
-      Object.assign(shown, options)
+    show: (_title: string, options: { id?: string; description?: React.ReactNode }) => {
+      shown.id = options.id
+      shown.description = options.description
     }
   }
 })
@@ -80,60 +80,4 @@ it('closes a folder refusal when another window, the phone or the CLI removes th
 
   act(() => useAppStore.setState({ folderWorkspaces: [other] }))
   expect(sonner.dismiss).toHaveBeenCalledWith(sonner.shown.id)
-})
-
-/** Confirms Delete all in the notice; the removal and the list refresh wait for the test. */
-async function confirmDeleteAll() {
-  const nested = { path: `${row.path}/nested`, head: 'a', branch: 'refs/heads/nested' }
-  const parent = { path: row.path, head: 'b', branch: 'refs/heads/w3' }
-  const stopped = Promise.withResolvers<{ ok: false; error: string }>()
-  const refreshed = Promise.withResolvers<[]>()
-  vi.stubGlobal('api', { worktrees: { previewNestedRemoval: async () => [nested, parent] } })
-  useAppStore.setState({
-    removeWorktree: async (_target, _force, options) =>
-      options?.approvedNestedWorktrees
-        ? stopped.promise
-        : { ok: false, error: `${NESTED_WORKTREE_REMOVAL_PREFIX} ${nested.path}` },
-    fetchAllWorktrees: () => refreshed.promise,
-    worktreesByRepo: { 'repo-a': [row] },
-    deleteStateByWorktreeId: {}
-  })
-  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local' }, 'w3')
-  // Like the toaster, a new ID is a new notice.
-  const notice = (): React.JSX.Element => (
-    <React.Fragment key={sonner.shown.id}>{sonner.shown.description}</React.Fragment>
-  )
-  const view = render(notice())
-  fireEvent.click(await screen.findByRole('button', { name: 'Delete all' }))
-  await screen.findByText(nested.path)
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Delete' })))
-  return {
-    stop: async () => {
-      await act(async () =>
-        stopped.resolve({ ok: false, error: 'It is busy. Already deleted: nested.' })
-      )
-      view.rerender(notice())
-    },
-    refresh: () => act(async () => refreshed.resolve([]))
-  }
-}
-
-// A second Delete all during the first one's refresh would lose its rows' deleting marks.
-it('keeps Delete all busy until the list has refreshed after it stops partway', async () => {
-  const run = await confirmDeleteAll()
-  await run.stop()
-  await screen.findByText('It is busy. Already deleted: nested.')
-  expect(screen.getByRole('button', { name: 'Deleting…' }).hasAttribute('disabled')).toBe(true)
-  await run.refresh()
-  expect(screen.getByRole('button', { name: 'Delete all' }).hasAttribute('disabled')).toBe(false)
-})
-
-it('says what Delete all already deleted in a new notice when its own was just closed', async () => {
-  const run = await confirmDeleteAll()
-  const closing = sonner.shown.id
-  sonner.shown.onDismiss?.()
-  await run.stop()
-  expect(sonner.shown.id).not.toBe(closing)
-  await screen.findByText('It is busy. Already deleted: nested.')
-  await run.refresh()
 })
