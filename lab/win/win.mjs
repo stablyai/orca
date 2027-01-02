@@ -307,7 +307,7 @@ const hunt = async () => {
   // Bun ends itself after a crash, so Windows makes no crash event; this records who ended the daemon, with what code, and keeps a dump.
   for (const [n, mode] of [[`orca-runtime-${L.sha(RUNTIME).slice(0, 16)}.exe`, 6], ['Orca.exe', 4]]) ps(`$a='HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'; $i="$a\\Image File Execution Options\\${n}"; New-Item $i -Force | Out-Null; Set-ItemProperty $i GlobalFlag 0x200 -Type DWord; $k="$a\\SilentProcessExit\\${n}"; New-Item $k -Force | Out-Null; Set-ItemProperty $k ReportingMode ${mode} -Type DWord; Set-ItemProperty $k LocalDumpFolder '${DUMPS}'; Set-ItemProperty $k DumpType 2 -Type DWord`)
   const stop = Date.now() + (TRIAL ? 6 : Number(process.env.MINUTES ?? 145)) * 60000
-  for (let s = 0; plan ? s < plan.length : Date.now() < stop && s < (TRIAL ? 2 : 1e4); s++) for (const arm of plan ? [plan[s].arm] : rotate(['bun', 'node'], s + ROUND)) {
+  for (let s = 0; plan ? s < plan.length : Date.now() < stop && s < (TRIAL ? 2 : 1e4); s++) for (const arm of plan ? [plan[s].arm] : process.env.ONLY ? [process.env.ONLY] : rotate(['bun', 'node'], s + ROUND)) {
     const bad = plan?.[s]
     const from = Date.now(), o = new Orca(newProfile(arm, { terminalWindowsShell: 'cmd.exe', terminalGpuAcceleration: 'off', sidebarSectionsIntro: 'dismissed', uiLanguage: 'en' }))
     const at = () => Date.now() - from, dir = join(o.ud, 'daemon'), line = []
@@ -368,7 +368,7 @@ const hunt = async () => {
       say('PROOF', bad.name, arm, r.good ? 'caught and explained' : 'NOT PROVEN', j(r.proof))
     }
     } catch (e) { r.scriptError = String(e.stack ?? e).slice(0, 1200); r.good = false }
-    clearInterval(watch); { const d = fs.statfsSync('C:\\'); r.machine = { freeGb: Math.round(d.bavail * d.bsize / 1e9), memGb: Math.round(os.freemem() / 1e8) / 10 } } keep('hunt', r)
+    clearInterval(watch); { const d = fs.statfsSync('C:\\'); r.machine = { freeGb: Math.round(d.bavail * d.bsize / 1e9), memGb: Math.round(os.freemem() / 1e8) / 10 } } keep('hunt', r); say('SESSION', JSON.stringify(r))
     say(r.good ? 'ok' : 'NOT GOOD', s, arm, j(r.good ? { opened: r.opened, prompt: r.prompt, readyMs: r.daemon?.readyMs, rate: r.rate, slowest: r.slowest } : r, 6000))
     r.good ? L.tally.good++ : L.tally.bad++
     if (r.good && !bad) for (const f of fs.readdirSync(DUMPS)) fs.rmSync(join(DUMPS, f), { recursive: true, force: true })

@@ -4,49 +4,28 @@
    "cases": "hunt",
    "round": 1,
    "defender": "on",
-   "tag": "hunt"
+   "tag": "machine-bun",
+   "only": "bun",
+   "minutes": 26,
+   "parts": 6
   },
   {
    "cases": "hunt",
-   "round": 2,
-   "defender": "on",
-   "tag": "hunt"
-  },
-  {
-   "cases": "hunt",
-   "round": 3,
-   "defender": "on",
-   "tag": "hunt"
-  },
-  {
-   "cases": "hunt",
-   "round": 4,
-   "defender": "on",
-   "tag": "hunt"
-  },
-  {
-   "cases": "huntload",
    "round": 1,
    "defender": "on",
-   "tag": "huntload"
+   "tag": "machine-node",
+   "only": "node",
+   "minutes": 26,
+   "parts": 6
   },
   {
-   "cases": "huntload",
-   "round": 2,
+   "cases": "hunt",
+   "round": 1,
    "defender": "on",
-   "tag": "huntload"
-  },
-  {
-   "cases": "huntload",
-   "round": 3,
-   "defender": "on",
-   "tag": "huntload"
-  },
-  {
-   "cases": "huntload",
-   "round": 4,
-   "defender": "on",
-   "tag": "huntload"
+   "tag": "machine-idle",
+   "only": "idle",
+   "minutes": 26,
+   "parts": 6
   }
  ]
 }

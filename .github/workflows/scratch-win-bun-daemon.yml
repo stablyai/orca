@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 200
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 6
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     env:
@@ -57,82 +57,122 @@ jobs:
           cp lab/win/* /c/wd3/tool/
           cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
       - name: Test 1
-        if: always()
+        if: always() && !cancelled() && matrix.parts >= 1
         shell: bash
         working-directory: C:\wd3\tool
         env:
-          MINUTES: '28'
+          MINUTES: ${{ matrix.minutes }}
+          ONLY: ${{ matrix.only }}
         run: |
-          rm -rf /c/wd3/out
-          df -h /c | tail -1
-          node win.mjs "${{ matrix.cases }}"
-      - if: always()
+          rm -rf /c/wd3/out; mkdir -p /c/wd3/out
+          powershell -NoProfile -ExecutionPolicy Bypass -File monitor.ps1 -Out 'C:\wd3\out\machine.jsonl' -Tag '${{ matrix.tag }}-1' &
+          m=$!; code=0
+          if [ "$ONLY" = idle ]; then sleep $((MINUTES * 60)); else node win.mjs "${{ matrix.cases }}" || code=$?; fi
+          kill $m || true
+          exit $code
+      - if: always() && !cancelled() && matrix.parts >= 1
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}-part1
+          name: ${{ matrix.tag }}-${{ matrix.round }}-part1
           path: C:\wd3\out
           if-no-files-found: ignore
       - name: Test 2
-        if: always()
+        if: always() && !cancelled() && matrix.parts >= 2
         shell: bash
         working-directory: C:\wd3\tool
         env:
-          MINUTES: '28'
+          MINUTES: ${{ matrix.minutes }}
+          ONLY: ${{ matrix.only }}
         run: |
-          rm -rf /c/wd3/out
-          df -h /c | tail -1
-          node win.mjs "${{ matrix.cases }}"
-      - if: always()
+          rm -rf /c/wd3/out; mkdir -p /c/wd3/out
+          powershell -NoProfile -ExecutionPolicy Bypass -File monitor.ps1 -Out 'C:\wd3\out\machine.jsonl' -Tag '${{ matrix.tag }}-2' &
+          m=$!; code=0
+          if [ "$ONLY" = idle ]; then sleep $((MINUTES * 60)); else node win.mjs "${{ matrix.cases }}" || code=$?; fi
+          kill $m || true
+          exit $code
+      - if: always() && !cancelled() && matrix.parts >= 2
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}-part2
+          name: ${{ matrix.tag }}-${{ matrix.round }}-part2
           path: C:\wd3\out
           if-no-files-found: ignore
       - name: Test 3
-        if: always()
+        if: always() && !cancelled() && matrix.parts >= 3
         shell: bash
         working-directory: C:\wd3\tool
         env:
-          MINUTES: '28'
+          MINUTES: ${{ matrix.minutes }}
+          ONLY: ${{ matrix.only }}
         run: |
-          rm -rf /c/wd3/out
-          df -h /c | tail -1
-          node win.mjs "${{ matrix.cases }}"
-      - if: always()
+          rm -rf /c/wd3/out; mkdir -p /c/wd3/out
+          powershell -NoProfile -ExecutionPolicy Bypass -File monitor.ps1 -Out 'C:\wd3\out\machine.jsonl' -Tag '${{ matrix.tag }}-3' &
+          m=$!; code=0
+          if [ "$ONLY" = idle ]; then sleep $((MINUTES * 60)); else node win.mjs "${{ matrix.cases }}" || code=$?; fi
+          kill $m || true
+          exit $code
+      - if: always() && !cancelled() && matrix.parts >= 3
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}-part3
+          name: ${{ matrix.tag }}-${{ matrix.round }}-part3
           path: C:\wd3\out
           if-no-files-found: ignore
       - name: Test 4
-        if: always()
+        if: always() && !cancelled() && matrix.parts >= 4
         shell: bash
         working-directory: C:\wd3\tool
         env:
-          MINUTES: '28'
+          MINUTES: ${{ matrix.minutes }}
+          ONLY: ${{ matrix.only }}
         run: |
-          rm -rf /c/wd3/out
-          df -h /c | tail -1
-          node win.mjs "${{ matrix.cases }}"
-      - if: always()
+          rm -rf /c/wd3/out; mkdir -p /c/wd3/out
+          powershell -NoProfile -ExecutionPolicy Bypass -File monitor.ps1 -Out 'C:\wd3\out\machine.jsonl' -Tag '${{ matrix.tag }}-4' &
+          m=$!; code=0
+          if [ "$ONLY" = idle ]; then sleep $((MINUTES * 60)); else node win.mjs "${{ matrix.cases }}" || code=$?; fi
+          kill $m || true
+          exit $code
+      - if: always() && !cancelled() && matrix.parts >= 4
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}-part4
+          name: ${{ matrix.tag }}-${{ matrix.round }}-part4
           path: C:\wd3\out
           if-no-files-found: ignore
       - name: Test 5
-        if: always()
+        if: always() && !cancelled() && matrix.parts >= 5
         shell: bash
         working-directory: C:\wd3\tool
         env:
-          MINUTES: '28'
+          MINUTES: ${{ matrix.minutes }}
+          ONLY: ${{ matrix.only }}
         run: |
-          rm -rf /c/wd3/out
-          df -h /c | tail -1
-          node win.mjs "${{ matrix.cases }}"
-      - if: always()
+          rm -rf /c/wd3/out; mkdir -p /c/wd3/out
+          powershell -NoProfile -ExecutionPolicy Bypass -File monitor.ps1 -Out 'C:\wd3\out\machine.jsonl' -Tag '${{ matrix.tag }}-5' &
+          m=$!; code=0
+          if [ "$ONLY" = idle ]; then sleep $((MINUTES * 60)); else node win.mjs "${{ matrix.cases }}" || code=$?; fi
+          kill $m || true
+          exit $code
+      - if: always() && !cancelled() && matrix.parts >= 5
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}-part5
+          name: ${{ matrix.tag }}-${{ matrix.round }}-part5
+          path: C:\wd3\out
+          if-no-files-found: ignore
+      - name: Test 6
+        if: always() && !cancelled() && matrix.parts >= 6
+        shell: bash
+        working-directory: C:\wd3\tool
+        env:
+          MINUTES: ${{ matrix.minutes }}
+          ONLY: ${{ matrix.only }}
+        run: |
+          rm -rf /c/wd3/out; mkdir -p /c/wd3/out
+          powershell -NoProfile -ExecutionPolicy Bypass -File monitor.ps1 -Out 'C:\wd3\out\machine.jsonl' -Tag '${{ matrix.tag }}-6' &
+          m=$!; code=0
+          if [ "$ONLY" = idle ]; then sleep $((MINUTES * 60)); else node win.mjs "${{ matrix.cases }}" || code=$?; fi
+          kill $m || true
+          exit $code
+      - if: always() && !cancelled() && matrix.parts >= 6
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.tag }}-${{ matrix.round }}-part6
           path: C:\wd3\out
           if-no-files-found: ignore
