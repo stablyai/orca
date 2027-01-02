@@ -1,4 +1,5 @@
 import { defineMethod } from '../../core'
+import { AGENT_OWNER_CONTROL_METHODS } from './agent-owner-control-methods'
 import {
   AgentListParams,
   AgentReadParams,
@@ -30,6 +31,7 @@ const AGENT_LIST_WORKTREE_LIMIT = 10_000
 /** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
  *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
 export const AGENT_CONVERSATION_METHODS = [
+  ...AGENT_OWNER_CONTROL_METHODS,
   defineMethod({
     name: 'agent.list',
     permission: 'workspace',

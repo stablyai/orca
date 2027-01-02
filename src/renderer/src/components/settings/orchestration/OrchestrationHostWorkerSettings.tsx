@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+import { toast } from 'sonner'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
@@ -21,6 +23,8 @@ import {
   getCoordinatorApprovalsDescription,
   getCoordinatorApprovalsTitle
 } from './coordinator-approvals-copy'
+import { getOwnerControlDescription, getOwnerControlTitle } from './owner-control-copy'
+import { copyNewOwnerControlKey } from './owner-control-key'
 import { useTranslate } from '../../../i18n/use-translate'
 
 type OrchestrationHostWorkerSettingsProps = {
@@ -55,6 +59,7 @@ export function OrchestrationHostWorkerSettings({
     ...host,
     settingKey: 'orchestrationCoordinatorApprovalsEnabled'
   })
+  const ownerKey = useHostSetting({ ...host, settingKey: 'ownerControlKeyHash' })
   const updateNote = getHostSettingUnsupportedNote(hostLabel, t)
   const loadFailedNote = t(
     'components.settings.hostScope.loadFailed',
@@ -69,6 +74,33 @@ export function OrchestrationHostWorkerSettings({
   const depthState = depth.readOnly ? 'read-only' : depth.setting.state
   const autoReleaseState = autoRelease.readOnly ? 'read-only' : autoRelease.setting.state
   const approvalsState = approvals.readOnly ? 'read-only' : approvals.setting.state
+  const ownerKeyState = ownerKey.readOnly ? 'read-only' : ownerKey.setting.state
+  const ownerControlOn = 'value' in ownerKey.setting && ownerKey.setting.value !== ''
+  // A second click during the copy must not leave a later write to turn it back on after an off.
+  const turningOnOwnerControl = useRef(false)
+  const toggleOwnerControl = async (): Promise<void> => {
+    if (ownerControlOn) {
+      await ownerKey.update('')
+      return
+    }
+    if (turningOnOwnerControl.current) {
+      return
+    }
+    turningOnOwnerControl.current = true
+    try {
+      // update() reports its own failures, so only the copy can reject here.
+      await ownerKey.update(await copyNewOwnerControlKey())
+    } catch (error) {
+      console.error('Failed to copy the owner control key:', error)
+      toast.error(
+        t(
+          'auto.components.settings.OrchestrationPane.ownerControlCopyFailed',
+          'Could not copy the key. Owner control stays off.'
+        )
+      )
+    }
+    turningOnOwnerControl.current = false
+  }
   return (
     <>
       <NumberField
@@ -103,6 +135,14 @@ export function OrchestrationHostWorkerSettings({
             void approvals.update(!approvals.setting.value)
           }
         }}
+      />
+      <SettingsSwitchRow
+        label={getOwnerControlTitle(t)}
+        description={note(ownerKeyState) ?? getOwnerControlDescription(t)}
+        checked={ownerControlOn}
+        ariaLabel={getOwnerControlTitle(t)}
+        disabled={ownerKeyState !== 'ready' || !hostScope.available}
+        onChange={() => void toggleOwnerControl()}
       />
     </>
   )

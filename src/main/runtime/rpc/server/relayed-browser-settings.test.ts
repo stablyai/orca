@@ -64,7 +64,8 @@ const written = {
       command: 'my-cli',
       args: []
     }
-  ]
+  ],
+  ownerControlKeyHash: 'a'.repeat(64)
 }
 
 /** The Windows desktop's sync list for one laptop, seen from a browser tab and from its app. */

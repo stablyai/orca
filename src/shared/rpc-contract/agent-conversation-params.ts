@@ -38,6 +38,19 @@ export const AgentSendParams = lazyZodSchema(() =>
   })
 )
 
+const ownerKey = requiredString('Missing owner control key')
+
+export const PermissionListParams = lazyZodSchema(() => z.object({ key: ownerKey }))
+
+export const PermissionAnswerParams = lazyZodSchema(() =>
+  z.object({
+    id: requiredString('Missing permission ID'),
+    key: ownerKey,
+    // No allow-for-session: every request is answered by itself.
+    decision: z.enum(['allow', 'deny'])
+  })
+)
+
 export const AgentWaitParams = lazyZodSchema(() =>
   z.object({
     requestId: z

@@ -131,7 +131,7 @@ const SESSION_GROUPS = [
     ]
   }),
   group(
-    ['agent.'],
+    ['agent.', 'permission.'],
     async () =>
       (await import('./agent-conversations/agent-conversation-methods')).AGENT_CONVERSATION_METHODS
   ),
