@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import type { Translate } from '@/i18n/use-translate'
 import type { PaneHeaderAction } from '@/components/pane-header/PaneHeaderButtons'
 import { Minus, Plus, RotateCcw, Settings } from 'lucide-react'
@@ -112,6 +113,7 @@ function NativeChatSettingsMenuItems(): React.JSX.Element {
       <DropdownMenuRadioGroup value={width}>
         {getChatWidthOptions(t).map((option) => (
           <DropdownMenuRadioItem
+            indicator="check"
             key={option.value}
             value={option.value}
             onSelect={() => {
@@ -157,26 +159,39 @@ export function NativeChatSettingsButton(): React.JSX.Element {
   )
 }
 
+function ChatSettingsSubmenu({ label }: { label: string }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLDivElement>(null)
+  return (
+    <DropdownMenuSub open={open} onOpenChange={setOpen}>
+      <DropdownMenuSubTrigger ref={trigger}>
+        <Settings />
+        {label}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent
+        aria-label={label}
+        sideOffset={5}
+        collisionPadding={8}
+        skipOpenAnimation
+        scrollable
+        onEscapeKeyDown={(event) => {
+          event.preventDefault()
+          setOpen(false)
+          trigger.current?.focus({ preventScroll: true })
+        }}
+      >
+        <NativeChatSettingsMenuItems />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
 export function chatSettingsAction(t: Translate): PaneHeaderAction {
   const label = t('components.native-chat.settings', 'Chat settings')
-  const icon = <Settings />
   return {
     id: 'chat_settings',
     label,
-    icon,
-    render: (menu) =>
-      menu ? (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>
-            {icon}
-            {label}
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            <NativeChatSettingsMenuItems />
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-      ) : (
-        <NativeChatSettingsButton />
-      )
+    icon: <Settings />,
+    render: (menu) => (menu ? <ChatSettingsSubmenu label={label} /> : <NativeChatSettingsButton />)
   }
 }

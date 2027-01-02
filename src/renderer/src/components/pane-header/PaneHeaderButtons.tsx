@@ -14,6 +14,7 @@ import { track } from '@/diagnostics/telemetry/telemetry'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   DropdownMenu,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   DropdownMenuContent
 } from '@/components/ui/dropdown-menu'
@@ -126,9 +127,6 @@ export function PaneHeaderButtons({
   )
   const overflow = actions.filter(({ id }) => !pinned.includes(id))
   const more = t('auto.components.skills.SkillsPage.moreActions', 'More actions')
-  const renderAction = (action: PaneHeaderAction, menu: boolean) => (
-    <Fragment key={action.id}>{action.render(menu)}</Fragment>
-  )
   return (
     <ContextMenu
       onOpenChange={(open) => {
@@ -183,13 +181,20 @@ export function PaneHeaderButtons({
                   aria-label={more}
                   onClick={(event) => event.stopPropagation()}
                 >
-                  {overflow.map((action) => renderAction(action, true))}
+                  {overflow.map((action, index) => (
+                    <Fragment key={action.id}>
+                      {index > 0 && action.id === 'chat_settings' && <DropdownMenuSeparator />}
+                      {action.render(true)}
+                    </Fragment>
+                  ))}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
             {actions
               .filter(({ id }) => pinned.includes(id))
-              .map((action) => renderAction(action, false))}
+              .map((action) => (
+                <Fragment key={action.id}>{action.render(false)}</Fragment>
+              ))}
             {children}
           </TooltipSuppressionContext>
         </div>
