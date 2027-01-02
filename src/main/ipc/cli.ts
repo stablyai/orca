@@ -249,12 +249,17 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
       const installer = new CliInstaller({ shellPath })
       const status = await installer.getStatus()
       if (process.platform === 'win32' && status.state === 'stale') {
-        return runLocalCliRegistrationOperation(async () =>
-          installer.refreshOlderWindowsForwarder(await installer.getStatus())
-        ).catch((error) => {
+        try {
+          if (!(await installer.canRefreshOlderWindowsForwarder(status))) {
+            return status
+          }
+          await runLocalCliRegistrationOperation(() =>
+            installer.refreshOlderWindowsForwarder(status)
+          )
+        } catch (error) {
           console.warn('[cli] Failed to refresh the older Windows command:', errorMessage(error))
-          return status
-        })
+        }
+        return installer.getStatus()
       }
       // AppImage updates replace the outer file while managed links can retain the old extracted payload.
       const repairKey = resolveStaleAppImageRepairKey(status)

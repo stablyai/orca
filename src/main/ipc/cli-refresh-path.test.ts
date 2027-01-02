@@ -4,10 +4,11 @@ import {
   mkdtempSync,
   readFileSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
-import { rename, rm } from 'node:fs/promises'
+import { readFile, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -27,7 +28,7 @@ import { registerCliHandlers } from './cli'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof FsPromises>()
-  return { ...fs, rename: vi.fn(fs.rename) }
+  return { ...fs, readFile: vi.fn(fs.readFile), rename: vi.fn(fs.rename) }
 })
 vi.mock('../cli/command-paths/windows-user-path-registry', () => ({
   readWindowsUserPathRegistry: vi.fn(),
@@ -163,9 +164,9 @@ it('refreshes an older Windows forwarder on a status read without throwing or un
   const originalInstallPath = process.env.ORCA_CLI_INSTALL_PATH
   const previousAppEnv = hasAppEnvironment() ? getAppEnvironment() : null
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const userPath = { state: 'success' as const, value: 'C:\\Tools', expandable: true }
+  const userPath = { state: 'success' as const, value: `${root};C:\\Tools`, expandable: true }
   vi.mocked(readWindowsUserPathRegistry).mockResolvedValue(userPath)
-  vi.mocked(readFreshWindowsUserPathRegistry).mockResolvedValue(userPath)
+  vi.mocked(readFreshWindowsUserPathRegistry).mockResolvedValue({ ...userPath, value: 'C:\\Tools' })
   const olderForwarder =
     '@echo off\n' +
     'setlocal DisableDelayedExpansion\n' +
@@ -201,23 +202,35 @@ it('refreshes an older Windows forwarder on a status read without throwing or un
     expect(await call('cli:getInstallStatus')).toMatchObject({ state: 'installed' })
     expect(readFileSync(commandPath, 'utf8')).toContain('set "ORCA_CODE_PAGE="\r\n')
 
+    writeFileSync(commandPath, '@echo off\necho foreign\n')
+    vi.mocked(readFile).mockClear()
+    expect(await call('cli:getInstallStatus')).toMatchObject({
+      state: 'stale',
+      detail: `${commandPath} points to a different launcher.`
+    })
+    expect(vi.mocked(readFile).mock.calls.filter(([path]) => path === commandPath)).toHaveLength(1)
+
+    writeFileSync(commandPath, olderForwarder)
+    vi.mocked(rename).mockImplementationOnce(async () => {
+      unlinkSync(commandPath)
+      throw new Error('rename failed')
+    })
+    expect(await call('cli:getInstallStatus')).toMatchObject({ state: 'not_installed' })
+
     writeFileSync(commandPath, olderForwarder)
     const removalHeld = Promise.withResolvers<void>()
     const releaseRemoval = Promise.withResolvers<typeof userPath>()
-    const statusRead = Promise.withResolvers<void>()
-    vi.mocked(readWindowsUserPathRegistry)
-      .mockImplementationOnce(() => {
-        removalHeld.resolve()
-        return releaseRemoval.promise
-      })
-      .mockImplementationOnce(async () => {
-        statusRead.resolve()
-        return userPath
-      })
+    vi.mocked(readWindowsUserPathRegistry).mockImplementationOnce(() => {
+      removalHeld.resolve()
+      return releaseRemoval.promise
+    })
     const removal = call('cli:remove')
     await removalHeld.promise
+    vi.mocked(readFile).mockClear()
     const status = call('cli:getInstallStatus')
-    await statusRead.promise
+    // The inspection and the ownership check have both seen the file before it is removed.
+    await vi.waitFor(() => expect(readFile).toHaveBeenCalledTimes(2))
+    await Promise.all(vi.mocked(readFile).mock.results.map((read) => read.value))
     releaseRemoval.resolve(userPath)
     expect(await removal).toMatchObject({ state: 'not_installed' })
     expect(await status).toMatchObject({ state: 'not_installed' })

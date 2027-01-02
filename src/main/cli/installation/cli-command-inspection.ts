@@ -5,9 +5,9 @@ import type { CliInstallMethod, CliInstallStatus } from '../../../shared/cli/cli
 import type { CliAppImage } from '../appimage/cli-appimage'
 import { DEV_COMMAND_NAME, DEV_LAUNCHER_DIR } from './cli-install-constants'
 import {
+  buildOlderWindowsForwarder,
   buildWindowsForwarder,
-  extractManagedUnixLauncherTarget,
-  isOlderWindowsForwarder
+  extractManagedUnixLauncherTarget
 } from '../launchers/cli-dev-launcher'
 import { isPermissionError } from '../../filesystem/permission-errors'
 import {
@@ -227,7 +227,7 @@ export class CliCommandInspection {
         currentTarget: launcherPath,
         detail: isInstalled
           ? `Registered at ${commandPath}.`
-          : isOlderWindowsForwarder(currentContent, launcherPath)
+          : buildOlderWindowsForwarder(launcherPath)?.equals(currentContent)
             ? `${commandPath} contains an older Orca launcher.`
             : `${commandPath} points to a different launcher.`
       })

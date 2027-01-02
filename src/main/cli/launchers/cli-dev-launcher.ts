@@ -216,13 +216,11 @@ export function buildWindowsForwarder(launcherPath: string): string {
   ].join('\r\n')
 }
 
-/** The text Orca wrote before UTF-8 support; ASCII launchers still use it, so they never match. */
-export function isOlderWindowsForwarder(content: Buffer, launcherPath: string): boolean {
-  const plainForwarder = buildPlainWindowsForwarder(launcherPath)
-  return (
-    plainForwarder !== buildWindowsForwarder(launcherPath) &&
-    content.equals(Buffer.from(plainForwarder, 'utf8'))
-  )
+/** The text Orca wrote before UTF-8 support, or null for ASCII launchers, which still use it. */
+export function buildOlderWindowsForwarder(launcherPath: string): Buffer | null {
+  return NON_ASCII_PATTERN.test(launcherPath)
+    ? Buffer.from(buildPlainWindowsForwarder(launcherPath), 'utf8')
+    : null
 }
 
 export function extractManagedUnixLauncherTarget(content: string): string | null {

@@ -7,7 +7,7 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
-import { rename } from 'node:fs/promises'
+import { rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as FsPromises from 'node:fs/promises'
@@ -69,11 +69,12 @@ describe('Windows CLI PATH registration with quoted entries', () => {
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof FsPromises>()
-  return { ...fs, rename: vi.fn(fs.rename) }
+  return { ...fs, rename: vi.fn(fs.rename), rm: vi.fn(fs.rm) }
 })
 
 it('refreshes and removes older Windows forwarders for non-ASCII launchers while leaving altered ones alone', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-cli-legacy-forwarder-'))
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   try {
     const launcherFolder = '用户 \uFFFD 100%'
     const resourcesPath = join(root, launcherFolder, 'orca', 'resources')
@@ -132,14 +133,22 @@ it('refreshes and removes older Windows forwarders for non-ASCII launchers while
       'exit /b %ORCA_EXIT%',
       ''
     ].join('\r\n')
-    const refresh = async () => installer.refreshOlderWindowsForwarder(await installer.getStatus())
-    for (const path of [`${commandDir};C:\\Tools`, 'C:\\Tools']) {
-      registryPath = path
-      writeFileSync(commandPath, legacyForwarder, 'utf8')
-      expect(await refresh()).toMatchObject({ state: 'installed' })
-      expect(readFileSync(commandPath, 'utf8')).toBe(expectedCurrentForwarder)
-      expect(registryPath).toBe(path)
+    const refresh = async () => {
+      await installer.refreshOlderWindowsForwarder(await installer.getStatus())
+      return installer.getStatus()
     }
+    writeFileSync(commandPath, legacyForwarder, 'utf8')
+    expect(await refresh()).toMatchObject({ ...older, pathConfigured: false })
+    expect(readFileSync(commandPath, 'utf8')).toBe(legacyForwarder)
+    expect(registryPath).toBe('C:\\Tools')
+    expect(await installer.install()).toMatchObject({ state: 'installed', pathConfigured: true })
+    expect(readFileSync(commandPath, 'utf8')).toBe(expectedCurrentForwarder)
+    expect(registryPath).toBe(`C:\\Tools;${commandDir}`)
+
+    writeFileSync(commandPath, legacyForwarder, 'utf8')
+    expect(await refresh()).toMatchObject({ state: 'installed' })
+    expect(readFileSync(commandPath, 'utf8')).toBe(expectedCurrentForwarder)
+    expect(registryPath).toBe(`C:\\Tools;${commandDir}`)
     vi.mocked(rename).mockClear()
     expect(await refresh()).toMatchObject({ state: 'installed' })
     expect(rename).not.toHaveBeenCalled()
@@ -149,18 +158,21 @@ it('refreshes and removes older Windows forwarders for non-ASCII launchers while
     expect(await refresh()).toMatchObject({ state: 'not_installed' })
     expect(readdirSync(commandDir)).toEqual([])
 
-    await installer.install()
-    expect(readFileSync(commandPath, 'utf8')).toBe(expectedCurrentForwarder)
-    expect(registryPath).toBe(`C:\\Tools;${commandDir}`)
-
+    registryPath = `${commandDir};C:\\Tools`
     writeFileSync(commandPath, legacyForwarder, 'utf8')
     vi.mocked(rename).mockRejectedValueOnce(new Error('rename failed'))
     await expect(refresh()).rejects.toThrow('rename failed')
     expect(readFileSync(commandPath, 'utf8')).toBe(legacyForwarder)
     expect(readdirSync(commandDir)).toEqual(['orca.cmd'])
     expect(await installer.getStatus()).toMatchObject(older)
+    vi.mocked(rename).mockRejectedValueOnce(new Error('rename failed'))
+    vi.mocked(rm).mockRejectedValueOnce(new Error('cleanup failed'))
+    await expect(refresh()).rejects.toThrow('rename failed')
+    expect(warn).toHaveBeenCalledWith(expect.any(String), 'cleanup failed')
     await installer.remove()
-    expect(readdirSync(commandDir)).toEqual([])
+    for (const leftover of readdirSync(commandDir)) {
+      await rm(join(commandDir, leftover))
+    }
 
     const otherTarget = join(root, launcherFolder, 'other', 'orca.exe').replaceAll('%', '%%')
     const legacyBytes = Buffer.from(legacyForwarder, 'utf8')
@@ -169,7 +181,8 @@ it('refreshes and removes older Windows forwarders for non-ASCII launchers while
     expect(replacementIndex).toBeGreaterThan(-1)
     const invalidUtf8Forwarder = Buffer.concat([
       legacyBytes.subarray(0, replacementIndex),
-      Buffer.from([0xff]),
+      // Same length, and also decodes to U+FFFD.
+      Buffer.from([0xf0, 0x9f, 0x98]),
       legacyBytes.subarray(replacementIndex + replacementUtf8.length)
     ])
     const refusedContents = [
@@ -197,6 +210,7 @@ it('refreshes and removes older Windows forwarders for non-ASCII launchers while
       expect(registryPath).toBe(`${commandDir};C:\\Tools`)
     }
   } finally {
+    warn.mockRestore()
     removeTreeSync(root)
   }
 })
