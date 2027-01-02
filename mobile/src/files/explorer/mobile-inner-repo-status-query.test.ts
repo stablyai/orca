@@ -2,7 +2,11 @@ import { expect, it } from 'vitest'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { hostQueryOptions } from '../../query/host-query'
 import { createOrcaQueryClient } from '../../query/orca-query-client'
-import { combineInnerRepoStatuses, innerRepoStatusQuery } from './mobile-inner-repo-status-query'
+import {
+  innerRepoStatusesOf,
+  innerRepoStatusQuery,
+  pickInnerRepoReads
+} from './mobile-inner-repo-status-query'
 
 const edited = { entries: [{ path: 'src/a.ts', status: 'modified', area: 'unstaged' }] }
 
@@ -22,7 +26,7 @@ function innerRepo(replies: object[]) {
     letter: () => {
       const data = queries.getQueryData(options.queryKey)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: combine reads only `data`.
-      return combineInnerRepoStatuses([{ data } as never])
+      return innerRepoStatusesOf(pickInnerRepoReads([{ data } as never]))
         .get('libs/x')
         ?.files.get('src/a.ts')
     }

@@ -7,7 +7,6 @@ import {
 } from '#shared/git/status/inner-repo-status'
 import { defineHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
-import { gitStatusSummaryQuery } from '../../source-control/changes/mobile-git-status-query'
 import { isMobileGitUnavailableReply } from '../../source-control/changes/mobile-git-status'
 import {
   gitStatusHostPayloadSchema,
@@ -56,7 +55,6 @@ export const innerRepoStatusQuery = defineHostQuery({
   family: 'git.submoduleStatus',
   staleTime: ({ state }) => (state.data === null ? Infinity : 3_000),
   refetchOnWindowFocus: true,
-  signal: gitStatusSummaryQuery.signal,
   fetch: readInnerRepoStatus
 })
 
@@ -70,17 +68,17 @@ export const serverInnerRepoStatusQuery = defineHostQuery({
 
 const statusByRead = new WeakMap<InnerRepoRead, InnerRepoStatus>()
 
-/** Keep this stable: an unchanged answer keeps its maps when another repo's changes. */
-export function combineInnerRepoStatuses(
+/** A plain list, so equal answers keep its identity. */
+export const pickInnerRepoReads = (
   results: UseQueryResult<InnerRepoRead | null>[]
-): InnerRepoStatuses {
-  const statuses = new Map<string, InnerRepoStatus>()
-  for (const { data } of results) {
-    if (data) {
-      const status = statusByRead.get(data) ?? createInnerRepoStatus(data)
-      statusByRead.set(data, status)
-      statuses.set(data.path, status)
-    }
-  }
-  return statuses
+): InnerRepoRead[] => results.flatMap(({ data }) => (data ? [data] : []))
+
+export function innerRepoStatusesOf(reads: readonly InnerRepoRead[]): InnerRepoStatuses {
+  return new Map(
+    reads.map((read) => {
+      const status = statusByRead.get(read) ?? createInnerRepoStatus(read)
+      statusByRead.set(read, status)
+      return [read.path, status]
+    })
+  )
 }
