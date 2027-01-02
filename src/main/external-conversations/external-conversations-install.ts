@@ -1,3 +1,4 @@
+import { requireSessionHandoffComplete } from '../bots/workspaces/bot-home-replacement-finalization'
 import type { BotItemsHost } from '../bots/items/bot-items-runtime'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
@@ -233,7 +234,7 @@ export function installExternalConversations(
 
 /** The reply outbox's fill, boot recovery and watch, for one enabled seam. */
 function connectorReplyOutbox(
-  store: ExternalConversationLinkStore,
+  store: ExternalConversationLinkStore & { getBots?: () => readonly Bot[] },
   runtime: {
     parts: {
       bots: {
@@ -255,7 +256,16 @@ function connectorReplyOutbox(
     getStructuredAgentSessionHost()?.usageLimitContinue.disposition(sessionId, turnItemId)
   const pendingReplyTurn = async (id: string, turn: string) =>
     getStructuredAgentSessionHost()?.usageLimitContinue.pendingReplyTurn(id, turn)
-  const { retry, settleWith } = liveEmptyTurnRetry(journal, getStructuredAgentSessionHost, signal)
+  const { retry, settleWith } = liveEmptyTurnRetry(
+    journal,
+    getStructuredAgentSessionHost,
+    signal,
+    (sessionId) => {
+      for (const bot of store.getBots?.() ?? []) {
+        requireSessionHandoffComplete(bot, sessionId)
+      }
+    }
+  )
   const fill = conversationReplyFill(
     journal,
     filled,

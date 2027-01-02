@@ -161,7 +161,8 @@ export function emptyRetrySend(
       })
     | null,
   /** Connectors turned off: nothing is sent, and the next recovery closes what was held. */
-  signal: AbortSignal
+  signal: AbortSignal,
+  assertDeliveryReady?: (sessionId: string) => void
 ): EmptyRetrySend {
   return async (sessionId, body, turnItemId) => {
     const host = chat()
@@ -197,6 +198,7 @@ export function emptyRetrySend(
           ) {
             throw new Error('chat_moved_on')
           }
+          assertDeliveryReady?.(sessionId)
           admitted = true
         }
       })
@@ -261,14 +263,15 @@ export function heldHeads(
 export function liveEmptyTurnRetry(
   journal: () => ConnectorReplyCutJournal | null,
   chat: Parameters<typeof emptyRetrySend>[0],
-  signal: AbortSignal
+  signal: AbortSignal,
+  assertDeliveryReady?: (sessionId: string) => void
 ): { retry: EmptyTurnRetry; settleWith: (recovery: { turnEnded: (id: string) => void }) => void } {
   let settle: (sessionId: string) => void = () => {}
   const retry = emptyTurnRetry({
     journal,
     postedSince: (sessionId, at, until, conversation) =>
       connectorPostAttempts.since(chatPaneKey(sessionId), at, until, conversation),
-    send: emptyRetrySend(chat, signal),
+    send: emptyRetrySend(chat, signal, assertDeliveryReady),
     settled: (sessionId) => {
       if (!signal.aborted) {
         settle(sessionId)

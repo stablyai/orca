@@ -1,3 +1,9 @@
+import {
+  finishHomeHandoff,
+  homeHandoff,
+  resumeHomeHandoff,
+  requireHomeHandoffComplete
+} from './bot-home-replacement-finalization'
 // A person's Home Chat over its life: opened as it is while it belongs to the agent, else replaced by a
 // new one that takes over its queued messages and its Home name.
 import { randomUUID } from 'node:crypto'
@@ -15,9 +21,8 @@ import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { isAgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotHomeSave } from '../core/bot-controller-store'
 import type { MoveRunChat } from '../../automations/run-history/run-writer'
-import { carryQueuedMessages } from '../chats/bot-chat-queued-carry'
 import type { BotChatDependencies, BotChatHost } from '../chats/bot-chat-session'
-import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
+import { botHomeRootOf } from './bot-home-chat-name'
 import type { BotHomePlace, BotHomePlaceHost } from './bot-home-place'
 import { markChatClosingOnItsOwnTurn } from '../runs/bot-run-chat-own-close'
 import { writeInChatThrough } from '../chats/bot-chat-status-line'
@@ -49,7 +54,6 @@ export type BotHomeHandover = BotHomePlaceHost & {
     replacedSessionId: string | null,
     nextSessionId: string
   ) => Promise<void>
-  /** Holds unanswered-question notices for a chat while replacement hands its Runs over. */
   holdQuestions?: (sessionId: string) => () => void
   moveRunChat: MoveRunChat
 }
@@ -77,7 +81,7 @@ export function botHomeLifecycle(
     of: BotHomeOf,
     requestedBy?: string,
     place?: BotHomePlace
-  ): Promise<string> => {
+  ) => {
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
       throw new Error('bot_not_shared')
@@ -89,10 +93,7 @@ export function botHomeLifecycle(
       hadOld && replaced !== null && of === 'owner' && deps.isTabActive?.(bot, replaced) === true
     // The Home's own turn asked (`orca bot new-chat`), so the close cuts that turn as it asked.
     const ownTurn = hadOld && replaced !== null && replaced === requestedBy
-    const releaseQuestions =
-      replaced !== null ? (deps.holdQuestions?.(replaced) ?? (() => {})) : () => {}
-    const sessionId = randomUUID()
-    let saved: Bot
+    const releaseQuestions = replaced ? deps.holdQuestions?.(replaced) : undefined
     try {
       if (hadOld && replaced) {
         place?.hold(replaced)
@@ -106,11 +107,21 @@ export function botHomeLifecycle(
           throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
         }
       }
+      const sessionId = randomUUID()
+      let saved: Bot
+      let handoff: NonNullable<ReturnType<typeof homeHandoff>>
       try {
         await deps.createChat(bot, sessionId, of)
-        // Saved before anything else can fail, so the agent never loses a Home it made.
+        const record = host.deps.store.getConversation(sessionId)
+        handoff = {
+          replaced,
+          sessionId,
+          stage: 0,
+          context: record?.providerContextBoundary?.operationId ?? null
+        }
         saved = await deps.bots.setHome(bot.id, of, {
           sessionId,
+          handoff,
           agent: bot.agent,
           followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
         })
@@ -137,42 +148,11 @@ export function botHomeLifecycle(
             console.warn('[bots] the new Home tab was not brought to the front:', error)
           )
       }
-      // Before the handover, which can take a while; the caller shows it again if this fails.
       await place?.show(saved, sessionId).catch(() => undefined)
-      await deps.handOverRuns?.(saved, of, replaced, sessionId)
+      return await finishHomeHandoff(deps, host, saved, of, handoff)
     } finally {
-      releaseQuestions()
+      releaseQuestions?.()
     }
-    await carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat)
-    await deps.dropUnreadMail(bot, replaced)
-    await nameNewHome(host, saved, of, sessionId, replaced)
-    return sessionId
-  }
-
-  // Tracks post-commit finalization so a retry can finish naming/handoff if it failed after setHome.
-  const pendingAdoptions = new Map<
-    string,
-    { replacedRoot: string; oldSessionId: string; nextSessionId: string }
-  >()
-
-  const finalizeAdoptedHome = async (
-    host: BotChatHost,
-    saved: Bot,
-    of: BotHomeOf,
-    replacedRoot: string,
-    oldSessionId: string,
-    nextSessionId: string
-  ): Promise<void> => {
-    const key = `${saved.id}:${botHomeKey(of)}`
-    pendingAdoptions.set(key, { replacedRoot, oldSessionId, nextSessionId })
-    await deps.handOverRuns?.(saved, of, oldSessionId, nextSessionId)
-    await carryQueuedMessages(host, oldSessionId, nextSessionId, deps.moveRunChat)
-    await deps.dropUnreadMail(saved, replacedRoot)
-    if (oldSessionId !== replacedRoot) {
-      await deps.dropUnreadMail(saved, oldSessionId)
-    }
-    await nameNewHome(host, saved, of, nextSessionId, oldSessionId)
-    pendingAdoptions.delete(key)
   }
 
   /** Adopts an existing continuation chat in the bot's home folder as the new Home, retiring the
@@ -192,22 +172,15 @@ export function botHomeLifecycle(
     const currentHome = botHome(bot, of)
     const replacedRoot = rootOf(replacedSessionId)
     const nextRoot = rootOf(nextSessionId)
-    const pendingKey = `${bot.id}:${botHomeKey(of)}`
-    const pending = pendingAdoptions.get(pendingKey)
-    if (
-      currentHome === nextSessionId &&
-      pending &&
-      pending.nextSessionId === nextSessionId &&
-      pending.replacedRoot === replacedRoot
-    ) {
-      const releasePending = deps.holdQuestions?.(pending.oldSessionId) ?? (() => {})
-      try {
-        await finalizeAdoptedHome(host, bot, of, replacedRoot, pending.oldSessionId, nextSessionId)
-      } finally {
-        releasePending()
+    const pending = homeHandoff(bot, of)
+    if (pending?.replacedRoot === replacedRoot && pending.sessionId === nextSessionId) {
+      const outcome = await resumeHomeHandoff(deps, host, bot, of, pending)
+      if (outcome.finalizationPending) {
+        throw new Error('bot_home_finalization_pending')
       }
       return bot
     }
+    requireHomeHandoffComplete(bot, of)
     if (!currentHome || rootOf(currentHome) !== replacedRoot || nextRoot === replacedRoot) {
       return null
     }
@@ -245,8 +218,7 @@ export function botHomeLifecycle(
           : currentHome
     const hadOld = Boolean(host.deps.store.getConversation(oldSessionId))
     const wasActive = hadOld && of === 'owner' && deps.isTabActive?.(bot, oldSessionId) === true
-    const releaseQuestions = deps.holdQuestions?.(oldSessionId) ?? (() => {})
-    let saved: Bot
+    const releaseQuestions = oldSessionId ? deps.holdQuestions?.(oldSessionId) : undefined
     try {
       if (hadOld) {
         place?.hold(oldSessionId)
@@ -259,12 +231,21 @@ export function botHomeLifecycle(
         of === 'owner' && isBotAgent(nextRecord.provider) && nextRecord.provider !== bot.agent
           ? nextRecord.provider
           : undefined
+      const handoff = {
+        replaced: oldSessionId,
+        sessionId: nextSessionId,
+        replacedRoot,
+        stage: 0,
+        context: nextRecord.providerContextBoundary?.operationId ?? null
+      }
+      let saved: Bot
       try {
         saved = await deps.bots.setHome(
           bot.id,
           of,
           {
             sessionId: nextSessionId,
+            handoff,
             agent: nextAgent ?? bot.agent,
             followedMode: continuedFollow(
               bot.homePermissionFollowed?.[currentHome],
@@ -290,11 +271,14 @@ export function botHomeLifecycle(
           )
       }
       await place?.show(saved, nextSessionId).catch(() => undefined)
-      await finalizeAdoptedHome(host, saved, of, replacedRoot, oldSessionId, nextSessionId)
+      const outcome = await finishHomeHandoff(deps, host, saved, of, handoff)
+      if (outcome.finalizationPending) {
+        throw new Error('bot_home_finalization_pending')
+      }
+      return saved
     } finally {
-      releaseQuestions()
+      releaseQuestions?.()
     }
-    return saved
   }
 
   /** Existing Home Chats stay open across bot default changes; only a missing record replaces. */
@@ -302,7 +286,7 @@ export function botHomeLifecycle(
     const home = botHome(bot, of)
     const record = home ? host.deps.store.getConversation(home) : null
     if (!record) {
-      return replace(host, bot, of)
+      return replace(host, bot, of).then(({ sessionId }) => sessionId)
     }
     if (botHomeAgent(bot, of) !== undefined) {
       return record.sessionId

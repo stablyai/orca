@@ -1,3 +1,4 @@
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 // A replaced Chat's unsent queued messages move to the new Chat, in order, so they run there next.
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -76,16 +77,40 @@ export async function carryQueuedMessages(
   host: QueuedCarryHost,
   from: string | null,
   to: string,
-  moveRunChat: MoveRunChat
-): Promise<void> {
+  moveRunChat: MoveRunChat,
+  {
+    retryOnFailure = false,
+    expectedContext,
+    assertDestination
+  }: {
+    retryOnFailure?: boolean
+    expectedContext?: string | null
+    assertDestination?: () => void
+  } = {}
+): Promise<boolean> {
   if (!from || !host.deps.store.getConversation(from)) {
-    return
+    return false
   }
+  let retained = false
   try {
     const source = (await host.conversation(from)).journal.queuedMessages
     const target = (await host.conversation(to)).journal.queuedMessages
+    const serialize = (work: () => Promise<void>) =>
+      host.serialize(from, () => host.serialize(to, work))
     for (const { messageId } of (await source.list()).filter(carried)) {
-      await host.serialize(from, async () => {
+      await serialize(async () => {
+        assertDestination?.()
+        const destination = host.deps.store.getConversation(to)
+        if (!destination) {
+          throw new Error('bot_home_changed')
+        }
+        if (
+          expectedContext !== undefined &&
+          expectedContext !== (destination.providerContextBoundary?.operationId ?? null)
+        ) {
+          retained = true
+          return
+        }
         const card = await source.get(messageId)
         if (!carried(card) || (await source.editHeld(messageId))) {
           return
@@ -93,12 +118,19 @@ export async function carryQueuedMessages(
         if (card.body.connectorDelivery) {
           // Its reply is owed from the chat that took it: withdrawn there, its sender is told it
           // stopped, and its next message reaches the new Chat.
+          assertDestination?.()
           await source.withdraw([messageId])
+          return
+        }
+        const existing = await target.get(messageId)
+        if (existing && existing.fingerprint !== agentSessionSendBodyFingerprint(to, card.body)) {
+          retained = true
           return
         }
         const hold = card.state === 'returned' ? QUEUED_MESSAGE_PAUSED_SEND_FAILED : card.holdReason
         const options = carriedOptions(host, card, from, to)
         // No steer: the turn it was meant to join stays in the old Chat, so it runs as its own turn.
+        assertDestination?.()
         await target.insert({
           messageId,
           body: card.body,
@@ -109,10 +141,16 @@ export async function carryQueuedMessages(
         })
         moveBotRunSends(host, card, from, to)
         await carryRun(moveRunChat, card, from, to)
+        assertDestination?.()
         await source.withdraw([messageId])
       })
     }
   } catch (error) {
+    if (retryOnFailure) {
+      throw error
+    }
     console.warn('[bots] could not move queued messages to the new Chat', error)
+    retained = true
   }
+  return retained
 }

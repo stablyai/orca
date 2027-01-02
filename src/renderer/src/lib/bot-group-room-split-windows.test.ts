@@ -1,3 +1,4 @@
+import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 // @vitest-environment happy-dom
 // A group room whose tab, or whose whole home, another desktop window holds, from the window that
 // opens it. Main's answers here are the ones group-room-tab-windows.test.ts gets from the real main.
@@ -13,7 +14,10 @@ import {
 } from '../../../shared/window-ownership/window-claims'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import {
+  openAfterChatRequest,
+  watchChatOpenIntent
+} from '@/lib/agent-session/open/chat-open-intent'
 import { openBotGroupMemberRoom } from '@/lib/agent-session/open/open-bot-group-member-room'
 import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { refreshLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
@@ -396,6 +400,48 @@ describe('opening a room', () => {
       })
     }
     expect(select).not.toHaveBeenCalled()
+  })
+
+  it('opens the requested chat ahead of an earlier external link', async () => {
+    openWindow({ snapshot: HOME_HERE })
+    standOn('before')
+    const link = Promise.withResolvers<void>()
+    const earlier = runBotThreadOpen('earlier-link', async (signal) => {
+      await link.promise
+      if (!signal.aborted) {
+        standOn('picked')
+      }
+    })
+    const request = Promise.withResolvers<string>()
+    const opened = openAfterChatRequest(
+      () => request.promise,
+      async (folderId) => {
+        standOn(folderId)
+        return true
+      }
+    )
+    link.resolve()
+    await earlier
+    request.resolve(FOLDER_ID)
+    expect(await opened).toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(WS)
+  })
+
+  it('keeps later workspace navigation when a chat request finishes late', async () => {
+    openWindow({ snapshot: HOME_HERE })
+    standOn('before')
+    const request = Promise.withResolvers<string>()
+    const opened = openAfterChatRequest(
+      () => request.promise,
+      async () => {
+        standOn(FOLDER_ID)
+        return true
+      }
+    )
+    const after = standOn('picked')
+    request.resolve('new-home')
+    expect(await opened).toBe(false)
+    expect(useAppStore.getState().activeWorktreeId).toBe(after)
   })
 
   it('reports a member room main refused after going back from the home it brought up', async () => {

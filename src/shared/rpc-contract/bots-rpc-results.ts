@@ -157,8 +157,8 @@ export type BotRpcResults = {
   'bots.avatar.slackIcon.upload': { stored: boolean }
   'bots.avatar.slackIcon.wanted': { wanted: boolean; current: boolean }
   'bots.avatar.upload': { bot: Bot }
-  'bots.chat.open': { sessionId: string }
-  'bots.chat.reset': { sessionId: string }
+  'bots.chat.open': { sessionId: string; finalizationPending?: true; queueRetained?: true }
+  'bots.chat.reset': { sessionId: string; finalizationPending?: true; queueRetained?: true }
   'bots.chatTree': BotChatTreeRead
   'bots.chats': { bot: string; chats: BotChatRow[] }
   'bots.chats.adoptContinuedHome': { adopted: boolean }

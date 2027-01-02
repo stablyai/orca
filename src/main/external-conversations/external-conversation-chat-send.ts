@@ -33,6 +33,7 @@ export async function deliverToChat(
   delivery: ConnectorMessage & {
     signal: AbortSignal
     admitted?: () => (() => void) | void
+    assertDeliveryReady?: (sessionId: string) => void
     deliveryId?: string
     images?: readonly string[]
     resolveSwitch?: BotThreadSwitch['resolve']
@@ -214,6 +215,7 @@ async function sendConnectorTurn(
         ) {
           throw new Error('prompt_not_pending')
         }
+        delivery.assertDeliveryReady?.(link.sessionId)
         admit()
       }
     }

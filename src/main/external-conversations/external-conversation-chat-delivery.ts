@@ -276,6 +276,7 @@ export class ChatDeliveries {
     const outcome = await deliverToChat(host, chatLink(key, target), {
       ...delivery,
       ...(target.botSwitch ? { resolveSwitch: target.botSwitch.resolve } : {}),
+      assertDeliveryReady: chats?.assertDeliveryReady,
       admitted
     }).finally(() => {
       sending.delete(attempt)

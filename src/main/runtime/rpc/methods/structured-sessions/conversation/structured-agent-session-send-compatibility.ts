@@ -1,3 +1,6 @@
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
+import { sessionHandoffPending } from '../../../../../bots/workspaces/bot-home-replacement-finalization'
 import {
   AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY
@@ -25,6 +28,24 @@ import {
 import { requirePersonInteractionCaller } from '../../../callers/require-person-caller'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
+/** A send this host recorded replays its answer in `host.send`; the pending-handoff fence only stops first runs. */
+async function sendReceiptRecorded(
+  store: Pick<StructuredAgentSessionHost['deps']['store'], 'readCommandReceipt'>,
+  operationId: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  try {
+    const read = await store.readCommandReceipt(
+      { kind: 'global' },
+      operationId,
+      signal ? { signal } : undefined
+    )
+    return read.verdict !== 'absent'
+  } catch {
+    return false
+  }
+}
+
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
 export async function sendStructuredAgentSessionForClient(
@@ -45,11 +66,35 @@ export async function sendStructuredAgentSessionForClient(
     requireStructuredAgentAudience(context, params.targetSelection.agent)
   }
   await assertConfinedTeammateImageBlocks(context, params.body.blocks)
+  const bot = botOfSession(context.runtime.parts.bots.records, params.envelope.sessionId, host)
+  if (
+    bot &&
+    !(await sendReceiptRecorded(host.deps.store, params.envelope.clientOperationId, context.signal))
+  ) {
+    // A person's send heals a pending handoff like the delivery paths do; if it still is unfinished,
+    // refuse definitely so the composer keeps the text instead of reading the throw as uncertain.
+    await runtimeBotChats(context.runtime).resumePendingHandoff(bot.id, params.envelope.sessionId)
+    const fresh = botOfSession(context.runtime.parts.bots.records, params.envelope.sessionId, host)
+    if (fresh && sessionHandoffPending(fresh, params.envelope.sessionId)) {
+      return {
+        ok: false,
+        refusal: {
+          code: 'agent_session_conflict',
+          message:
+            'This Home Chat is still finishing its handoff. Your message was not sent; try again in a moment.'
+        }
+      }
+    }
+  }
   // What a person writes here ends the bot's move, as what comes from outside does.
   const { departures } = context.runtime.parts.bots.records
   if (departures.leaving().size > 0) {
-    const bot = pausedBotOfChat(context.runtime, params.envelope.sessionId)
-    void (bot && departures.leaving().has(bot.id) && departures.turnsAway(bot.id))
+    const leavingBot = pausedBotOfChat(context.runtime, params.envelope.sessionId)
+    void (
+      leavingBot &&
+      departures.leaving().has(leavingBot.id) &&
+      departures.turnsAway(leavingBot.id)
+    )
   }
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)

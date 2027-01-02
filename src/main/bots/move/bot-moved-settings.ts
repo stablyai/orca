@@ -55,6 +55,7 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   pastOwners: 'goes',
   chatSessionId: 'chat',
   homePermissionFollowed: 'chat',
+  homeHandoffs: 'chat',
   shares: 'chat',
   itemsSeen: 'event',
   itemsCleared: 'event',
@@ -118,7 +119,7 @@ export function settingsHere(
       FIELDS[field as keyof Bot] === 'event' ? eventsIn(value) : value
     ])
   )
-  const { chatSessionId, homePermissionFollowed, shares } = sent
+  const { chatSessionId, homePermissionFollowed, homeHandoffs, shares } = sent
   return BotSchema.partial().parse({
     ...moved,
     chatSessionId: chatHere(chatSessionId) ?? null,
@@ -128,6 +129,31 @@ export function settingsHere(
         Object.entries(homePermissionFollowed).flatMap(([id, mode]) => {
           const here = chatHere(id)
           return here ? [[here, mode]] : []
+        })
+      ),
+    homeHandoffs:
+      homeHandoffs &&
+      Object.fromEntries(
+        Object.entries(homeHandoffs).flatMap(([person, receipt]) => {
+          const sessionId = chatHere(receipt.sessionId)
+          return sessionId
+            ? [
+                [
+                  person,
+                  {
+                    ...receipt,
+                    sessionId,
+                    // A replaced Chat may stay behind (cleared or deleted): null keeps the receipt parseable.
+                    replaced: chatHere(receipt.replaced) ?? null,
+                    // An operation id of the provider boundary, never a chat id: it needs no remapping.
+                    context: receipt.context,
+                    // A root of the source host; no destination root is known here, and a stale one
+                    // would misdirect unread-mail cleanup and adoption matching.
+                    replacedRoot: undefined
+                  }
+                ]
+              ]
+            : []
         })
       ),
     shares: shares?.map((share) => {

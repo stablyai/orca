@@ -1,3 +1,4 @@
+import { BOTS_HOME_HANDOFF_RETRY_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
@@ -24,15 +25,67 @@ import { callBots, findBot } from './bot-client'
 
 export { callBots, findBot }
 
+function parseHostStatusCapabilities(raw: unknown): readonly string[] | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null
+  }
+  if (!('capabilities' in raw) || raw.capabilities === undefined) {
+    return []
+  }
+  if (!Array.isArray(raw.capabilities)) {
+    return null
+  }
+  const result: string[] = []
+  for (let i = 0; i < raw.capabilities.length; i += 1) {
+    const entry: unknown = raw.capabilities[i]
+    if (typeof entry !== 'string') {
+      return null
+    }
+    result.push(entry)
+  }
+  return result
+}
+
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await callBots(client, 'bots.chat.reset', {
-      ...callerChat(),
-      ...(botId ? { botId } : {})
+    const retry = getPresentStringFlag(flags, 'retry-handoff')
+    const params = { ...callerChat(), ...(botId ? { botId } : {}) }
+    const result = retry
+      ? await client.call('bots.chat.reset', params, {
+          requestSelection: {
+            // The relayed route reads the host's status on another socket than the reset rides,
+            // so a host swapped in between never sees this check and would run it as a new Home.
+            separateSocketRefusal:
+              'A Home Chat handoff retry cannot be verified through a paired machine’s WSL host. Nothing was sent; run `orca bot new-chat --retry-handoff` inside that WSL host.',
+            paramsForStatus: (raw) => {
+              const capabilities = parseHostStatusCapabilities(raw)
+              if (
+                capabilities === null ||
+                !capabilities.includes(BOTS_HOME_HANDOFF_RETRY_CAPABILITY)
+              ) {
+                throw new RuntimeClientError(
+                  'incompatible_runtime',
+                  'Update Orca on the bot’s host to retry a Home Chat handoff.'
+                )
+              }
+              return { ...params, expectedHomeSessionId: retry, resumeFinalization: true }
+            }
+          }
+        })
+      : await callBots(client, 'bots.chat.reset', params)
+    printResult(result, json, ({ sessionId, finalizationPending, queueRetained }) => {
+      if (finalizationPending) {
+        return `The Home Chat handoff is pending. From the new Home Chat, or outside the bot with --bot, run orca bot new-chat --retry-handoff ${sessionId}.${queueRetained ? ' Some queued messages stayed in the previous chat.' : ''}`
+      }
+      if (queueRetained) {
+        return 'The Home Chat is ready. Some queued messages stayed in the previous chat.'
+      }
+      return retry
+        ? 'Finished the Home Chat handoff.'
+        : 'Started a new Home Chat. The old one stays in history.'
     })
-    printResult(result, json, () => 'Started a new Home Chat. The old one stays in history.')
   },
   'bot memory forget': async ({ flags, client, json }) => {
     const fact = getOptionalStringFlag(flags, 'fact')
