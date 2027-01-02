@@ -73,7 +73,12 @@ it('refuses a worktree re-added at the same path and branch, then accepts it onc
   const refresh = vi.fn()
   await expect(check(shown, worktree, refresh)).rejects.toThrow('Orca left it in place')
   expect(refresh).toHaveBeenCalledOnce()
-  await expect(check((await listed()).checkoutId)).resolves.toBeUndefined()
+  const current = (await listed()).checkoutId
+  await expect(check(current)).resolves.toBeUndefined()
+  git(repo, 'worktree', 'move', worktree, join(root, 'moved'))
+  await expect(assertShownCheckout(repo, worktree, shown, {}, refresh, current)).rejects.toThrow(
+    'Orca left it in place'
+  )
 })
 
 it('checks nothing when the list had no id or an older client sends none', async () => {

@@ -78,7 +78,11 @@ Client.prototype.exec = function (this: Client, ...args: unknown[]) {
       ? 'start'
       : /kill -(TERM|KILL)/u.test(command)
         ? 'kill'
-        : 'other'
+        : command.includes('HOLDER_EXITED_OK')
+          ? 'fence-taken-over'
+          : command.includes('HOLDER_EXITED ')
+            ? 'fence-asked'
+            : 'other'
   const at = Date.now() / 1000
   say('exec', { what, head: what === 'other' ? plain(label).slice(0, 110) : undefined })
   const done = args.at(-1)

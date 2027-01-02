@@ -325,4 +325,29 @@ Product findings, the same on both chips. These cases are FAIL by this rule, not
 - `late_after`, `late_before`: the check found the hung server in time, but the desktop that had started it was closed, and the fence it left blocked every try. The server stayed hung.
 - `reused`: the other process was left alone, but the dead server's lock was taken for a live owner, because only the process number was compared and not its start time. There was no recovery.
 
-The counted run of this part waits for a decision on both.
+## Both decided and mended; added before the next pilot and before any counted run
+
+Product, new since that pilot:
+
+- A desktop clears another one's start lock before it judges the server, only if the lock's holder is proven gone and no update journal is there. Age alone never clears it on this path.
+- A process number counts as reused only if all of this holds: same machine, boot, process and time namespace; the recorded start time differs from the process's; that process started after the lock's last refresh; the lock is over 5 minutes old; the clock has not been set since the lock was written. Any doubt reads as a living owner. The runtime file with the same number follows the same rule.
+
+Changed limit: `reused` 240 s -> **480 s**. The lock has to be 5 minutes old first: 60 for the server to end, 300, 60 to the next try, 25 for the start, 35 for the rest.
+
+| Row, per chip             | What happens                                                                                                                                                                                 | Cases  |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `fence_slow`              | The desktop that started the hung server lives, on a line that delays every byte by 1 s each way                                                                                             | 2      |
+| `fence_paused`            | That desktop is paused (SIGSTOP) for 1300 s, past the 20 minutes after which other paths take a lock by age, then goes on                                                                    | 1      |
+| `fence_journal`           | That desktop is gone and an update's journal lies beside its lock; watched for 480 s                                                                                                         | 2      |
+| `owner_bun`, `owner_node` | A real server of that kind: living, paused 330 s, with a wrong start time, with each of six fields missing, null or odd, asked from another time namespace, then dead with its number reused | 2 each |
+
+Who owns the profile (`owner_*`), 45 questions per case, each put to both copies of the check, the one inside the Bun server and the script on Node:
+
+- PASS: a living or paused server is never CLEAR, whatever its lock says. The reused number is LIVE while the lock is fresh and CLEAR once it is over 5 minutes old. With any field damaged, or asked from another time namespace, it is not CLEAR. The paused server goes on and answers, and after the reuse one start brings up exactly one server and leaves the other process alone.
+- One CLEAR where it must not be is a FAIL of the whole change, on either chip.
+
+`fence_slow`, `fence_paused`: the lock's holder is seen alive all the time, another desktop asked for the lock, and it was not taken over; the hung server runs on until the lock is free; then back within 540 s, terminals survive. `fence_journal`: lock, journal, record and server unchanged for 480 s. That host stays down until someone acts, a known limit.
+
+`late_*` besides: the lock was taken over from the closed desktop.
+
+Known limit: a number reused by a process of another user reads as a living owner, because its namespace cannot be read.

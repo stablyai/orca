@@ -153,7 +153,9 @@ export async function withOrcadActivationLock<T>(
 /** Recover stale, previous-boot or proven exited-own fences; a fresh live owner remains busy. */
 export async function withStaleOrcadActivationRecoveryLock<T>(
   options: OrcadActivationLockOptions,
-  run: (control: Pick<OrcadActivationLockControl, 'retain'>) => Promise<T>
+  run: (control: Pick<OrcadActivationLockControl, 'retain'>) => Promise<T>,
+  /** Without `byAge`, only a holder proven gone loses the fence. */
+  { byAge = true }: { byAge?: boolean } = {}
 ): Promise<T> {
   const lockRoot = orcadActivationTransactionRoot(options.host, options.remoteHome)
   const token = randomUUID()
@@ -162,7 +164,7 @@ export async function withStaleOrcadActivationRecoveryLock<T>(
   await acquireInstallLock(options.conn, lockRoot, options.host, {
     signal: options.signal,
     relayGcClaim: false,
-    allowStaleTakeover: true,
+    allowStaleTakeover: byAge,
     waitTimeoutMs: 0,
     probeExitedHolder: isLinuxSshLockHost(options.conn, options.host),
     waitToConfirmExitedHolder: true,

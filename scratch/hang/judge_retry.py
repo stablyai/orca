@@ -88,6 +88,7 @@ def judge(directory):
             if not took or took['pid'] != second['pid']: bad.append('the number was not reused')
             demands['the other process untouched'] = bool(after and after['alive'])
         if kind.startswith('late'):
+            facts['lock taken over'] = [[round(e['t'] - second['began'], 1), e['what']] for e in desks['a'] if e['kind'] == 'exec' and e['what'].startswith('fence-')]
             idle = one(events, 'idle')
             facts['tries after the start'] = [round(t - second['began'], 1) for t in try_times(desks['a']) if second['began'] < t < back['at'].get('a', 1e12)]
             demands['no start'] = idle['started_since'] == 0
@@ -102,6 +103,34 @@ def judge(directory):
             if facts['tries'][0] < 8: bad.append('the new path hardly ran')
             demands |= {'no start': idle['started_since'] == 0, 'slower after ten minutes': 1 <= facts['tries'][1] <= 4}
         if when == 'before': demands['one stop, by one desktop'] = len(takers) == 1
+    elif kind.startswith('fence'):
+        kept, back = one(events, 'fence'), one(events, 'back')
+        if not kept or not kept['seen'] or not (back or kept['how'] == 'journal'):
+            return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
+        first, a = kept['seen'][0], desks['a']
+        owner = first[1]
+        end = next((s[0] for s in kept['seen'] if s[1] != owner), kept['until'])
+        inside = [e for e in a if kept['began'] <= e['t'] <= end]
+        asked_for = [e['t'] for e in inside if e['kind'] == 'exec' and e['what'] == 'fence-asked']
+        taken = [e['t'] for e in inside if e['kind'] == 'exec' and e['what'] == 'fence-taken-over']
+        every = checks(a)
+        facts |= {'held for': round(end - kept['began'], 1), 'asked': len(asked_for), 'changes': len(kept['seen']) - 1, 'checks': [[round(c['from'] - kept['began'], 1), c['said']] for c in every]}
+        if not owner: bad.append('no lock to begin with')
+        if kept['how'] == 'journal':
+            if not first[4]: bad.append('no journal')
+            if first[2]: bad.append('the holder was still there')
+            demands |= {'everything as it was': all(s[1] == owner and s[4:] == first[4:] for s in kept['seen']) and not taken}
+        else:
+            if first[3] != 'held' or any(not s[2] for s in kept['seen'] if s[0] < end): bad.append('the holder was not there all the time')
+            if not asked_for: bad.append('nobody asked for the lock')
+            up = one(events, 'moved')
+            if not up:
+                return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
+            held = terminals(up, events, up['health'] or {})
+            facts |= {'back after the lock was free': back['took'], 'terminals': {k: v for k, v in held.items() if v is not True}}
+            demands |= {'lock never taken from a living desktop': not taken and (kept['how'] == 'slow' or end == kept['until']), 'server kept while the lock was held': all(s[6] for s in kept['seen'] if s[0] < end),
+                        'back in time': back['ok'] and back['took'] <= kept['limit'] and bool(back['answer'] and back['answer']['ok']),
+                        'terminals survive': not any(v is False for v in held.values())}
     elif kind.startswith('stopped'):
         down = one(events, 'still-down')
         if not down or down['watched'] < 600 and not down['started_since']:
@@ -154,7 +183,7 @@ def judge(directory):
     lost = [k for k, v in demands.items() if not v]
     # These count against the change even when the case itself went wrong.
     worst = {'no other process called hung', 'nothing stopped before that', 'never two servers at once', 'one stop, by one desktop', 'terminals survive', 'no start', 'the other process untouched',
-             'same server all the time', 'same server, now published', 'never called hung', 'the host is as the answer says'}
+             'same server all the time', 'same server, now published', 'never called hung', 'the host is as the answer says', 'everything as it was', 'lock never taken from a living desktop', 'server kept while the lock was held'}
     return name, 'FAIL' if lost and not bad or worst & set(lost) else 'INVALID' if bad else 'PASS', {**facts, 'not met': lost, 'bad': bad}
 
 if __name__ == '__main__':

@@ -5,6 +5,7 @@ import {
 } from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { clearFenceOfGoneDesktop } from '../activation/orcad-activation-fence-hold'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
 import {
@@ -52,6 +53,7 @@ export async function leaveFailedBunServer(
   if (!pair) {
     return false
   }
+  await clearFenceOfGoneDesktop(options)
   const bunDir = orcadSlotDir(options, pair.bun)
   const nodeDir = orcadSlotDir(options, pair.node)
   const stopHungStart =

@@ -49,16 +49,34 @@ export async function orcadActivationFenceRefusal(
       }
 }
 
+/** A desktop that quit during a start leaves its fence, and nobody else may act on that start until it is gone. */
+export async function clearFenceOfGoneDesktop(options: OrcadActivationLockOptions): Promise<void> {
+  if (
+    (await orcadActivationFenceExists(options)) &&
+    !(await readOrcadActivationTransaction(options))
+  ) {
+    // Age alone could be a paused desktop.
+    await clearAbandonedFence(options, { byAge: false })
+  }
+}
+
 /** Drop a stale fence only after rechecking under takeover that no journal appeared. */
-async function clearAbandonedFence(options: OrcadActivationLockOptions): Promise<boolean> {
+async function clearAbandonedFence(
+  options: OrcadActivationLockOptions,
+  takeover?: { byAge: false }
+): Promise<boolean> {
   try {
-    return await withStaleOrcadActivationRecoveryLock(options, async (lock) => {
-      if (await readOrcadActivationTransaction(options)) {
-        lock.retain()
-        return false
-      }
-      return true
-    })
+    return await withStaleOrcadActivationRecoveryLock(
+      options,
+      async (lock) => {
+        if (await readOrcadActivationTransaction(options)) {
+          lock.retain()
+          return false
+        }
+        return true
+      },
+      takeover
+    )
   } catch {
     // Failed takeover leaves the fence intact for normal refusal classification.
     return false

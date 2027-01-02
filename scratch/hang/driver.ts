@@ -25,6 +25,9 @@ import {
   withActivatedVersion
 } from '../../src/main/managed-server/activation/orcad-activation-record'
 
+import { initialOrcadActivationAdmissionCommand } from '../../src/main/managed-server/activation/orcad-initial-activation-admission'
+import { createOrcadActivationTransaction } from '../../src/main/managed-server/activation/orcad-activation-transaction-transitions'
+import { writeOrcadActivationTransaction } from '../../src/main/managed-server/activation/orcad-activation-transaction-store'
 import { decommissionRemoteOrcad } from '../../src/main/managed-server/install/orcad-remote-decommission'
 import { readFileSync } from 'node:fs'
 import { get } from 'node:http'
@@ -285,6 +288,31 @@ async function run(): Promise<void> {
     const up = await answering()
     const answer = await signedIn(keptPairing(rest[0] ?? ''), up?.endpoint)
     say({ version: up?.version, ok: answer.ok, code: answer.ok ? undefined : answer.error.code })
+  } else if (command === 'owner') {
+    // Who owns the profile, asked with the Bun server's built-in copy and with the script on Node.
+    const line = (dir: string): string =>
+      initialOrcadActivationAdmissionCommand(host, options.userDataDir, dir, options.nodePath)
+    const commands = { bun: line(bunDir), node: line(nodeDir) }
+    say({
+      commands,
+      bun: (await execCommand(conn, commands.bun, { wrapCommand: true })).trim(),
+      node: (await execCommand(conn, commands.node, { wrapCommand: true })).trim()
+    })
+  } else if (command === 'journal') {
+    // What an app update writes down before it touches the running server.
+    const record = await readOrcadActivationRecord(options)
+    await writeOrcadActivationTransaction(
+      options,
+      createOrcadActivationTransaction({
+        transactionId: '11111111-2222-4333-8444-555555555555',
+        candidateVersion: node,
+        appVersion: '1.4.329',
+        recordBefore: record,
+        snapshotDirName: 'probe',
+        now: new Date()
+      })
+    )
+    say({ written: true })
   } else if (command === 'exec') {
     say({ out: await execCommand(conn, rest.join(' ')) })
   } else {

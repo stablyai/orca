@@ -2,7 +2,7 @@
   {
     "arch": "x64",
     "part": "pilot-f",
-    "rows": "reused+pace+two_gaveup+late_after+late_before+moved+slow_starved",
+    "rows": "late_after+late_before+reused+fence_slow+fence_journal+fence_paused",
     "rounds": 1,
     "first": 1
   },
@@ -15,9 +15,17 @@
     "first": 1
   },
   {
+    "arch": "x64",
+    "part": "pilot-h",
+    "script": "owner",
+    "rows": "bun+node",
+    "rounds": 1,
+    "first": 1
+  },
+  {
     "arch": "arm64",
     "part": "pilot-f",
-    "rows": "reused+pace+two_gaveup+late_after+late_before+moved+slow_starved",
+    "rows": "late_after+late_before+reused+fence_slow+fence_journal+fence_paused",
     "rounds": 1,
     "first": 1
   },
@@ -26,6 +34,14 @@
     "part": "pilot-g",
     "script": "switch",
     "rows": "builtin-first+system-first",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-h",
+    "script": "owner",
+    "rows": "bun+node",
     "rounds": 1,
     "first": 1
   }

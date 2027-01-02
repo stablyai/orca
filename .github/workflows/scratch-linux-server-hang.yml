@@ -95,7 +95,7 @@ jobs:
     needs: [driver, servers]
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 14
       matrix:
         include: ${{ fromJSON(needs.driver.outputs.matrix) }}
     name: ${{ matrix.part }} ${{ matrix.arch }}

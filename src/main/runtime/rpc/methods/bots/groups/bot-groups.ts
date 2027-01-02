@@ -15,6 +15,7 @@ import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod, type RpcContext } from '../../../core'
+import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 
 async function botGroups(runtime: OrcaRuntimeService) {
@@ -23,9 +24,12 @@ async function botGroups(runtime: OrcaRuntimeService) {
   return bots.runtimeBotGroups(runtime)
 }
 
-/** Rooms are run by their human owner, on the desktop or a paired device. */
+/** Rooms are run by their human owner, on the desktop or a paired device (never an agent CLI). */
 export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
-  if (context.caller?.kind === 'desktop' || context.caller?.kind === 'paired-device') {
+  if (
+    context.caller?.kind === 'desktop' ||
+    (context.caller?.kind === 'paired-device' && !isAgentRpcCaller(context.caller))
+  ) {
     return
   }
   throw new Error(
