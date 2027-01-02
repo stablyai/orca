@@ -16,6 +16,11 @@ import type { GitLabPartialFailure } from './gitlab/merge-gitlab-task-rows'
 import { getRepoBackedTaskEmptyState } from './task-page-empty-state'
 import { isGitLabIssueFilter, isGitLabMRFilter } from './task-page-source-context'
 import { useTaskSearchDebouncedApply } from './use-task-search-debounced-apply'
+import {
+  loadGitLabTaskView,
+  saveGitLabTaskView,
+  type GitLabTaskView
+} from './gitlab/gitlab-task-view-storage'
 export function useTaskPageProviderState(
   groups: Pick<TaskPageGroups, 'taskPage' | 'repoScope' | 'listOptions' | 'sourceState'>
 ) {
@@ -65,8 +70,14 @@ export function useTaskPageProviderState(
   const [githubMode, setGithubMode] = useState<'items' | 'project'>('items')
 
   // Like Linear, fetch GitLab directly for the primary repo without GitHub’s workItemsCache/aggregation path.
-  const [gitlabFilter, setGitlabFilter] = useState<GitLabTaskFilter | GitLabIssueFilter>('opened')
-  const [gitlabMRInvolvement, setGitlabMRInvolvement] = useState<GitLabMRInvolvement | null>(null)
+  // Seed from the saved view so the first list request already carries it.
+  const [savedGitlabTaskView] = useState(loadGitLabTaskView)
+  const [gitlabFilter, setGitlabFilter] = useState<GitLabTaskFilter | GitLabIssueFilter>(
+    savedGitlabTaskView.filter
+  )
+  const [gitlabMRInvolvement, setGitlabMRInvolvement] = useState<GitLabMRInvolvement | null>(
+    savedGitlabTaskView.mrInvolvement
+  )
   const [gitlabSearchInput, setGitlabSearchInput] = useState('')
   const [appliedGitlabSearch, setAppliedGitlabSearch] = useState('')
   // GitLab search is not restored on a later visit, so there is no resume state to wait for.
@@ -89,7 +100,7 @@ export function useTaskPageProviderState(
   })
   const gitlabDialogItem = pageData.openGitLabWorkItem ?? null
 
-  const [gitlabView, setGitlabView] = useState<'issues' | 'mrs' | 'todos'>('mrs')
+  const [gitlabView, setGitlabView] = useState<GitLabTaskView>(savedGitlabTaskView.view)
   const gitlabTodosRepoKey = primaryRepo?.path
     ? JSON.stringify([primaryRepo.id, getRepoExecutionHostId(primaryRepo), primaryRepo.path])
     : null
@@ -124,6 +135,25 @@ export function useTaskPageProviderState(
   if (!gitlabFilterIsValid) {
     setGitlabFilter('opened')
   }
+  const persistedGitlabTaskViewRef = useRef(savedGitlabTaskView)
+  useEffect(() => {
+    // Compare values: StrictMode replays mount effects, so a first-run flag would still write.
+    const persisted = persistedGitlabTaskViewRef.current
+    if (
+      persisted.view === gitlabView &&
+      persisted.filter === activeGitlabFilter &&
+      persisted.mrInvolvement === gitlabMRInvolvement
+    ) {
+      return
+    }
+    const next = {
+      view: gitlabView,
+      filter: activeGitlabFilter,
+      mrInvolvement: gitlabMRInvolvement
+    }
+    persistedGitlabTaskViewRef.current = next
+    saveGitLabTaskView(next)
+  }, [activeGitlabFilter, gitlabMRInvolvement, gitlabView])
   const displayedGitLabItems = useMemo(() => {
     if (gitlabView === 'issues') {
       return gitlabItems.filter((item) => item.type === 'issue')
