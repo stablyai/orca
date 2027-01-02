@@ -33,7 +33,7 @@ class Case:
         self.home = f'{home_root}/{self.user}'
         self.data = f'{self.home}/.orca-data'
         self.env, self.kind, self.expect = env or {}, kind, expect
-        self.dir = f'{OUT}/{name}'
+        self.mount, self.dir = None, f'{OUT}/{name}'
         os.makedirs(self.dir, exist_ok=True)
         self.events, self.procs, self.pid = [], [], None
 
@@ -109,12 +109,16 @@ class Case:
             ids |= {int(r[0]) for r in rows if int(r[1]) in ids}
         return [(int(r[0]), r[2]) for r in rows if int(r[0]) in ids]
 
-    def io_readable(self):
-        """Asked as the server's own user over the same SSH path the check uses."""
+    def io_state(self):
+        """Asked as the server's own user over the same SSH path the check uses. Ended children are listed apart."""
         pids = ' '.join(str(p) for p, _ in self.family())
-        answer = self.drive('exec', f'for p in {pids}; do if grep -q ^wchar: /proc/$p/io 2>/dev/null; then echo ok; else echo no; fi; done')
+        answer = self.drive('exec', f'for p in {pids}; do s=$(sed "s/.*) //" /proc/$p/stat 2>/dev/null | cut -c1); '
+                            'if grep -q ^wchar: /proc/$p/io 2>/dev/null; then echo "$s:ok"; else echo "$s:no"; fi; done; '
+                            f'echo "wchan=$(cat /proc/{self.pid}/wchan)"')
         words = answer.get('out', '').split()
-        return bool(words) and all(w == 'ok' for w in words)
+        rows = [w for w in words if ':' in w and not w.startswith(':')]
+        return {'io_ok': any(w[0] != 'Z' for w in rows) and all(w.endswith('ok') for w in rows if w[0] != 'Z'),
+                'zombies_unreadable': sum(w == 'Z:no' for w in rows), 'seen_by_user': words}
 
     def daemon(self):
         """Sockets of the server whose other end belongs to its terminal daemon, connected right now."""
@@ -131,12 +135,12 @@ class Case:
         return {'pids': daemons, 'links': links}
 
     def check(self, label='check', **env):
-        before = {'io_ok': self.io_readable(), 'age': round(self.age(), 1), 'published': self.published(),
+        before = {**self.io_state(), 'age': round(self.age(), 1), 'published': self.published(),
                   'main': self.main_thread(), 'daemon': self.daemon()}
         answer = self.drive('check', **env)
         end = {'alive': self.alive()}
         if end['alive']:
-            end |= {'io_ok': self.io_readable(), 'published': self.published(), 'main': self.main_thread(), 'daemon': self.daemon()}
+            end |= {**self.io_state(), 'published': self.published(), 'main': self.main_thread(), 'daemon': self.daemon()}
         self.note(label, before=before, answer=answer, end=end)
         return answer
 
@@ -154,6 +158,9 @@ class Case:
             except OSError:
                 pass
         sh(f'pkill -KILL -u {self.user}', check=False)
+        if self.mount:
+            time.sleep(1)
+            sh(f'umount {self.mount} || umount -l {self.mount}', check=False)
 
 def full_pipe(path, owner):
     """A pipe with no room left and a reader that never reads: whoever writes to it waits for good."""

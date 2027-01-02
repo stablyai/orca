@@ -63,10 +63,15 @@ def judge(directory):
         begin = answer.get('started', e['t'] * 1000) / 1000
         w = window(raw, begin, begin + answer.get('tookMs', 0) / 1000, pid)
         long = window(raw, begin, begin + 120, pid)
-        said, why, bad = answer.get('answer'), reasons(w), []
+        # Thread states a moment before and after count too: a check that ends at its first look has no window.
+        took = answer.get('tookMs', 0) / 1000
+        near = window(raw, begin - 1, begin + took + 1, pid)
+        said, why, bad = answer.get('answer'), reasons({**w, 'states': near['states']}), []
+        if before.get('zombies_unreadable'): why.append('zombie')
         if said not in ('HUNG', 'OTHER'): bad.append('no answer: ' + str(answer.get('error'))[:120])
         if not answer.get('ssh2'): bad.append('not over ssh2')
         if not before['io_ok'] or (end['alive'] and not end['io_ok']): bad.append('counters unreadable')
+        zombies = before.get('zombies_unreadable', 0)
         family = kind.split('-', 1)[0]
         if family in ('hang', 'fs'):
             if not end['alive'] or before['published'] or end.get('published'): bad.append('not a hang')

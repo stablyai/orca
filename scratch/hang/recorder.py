@@ -50,6 +50,18 @@ def sample(root):
         except OSError:
             pass
         row['busy'] = busy
+        waits = {}
+        try:
+            for tid in os.listdir(f'/proc/{pid}/task'):
+                try:
+                    where = read(f'/proc/{pid}/task/{tid}/wchan')
+                    if where not in ('0', 'futex_wait_queue', 'futex_do_wait', 'ep_poll', 'do_epoll_wait'):
+                        waits[where] = waits.get(where, 0) + 1
+                except OSError:
+                    pass
+        except OSError:
+            pass
+        row['waits'] = waits
         out.append(row)
     return out
 

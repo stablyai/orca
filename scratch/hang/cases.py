@@ -120,7 +120,9 @@ def put_big(case, data_at=None):
 def put_old(case, target):
     sh(f'mkdir -p {target} && cp {TEMPLATE}/orca-data.json {target}/ && chown -R {case.user}: {target} && chmod 700 {target}')
 
-def slow(case, prepare, checks=2):
+SLOW_FOR = 430
+
+def slow(case, prepare):
     """Watches while the start is slow, then takes the slowness away: a start that was working must now publish."""
     def body():
         case.install()
@@ -131,10 +133,10 @@ def slow(case, prepare, checks=2):
             case.on_launch()
         wait(lambda: not case.alive() or case.published() or case.age() > MIN_AGE + 1, 220)
         case.note('before-checks', alive=case.alive(), published=case.published(), after=round(time.time() - started, 1))
-        for _ in range(checks):
-            if not case.alive() or case.published():
-                break
+        while case.alive() and not case.published() and case.age() < SLOW_FOR:
+            at = time.time()
             case.check()
+            time.sleep(max(0, 30 - (time.time() - at)))
         early = case.published()
         lift()
         done = wait(lambda: case.published() or not case.alive(), 300)
@@ -142,14 +144,15 @@ def slow(case, prepare, checks=2):
                   daemon=case.daemon() if case.alive() else None)
     guarded(case, body)
 
-def on_slow_disk(kind, delay_ms):
+def on_slow_disk(kind, read_ms, write_ms):
     def prepare(case):
-        at, slowly = media.slow_disk(case.user, delay_ms)
-        case.data = f'{at}/data'
+        at, slowly, lift = media.slow_disk(case.user, read_ms, write_ms)
+        case.data, case.mount = f'{at}/data', at
         put_big(case, case.data) if kind == 'read' else put_old(case, case.data)
         sh(f'chmod 700 {case.data}')
         slowly()
-        return lambda: sh(f'dmsetup suspend {case.user}; dmsetup reload {case.user} --table "$(dmsetup table {case.user} | awk \'{{$NF=0; print}}\')"; dmsetup resume {case.user}')
+        case.note('place', fs='ext4 on dm-delay', read_ms=read_ms, write_ms=write_ms)
+        return lift
     return prepare
 
 def on_network(fs, kind, delay_ms, rate, stall_after=None):
@@ -168,9 +171,9 @@ def on_network(fs, kind, delay_ms, rate, stall_after=None):
         else:
             at = f'/media-probe/{case.user}'
             sh(f'mkdir -p {at}')
-            media.sshfs(at, case.user, backing, port)
+            media.sshfs(case, at, backing, port)
         sh('sync; echo 3 > /proc/sys/vm/drop_caches')
-        case.data = f'{at}/data'
+        case.data, case.mount = f'{at}/data', at
         case.note('place', fs=sh(f'findmnt -no FSTYPE {at}').strip(), delay_ms=delay_ms, rate=rate, stall_after=stall_after)
         if stall_after is not None:
             case.on_launch = lambda: threading.Timer(stall_after, lambda: (open(stall, 'w').close(), case.note('network-gone'))).start()
@@ -187,11 +190,13 @@ def starved(case):
     case.data = f'{at}/data'
     sh(f'install -d -m 700 -o {case.user} {case.data}')
     group = f'/sys/fs/cgroup/probe-{case.user}'
-    sh(f'echo +cpu > /sys/fs/cgroup/cgroup.subtree_control || true; mkdir -p {group} && echo "2000 1000000" > {group}/cpu.max')
+    sh(f'echo +cpu > /sys/fs/cgroup/cgroup.subtree_control || true; mkdir -p {group} && echo "1000 1000000" > {group}/cpu.max')
     def catch():
+        # Once it holds its lock: before that, its own start check gives up after about 90 s and the server exits.
+        wait(lambda: os.path.exists(f'{case.data}/orcad.lock') or not case.alive(), 30, 0.002)
         for pid, _ in case.family():
             open(f'{group}/cgroup.procs', 'w').write(str(pid))
-        case.note('starved', cpu_max=read(f'{group}/cpu.max').strip(), at_age=round(case.age(), 2))
+        case.note('starved', cpu_max=read(f'{group}/cpu.max').strip(), at_age=round(case.age(), 2), published=case.published())
     case.on_launch = catch
     return lambda: open(f'{group}/cpu.max', 'w').write('max 1000000')
 
@@ -204,23 +209,26 @@ def lease(case):
     return holder.kill
 
 SLOW = {
-    'disk-read': on_slow_disk('read', 300),
-    'disk-upgrade': on_slow_disk('upgrade', 300),
+    'disk-read': on_slow_disk('read', 80, 80),
+    'disk-upgrade': on_slow_disk('upgrade', 10, 2500),
     'nfs-read': on_network('nfs', 'read', 10, 350_000),
-    'sshfs-read': on_network('sshfs', 'read', 10, 350_000),
+    'nfs-upgrade': on_network('nfs', 'upgrade', 10, 1_500_000),
     'nfs-outage': on_network('nfs', 'outage', 0, 3_000_000, stall_after=15),
+    'nfs-small': on_network('nfs', 'small', 1500, 0),
+    'sshfs-read': on_network('sshfs', 'read', 10, 350_000),
+    'sshfs-upgrade': on_network('sshfs', 'upgrade', 10, 1_500_000),
     'sshfs-outage': on_network('sshfs', 'outage', 0, 3_000_000, stall_after=15),
     'sshfs-small': on_network('sshfs', 'small', 1500, 0),
-    'nfs-small': on_network('nfs', 'small', 1500, 0),
-    'sshfs-upgrade': on_network('sshfs', 'upgrade', 10, 350_000),
     'tmpfs-starved': starved,
     'lock-lease': lease,
 }
 
 def group_slow(round_, names):
-    jobs = [lambda k=k: slow(Case(f'slow-{k}-{round_}', kind=k, expect='KEPT'), SLOW[k]) for k in names]
-    for i in range(0, len(jobs), 4):
-        together(jobs[i:i + 4])
+    """'+' joins kinds that run side by side. Never two NFS mounts at once: the kernel would send both through one relay."""
+    for batch in names:
+        kinds = batch.split('+')
+        assert sum(k.startswith('nfs') for k in kinds) < 2
+        together([lambda k=k: slow(Case(f'slow-{k}-{round_}', kind=k, expect='KEPT'), SLOW[k]) for k in kinds])
 
 def group_bounded(round_):
     """Waits that the product ends by itself: how long do they last?"""
@@ -262,17 +270,17 @@ def healthy(case, lose_file):
         if lose_file:
             sh(f'mv {case.slot}/.orcad-readiness {case.slot}/readiness-kept')
         for _ in range(3 if not lose_file else 2):
+            at = time.time()
             case.check()
+            time.sleep(max(0, 126 - (time.time() - at)))
         if not lose_file:
             case.note('leave', **case.drive('leave'))
-            time.sleep(125)
-            case.note('idle-window', seconds=120)
     guarded(case, body)
 
 def unreadable(case):
     """Hides the counters the way the kernel does for a process that may not be dumped."""
     out = sh(f"gdb -p {case.pid} -batch -nx -iex 'set auto-load no' -ex 'p ((int(*)(int,long,long,long,long))prctl)(4,0,0,0,0)' -ex detach 2>&1 | tail -n 4", check=False)
-    case.note('hide-io', out=out[-300:], io_ok=case.io_readable())
+    case.note('hide-io', out=out[-300:], **case.io_state())
 
 def leave(case):
     def body():
@@ -291,20 +299,36 @@ def group_healthy(round_):
         lambda: leave(Case(f'leave-{round_}', kind='leave-hung', expect='LEFT')),
     ])
 
+def trace(round_):
+    """Not counted: which calls of a late hang and of a healthy server raise the counters."""
+    def body(case, pipe):
+        case.install()
+        if pipe:
+            full_pipe(f'/run/probe-{case.user}', case.own)
+        case.launch(f'/run/probe-{case.user}' if pipe else None)
+        wait(lambda: case.age() > MIN_AGE, 200)
+        pids = ' '.join(f'-p {p}' for p, a in case.family() if 'orca-terminal-host' not in a)
+        sh(f'timeout 130 strace -f -tt -y -s 48 -e trace=!futex,epoll_wait,epoll_pwait,epoll_pwait2,mprotect,madvise,gettid,munmap,mmap -o {case.dir}/strace.txt {pids}', check=False)
+    def one(name, pipe):
+        case = Case(f'trace-{name}-{round_}', kind='trace')
+        guarded(case, lambda: body(case, pipe))
+    together([lambda: one('publish', True), lambda: one('healthy', False)])
+
 Case.on_launch = None
 group, rounds = sys.argv[1], int(sys.argv[2])
 if group.startswith('slow'):
     make_big_profile()
 elif group == 'healthy':
     make_big_profile()
-names = list(SLOW)
 for round_ in range(1, rounds + 1):
     if group == 'hang':
         group_hang(round_)
     elif group == 'fs':
         group_fs(round_)
     elif group == 'slow':
-        group_slow(round_, sys.argv[3].split(',') if len(sys.argv) > 3 else names)
+        group_slow(round_, sys.argv[3].split(','))
     elif group == 'healthy':
         group_healthy(round_)
         group_bounded(round_)
+        if round_ == 1:
+            trace(round_)
