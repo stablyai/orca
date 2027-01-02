@@ -1,3 +1,4 @@
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { ReactNode, RefObject } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
@@ -62,6 +63,7 @@ export function agentModelCard({
   row,
   titled,
   panelRef,
+  stepEffortRef,
   entry,
   draft,
   draftScope,
@@ -75,6 +77,7 @@ export function agentModelCard({
   row: AgentModelPickerRow | undefined
   /** Off under the list, where the picked row right above already names it. */
   titled: boolean
+  stepEffortRef: RefObject<StepEffort | null>
   panelRef: RefObject<HTMLDivElement | null>
   entry: AgentPickerEntry | undefined
   draft: AgentPickerDraft | undefined
@@ -90,6 +93,7 @@ export function agentModelCard({
     <BotSetup {...row.bot} />
   ) : row && entry && draft && entry.surfaces.length > 0 ? (
     <AgentModelPickerSetup
+      stepEffortRef={stepEffortRef}
       draftScope={draftScope}
       selected={row.current || row.key === edited}
       entry={entry}

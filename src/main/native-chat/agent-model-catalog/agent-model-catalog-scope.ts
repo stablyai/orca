@@ -35,51 +35,15 @@ type OrderedScopeParams = ScopeParams & {
   ) => boolean
 }
 
-type ProbeLookup = (
-  lookup: AgentModelCatalogLookup
-) => Promise<AgentModelCatalogResolvedProbe | null> | undefined
-
-/** Looks the launch up from its snapshot, then reruns the shell when a refresh asks or one is due.
- *  Null once the reader is gone. */
-async function probeListingInputs(
-  deps: AgentModelCatalogServiceDeps,
-  params: OrderedScopeParams,
-  fingerprint: string,
-  current: () => boolean,
-  lookUp: ProbeLookup
-): Promise<{ resolved: AgentModelCatalogResolvedProbe | null | undefined } | null> {
-  const observe = (resolved: AgentModelCatalogResolvedProbe | null | undefined): boolean =>
-    (params.savedOnly && resolved?.inputStamp === undefined) ||
-    params.observe(fingerprint, resolved?.inputStamp, resolved ?? undefined)
-  let pending = false
-  let resolved = await lookUp(params.savedOnly ? 'saved' : 'snapshot')?.catch((error: unknown) => {
-    pending = error instanceof PendingCatalogEnvironment
-    return null
-  })
-  if (!current() || (!pending && !observe(resolved))) {
-    return null
-  }
-  if (
-    !params.savedOnly &&
-    (pending || params.relistRequested() || deps.store.probeDue(fingerprint))
-  ) {
-    if (!pending) {
-      params.onRecover()
-    }
-    params.advanceLookup()
-    resolved = await lookUp('recover')?.catch(() => null)
-    if (!current() || !observe(resolved)) {
-      return null
-    }
-  }
-  return { resolved }
+type ResolvedScope = {
+  base: string
+  fingerprint: string
+  exact: boolean
+  accountListing?: boolean
+  cwd?: string
+  resolved?: AgentModelCatalogResolvedProbe
+  unavailable?: AgentSessionUnavailable
 }
-
-const listedAs = (
-  base: string,
-  fingerprint: string,
-  resolved: AgentModelCatalogResolvedProbe | null | undefined
-) => ({ base, fingerprint, exact: false, ...(resolved ? { resolved } : {}) })
 
 /** Discovery follows launch configuration, never session picks. */
 export async function resolveAgentModelCatalogScope(
@@ -90,7 +54,7 @@ export async function resolveAgentModelCatalogScope(
   home: AgentSessionAccountHome | null,
   current: () => boolean = () => true,
   operation?: StructuredAgentResolutionOperation
-): ReturnType<typeof resolveScope> {
+): Promise<ResolvedScope | null> {
   const inputs = deps.store.captureCatalogInputs()
   let observed: string | undefined
   const signal = operation?.signal
@@ -130,23 +94,16 @@ export async function resolveAgentModelCatalogScope(
   }
 }
 
-async function resolveScope(
+/** Null once the reader is gone. Not async: a wait here would let the reader leave unnoticed. */
+function resolveScope(
   deps: AgentModelCatalogServiceDeps,
   params: OrderedScopeParams,
   record: AgentModelCatalogRecord | undefined,
   base: string,
   home: AgentSessionAccountHome | null,
-  current: () => boolean = () => true,
+  current: () => boolean,
   operation?: StructuredAgentResolutionOperation
-): Promise<{
-  base: string
-  fingerprint: string
-  exact: boolean
-  accountListing?: boolean
-  cwd?: string
-  resolved?: AgentModelCatalogResolvedProbe
-  unavailable?: AgentSessionUnavailable
-} | null> {
+): Promise<ResolvedScope | null> | ResolvedScope | null {
   if (!current()) {
     return null
   }
@@ -156,22 +113,70 @@ async function resolveScope(
   if (record && !isNativeLocalLocation(record.location)) {
     return { base, fingerprint: base, exact: false }
   }
+  return params.legacy || !independentAgentModelCatalog(params.agent)
+    ? resolveInputsScope(deps, params, record, base, home, current, operation)
+    : resolveAccountScope(deps, params, record, base, home, current, operation)
+}
+
+/** Looks the launch up from its snapshot, then reruns the shell when a refresh asks or one is due. */
+async function resolveInputsScope(
+  deps: AgentModelCatalogServiceDeps,
+  params: OrderedScopeParams,
+  record: AgentModelCatalogRecord | undefined,
+  base: string,
+  home: AgentSessionAccountHome,
+  current: () => boolean,
+  operation?: StructuredAgentResolutionOperation
+): Promise<ResolvedScope | null> {
   const probe = deps.probes?.[params.agent]
-  if (!independentAgentModelCatalog(params.agent)) {
-    const cwd =
-      params.workspacePath ?? (record ? await sessionWorkspacePath(deps, record) : undefined)
-    const probed = await probeListingInputs(deps, params, base, current, (lookup) =>
-      probe?.resolve?.(home, cwd ?? '', lookup, operation)
-    )
-    return probed && listedAs(base, base, probed.resolved)
+  const legacyAccount = independentAgentModelCatalog(params.agent)
+  const fingerprint = legacyAccount
+    ? agentModelCatalogScopeFingerprint(base, 'legacy-account')
+    : base
+  const cwd = legacyAccount
+    ? undefined
+    : (params.workspacePath ?? (record ? await sessionWorkspacePath(deps, record) : undefined))
+  const lookUp = (lookup: AgentModelCatalogLookup) =>
+    legacyAccount
+      ? probe?.resolveLegacy?.(home, operation, lookup)
+      : probe?.resolve?.(home, cwd ?? '', lookup, operation)
+  const observe = (resolved: AgentModelCatalogResolvedProbe | null | undefined): boolean =>
+    (params.savedOnly && resolved?.inputStamp === undefined) ||
+    params.observe(fingerprint, resolved?.inputStamp, resolved ?? undefined)
+  let pending = false
+  let resolved = await lookUp(params.savedOnly ? 'saved' : 'snapshot')?.catch((error: unknown) => {
+    pending = error instanceof PendingCatalogEnvironment
+    return null
+  })
+  if (!current() || (!pending && !observe(resolved))) {
+    return null
   }
-  if (params.legacy) {
-    const fingerprint = agentModelCatalogScopeFingerprint(base, 'legacy-account')
-    const probed = await probeListingInputs(deps, params, fingerprint, current, (lookup) =>
-      probe?.resolveLegacy?.(home, operation, lookup)
-    )
-    return probed && listedAs(base, fingerprint, probed.resolved)
+  if (
+    !params.savedOnly &&
+    (pending || params.relistRequested() || deps.store.probeDue(fingerprint))
+  ) {
+    if (!pending) {
+      params.onRecover()
+    }
+    params.advanceLookup()
+    resolved = await lookUp('recover')?.catch(() => null)
+    if (!current() || !observe(resolved)) {
+      return null
+    }
   }
+  return { base, fingerprint, exact: false, ...(resolved ? { resolved } : {}) }
+}
+
+async function resolveAccountScope(
+  deps: AgentModelCatalogServiceDeps,
+  params: OrderedScopeParams,
+  record: AgentModelCatalogRecord | undefined,
+  base: string,
+  home: AgentSessionAccountHome,
+  current: () => boolean,
+  operation?: StructuredAgentResolutionOperation
+): Promise<ResolvedScope | null> {
+  const probe = deps.probes?.[params.agent]
   // The list belongs to the account and the CLI a chat here would launch, not to this folder:
   // resolve the executable where the chat runs, but list from an empty Orca-owned folder so the
   // listing reads only account settings (a home folder can hold another account's settings as

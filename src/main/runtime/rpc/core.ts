@@ -239,6 +239,7 @@ export type RpcContext = {
     ): Promise<MobileRelayHostWorktreesResult>
     projectCatalogs(onCatalogsChanged?: () => void): Promise<PairedServerCatalog[]>
     pauseProjectCatalogs?(): void
+    unreachedServerIds(): Promise<string[]>
     releaseRowHolds?(connectionId: string): void
   }
   // Authenticated runtime devices see which other desktops share this server.

@@ -21,7 +21,7 @@ import {
   type BotToolOAuthEntry,
   type BotToolOAuthRecord
 } from './bot-tool-credentials'
-import { announceIfShownChanged } from './bot-tool-sign-in-changed'
+import { announceBotToolSignInChanged, announceIfShownChanged } from './bot-tool-sign-in-changed'
 import { BotToolOAuthRecordSchema } from '../tool-oauth/bot-tool-oauth-record'
 
 async function readFileTextAsync(path: string): Promise<string | null> {
@@ -168,6 +168,66 @@ export async function commitBotToolOAuthAsync(
   }
   announceIfShownChanged(folder, current, next)
   return next === null ? null : { ...next, revision }
+}
+
+/** Every credential of the bot that opens here, by id. `isWhole`: none was left out. */
+export function readBotToolEntries(
+  folder: string
+): Promise<{ entries: Record<string, Entry>; isWhole: boolean }> {
+  return botToolCredentialsTransaction(folder, async () => {
+    const text = await readFileTextAsync(botToolCredentialsPath(folder))
+    const all = Object.entries(parseStoredFile(folder, text).stored)
+    const open = all.flatMap(([id, { entry }]) => (entry ? [[id, entry] as const] : []))
+    return { entries: Object.fromEntries(open), isWhole: open.length === all.length }
+  })
+}
+
+/** Forgets only these. What can't be read here stays as it is. */
+export function forgetBotToolEntries(folder: string, ids: readonly string[]): Promise<void> {
+  return botToolCredentialsTransaction(folder, async () => {
+    const text = await readFileTextAsync(botToolCredentialsPath(folder))
+    const file = parseStoredFile(folder, text)
+    const its = ids.filter((id) => Object.hasOwn(file.stored, id))
+    if (its.length === 0) {
+      return
+    }
+    its.forEach((id) => delete file.stored[id])
+    if (!(await publishAsync(folder, text, file))) {
+      throw new Error('bot_move_changed')
+    }
+    announceBotToolCredentialsEnded(folder, its)
+  })
+}
+
+/** Saves what a bot brought from another computer. What somebody signed in to here since then stays. */
+export function keepBotToolEntries(folder: string, entries: Record<string, Entry>): Promise<void> {
+  return botToolCredentialsTransaction(folder, async () => {
+    const text = await readFileTextAsync(botToolCredentialsPath(folder))
+    const file = parseStoredFile(folder, text)
+    const kept = Object.entries(entries).filter(([id]) => {
+      const here = entryOf(file.stored, id)
+      return !here || (here.kind === 'oauth' && !oauthOf(here)?.record.tokens)
+    })
+    if (kept.length === 0) {
+      return
+    }
+    refuseUnsealedSecrets(true)
+    for (const [id, entry] of kept) {
+      const here = oauthOf(entryOf(file.stored, id))
+      file.stored[id] = sealEntry(
+        folder,
+        id,
+        entry.kind === 'oauth' && here
+          ? // A sign-in of its own, so nothing still open here counts as part of it.
+            { ...entry, grant: Math.max(entry.grant, here.grant + 1), revision: here.revision + 1 }
+          : entry
+      )
+    }
+    if (!(await publishAsync(folder, text, file))) {
+      throw new Error('bot_move_changed')
+    }
+    announceBotToolSignInChanged(folder)
+  })
 }
 
 /** Serialized in the folder's transaction and file order. */

@@ -19,6 +19,7 @@ import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-of
 import type {
   BotArrivalState,
   BotDeparture,
+  BotHandOver,
   BotMark,
   BotOldOwner
 } from '#shared/bots/move/bot-move'
@@ -116,6 +117,11 @@ export class BotPersistence {
   getOurBots(): Bot[] {
     const others = new Set(this.getBotOldOwners().map(([id]) => id))
     return others.size > 0 ? this.getBots().filter(({ id }) => !others.has(id)) : this.getBots()
+  }
+
+  /** By move. */
+  getBotHandOvers(): BotHandOver[] {
+    return this.botOfferRows('botHandOver').map(([, row]) => row)
   }
 
   /** The bots that are being moved and are not decided. */
