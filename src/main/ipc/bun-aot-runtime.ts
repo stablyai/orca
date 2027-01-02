@@ -18,6 +18,7 @@ import {
 } from '../bun-runtime/bun-aot-runtime-download'
 import { writeBunAotDisabledAfterFailureMarker } from '../bun-runtime/bun-aot-runtime-boot'
 import { selectDaemonJitForOptIn } from '../bun-runtime/bun-aot-staged-rollout'
+import { readLinuxPackageType } from '../updater/linux-package/linux-update-package-type'
 import { deliverDaemonJitNow } from '../bun-runtime/daemon-jit-delivery'
 import {
   createInitialEarlyBunAotSafetyState,
@@ -98,7 +99,8 @@ function getOrCreateBootState(store: Store): BootState {
       userDataPath,
       appVersion,
       resourcesPath,
-      isPackaged: app.isPackaged()
+      isPackaged: app.isPackaged(),
+      linuxPackageType: readLinuxPackageType()
     })
   }
   bootState = state
