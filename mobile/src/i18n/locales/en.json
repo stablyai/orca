@@ -8203,6 +8203,10 @@
         "compacting": "Compacting the chat…",
         "starting": "Starting up…",
         "attention": "Waiting for you in the chat"
+      },
+      "deliverables": {
+        "heading": "Deliverables",
+        "open": "Open"
       }
     },
     "wish": {

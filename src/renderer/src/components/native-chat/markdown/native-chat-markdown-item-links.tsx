@@ -2,12 +2,16 @@
 // item (botItemPanel picks the panel). In any other chat they stay plain words: no item opens there.
 // Likewise the exact links Orca gives a bot to its owner's settings (bot-work-intro.ts).
 import {
+  Children,
   createContext,
+  isValidElement,
   useContext,
   type ComponentPropsWithoutRef,
   type ElementType,
-  type KeyboardEvent
+  type KeyboardEvent,
+  type ReactNode
 } from 'react'
+import { ListTodo } from 'lucide-react'
 import type { Components, ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
 import {
@@ -18,6 +22,7 @@ import {
 import { openBotSettings, openBotWorkSettings } from '@/lib/bots/settings/bot-settings-open'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
@@ -27,6 +32,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
 import { botItemReferenceNumber } from '../../../../../shared/bots/items/bot-item-references'
+import { formatBotItemNumber } from '#shared/bots/items/bot-items'
 import {
   BOT_WORK_TOPICS,
   botWorkTopicOfLink,
@@ -39,6 +45,22 @@ import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/nativ
 // Hast property sanitize must let through to the span renderer.
 const ITEM_PROPERTY = 'dataOrcaBotItem'
 const WORK_SETTINGS_PROPERTY = 'dataOrcaBotWorkSettings'
+
+function plainText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node)
+  }
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    return plainText(node.props.children)
+  }
+  return Children.toArray(node).map(plainText).join('')
+}
+
+function hasItemNumberToken(children: ReactNode, number: number): boolean {
+  const token = formatBotItemNumber(number)
+  const text = plainText(children).trim()
+  return new RegExp(`(?:^|\\s)${token}(?:\\s|$)`).test(text)
+}
 
 type MarkdownNode = {
   type: string
@@ -143,6 +165,7 @@ export function createNativeChatItemLinkExtension(
 ): Pick<CommentMarkdownExtension, 'remarkPlugins' | 'sanitizeAttributes' | 'components'> {
   const Span: ElementType = span ?? 'span'
   function ItemLink({ number, children }: { number: number; children: React.ReactNode }) {
+    const t = useTranslate()
     const activityBot = useContext(ActivityItemLinkBotContext)
     const owner = useNativeChatVisualOwner()
     const activeWorktreeId = useAppStoreKey('activeWorktreeId', (activeWorktreeId) =>
@@ -167,10 +190,38 @@ export function createNativeChatItemLinkExtension(
     if (!home) {
       return <>{children}</>
     }
+    const open = (): void => openChatItem(home, number, activityBot ?? undefined)
+    const showSuffix = !hasItemNumberToken(children, number)
+    const itemNumber = formatBotItemNumber(number)
     return (
-      <WordsLink onOpen={() => openChatItem(home, number, activityBot ?? undefined)}>
-        {children}
-      </WordsLink>
+      <a
+        role="link"
+        tabIndex={0}
+        title={t('bots.items.link.openItem', 'Open item #{{number}}', { number })}
+        data-orca-bot-item-link={String(number)}
+        className="inline-flex max-w-full cursor-pointer items-baseline gap-1 rounded-md border border-border bg-accent/40 px-1.5 py-px align-baseline font-medium text-chat-foreground no-underline hover:bg-accent/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={open}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            open()
+          }
+        }}
+      >
+        <ListTodo
+          aria-hidden="true"
+          className="size-3 shrink-0 self-center text-chat-foreground-faint"
+        />
+        <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+        {showSuffix ? (
+          <span
+            aria-hidden="true"
+            className="shrink-0 font-mono text-2xs tabular-nums text-chat-foreground-faint"
+          >
+            {itemNumber}
+          </span>
+        ) : null}
+      </a>
     )
   }
   function ItemLinkSpan({

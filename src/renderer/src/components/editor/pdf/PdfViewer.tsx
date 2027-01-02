@@ -8,7 +8,7 @@ import {
   useRef,
   useState
 } from 'react'
-import { Image as ImageIcon, MoveHorizontal, Search, ZoomIn, ZoomOut } from 'lucide-react'
+import { Image as ImageIcon } from 'lucide-react'
 import * as pdfjsLib from 'pdfjs-dist'
 import type {
   EventBus,
@@ -22,8 +22,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePdfViewerFindShortcut } from './use-pdf-viewer-find-shortcut'
 
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
-import { useTranslate } from '@/i18n/use-translate'
+import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 import { createPdfDocumentLoader, type PdfDocumentLoader } from './pdf-document-loader'
+import { canExportPdfDocument } from './pdf-document-actions'
+import { PdfViewerFooter } from './PdfViewerFooter'
 import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import { createPdfViewerSession } from './pdf-viewer-session'
 import { useViewerPendingFocus, type ViewerFocusPane } from '../commands/use-viewer-pending-focus'
@@ -66,6 +68,8 @@ type PdfViewerProps = {
   editFileId?: string | null
   /** The editor pane this viewer fills; it takes the focus an open hands to that pane. */
   focusPane?: ViewerFocusPane | null
+  /** Runtime source for opening the PDF in the OS default app. */
+  source?: RuntimeFileReadArgs
 }
 
 export default function PdfViewer(props: PdfViewerProps): JSX.Element {
@@ -87,23 +91,28 @@ function PdfDocumentViewer({
   scrollCacheKey = null,
   viewStateOwner,
   editFileId = null,
-  focusPane = null
+  focusPane = null,
+  source
 }: PdfViewerProps): JSX.Element {
-  const t = useTranslate()
   const rootRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const viewerDivRef = useRef<HTMLDivElement>(null)
   useViewerPendingFocus(focusPane, containerRef)
   const loaderRef = useRef<PdfDocumentLoader | null>(null)
+  const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null)
   const {
     attach: attachFormEditing,
     load: loadFormDocument,
     reset: resetFormEditing
   } = usePdfFormEditing(editFileId, rootRef, loaderRef)
   const [pdfError, setPdfError] = useState<string | null>(null)
+  const [pdfReady, setPdfReady] = useState(false)
   const [findFocusRequest, setFindFocusRequest] = useState<number | null>(null)
   const [scale, setScale] = useState(1)
   const keybindings = useAppStoreKey('keybindings')
+  const hasUnsavedEdits = useAppStoreKey('openFiles', (files) =>
+    Boolean(editFileId && files.some((file) => file.id === editFileId && file.isDirty))
+  )
   const findShortcutLabel = useShortcutLabel('editor.find')
   const isCommandOwner = useContext(EditorCommandOwnerContext)
   const [eventBus, setEventBus] = useState<InstanceType<typeof EventBus> | null>(null)
@@ -134,12 +143,22 @@ function PdfDocumentViewer({
     }
 
     setPdfError(null)
+    setPdfReady(false)
+    pdfDocRef.current = null
     scalePreferenceRef.current = preferenceKey
       ? (readPdfScalePreference(preferenceKey) ?? 'page-width')
       : 'page-width'
     const loader = createPdfDocumentLoader({
-      onError: setPdfError,
+      onError: (message) => {
+        if (message !== null) {
+          pdfDocRef.current = null
+          setPdfReady(false)
+        }
+        setPdfError(message)
+      },
       display: (doc) => {
+        pdfDocRef.current = doc
+        setPdfReady(true)
         const formDraft = attachFormEditing(doc)
         const session = createPdfViewerSession({
           container,
@@ -160,6 +179,8 @@ function PdfDocumentViewer({
           runSyncWithFinally(
             () => session.dispose(),
             () => {
+              pdfDocRef.current = null
+              setPdfReady(false)
               setEventBus(null)
               findControllerRef.current = null
               pdfViewerRef.current = null
@@ -173,6 +194,8 @@ function PdfDocumentViewer({
     loaderRef.current = loader
     return () => {
       loaderRef.current = null
+      pdfDocRef.current = null
+      setPdfReady(false)
       resetFormEditing()
       loader.dispose()
     }
@@ -258,9 +281,8 @@ function PdfDocumentViewer({
   }, [isCommandOwner, stepZoom, zoomReset])
 
   const openFind = useCallback(() => setFindFocusRequest((request) => (request ?? 0) + 1), [])
+  const getDocument = useCallback(() => pdfDocRef.current, [])
   usePdfViewerFindShortcut({ rootRef, ownsCommands: isCommandOwner, keybindings, openFind })
-
-  const zoomPercent = Math.round(scale * 100)
 
   return (
     <div
@@ -302,51 +324,21 @@ function PdfDocumentViewer({
           </div>
         ) : null}
       </div>
-      <div className="flex items-center gap-4 border-t px-4 py-2 text-xs text-muted-foreground">
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
-            onClick={zoomOut}
-            aria-disabled={scale <= MIN_SCALE}
-            title={t('auto.components.editor.PdfViewer.fa5d096b00', 'Zoom out')}
-          >
-            <ZoomOut size={14} />
-          </button>
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground"
-            onClick={zoomReset}
-            title={t('auto.components.editor.PdfViewer.c0119616d6', 'Fit to width')}
-          >
-            <MoveHorizontal size={14} />
-          </button>
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
-            onClick={zoomIn}
-            aria-disabled={scale >= MAX_SCALE}
-            title={t('auto.components.editor.PdfViewer.2b6eb1ccd6', 'Zoom in')}
-          >
-            <ZoomIn size={14} />
-          </button>
-          <span className="ml-1 tabular-nums">{zoomPercent}%</span>
-        </div>
-        <button
-          type="button"
-          className="rounded p-1 hover:bg-accent hover:text-foreground"
-          onClick={openFind}
-          title={t('auto.components.editor.PdfViewer.069ff59932', 'Find in PDF ({{value0}})', {
-            value0: findShortcutLabel
-          })}
-        >
-          <Search size={14} />
-        </button>
-        <span className="min-w-0 truncate" title={filename}>
-          {filename}
-        </span>
-        <span>{t('auto.components.editor.PdfViewer.3e98d500d2', 'PDF preview')}</span>
-      </div>
+      <PdfViewerFooter
+        filename={filename}
+        scale={scale}
+        minScale={MIN_SCALE}
+        maxScale={MAX_SCALE}
+        findShortcutLabel={findShortcutLabel}
+        canExportBytes={canExportPdfDocument({ pdfReady, pdfError })}
+        getDocument={getDocument}
+        hasUnsavedEdits={hasUnsavedEdits}
+        source={source}
+        onZoomOut={zoomOut}
+        onZoomReset={zoomReset}
+        onZoomIn={zoomIn}
+        onOpenFind={openFind}
+      />
     </div>
   )
 }

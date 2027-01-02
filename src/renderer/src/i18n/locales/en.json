@@ -20573,7 +20573,13 @@
           "fa5d096b00": "Zoom out",
           "passwordProtected": "This PDF is password-protected",
           "loadFailed": "Failed to load PDF preview",
-          "decodeFailed": "Failed to decode PDF content"
+          "decodeFailed": "Failed to decode PDF content",
+          "printFailed": "Could not print PDF",
+          "saveFailed": "Could not save PDF",
+          "print": "Print",
+          "save": "Save PDF",
+          "saveShort": "Save",
+          "saveBeforeDefaultApp": "Save changes before opening in default app"
         },
         "ReviewNotesSendMenuContent": {
           "a49800405b": "New agent",
@@ -35497,7 +35503,8 @@
         "serverPr": "PR not shown for server work yet",
         "automation": "Automation",
         "automationOn": "Will wake the agent for this item",
-        "watchingPr": "Watching PR #{{number}}"
+        "watchingPr": "Watching PR #{{number}}",
+        "openItem": "Open item #{{number}}"
       },
       "menu": {
         "waiting": "Waiting…"
@@ -35654,6 +35661,13 @@
         "compacting": "Compacting the chat…",
         "starting": "Starting up…",
         "attention": "Waiting for you in the chat"
+      },
+      "deliverables": {
+        "heading": "Deliverables",
+        "openFile": "Open {{name}}",
+        "open": "Open",
+        "more": "More deliverables",
+        "moreCount": "{{count}} more deliverables"
       }
     },
     "search": {

@@ -1,13 +1,12 @@
 import { useLayoutEffect, useState } from 'react'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
-import type { BotItemLinkRow } from '#shared/bots/items/bot-item-link-rows'
 
 /** How many chips, from the first, sit wholly inside the list's box; null until measured. Read on mount
  *  and when the list or a chip changes size, never on scroll; a clipped chip has nothing to read later
  *  but its own box. */
 export function useChipsThatFit(
   list: React.RefObject<HTMLUListElement | null>,
-  rows: readonly BotItemLinkRow[]
+  rows: readonly { key: string }[]
 ): number | null {
   const count = rows.length
   // A new set of chips is new elements to watch; a chip that only changes its text keeps its element.

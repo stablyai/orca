@@ -27,8 +27,12 @@ type FileRewrite = { link: string; image: string }
 /** Set on a link whose image is drawn under its paragraph, so no hover card repeats it. */
 export const NATIVE_CHAT_PREVIEWED_LINK_PROPERTY = 'dataNativeChatImagePreviewed'
 
+/** Set on an authored Markdown link whose destination routes to a file (not auto-detected bare paths). */
+export const NATIVE_CHAT_EXPLICIT_FILE_LINK_PROPERTY = 'dataNativeChatExplicitFileLink'
+
 /** A definition's destination, resolved once however many references share it. */
 type ResolvedDefinition = {
+  url?: string
   title?: string | null
   previewHref: string | null
   rewrite: FileRewrite | null
@@ -139,11 +143,27 @@ function rewriteFileDestinations(
     (node.type === 'linkReference' || node.type === 'imageReference') && node.identifier
       ? definitions.get(node.identifier.toUpperCase())
       : undefined
+  const authoredUrl = definition
+    ? definition.url
+    : node.type === 'link' || node.type === 'image'
+      ? (authoredNativeChatLinkUrl(node) ?? node.url)
+      : undefined
   const rewrite = definition
     ? definition.rewrite
     : node.type === 'link' || node.type === 'image'
       ? fileRewrite(node.url)
       : null
+  if (
+    (node.type === 'link' || (node.type === 'linkReference' && definition)) &&
+    !isDetectedNativeChatPathLink(node) &&
+    !containsImage(node) &&
+    routeNativeChatHref(authoredUrl).kind === 'file'
+  ) {
+    node.data = {
+      ...node.data,
+      hProperties: { ...node.data?.hProperties, [NATIVE_CHAT_EXPLICIT_FILE_LINK_PROPERTY]: '' }
+    }
+  }
   if (rewrite) {
     if (definition) {
       // One definition can serve both images (literal paths) and links (locations).
@@ -182,6 +202,7 @@ export function remarkNativeChatFileDestinations(): (tree: MarkdownNode) => void
         const identifier = node.identifier.toUpperCase()
         if (!definitions.has(identifier)) {
           definitions.set(identifier, {
+            url: node.url,
             title: node.title,
             previewHref: hostImageHref(node.url),
             rewrite: fileRewrite(node.url)

@@ -27,6 +27,7 @@ import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-comman
 import { useSvgObjectUrl } from './use-svg-object-url'
 import { decodedBase64Length } from './local-image-blob-decode'
 import { useTranslate } from '@/i18n/use-translate'
+import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 import { buildImageDataUri } from '../../../../../shared/file-preview/image-data-uri'
 import { formatBytesOneDecimal } from '../../../../../shared/text/format-bytes'
 import {
@@ -61,6 +62,8 @@ type ImageViewerProps = {
   /** A writable tab's id; only then can a PDF's form fields be filled in and saved. */
   editFileId?: string | null
   focusPane?: ViewerFocusPane | null
+  /** Runtime source for opening a PDF in the OS default app. */
+  source?: RuntimeFileReadArgs
 }
 
 export default function ImageViewer({
@@ -77,7 +80,8 @@ export default function ImageViewer({
   panZoomCacheKey = null,
   viewStateOwner,
   editFileId = null,
-  focusPane = null
+  focusPane = null,
+  source
 }: ImageViewerProps): JSX.Element {
   const t = useTranslate()
   const [loaded, setLoaded] = useState<{ key: string | null; size: PanZoomSize } | null>(null)
@@ -142,6 +146,7 @@ export default function ImageViewer({
           viewStateOwner={viewStateOwner}
           editFileId={editFileId}
           focusPane={focusPane}
+          source={source}
         />
       </Suspense>
     )

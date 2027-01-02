@@ -6,7 +6,11 @@ import {
   botItemLinksByImportance
 } from '../../../../src/shared/bots/items/bot-item-link-order'
 import type { BotItemLinkRow } from '../../../../src/shared/bots/items/bot-item-link-rows'
-import type { BotItemLinkView } from '../../../../src/shared/bots/items/bot-items'
+import type {
+  BotItem,
+  BotItemEvent,
+  BotItemLinkView
+} from '../../../../src/shared/bots/items/bot-items'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { failToast } from '../../components/feedback/fail-toast'
@@ -21,6 +25,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
+import { MobileBotItemDeliverables } from './MobileBotItemDeliverables'
 import { MobileBotItemLinkRow, type BotItemLinkPress } from './MobileBotItemLinkRow'
 import { MobileBotItemLinksPage } from './MobileBotItemLinksPage'
 
@@ -33,13 +38,25 @@ type LinkTargets = {
 
 /** The item page's Links section, and `around` to wrap the page so "All N" can push the full list over it. */
 export function useMobileBotItemLinks({
+  view,
+  item = view?.item,
+  events = view?.events,
   links,
   showToast,
+  promoteFiles = item?.status === 'done',
+  onOpenAttachmentFile,
   ...targets
 }: LinkTargets & {
-  links: readonly BotItemLinkView[] | undefined
+  view?: { item: BotItem | null; events: readonly BotItemEvent[] }
+  item?: BotItem | null
+  events?: readonly BotItemEvent[]
+  links?: readonly BotItemLinkView[]
   showToast: (message: string) => void
+  promoteFiles?: boolean
+  /** Opens a comment `--file` attachment via the attachment store route. */
+  onOpenAttachmentFile?: (path: string) => void
 }): {
+  deliverables: ReactNode
   section: ReactNode
   around: (page: ReactNode) => ReactNode
 } {
@@ -63,7 +80,19 @@ export function useMobileBotItemLinks({
   useBottomDrawerModalHostBackClaim(back)
   useBackClaim(back)
   const [pressed, setPressed] = useState<BotItemLinkPress | null>(null)
-  const rows = useMemo(() => botItemLinksByImportance(links ?? []), [links])
+  const effectiveLinks = links ?? item?.links
+  const rows = useMemo(
+    () => botItemLinksByImportance(effectiveLinks ?? [], { promoteFiles }),
+    [effectiveLinks, promoteFiles]
+  )
+  const deliverables = item ? (
+    <MobileBotItemDeliverables
+      item={item}
+      events={events ?? []}
+      onOpenLinkFile={targets.onOpenFile}
+      onOpenAttachmentFile={onOpenAttachmentFile ?? targets.onOpenFile}
+    />
+  ) : null
   const section =
     rows.length > 0 ? (
       <>
@@ -122,7 +151,7 @@ export function useMobileBotItemLinks({
       />
     </>
   )
-  return { section, around }
+  return { deliverables, section, around }
 }
 
 function LinksPreview({

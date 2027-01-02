@@ -53,7 +53,7 @@ export type BotItemFileContext = {
   ownerBot?: RoutableBotHome
 }
 
-function refuse(path: string): void {
+export function refuseBotItemFile(path: string): void {
   toast.error(
     translate('bots.items.link.fileOutside', "{{path}} isn't in this bot's folder", { path })
   )
@@ -68,7 +68,7 @@ function refuseFolder(path: string): void {
   toast.error(translate('bots.items.link.fileIsFolder', '{{path}} is a folder', { path }))
 }
 
-function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
+export function resolveBotItemFileTarget(path: string, context: BotItemFileContext) {
   const { worktreeId, worktreePath } = context.runtimeContext
   const href = createNativeChatFileHref(path, 'literal')
   const t = resolveNativeChatFileLink(href, context.fileLinkContext)
@@ -134,7 +134,7 @@ export function createBotItemOwnerRoute(
   }
 }
 
-function botItemFileDeps(
+export function botItemFileDeps(
   path: string,
   { confineTo }: { confineTo: ConfinedFolder },
   context: BotItemFileContext
@@ -152,7 +152,7 @@ function botItemFileDeps(
       selectFocusedTab(useAppStore.getState(), worktreeId)?.id ??
       context.fileLinkContext.sourceTabId,
     onContainmentRefused: (reason) =>
-      reason === 'is-directory' ? refuseFolder(path) : refuse(path),
+      reason === 'is-directory' ? refuseFolder(path) : refuseBotItemFile(path),
     onOpenFailure: (failure) => showFileLinkOpenFailureToast(path, failure)
   }
 }
@@ -176,7 +176,7 @@ export function handleBotItemFileLinkClick(
   if (!resolved) {
     event.preventDefault()
     event.stopPropagation()
-    refuse(path)
+    refuseBotItemFile(path)
     return false
   }
   const state = useAppStore.getState()
@@ -277,7 +277,7 @@ export function openRoutedBotItemFile(
   }
   const resolved = resolveBotItemFileTarget(target.path, context)
   if (!resolved) {
-    refuse(target.path)
+    refuseBotItemFile(target.path)
     return
   }
   openDetectedFilePath(resolved.filePath, line, column, {
