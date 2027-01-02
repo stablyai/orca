@@ -71,7 +71,6 @@ const linear = createConnectorHostState<BotLinearView>({
       workspaces.some(({ installed }) => !installed) ||
       // The computer's sign-ins change elsewhere, such as in Settings, and show at the next look.
       view.linear.worksAs?.length ||
-      view.linear.worksAsUnread ||
       botsExpect(hostId, (bot) =>
         botLinearWorkspaces(bot).some(({ workspaceId }) => !linked.has(workspaceId))
       )
