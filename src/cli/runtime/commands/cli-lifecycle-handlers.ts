@@ -195,6 +195,11 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     const port = getOptionalServePort(flags)
     const pairingAddressValue = flags.get('pairing-address')
     reenterPackagedElectron()
+    if (projectRoot && !recipeJson) {
+      console.error(
+        `[serve] --project-root has no effect without --recipe-json. To add a project, run \`${resolveInvokedCliCommand()} repo add --path <folder> --environment local\` while the server runs.`
+      )
+    }
     const { serveOrcaApp } = await import('../launch.js')
     const exitCode = await serveOrcaApp({
       json,
