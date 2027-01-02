@@ -231,10 +231,7 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
   })
 })
 
-const createStubWorkerHost = (
-  relayBudgetBytes?: number,
-  launcher?: UtilityWorkerHostLauncher
-) => {
+const createStubWorkerHost = (relayBudgetBytes?: number, launcher?: UtilityWorkerHostLauncher) => {
   const inProcess: { posted: unknown[] }[] = []
   const host = new UtilityWorkerHost(
     'Orca chat reader',
@@ -574,134 +571,110 @@ describe('UtilityWorkerHost replacement', () => {
 
 describe('UtilityWorkerHost bundle replacement guard', () => {
   const reader = { filename: '/fake/reader.js', name: 'orca-journal-sql-reader' } as const
-  const flushMicrotasks = async (): Promise<void> => {
+  const flush = async (): Promise<void> => {
     for (let i = 0; i < 6; i += 1) {
       await Promise.resolve()
     }
   }
-  const createCheckedHost = (
-    checkBundle: () => Promise<UtilityWorkerBundleState>,
-    relayBudgetBytes?: number
-  ) => createStubWorkerHost(relayBudgetBytes, { keepThread: true, refusals: 0, checkBundle })
+  const makeHost = (checkBundle: () => Promise<UtilityWorkerBundleState>, relayBudget?: number) =>
+    createStubWorkerHost(relayBudget, { keepThread: true, refusals: 0, checkBundle })
+  const send = (host: UtilityWorkerHost, id: number) => host.spawn(reader).postMessage({ id })
+  const postedIds = (workers: { posted: unknown[] }[]) => workers.map((w) => w.posted)
 
   it('falls back on pre-ready bundle swap, ignores duplicate ready, and latches', async () => {
     const preLaunch = Promise.withResolvers<UtilityWorkerBundleState>()
     const onReady = Promise.withResolvers<UtilityWorkerBundleState>()
     const gates = [preLaunch.promise, onReady.promise]
-    let checkCalls = 0
-    const { host, inProcess } = createCheckedHost(() => {
-      const next = gates[checkCalls]
-      checkCalls += 1
-      return next ?? Promise.resolve('unchanged')
-    }, 1024)
+    let checks = 0
+    const nextCheck = () => gates[checks++] ?? Promise.resolve('unchanged')
+    const { host, inProcess } = makeHost(nextCheck, 1024)
 
-    host.spawn(reader).postMessage({ id: 1 })
-    expect(checkCalls).toBe(1)
-    expect(electronMock.children).toHaveLength(0)
+    send(host, 1)
+    expect([checks, electronMock.children.length]).toEqual([1, 0])
 
     preLaunch.resolve('unchanged')
-    await flushMicrotasks()
-    expect(electronMock.children).toHaveLength(1)
+    await flush()
     const child = electronMock.children[0]!
-
     child.emit('message', { type: 'ready' })
     child.emit('message', { type: 'ready' })
-    host.spawn(reader).postMessage({ id: 2 })
-    expect(checkCalls).toBe(2)
-    expect(child.posted).toEqual([])
-    expect(inProcess).toHaveLength(0)
+    send(host, 2)
+    expect([checks, child.posted.length, inProcess.length]).toEqual([2, 0, 0])
 
     onReady.resolve('replaced')
-    await flushMicrotasks()
-    expect(child.killed).toBe(true)
-    expect(child.posted).toEqual([])
-    expect(inProcess.map((w) => w.posted)).toEqual([[{ id: 1 }], [{ id: 2 }]])
+    await flush()
+    expect([child.killed, child.posted]).toEqual([true, []])
+    expect(postedIds(inProcess)).toEqual([[{ id: 1 }], [{ id: 2 }]])
 
-    host.spawn(reader).postMessage({ id: 3 })
-    expect(checkCalls).toBe(2)
-    expect(electronMock.children).toHaveLength(1)
-    expect(inProcess.map((w) => w.posted)).toEqual([[{ id: 1 }], [{ id: 2 }], [{ id: 3 }]])
+    send(host, 3)
+    expect([checks, electronMock.children.length]).toEqual([2, 1])
+    expect(postedIds(inProcess)).toEqual([[{ id: 1 }], [{ id: 2 }], [{ id: 3 }]])
   })
 
   it('recovers from transient missing or rejected checks but latches unknown', async () => {
+    const seq: (() => Promise<UtilityWorkerBundleState>)[] = [
+      () => Promise.resolve('missing'),
+      () => Promise.reject(new Error('transient stat failure'))
+    ]
     let calls = 0
-    const transient = createCheckedHost(() => {
-      calls += 1
-      if (calls === 1) {
-        return Promise.resolve('missing')
-      }
-      if (calls === 2) {
-        return Promise.reject(new Error('transient stat failure'))
-      }
-      return Promise.resolve('unchanged')
-    })
+    const transient = makeHost(() => (seq[calls++] ?? (() => Promise.resolve('unchanged')))())
 
-    transient.host.spawn(reader).postMessage({ id: 1 })
-    await flushMicrotasks()
-    transient.host.spawn(reader).postMessage({ id: 2 })
-    await flushMicrotasks()
+    send(transient.host, 1)
+    await flush()
+    send(transient.host, 2)
+    await flush()
     expect(electronMock.children).toHaveLength(0)
-    expect(transient.inProcess.map((w) => w.posted)).toEqual([[{ id: 1 }], [{ id: 2 }]])
+    expect(postedIds(transient.inProcess)).toEqual([[{ id: 1 }], [{ id: 2 }]])
 
-    transient.host.spawn(reader).postMessage({ id: 3 })
-    await flushMicrotasks()
-    expect(electronMock.children).toHaveLength(1)
-    const helper = electronMock.children[0]!
-    helper.emit('message', { type: 'ready' })
-    await flushMicrotasks()
+    send(transient.host, 3)
+    await flush()
+    electronMock.children[0]!.emit('message', { type: 'ready' })
+    await flush()
     expect(calls).toBe(4)
-    expect(helper.posted).toEqual([{ type: 'spawn', id: 3, ...reader }])
+    expect(electronMock.children[0]!.posted).toEqual([{ type: 'spawn', id: 3, ...reader }])
 
     let unknownCalls = 0
-    const unknown = createCheckedHost(() => {
+    const unknown = makeHost(async () => {
       unknownCalls += 1
-      return Promise.resolve('unknown')
+      return 'unknown'
     })
-    unknown.host.spawn(reader).postMessage({ id: 10 })
-    await flushMicrotasks()
-    unknown.host.spawn(reader).postMessage({ id: 11 })
-    expect(unknownCalls).toBe(1)
-    expect(electronMock.children).toHaveLength(1)
-    expect(unknown.inProcess.map((w) => w.posted)).toEqual([[{ id: 10 }], [{ id: 11 }]])
+    send(unknown.host, 10)
+    await flush()
+    send(unknown.host, 11)
+    expect([unknownCalls, electronMock.children.length]).toEqual([1, 1])
+    expect(postedIds(unknown.inProcess)).toEqual([[{ id: 10 }], [{ id: 11 }]])
   })
 
   it('handles ready-timeout and will-quit during checkBundle without leaking quit', async () => {
     vi.useFakeTimers()
     try {
-      const pendingTimeout = Promise.withResolvers<UtilityWorkerBundleState>()
-      const timeoutHost = createCheckedHost(() => pendingTimeout.promise)
-      timeoutHost.host.spawn(reader).postMessage({ id: 1 })
+      const pending = Promise.withResolvers<UtilityWorkerBundleState>()
+      const timeoutHost = makeHost(() => pending.promise)
+      send(timeoutHost.host, 1)
       vi.advanceTimersByTime(4_000)
       expect(electronMock.children).toHaveLength(0)
-      expect(timeoutHost.inProcess.map((w) => w.posted)).toEqual([[{ id: 1 }]])
-
-      pendingTimeout.resolve('unchanged')
-      await flushMicrotasks()
-      expect(electronMock.children).toHaveLength(0)
-      expect(timeoutHost.inProcess).toHaveLength(1)
+      expect(postedIds(timeoutHost.inProcess)).toEqual([[{ id: 1 }]])
+      pending.resolve('unchanged')
+      await flush()
+      expect([electronMock.children.length, timeoutHost.inProcess.length]).toEqual([0, 1])
     } finally {
       vi.useRealTimers()
     }
 
     const pendingQuit = Promise.withResolvers<UtilityWorkerBundleState>()
-    const quittingHost = createCheckedHost(() => pendingQuit.promise)
-    const worker = quittingHost.host.spawn(reader)
+    const worker = makeHost(() => pendingQuit.promise).host.spawn(reader)
     const errors: unknown[] = []
     const exitCodes: number[] = []
     worker.on('error', (error) => errors.push(error))
     worker.on('exit', (code) => exitCodes.push(code))
 
     electronMock.appEmitter.emit('will-quit')
-    expect(errors).toEqual([])
-    expect(exitCodes).toEqual([0])
-
+    expect([errors, exitCodes]).toEqual([[], [0]])
     pendingQuit.resolve('unchanged')
-    await flushMicrotasks()
+    await flush()
     expect(electronMock.children).toHaveLength(0)
 
-    const freshHost = createCheckedHost(async () => 'unchanged')
-    freshHost.host.spawn(reader)
-    await flushMicrotasks()
+    makeHost(async () => 'unchanged').host.spawn(reader)
+    await flush()
     expect(electronMock.children).toHaveLength(1)
   })
 })

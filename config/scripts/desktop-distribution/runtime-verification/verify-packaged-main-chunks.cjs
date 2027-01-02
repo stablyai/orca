@@ -20,8 +20,6 @@ const {
 } = require('../../../build-plugins/main-chunk-budget.json')
 
 const TAG = '[verify-packaged-main-chunks]'
-const PICKLE_PREAMBLE_BYTES = 16
-const HEADER_PICKLE_OFFSET = 8
 const MAX_ASAR_HEADER_PICKLE_BYTES = 64 * 1024 * 1024
 const DECIMAL_OFFSET_RE = /^\d+$/
 const RELATIVE_LOAD_RE = /\b(?:require|import)\(\s*([`'"])(\.[^`'"]+)\1\s*\)/g
@@ -55,6 +53,10 @@ function resolveRelativeJsTarget(fromFile, specifier) {
   return null
 }
 
+function fail(message) {
+  throw new Error(`${TAG} ${message}`)
+}
+
 function readExactSync(fd, length, position) {
   if (length === 0) {
     return Buffer.alloc(0)
@@ -62,205 +64,138 @@ function readExactSync(fd, length, position) {
   const buffer = Buffer.alloc(length)
   let offset = 0
   while (offset < length) {
-    const bytesRead = readSync(fd, buffer, offset, length - offset, position + offset)
-    if (bytesRead === 0) {
-      throw new Error(
-        `[verify-packaged-main-chunks] unexpected EOF reading app.asar at byte ${position + offset}`
-      )
+    const n = readSync(fd, buffer, offset, length - offset, position + offset)
+    if (n === 0) {
+      fail(`unexpected EOF reading app.asar at byte ${position + offset}`)
     }
-    offset += bytesRead
+    offset += n
   }
   return buffer
 }
 
 function openAsarArchive(asarPath) {
   if (!existsSync(asarPath)) {
-    throw new Error(`[verify-packaged-main-chunks] missing packaged archive: ${asarPath}`)
+    fail(`missing packaged archive: ${asarPath}`)
   }
   const fd = openSync(asarPath, 'r')
   try {
     const fileSize = fstatSync(fd).size
-    if (fileSize < PICKLE_PREAMBLE_BYTES) {
-      throw new Error(`[verify-packaged-main-chunks] truncated app.asar (${fileSize} bytes)`)
+    if (fileSize < 16) {
+      fail(`truncated app.asar (${fileSize} bytes)`)
     }
-    const preamble = readExactSync(fd, PICKLE_PREAMBLE_BYTES, 0)
-    const sizePicklePayload = preamble.readUInt32LE(0)
-    const headerPickleSize = preamble.readUInt32LE(4)
-    const headerPayloadSize = preamble.readUInt32LE(8)
-    const jsonLength = preamble.readUInt32LE(12)
+    const pre = readExactSync(fd, 16, 0)
+    const [pSize, hPickle, hPayload, jsonLen] = [0, 4, 8, 12].map((o) => pre.readUInt32LE(o))
     if (
-      sizePicklePayload !== 4 ||
-      headerPickleSize < 8 ||
-      headerPickleSize > MAX_ASAR_HEADER_PICKLE_BYTES ||
-      headerPickleSize > fileSize - HEADER_PICKLE_OFFSET ||
-      headerPayloadSize < 4 ||
-      headerPayloadSize > headerPickleSize - 4 ||
-      jsonLength === 0 ||
-      jsonLength + 4 > headerPayloadSize ||
-      jsonLength + 8 > headerPickleSize
+      pSize !== 4 ||
+      hPickle < 8 ||
+      hPickle > Math.min(MAX_ASAR_HEADER_PICKLE_BYTES, fileSize - 8) ||
+      hPayload < 4 ||
+      hPayload > hPickle - 4 ||
+      jsonLen === 0 ||
+      jsonLen + 4 > hPayload ||
+      jsonLen + 8 > hPickle
     ) {
-      throw new Error(
-        `[verify-packaged-main-chunks] invalid app.asar header (${headerPickleSize}/${fileSize})`
-      )
+      fail(`invalid app.asar header (${hPickle}/${fileSize})`)
     }
-    const headerBuf = readExactSync(fd, jsonLength, PICKLE_PREAMBLE_BYTES)
-    const header = JSON.parse(headerBuf.toString('utf8'))
-    if (
-      !header ||
-      typeof header !== 'object' ||
-      !header.files ||
-      typeof header.files !== 'object'
-    ) {
-      throw new Error('[verify-packaged-main-chunks] invalid app.asar header JSON')
+    const header = JSON.parse(readExactSync(fd, jsonLen, 16).toString('utf8'))
+    if (!header?.files || typeof header.files !== 'object') {
+      fail('invalid app.asar header JSON')
     }
-    return {
-      fd,
-      fileSize,
-      filesOffset: HEADER_PICKLE_OFFSET + headerPickleSize,
-      header,
-      close: () => closeSync(fd)
-    }
+    return { fd, fileSize, filesOffset: 8 + hPickle, header, close: () => closeSync(fd) }
   } catch (error) {
     closeSync(fd)
     throw error
   }
 }
 
-function lookupAsarEntry(header, posixRelPath) {
-  if (
-    !posixRelPath ||
-    posixRelPath.startsWith('/') ||
-    posixRelPath === '..' ||
-    posixRelPath.startsWith('../')
-  ) {
+function lookupAsarEntry(header, relPath) {
+  if (!relPath || relPath.startsWith('/') || relPath === '..' || relPath.startsWith('../')) {
     return null
   }
   let node = header
-  for (const segment of posixRelPath.split('/')) {
-    if (!segment || segment === '.' || segment === '..') {
+  for (const seg of relPath.split('/')) {
+    if (!seg || seg === '.' || seg === '..' || !node?.files || !Object.hasOwn(node.files, seg)) {
       return null
     }
-    if (!node || typeof node !== 'object' || !node.files || !Object.hasOwn(node.files, segment)) {
-      return null
-    }
-    node = node.files[segment]
+    node = node.files[seg]
   }
   return node
 }
 
 function readPackedAsarEntryBytes(archive, label, entry, requireIntegrity) {
   if (!entry || typeof entry !== 'object' || entry.files || entry.unpacked || entry.link) {
-    throw new Error(`[verify-packaged-main-chunks] ${label} must be packed inside app.asar`)
+    fail(`${label} must be packed inside app.asar`)
   }
-  if (
-    typeof entry.offset !== 'string' ||
-    !DECIMAL_OFFSET_RE.test(entry.offset) ||
-    typeof entry.size !== 'number'
-  ) {
-    throw new Error(`[verify-packaged-main-chunks] ${label} has invalid ASAR offset or size`)
-  }
-  const offset = Number(entry.offset)
-  const size = entry.size
-  if (
-    !Number.isSafeInteger(offset) ||
-    offset < 0 ||
-    !Number.isSafeInteger(size) ||
-    size < 0 ||
-    archive.filesOffset + offset + size > archive.fileSize
-  ) {
-    throw new Error(`[verify-packaged-main-chunks] ${label} exceeds app.asar bounds`)
+  const offset =
+    typeof entry.offset === 'string' && DECIMAL_OFFSET_RE.test(entry.offset)
+      ? Number(entry.offset)
+      : -1
+  const size = typeof entry.size === 'number' ? entry.size : -1
+  const validBounds =
+    Number.isSafeInteger(offset) &&
+    Number.isSafeInteger(size) &&
+    offset >= 0 &&
+    size >= 0 &&
+    archive.filesOffset + offset + size <= archive.fileSize
+  if (!validBounds) {
+    fail(`${label} has invalid or out-of-bounds ASAR offset/size`)
   }
   const bytes = readExactSync(archive.fd, size, archive.filesOffset + offset)
   let verifiedByIntegrity = false
   if (entry.integrity !== undefined) {
-    if (
-      !entry.integrity ||
-      typeof entry.integrity !== 'object' ||
-      entry.integrity.algorithm !== 'SHA256' ||
-      typeof entry.integrity.hash !== 'string'
-    ) {
-      throw new Error(`[verify-packaged-main-chunks] ${label} has invalid ASAR integrity metadata`)
+    const { algorithm, hash } = entry.integrity ?? {}
+    if (algorithm !== 'SHA256' || typeof hash !== 'string') {
+      fail(`${label} has invalid ASAR integrity metadata`)
     }
-    const actualHash = createHash('sha256').update(bytes).digest('hex')
-    if (actualHash !== entry.integrity.hash) {
-      throw new Error(
-        `${TAG} ${label} SHA-256 mismatch (expected ${entry.integrity.hash}, got ${actualHash})`
-      )
+    const actual = createHash('sha256').update(bytes).digest('hex')
+    if (actual !== hash) {
+      fail(`${label} SHA-256 mismatch (${actual} !== ${hash})`)
     }
     verifiedByIntegrity = true
   } else if (requireIntegrity) {
-    throw new Error(`[verify-packaged-main-chunks] ${label} is missing ASAR integrity metadata`)
+    fail(`${label} is missing ASAR integrity metadata`)
   }
   return { bytes, verifiedByIntegrity }
 }
 
-function getAsarMainChunksEntries(header) {
-  const chunksDir = lookupAsarEntry(header, 'out/main/chunks')
-  if (!chunksDir || typeof chunksDir !== 'object' || !chunksDir.files) {
-    throw new Error('[verify-packaged-main-chunks] missing out/main/chunks inside app.asar')
+function readPackedNodeChunks(archive, requireIntegrity) {
+  const dir = lookupAsarEntry(archive.header, 'out/main/chunks')
+  if (!dir?.files || typeof dir.files !== 'object') {
+    fail('missing out/main/chunks inside app.asar')
   }
-  return chunksDir.files
+  const chunks = []
+  for (const [name, entry] of Object.entries(dir.files)) {
+    if (!name.endsWith('.js') || !name.startsWith(UNPACKED_CHUNK_PREFIX)) {
+      continue
+    }
+    if (name === '.' || name === '..' || name.includes('/') || name.includes('\\')) {
+      fail(`invalid chunk filename in app.asar: "${name}"`)
+    }
+    const label = `out/main/chunks/${name}`
+    chunks.push({ name, ...readPackedAsarEntryBytes(archive, label, entry, requireIntegrity) })
+  }
+  if (chunks.length === 0) {
+    fail(`found 0 packed ${UNPACKED_CHUNK_PREFIX}*.js chunks`)
+  }
+  return { dirEntries: dir.files, chunks }
 }
 
-function assertSafeChunkName(name) {
-  if (!name || name === '.' || name === '..' || name.includes('/') || name.includes('\\')) {
-    throw new Error(`[verify-packaged-main-chunks] invalid chunk filename in app.asar: "${name}"`)
-  }
-}
-
-/**
- * Mirrors packed `out/main/chunks/node-*.js` chunks from app.asar into
- * `app.asar.unpacked/out/main/chunks/` for plain-Node/CLI/daemon entries while Electron main
- * and its packed worker threads read them from the open app.asar file descriptor.
- */
+/** Mirrors packed `node-*.js` chunks to disk while Electron reads app.asar. */
 function mirrorPackagedNodeMainChunks(resourcesDir, options = {}) {
   const requireIntegrity = options.requireIntegrity ?? process.platform === 'darwin'
-  const unpackedChunksDir = resolve(resourcesDir, 'app.asar.unpacked', 'out', 'main', 'chunks')
+  const outDir = resolve(resourcesDir, 'app.asar.unpacked', 'out', 'main', 'chunks')
   const archive = openAsarArchive(join(resourcesDir, 'app.asar'))
   try {
-    const asarChunkEntries = getAsarMainChunksEntries(archive.header)
-    mkdirSync(unpackedChunksDir, { recursive: true })
-    let mirroredCount = 0
-    for (const [name, entry] of Object.entries(asarChunkEntries)) {
-      if (!name.endsWith('.js') || !name.startsWith(UNPACKED_CHUNK_PREFIX)) {
-        continue
-      }
-      assertSafeChunkName(name)
-      const { bytes } = readPackedAsarEntryBytes(
-        archive,
-        `out/main/chunks/${name}`,
-        entry,
-        requireIntegrity
-      )
-      writeFileSync(join(unpackedChunksDir, name), bytes)
-      mirroredCount += 1
+    mkdirSync(outDir, { recursive: true })
+    const { chunks } = readPackedNodeChunks(archive, requireIntegrity)
+    for (const { name, bytes } of chunks) {
+      writeFileSync(join(outDir, name), bytes)
     }
-    if (mirroredCount === 0) {
-      throw new Error(
-        `[verify-packaged-main-chunks] found 0 packed ${UNPACKED_CHUNK_PREFIX}*.js chunks`
-      )
-    }
-    console.log(
-      `[verify-packaged-main-chunks] mirrored ${mirroredCount} ${UNPACKED_CHUNK_PREFIX}*.js files`
-    )
-    return mirroredCount
+    console.log(`${TAG} mirrored ${chunks.length} ${UNPACKED_CHUNK_PREFIX}*.js files`)
+    return chunks.length
   } finally {
     archive.close()
   }
-}
-
-function resolvePackedAsarTarget(header, fromPosixPath, specifier) {
-  const base = posix.normalize(posix.join(posix.dirname(fromPosixPath), specifier))
-  if (base === '..' || base.startsWith('../')) {
-    return null
-  }
-  for (const candidate of [base, `${base}.js`, `${base}/index.js`]) {
-    const entry = lookupAsarEntry(header, candidate)
-    if (entry && typeof entry === 'object' && !entry.files) {
-      return { path: candidate, entry }
-    }
-  }
-  return null
 }
 
 function verifyPackedEntriesClosure(archive, entryPosixPaths, requireIntegrity) {
@@ -275,26 +210,28 @@ function verifyPackedEntriesClosure(archive, entryPosixPaths, requireIntegrity) 
     visited.add(relPath)
     const entry = lookupAsarEntry(archive.header, relPath)
     const { bytes } = readPackedAsarEntryBytes(archive, relPath, entry, requireIntegrity)
-    for (const match of bytes.toString('utf8').matchAll(RELATIVE_LOAD_RE)) {
-      const specifier = match[2]
-      const target = resolvePackedAsarTarget(archive.header, relPath, specifier)
-      if (!target) {
-        issues.push(`${relPath} -> ${specifier} (missing from app.asar)`)
-        continue
-      }
-      if (target.path.endsWith('.js')) {
-        if (target.entry.unpacked || target.entry.link || target.entry.files) {
-          issues.push(`${relPath} -> ${specifier} (${target.path} is not packed inside app.asar)`)
-        } else if (!visited.has(target.path)) {
-          pending.push(target.path)
+    for (const [, , spec] of bytes.toString('utf8').matchAll(RELATIVE_LOAD_RE)) {
+      const base = posix.normalize(posix.join(posix.dirname(relPath), spec))
+      const cands =
+        base === '..' || base.startsWith('../') ? [] : [base, `${base}.js`, `${base}/index.js`]
+      const hitPath = cands.find((c) => {
+        const hit = lookupAsarEntry(archive.header, c)
+        return Boolean(hit && typeof hit === 'object' && !hit.files)
+      })
+      const hit = hitPath ? lookupAsarEntry(archive.header, hitPath) : null
+      if (!hit) {
+        issues.push(`${relPath} -> ${spec} (missing from app.asar)`)
+      } else if (hitPath.endsWith('.js')) {
+        if (hit.unpacked || hit.link || hit.files) {
+          issues.push(`${relPath} -> ${spec} (${hitPath} is unpacked)`)
+        } else if (!visited.has(hitPath)) {
+          pending.push(hitPath)
         }
       }
     }
   }
   if (issues.length > 0) {
-    throw new Error(
-      `${TAG} packed journal entry has bad target(s):\n  ${issues.slice(0, 20).join('\n  ')}`
-    )
+    fail(`packed journal entry has bad target(s):\n  ${issues.slice(0, 20).join('\n  ')}`)
   }
   return visited.size
 }
@@ -321,7 +258,7 @@ function verifyPackagedMainChunks(resourcesDir, options = {}) {
   const nonNodeChunks = chunkFiles.filter((name) => !name.startsWith(UNPACKED_CHUNK_PREFIX))
   if (nonNodeChunks.length > 0) {
     throw new Error(
-      `[verify-packaged-main-chunks] non-${UNPACKED_CHUNK_PREFIX}* chunk(s) unpacked on disk: ` +
+      `[verify-packaged-main-chunks] found non-${UNPACKED_CHUNK_PREFIX}* chunk(s) unpacked on disk: ` +
         `${nonNodeChunks.slice(0, 10).join(', ')} — desktop main chunks must stay inside app.asar`
     )
   }
@@ -337,78 +274,44 @@ function verifyPackagedMainChunks(resourcesDir, options = {}) {
   let unpackedAssetCount = 0
   let packedJournalClosureCount = 0
   try {
-    const asarChunkEntries = getAsarMainChunksEntries(archive.header)
+    const { dirEntries, chunks } = readPackedNodeChunks(archive, requireIntegrity)
     const missingAssets = []
+    for (const [name, entry] of Object.entries(dirEntries)) {
+      if ((entry && entry.files) || name.endsWith('.js') || name.endsWith('.map')) {
+        continue
+      }
+      if (!entry?.unpacked || !existsSync(join(unpackedChunksDir, name))) {
+        missingAssets.push(name)
+      } else {
+        unpackedAssetCount += 1
+      }
+    }
+    if (missingAssets.length > 0) {
+      fail(`unpacked asset(s) missing in out/main/chunks: ${missingAssets.slice(0, 20).join(', ')}`)
+    }
     const expectedNodeChunks = new Set()
-    for (const [name, entry] of Object.entries(asarChunkEntries)) {
-      if ((entry && entry.files) || name.endsWith('.map')) {
-        continue
-      }
-      if (!name.endsWith('.js')) {
-        if (!entry?.unpacked || !existsSync(join(unpackedChunksDir, name))) {
-          missingAssets.push(name)
-        } else {
-          unpackedAssetCount += 1
-        }
-        continue
-      }
-      if (!name.startsWith(UNPACKED_CHUNK_PREFIX)) {
-        continue
-      }
-      assertSafeChunkName(name)
-      const { bytes: packedBytes, verifiedByIntegrity } = readPackedAsarEntryBytes(
-        archive,
-        `out/main/chunks/${name}`,
-        entry,
-        requireIntegrity
-      )
+    for (const { name, bytes, verifiedByIntegrity } of chunks) {
       const diskPath = join(unpackedChunksDir, name)
-      if (!existsSync(diskPath) || !readFileSync(diskPath).equals(packedBytes)) {
-        throw new Error(
-          `[verify-packaged-main-chunks] mirrored chunk ${name} missing or mismatched on disk`
-        )
+      if (!existsSync(diskPath) || !readFileSync(diskPath).equals(bytes)) {
+        fail(`mirrored chunk ${name} missing or mismatched on disk`)
       }
-      let verifiedByBuiltChunk = false
       const builtPath = builtChunksDir ? join(builtChunksDir, name) : null
-      if (builtPath && existsSync(builtPath)) {
-        if (!readFileSync(builtPath).equals(packedBytes)) {
-          throw new Error(
-            `[verify-packaged-main-chunks] mirrored chunk ${name} does not match ${builtPath}`
-          )
-        }
-        verifiedByBuiltChunk = true
+      const hasBuilt = builtPath !== null && existsSync(builtPath)
+      if (hasBuilt && !readFileSync(builtPath).equals(bytes)) {
+        fail(`mirrored chunk ${name} does not match ${builtPath}`)
       }
-      if (!verifiedByIntegrity && !verifiedByBuiltChunk) {
-        throw new Error(
-          `${TAG} cannot verify mirrored chunk ${name}: no ASAR integrity or built chunk`
-        )
+      if (!verifiedByIntegrity && !hasBuilt) {
+        fail(`cannot verify mirrored chunk ${name}: no ASAR integrity or built chunk`)
       }
       expectedNodeChunks.add(name)
     }
-    if (missingAssets.length > 0) {
-      throw new Error(
-        `[verify-packaged-main-chunks] non-JS asset(s) in out/main/chunks were not unpacked: ` +
-          `${missingAssets.slice(0, 20).join(', ')}`
-      )
-    }
-    if (expectedNodeChunks.size === 0) {
-      throw new Error(
-        `[verify-packaged-main-chunks] found 0 packed ${UNPACKED_CHUNK_PREFIX}*.js chunks`
-      )
-    }
-    const unexpectedChunks = chunkFiles.filter((name) => !expectedNodeChunks.has(name))
-    if (unexpectedChunks.length > 0) {
-      throw new Error(
-        `[verify-packaged-main-chunks] unexpected ${UNPACKED_CHUNK_PREFIX}*.js chunk(s) on disk: ` +
-          `${unexpectedChunks.slice(0, 10).join(', ')}`
-      )
+    const unexpected = chunkFiles.filter((name) => !expectedNodeChunks.has(name))
+    if (unexpected.length > 0) {
+      fail(`unexpected ${UNPACKED_CHUNK_PREFIX}*.js chunks: ${unexpected.slice(0, 10).join(', ')}`)
     }
     for (const entryName of PACKED_JOURNAL_ENTRY_FILES) {
-      const unpackedEntryPath = join(unpackedMainDir, entryName)
-      if (existsSync(unpackedEntryPath)) {
-        throw new Error(
-          `[verify-packaged-main-chunks] ${entryName} must stay packed inside app.asar`
-        )
+      if (existsSync(join(unpackedMainDir, entryName))) {
+        fail(`${entryName} must stay packed inside app.asar`)
       }
     }
     packedJournalClosureCount = verifyPackedEntriesClosure(
@@ -457,9 +360,8 @@ function verifyPackagedMainChunks(resourcesDir, options = {}) {
   }
 
   console.log(
-    `[verify-packaged-main-chunks] OK — ${chunkFiles.length} mirrored JS chunk(s), ` +
-      `${unpackedAssetCount} unpacked asset(s), ${packedJournalClosureCount} packed journal ` +
-      `file(s), ${entryFiles.length} unpacked entries verified`
+    `${TAG} OK — ${chunkFiles.length} mirrored JS chunk(s), ${unpackedAssetCount} unpacked ` +
+      `asset(s), ${packedJournalClosureCount} packed journal file(s), ${entryFiles.length} entries`
   )
 }
 
