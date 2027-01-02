@@ -1,6 +1,7 @@
 // `orca webhooks`: a bot's hooks, their calls, and what their filters match. None prints a key.
 import {
   automationWebhookTrigger,
+  hasAutomationSchedule,
   isWebhookTrigger,
   type AutomationEventTrigger
 } from '#shared/automation-event-triggers'
@@ -11,7 +12,7 @@ import type {
   WebhookCheckResult,
   WebhookSummary
 } from '#shared/rpc-contract/webhooks-params'
-import type { CommandHandler } from '../dispatch/dispatch'
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { formatAutomationShow, printAutomationResult } from '../automations/automation-format'
@@ -95,22 +96,29 @@ function filtersFlag(flags: Map<string, string | boolean>): WebhookFilters | und
 }
 
 /** Prints a saved automation, then, when the save made its webhook, where the owner copies its URL. */
-export function printSavedAutomation(
+export async function printSavedAutomation(
+  client: HandlerContext['client'],
   saved: RuntimeRpcSuccess<{ automation: Automation }>,
   json: boolean,
   on: readonly AutomationEventTrigger[] | undefined,
-  botPaused: boolean,
   before?: Automation
-): void {
-  const rule = automationWebhookTrigger(saved.result.automation)
+): Promise<void> {
+  const { automation } = saved.result
+  const rule = automationWebhookTrigger(automation)
   // An edit that kept the hook keeps its URL and card.
   const made =
     on?.some(isWebhookTrigger) &&
     rule !== undefined &&
     rule.id !== (before && automationWebhookTrigger(before)?.id)
-  const note = made ? webhookNote(saved.result.automation) : null
-  // A save's reply does not say that the bot is paused.
-  const pausedBotAutomationIds = botPaused ? [saved.result.automation.id] : undefined
+  const note = made ? webhookNote(automation) : null
+  const showsNextRun =
+    automation.enabled && (automation.once !== undefined || hasAutomationSchedule(automation))
+  // Read after the save, whose reply does not say that the bot is paused; the save stands if this fails.
+  const bot =
+    !json && automation.bot && showsNextRun
+      ? await findBot(client, automation.bot.botId).catch(() => null)
+      : null
+  const pausedBotAutomationIds = bot?.paused ? [automation.id] : undefined
   printAutomationResult(saved, json, (value) =>
     [formatAutomationShow({ ...value, pausedBotAutomationIds }), ...(note ? [note] : [])].join('\n')
   )
