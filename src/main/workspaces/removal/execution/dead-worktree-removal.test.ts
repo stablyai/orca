@@ -2,11 +2,13 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readdir,
   readFile,
   realpath,
+  rename,
   rmdir,
   symlink,
   unlink,
@@ -25,6 +27,7 @@ import { listDetectedWorktreesForCapturedRepo } from '../../../ipc/worktrees/lis
 import { Store } from '../../../persistence/loading-store/store'
 import type * as PathPresence from '../../catalog/local-worktree-path-presence'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import {
   closeWorktreeRemovalRecords,
@@ -116,6 +119,91 @@ function createTestContext(
     worktreeRemovalsInFlight: new Map(),
     options: {}
   } as unknown as WorktreeRemovalContext
+}
+
+/** A two-repository workspace whose linked repository has an edit that refuses an unforced delete. */
+async function createRefusedWorkspace() {
+  const agentHome = join(scratchDir, 'agent-home')
+  vi.stubEnv('HOME', agentHome)
+  vi.stubEnv('ORCA_USER_DATA_PATH', join(scratchDir, 'user-data'))
+  const repoPath = join(scratchDir, 'repo')
+  const linkedSource = join(scratchDir, 'linked-repo')
+  const taskRoot = join(scratchDir, 'task')
+  const mainPath = join(taskRoot, 'main')
+  const linkedPath = join(taskRoot, 'linked')
+  await initRepo(repoPath)
+  await initRepo(linkedSource)
+  await unlink(join(repoPath, 'orca.yaml'))
+  await mkdir(taskRoot)
+  await git(['worktree', 'add', '-q', mainPath, '-b', 'feature/task'], repoPath)
+  await git(['worktree', 'add', '-q', linkedPath, '-b', 'feature/task'], linkedSource)
+  await writeFile(join(linkedPath, 'seed.txt'), 'edited\n')
+
+  const codexConfig = join(agentHome, '.codex', 'config.toml')
+  await mkdir(join(agentHome, '.codex'), { recursive: true })
+  await writeFile(codexConfig, '[projects."/someone/else"]\ntrust_level = "trusted"\n')
+  markAntigravityWorkspaceTrusted(mainPath, agentHome)
+  await markCodexProjectTrusted(mainPath, [codexConfig])
+  const readTrust = async () => ({
+    antigravity: JSON.parse(
+      await readFile(join(agentHome, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8')
+    ).trustedWorkspaces,
+    codex: [...(await readFile(codexConfig, 'utf8')).matchAll(/^\[projects\."(.*)"\]$/gm)].map(
+      ([, path]) => path
+    )
+  })
+
+  const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+  const worktreeId = `repo::${mainPath}`
+  const state = getDefaultPersistedState(scratchDir)
+  state.repos = [repo]
+  const store = new Store({
+    dataFile: join(scratchDir, 'orca-state.json'),
+    profileStateAuthority: {
+      readSerializedState: () => JSON.stringify(state),
+      writeSerializedState: () => {}
+    }
+  })
+  const marker = await lstat(join(linkedPath, '.git'))
+  store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId: 'local' }), {
+    hostId: 'local',
+    taskFolderRoot: taskRoot,
+    taskFolderMembers: [
+      {
+        memberId: 'repo',
+        displayName: 'repo',
+        kind: 'git',
+        sourcePath: repoPath,
+        checkoutPath: mainPath,
+        relativePath: 'main',
+        repoId: 'repo',
+        branch: 'feature/task'
+      },
+      {
+        memberId: 'linked',
+        displayName: 'linked',
+        kind: 'git',
+        sourcePath: linkedSource,
+        checkoutPath: linkedPath,
+        relativePath: 'linked',
+        branch: 'feature/task',
+        gitdirPath: (await git(['rev-parse', '--absolute-git-dir'], linkedPath)).trim(),
+        gitMarkerInode: `${marker.dev}:${marker.ino}`,
+        gitMarkerIdentityOrigin: 'creation'
+      }
+    ]
+  })
+  const remove = () =>
+    executeWorktreeRemoval(
+      { ...createTestContext(repo, () => {}), store },
+      { worktreeId },
+      store.getRepos()[0],
+      'repo',
+      mainPath,
+      'local'
+    )
+  const readRow = () => store.getWorktreeMetaForHost(worktreeId, 'local')
+  return { taskRoot, mainPath, linkedPath, readTrust, readRow, remove }
 }
 
 beforeEach(async () => {
@@ -370,6 +458,38 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
     expect(await readTrust()).toEqual({ antigravity: [repoPath], codex: [repoPath] })
     expect(result).toEqual({ replacementCheckoutAtPath: true })
     expect(existsSync(join(worktreePath, '.git'))).toBe(true)
+  })
+
+  it('clears agent trust for a gone main checkout when a linked repository refuses the delete', async () => {
+    const workspace = await createRefusedWorkspace()
+    await removeTree(workspace.mainPath)
+
+    await expect(workspace.remove()).rejects.toThrow(
+      'Companion repositories have uncommitted changes: linked'
+    )
+
+    expect(await workspace.readTrust()).toEqual({ antigravity: [], codex: ['/someone/else'] })
+    expect(workspace.readRow()?.taskFolderMembers).toHaveLength(2)
+    expect(await readFile(join(workspace.linkedPath, 'seed.txt'), 'utf8')).toBe('edited\n')
+  })
+
+  it('keeps agent trust on a refused delete while the whole workspace folder is away or is back', async () => {
+    const workspace = await createRefusedWorkspace()
+    const trusted = {
+      antigravity: [workspace.mainPath],
+      codex: ['/someone/else', workspace.mainPath]
+    }
+    const awayPath = join(scratchDir, 'away')
+    await rename(workspace.taskRoot, awayPath)
+
+    await expect(workspace.remove()).rejects.toThrow('Could not verify git status')
+    expect(await workspace.readTrust()).toEqual(trusted)
+
+    await rename(awayPath, workspace.taskRoot)
+    await expect(workspace.remove()).rejects.toThrow(
+      'Companion repositories have uncommitted changes: linked'
+    )
+    expect(await workspace.readTrust()).toEqual(trusted)
   })
 
   it('refuses archiving a dead worktree whose .git link is missing', async () => {

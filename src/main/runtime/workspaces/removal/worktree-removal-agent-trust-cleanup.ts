@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
 import {
   blockedWslDistroForPath,
@@ -43,7 +44,8 @@ export function dropOrcaCreatedAgentTrustForRemovedWorktree(
 export function clearTrustIfPrimaryCheckoutGone(
   worktreeId: string,
   checkoutPath: string,
-  sameOwner: () => boolean
+  sameOwner: () => boolean,
+  options: { needsParent?: boolean } = {}
 ): Promise<void> {
   return outsideWslUserAct(async () => {
     const startedAt = performance.now()
@@ -54,6 +56,13 @@ export function clearTrustIfPrimaryCheckoutGone(
     check()
     if (!sameOwner() || (await readCheckoutRootState(checkoutPath)).kind !== 'absent') {
       return
+    }
+    if (options.needsParent) {
+      check()
+      // A missing workspace folder can be an unplugged drive, so its trust stays.
+      if ((await readCheckoutRootState(dirname(checkoutPath))).kind !== 'directory') {
+        return
+      }
     }
     await dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId, {
       checkoutPath,

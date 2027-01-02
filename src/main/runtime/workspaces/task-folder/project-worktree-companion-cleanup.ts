@@ -58,6 +58,21 @@ async function pathExists(targetPath: string): Promise<boolean> {
   return (await fs.lstat(targetPath).catch(() => null)) !== null
 }
 
+/** A refused delete keeps the row, so the purge that drops a gone checkout's trust never runs. */
+async function clearCheckoutTrust(
+  store: WorktreeMetaStore,
+  worktreeId: string,
+  checkoutPath: string,
+  hostId: ExecutionHostId,
+  options?: { needsParent: boolean }
+): Promise<void> {
+  const sameOwner = () => {
+    const owner = store.getWorktreeMeta?.(worktreeId)?.hostId
+    return !owner || owner === hostId
+  }
+  await clearTrustIfPrimaryCheckoutGone(worktreeId, checkoutPath, sameOwner, options)
+}
+
 export async function assertStoredWorktreeCompanionsClean(
   store: WorktreeMetaStore | null | undefined,
   worktreeId: string,
@@ -82,6 +97,9 @@ export async function assertStoredWorktreeCompanionsClean(
     force,
     discardSubmoduleWork,
     checkForcedChanges
+  }).catch(async (error: unknown) => {
+    await clearCheckoutTrust(store, worktreeId, anchorCheckoutPath, hostId, { needsParent: true })
+    throw error
   })
 }
 
@@ -124,12 +142,8 @@ export async function cleanupStoredWorktreeCompanions(
       })
     }
   }).catch(async (error: unknown) => {
-    // Companion cleanup can fail after the primary checkout is gone, before the metadata purge.
-    const sameOwner = () => {
-      const owner = store.getWorktreeMeta?.(worktreeId)?.hostId
-      return !owner || owner === hostId
-    }
-    await clearTrustIfPrimaryCheckoutGone(worktreeId, anchorCheckoutPath, sameOwner)
+    // No parent rule: this cleanup may have removed the empty parent itself.
+    await clearCheckoutTrust(store, worktreeId, anchorCheckoutPath, hostId)
     throw error
   })
 }
