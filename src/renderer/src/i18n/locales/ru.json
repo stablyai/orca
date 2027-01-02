@@ -36300,7 +36300,7 @@
       "startsAutomation": "«{{automation}}» · {{results}}"
     },
     "firstScreen": {
-      "projectsReading": "Проекты: смотрю, что у вас есть в Orca…",
+      "projectsReading": "Проекты: смотрю, что у вас есть…",
       "githubReading": "GitHub: читаю ваши открытые PR…",
       "linearReading": "Linear: читаю ваши открытые задачи…",
       "workspacesReading": "Рабочие пространства: ваши агенты…",

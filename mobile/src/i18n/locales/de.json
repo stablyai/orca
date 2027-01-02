@@ -9109,13 +9109,13 @@
     "firstScreen": {
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
       "starting": "{{agent}} wird gestartet…",
-      "failed": "Einrichtung konnte nicht abgeschlossen werden",
+      "failed": "Einrichtung nicht abgeschlossen",
       "tryAgain": "Erneut versuchen",
-      "reading": "Dein Bot lernt deine Arbeitsumgebung kennen…",
+      "reading": "Ich lerne dein Setup kennen…",
       "namesMore": "{{names}} und {{count}} weitere",
-      "projectsReading": "Projekte: Ich sehe mir an, was du in Orca hast…",
-      "githubReading": "GitHub: deine offenen PRs werden gelesen…",
-      "linearReading": "Linear: deine offenen Issues werden gelesen…",
+      "projectsReading": "Projekte: Ich sehe mich um…",
+      "githubReading": "GitHub: deine offenen PRs…",
+      "linearReading": "Linear: deine offenen Issues…",
       "workspacesReading": "Arbeitsbereiche: deine Agenten…",
       "toolsReading": "Deine Werkzeuge: MCP-Server…"
     },

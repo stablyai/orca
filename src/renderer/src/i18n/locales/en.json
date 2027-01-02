@@ -33527,7 +33527,7 @@
       "notSignedInOnBotComputer": "{{agent}} isn’t signed in on the computer running this bot.",
       "notSignedInOnWindows": "{{agent}} isn’t signed in on Windows. Signed in inside WSL? Make the bot on your WSL host instead.",
       "notSignedInHere": "{{agent}} isn’t signed in on this computer.",
-      "projectsReading": "Projects: looking at what you have in Orca…",
+      "projectsReading": "Projects: looking at what you have…",
       "githubReading": "GitHub: reading your open PRs…",
       "linearReading": "Linear: reading your open issues…",
       "workspacesReading": "Workspaces: looking at your agents…",

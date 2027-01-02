@@ -9030,7 +9030,7 @@
       "tryAgain": "重试",
       "reading": "正在了解你的工作环境…",
       "namesMore": "{{names}} 以及另外 {{count}} 个",
-      "projectsReading": "项目：正在查看你在 Orca 中的项目…",
+      "projectsReading": "项目：正在查看你的项目…",
       "githubReading": "GitHub：正在读取你未关闭的 PR…",
       "linearReading": "Linear：正在读取你未完成的议题…",
       "workspacesReading": "工作区：正在查看你的智能体…",

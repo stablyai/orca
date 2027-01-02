@@ -8561,7 +8561,7 @@
       "tryAgain": "Try again",
       "reading": "Getting to know your setup…",
       "namesMore": "{{names}} and {{count}} more",
-      "projectsReading": "Projects: looking at what you have in Orca…",
+      "projectsReading": "Projects: looking at what you have…",
       "githubReading": "GitHub: reading your open PRs…",
       "linearReading": "Linear: reading your open issues…",
       "workspacesReading": "Workspaces: looking at your agents…",

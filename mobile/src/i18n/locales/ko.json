@@ -9688,7 +9688,7 @@
       "tryAgain": "다시 시도",
       "reading": "설정을 파악하는 중…",
       "namesMore": "{{names}} 외 {{count}}개",
-      "projectsReading": "프로젝트: Orca에 무엇이 있는지 확인 중…",
+      "projectsReading": "프로젝트: 무엇이 있는지 확인 중…",
       "githubReading": "GitHub: 열린 PR 읽는 중…",
       "linearReading": "Linear: 열린 이슈 읽는 중…",
       "workspacesReading": "워크스페이스: 에이전트 확인 중…",
