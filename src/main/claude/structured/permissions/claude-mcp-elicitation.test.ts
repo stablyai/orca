@@ -68,8 +68,7 @@ describe('claudeElicitationForm', () => {
         properties: {
           date: { type: 'string', format: 'date' },
           reminder: { type: 'string', format: 'date-time' }
-        },
-        required: ['date']
+        }
       }
     })!
     const answer = (date: string, reminder: string) =>
@@ -90,6 +89,11 @@ describe('claudeElicitationForm', () => {
       content: { date: '2028-02-29', reminder: '2028-02-29T09:30:00+08:00' }
     })
     expect(answer('2028-02-29', '')).toEqual({ action: 'accept', content: { date: '2028-02-29' } })
+    expect(answer('', '')).toEqual({ action: 'accept', content: {} })
+    expect(answer('', '2016-12-31T23:59:60Z')).toEqual({
+      action: 'accept',
+      content: { reminder: '2016-12-31T23:59:60Z' }
+    })
   })
 
   it('asks for a yes or no when an ACP form has no fields', () => {

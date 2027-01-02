@@ -1,3 +1,5 @@
+import type { JsonSchemaValidator } from '@modelcontextprotocol/sdk/validation'
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/ajv'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
@@ -76,25 +78,31 @@ function isNumberField(property: Property): boolean {
   return property.type === 'number' || property.type === 'integer'
 }
 
-const dateSchema = lazyZodSchema(() => z.iso.date())
-const dateTimeSchema = lazyZodSchema(() => z.iso.datetime({ offset: true }))
+type DateFormat = 'date' | 'date-time'
+let dateValidators: Record<DateFormat, JsonSchemaValidator<string>> | undefined
 
-function isDateField(property: Property): boolean {
-  return (
-    property.type === 'string' && (property.format === 'date' || property.format === 'date-time')
-  )
+function dateFormat({ type, format }: Property): DateFormat | undefined {
+  return type === 'string' && (format === 'date' || format === 'date-time') ? format : undefined
 }
 
 function dateFieldError(property: Property, text: string): string | undefined {
-  if (!isDateField(property)) {
+  const format = dateFormat(property)
+  if (!format) {
     return undefined
   }
-  if (property.format === 'date') {
-    return dateSchema.safeParse(text).success ? undefined : 'Expected a valid date (YYYY-MM-DD)'
+  // Match the MCP server's formats, including leap seconds. Never compile a provider's schema.
+  if (!dateValidators) {
+    const mcp = new AjvJsonSchemaValidator()
+    dateValidators = {
+      date: mcp.getValidator({ type: 'string', format: 'date' }),
+      'date-time': mcp.getValidator({ type: 'string', format: 'date-time' })
+    }
   }
-  // RFC 3339 allows lowercase t and z. Preserve the original spelling in the reply.
-  return dateTimeSchema.safeParse(text.toUpperCase()).success
-    ? undefined
+  if (dateValidators[format](text).valid) {
+    return undefined
+  }
+  return format === 'date'
+    ? 'Expected a valid date (YYYY-MM-DD)'
     : 'Expected a date and time with a time zone, such as 2028-02-29T09:30:00Z'
 }
 
@@ -346,8 +354,7 @@ export function acpFormElicitationPresentation(
         ? {
             freeTextInput: {
               ...(isNumberField(property) ||
-              isDateField(property) ||
-              (required.has(key) && (property.minLength ?? 0) >= 1)
+              (required.has(key) && (dateFormat(property) || (property.minLength ?? 0) >= 1))
                 ? {}
                 : { allowEmpty: true }),
               ...defaultText(property),
@@ -394,10 +401,12 @@ export function acpFormElicitationPresentation(
           continue
         }
         if (!choices) {
+          const property = properties[key]!
           const text = answer.other ?? ''
-          // A blank optional field is left out when its minimum rules out an empty answer.
-          if (text || !question.skippable || !properties[key]!.minLength) {
-            content[key] = textFieldValue(properties[key]!, text)
+          // Even a form with only optional dates can be submitted with every field blank.
+          const omitBlank = dateFormat(property) ? !text.trim() : !text && property.minLength
+          if (!question.skippable || !omitBlank) {
+            content[key] = textFieldValue(property, text)
           }
           continue
         }
