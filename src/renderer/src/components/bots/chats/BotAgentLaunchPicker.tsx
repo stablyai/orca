@@ -147,7 +147,7 @@ function useBotAgentPickerEntries({
       const own = entry.agent === setup.agent
       const tooOldRows = entry.rows.filter(agentMenuRowTooOld)
       // Another agent opens on its own defaults, keeping the bot's permission where it offers it.
-      const permissionMode = permissionOn(entry.agent, own ? setup.permissionMode : carried)
+      const permissionMode = permissionOn(entry.agent, own ? setup.permissionMode : carried, hostId)
       const permissions = withPermission
         ? (agentChatPermissionModes(entry.agent)?.modes ?? [])
         : undefined
