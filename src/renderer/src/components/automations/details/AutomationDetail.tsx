@@ -1,7 +1,7 @@
 import type { AutomationPageBack } from '../AutomationsPageFrame'
 import { AutomationBotNotes } from './AutomationBotNotes'
 import React from 'react'
-import { MessageSquare } from 'lucide-react'
+import { ArrowUpRight, MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
@@ -53,6 +53,8 @@ type AutomationDetailProps = {
   runsNotice?: AutomationActionNotice | null
   onRecoverHistory?: (action: AutomationHostRecoveryAction) => void
   onOpenRun: (run: AutomationRun) => void
+  /** Opens the chat a bot automation's runs continue; absent when no chat can be opened from here. */
+  onOpenChat?: (automation: Automation) => void
   back: AutomationPageBack
   onShowAllRuns: () => void
   /** Moves a row its host's Orca server now serves onto that server. */
@@ -141,6 +143,7 @@ export function AutomationDetail({
   runsNotice = null,
   onRecoverHistory = NO_HISTORY_RECOVERY,
   onOpenRun,
+  onOpenChat,
   back,
   onShowAllRuns,
   onMigrate,
@@ -166,6 +169,8 @@ export function AutomationDetail({
         projectDefaultBaseRef ??
         t('auto.components.automations.AutomationDetail.projectDefault', 'Project default'))
       : ((automation.bot && botRunsInChatLabel(automation.bot, botName)) ?? workspaceName)
+  // The chat this automation's runs write into; its tab may be closed, so naming it opens it again.
+  const namedChat = automation.workspaceMode === 'new_per_run' ? undefined : automation.bot?.chat
   const sessionLabel = onChatAgent
     ? t('automations.botTarget.sessionInChat', 'Continues the chat')
     : automation.reuseSession
@@ -259,7 +264,23 @@ export function AutomationDetail({
         automation.workspaceMode === 'new_per_run'
           ? t('auto.components.automations.AutomationDetail.2f8baf5360', 'Create from')
           : t('auto.components.automations.AutomationDetail.5405a09b1f', 'Run location'),
-      value: runLocationLabel,
+      value:
+        namedChat && onOpenChat ? (
+          <button
+            type="button"
+            className="cursor-pointer rounded-sm box-decoration-clone wrap-anywhere text-foreground outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            title={t('automations.detail.openChat', 'Open chat')}
+            onClick={() => onOpenChat(automation)}
+          >
+            {runLocationLabel}
+            <ArrowUpRight
+              aria-hidden="true"
+              className="ml-0.5 inline size-3 align-[-0.125em] text-muted-foreground"
+            />
+          </button>
+        ) : (
+          runLocationLabel
+        ),
       mono: automation.workspaceMode === 'new_per_run'
     },
     {

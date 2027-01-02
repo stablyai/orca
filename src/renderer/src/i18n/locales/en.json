@@ -31843,6 +31843,9 @@
       "discardNamed": "Changes to “{{name}}” will be lost.",
       "discardDetails": "Closing the editor will delete this draft."
     },
+    "detail": {
+      "openChat": "Open chat"
+    },
     "batch": {
       "failed": "Couldn’t change {{names}}: {{reason}}",
       "deleteTitle_one": "Delete {{count}} automation?",

@@ -10,6 +10,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { LazyAutomationsPageEditorDialog } from './LazyAutomationsPageEditorDialog'
 import { AutomationsDetailPane } from './details/AutomationsDetailPane'
+import { openBotSession } from '@/components/bots/chats/bot-session-open'
 import { AutomationsPageSkeleton } from './AutomationsPageSkeleton'
 import { isAutomationsFirstLoadPending } from './automations-first-load'
 import {
@@ -370,6 +371,13 @@ export function AutomationsPageSurface({
             runSelectedRowAction(managementActions.requestDeleteAutomation)
           }
           openAutomationRunPage={navigation.openSelectedAutomationRun}
+          openAutomationChat={(automation) => {
+            const sessionId = automation.bot?.chat?.sessionId
+            const bot = bots.find((entry) => entry.id === automation.bot?.botId)
+            if (bot && sessionId) {
+              openBotSession(bot, sessionId)
+            }
+          }}
           showAllRuns={() => navigation.showSelectedAutomation('runs')}
         />
       )

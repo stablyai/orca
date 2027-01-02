@@ -267,7 +267,8 @@ function renderBotDetail(target: Parameters<typeof makeBotAutomation>[0]): React
     }),
     projectName: 'Bot · Ops Helper',
     workspaceName: 'Ops Helper',
-    botName: 'Ops Helper'
+    botName: 'Ops Helper',
+    onOpenChat: noop
   })
 }
 
