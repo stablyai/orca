@@ -24636,7 +24636,6 @@
         "confirmWithFiles": "回溯聊天與檔案",
         "restoreFilesLabel": "一併回溯工作區檔案",
         "restoreFilesDescription": "復原自此回合起的所有檔案變更，包括代理程式和你手動所做的編輯。",
-        "rememberFilesChoiceFailed": "無法儲存下次回溯時的工作區檔案選項。",
         "checkingSnapshot": "正在檢查檔案快照...",
         "folderUnverified": "Orca 無法檢查此磁碟機指向何處。未做任何變更。請再試一次。若持續發生，請重新啟動或更新 Orca。",
         "folderChanged": "Orca 無法確認此路徑是否仍指向建立快照時的資料夾。未做任何變更。",

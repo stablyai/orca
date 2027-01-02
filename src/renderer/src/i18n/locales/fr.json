@@ -24585,7 +24585,6 @@
         "confirmWithFiles": "Revenir en arrière (chat et fichiers)",
         "restoreFilesLabel": "Restaurer aussi les fichiers de l’espace de travail",
         "restoreFilesDescription": "Annule les modifications de fichiers effectuées par l’agent et manuellement depuis ce tour.",
-        "rememberFilesChoiceFailed": "Impossible d'enregistrer votre choix pour les fichiers de l'espace de travail pour le prochain retour en arrière.",
         "checkingSnapshot": "Vérification de l’instantané des fichiers…",
         "folderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Rien n’a été modifié. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
         "folderChanged": "Orca ne peut pas confirmer que ce chemin pointe toujours vers le dossier dans lequel l’instantané a été pris. Rien n’a été modifié.",

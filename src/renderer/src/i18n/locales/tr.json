@@ -24637,7 +24637,6 @@
         "confirmWithFiles": "Sohbeti ve dosyaları geri al",
         "restoreFilesLabel": "Çalışma alanı dosyalarını da geri al",
         "restoreFilesDescription": "Bu turdan bu yana hem ajan tarafından hem de elle yapılan dosya düzenlemelerini geri alır.",
-        "rememberFilesChoiceFailed": "Çalışma alanı dosyaları seçiminiz bir sonraki geri alma için kaydedilemedi.",
         "checkingSnapshot": "Dosya anlık görüntüsü kontrol ediliyor…",
         "folderUnverified": "Orca bu sürücünün nereye yönlendirdiğini kontrol edemedi. Hiçbir şey değiştirilmedi. Yeniden deneyin. Bu durum sürüyorsa Orca'yı yeniden başlatın veya güncelleyin.",
         "folderChanged": "Orca bu yolun hâlâ anlık görüntünün alındığı klasöre yönlendirdiğini doğrulayamıyor. Hiçbir şey değiştirilmedi.",

@@ -23524,7 +23524,6 @@
         "confirmWithFiles": "チャットとファイルを巻き戻す",
         "restoreFilesLabel": "ワークスペースのファイルも巻き戻す",
         "restoreFilesDescription": "このターン以降の Agent および手動によるファイル編集を元に戻します。",
-        "rememberFilesChoiceFailed": "次の巻き戻しに使うワークスペースファイルの選択を保存できませんでした。",
         "checkingSnapshot": "ファイルスナップショットを確認中…",
         "folderUnverified": "Orca はこのドライブの参照先を確認できませんでした。何も変更されていません。もう一度お試しください。繰り返し発生する場合は、Orca を再起動するか更新してください。",
         "folderChanged": "このパスがスナップショットを作成したフォルダーを今も指しているかどうか、Orca は確認できません。何も変更されていません。",

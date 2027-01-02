@@ -24639,7 +24639,6 @@
         "confirmWithFiles": "Chat & Dateien zurücksetzen",
         "restoreFilesLabel": "Auch Arbeitsbereichsdateien zurücksetzen",
         "restoreFilesDescription": "Macht sowohl Agenten- als auch manuelle Dateiänderungen seit diesem Durchgang rückgängig.",
-        "rememberFilesChoiceFailed": "Deine Auswahl für Arbeitsbereichsdateien konnte für das nächste Zurücksetzen nicht gespeichert werden.",
         "checkingSnapshot": "Datei-Snapshot wird geprüft…",
         "folderUnverified": "Orca konnte nicht prüfen, worauf dieses Laufwerk verweist. Es wurde nichts geändert. Erneut versuchen. Falls das Problem weiterhin auftritt, Orca neu starten oder aktualisieren.",
         "folderChanged": "Orca kann nicht bestätigen, dass dieser Pfad noch auf den Ordner verweist, in dem der Snapshot erstellt wurde. Es wurde nichts geändert.",

@@ -24652,7 +24652,6 @@
         "confirmWithFiles": "Rewind chat & files",
         "restoreFilesLabel": "Also rewind workspace files",
         "restoreFilesDescription": "Undoes both agent and manual file edits made since this turn.",
-        "rememberFilesChoiceFailed": "Couldn't save your workspace files choice for the next rewind.",
         "checkingSnapshot": "Checking file snapshot...",
         "folderUnverified": "Orca couldn't check where this drive leads. Nothing was changed. Try again. If this keeps happening, restart or update Orca.",
         "folderChanged": "Orca can't confirm this path still leads to the folder the snapshot was taken in. Nothing was changed.",

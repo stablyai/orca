@@ -12,15 +12,11 @@ import {
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useNativeChatSlackMirrorContext } from '../../slack-mirror/native-chat-slack-mirror'
 import { sayNativeChatRewindCheckpointUnavailable } from './native-chat-rewind-copy'
-import {
-  nativeChatRewindRestoresFilesStart,
-  rememberNativeChatRewindRestoresFiles
-} from './native-chat-rewind-files-choice'
 
 type PendingRewindPrompt = {
   id: number
@@ -118,12 +114,8 @@ function NativeChatRewindDialog({
   const checkboxId = useId()
   const slackPosted = useNativeChatSlackMirrorContext()?.anyPosted === true
   const [availability, setAvailability] = useState<CheckpointCheckState>('checking')
-  const rememberedRestoreFiles = useAppStoreKey(
-    'settings',
-    (settings) => settings?.nativeChatRewindRestoresFiles ?? true
-  )
-  const [restoreFiles, setRestoreFiles] = useState(() =>
-    nativeChatRewindRestoresFilesStart(rememberedRestoreFiles)
+  const [restoreFiles, setRestoreFiles] = useState(
+    () => useAppStore.getState().settings?.nativeChatRewindRestoresFiles ?? true
   )
 
   useEffect(() => {
@@ -221,7 +213,9 @@ function NativeChatRewindDialog({
             onClick={() => {
               // Remember only a choice the user could make; a disabled checkbox says nothing.
               if (canRestoreFiles) {
-                rememberNativeChatRewindRestoresFiles(restoreFiles)
+                void useAppStore
+                  .getState()
+                  .updateSettings({ nativeChatRewindRestoresFiles: restoreFiles })
               }
               controller.settle(prompt.id, { confirmed: true, restoreFiles: willRestoreFiles })
             }}

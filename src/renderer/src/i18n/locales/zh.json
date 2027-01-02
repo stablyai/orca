@@ -23415,7 +23415,6 @@
         "confirmWithFiles": "回溯聊天和文件",
         "restoreFilesLabel": "同时回溯工作区文件",
         "restoreFilesDescription": "撤销自该回合以来智能体和你手动对文件所做的更改。",
-        "rememberFilesChoiceFailed": "无法保存下次回退时的工作区文件选项。",
         "checkingSnapshot": "正在检查文件快照…",
         "folderUnverified": "Orca 无法确认此驱动器指向何处。未做任何更改。请重试。如果问题仍然存在，请重启或更新 Orca",
         "folderChanged": "Orca 无法确认此路径是否仍指向创建快照时所在的文件夹。未做任何更改",
