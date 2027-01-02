@@ -6,6 +6,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync
@@ -69,6 +70,43 @@ it('keeps an account edit saved between the sync’s read and its write', async 
     model: 'haiku',
     effort: 'high',
     theme: 'dark'
+  })
+})
+
+it('keeps a copy of an account file with a typing mistake before replacing it', async () => {
+  const source = join(dir, 'default-settings.json')
+  const target = join(dir, 'account-settings.json')
+  const record = join(dir, 'settings-sync.json')
+  const copies = () => readdirSync(dir).filter((name) => name.includes('.corrupt-'))
+  const broken = '{ "permissions": { "deny": ["Bash(git push *)"], }, "model": "opus" }'
+  writeFileSync(source, JSON.stringify({ permissions: { deny: ['Read(./private/**)'] } }))
+  writeFileSync(target, '')
+  await syncClaudeProfileSettings(source, target, record)
+  expect(copies()).toEqual([])
+
+  writeFileSync(target, broken)
+  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
+  // The default deny rules apply at once; the account's own can be copied back.
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    permissions: { deny: ['Read(./private/**)'] }
+  })
+  expect(copies().map((name) => readFileSync(join(dir, name), 'utf8'))).toEqual([broken])
+  writeFileSync(target, broken)
+  await syncClaudeProfileSettings(source, target, record)
+  expect(copies()).toHaveLength(1)
+
+  // Repaired while Orca makes its copy: the repair stays.
+  writeFileSync(target, broken)
+  let reads = 0
+  onRead.current = (file) => {
+    if (file === target && ++reads === 2) {
+      writeFileSync(target, broken.replace('], }', '] }'))
+    }
+  }
+  await syncClaudeProfileSettings(source, target, record)
+  expect(JSON.parse(readFileSync(target, 'utf8'))).toMatchObject({
+    permissions: { deny: ['Bash(git push *)'] },
+    model: 'opus'
   })
 })
 

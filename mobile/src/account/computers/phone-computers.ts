@@ -1,6 +1,6 @@
 import { replaceEqualDeep } from '@tanstack/react-query'
 import { createListenerSet } from '#shared/collections/listener-set'
-import type { ListedComputer } from '#shared/connector-computer-contract'
+import type { ListedComputer } from '#shared/connectors/connector-computer-contract'
 import { dropSharedHostListLoad } from '../../host-catalog/host-list-load-sharing'
 import { forgetHostInstallation } from '../../host-descriptors/direct-pairing-installations'
 import { isLeftover, loadStoredHostProfiles } from '../../host-catalog/host-metadata-store'

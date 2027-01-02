@@ -736,6 +736,7 @@
     },
     "loadingActivity": "Carregando atividade…",
     "loadingBots": "Carregando bots…",
+    "loadingThreads": "Carregando threads…",
     "createProject": {
       "errors": {
         "nameEmpty": "O nome não pode estar vazio",
@@ -13291,6 +13292,8 @@
         "PluginContributionActionPanel": {
           "open": "Abrir painel",
           "openName": "Abrir painel: {{value0}}",
+          "openPage": "Abrir página",
+          "openPageName": "Abrir página: {{value0}}",
           "needsWorkspace": "Requer um espaço de trabalho aberto"
         },
         "PluginDetailPage": {
@@ -13325,7 +13328,7 @@
           "typeIconTheme": "Tema de ícones de arquivo",
           "typeSyntax": "Realce de sintaxe",
           "typeInstructions": "Instruções para agentes",
-          "typePanel": "Painel lateral",
+          "typePanel": "Painel",
           "typeWorker": "Código em segundo plano",
           "adds": "Adiciona ao Orca",
           "replaces": "Substitui seu atalho de {{value0}}",
@@ -13338,6 +13341,7 @@
           "noAccessReach": "Nada fora dos próprios arquivos",
           "customEditor": "Editor",
           "panel": "Painel da barra lateral",
+          "page": "Página inteira",
           "recipe": "Receita de máquina",
           "logs": "Logs",
           "copyLogs": "Copiar",
@@ -24512,6 +24516,7 @@
       "ZoomOverlay": {
         "uiZoom": "Zoom da interface",
         "editorZoom": "Zoom do editor",
+        "chatZoom": "Zoom do chat",
         "terminalZoom": "Zoom do terminal"
       },
       "issueCopy": {
@@ -25801,11 +25806,12 @@
         "startNoAnswerStep": "Verifique se ele está sobrecarregado e envie sua mensagem novamente.",
         "startNoAnswerHint": "No Linux, o serviço de usuário (systemd) pode não estar respondendo.",
         "startServiceRestarted": "O serviço em segundo plano do Orca reiniciou enquanto este chat iniciava.",
+        "startModelProviderMissing": "{{agent}} não encontra o provedor de modelos deste chat. Adicione-o de volta ao config.toml ou inicie um novo chat.",
         "startServerLog": "O log do servidor tem mais detalhes: logs/orcad.trace.ndjson na pasta de dados do Orca nesse computador.",
         "mcpServerFailed": "O servidor MCP {{server}} falhou ao conectar. Reconecte-o ou remova-o.",
         "codexSystemHomeMissing": "A pasta do login do Codex CLI estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
         "autoPermissionUnavailable": "{{agent}} não oferece Aprovar por mim neste computador ou nesta conta. Escolha outra permissão e envie sua mensagem novamente.",
-        "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
+        "conversationOpenElsewhere": "Este chat está aberto em outro app, terminal ou chat. Feche-o lá e tente novamente.",
         "sessionSignInChanged": "A configuração de login mudou, por isso este chat continua em uma nova conversa do Antigravity.",
         "sessionModels": "Os modelos disponíveis no Antigravity não correspondiam à conversa anterior deste chat, por isso ele continua em uma nova conversa.",
         "sessionUnreadable": "O Orca não conseguiu ler o registro salvo desta conversa do Antigravity, por isso o chat continua em uma nova conversa.",
@@ -26489,7 +26495,7 @@
       "fork": {
         "action": "Criar ramificação a partir desta resposta",
         "lockedAction": "Ramificar chat",
-        "lockedHint": "Ou ramifique a partir da última resposta e envie sua mensagem no novo chat.",
+        "lockedHint": "Este chat está aberto em outro app, terminal ou chat. Feche-o lá ou ramifique-o.",
         "hostUnsupported": "Este host executa uma versão antiga do Orca. Atualize o Orca no host e tente novamente.",
         "pending": "Criando ramificação deste chat…",
         "checking": "Verificando se este chat pode ser ramificado…",
@@ -26903,7 +26909,7 @@
         "notConnected": "Não estava conectado",
         "pairedComputer": "Computador pareado",
         "waitingForYou": "Aguardando você",
-        "waitingOn": "Aguardando aprovação em {{computer}}"
+        "waitingForApproval": "Aguardando aprovação"
       },
       "editDeliveryNotice": "Editar",
       "explicitChatWslAddHost": "O bate-papo não está disponível em uma pasta WSL aberta no Windows. Adicione a distribuição como um host WSL (Adicionar um projeto → Adicionar host remoto → Adicionar distribuição WSL) para conversar lá ou abra o agente em um terminal.",
@@ -27276,6 +27282,7 @@
       "botRequest": {
         "notSentTo": "Não enviado para",
         "asked": "Pergunta para",
+        "answered": "respondeu",
         "handedTo": "Passado para",
         "paused": "{{bot}} está pausado.",
         "botsOff": "Os bots estão desativados.",
@@ -29977,8 +29984,19 @@
       "switch": "Trocar",
       "usageOnly": "Somente uso",
       "openBrowser": "Abrir navegador",
-      "approveAccess": "O Orca adiciona a conta após você autorizar o acesso.",
-      "googleCode": "Digite o código do Google"
+      "approveAccess": "O Orca adiciona a conta após você autorizar o acesso."
+    },
+    "googleSignIn": {
+      "title": "Entrar no Antigravity",
+      "openDetail": "Entre com o Google e depois cole o código que ele fornecer.",
+      "continue": "Continuar com Google",
+      "opening": "Abrindo o Google…",
+      "pasteTitle": "Cole seu código",
+      "pasteDetail": "O Google mostra o código depois que você entra.",
+      "verifyDetail": "O Antigravity está verificando seu código.",
+      "openAgain": "Abrir Google novamente",
+      "failedTitle": "O login não foi concluído",
+      "retry": "Tentar novamente"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -33066,6 +33084,7 @@
         "expired": "O código expirou.",
         "denied": "O login foi cancelado no GitHub.",
         "failed": "Não foi possível acessar o GitHub.",
+        "notSaved": "O Orca não conseguiu salvar a conta.",
         "open": "Abrir o GitHub",
         "newCode": "Obter um novo código",
         "copyCode": "Copiar código",
@@ -37351,7 +37370,8 @@
       "everyone": "Todos que têm {{name}}",
       "note": "Eles podem ler tudo e escrever no chat.",
       "share": "Compartilhar chat",
-      "failed": "Não foi possível alterar com quem este chat é compartilhado"
+      "failed": "Não foi possível alterar com quem este chat é compartilhado",
+      "ended": "“{{title}}” não é mais compartilhado com você."
     }
   },
   "speechModelUpdate": {
@@ -37930,6 +37950,12 @@
       "workerOwed": "Uma orquestração ainda aguarda este chat",
       "home": "O Home Chat de um agente gerenciado não pode ser excluído"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Páginas de plugins",
+    "more": "Mais páginas de plugins",
+    "moveOutOfMore": "Mover para fora de “Mais”",
+    "description": "Página do plugin {{name}}"
   },
   "activityBar": {
     "moveUp": "Mover para cima",

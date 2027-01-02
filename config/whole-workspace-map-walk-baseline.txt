@@ -107,7 +107,7 @@
 2 src/renderer/src/store/slices/workspace-cleanup/workspace-cleanup-local-evidence.ts
 1 src/renderer/src/store/slices/worktrees/listing/stale-workspace-ids.ts # moved from hydrated-worktree-purge.ts
 1 src/renderer/src/store/slices/worktrees/listing/worktree-purge-ids.ts
-1 src/renderer/src/store/slices/worktrees/teardown/purge/purge-stale-runtime-host-state.ts
+1 src/renderer/src/store/slices/worktrees/teardown/purge/removed-runtime-host-ownership.ts # moved from purge-stale-runtime-host-state.ts
 1 src/renderer/src/store/slices/worktrees/teardown/purge/worktree-purge-doomed-ids.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-active-tabs.ts
 1 src/renderer/src/store/terminals/hydration/workspace-terminal-hydration-patch.ts

@@ -49,7 +49,12 @@ export class RuntimeGitHubReviewMutationCommands {
   async rerunRepoPRChecks(
     repoSelector: string,
     prNumber: number,
-    options?: { headSha?: string; failedOnly?: boolean; prRepo?: GitHubOwnerRepo | null }
+    options?: {
+      headSha?: string
+      expectedHeadSha?: string
+      failedOnly?: boolean
+      prRepo?: GitHubOwnerRepo | null
+    }
   ): Promise<Awaited<ReturnType<typeof rerunPRChecks>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return rerunPRChecks(

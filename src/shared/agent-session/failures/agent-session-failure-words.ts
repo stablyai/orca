@@ -163,6 +163,9 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
         ...startRetry(say, context, 'sendAgainToTryOnceMore')
       ])
     }
+    if (fact.startProblem?.reason === 'modelProviderMissing') {
+      return say('startModelProviderMissing', agent(say, context))
+    }
     const code = fact.refusal?.code
     return joinSentences(
       code && !START_REFUSAL_RESUMABLE[code]
