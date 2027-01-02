@@ -55,6 +55,7 @@ import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 import { attachRichMarkdownImageErrorLink } from '../images/rich-markdown-image-error-link'
 import {
+  attachRichMarkdownImageContextMenuTarget,
   readRichMarkdownImageRuntimeContext,
   resolveRichMarkdownImageUrl
 } from '../images/rich-markdown-image-context'
@@ -193,6 +194,7 @@ export function createRichMarkdownExtensions({
           const errorLink = imageErrorLink
             ? attachRichMarkdownImageErrorLink(dom, img, () => currentSrc)
             : undefined
+          const detachContextMenuTarget = attachRichMarkdownImageContextMenuTarget(img)
           let currentContextVersion = getImageContextVersion(this.storage)
           let releaseImageLease: (() => void) | undefined
 
@@ -282,6 +284,7 @@ export function createRichMarkdownExtensions({
               return true
             },
             destroy: () => {
+              detachContextMenuTarget()
               releaseImageLease?.()
               if (reloadListeners instanceof Set) {
                 reloadListeners.delete(reloadForContextChange)
