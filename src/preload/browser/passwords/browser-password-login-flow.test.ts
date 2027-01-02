@@ -135,7 +135,7 @@ describe('browser password login detection invariants', () => {
     const handlers: Record<string, (t: BrowserPasswordLoginTracker, p: unknown) => void> = {
       [ch.typed]: forward(readBrowserPasswordCapture, (t, c) => t.typed(ORIGIN, c)),
       [ch.navigationInput]: forward(readBrowserPasswordNavigationInput, (t, n) =>
-        t.navigationInput(ORIGIN, n.username, n.action)
+        t.navigationInput(ORIGIN, n.username, n.action, n.formSignature)
       ),
       [ch.submitted]: forward(readBrowserPasswordSubmitted, (t, s) => t.submitted(ORIGIN, s)),
       [ch.formGone]: forward(readSig, (t, sig) => t.formGone(sig)),
@@ -734,26 +734,52 @@ describe('browser password login detection invariants', () => {
       expect(expected.length ? offeredCreds() : offers).toEqual(expected)
     }
 
-    // Repeated edits to the same competing Form B before and after Form A edit+restore must not double-count Form B.
+    // Repeated edits to the same competing Form B before and after Form A edit+restore must not double-count Form B,
+    // whether the departure happens after or before the 300ms typing debounce.
+    for (const waitAfterSecondEdit of [true, false]) {
+      activeOffer = null
+      offers = []
+      app.innerHTML =
+        `<form action="${ORIGIN}/first"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">First</button></form>` +
+        `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>`
+      const [repeatA, repeatB] = Array.from(app.querySelectorAll('form'))
+      const repeatEmailA = repeatA.querySelector<HTMLInputElement>('input[type="email"]')!
+      const repeatEmailB = repeatB.querySelector<HTMLInputElement>('input[type="email"]')!
+      fillAndSubmit(repeatA, 'alice@example.com', 'repeat-a')
+      typeInto(repeatEmailB, 'bob@example.com')
+      typeInto(repeatB.querySelector<HTMLInputElement>('input[type="password"]')!, 'bob-pass')
+      await tick(400)
+      typeInto(repeatEmailA, 'alice@example.comx')
+      typeInto(repeatEmailA, 'alice@example.com')
+      typeInto(repeatEmailB, 'bob2@example.com')
+      if (waitAfterSecondEdit) {
+        await tick(400)
+      }
+      departAndNavigate(activeTracker!, { sourceElement: repeatA, url: `${ORIGIN}/first` })
+      await tick(3000)
+      expect(offeredCreds()).toEqual(['alice@example.com', 'repeat-a'])
+    }
+
+    // A distinct 3rd form sharing Form B's endpoint still collapses requiredAction to null on immediate departure.
     activeOffer = null
     offers = []
     app.innerHTML =
       `<form action="${ORIGIN}/first"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">First</button></form>` +
-      `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>`
-    const [repeatA, repeatB] = Array.from(app.querySelectorAll('form'))
-    const repeatEmailA = repeatA.querySelector<HTMLInputElement>('input[type="email"]')!
-    const repeatEmailB = repeatB.querySelector<HTMLInputElement>('input[type="email"]')!
-    fillAndSubmit(repeatA, 'alice@example.com', 'repeat-a')
-    typeInto(repeatEmailB, 'bob@example.com')
-    typeInto(repeatB.querySelector<HTMLInputElement>('input[type="password"]')!, 'bob-pass')
+      `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Second</button></form>` +
+      `<form action="${ORIGIN}/second"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Third</button></form>`
+    const [thirdA, thirdB, thirdC] = Array.from(app.querySelectorAll('form'))
+    const thirdEmailA = thirdA.querySelector<HTMLInputElement>('input[type="email"]')!
+    fillAndSubmit(thirdA, 'alice@example.com', 'third-a')
+    typeInto(thirdB.querySelector<HTMLInputElement>('input[type="email"]')!, 'bob@example.com')
+    typeInto(thirdB.querySelector<HTMLInputElement>('input[type="password"]')!, 'bob-pass')
     await tick(400)
-    typeInto(repeatEmailA, 'alice@example.comx')
-    typeInto(repeatEmailA, 'alice@example.com')
-    typeInto(repeatEmailB, 'bob2@example.com')
-    await tick(400)
-    departAndNavigate(activeTracker!, { sourceElement: repeatA, url: `${ORIGIN}/first` })
+    typeInto(thirdEmailA, 'alice@example.comx')
+    typeInto(thirdEmailA, 'alice@example.com')
+    typeInto(thirdC.querySelector<HTMLInputElement>('input[type="email"]')!, 'carol@example.com')
+    typeInto(thirdC.querySelector<HTMLInputElement>('input[type="password"]')!, 'carol-pass')
+    departAndNavigate(activeTracker!, { sourceElement: thirdA, url: `${ORIGIN}/first` })
     await tick(3000)
-    expect(offeredCreds()).toEqual(['alice@example.com', 'repeat-a'])
+    expect(offers).toEqual([])
 
     // Mutating competing Form B's action to a 3rd endpoint and reverting it collapses requiredAction to null.
     activeOffer = null

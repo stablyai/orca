@@ -171,7 +171,12 @@ export class BrowserPasswordLoginTracker {
   }
 
   // A script can navigate before the typing debounce. This evidence can only veto an offer.
-  navigationInput(origin: string, username: string | null, action: string | null): void {
+  navigationInput(
+    origin: string,
+    username: string | null,
+    action: string | null,
+    formSignature: string | null = null
+  ): void {
     if (username) {
       const previous = this.usernames.peek(origin)
       if (previous && previous.username !== username) {
@@ -180,7 +185,21 @@ export class BrowserPasswordLoginTracker {
     }
     const attempt = this.attempt
     if (attempt && attempt.stage !== 'loaded') {
+      const recorded = attempt.competingForm
+      if (
+        recorded &&
+        action !== null &&
+        formSignature !== null &&
+        recorded.origin === origin &&
+        recorded.formSignature === formSignature &&
+        recorded.action === webEndpoint(action)
+      ) {
+        return
+      }
       attempt.requiredAction = requiredAction(attempt.capture, { action }, attempt.requiredAction)
+      if (attempt.requiredAction === null) {
+        attempt.competingForm = undefined
+      }
     } else if (!attempt) {
       this.pendingCapture = null
     }
