@@ -33,7 +33,12 @@ export type AgentSessionQuestionAnswer = {
 /** What a client chose on a prompt: a decision id for an approval, per-question answers for a question. */
 export type AgentSessionPromptResponse =
   | { kind: 'option'; optionId: string; feedback?: string }
-  | { kind: 'answers'; answers: AgentSessionQuestionAnswer[] }
+  | {
+      kind: 'answers'
+      answers: AgentSessionQuestionAnswer[]
+      /** The answers as sent, before a file turned a single pick into text. */
+      submitted?: AgentSessionQuestionAnswer[]
+    }
 
 /** The questions an item asks: its grouped list, or the item itself as one question. */
 export function agentSessionPromptQuestions(
@@ -227,6 +232,15 @@ export function isValidAgentSessionQuestionAnswers(
   )
 }
 
+export function agentSessionAttachedFilesText(paths: readonly string[]): string {
+  return paths
+    .map(
+      (path) =>
+        `Attached ${isAgentInlineImagePath(path) ? 'image' : 'file'}: ${JSON.stringify(path)}`
+    )
+    .join('\n')
+}
+
 /** No provider's reply carries a file: each path joins the typed text, a single pick's label first. */
 export function agentSessionProviderQuestionAnswers(
   questions: readonly AgentJournalQuestion[],
@@ -249,15 +263,7 @@ export function agentSessionProviderQuestionAnswers(
     return {
       questionId: answer.questionId,
       optionIds: picked.length > 0 ? [] : answer.optionIds,
-      other: [
-        ...typed,
-        attachments
-          .map(
-            (path) =>
-              `Attached ${isAgentInlineImagePath(path) ? 'image' : 'file'}: ${JSON.stringify(path)}`
-          )
-          .join('\n')
-      ].join('\n\n')
+      other: [...typed, agentSessionAttachedFilesText(attachments)].join('\n\n')
     }
   })
 }

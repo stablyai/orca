@@ -89,7 +89,11 @@ function readPromptChoice(
   )
   return selectedOptionId === null
     ? null
-    : { response: { kind: 'answers', answers: delivered }, selectedOptionId, answers }
+    : {
+        response: { kind: 'answers', answers: delivered, submitted: answers },
+        selectedOptionId,
+        answers
+      }
 }
 
 async function missingAttachments(

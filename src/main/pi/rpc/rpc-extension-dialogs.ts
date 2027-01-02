@@ -1,6 +1,7 @@
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { piRpcDialogSchema } from './rpc-protocol'
+import { piRpcQuestionCard, piRpcQuestionCardValue } from './rpc-question-card'
 
 const pendingResolution = {
   state: 'pending',
@@ -44,6 +45,21 @@ export function piRpcDialogPresentation(value: unknown): PiRpcDialogPresentation
         }
         return { confirmed: response.optionId === 'yes' }
       }
+    }
+  }
+  const card = dialog.method === 'input' ? piRpcQuestionCard(dialog.placeholder) : null
+  if (card) {
+    return {
+      id: dialog.id,
+      body: {
+        kind: 'question',
+        question: card[0]!.question,
+        options: card[0]!.options,
+        questions: card,
+        resolution: pendingResolution
+      },
+      reply: (response) =>
+        response === null ? { cancelled: true } : { value: piRpcQuestionCardValue(card, response) }
     }
   }
   const questionId = String(dialog.id)

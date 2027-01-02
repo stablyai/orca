@@ -14,6 +14,7 @@ import type { AgentCliVersionCheck } from '../../../agent-launch/preflight/agent
 import { AgentCliInstallationError } from '../../../native-chat/agent-launch/agent-cli-installation-error'
 import type { PiBackgroundWorkLaunch } from '../background-work/rpc-background-work-bridge'
 import { PI_BACKGROUND_WORK_DIR_ENV } from '../background-work/rpc-background-work-bridge-source'
+import { PI_QUESTION_CARD_ENV } from '../rpc-question-card'
 import { PI_BOT_TOOLS_ENV } from '../../../bots/tools/bot-tools-pi'
 
 export type PiRpcLaunchOptions = {
@@ -74,9 +75,13 @@ export function piRpcSessionlessEnvironment(env: Readonly<Record<string, string>
   env: Record<string, string>
   envToDelete: readonly string[]
 } {
+  const next = withoutPiCallerEnv(env)
+  delete next[PI_QUESTION_CARD_ENV]
   return {
-    env: withoutPiCallerEnv(env),
-    envToDelete: [...new Set([...STRUCTURED_CHILD_ENV_TO_DELETE, ...CALLER_ENV_TO_DELETE])]
+    env: next,
+    envToDelete: [
+      ...new Set([...STRUCTURED_CHILD_ENV_TO_DELETE, ...CALLER_ENV_TO_DELETE, PI_QUESTION_CARD_ENV])
+    ]
   }
 }
 
