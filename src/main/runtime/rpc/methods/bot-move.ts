@@ -12,7 +12,7 @@ import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
-import { chatWork } from './chat-move-check'
+import { chatMoveMailCheck, chatWork, hasRunningWorkers } from './chat-move-check'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
 import {
   canKeepSignIns,
@@ -55,9 +55,14 @@ const refusedWith = (error: unknown): BotMoveStepReply => {
 async function look(ctx: RpcContext, bot: Bot, signal: AbortSignal) {
   const { host, chats } = await readBotChats(ctx.runtime, bot)
   const sessions = chats.flatMap(({ records }) => records)
-  const works = await Promise.all(
-    sessions.map(({ sessionId }) => chatWork(host, sessionId, signal))
-  )
+  const [runs, ...works] = await Promise.all([
+    hasRunningWorkers(
+      ctx,
+      chats.map(({ root }) => root),
+      signal
+    ),
+    ...sessions.map(({ sessionId }) => chatWork(host, sessionId, signal))
+  ])
   return {
     bot: ArrivingBot.strip().parse(bot),
     // A seat in a group stays with the group, and what a /clear ended with the computer it was written on.
@@ -66,10 +71,18 @@ async function look(ctx: RpcContext, bot: Bot, signal: AbortSignal) {
         ? []
         : [sessionId]
     ),
-    works: works.some(({ working }) => working),
+    // What a worker reports comes to the computer it runs on.
+    works: runs || works.some(({ working }) => working),
     asks: works.some(({ asks }) => asks),
     paused: bot.paused
   }
+}
+
+/** Also in its seats in groups, whose chats stay: nobody would read there what came for it. */
+async function hasUnreadMail({ runtime }: RpcContext, bot: Bot) {
+  const { chats } = await readBotChats(runtime, bot)
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  return chats.some(({ root }) => chatMoveMailCheck(db, root)())
 }
 
 async function runBotStep(
@@ -125,9 +138,10 @@ async function runBotStep(
       try {
         // Nothing starts any more, so what it says now holds.
         const { works } = await look(ctx, bot, signal)
+        const hasMail = !works && (await hasUnreadMail(ctx, bot))
         // A message that came meanwhile ended the lock.
-        isLocked = !works && !signal.aborted && departures.holds(step.move)
-        return isLocked ? { state: 'locked' } : { reason: 'busy' }
+        isLocked = !works && !hasMail && !signal.aborted && departures.holds(step.move)
+        return isLocked ? { state: 'locked' } : { reason: hasMail ? 'mail' : 'busy' }
       } finally {
         // Nobody else would end a lock that the desktop never heard of.
         await (isLocked || departures.callOff(step.move))
