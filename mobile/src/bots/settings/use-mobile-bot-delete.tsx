@@ -14,7 +14,7 @@ import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botFailureMessage } from '../core/bot-failure-message'
 import { botDelete, readBotDeletePlan, type SheetBot } from '../core/bot-sheet-operations'
-import { botAgentLabel, botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
+import { botSaveErrorMessage, useBotAgentLabels } from '../core/mobile-bot-sheet-copy'
 
 /** Delete bot… in Settings: reads what a delete does now, asks, and asks again when that changed. */
 export function useMobileBotDelete(props: {
@@ -39,8 +39,9 @@ export function useMobileBotDelete(props: {
   }, [page])
 
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const agentLabel = useBotAgentLabels()
   const nameAgents = (agents: readonly string[]) =>
-    formatList(t, agents.map(botAgentLabel), intlLocale, { type: 'conjunction' })
+    formatList(t, agents.map(agentLabel), intlLocale, { type: 'conjunction' })
   const deleteErrorMessage = (error: unknown) =>
     isHostNotConnectedError(error)
       ? botSaveErrorMessage(error, props.hostName)

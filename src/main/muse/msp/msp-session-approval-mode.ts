@@ -1,3 +1,5 @@
+import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { refuseLiveInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 // Owns the approval mode one live Muse session runs: what Muse reports, and what Orca sets.
 
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -84,6 +86,16 @@ export class MuseMspSessionApprovalMode {
       return 'apply'
     }
     return 'ready'
+  }
+
+  guardTurn(mode: AgentChatPermissionChoice, checkTarget: () => void) {
+    const sequence = this.sequence
+    const check = () => {
+      checkTarget()
+      return this.checkReadyForTurn(mode)
+    }
+    // An unsolicited observation can change the confirmed mode without a local write.
+    return { readiness: check(), canWrite: () => check() === 'ready' && this.sequence === sequence }
   }
 
   observe(mode: string | undefined): void {
@@ -371,5 +383,24 @@ export class MuseMspSessionApprovalMode {
     for (const wake of this.onStateChanged) {
       wake()
     }
+  }
+}
+
+export async function awaitApprovalSettledOrReplace(
+  approval: MuseMspSessionApprovalMode,
+  signal: AbortSignal | undefined,
+  liveSteer: boolean
+): Promise<void> {
+  try {
+    await approval.settled(signal)
+  } catch (error) {
+    if (isAbortSignalReason(signal, error)) {
+      throw error
+    }
+    if (liveSteer) {
+      refuseLiveInput()
+    }
+    // Muse may still run a wider mode, so a fresh process takes this message.
+    throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
   }
 }

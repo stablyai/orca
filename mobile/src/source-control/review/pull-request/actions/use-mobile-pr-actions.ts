@@ -18,6 +18,10 @@ import {
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'
 import type { UnvalidatedRpcRequestPort } from '../../../../transport/rpc/unvalidated-rpc-request-port'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import {
+  getPRCheckRerunHeadSha,
+  normalizePRCheckHeadSha
+} from '#shared/github/checks/pr-check-head'
 import type { GitLabAssignableUser, GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import {
   createGitLabPrActionMutations,
@@ -37,6 +41,7 @@ export type PrActionsInput = {
   connState: ConnectionState
   worktreeId: string
   prNumber: number
+  prHeadSha?: string | null
   prRepo?: GitHubPrRepoSlug | null
   gitlabProject?: GitLabProjectRef | null
   checks?: readonly PRCheckDetail[]
@@ -70,6 +75,7 @@ export function useMobilePrActions(input: PrActionsInput) {
     connState,
     worktreeId,
     prNumber,
+    prHeadSha,
     prRepo,
     gitlabProject = null,
     checks = NO_CHECKS,
@@ -109,6 +115,9 @@ export function useMobilePrActions(input: PrActionsInput) {
           })
         : realMutations(client, worktreeId))
 
+  const checksHeadSha =
+    normalizePRCheckHeadSha(getPRCheckRerunHeadSha(checks, prHeadSha ?? undefined)) ?? null
+
   const engineRef = useRef<PrActionsEngine | null>(null)
   if (engineRef.current === null) {
     engineRef.current = new PrActionsEngine({
@@ -117,6 +126,7 @@ export function useMobilePrActions(input: PrActionsInput) {
       prNumber,
       prRepo,
       gitlabProject,
+      checksHeadSha,
       refetch,
       onChange: forceRender
     })
@@ -130,6 +140,7 @@ export function useMobilePrActions(input: PrActionsInput) {
       prNumber,
       prRepo,
       gitlabProject,
+      checksHeadSha,
       refetch,
       onChange: forceRender
     })
@@ -143,6 +154,7 @@ export function useMobilePrActions(input: PrActionsInput) {
     prRepo,
     gitlabProject,
     checks,
+    checksHeadSha,
     gitlabReviewers,
     reviewerQueue,
     hostId,

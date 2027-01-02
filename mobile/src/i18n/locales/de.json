@@ -1966,6 +1966,12 @@
       "download": "Einmaliger Download von {{size}} MB. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
       "downloadNoSize": "Einmaliger Download. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
       "downloadShort": "Download von {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "{{bot}} nimmt erst wieder Nachrichten an, wenn du den Bot fortsetzt.",
+      "unpaired": "{{host}} akzeptiert dieses Telefon nicht mehr.",
+      "savedAt": "Chat-Stand: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4736,7 +4742,9 @@
       "itemsNeedYou": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
       "items": "Einträge",
-      "tabsAndFiles": "Tabs und Dateien"
+      "tabsAndFiles": "Tabs und Dateien",
+      "notPaired": "Nicht gekoppelt",
+      "limitReached": "Limit erreicht"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agentenverlauf",
@@ -6676,7 +6684,8 @@
       "connectLinear": "Linear verbinden",
       "source": "Erstellen in",
       "linearTeamsEmpty": "Keine Linear-Teams gefunden. Prüfe die Linear-Verbindung auf deinem Computer.",
-      "linearTeamsFailed": "Linear-Teams konnten nicht geladen werden."
+      "linearTeamsFailed": "Linear-Teams konnten nicht geladen werden.",
+      "draftLoadFailed": "Dein Entwurf konnte nicht geladen werden"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Leeres Terminal"
@@ -10627,6 +10636,18 @@
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
       "copiesLeft": "Einige Chats sind möglicherweise noch in {{agents}}."
+    },
+    "people": {
+      "title": "Personen",
+      "admin": "Admin",
+      "member": "Mitglied",
+      "declined": "Abgelehnt",
+      "emailNotSent": "E-Mail nicht gesendet",
+      "invited": "Eingeladen"
+    },
+    "member": {
+      "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
+      "adminOnly": "Das kann nur ein Admin."
     }
   },
   "hostMutation": {
