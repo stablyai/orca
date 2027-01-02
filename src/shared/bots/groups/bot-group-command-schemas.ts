@@ -6,6 +6,7 @@ import {
   BotGroupThreadName as ThreadName,
   BotGroupReplyMode
 } from './bot-group-schema'
+import { BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH } from './bot-group-announcement'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 const GroupId = lazyZodSchema(() => z.object({ groupId: z.string().min(1) }))
@@ -51,6 +52,8 @@ export const BotGroupTurnRows = lazyZodSchema(() => Room.extend({ operationId: z
 export const BotGroupUpdate = lazyZodSchema(() =>
   Revision.extend({
     name: BotNameSchema.optional(),
+    /** Null clears the standing announcement; absent keeps it. */
+    announcement: z.string().max(BOT_GROUP_ANNOUNCEMENT_MAX_LENGTH).nullable().optional(),
     botIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     /** The whole remote roster when present; absent keeps it. */
     remoteBots: RemoteBots.optional(),

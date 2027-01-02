@@ -60,6 +60,10 @@ import {
 } from '#shared/bots/groups/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { BOTS_GROUP_ANNOUNCEMENT_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { botGroupUpdatePayload, mergeBotGroupAnnouncement } from './bot-group-update-payload'
+import { BotGroupAnnouncementSection } from './BotGroupAnnouncementSection'
 
 export function BotGroupMembersDialog({
   dismissRef,
@@ -104,15 +108,19 @@ export function BotGroupMembersDialog({
   )
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const [name, setName] = useState(group?.name ?? '')
+  const [announcement, setAnnouncement] = useState(group?.announcement ?? '')
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
   // The Activity panel refreshes the group while this dialog is open. Save against the
-  // new revision only after carrying our edits over to its name and members.
+  // new revision only after carrying our edits over to its name, announcement and members.
   const [base, setBase] = useState(group)
   if (group && base && group.revision !== base.revision) {
     const before = groupMemberKeys(base)
     setBase(group)
     setName((current) => (current === base.name ? group.name : current))
+    setAnnouncement((current) =>
+      mergeBotGroupAnnouncement(current, base.announcement, group.announcement)
+    )
     setSelected((current) => mergeBotGroupPicks(before, savedKeys, current))
   }
   const filterRef = useRef<HTMLInputElement>(null)
@@ -123,6 +131,7 @@ export function BotGroupMembersDialog({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const deleteGroup = useBotGroupDelete()
+  const hostTakesAnnouncement = useGroupAnnouncementCapability(group)
   const defaultKey =
     group?.replyMode.kind === 'bot'
       ? botRefKey({ hostId: group.hostId, id: group.replyMode.botId })
@@ -145,9 +154,11 @@ export function BotGroupMembersDialog({
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
     : missingText(botGroupMissing(order.length, name, group !== undefined))
-  // Editing saves only a real change: a new name, or other members or order.
+  // Editing saves only a real change: name, announcement, or other members or order.
   const unchanged =
-    group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
+    group !== undefined &&
+    botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order) &&
+    announcement.trim() === (group.announcement ?? '')
   const hasUnsavedDraft = group ? !unchanged : name.trim() !== '' || order.length > 0
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
@@ -219,21 +230,26 @@ export function BotGroupMembersDialog({
         canMix && host.hostId === LOCAL_EXECUTION_HOST_ID
           ? remoteRoster(order, allBots, group)
           : undefined
-      const roster = {
-        name: name.trim(),
-        botIds: local.map((bot) => bot.id),
+      const botIds = local.map((bot) => bot.id)
+      const remote =
         // Sent only where a room spans computers, so a same-computer room's call is as before.
-        ...(spans && remoteBots ? { remoteBots } : {})
-      }
+        spans && remoteBots ? { remoteBots } : {}
       const saved = group
         ? (
-            await callBotGroupRpc(host, 'bots.groups.update', {
-              groupId: group.id,
-              revision: group.revision,
-              ...roster
-            })
+            await callBotGroupRpc(
+              host,
+              'bots.groups.update',
+              botGroupUpdatePayload({
+                group,
+                name,
+                botIds,
+                announcement,
+                hostTakesAnnouncement,
+                ...remote
+              })
+            )
           ).group
-        : await createBotGroup(host, roster)
+        : await createBotGroup(host, { name: name.trim(), botIds, ...remote })
       await refreshBotHostGroups(host.hostId).catch(console.error)
       onClose()
       if (!group) {
@@ -319,6 +335,15 @@ export function BotGroupMembersDialog({
         </div>
         <BotNameSuggestion suggestion={suggestion} onTake={setName} compact={!group} />
       </div>
+      {group ? (
+        <BotGroupAnnouncementSection
+          group={group}
+          hostTakesAnnouncement={hostTakesAnnouncement}
+          saving={saving}
+          value={announcement}
+          onChange={setAnnouncement}
+        />
+      ) : null}
       {/* Size the picker in the dialog grid so a wrapped error still leaves room to scroll it. */}
       <div className={group ? undefined : 'contents'}>
         <div className={group ? undefined : '-mb-2 grid gap-1.5'}>
@@ -436,6 +461,13 @@ export function BotGroupMembersDialog({
         {body}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function useGroupAnnouncementCapability(group: BotGroup | undefined): boolean {
+  return useBotHostHas(
+    group?.hostId ?? LOCAL_EXECUTION_HOST_ID,
+    BOTS_GROUP_ANNOUNCEMENT_RUNTIME_CAPABILITY
   )
 }
 

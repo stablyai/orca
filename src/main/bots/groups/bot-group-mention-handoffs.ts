@@ -287,7 +287,8 @@ async function reserveHandOffs(
       original,
       speaker.name,
       view,
-      withReplyNaming(key)
+      withReplyNaming(key),
+      room.announcement
     )
     questions.set(ask.requestId, question)
     return [ask]
