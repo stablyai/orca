@@ -62,10 +62,13 @@ export function useNativeChatOlderHistory({
   setRead: Dispatch<SetStateAction<ReadState>>
   setHasMore: Dispatch<SetStateAction<boolean>>
 }) {
-  // Concurrent callers share the current epoch’s page.
+  // Concurrent callers share the current epoch’s page; an unguarded caller keeps it alive if a fill cancels.
   const olderPageRef = useRef<{
     epoch: number
     promise: Promise<NativeChatOlderPageResult>
+    hasUnguarded: boolean
+    callerStops: (() => boolean)[]
+    canceled: boolean
   } | null>(null)
   // Latest held base, advanced synchronously by applied pages so a retained callback cannot reuse its stale cursor.
   const heldRef = useRef(read)
@@ -79,8 +82,14 @@ export function useNativeChatOlderHistory({
       if (transcriptEpochRef.current !== olderHistoryGeneration) {
         return Promise.resolve('superseded')
       }
+      const callerStop = options?.shouldStop
       const inFlight = olderPageRef.current
-      if (inFlight?.epoch === transcriptEpochRef.current) {
+      if (inFlight?.epoch === transcriptEpochRef.current && !inFlight.canceled) {
+        if (callerStop) {
+          inFlight.callerStops.push(callerStop)
+        } else {
+          inFlight.hasUnguarded = true
+        }
         return inFlight.promise
       }
       if (!hasMore) {
@@ -89,7 +98,7 @@ export function useNativeChatOlderHistory({
       if (!latestEnabled.current || !sessionId || read.phase !== 'ready') {
         return Promise.resolve('unchanged')
       }
-      if (options?.shouldStop?.()) {
+      if (callerStop?.()) {
         return Promise.resolve('superseded')
       }
       // A reread starts from the end, so it must reach past every held row to add older ones.
@@ -98,12 +107,27 @@ export function useNativeChatOlderHistory({
       )
       const requestEpoch = transcriptEpochRef.current
       const lifecycleRevision = transcriptLifecycleControl.revision()
-      const isCurrent = (): boolean =>
-        latestEnabled.current &&
-        latestSessionId.current === sessionId &&
-        latestTransport.current === transport &&
-        transcriptEpochRef.current === requestEpoch &&
-        !options?.shouldStop?.()
+      const pageEntry = {
+        epoch: requestEpoch,
+        promise: Promise.resolve<NativeChatOlderPageResult>('unchanged'),
+        hasUnguarded: !callerStop,
+        callerStops: callerStop ? [callerStop] : [],
+        canceled: false
+      }
+      const isCurrent = (): boolean => {
+        const stoppedByCallers =
+          !pageEntry.hasUnguarded && pageEntry.callerStops.every((stop) => stop())
+        const current =
+          latestEnabled.current &&
+          latestSessionId.current === sessionId &&
+          latestTransport.current === transport &&
+          transcriptEpochRef.current === requestEpoch &&
+          !stoppedByCallers
+        if (!current) {
+          pageEntry.canceled = true
+        }
+        return current
+      }
 
       // Grows the whole window from EOF; repairs live-tail gaps and serves routes without row cursors.
       const reread = (): Promise<NativeChatOlderPageResult> =>
@@ -179,8 +203,8 @@ export function useNativeChatOlderHistory({
 
       setLoadingEarlier(true)
       const promise = (cursor === undefined ? reread() : readPageBefore(cursor))
-        // Keep loaded history when pagination rejects.
-        .catch((): NativeChatOlderPageResult => 'failed')
+        // Keep loaded history when pagination rejects; a stopped read reports superseded so fills refund.
+        .catch((): NativeChatOlderPageResult => (isCurrent() ? 'failed' : 'superseded'))
         .finally(() => {
           if (olderPageRef.current?.promise === promise) {
             olderPageRef.current = null
@@ -190,7 +214,8 @@ export function useNativeChatOlderHistory({
             setLoadingEarlier(false)
           }
         })
-      olderPageRef.current = { epoch: requestEpoch, promise }
+      pageEntry.promise = promise
+      olderPageRef.current = pageEntry
       return promise
     },
     [
