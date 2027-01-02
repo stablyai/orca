@@ -197,10 +197,8 @@ function ownerInputs(
       : readEffectiveBotsVisibleHostIds({
           state,
           statuses,
-          entries: [
-            ...bots.map((bot) => ({ kind: 'bot' as const, bot })),
-            ...groups.map((group) => ({ kind: 'group' as const, group }))
-          ],
+          bots,
+          groups,
           isShared: isSharedBotHost
         })
   return {

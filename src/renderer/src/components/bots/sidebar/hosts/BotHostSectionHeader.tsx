@@ -28,7 +28,7 @@ function CollapsedHostNeedsYou({
   if (!count) {
     return null
   }
-  return <BotFolderNeedsYou name={name} count={count} onPress={() => onReview(waiting())} />
+  return <BotFolderNeedsYou name={name} count={count} onPress={() => onReview(waiting(), 'host')} />
 }
 
 function HostGlyph({

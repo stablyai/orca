@@ -40,6 +40,7 @@ import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './rows/BotSidebarVirtualRows'
 import { useBotSidebarReorder } from './ordering/use-bot-sidebar-reorder'
+import { selectBotOrderKnownEntries } from './ordering/bot-order-save'
 import { useBotSidebarSelection } from './ordering/use-bot-sidebar-selection'
 import { BotWindowOfflineStrip, BotWindowUnresolvedBotRow } from './rows/BotWindowOfflineRows'
 import {
@@ -176,7 +177,13 @@ export function SidebarBotsSectionContent({
       hostSectionById: list.hostSectionById,
       sectionedOrder: list.sectionedOrder
     },
-    windowScoped || list.pinned ? allEntries : undefined,
+    selectBotOrderKnownEntries({
+      visibleEntries: entries,
+      allEntries,
+      windowScoped,
+      hasPinned: Boolean(list.pinned),
+      hasHostSections: Boolean(list.sectionedOrder)
+    }),
     list.pinned?.listed
   )
   const draggingId = drag.state.draggingGroupId
