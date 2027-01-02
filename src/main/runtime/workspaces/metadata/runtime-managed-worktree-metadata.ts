@@ -91,23 +91,13 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     args.ports.invalidateResolved()
     args.ports.invalidateScan(worktree.repoId)
   }
-  const normalized = {
+  const clearPushTarget = metaUpdates.pushTarget === null
+  const clearBaseRef = metaUpdates.baseRef === null
+  const normalized: Partial<WorktreeMeta> = {
     ...metaUpdates,
     pushTarget: metaUpdates.pushTarget ?? undefined,
     baseRef: metaUpdates.baseRef ?? undefined
   }
-  const resolvedLinks = normalizeWorkspaceAttachmentUpdate(worktree, normalized)
-  const linksReview =
-    // Adding an issue re-sends the unchanged link; that must not hide the switch.
-    (metaUpdates.linkedItemsSelectionChanged !== false && hasHostedReviewLink(metaUpdates)) ||
-    linksNewHostedReview(resolvedLinks, worktree)
-  // A review linked after a branch switch must not sit beside the previous branch's target.
-  const linksReviewOverStaleTarget =
-    metaUpdates.pushTarget === undefined &&
-    linksReview &&
-    belongsToAnotherBranch(worktree, args.currentBranch ?? worktree.branch)
-  const clearPushTarget = metaUpdates.pushTarget === null || linksReviewOverStaleTarget
-  const clearBaseRef = metaUpdates.baseRef === null
   const persisted: Partial<WorktreeMeta> = omitUndefinedProperties(
     normalized.displayName !== undefined
       ? {
@@ -120,16 +110,10 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   if (clearPushTarget) {
     persisted.pushTarget = undefined
   }
-  if (linksReviewOverStaleTarget && metaUpdates.linkedItems) {
-    // The store restores the target unless the update names the review it selects.
-    Object.assign(persisted, pickWorkspaceAttachmentFields(resolvedLinks, HOSTED_REVIEW_LINK_KEYS))
-  }
   if (clearBaseRef) {
     persisted.baseRef = undefined
   }
-  if (linksReview && args.currentBranch) {
-    persisted.reviewLinkBranch = canonicalHostedReviewBranchIdentity(args.currentBranch)
-  }
+  Object.assign(persisted, reviewLinkUpdates(worktree, metaUpdates, args.currentBranch))
   // Checked just before each write, with no await between, so nothing moves it in between.
   const assertParentUnchanged = (): void => {
     if (
@@ -229,6 +213,37 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     }
   }
   return args.ports.showWorktree(`id:${worktree.id}`)
+}
+
+/** Saves the branch a review is linked on, and drops a push target left from the previous branch. */
+function reviewLinkUpdates(
+  worktree: ResolvedWorktree,
+  requested: RequestedWorktreeMetadata,
+  currentBranch: string | null | undefined
+): Partial<WorktreeMeta> {
+  const links = normalizeWorkspaceAttachmentUpdate(worktree, {
+    ...requested,
+    pushTarget: undefined,
+    baseRef: undefined
+  })
+  // Adding an issue re-sends the unchanged link; that must not hide the switch.
+  const relinks = requested.linkedItemsSelectionChanged !== false && hasHostedReviewLink(requested)
+  if (!relinks && !linksNewHostedReview(links, worktree)) {
+    return {}
+  }
+  const dropsTarget =
+    requested.pushTarget === undefined &&
+    belongsToAnotherBranch(worktree, currentBranch ?? worktree.branch)
+  return {
+    ...(currentBranch
+      ? { reviewLinkBranch: canonicalHostedReviewBranchIdentity(currentBranch) }
+      : {}),
+    ...(dropsTarget ? { pushTarget: undefined } : {}),
+    // The store restores the target unless the update names the review it selects.
+    ...(dropsTarget && requested.linkedItems
+      ? pickWorkspaceAttachmentFields(links, HOSTED_REVIEW_LINK_KEYS)
+      : {})
+  }
 }
 
 export function persistRuntimeManagedWorktreeSortOrder(args: {
