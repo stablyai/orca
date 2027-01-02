@@ -74,24 +74,24 @@ jobs:
           set -euo pipefail
           sudo groupadd -f qa-net
           QA_GID="$(getent group qa-net | cut -d: -f3)"
+          echo "QA_LINUX_BLOCK_GROUP=$QA_GID" >> "$GITHUB_ENV"
           sudo iptables -A OUTPUT -m owner --gid-owner "$QA_GID" ! -d 127.0.0.0/8 -j REJECT --reject-with icmp-port-unreachable
           sudo ip6tables -A OUTPUT -m owner --gid-owner "$QA_GID" ! -d ::1 -j REJECT --reject-with icmp6-port-unreachable
-          GOT_GRP="$(sudo -u "$USER" -g qa-net id -gn)"
-          test "$GOT_GRP" = "qa-net"
+          UID_NOW="$(id -u)"
+          GOT_GID="$(sudo setpriv --reuid="$UID_NOW" --regid="$QA_GID" --clear-groups id -g)"
+          test "$GOT_GID" = "$QA_GID"
           set +e
-          sudo -u "$USER" -g qa-net curl -sS --max-time 4 https://us.i.posthog.com/ >/dev/null 2>&1
+          sudo setpriv --reuid="$UID_NOW" --regid="$QA_GID" --clear-groups curl -sS --max-time 4 https://us.i.posthog.com/ >/dev/null 2>&1
           PROBE_RC=$?
           set -e
           {
-            echo "qa-net gid=$QA_GID verified_group=$GOT_GRP"
+            echo "qa-net gid=$QA_GID verified_gid=$GOT_GID"
             echo "Blocked probe exit code for qa-net: $PROBE_RC"
           } | tee "$RUNNER_TEMP/results/firewall.txt"
           test "$PROBE_RC" -ne 0
 
       - name: Run Linux PR telemetry suite (incl. paired computer and healthy check)
         shell: bash
-        env:
-          QA_LINUX_BLOCK_GROUP: qa-net
         run: |
           set -euo pipefail
           Xvfb :99 -screen 0 1440x960x24 -nolisten tcp </dev/null >"$RUNNER_TEMP/results/xvfb-pr.log" 2>&1 &
@@ -114,7 +114,6 @@ jobs:
           DO_NOT_TRACK: '1'
           ORCA_TELEMETRY_DISABLED: '1'
           NODE_OPTIONS: --max-old-space-size=4096
-          QA_LINUX_BLOCK_GROUP: qa-net
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin f02ce2b8e286545fcc62f45d14038ecf324ebfd6
@@ -162,8 +161,11 @@ jobs:
           $log += "=== Attempt 2: wsl --set-default-version 1 ==="
           $log += (& wsl.exe --set-default-version 1 2>&1 | Out-String)
           $log += "exit=$LASTEXITCODE"
-          $log += "=== Attempt 3: wsl --install -d Ubuntu --web-download --no-launch ==="
-          $log += (& wsl.exe --install -d Ubuntu --web-download --no-launch 2>&1 | Out-String)
+          $log += "=== Attempt 3: wsl --install -d Ubuntu --no-launch ==="
+          $log += (& wsl.exe --install -d Ubuntu --no-launch 2>&1 | Out-String)
+          $log += "exit=$LASTEXITCODE"
+          $log += "=== Attempt 4: wsl --update --web-download ==="
+          $log += (& wsl.exe --update --web-download 2>&1 | Out-String)
           $log += "exit=$LASTEXITCODE"
           $log += "=== Final wsl -l -v ==="
           $log += (& wsl.exe -l -v 2>&1 | Out-String)

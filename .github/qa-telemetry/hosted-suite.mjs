@@ -454,10 +454,18 @@ async function launchOrcaInstance({ runDir, phase, cdpPort, proxyInfo, busAddr, 
       `#!/usr/bin/env bash\nset -euo pipefail\n${envLines.join('\n')}\ncd ${shQuote(worktree)}\nexec ${cmdLine}\n`,
       { mode: 0o755 }
     )
-    proc = spawn('sudo', ['-u', os.userInfo().username, '-g', blockGroup, '/bin/bash', launchSh], {
-      cwd: worktree,
-      stdio: ['ignore', appLogFd, appLogFd]
-    })
+    if (isLinux) {
+      const uid = String(process.getuid())
+      proc = spawn('sudo', ['setpriv', `--reuid=${uid}`, `--regid=${blockGroup}`, '--clear-groups', '/bin/bash', launchSh], {
+        cwd: worktree,
+        stdio: ['ignore', appLogFd, appLogFd]
+      })
+    } else {
+      proc = spawn('sudo', ['-u', os.userInfo().username, '-g', blockGroup, '/bin/bash', launchSh], {
+        cwd: worktree,
+        stdio: ['ignore', appLogFd, appLogFd]
+      })
+    }
   } else {
     proc = spawn(electronBin, electronFlags, {
       cwd: worktree,
