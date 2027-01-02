@@ -115,13 +115,11 @@ describe('the chat a bot automation precheck runs as', () => {
       listAutomations: () => [automation],
       listAutomationRuns: () => [{ id: 'r1', trigger: 'scheduled' }]
     } as unknown as Store
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run's target is only its bot and folder here.
-    const resolvedWith = (share: typeof ALICE_SHARE) =>
-      ({
-        ok: true,
-        bot: { ...BOT, shares: [share] },
-        cwd: process.cwd()
-      }) as unknown as AutomationRunTargetResult
+    const resolvedWith = (share: typeof ALICE_SHARE) => {
+      const target = { ok: true, bot: { ...BOT, shares: [share] }, cwd: process.cwd() }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run's target is only its bot and folder here.
+      return target as unknown as AutomationRunTargetResult
+    }
     const check = (access: string, share = { ...ALICE_SHARE, shareId: 'team-t1-alice' }) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only whether they have the bot is read.
       const runtime = {
