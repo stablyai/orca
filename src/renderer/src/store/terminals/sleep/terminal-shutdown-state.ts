@@ -7,8 +7,8 @@ import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/termi
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { clearTransientTerminalState } from '../hydration/terminal-transient-state'
 import {
   clearCommittedPtyShutdownSettlements,
@@ -16,7 +16,6 @@ import {
   settleDeferredPtyShutdownExits
 } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
 import { removeSleepingRecordsReplacedByManualWorktreeSleep } from '../../slices/agent-status/sleep-recovery/agent-status-sleeping-records'
-import type { AgentStatusWorktreeShutdownReason } from '../../slices/agent-status/contracts/agent-status-contract'
 import { copyOnWriteRecord } from './terminal-shutdown-record'
 import { removeTabsAttention } from '../../slices/workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
@@ -42,9 +41,7 @@ export function commitTerminalShutdownState({
   get,
   keepIdentifiers,
   set,
-  shutdownReason,
   sleepingAgentSessionRecords,
-  sleepingPaneKeys,
   tabs,
   worktreeId
 }: {
@@ -52,9 +49,7 @@ export function commitTerminalShutdownState({
   get: AppStoreGet
   keepIdentifiers: boolean
   set: AppStoreSet
-  shutdownReason: AgentStatusWorktreeShutdownReason
   sleepingAgentSessionRecords: Record<string, SleepingAgentSessionRecord>
-  sleepingPaneKeys?: readonly string[]
   tabs: readonly TerminalTab[]
   worktreeId: string
 }): void {
@@ -183,15 +178,12 @@ export function commitTerminalShutdownState({
 
   if (keepIdentifiers) {
     set((state) => {
-      const base =
-        shutdownReason === 'manual-sleep'
-          ? removeSleepingRecordsReplacedByManualWorktreeSleep(
-              state.sleepingAgentSessionsByPaneKey,
-              worktreeId,
-              sleepingPaneKeys,
-              sleepingAgentSessionRecords
-            ).records
-          : state.sleepingAgentSessionsByPaneKey
+      const base = removeSleepingRecordsReplacedByManualWorktreeSleep(
+        state.sleepingAgentSessionsByPaneKey,
+        worktreeId,
+        undefined,
+        sleepingAgentSessionRecords
+      ).records
       return {
         sleepingAgentSessionsByPaneKey: replaceRecordEntries(
           base,
@@ -203,7 +195,9 @@ export function commitTerminalShutdownState({
     get().clearSleepingAgentSessionsByWorktree(worktreeId)
   }
 
-  get().dropAgentStatusByWorktree(worktreeId, { shutdownReason })
+  get().dropAgentStatusByWorktree(worktreeId, {
+    shutdownReason: keepIdentifiers ? 'manual-sleep' : 'remove-worktree'
+  })
   const inputStore = terminalInputActivityStoreFor({ getState: get })
   if (inputStore.size > 0 && tabs.length > 0) {
     const prefixes = tabs.map((tab) => `${tab.id}:`)

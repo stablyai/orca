@@ -75,6 +75,9 @@ export class AcpSessionLaneSlot {
     }
   }
 
+  helperBackgroundCommand = (): { running: boolean; endedAt?: number } | undefined =>
+    this.childObserver?.helperBackgroundCommand?.()
+
   open(input: {
     setActivity?: ProviderTimelineSink['setActivity']
     pid?: number
@@ -82,6 +85,8 @@ export class AcpSessionLaneSlot {
     lane: AcpStructuredLane
     providerSessionId: string
     attaching: boolean
+    reopening?: boolean
+    carriedChildIds?: readonly string[]
     onReplayOverflow: () => void
     onChildNotification?: () => void
     now: () => number
@@ -111,8 +116,22 @@ export class AcpSessionLaneSlot {
         },
         now: input.now,
         isParentTurnOpen: () => input.lane.openTurnId !== null,
-        deferred: input.attaching
+        onBackgroundCommandsStopped: (stoppedAt) => {
+          if (this.lane !== input.lane || this.reattaching) {
+            return
+          }
+          const tasks = input.lane.translator.backgroundTasks
+          const events = tasks.stopLiveCommands(input.providerSessionId, stoppedAt, input.now())
+          if (events.length > 0) {
+            input.lane.apply(events)
+            input.onChildNotification?.()
+          }
+        },
+        deferred: input.attaching,
+        reopening: input.reopening ?? input.attaching,
+        carriedChildIds: input.carriedChildIds
       }) ?? null
+    input.lane.onBackgroundCommandsChanged = this.childObserver?.observeBackgroundCommands
     const { lane, launch, providerSessionId, pid, setActivity, now } = input
     const observeRetries = launch.spec.observeTurnRetries
     if (observeRetries && setActivity) {
@@ -255,6 +274,9 @@ export class AcpSessionLaneSlot {
     this.deferredChildUpdates.length = 0
     this.startRetryObserverForOpenTurn = null
     this.disposeRetryObserver()
+    if (this.lane) {
+      this.lane.onBackgroundCommandsChanged = undefined
+    }
     this.childObserver?.dispose()
     this.childObserver = null
   }

@@ -1,11 +1,14 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
+import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
   parseRetriedWorkerLaunchOptions,
@@ -24,9 +27,10 @@ import {
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
 
-type RetryLaunchRuntime = Partial<
-  Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher' | 'resolveOrchestrationWorkerServer'>
->
+type RetryServerRuntime = {
+  parts: { orchestration: Pick<RuntimeOrchestrationPart, 'resolveOrchestrationWorkerServer'> }
+}
+type AgentLaunchers = Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncher'>
 
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
   /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
@@ -43,13 +47,20 @@ export async function withRetryWorkerLaunchDefaults<
     effort?: string
     inheritedLaunchPreferences?: boolean
     inheritedWorktree?: boolean
+    inheritedCustomAcpAgent?: boolean
   }
 >(
-  runtime: RetryLaunchRuntime,
+  runtime: RetryServerRuntime & { parts: { workers: AgentLaunchers } },
   db: OrchestrationDb,
   taskId: string | undefined,
   params: T
-): Promise<T & { inheritedLaunchPreferences?: boolean; inheritedWorktree?: boolean }> {
+): Promise<
+  T & {
+    inheritedLaunchPreferences?: boolean
+    inheritedWorktree?: boolean
+    inheritedCustomAcpAgent?: boolean
+  }
+> {
   if (!params.retryOf || params.terminal) {
     return params
   }
@@ -102,18 +113,33 @@ export async function withRetryWorkerLaunchDefaults<
       inherited = { worktree: `id:${priorWorktreeId}`, inheritedWorktree: true }
     }
   }
+  const priorIsLocalCustomAcp = !federatedPrior && Boolean(prior.agent && !isTuiAgent(prior.agent))
+  const inheritedCustomAcpAgent = !params.on && params.agent === undefined && priorIsLocalCustomAcp
   const agent = params.agent ?? prior.agent
-  const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
+  const sameAgent = matchesRetriedAgent(
+    runtime.parts.workers,
+    Boolean(params.on),
+    agent,
+    prior,
+    priorIsLocalCustomAcp,
+    inheritedCustomAcpAgent
+  )
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const { model, effort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
-  if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
+  if (
+    agent === params.agent &&
+    !inheritedCustomAcpAgent &&
+    !inheritPreferences &&
+    inherited.worktree === undefined
+  ) {
     return params
   }
   return {
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
+    ...(inheritedCustomAcpAgent ? { inheritedCustomAcpAgent: true } : {}),
     ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
   }
 }
@@ -221,7 +247,9 @@ export function withRemoteStartWarning<T>(answer: T, warning: string | undefined
   const existing =
     'warning' in answer && typeof answer.warning === 'string' ? answer.warning : undefined
   const joined = joinWorkerStartWarnings(warning, existing)
-  return joined ? { ...answer, warning: joined } : answer
+  return joined
+    ? ({ ...answer, warning: joined } satisfies AddedReplyField<WorkerStartReceipt, 'warning'>)
+    : answer
 }
 
 function isRemoteLaunchRefusal(error: unknown): error is OrchestrationError {
@@ -243,13 +271,28 @@ function isRemoteLaunchRefusal(error: unknown): error is OrchestrationError {
 }
 
 function matchesRetriedAgent(
-  runtime: RetryLaunchRuntime,
+  launchers: AgentLaunchers,
   remoteServer: boolean,
   effectiveAgent: string | undefined,
-  prior: RecordedWorkerLaunchOptions
+  prior: RecordedWorkerLaunchOptions,
+  priorIsLocalCustomAcp: boolean,
+  inheritedCustomAcpAgent: boolean
 ): boolean {
   if (!effectiveAgent || !prior.agent) {
     return false
+  }
+  if (priorIsLocalCustomAcp) {
+    if (remoteServer) {
+      return false
+    }
+    if (inheritedCustomAcpAgent) {
+      return true
+    }
+    if (effectiveAgent !== prior.agent) {
+      return false
+    }
+    // Explicit --agent resolves configured executable aliases before custom ACP IDs.
+    return resolveLauncher(launchers, effectiveAgent) === undefined
   }
   if (
     effectiveAgent === prior.agent ||
@@ -260,15 +303,15 @@ function matchesRetriedAgent(
   if (remoteServer) {
     return false
   }
-  const resolvedEffective = resolveLauncher(runtime, effectiveAgent)
+  const resolvedEffective = resolveLauncher(launchers, effectiveAgent)
   const resolvedPrior =
-    resolveLauncher(runtime, prior.agent) ??
-    (prior.requestedAgent ? resolveLauncher(runtime, prior.requestedAgent) : undefined)
+    resolveLauncher(launchers, prior.agent) ??
+    (prior.requestedAgent ? resolveLauncher(launchers, prior.requestedAgent) : undefined)
   return resolvedEffective !== undefined && resolvedEffective === resolvedPrior
 }
 
 async function inheritRemoteRetryWorktree(
-  runtime: RetryLaunchRuntime,
+  runtime: RetryServerRuntime,
   retryOf: string,
   on: string | undefined,
   prior: {
@@ -279,13 +322,11 @@ async function inheritRemoteRetryWorktree(
   }
 ): Promise<{ worktree?: string; inheritedWorktree?: true }> {
   if (!on) {
-    const serverName = hasServerResolver(runtime)
-      ? await remoteServerName(runtime, prior.environmentId, prior.recordedName)
-      : (prior.recordedName ?? prior.environmentId)
+    const serverName = await remoteServerName(runtime, prior.environmentId, prior.recordedName)
     throw retryRemoteHostMismatchError(retryOf, serverName)
   }
-  const targetServer = await runtime.resolveOrchestrationWorkerServer?.(on)
-  if (targetServer?.environmentId !== prior.environmentId) {
+  const targetServer = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(on)
+  if (targetServer.environmentId !== prior.environmentId) {
     return {}
   }
   if (!prior.worktreeId) {
@@ -297,18 +338,12 @@ async function inheritRemoteRetryWorktree(
   return { worktree: `id:${prior.worktreeId}`, inheritedWorktree: true }
 }
 
-function hasServerResolver(
-  runtime: RetryLaunchRuntime
-): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> {
-  return typeof runtime.resolveOrchestrationWorkerServer === 'function'
-}
-
-function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
+export function resolveLauncher(launchers: AgentLaunchers, selector: string): string | undefined {
   if (isTuiAgent(selector)) {
     return selector
   }
   try {
-    return runtime.resolveOrchestrationAgentLauncher?.(selector)
+    return launchers.resolveOrchestrationAgentLauncher(selector)
   } catch {
     return undefined
   }

@@ -1,9 +1,9 @@
+import type { DaemonAdoptedAppVersionMatch } from '#shared/telemetry/daemon-adoption-telemetry'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
   evaluateBunAotStagedHelper,
   parseBunAotStagedHelperPolicy,
-  type BunAotRolloutEnrollment,
   type BunAotStagedHelper,
   type BunAotStagedHelperPolicy
 } from '#shared/runtime/bun-aot-rollout-policy'
@@ -14,7 +14,7 @@ import {
   setStagedBunAotHelperResolver
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { MAIN_RELEASE_REPO } from '#shared/updater/release-channel'
-import { getMainHttpClient } from '../network/http-client'
+import { cloudSessionFetch } from '../network/main-session-fetch'
 import {
   readCachedReleaseAssetPolicyAsync,
   ReleaseAssetPolicyLiveUpdater,
@@ -28,11 +28,13 @@ import {
   trackBunAotRuntimeAutoDisabled,
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
+import { clearUnprovenStart, hasUnprovenStart, recordUnprovenStart } from './bun-aot-slow-start'
 import { findReadyDaemonJitRuntime } from './daemon-jit-store'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
   setBunAotHelperSwitch,
   setBunAotStagedRoleHealth,
+  setBunDaemonFailureHandler,
   type BunAotHealthRole
 } from './bun-aot-runtime-health'
 
@@ -59,11 +61,15 @@ const TERMINAL_DAEMON_STAGED_ROLES: readonly StagedRole[] = [{ helper: 'terminal
 const breakers = new Map<BunAotStagedHelper, BunAotCircuitBreaker>()
 let daemonJitPath: string | null = null
 let selectDaemonJit: (() => DaemonJitSelection) | null = null
+let hasJustOptedIn = false
+/** Bun missed a daemon start in this session; the next app start may try it again. */
+let isDaemonJitHeld = false
+let isDaemonJitUnproven = false
 let onPolicyFetched: (() => void) | null = null
 let activePolicy: BunAotStagedHelperPolicy | null = null
 let onPolicyAdopted: (() => void) | null = null
 let reportTrip: typeof trackBunAotRuntimeAutoDisabled | null = null
-const unreportedTrips: { reason: string; enrollment: BunAotRolloutEnrollment }[] = []
+const unreportedTrips: Parameters<typeof trackBunAotRuntimeAutoDisabled>[] = []
 
 /** Null in `orca serve`, where the JIT daemon is untested, so it is neither downloaded nor started. */
 export function daemonJitHelper(): BunAotStagedHelper | null {
@@ -110,6 +116,33 @@ export function daemonJitSelection(): DaemonJitSelection {
     : (selectDaemonJit?.() ?? 'off')
 }
 
+/** The setting was just turned on, so its next restart needs the file even though this one booted without it. */
+export async function selectDaemonJitForOptIn(options: {
+  userDataPath: string
+  appVersion: string
+  isPackaged: boolean
+  isOptedOut: () => boolean
+}): Promise<void> {
+  const { userDataPath, appVersion, isOptedOut } = options
+  const helper = daemonJitHelper()
+  if (!helper || !options.isPackaged) {
+    return
+  }
+  hasJustOptedIn = true
+  await loadCachedStagedHelperPolicy(userDataPath, appVersion)
+  selectDaemonJit ??= () =>
+    getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch !== true &&
+    evaluateBunAotStagedHelper({
+      helper,
+      optIn: true,
+      optOut: isOptedOut(),
+      bucket: null,
+      policy: activePolicy
+    }).enabled
+      ? 'on'
+      : 'off'
+}
+
 /** The next daemon start uses it; a running daemon stays as it is. */
 export function setInstalledDaemonJitPath(path: string | null): void {
   daemonJitPath = path
@@ -154,36 +187,88 @@ export async function prepareStagedBunAotHelpers(options: {
       if (!role) {
         return
       }
+      const disable = (
+        version: string,
+        reason: string,
+        match?: DaemonAdoptedAppVersionMatch,
+        endedByRestart?: boolean
+      ): Promise<void> => {
+        if (reportTrip) {
+          reportTrip(reason, enrollment, match, endedByRestart)
+        } else {
+          unreportedTrips.push([reason, enrollment, match, endedByRestart])
+        }
+        return writeBunAotDisabledAfterFailureMarker(userDataPath, version, reason, helper)
+      }
+      if (role === 'jit_daemon') {
+        isDaemonJitHeld = false
+        isDaemonJitUnproven = await hasUnprovenStart(userDataPath, appVersion, helper)
+      }
+      const recordFailure = async (
+        fallbackReason: string,
+        match?: DaemonAdoptedAppVersionMatch,
+        endedByRestart?: boolean
+      ): Promise<void> => {
+        const { tripped, reason } = breaker.recordFailure(role, fallbackReason)
+        if (tripped) {
+          await disable(appVersion, reason, match, endedByRestart)
+        }
+      }
       setBunAotStagedRoleHealth(role, {
         enrollment,
-        onReady: () => breaker.recordSuccess(role),
-        onFallback: (fallbackReason) => {
-          const { tripped, reason } = breaker.recordFailure(role, fallbackReason)
-          if (!tripped) {
-            return
+        onReady: () => {
+          breaker.recordSuccess(role)
+          if (role !== 'jit_daemon' || !isDaemonJitUnproven) {
+            return false
           }
-          void writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, reason, helper)
-          if (reportTrip) {
-            reportTrip(reason, enrollment)
-          } else {
-            unreportedTrips.push({ reason, enrollment })
+          isDaemonJitUnproven = false
+          void clearUnprovenStart(userDataPath, appVersion, helper)
+          return true
+        },
+        onFallback: (fallbackReason, missedStart) => {
+          if (role === 'jit_daemon' && missedStart) {
+            isDaemonJitHeld = true
+            if (missedStart === 'not_started') {
+              return 'no'
+            }
+            if (!isDaemonJitUnproven) {
+              isDaemonJitUnproven = true
+              void recordUnprovenStart(userDataPath, appVersion, helper)
+              return 'first'
+            }
           }
+          void recordFailure(fallbackReason)
+          return breaker.isTripped() ? 'off' : 'first'
         }
       })
+      if (role === 'jit_daemon') {
+        setBunDaemonFailureHandler(async (reason, launchedBy, endedByRestart) => {
+          const version = launchedBy ?? appVersion
+          const isThisVersion = version === appVersion
+          const isSaved = () => hasBunAotDisabledAfterFailureMarker(userDataPath, version, helper)
+          if (isThisVersion) {
+            await recordFailure(reason, launchedBy ? 'same' : 'unknown', endedByRestart)
+          } else if (!(await isSaved())) {
+            // A daemon can outlive an update, and the newer version may hold the fix.
+            await disable(version, `${role}_${reason}`, 'different', endedByRestart)
+          }
+          return { saved: await isSaved(), isThisVersion }
+        })
+      }
     })
   ])
   daemonJitPath = foundDaemonJit
   const isAllKilled = (): boolean =>
     getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true
+  const jitHelper = daemonJitHelper()
   const decide = (helper: BunAotStagedHelper) =>
     evaluateBunAotStagedHelper({
       helper,
-      optIn: enrollment === 'opt_in',
+      optIn: enrollment === 'opt_in' || (hasJustOptedIn && helper === jitHelper),
       optOut: options.isOptedOut(),
       bucket: options.bucket,
       policy: activePolicy
     })
-  const jitHelper = daemonJitHelper()
   selectDaemonJit = () => {
     if (!jitHelper || isAllKilled() || !decide(jitHelper).enabled) {
       return 'off'
@@ -197,17 +282,22 @@ export async function prepareStagedBunAotHelpers(options: {
     }
     const role = roles.find((staged) => staged.helper === helper)?.role ?? 'daemon'
     if (breaker.isTripped()) {
-      setBunAotHelperSwitch(role, 'breaker')
+      setBunAotHelperSwitch(role, helper, 'breaker')
+      return null
+    }
+    if (isDaemonJitHeld && helper === jitHelper) {
       return null
     }
     if (isAllKilled()) {
-      setBunAotHelperSwitch(role, 'all_killed')
+      setBunAotHelperSwitch(role, helper, 'all_killed')
       return null
     }
     const decision = decide(helper)
-    const helperPath = (helper === 'macos-daemon-v3' ? daemonJitPath : binaryPath) ?? null
+    const helperPath =
+      (process.platform === 'darwin' && helper === jitHelper ? daemonJitPath : binaryPath) ?? null
     setBunAotHelperSwitch(
       role,
+      helper,
       decision.enabled
         ? helperPath
           ? 'on'
@@ -225,8 +315,8 @@ export async function prepareStagedBunAotHelpers(options: {
 /** Trips can precede telemetry startup, so they wait for this. */
 export function reportStagedBunAotHelperTrips(): void {
   reportTrip = trackBunAotRuntimeAutoDisabled
-  for (const { reason, enrollment } of unreportedTrips.splice(0)) {
-    reportTrip(reason, enrollment)
+  for (const trip of unreportedTrips.splice(0)) {
+    reportTrip(...trip)
   }
 }
 
@@ -234,10 +324,15 @@ export async function clearStagedBunAotHelperFailures(
   userDataPath: string,
   appVersion: string
 ): Promise<void> {
+  isDaemonJitHeld = false
+  isDaemonJitUnproven = false
   await Promise.all(
-    stagedRolesForPlatform().map(({ helper }) => {
+    stagedRolesForPlatform().flatMap(({ helper }) => {
       breakers.get(helper)?.reset()
-      return clearBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper)
+      return [
+        clearBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper),
+        clearUnprovenStart(userDataPath, appVersion, helper)
+      ]
     })
   )
 }
@@ -248,7 +343,7 @@ export function startStagedBunAotHelperPolicyLiveUpdates(): void {
     userDataPath: environment.getPath('userData'),
     appVersion: environment.getVersion(),
     isPackaged: environment.isPackaged(),
-    fetch: (url, init) => getMainHttpClient().fetch(url, init),
+    fetch: cloudSessionFetch,
     onFetched: (policy) => {
       adoptPolicy(policy)
       onPolicyFetched?.()

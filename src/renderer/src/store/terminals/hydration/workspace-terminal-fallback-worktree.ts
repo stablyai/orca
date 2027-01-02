@@ -1,6 +1,6 @@
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 
 /** Pick the active repo's main worktree, else its most recently visited one, skipping any asleep at quit. */

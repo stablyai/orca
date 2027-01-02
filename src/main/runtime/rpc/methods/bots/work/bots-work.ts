@@ -1,7 +1,7 @@
 // A bot's work record over RPC: `orca bot work list`, and `forget` when its owner starts fresh.
-import type { BotWorkListResult } from '../../../../../../shared/bots/work/bot-work-list'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { BotWorkForget, BotWorkList } from '../../../../../../shared/rpc-contract/bots-work-params'
+import type { BotWorkListResult } from '#shared/bots/work/bot-work-list'
+import type { Bot } from '#shared/bot-types'
+import { BotWorkForget, BotWorkList } from '#shared/rpc-contract/bots-work-params'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 
@@ -15,12 +15,12 @@ function callerOf(callerSessionId: string | undefined, context: RpcContext): str
 function botOf(params: { botId?: string; callerSessionId?: string }, context: RpcContext): Bot {
   const { runtime } = context
   const caller = callerOf(params.callerSessionId, context)
-  const callerBot = caller ? botOfSession(runtime.bots, caller) : null
+  const callerBot = caller ? botOfSession(runtime.parts.bots.records, caller) : null
   if (callerBot && params.botId && params.botId !== callerBot.id) {
     throw new InvalidArgumentError('A bot can reach only its own work.')
   }
   const bot = params.botId
-    ? runtime.bots.list().find((entry) => entry.id === params.botId)
+    ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
     : callerBot
   if (!bot) {
     throw new InvalidArgumentError('Name the bot with --bot, or run this from the bot’s chat.')
@@ -36,9 +36,9 @@ export const BOT_WORK_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotWorkList,
     handler: async (params, context): Promise<BotWorkListResult> => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const bot = botOf(params, context)
-      return { items: await context.runtime.botWork.list(bot.id), botName: bot.name }
+      return { items: await context.runtime.parts.bots.botWork.list(bot.id), botName: bot.name }
     }
   }),
   defineMethod({
@@ -48,10 +48,14 @@ export const BOT_WORK_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotWorkForget,
     handler: async (params, context) => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const caller = callerOf(params.callerSessionId, context)
-      const botId = caller ? botOfSession(context.runtime.bots, caller)?.id : undefined
-      return { forgotten: caller ? await context.runtime.botWork.forget(caller, botId) : false }
+      const botId = caller
+        ? botOfSession(context.runtime.parts.bots.records, caller)?.id
+        : undefined
+      return {
+        forgotten: caller ? await context.runtime.parts.bots.botWork.forget(caller, botId) : false
+      }
     }
   })
 ]

@@ -1,18 +1,24 @@
 // What a connect trip (Connect Linear, Connect GitHub, Sign in with Slack) says when it ends, and
 // where its account shows afterwards, per source: every surface that runs or finishes one reads it here.
 import { translate } from '@/i18n/i18n'
-import { BOT_SLACK_SIGN_IN_OFF } from '../../../../../shared/connector-bot-slack-contract'
-import type { ConnectorConnectSource } from '../../../../../shared/connectors/connector-cloud-contract'
+import { BOT_SLACK_SIGN_IN_OFF } from '#shared/connector-bot-slack-contract'
+import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-contract'
 import { botDiscordErrorMessage } from '../discord/bot-discord-copy'
 import { botGitHubErrorMessage } from '../github/bot-github-copy'
 import { botLinearErrorMessage } from '../linear/bot-linear-copy'
 import { botSlackErrorMessage } from '../slack/bot-slack-copy'
+
+// Teams' sign-in ends in its own setup dialog.
+type CopiedSource = Exclude<ConnectorConnectSource, 'teams'>
 
 /** Sign in with Slack's own trip codes; the rest are Slack setup's. */
 function slackTripErrorMessage(code: string, hostName: string | null): string {
   switch (code) {
     case BOT_SLACK_SIGN_IN_OFF:
       return translate('settings.linkedAccounts.slackOff', 'Linking Slack isn’t available yet.')
+    // Slack setup's words for it are about its token.
+    case 'invalid_request':
+      return translate('bots.errors.generic', 'Something went wrong. Try again.')
     case 'expired':
       return translate(
         'bots.slack.errors.tripExpired',
@@ -28,10 +34,7 @@ function slackTripErrorMessage(code: string, hostName: string | null): string {
   }
 }
 
-const TRIP_ERRORS: Record<
-  ConnectorConnectSource,
-  (code: string, hostName: string | null) => string
-> = {
+const TRIP_ERRORS: Record<CopiedSource, (code: string, hostName: string | null) => string> = {
   linear: botLinearErrorMessage,
   github: botGitHubErrorMessage,
   slack: slackTripErrorMessage,
@@ -39,14 +42,14 @@ const TRIP_ERRORS: Record<
 }
 
 export function connectorTripErrorMessage(
-  source: ConnectorConnectSource,
+  source: CopiedSource,
   code: string,
   hostName: string | null
 ): string {
   return TRIP_ERRORS[source](code, hostName)
 }
 
-export function connectorConnectedMessage(source: ConnectorConnectSource): string {
+export function connectorConnectedMessage(source: CopiedSource): string {
   switch (source) {
     case 'linear':
       return translate('bots.linear.connect.connected', 'Linear connected.')
@@ -65,4 +68,4 @@ export const CONNECTOR_SETTINGS_PANE = {
   github: 'bots',
   slack: 'orca-account',
   discord: 'bots'
-} as const satisfies Record<ConnectorConnectSource, string>
+} as const satisfies Record<CopiedSource, string>

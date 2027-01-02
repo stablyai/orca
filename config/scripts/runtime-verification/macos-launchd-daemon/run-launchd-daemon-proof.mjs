@@ -318,18 +318,21 @@ function proveBehavior() {
     'lifecycle',
     'strike-planted',
     'strike-exits',
-    'strike-hangs'
+    'strike-hangs',
+    'killed-start',
+    'crash-kill',
+    'crash-segv'
   ]) {
     runPhase(phase)
   }
   measureColdLaunches()
 }
-if (process.argv[2] === 'performance' || process.argv[2] === 'memory') {
+if (['performance', 'memory', 'killed-start'].includes(process.argv[2])) {
   runPhase(process.argv[2])
 } else if (process.argv[2] === 'cold') {
   measureColdLaunches()
 } else if (process.argv[2] === 'short') {
-  for (const phase of ['trust', 'delivery', 'strike-planted']) {
+  for (const phase of ['trust', 'delivery', 'strike-planted', 'crash-kill']) {
     runPhase(phase)
   }
   await provePrivacyOnce({ scratch, proof, app: appPath })

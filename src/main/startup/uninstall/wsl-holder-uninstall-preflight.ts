@@ -21,7 +21,7 @@ export async function releaseWslHoldersForUninstall(
     // Never changes the exit code: a server left running costs memory, not a broken uninstall.
     try {
       const { stopWslHostServersForUninstall, wslHostUninstallStopDependencies } =
-        await import('../../wsl/host-lifecycle/wsl-host-uninstall-server-stop')
+        await import('../../wsl/host-lifecycle/add-and-remove/wsl-host-uninstall-server-stop')
       await stopWslHostServersForUninstall(wslHostUninstallStopDependencies(serverUserDataPath))
     } catch (error) {
       console.warn('[wsl] uninstall could not stop WSL host servers:', error)

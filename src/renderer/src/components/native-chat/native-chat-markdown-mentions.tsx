@@ -1,20 +1,25 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { botGroupMentionSegments } from '../../../../shared/bots/groups/bot-group-mention-segments'
+import { botGroupMentionSegments } from '#shared/bots/groups/bot-group-mention-segments'
 import {
   BOT_CHAT_MENTION_PREFIX,
   botChatIdLabel,
   botMentionLabel,
   botMentionTokens
-} from '../../../../shared/bots/turns/bot-mention-context'
-import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
+} from '#shared/bots/turns/bot-mention-context'
+import { BOT_ADDRESS_PREFIX } from '#shared/bot-roster'
 import {
+  showSlackBold,
   showSlackCodeEscapes,
-  SLACK_MENTION_HREF,
-  type SlackPeople
-} from '../../../../shared/connectors/slack-message-markup'
-import { showSlackMentionTokens } from '../../../../shared/connectors/slack-mention-tokens'
+  SLACK_MENTION_HREF
+} from '#shared/connectors/slack-message-markup'
+import { showSlackMentionTokens, type ChatPeople } from '#shared/connectors/slack-mention-tokens'
+import {
+  LEADING_COMMANDS_ONLY,
+  showNativeChatInvocations,
+  type NativeChatInvocations
+} from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
 
 /** Room member names whose `@Name` mentions render as chips in this chat's messages. */
 export const NativeChatMentionNamesContext = createContext<readonly string[] | null>(null)
@@ -41,8 +46,12 @@ export const NativeChatBotChatTitleContext = createContext<
   ((botId: string, chatId: string) => ReactNode) | null
 >(null)
 
-/** The Slack people this chat knows; with them, Slack's `<@U…>` tokens in its text draw as names. */
-export const NativeChatSlackPeopleContext = createContext<SlackPeople | null>(null)
+/** The people this chat knows; with them, `<@U…>` tokens in its text draw as names. */
+export const NativeChatSlackPeopleContext = createContext<ChatPeople | null>(null)
+
+/** The skills this chat knows, which chip wherever a sent message names them. */
+export const NativeChatInvocationsContext =
+  createContext<NativeChatInvocations>(LEADING_COMMANDS_ONLY)
 
 /** Whether `@everyone` is a chip too: a group's, never a bot's own chat. */
 export const NativeChatMentionEveryoneContext = createContext(true)
@@ -79,6 +88,14 @@ function mentionNode(text: string, chat?: string, bot = false): MarkdownNode {
         ...(chat ? { [BOT_CHAT_PROPERTY]: chat } : {})
       }
     }
+  }
+}
+
+function invocationNode(text: string): MarkdownNode {
+  return {
+    type: 'text',
+    value: text,
+    data: { hName: 'span', hProperties: { [MENTION_PROPERTY]: 'command' } }
   }
 }
 
@@ -183,22 +200,31 @@ function BotChatMentionChip({
   )
 }
 
-/** Chips room members' `@Name`s; with `slackMentions`, a Slack message's drawn mentions and code too;
- *  with `slackPeople`, Slack's mention tokens. */
+/** Chips room members' `@Name`s; with `slackMentions`, a Slack message's mentions, code and bold too;
+ *  with `slackPeople`, Slack's mention tokens; with `invocations`, commands and skills. */
 export function createNativeChatMentionExtension(
   names: readonly string[],
   everyone = true,
   slackMentions = false,
-  slackPeople: SlackPeople | null = null
+  slackPeople: ChatPeople | null = null,
+  invocations: NativeChatInvocations | null = null
 ): Pick<CommentMarkdownExtension, 'remarkPlugins' | 'sanitizeAttributes' | 'components'> {
   return {
     remarkPlugins: [
       () => (tree: MarkdownNode, file: { value: unknown }) => {
         if (slackMentions) {
           showSlackCodeEscapes(tree)
+          const source = String(file.value)
+          showSlackBold(
+            tree,
+            ({ position }: MarkdownNode) => source[position?.start?.offset ?? -1] === '*'
+          )
         }
         if (slackPeople) {
           showSlackMentionTokens(tree, slackPeople, mentionNode)
+        }
+        if (invocations) {
+          showNativeChatInvocations(tree, invocations, invocationNode)
         }
         splitMentions(tree, names, everyone, String(file.value), slackMentions)
       }

@@ -1,11 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { botHomeActsFor, botShareAskerOf } from '../../../shared/bots/chats/bot-home-of'
-import type { BotShare } from '../../../shared/bots/sharing/bot-team-shares'
+import type { Bot } from '#shared/bot-types'
+import { botHomeActsFor, botShareAskerOf } from '#shared/bots/chats/bot-home-of'
+import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
 import { journalCloseLabel } from '../soul-memory/bot-memory-journal'
 import { askedByLine } from '../access/bot-owner-writes'
@@ -15,6 +16,8 @@ import { typedByOf } from '../../runtime/rpc/callers/rpc-caller-typed-by'
 import { ownerActor } from '../../runtime/rpc/methods/bots/items/owner-person'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { botShareAsker } from './bot-share-chats'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { endBotShare } from './end-bot-share'
 import { botShareListedBots, removeBotShare, type BotShareDevices } from './bot-share-access'
 
 const alice: BotShare = {
@@ -71,7 +74,8 @@ describe('teammate access from the share list', () => {
         return saved
       },
       devices: { revokeBotShareDevices, mintBotShareOffer: vi.fn() },
-      automations: { list: () => [], pause: async () => {} }
+      automations: { list: () => [], pause: async () => {} },
+      onTeam: false
     }
     await removeBotShare(deps, 'bot-1', 'share-bob')
     expect(revokeBotShareDevices).not.toHaveBeenCalled()
@@ -80,7 +84,10 @@ describe('teammate access from the share list', () => {
     expect(saved.shares).toEqual([])
   })
 
-  it('pauses only the removed teammate’s automations on that bot, and keeps them', async () => {
+  it.each([
+    [false, ['alice-1', 'alice-from-slack']],
+    [true, ['alice-1', 'alice-from-slack', 'alice-from-github', 'alice-by-hand']]
+  ])('pauses only the removed teammate’s automations, on a team: %s', async (onTeam, paused) => {
     const bo: BotShare = { ...alice, shareId: 'share-bo', accountId: 'acct-bo', name: 'Bo' }
     let saved: Bot = makeTestBot({ id: 'bot-1', shares: [alice, bo] })
     const automation = (id: string, botId: string, home?: string, enabled = true) => ({
@@ -93,28 +100,73 @@ describe('teammate access from the share list', () => {
         ...(home ? { home } : {})
       }
     })
+    const aliceFromSlack = {
+      botId: 'bot-1',
+      runsIn: 'new',
+      resultsTo: 'chat',
+      isFor: {
+        kind: 'person',
+        source: 'slack',
+        userId: 'U_ALICE',
+        workspaceId: 'T1',
+        viaAccount: 'acct-alice',
+        role: 'member'
+      }
+    } as const satisfies AutomationBotTarget
+    const { viaAccount, ...inSlack } = aliceFromSlack.isFor
     const automations = [
       automation('alice-1', 'bot-1', 'acct-alice'),
+      { id: 'alice-from-slack', enabled: true, bot: aliceFromSlack },
+      {
+        id: 'alice-from-github',
+        enabled: true,
+        bot: { ...aliceFromSlack, isFor: { ...aliceFromSlack.isFor, source: 'github' as const } }
+      },
+      {
+        id: 'alice-by-hand',
+        enabled: true,
+        bot: { ...aliceFromSlack, isFor: { ...inSlack, sharedAccount: viaAccount } }
+      },
       automation('alice-paused', 'bot-1', 'acct-alice', false),
       automation('alice-other-bot', 'bot-2', 'acct-alice'),
       automation('bo-1', 'bot-1', 'acct-bo'),
       automation('owner-1', 'bot-1'),
       { id: 'old-project', enabled: true }
     ]
-    const pause = vi.fn(async (_ids: readonly string[]) => {})
-    await removeBotShare(
-      {
-        update: async (_botId, edit) => {
-          saved = { ...saved, ...edit(saved) }
-          return saved
+    const pause = vi.fn<(ids: readonly string[]) => void>()
+    const update = async (_botId: string, edit: (bot: Bot) => Pick<Bot, 'shares'>) => {
+      saved = { ...saved, ...edit(saved) }
+      return saved
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the parts a removal uses.
+    const runtime = {
+      parts: {
+        bots: {
+          records: {
+            list: () => [saved],
+            update,
+            shareRoles: {
+              teamOf: () => (onTeam ? {} : undefined),
+              hasMembers: () => onTeam,
+              saveTeams: async () => {}
+            }
+          }
         },
-        devices: null,
-        automations: { list: () => automations, pause }
-      },
-      'bot-1',
-      'share-alice'
-    )
-    expect(pause).toHaveBeenCalledExactlyOnceWith(['alice-1'])
+        host: { botShareDevices: null },
+        commands: {
+          automations: {
+            listForScope: () => ({ automations }),
+            updateMany: async (changes: readonly { id: string }[]) => {
+              pause(changes.map(({ id }) => id))
+              return []
+            }
+          }
+        },
+        workspaceRemoval: { teammateWorkspaceEnding: { endUnshared: async () => {} } }
+      }
+    } as unknown as OrcaRuntimeService
+    await endBotShare(runtime, 'bot-1', 'share-alice')
+    expect(pause).toHaveBeenCalledExactlyOnceWith(paused)
     expect(saved.shares).toEqual([bo])
   })
 
@@ -192,9 +244,11 @@ describe('teammate access from the share list', () => {
     ).not.toContain('carol@example.com')
 
     const actor = ownerActor(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.bots only.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.parts.bots.records only.
       {
-        runtime: { bots: { assertEnabled: () => {}, list: () => [shared] } },
+        runtime: {
+          parts: { bots: { records: { assertEnabled: () => {}, list: () => [shared] } } }
+        },
         caller: { kind: 'paired-device', deviceId: 'dev-carol' },
         callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-carol' }
       } as never
@@ -207,13 +261,23 @@ describe('teammate access from the share list', () => {
     process.env.ORCA_TEST_TEAM_SHARING = '1'
     try {
       const server = new OrcaRuntimeRpcServer({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.bots.list().
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.parts.bots.records.list().
         runtime: {
-          bots: { list: () => [shared] },
-          configureNotificationDismissalStore: () => {},
-          onBotsWritten: () => () => {},
-          parts: { sidebar: {} },
-          republishClientHostedBrowserRows: () => {}
+          parts: {
+            bots: {
+              onBotsWritten: () => () => {},
+              onChatSharesChanged: () => () => {},
+              records: {
+                list: () => [shared],
+                shareRoles: { onAccessChanged: () => () => {}, endSignIns: () => {} }
+              }
+            },
+            events: { mobileNotifications: { configureDismissalStore: () => {} } },
+            host: { setHasPairedRemoteClients: () => {} },
+            browser: { republishClientHostedBrowserRows: () => {} },
+            sidebar: {},
+            window: {}
+          }
         } as never,
         userDataPath: dir
       })
@@ -227,7 +291,12 @@ describe('teammate access from the share list', () => {
       const typedBy = typedByOf({
         caller: { kind: 'paired-device', deviceId: device.deviceId },
         runtime: {
-          pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+          parts: {
+            host: {
+              pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+            },
+            bots: {}
+          }
         }
       })
       const posted: unknown[] = []

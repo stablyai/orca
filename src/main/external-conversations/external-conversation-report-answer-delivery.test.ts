@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { workspaceOfConversation } from '../bots/access/bot-stamped-askers'
+import { runningTurnAnswerDeliveryId, type ConversationChat } from './external-conversation-chat'
 import { isConversationReport } from './external-conversation-turn-opener'
 import {
   LINK,
@@ -169,5 +171,45 @@ describe('report turn answerDeliveryId attribution from Dispatch creator turn', 
     const posted = r.postedThreadReplies().turnEndedEvents
     expect(posted).toHaveLength(1)
     expect(posted[0]).not.toHaveProperty('answerDeliveryId')
+  })
+})
+
+describe('the request of a turn that a message sent into the one before began', () => {
+  const askedBy = (userId: string, id = `d-${userId}`): AgentJournalMessageItem => ({
+    ...slackDelivery(id, 'Go.'),
+    asker: { source: 'slack', userId, role: 'member', place: { kind: 'public_channel', id: 'C1' } }
+  })
+  const mail: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Done.' }],
+    connectorClaim: {
+      cutTurnId: 'turn-cut',
+      cutKind: 'restart',
+      origin: [{ account: 'acct-1', conversation: THREAD, deliveryId: 'd-first' }]
+    }
+  }
+
+  it.each([
+    ['the writer’s first, when both are theirs', askedBy('ada', 'd-first'), 'ada', 'd-first'],
+    ['the later writer’s own', askedBy('ada'), 'sam', 'd-sam'],
+    ['the later writer’s own after a report', mail, 'sam', 'd-sam']
+  ])('is %s', (_name, opener, userId, expected) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the function under test reads publishedWork alone
+    const chat = {
+      publishedWork: () => ({
+        activeTurnOpener: { body: opener },
+        activeTurnBegunBy: { body: askedBy(userId) }
+      })
+    } as unknown as ConversationChat
+    const chats = { current: () => chat, ensure: async () => chat, onChanged: () => () => {} }
+    const person = {
+      kind: 'person',
+      source: 'slack',
+      workspaceId: workspaceOfConversation(THREAD),
+      userId,
+      role: 'member'
+    } as const
+    expect(runningTurnAnswerDeliveryId(chats, SESSION_ID, LINK, [person])).toBe(expected)
   })
 })

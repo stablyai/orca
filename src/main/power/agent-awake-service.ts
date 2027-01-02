@@ -3,7 +3,7 @@ import {
   normalizeComputerAwakeMode,
   type ComputerAwakeMode,
   type ComputerAwakeStatus
-} from '../../shared/app-lifecycle/computer-awake-mode'
+} from '#shared/app-lifecycle/computer-awake-mode'
 import {
   ElectronAwakeBlocker,
   type AwakeBlockerType,
@@ -171,6 +171,12 @@ export class AgentAwakeService {
       this.statusLease.renew(status)
     }
     this.refresh('status-change')
+  }
+
+  clearWslHostStatuses(): void {
+    this.wslHostKeysByEnvironment.clear()
+    this.wslHostStatusLease.replace([])
+    this.refresh('wsl-host-status-change')
   }
 
   /** Replace one WSL host's working agents; an empty list clears that host. */

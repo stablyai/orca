@@ -7,14 +7,14 @@ import {
   type WebContents
 } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { assertTrustedClipboardSender } from '../clipboard/clipboard-ipc-sender-trust'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { admitNativeChatMediaWork } from './native-chat-media-admission'
 import {
   GENERATED_NOTE_IMAGE_MAX_BYTES,
   GENERATED_NOTE_IMAGE_MAX_EDGE
-} from '../../../shared/native-chat/media-notes/generated-note-image'
+} from '#shared/native-chat/media-notes/generated-note-image'
 
 /** The largest frame rect accepted, in CSS pixels: far beyond any window, so only junk is refused. */
 export const NATIVE_CHAT_FRAME_CAPTURE_MAX_EDGE = 16_384

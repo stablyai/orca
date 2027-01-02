@@ -1,3 +1,4 @@
+import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { join } from 'node:path'
 import { deleteAutomationsOfBot } from '../../../bots/automations/bot-automations-removal'
 import { syncBotAutomationAgents } from '../../../bots/automations/bot-automation-agent-sync'
@@ -14,10 +15,11 @@ export function createBotRecords(
     written: BotControllerDependencies['notifyBotsWritten']
     leaveGroups: (botId: string) => Promise<void>
     forget: (botId: string) => Promise<void>
+    forgetLogins: (botId: string) => Promise<void>
     servedProfileId: () => string | null
   }
 ): BotController {
-  const listAutomations = () => host.store?.listAutomations?.() ?? []
+  const listAutomations = () => host.store?.listAutomations() ?? []
   return new BotController({
     getStore: () => host.store,
     notifyBotsWritten: parts.written,
@@ -29,18 +31,34 @@ export function createBotRecords(
         allowBotHome: true
       }),
     deleteBotAutomations: (botId) =>
-      deleteAutomationsOfBot(listAutomations(), botId, (id) =>
-        commands().automations.deleteAutomation(id)
-      ),
+      deleteAutomationsOfBot(listAutomations(), botId, (id) => commands().automations.delete(id)),
     botAgentChanged: (bot) =>
       void syncBotAutomationAgents(listAutomations(), bot, (entries) =>
-        commands().automations.updateAutomations(entries)
+        commands().automations.updateMany(entries)
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
       }),
+    writeMovedRecords: async (...args) => {
+      const { writeMovedRecords } = await import('../../../bots/move/bot-move-records')
+      const { requireInstalledStructuredHost } =
+        await import('../../rpc/methods/structured-sessions/creation/structured-agent-session-gate')
+      const { deps } = await requireInstalledStructuredHost({ runtime: host.service })
+      const root = agentSessionAttachmentStoreRoot(deps.journalDatabase.stateDirectory)
+      return writeMovedRecords(host.service.parts.bots.botItems, ...args, root)
+    },
+    openMovedCards: async (botId) => {
+      const { openMovedCards } = await import('../../../bots/move/bot-move-records')
+      await openMovedCards(host.service.parts.bots.botItems, botId)
+    },
+    installArrivedChat: async (...args) => {
+      const { installBotChat } = await import('../../rpc/methods/chat-move-install')
+      await installBotChat({ runtime: host.service }, ...args)
+    },
+    forgetLogins: parts.forgetLogins,
     leaveBotGroups: parts.leaveGroups,
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
+    shareRolesFile: () => join(getProfileUserDataPath(), 'bot-share-roles.json'),
     filesystem: localBotHomeFilesystem,
     accountUserId: () => {
       const profileId = parts.servedProfileId()

@@ -6,10 +6,10 @@ import { useAppStore } from '@/store/index'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { showWorkspaceOfText } from './reopen-from-notice'
 import { listUnsavedFileNames } from './unsaved-file-name-list'
 
@@ -45,7 +45,7 @@ export function showTextsOpenedOutOfView(
         undefined,
       files: []
     }
-    notice.files.push(basename(draft.filePath))
+    notice.files.push(basename(file.filePath))
     notices.set(key, notice)
   }
   for (const { workspace, target, targetId, hostId, files } of notices.values()) {
@@ -54,6 +54,8 @@ export function showTextsOpenedOutOfView(
         workspace
       }),
       {
+        // Nothing else points to the text.
+        duration: Number.POSITIVE_INFINITY,
         description: translate('editor.recoveredText.openedIn', 'Opened in {{target}}: {{files}}', {
           target,
           files: listUnsavedFileNames(files)
@@ -71,7 +73,7 @@ function serverHostId(environmentId: string | null | undefined): ExecutionHostId
   return environmentId ? toRuntimeExecutionHostId(environmentId) : undefined
 }
 
-function workspaceName(worktreeId: string, hostId: ExecutionHostId | undefined): string {
+export function workspaceName(worktreeId: string, hostId: ExecutionHostId | undefined): string {
   return (
     useAppStore.getState().getKnownWorktreeById(worktreeId, hostId)?.displayName ||
     basename(splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? worktreeId)

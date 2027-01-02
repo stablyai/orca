@@ -1,5 +1,6 @@
 import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
-import { Rows2, Columns2, X } from 'lucide-react'
+import { PaneMenuEndItems } from '@/components/pane-header/PaneExpandAndClose'
+import { Rows2, Columns2 } from 'lucide-react'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -7,9 +8,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { CopyIdSubmenu } from '@/components/terminal-pane/clipboard/CopyIdSubmenu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { NativeChatProviderSessionIdMenuItem } from './NativeChatProviderSessionIdMenuItem'
 import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSessionIdMenuItem'
+import { ChatPaneControls } from './ChatPaneControls'
 import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
@@ -26,7 +27,6 @@ export function NativeChatStructuredPaneMenuItems({
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useStructuredChatPaneActions(pane.tabId, pane.worktreeId, pane.groupId)
-  const closeShortcut = useShortcutLabel('tab.close')
   // Why: hashing the key inside the selector would rerun it on every store write.
   const paneKey = chatPaneKey(pane.sessionId)
   const providerSessionId = useAgentStatus(paneKey)?.providerSession?.id
@@ -35,14 +35,19 @@ export function NativeChatStructuredPaneMenuItems({
       {leadingSeparator ? <DropdownMenuSeparator /> : null}
       <DropdownMenuItem onSelect={actions.onSplitRight}>
         <Columns2 />
-        {t('components.native-chat.splitRight', 'Split Right')}
+        {t('auto.components.terminal.pane.TerminalContextMenu.20e565d865', 'Split Pane Right')}
         <DropdownMenuShortcut>{splitShortcutLabels?.right}</DropdownMenuShortcut>
       </DropdownMenuItem>
       <DropdownMenuItem onSelect={actions.onSplitDown}>
         <Rows2 />
-        {t('components.native-chat.splitDown', 'Split Down')}
+        {t('auto.components.terminal.pane.TerminalContextMenu.98bccf4fa2', 'Split Pane Down')}
         <DropdownMenuShortcut>{splitShortcutLabels?.down}</DropdownMenuShortcut>
       </DropdownMenuItem>
+      <ChatPaneControls
+        {...pane}
+        lockedHome={actions.lockedHome}
+        showFocus={actions.hasFocusTarget()}
+      />
       {providerSessionId || resolveOrcaSessionId ? (
         <>
           <DropdownMenuSeparator />
@@ -56,16 +61,7 @@ export function NativeChatStructuredPaneMenuItems({
           </CopyIdSubmenu>
         </>
       ) : null}
-      {actions.canClosePane ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={actions.onClosePane}>
-            <X />
-            {actions.closeLabel}
-            <DropdownMenuShortcut>{closeShortcut}</DropdownMenuShortcut>
-          </DropdownMenuItem>
-        </>
-      ) : null}
+      <PaneMenuEndItems expansion={actions.expansion} close={actions.close} />
     </>
   )
 }

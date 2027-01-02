@@ -1,30 +1,29 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import type {
   AutomationDispatchResult,
   AutomationRun,
   ReadonlyAutomationRun
-} from '../../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type {
   AutomationCapturedHostIssue,
   AutomationChangeSelector,
   AutomationListParams,
   AutomationListResult
-} from '../../../../shared/automations/ownership/automation-list-scope'
+} from '#shared/automations/ownership/automation-list-scope'
 import type {
   AutomationDestination,
   AutomationOwnerFenceOperation,
   AutomationOwnerPrecondition,
   AutomationUpdatePreconditions
-} from '../../../../shared/automations/ownership/automation-owner-precondition'
-import type { WorkspaceRunContext } from '../../../../shared/work-items/task-source-context'
-import type { AutomationRunEvent } from '../../../../shared/automation-event-triggers'
-import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
+} from '#shared/automations/ownership/automation-owner-precondition'
+import type { WorkspaceRunContext } from '#shared/work-items/task-source-context'
+import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
 import {
   normalizeAutomationRunWorkspaceDisplayName,
   stampLegacyAutomationRunContext as stampLegacyAutomationRunContextOperation
@@ -198,8 +197,10 @@ export class AutomationPersistence {
     return recordRepeatedAutomationSkipOperation(this.getAutomationRunOperations(), ...args)
   }
 
-  foldAutomationEvent(automationId: string, event: AutomationRunEvent): AutomationRun | null {
-    return foldAutomationEventOperation(this.getAutomationRunOperations(), automationId, event)
+  foldAutomationEvent(
+    ...args: ArgsAfterOperations<typeof foldAutomationEventOperation>
+  ): AutomationRun | null {
+    return foldAutomationEventOperation(this.getAutomationRunOperations(), ...args)
   }
 
   updateAutomationRun(result: AutomationDispatchResult): AutomationRun {

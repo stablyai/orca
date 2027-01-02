@@ -1,20 +1,16 @@
+import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
 import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
-import { randomUUID } from 'node:crypto'
-import { readdir } from 'node:fs/promises'
+import { agentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import { join } from 'node:path'
-import { getOwnedAgentBrowserSocketDirectory } from '../browser/agent-browser/helper-process/agent-browser-process-environment'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { browserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-rpc'
 import {
-  DESKTOP_RPC_CALLER,
-  LOCAL_CLI_RPC_CALLER
-} from '../runtime/rpc/callers/rpc-caller-identity'
-import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
-import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
-import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+  codexHookHomes,
+  startDesktopAgentHooks
+} from '../agent-hooks/installation/managed-agent-hook-startup'
 import { bindFirstCliLaunch } from '../agent-hooks/installation/first-cli-launch-hook-notice'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
@@ -41,18 +37,19 @@ import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
-import { initCohortClassifier } from '../telemetry/cohort-classifier'
 import {
   createAutomationRunsDailyOutcomeReporter,
-  createOrchestrationDailyOutcomeReporter
+  createOrchestrationDailyOutcomeReporter,
+  startDailyUsageTelemetryScheduler
 } from '../telemetry/daily-outcome-reporters'
 import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
-import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
 import { StatsCollector } from '../stats/collector'
 import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { bindCustomAcpAgentsStore } from '../acp/launch/custom-acp-launch-registry'
+import { bindCustomCliAgentsStore } from '../agent-launch/custom-cli-agent-registry'
 
 import type {
   DesktopCoreComposition,
@@ -75,12 +72,9 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   })
   core.uninstallHookStatusRepublish = installHookStatusSessionTabsRepublish(
     agentHookServer,
-    () => core.runtime
+    () => core.runtime?.parts.tabs
   )
   core.skillTransactionRecovery = startSkillTransactionRecovery(paths.userData)
-  // Hydrate repo count before IPC/window tracking; cohort classification reads it synchronously.
-  initCohortClassifier(store)
-  initOnboardingCohortClassifier(store)
   core.stats = new StatsCollector()
   feedAgentSessionStats(core.stats, agentHookServer)
   feedPRRefreshStats(core.stats, () => store.getRepos())
@@ -94,45 +88,20 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   core.codexUsage = usage.codexUsage
 }
 
-async function sweepOrphanedAgentBrowserSessionsIfPresent(
-  userDataPath: string,
-  ensureBridge: () => Promise<AgentBrowserBridge | null>
-): Promise<void> {
-  if (process.env.ORCA_DISABLE_AGENT_BROWSER_SWEEP === '1') {
-    return
-  }
-  const socketDir = getOwnedAgentBrowserSocketDirectory({
-    inheritedEnv: process.env,
-    platform: process.platform,
-    userDataPath
-  })
-  if (!socketDir) {
-    return
-  }
-  try {
-    if ((await readdir(socketDir)).length === 0) {
-      return
-    }
-    await (await ensureBridge())?.sweepOrphanedSessions()
-  } catch {
-    // Missing socket directory or transient sweep failure: nothing to reclaim on startup.
-  }
-}
-
 function startBrowserAutomation(
   core: DesktopCore,
   runtime: OrcaRuntimeService,
   native: DesktopCoreNative,
   userDataPath: string
 ): void {
-  runtime.setAgentBrowserBridgeLoader(() =>
+  runtime.parts.browser.setAgentBrowserBridgeLoader(() =>
     native.createAgentBrowserBridge((worktreeId) =>
-      runtime.notifyMobileSessionTabsChanged(worktreeId)
+      runtime.parts.tabs.notifyMobileSessionTabsChanged(worktreeId)
     )
   )
   // Reclaim browser daemons orphaned by prior crashes/SIGKILL without loading the bridge when empty.
   void sweepOrphanedAgentBrowserSessionsIfPresent(userDataPath, () =>
-    runtime.ensureAgentBrowserBridge()
+    runtime.parts.browser.ensureAgentBrowserBridge()
   )
   let dispatcherPromise: Promise<RpcDispatcher> | null = null
   const getDispatcher = (): Promise<RpcDispatcher> => {
@@ -152,41 +121,15 @@ function startBrowserAutomation(
     }
     return dispatcherPromise
   }
-  native.configureBrowserAutomation(async (method, params, agent, signal, beforeInvoke) => {
-    let guardError: unknown = null
-    const runGuard = (): void => {
-      try {
-        if (signal.aborted) {
-          throw new BrowserClientPageCommandError('browser_client_page_command_aborted')
-        }
-        beforeInvoke?.()
-      } catch (error) {
-        guardError = error
-        throw error
-      }
-    }
-    runGuard()
-    const dispatcher = await getDispatcher()
-    runGuard()
-    const response = await dispatcher.dispatch(
-      { id: randomUUID(), authToken: 'local-browser-client-automation', method, params },
-      // Why: the cursor, glow and tab badge key off an agent caller; relayed people are not one.
-      { signal, caller: agent ? LOCAL_CLI_RPC_CALLER : DESKTOP_RPC_CALLER, beforeInvoke: runGuard }
-    )
-    if (guardError !== null) {
-      throw guardError
-    }
-    if (!response.ok) {
-      const mismatch = BrowserExpectedUrlMismatch.safeParse(response.error.data)
-      throw new BrowserClientPageCommandError(response.error.code, {
-        expectedUrlMismatch: mismatch.success ? mismatch.data : undefined,
-        detail: response.error.message
-      })
-    }
-    return response.result
-  })
+  native.configureBrowserAutomation(
+    browserClientPageAutomationRpc(async (request, options) => {
+      const dispatcher = await getDispatcher()
+      options.beforeInvoke()
+      return dispatcher.dispatch(request, options)
+    })
+  )
   // Only Orca-managed emulator helpers belong to workspaces; external serve-sim stays independent. macOS capability gates live in CLI/runtime.
-  runtime.setEmulatorBridgeLoader(async () => {
+  runtime.parts.browser.setEmulatorBridgeLoader(async () => {
     const { EmulatorBridge } = await import('../emulator/emulator-bridge')
     const bridge = new EmulatorBridge()
     core.emulatorBridge = bridge
@@ -200,6 +143,8 @@ export async function composeDesktopCore(
   deps: DesktopCoreComposition
 ): Promise<void> {
   const { store, paths, native } = deps
+  deps.registerCleanup(bindCustomAcpAgentsStore(store))
+  deps.registerCleanup(bindCustomCliAgentsStore(store))
   // Load interrupted deletion records before listings so first paint shows Deleting.
   await prepareWorktreeRemovalsForStore(store)
   native.startObservers()
@@ -229,19 +174,20 @@ export async function composeDesktopCore(
   await loadStoredBotGroups(runtime)
   if (!native.isServeMode()) {
     // Converted only by the desktop quit.
-    runtime.allowOrchestrationDbConversion()
+    runtime.parts.orchestration.allowOrchestrationDbConversion()
     setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
   }
+  const { windowOwnership } = runtime.parts.window
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
     (session) => runtime.parts.resume.quitResumeRecordsFor(session),
     (session, partition) => runtime.parts.resume.shutdownReconnectFactsFor(session, partition),
     {
-      ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
-      shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),
-      updateWindowView: (key, update) => runtime.windowOwnership.updateWindowView(key, update),
-      hasSecondaryClaims: () => runtime.windowOwnership.hasSecondaryClaims(),
-      runtimeRehydration: runtime.windowOwnership.runtimeRehydration
+      ownerOf: (workspace) => windowOwnership.ownerOf(workspace),
+      shareOf: (windowKey, workspace) => windowOwnership.shareOf(windowKey, workspace),
+      updateWindowView: (key, update) => windowOwnership.updateWindowView(key, update),
+      hasSecondaryClaims: () => windowOwnership.hasSecondaryClaims(),
+      runtimeRehydration: windowOwnership.runtimeRehydration
     }
   )
   core.automations = desktopAutomationService(runtime, {
@@ -263,7 +209,7 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged
   })
   installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
-  await setupMainProcessPlugins(core, store)
+  await setupMainProcessPlugins(core, store, native.loadPluginStartupHost)
   startBrowserAutomation(core, runtime, native, paths.userData)
   const { promise: providerMaintenanceReady, resolve: releaseProviderMaintenance } =
     Promise.withResolvers<void>()
@@ -284,20 +230,16 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged,
     installManagedHooks: shouldInstallManagedHooks(!paths.isPackaged),
     isQuitting: native.isQuitting,
-    resolveCodexAccountHomes: () =>
-      core.codexRuntimeHome?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
-    resolveCodexLaunchHome: () => {
-      if (!core.codexRuntimeHome) {
-        throw new Error('Codex runtime home service is not initialized')
-      }
-      return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
-    }
+    ...codexHookHomes(() => core.codexRuntimeHome)
   })
-  bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice })
+  bindFirstCliLaunch({ store, sendToPty: runtime.parts.window.sendAgentHookNotice })
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
-  runtime.agentCliAutoUpdate().activate()
+  agentCliAutoUpdate(runtime).activate()
+  if (!native.isServeMode()) {
+    core.stopDailyUsageTelemetry = startDailyUsageTelemetryScheduler(store)
+  }
   logStartupMilestone('services-initialized')
 }

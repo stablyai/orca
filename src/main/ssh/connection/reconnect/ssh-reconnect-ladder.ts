@@ -1,13 +1,13 @@
-import { MIN_SSH_RELAY_GRACE_PERIOD_SECONDS } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import { MIN_SSH_RELAY_GRACE_PERIOD_SECONDS } from '#shared/remote-runtime/ssh/ssh-types'
 import { CONNECT_TIMEOUT_MS, RECONNECT_BACKOFF_MS } from '../ssh-connection-timing'
 
 // A connection that held this long is treated as healthy, so the next drop restarts the delay ladder.
-export const STABLE_CONNECTION_MS = 60_000
+const STABLE_CONNECTION_MS = 60_000
 // Existing-relay attach and one bounded PTY reattach attempt each allow 10s.
-export const RELAY_REESTABLISH_BUDGET_MS = 20_000
+const RELAY_REESTABLISH_BUDGET_MS = 20_000
 
 /** Cap flap delay within minimum relay grace after handshake/reattach budgets, or retry could arrive after relay shutdown destroys PTYs. */
-export const FLAP_DELAY_CAP_MS = (() => {
+const FLAP_DELAY_CAP_MS = (() => {
   const budgetMs =
     MIN_SSH_RELAY_GRACE_PERIOD_SECONDS * 1000 - CONNECT_TIMEOUT_MS - RELAY_REESTABLISH_BUDGET_MS
   const fitting = RECONNECT_BACKOFF_MS.filter((delayMs) => delayMs < budgetMs)

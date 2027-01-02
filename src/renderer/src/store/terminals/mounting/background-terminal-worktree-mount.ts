@@ -1,9 +1,9 @@
 import { BACKGROUND_MOUNT_TERMINAL_WORKTREE_EVENT } from '@/constants/terminal'
 import type { BackgroundMountTerminalWorktreeDetail } from '@/constants/terminal'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { requestSleepingAgentWakeOnMount } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { carryActivationAdmissionDrained } from './activation-deferred-tab-admission'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const pendingMounts = new Map<string, BackgroundMountTerminalWorktreeDetail>()
 const requestListeners = createListenerSet()
@@ -129,7 +129,7 @@ export function shouldMountBackgroundWorktreeTab(
 
 // Defer hidden panes to avoid synchronous scrollback/WebGL/IPC fan-out; parked watchers own side effects until reveal.
 // Mount only visible panes on the switch path; idle admission later restores the capped warm set.
-export const COLD_ACTIVATION_TAB_DEFER_THRESHOLD = 0
+const COLD_ACTIVATION_TAB_DEFER_THRESHOLD = 0
 
 /** Gate PTY-binding panes until provider/SSH/ownership restoration settles, or mount can duplicate shells; hydrated tab/chat/browser/editor surfaces may render earlier. */
 export function canAdmitTerminalTabsForStartup(args: {

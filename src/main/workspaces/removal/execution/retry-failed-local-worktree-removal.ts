@@ -1,8 +1,8 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+} from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { retryFailedWorktreeRemoval } from '../worktree-background-removal'
 import { interruptedLocalWorktreeRemovalJob } from '../../../runtime/workspaces/removal/runtime-interrupted-local-worktree-removal'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../authorized-roots/registered-worktree-roots-scoped-invalidation'
@@ -30,8 +30,8 @@ export function retryFailedLocalWorktreeRemoval(
     interruptedLocalWorktreeRemovalJob(record, {
       discardSubmoduleWork: args.force === true && args.allowUnverifiedPtyStop === true,
       store,
-      acquireWatcherRemoval: (path) => runtime.acquireFileWatcherRemoval(path),
-      closeWatchers: (path) => runtime.closeFileWatchersForRemoval(path),
+      acquireWatcherRemoval: (path) => runtime.parts.commands.acquireFileWatcherRemoval(path),
+      closeWatchers: (path) => runtime.parts.commands.closeFileWatchersForRemoval(path),
       stopPtys: () =>
         stopPtysForDestructiveWorktreeRemoval(runtime, record.worktreeId, {
           allowUnverifiedStop: args.allowUnverifiedPtyStop
@@ -53,7 +53,7 @@ export function retryFailedLocalWorktreeRemoval(
           worktreeId,
           worktreeHostIdentity(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
         )
-        runtime.clearOptimisticReconcileToken(worktreeId)
+        runtime.parts.workspaces.clearOptimisticReconcileToken(worktreeId)
         const trustDrop = removeDeletedCheckoutMetadataAndTransientState(
           { store, runtime },
           worktreeId,

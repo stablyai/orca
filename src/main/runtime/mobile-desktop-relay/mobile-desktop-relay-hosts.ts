@@ -1,16 +1,17 @@
-import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
-import type { ManagedOrcadDeploymentSummary } from '../../../shared/execution-host/managed-orcad-execution-host'
-import type { EphemeralVmHostLifecycle } from '../../../shared/execution-host/execution-host-health'
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import type { RuntimeEnvironmentSource } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
-import type { BrowserPageCreationPlacement } from '../../../shared/browser/client-hosting/browser-client-host-placement'
+import type { RelayedClientAudience } from '#shared/remote-runtime/relay/relayed-client-audience'
+import type { ManagedOrcadDeploymentSummary } from '#shared/execution-host/managed-orcad-execution-host'
+import type { EphemeralVmHostLifecycle } from '#shared/execution-host/execution-host-health'
+import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+import type { RuntimeEnvironmentSource } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import type { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
 import type { RelayLink, RelayedPhone } from './mobile-desktop-relay-link'
 
 export type MobileDesktopRelayHost = {
   environmentId: string
+  sshTargetId?: string
   // Pairing revision and runtime identity; delegated grants from another fence are never reused.
   fence: string
   pairingRevision?: number

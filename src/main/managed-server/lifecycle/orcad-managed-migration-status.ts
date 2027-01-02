@@ -1,11 +1,11 @@
 import {
   isRetainedOrcadMigrationSourceCutover,
   type OrcadMigrationSourceCutover
-} from '../../../shared/orcad-migration/orcad-migration-source-cutover'
+} from '#shared/orcad-migration/orcad-migration-source-cutover'
 import {
   getOrcadSshDeployment,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { listOrcadMigrationSourceCutovers } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 
 type OrcadManagedPendingMigration = {

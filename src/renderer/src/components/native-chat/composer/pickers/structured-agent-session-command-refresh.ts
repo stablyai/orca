@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentSessionCommandsResult } from '../../../../../../shared/agent-session/agent-session-wire'
-import { startAgentSessionCommandMenuQuery } from '../../../../../../shared/agent-session/requests/agent-session-command-menu-query'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentSessionCommandsResult } from '#shared/agent-session/agent-session-wire'
+import { startAgentSessionCommandMenuQuery } from '#shared/agent-session/requests/agent-session-command-menu-query'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 
 const CHECKING_SHOWN_AFTER_MS = 150
@@ -16,11 +16,7 @@ async function readMenuCommands(
 ): Promise<AgentSessionCommandsResult> {
   started()
   try {
-    return await callStructuredAgentSession<AgentSessionCommandsResult>(
-      target,
-      'agentSession.commands',
-      { sessionId }
-    )
+    return await callStructuredAgentSession(target, 'agentSession.commands', { sessionId })
   } finally {
     finished()
   }

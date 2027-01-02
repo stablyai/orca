@@ -10,9 +10,8 @@ Orchestration is Orca's structured multi-agent layer: a **Run** (namespace + coo
 Use it when you need ownership, completion tracking, or a DAG. To send another agent a one-way message, use `orca orchestration send --to <terminal handle or orca_session_id:<id>> --subject "<topic>" --body "<message>"`; it needs no Run or Task. For full ownership handoffs without supervision, use `worktree create --agent` or `agent launch` from the `orca-cli` skill.
 
 <Callout title="Experimental">
-  Enable orchestration under Settings → Experimental before using these commands. The experimental
-  Orchestration panel and its switch are temporarily unavailable. The CLI talks to the running Orca
-  runtime, so `orca status --json` should succeed first.
+  The experimental Orchestration panel and its switch are temporarily unavailable. The CLI talks to
+  the running Orca runtime, so `orca status --json` should succeed first.
 </Callout>
 
 <Callout title="Legacy commands retired">
@@ -21,11 +20,24 @@ Use it when you need ownership, completion tracking, or a DAG. To send another a
   the Run + worker-start flow below.
 </Callout>
 
-Workers can start helper workers up to the **Nested worker depth** in Settings. The default is 4; profiles previously set to 1 move to 4 once, and later choices are kept. Stopping a worker also stops its helpers.
+Workers can start helper workers up to the **Worker nesting limit** in Settings. The default is 4; profiles previously set to 1 move to 4 once, and later choices are kept. Stopping a worker also stops its helpers.
 
 ## Output
 
-Every orchestration command prints a short view by default: the IDs and state the next command needs, with the next step last. `--json` prints the same fields as one line of JSON (`{"ok":true,"result":{...}}`). `--full --json` prints the complete record Orca returned as pretty JSON; `--full` alone prints the longer text receipt. A failed or unconfirmed outcome exits non-zero and writes `error: <code>: <message>` to stderr.
+Every orchestration command prints a short view by default: the IDs and state the next command needs, with the next step last. `--json` prints the same fields as one line of JSON (`{"ok":true,"result":{...}}`). On commands that support full output, `--full --json` prints the complete record Orca returned as pretty JSON, still inside the `{"ok":...,"result":{...}}` envelope, and `--full` alone prints the longer text receipt; some commands, such as `approve` and `deny`, accept `--full` but still print their short view. Without `--full`, an outcome the command reports as failed or unconfirmed exits non-zero and writes one line, `error: <code>: <message>`, to stderr; `worker-start`, and `send` when it starts a follow-up task, report a worker that may still be starting as `warning: <code>: <message>` and exit 0. With `--full`, failure reporting varies by command and output mode: a failure can appear only in the stdout JSON with nothing on stderr, or only in the printed receipt, so read the receipt or error as well as the exit code. The next section covers the worker release and stop commands.
+
+### Unconfirmed worker release and stop
+
+`worker-release`, `worker-keep-open` (or its old name `worker-retain`) and `worker-stop` can return a receipt saying Orca could not confirm the outcome:
+
+- `worker-release`, `worker-keep-open`, `worker-retain`: `state` is `release_unknown` (code `release_unknown`).
+- `worker-stop`: `state` is `stop_unknown` (code `stop_unknown`), which takes precedence. Otherwise, an entry in `helpers` has `outcome` `unconfirmed`, or the receipt has a nonempty `helperStopError` (code `helper_stop_unknown`).
+
+For these receipts the command exits 1 in every output mode and writes one line, `error: <code>: <message>`, to stderr. `--json` prints `"ok": false` with the command's short-view fields in `result`. `--full --json` prints `"ok": false`, `id` and `_meta` at the top level, with the complete receipt under `result`.
+
+If one of these commands fails before Orca returns a receipt, for example a bad argument, a refused request, or a lost connection, it exits 1. With `--json` or `--full --json`, stdout has `"ok": false` with an `error` object in place of `result`. `--json` also writes the one-line `error:` diagnostic to stderr; `--full --json` writes nothing to stderr. Check for `result` or `error` to tell the two cases apart.
+
+If you validate `--full --json` output against Orca's runtime response envelope, where `ok: false` always comes with `error`, also accept `ok: false` with `result` for these commands.
 
 ## Core model
 
@@ -51,7 +63,7 @@ orca orchestration worker-start --task <taskId> --worktree new-child --name bill
 orca orchestration worker-start --task <taskId> --worktree current --agent claude --model <opaque-model-id> --effort high
 ```
 
-`--agent` takes any Orca agent ID enabled on the worker server, for example `claude`, `codex`, `copilot`, `cursor`, `antigravity`, `muse`, `opencode`, or `opencode2`. `--model` accepts opaque provider model IDs for Claude, Codex, Copilot, Cursor, Antigravity, Grok, Muse, and Pi (for example `--agent muse --model muse-spark-1.3`, or a model slug from `agy models` for Antigravity); Pi takes a `provider/id` selector and maps `--effort` to its own `--thinking` level (off, minimal, low, medium, high, xhigh, max); OpenCode accepts a per-launch model only in an existing worktree, when the execution host verifies its CLI version and model availability (kept to that worker without changing defaults), with optional `--effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `default`; terminal non-default effort requires OpenCode 2.x). Other agents run the model from their own config. `--effort` requires `--model` and only applies when that agent/model supports the level; for Codex models newer than Orca's built-in list, `--effort` accepts the full known vocabulary (including `max` and `ultra`) when the installed Codex supports them. Neither flag can combine with `--terminal` (reuse an existing pane). Overrides apply to that launch only and show as `model` / `effort` in the start receipt (`--full --json` shows `launch.requested` / `launch.effective`). For Copilot, `launch.effective.savedArguments` lists the flags from its saved Arguments setting that the launch passed on, by name only because values can hold secrets; `[]` means none were, and the field is absent when Orca can't tell or the server is older. For a terminal worker that includes a saved `--model` or `--reasoning-effort`; a chat worker shows those as `model` / `effort`. The flag Orca adds for the Permission setting isn't listed. Federated starts need a worker host that advertises launch-preference support.
+`--agent` takes any Orca agent ID enabled on the worker server, for example `claude`, `codex`, `copilot`, `cursor`, `antigravity`, `muse`, `opencode`, or `opencode2`. `--model` accepts opaque provider model IDs for Claude, Codex, Copilot, Cursor, Antigravity, Grok, Muse, and Pi (for example `--agent muse --model muse-spark-1.3`, or a model slug from `agy models` for Antigravity); Pi takes a `provider/id` selector and maps `--effort` to its own `--thinking` level (off, minimal, low, medium, high, xhigh, max); OpenCode accepts a per-launch model only in an existing worktree, when the execution host verifies its CLI version and model availability (kept to that worker without changing defaults), with optional `--effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `default`; terminal non-default effort requires OpenCode 2.x); OpenCode 2 (`opencode2`) accepts a `provider/model` ID and optional `--effort` in Chat mode. Other agents run the model from their own config. `--effort` requires `--model` and only applies when that agent/model supports the level; for Codex models newer than Orca's built-in list, `--effort` accepts the full known vocabulary (including `max` and `ultra`) when the installed Codex supports them. Neither flag can combine with `--terminal` (reuse an existing pane). Overrides apply to that launch only and show as `model` / `effort` in the start receipt (`--full --json` shows `launch.requested` / `launch.effective`). For Copilot, `launch.effective.savedArguments` lists the flags from its saved Arguments setting that the launch passed on, by name only because values can hold secrets; `[]` means none were, and the field is absent when Orca can't tell or the server is older. For a terminal worker that includes a saved `--model` or `--reasoning-effort`; a chat worker shows those as `model` / `effort`. The flag Orca adds for the Permission setting isn't listed. Federated starts need a worker host that advertises launch-preference support.
 
 For a new worktree, omit `--name` to let Orca generate one. If an unfinished worker in the same repo was started with the same `--name`, the new worker still starts in a numbered worktree such as `billing-audit-2`, and the receipt's `warning` names the other Dispatch.
 
@@ -91,7 +103,7 @@ orca orchestration worker-show --dispatch <dispatchId>
 orca orchestration worker-read --dispatch <dispatchId> --limit 50
 orca orchestration worker-stop --dispatch <dispatchId>
 # After an accepted worker_done: reuse the same terminal for a follow-up Dispatch, or release it
-# (archives inspectable output, then closes only that coordinator-owned agent terminal):
+# (closes only that coordinator-owned agent terminal):
 orca orchestration worker-release --dispatch <dispatchId>
 # Keep a worker open after it finishes (or start it with worker-start --keep-open):
 orca orchestration worker-keep-open --dispatch <dispatchId>
@@ -105,13 +117,13 @@ When a worker stops at a permission prompt, the escalation names the prompt. Onl
 orca orchestration deny --dispatch <dispatchId> --prompt <approvalId> --reason "<what to do instead>"
 ```
 
-If the user turns on **Let coordinators approve worker permission prompts** in Orca's orchestration settings, the coordinator may also allow it with a reason. The user still sees Allow and Deny, and the first answer wins. The machine running the worker applies its own setting:
+If the user turns on **Let coordinators approve worker permissions** in Orca's orchestration settings, the coordinator may also allow it with a reason. The user still sees Allow and Deny, and the first answer wins. The machine running the worker applies its own setting:
 
 ```bash
 orca orchestration approve --dispatch <dispatchId> --prompt <approvalId> --reason "<reason>"
 ```
 
-Do not leave completed worker terminals open just to re-read output — use `worker-read` after `worker-release`. Do not substitute a broad `terminal close` when release returns `release_pending` or `release_unknown`; follow the receipt's recovery action.
+Do not substitute a broad `terminal close` when release returns `release_pending` or `release_unknown`; follow the receipt's recovery action.
 
 ## Federated workers (optional)
 
@@ -147,11 +159,11 @@ orca orchestration dispatch --task <taskId> --to <workerHandle> --inject
 
 - Default `check` returns the bound Run's next batch of unread mail as one Delivery and marks it handled. Urgent mail fills the batch first, then high, then normal, oldest first within each; the batch is listed in arrival order, so older normal mail can come in a later `check`. `--ack <deliveryId>` acknowledges a Delivery from an older Orca that does not mark it; alone it reads no new mail, and with `--wait` it then waits for and takes the next Delivery.
 - `--peek` / `--all` do not consume mail and return no `deliveryId`, so they do not drain a mailbox on their own. `--all` and a Run `--peek` show at most 100 rows. To drain, repeat plain `check` until it prints `No messages.` (with `--json`, until `messages` is empty); on an older Orca that asks for `--ack <deliveryId>`, ack each Delivery first or `check` returns it again.
-- Group addresses: `@all`, `@idle`, `@claude`, `@codex`, `@opencode`, `@gemini`, `@droid`, `@grok`, `@cursor`, `@worktree:<id>` — never for `worker_done`.
+- Group addresses: `@all`, `@idle`, `@worktree:<id>`, or any agent's id, such as `@claude`, `@codex` or `@copilot` (custom ACP ids are case-sensitive) — never for `worker_done`.
 - Every group except `@worktree:<id>` means the live Dispatches of the sender's own Run, delivered to their Dispatch mailboxes (or child Run mailboxes for nested coordinators). A sender in no Run is refused; `--run` must match the audience and never grants membership.
 - Run groups exclude their owning coordinator. A worker raising a blocker sends to `run:<id>`. `@worktree:<id>` includes coordinators in that workspace.
 - Quote PowerShell group addresses: `--to "@all"`.
-- `send` wakes its recipient. For routine progress without a message or wake, an active worker can use `orca orchestration task-update --id <taskId> --note "..."` (up to 500 characters). The note appears in worker views; older runtimes may not support it.
+- For routine progress without a message or wake, an active worker can use `orca orchestration task-update --note "..."` (up to 500 characters). The note appears in worker views; older runtimes may not support it.
 
 ```bash
 orca orchestration send --to @all --subject "Heads up" --body "Pausing dispatches for a review."

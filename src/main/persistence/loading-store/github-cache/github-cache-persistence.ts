@@ -1,4 +1,4 @@
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { ProfileWriteAdmission } from '../profile-writing/profile-write-admission'
 import { observe } from '../profile-writing/profile-write-listeners'
 import {

@@ -1,11 +1,11 @@
 import { open, stat } from 'node:fs/promises'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   ProviderApiSpend,
   ProviderRateLimits
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsageProviderKey } from '../../../shared/backend/backend-service-contract'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageProviderKey } from '#shared/backend/backend-service-contract'
 import { hostUsageCacheFile, invokeHostUsageAnalytics } from '../../usage/host-usage-analytics'
 
 // One row per agent whose API-key reading can show today's spend from its local usage store.

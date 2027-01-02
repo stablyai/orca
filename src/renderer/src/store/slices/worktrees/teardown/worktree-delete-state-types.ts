@@ -1,7 +1,7 @@
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WorktreeForceDeleteReason } from '../../../../../../shared/worktree/removal/removal'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorktreeForceDeleteReason } from '#shared/worktree/removal/removal'
+import type { Worktree } from '#shared/worktree/types'
 
 export type WorktreeDeleteState = {
   isDeleting: boolean
@@ -11,6 +11,8 @@ export type WorktreeDeleteState = {
   canForceDelete: boolean
   forceDeleteReason: WorktreeForceDeleteReason | null
   lockReason?: string | null
+  /** The checkout the refused delete was for, so a Force Delete names the same one. */
+  checkoutId?: string
   /** The removal was refused by a failed archive hook, so "Delete anyway" is offered (#19334). */
   canWaiveArchiveHook?: boolean
   /** Refused because the workspace is inside this offline distro, so only Remove from Orca is offered. */

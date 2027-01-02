@@ -24,6 +24,7 @@ export type BrowserGuestLookup = {
   readonly worktreeIdByPageId: ReadonlyMap<string, string>
   readonly sessionProfileIdByPageId: ReadonlyMap<string, string | null>
   readonly popupOwnerByGuestId: ReadonlyMap<number, PopupOwnerContext>
+  readonly popupGuestIdsByTabId: ReadonlyMap<string, ReadonlySet<number>>
   readonly policyAttachedGuestIds: ReadonlySet<number>
   readonly offscreenGuestIds: ReadonlySet<number>
 } & Pick<
@@ -47,6 +48,7 @@ export class BrowserGuestDirectory {
   readonly workspaceIdByPageId = new Map<string, string>()
   readonly worktreeIdByPageId = new Map<string, string>()
   readonly popupOwnerByGuestId = new Map<number, PopupOwnerContext>()
+  readonly popupGuestIdsByTabId = new Map<string, Set<number>>()
   readonly policyAttachedGuestIds = new Set<number>()
   readonly offscreenGuestIds = new Set<number>()
   readonly sessionProfileIdByPageId = new Map<string, string | null>()
@@ -67,7 +69,29 @@ export class BrowserGuestDirectory {
   }
 
   setPopupOwner(popupGuestId: number, owner: PopupOwnerContext): void {
+    this.deletePopupOwner(popupGuestId)
     this.popupOwnerByGuestId.set(popupGuestId, owner)
+    let tabPopups = this.popupGuestIdsByTabId.get(owner.browserTabId)
+    if (!tabPopups) {
+      tabPopups = new Set<number>()
+      this.popupGuestIdsByTabId.set(owner.browserTabId, tabPopups)
+    }
+    tabPopups.add(popupGuestId)
+  }
+
+  private deletePopupOwner(popupGuestId: number): void {
+    const owner = this.popupOwnerByGuestId.get(popupGuestId)
+    if (!owner) {
+      return
+    }
+    this.popupOwnerByGuestId.delete(popupGuestId)
+    const tabPopups = this.popupGuestIdsByTabId.get(owner.browserTabId)
+    if (tabPopups) {
+      tabPopups.delete(popupGuestId)
+      if (tabPopups.size === 0) {
+        this.popupGuestIdsByTabId.delete(owner.browserTabId)
+      }
+    }
   }
 
   bindPage(page: PageBinding): void {
@@ -130,12 +154,12 @@ export class BrowserGuestDirectory {
   forgetGuest(guestId: number, wasPrimaryGuest: boolean): void {
     this.offscreenGuestIds.delete(guestId)
     this.viewerStreamedPopupGuestIds.delete(guestId)
-    this.popupOwnerByGuestId.delete(guestId)
+    this.deletePopupOwner(guestId)
     // Revoke popup authorization as soon as the owner retires, before child destruction.
     if (wasPrimaryGuest) {
       for (const [popupGuestId, owner] of this.popupOwnerByGuestId) {
         if (owner.rootGuestWebContentsId === guestId) {
-          this.popupOwnerByGuestId.delete(popupGuestId)
+          this.deletePopupOwner(popupGuestId)
           this.viewerStreamedPopupGuestIds.delete(popupGuestId)
         }
       }
@@ -151,12 +175,15 @@ export class BrowserGuestDirectory {
   clearBindings(): void {
     this.pageIdByGuestId.clear()
     this.popupOwnerByGuestId.clear()
+    this.popupGuestIdsByTabId.clear()
     this.worktreeIdByPageId.clear()
     this.sessionProfileIdByPageId.clear()
   }
 
-  rendererForPage(browserTabId: string): Electron.WebContents | null {
-    const rendererWebContentsId = this.rendererIdByPageId.get(browserTabId)
+  rendererForPage(
+    browserTabId: string,
+    rendererWebContentsId: number | null | undefined = this.rendererIdByPageId.get(browserTabId)
+  ): Electron.WebContents | null {
     if (!rendererWebContentsId) {
       return null
     }
@@ -217,7 +244,7 @@ export class BrowserGuestDirectory {
     ) {
       return inherited
     }
-    this.popupOwnerByGuestId.delete(guestWebContentsId)
+    this.deletePopupOwner(guestWebContentsId)
     return null
   }
 
@@ -233,10 +260,11 @@ export class BrowserGuestDirectory {
   /** The tab's page and the popups its page opened. */
   guestIdsInTab(browserTabId: string): number[] {
     const tabGuestId = this.guestIdByPageId.get(browserTabId)
-    const popupIds = [...this.popupOwnerByGuestId]
-      .filter(([, owner]) => owner.browserTabId === browserTabId)
-      .map(([popupId]) => popupId)
-    return tabGuestId === undefined ? popupIds : [tabGuestId, ...popupIds]
+    const popupIds = this.popupGuestIdsByTabId.get(browserTabId)
+    if (tabGuestId === undefined) {
+      return popupIds ? [...popupIds] : []
+    }
+    return popupIds ? [tabGuestId, ...popupIds] : [tabGuestId]
   }
 
   /** The registered pages of a browser tab (its workspace). */

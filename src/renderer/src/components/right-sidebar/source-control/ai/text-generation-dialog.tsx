@@ -1,6 +1,7 @@
 import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
 import React, { useMemo } from 'react'
 import { TriangleAlert } from 'lucide-react'
+import { useDialogFocusReturn } from '@/components/dismiss/use-dialog-focus-return'
 import {
   Dialog,
   DialogContent,
@@ -11,11 +12,11 @@ import {
 import {
   resolveSourceControlAiForOperation,
   type ResolvedSourceControlAiGenerationParams
-} from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { SourceControlTextActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { SourceControlTextActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type { SourceControlRenderSettings } from '../listing/use-worktree-context'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+import type { Repo } from '#shared/repository/repo-types'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { sourceControlTextGenerationDefaultsMatchTarget } from './text-generation-defaults'
 import {
   SourceControlTextGenerationDialogForm,
@@ -24,6 +25,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type SourceControlTextGenerationBaseDialogProps = {
   open: boolean
@@ -101,6 +103,7 @@ export function SourceControlTextGenerationDialog({
   onSaveDefaults
 }: SourceControlTextGenerationDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const returnFocus = useDialogFocusReturn(open)
   const languageRevision = useUiLanguageRevision()
   const resolved = useMemo(
     () =>
@@ -163,6 +166,7 @@ export function SourceControlTextGenerationDialog({
     ])
   const version = open ? recipeVersion(baseParams) : 'closed'
   const [form, setForm] = React.useState({ version, key: 0 })
+  const [hasUnsavedDraft, setHasUnsavedDraft] = React.useState(false)
   const [submitted, setSubmitted] = React.useState<{
     version: string
     target: SourceControlAiWriteTarget
@@ -197,7 +201,11 @@ export function SourceControlTextGenerationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="min-w-0 overflow-x-hidden sm:max-w-2xl">
+      <DialogContent
+        className="min-w-0 overflow-x-hidden sm:max-w-2xl"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
+        onCloseAutoFocus={returnFocus}
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">{title}</DialogTitle>
           <DialogDescription className="text-xs">{description}</DialogDescription>
@@ -221,6 +229,7 @@ export function SourceControlTextGenerationDialog({
           saveTargets={saveTargets}
           onGenerate={onGenerate}
           onOpenChange={onOpenChange}
+          onUnsavedDraftChange={setHasUnsavedDraft}
           onSaveDefaults={saveDefaults}
         />
       </DialogContent>

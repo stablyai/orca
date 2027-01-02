@@ -3,6 +3,9 @@ import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent
 import { isPtyActivelyTyping } from './terminal-delivery-hold'
 import type { PtyInputHold } from './terminal-delivery-hold'
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { showsOpenClaudeMenu } from './claude-open-menu'
+import { showsOpenCodexMenu } from './codex-open-menu'
+import { isCodexInputElsewhere } from './codex-input-focus'
 import { isCodexAsyncQuestionOpen } from '../../session-lifecycle/projection/codex-async-question-title-hold'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
@@ -12,13 +15,16 @@ import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
 import type { AntigravityMailGuard } from './antigravity-mail-guard'
+import type { ExactAgentName } from './launched-agent-foreground'
+import type { OpenAgentEditors } from './open-agent-editors'
 
-export type TerminalInputHoldsHost = {
+type TerminalInputHoldsHost = {
   getRecipientAgent(ptyId: string): TerminalAgent | null
   /** An approval someone still has to answer, for this pane or, with no key, for any. */
   hasOpenApproval(paneKey?: string): boolean
   getRespawnedAt(ptyId: string): number | undefined
   getLastAgentStatus(ptyId: string): AgentStatus | null
+  editors: OpenAgentEditors
 }
 
 /** What a terminal shows that typed input would answer: an approval, a dialog or an open subagent. */
@@ -55,7 +61,7 @@ export class TerminalInputHolds {
   }
 
   /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Codex question,
-   *  Claude subagent view, or fail-closed agy signal/screen. */
+   *  Claude or Codex menu, Claude subagent view, an editor as last read, or fail-closed agy signal/screen. */
   readForDelivery(ptyId: string, agent: TerminalAgent | null): PtyInputHold {
     if (this.workerStopPtyIds.has(ptyId)) {
       return 'stopping'
@@ -63,12 +69,19 @@ export class TerminalInputHolds {
     if (
       this.hasOpenApproval(ptyId) ||
       this.isClaudeDialogOpen(ptyId, agent) ||
-      this.isCodexQuestionOpen(ptyId, agent)
+      this.isCodexQuestionOpen(ptyId, agent) ||
+      this.isMenuOpen(ptyId, agent)
     ) {
       return 'prompt'
     }
     if (this.isClaudeSubagentOpen(ptyId, agent)) {
       return 'open-subagent'
+    }
+    // A wrapper can hide Codex from the process list. Its hook may veto typing, never authorize it.
+    const codex =
+      agent === 'codex' || (agent === null && this.currentHookRow(ptyId)?.agentType === 'codex')
+    if ((codex && isCodexInputElsewhere(this.screens, ptyId)) || this.host.editors.isOpen(ptyId)) {
+      return 'overlay'
     }
     return this.mailGuard.readDeliveryScreenHold(ptyId, agent)
   }
@@ -80,6 +93,23 @@ export class TerminalInputHolds {
     return row?.agentType === 'pi' ? row.composerDraft : undefined
   }
 
+  /** Whether a person opened a menu, or Claude's transcript, that typed text and Enter would act on.
+   *  Fetches Claude's screen first where main holds only part of it. */
+  async readMenuOpen(ptyId: string): Promise<boolean> {
+    const agent = this.host.getRecipientAgent(ptyId)
+    if (agent === 'claude') {
+      await this.trustedScreens.catchUp(ptyId)
+    }
+    return this.isMenuOpen(ptyId, agent)
+  }
+
+  /** Whether the pane's agent waits for an editor a person opened from it, for its prompt or another file. */
+  async readEditorOpen(ptyId: string, front?: ExactAgentName): Promise<boolean> {
+    return (
+      this.host.getRecipientAgent(ptyId) !== null && (await this.host.editors.read(ptyId, front))
+    )
+  }
+
   blocksMail(ptyId: string): boolean {
     return this.readForDelivery(ptyId, this.host.getRecipientAgent(ptyId)) !== null
   }
@@ -89,6 +119,10 @@ export class TerminalInputHolds {
   }
 
   async prepareScreenBeforeEnter(ptyId: string, options?: { deferred?: boolean }): Promise<void> {
+    if (options?.deferred) {
+      // The editor may have opened over a notice still waiting for its Enter.
+      await this.readEditorOpen(ptyId)
+    }
     if (
       !this.isAwaitingUserInput(ptyId) &&
       (options?.deferred === true ||
@@ -123,12 +157,28 @@ export class TerminalInputHolds {
     if (agent !== 'codex' || this.host.getLastAgentStatus(ptyId) !== 'working') {
       return false
     }
+    const row = this.currentHookRow(ptyId)
+    return !!row && isCodexAsyncQuestionOpen(row)
+  }
+
+  private currentHookRow(ptyId: string) {
     const join = this.hookRows.read(ptyId)
     const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
+    return row && row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1) ? row : null
+  }
+
+  private isMenuOpen(ptyId: string, agent: TerminalAgent | null): boolean {
+    return agent === 'claude'
+      ? showsOpenClaudeMenu(this.screens.readRuled(ptyId) ?? this.trustedScreens.read(ptyId))
+      : this.isCodexMenuOpenAtRest(ptyId, agent)
+  }
+
+  /** An idle status, restored ones too, says nothing of a menu opened since the turn ended. */
+  private isCodexMenuOpenAtRest(ptyId: string, agent: TerminalAgent | null): boolean {
     return (
-      !!row &&
-      isCodexAsyncQuestionOpen(row) &&
-      row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1)
+      agent === 'codex' &&
+      this.host.getLastAgentStatus(ptyId) === 'idle' &&
+      showsOpenCodexMenu(this.screens.readCaughtUpRuled(ptyId))
     )
   }
 

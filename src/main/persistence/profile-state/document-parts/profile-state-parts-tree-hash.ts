@@ -19,7 +19,7 @@ export type PartsHashCheckpoint = {
   readonly hash: Hash
 }
 
-export type PartsTreeHashResult = {
+type PartsTreeHashResult = {
   readonly contentHash: string
   readonly checkpoints: PartsHashCheckpoint[]
   /** Number of leaves fed into SHA-256 during this pass. */

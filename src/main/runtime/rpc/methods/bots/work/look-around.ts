@@ -14,8 +14,8 @@ import {
   LOOK_AROUND_EVERY_LABELS,
   type BotLookAround
 } from '../../../../../../shared/bots/look-around/bot-look-around'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { resolve, suggest } from '../../../../../bots/look-around/bot-look-around-state'
+import { resolve } from '../../../../../bots/look-around/bot-look-around-state'
+import { suggestFromLook } from '../../../../../bots/look-around/bot-look-around-suggest'
 import {
   markUpNextSeen,
   upNextUnseenByBot
@@ -23,7 +23,9 @@ import {
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { runtimeLookAroundRunner } from '../../../../../bots/look-around/bot-look-around-runtime'
 import { noteInChat } from '../../../../../bots/chats/bot-chat-status-line'
+import { FULL_ACCESS_SCOPED } from '../../../callers/rpc-method-callers'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { botById } from '../access/caller-bot'
 
 /** A session id names a chat only on its own host, so a paired client's claim names none. */
 function callerOf(
@@ -33,16 +35,8 @@ function callerOf(
   return context.pairedDeviceId === undefined ? callerSessionId : undefined
 }
 
-function botById(context: RpcContext, botId: string): Bot {
-  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
-  if (!bot) {
-    throw new InvalidArgumentError('bot_not_found')
-  }
-  return bot
-}
-
 /** What changed, in the words the chat line shows. */
-export function lookAroundChangeText(before: BotLookAround, after: BotLookAround): string {
+function lookAroundChangeText(before: BotLookAround, after: BotLookAround): string {
   if (before.on !== after.on) {
     return after.on ? 'Look around turned on' : 'Look around turned off'
   }
@@ -60,16 +54,16 @@ export function lookAroundChangeText(before: BotLookAround, after: BotLookAround
 
 async function setLookAround(params: BotLookAroundSetParams, context: RpcContext) {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const caller = callerOf(params.callerSessionId, context)
   // A look itself only reads, so it can't widen or turn off what it is.
-  if (caller && runtime.lookAround.botOfLook(caller)) {
+  if (caller && runtime.parts.bots.lookAround.botOfLook(caller)) {
     throw new InvalidArgumentError('Looking around can only read.')
   }
   const bot = params.botId
     ? botById(context, params.botId)
     : caller
-      ? botOfSession(runtime.bots, caller)
+      ? botOfSession(runtime.parts.bots.records, caller)
       : null
   if (!bot) {
     throw new InvalidArgumentError('Name the bot with --bot, or run this from the bot’s chat.')
@@ -80,7 +74,7 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   const { on, every, weekdaysOnly, focus } = params
   // Read as saved, inside the update queue, so an owner's edit in Settings is not undone.
   let before = botLookAround(bot)
-  const saved = await runtime.bots.update(bot.id, (current) => {
+  const saved = await runtime.parts.bots.records.update(bot.id, (current) => {
     before = botLookAround(current)
     return { lookAround: { on, every, weekdaysOnly, focus } }
   })
@@ -97,17 +91,12 @@ export const BOT_LOOK_AROUND_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotSuggest,
     handler: (params, context) => {
-      const { runtime } = context
-      const caller = callerOf(params.callerSessionId, context)
-      const botId = caller ? runtime.lookAround.botOfLook(caller) : null
-      if (!caller || !botId) {
-        throw new InvalidArgumentError('Only a look-around run can suggest next steps.')
-      }
-      const { callerSessionId: _caller, ...input } = params
-      const outcome = runtime.lookAround.update(botId, (state) => {
-        const next = suggest(state, caller, input, Date.now())
-        return { state: next.state, result: next.outcome }
-      })
+      const { callerSessionId, ...input } = params
+      const outcome = suggestFromLook(
+        context.runtime.parts.bots.lookAround,
+        callerOf(callerSessionId, context) ?? '',
+        input
+      )
       if (!outcome.ok) {
         throw new InvalidArgumentError(outcome.refusal)
       }
@@ -122,7 +111,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     params: BotSuggestionAct,
     handler: (params, context) => {
       botById(context, params.botId)
-      const outcome = context.runtime.lookAround.update(params.botId, (state) => {
+      const outcome = context.runtime.parts.bots.lookAround.update(params.botId, (state) => {
         const next = resolve(state, params.suggestionId, 'started', Date.now())
         return { state: next.state, result: next.outcome }
       })
@@ -141,7 +130,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     params: BotSuggestionAct,
     handler: (params, context) => {
       botById(context, params.botId)
-      const outcome = context.runtime.lookAround.update(params.botId, (state) => {
+      const outcome = context.runtime.parts.bots.lookAround.update(params.botId, (state) => {
         const next = resolve(state, params.suggestionId, 'dismissed', Date.now())
         return { state: next.state, result: next.outcome }
       })
@@ -155,10 +144,10 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.lookAround.lookNow',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotLookNow,
     handler: (params, context) => {
-      context.runtime.bots.assertEnabled()
+      context.runtime.parts.bots.records.assertEnabled()
       const outcome = runtimeLookAroundRunner(context.runtime).lookNow(params.botId)
       if ('refused' in outcome) {
         throw new InvalidArgumentError(`look_now_${outcome.refused}`)
@@ -174,7 +163,11 @@ export const BOT_LOOK_AROUND_METHODS = [
     params: null,
     // Each bot's new Up next count, for its sidebar dot and Activity tab.
     handler: (_params, { runtime }) => ({
-      unseen: upNextUnseenByBot(runtime.lookAround, runtime.bots.list(), Date.now())
+      unseen: upNextUnseenByBot(
+        runtime.parts.bots.lookAround,
+        runtime.parts.bots.records.list(),
+        Date.now()
+      )
     })
   }),
   defineMethod({
@@ -185,7 +178,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     params: BotUpNextSeen,
     handler: (params, context) => {
       botById(context, params.botId)
-      context.runtime.lookAround.update(params.botId, (state) => ({
+      context.runtime.parts.bots.lookAround.update(params.botId, (state) => ({
         state: markUpNextSeen(state, Date.now()),
         result: null
       }))

@@ -8,7 +8,7 @@ export type RichMarkdownSourceKind =
   | 'document-link'
   | 'html-superscript-link'
 
-const TRANSPORT_PREFIX = '[[ORCA_RICH_MD:'
+export const TRANSPORT_PREFIX = '[[ORCA_RICH_MD:'
 const TRANSPORT_SUFFIX = ']]'
 const KEY_PATTERN = /^[a-f0-9]{32}$/
 const TRANSPORT_BODY_PATTERN =
@@ -16,12 +16,14 @@ const TRANSPORT_BODY_PATTERN =
 const LEGACY_PREFIXES = ['ORCA_RAW_HTML_INLINE:', 'ORCA_RAW_HTML_BLOCK:', 'ORCA_DOC_LINK:'] as const
 
 // encodeURIComponent keeps `_`, `*` and `~`, so emphasis opened before an envelope could close
-// inside it. decodeURIComponent reads both spellings.
+// inside it; a kept `)` could end a link target inside one. decodeURIComponent reads both spellings.
 function encodeEnvelopeBody(value: string): string {
   return encodeURIComponent(value)
     .replaceAll('_', '%5F')
     .replaceAll('*', '%2A')
     .replaceAll('~', '%7E')
+    .replaceAll('(', '%28')
+    .replaceAll(')', '%29')
 }
 
 export function skipInlineTransportStartScan(): number {
@@ -37,7 +39,7 @@ export type RichMarkdownSourceTransport = {
   startFor: (kind: RichMarkdownSourceKind) => string
 }
 
-export function isLegacyRichMarkdownTransportBody(value: string): boolean {
+function isLegacyRichMarkdownTransportBody(value: string): boolean {
   return LEGACY_PREFIXES.some((prefix) => value.startsWith(prefix))
 }
 
@@ -56,12 +58,12 @@ export type RichMarkdownEditorCodec = {
 export function createRichMarkdownEditorCodec(key = createCodecKey()): RichMarkdownEditorCodec {
   return {
     transport: createRichMarkdownSourceTransport(key),
-    marked: createTiptapMarkedFacade(),
+    marked: createTiptapMarkedFacade(key),
     allowTagsInDetailsCode: true
   }
 }
 
-export function createRichMarkdownSourceTransport(key: string): RichMarkdownSourceTransport {
+function createRichMarkdownSourceTransport(key: string): RichMarkdownSourceTransport {
   if (!KEY_PATTERN.test(key)) {
     throw new Error('Rich Markdown transport keys must be 128-bit lowercase hex values')
   }

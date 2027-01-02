@@ -1,10 +1,10 @@
 /** Narrow raw connect/setup codes to fixed enums; unknowns become other, never host/user strings. */
-import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
   SSH_HOST_SERVER_FAILURE_VALUES,
   SSH_HOST_SERVER_REASON_VALUES,
   SSH_HOST_SERVER_REFUSAL_VALUES
-} from '../../../shared/telemetry/schemas/telemetry-ssh-host-server-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-ssh-host-server-event-schemas'
 import { track } from '../../telemetry/client'
 import type { HostServerConnectEvent } from './ssh-host-server-connect-events'
 import type { SshHostPlatformFacts } from '../remote-host/ssh-host-platform-memo'
@@ -35,16 +35,13 @@ export function hostProps(facts: SshHostPlatformFacts | null): HostProps {
     : { host_os: 'unknown', host_arch: 'unknown', host_libc: 'unknown' }
 }
 
-export function hostServerRefusal(code: string | null): RefusalCode {
+function hostServerRefusal(code: string | null): RefusalCode {
   return code
     ? pick(SSH_HOST_SERVER_REFUSAL_VALUES, code.replace(/^orcad_migration_/u, ''), 'other')
     : 'none'
 }
 
-export function hostServerFailure(
-  code: string | null,
-  fallback: FailureCode = 'other'
-): FailureCode {
+function hostServerFailure(code: string | null, fallback: FailureCode = 'other'): FailureCode {
   return code
     ? pick(SSH_HOST_SERVER_FAILURE_VALUES, code.replace(/^orcad_/u, ''), fallback)
     : fallback

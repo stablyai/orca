@@ -1,5 +1,6 @@
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../document-parts/profile-state-document-parts'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { isStringArray } from '#shared/validation/string-array'
 
 /** Paths are object keys from the domain root, no deeper than the domain's split depth. */
 export type ProfileStateDomainPatchOperation =
@@ -21,10 +22,6 @@ type PreparedOperation =
 export type PreparedProfileStateDomainPatch = {
   domain: string
   operations: readonly PreparedOperation[]
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 }
 
 function prepareOperation(operation: unknown, depth: number): PreparedOperation {

@@ -4,7 +4,7 @@ import {
   agentSessionSendDeliversStoppedHistory,
   agentSessionStoppedHistoryOwed,
   selectStoppedHistory
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { JournalDomainDispatchOperation } from './journal-domain-dispatch'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
 import type { JournalDomainSubmissionTarget } from '../submissions/journal-domain-submission-records'
@@ -14,8 +14,9 @@ import { journalDomainStoppedHistoryInputs } from '../stops/journal-domain-stopp
 import { journalDomainSubmission } from '../status/journal-domain-status-inputs'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { JournalSqlStatusContext } from '../status/journal-sql-status-context'
+import { journalDomainInputCommit } from '../input-order/journal-domain-input-commit'
 
-/** Claim stopped text with its carrier's pending handover, before any provider write. */
+/** A send is read first and claimed last, right before its provider write; the claim takes its stopped text. */
 export function applyJournalDomainDispatchCommand(
   db: Database.Database,
   target: JournalDomainSubmissionTarget,
@@ -27,6 +28,30 @@ export function applyJournalDomainDispatchCommand(
   }
   const { input } = operation
   const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
+  const unchanged = () => {
+    const head = db
+      .prepare('SELECT last_sequence FROM journal_chat_state WHERE session_id=? AND epoch=?')
+      .get(target.sessionId, target.epoch)
+    if (!head) {
+      throw new Error('journal handover targets a retired chat epoch')
+    }
+    const cursor = { epoch: target.epoch, sequence: Number(head.last_sequence) }
+    return { ...journalDomainInputCommit(cursor, null), coordinates: [] }
+  }
+  if ('renew' in input) {
+    const { acceptedSequence, renew, ...claim } = input
+    const send = journalDomainSubmission(scope, input.clientMessageId)
+    // Withdrawn, settled or another attempt's since it was read: nothing may be written for it.
+    if (
+      send?.dispatchState !== 'pending' ||
+      send.acceptedSequence !== acceptedSequence ||
+      send.handedOverAt !== (renew ? input.handedOverAt : undefined)
+    ) {
+      return { ...unchanged(), value: false }
+    }
+    const operation = { kind: 'dispatch' as const, input: { ...claim, state: 'pending' as const } }
+    return { ...applyJournalDomainDispatch(db, target, operation, savedAt), value: true }
+  }
   // A queued unattended send can also have no sender. Only a personal admission carries stopped text.
   const personal = journalDomainSubmission(scope, input.clientMessageId, 'personal') !== undefined
   const canCarry =
@@ -45,20 +70,5 @@ export function applyJournalDomainDispatchCommand(
         input.body
       )
     : null
-  const result = applyJournalDomainDispatch(
-    db,
-    target,
-    {
-      kind: 'dispatch',
-      input: {
-        clientMessageId: input.clientMessageId,
-        state: 'pending',
-        fence: input.fence,
-        turnScope: input.turnScope,
-        carries: carried?.covers ?? []
-      }
-    },
-    savedAt
-  )
-  return { ...result, value: { carried, personal } }
+  return { ...unchanged(), value: { carried, personal, at: savedAt } }
 }

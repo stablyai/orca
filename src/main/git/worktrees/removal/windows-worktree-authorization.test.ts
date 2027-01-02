@@ -1,37 +1,27 @@
-import { lstatSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { lstatSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 
-const {
-  graph,
-  stat,
-  statBigInt,
-  names,
-  removeChild,
-  unlink,
-  rmdir,
-  clean,
-  readMarker,
-  proveOrphan
-} = vi.hoisted(() => ({
-  graph: vi.fn(),
-  stat: vi.fn(),
-  statBigInt: vi.fn(),
-  names: vi.fn(),
-  removeChild: vi.fn(),
-  unlink: vi.fn(),
-  rmdir: vi.fn(),
-  clean: vi.fn(),
-  readMarker: vi.fn(),
-  proveOrphan: vi.fn()
-}))
+const { graph, stat, statBigInt, names, removeChild, unlink, rmdir, clean, proveOrphan } =
+  vi.hoisted(() => ({
+    graph: vi.fn(),
+    stat: vi.fn(),
+    statBigInt: vi.fn(),
+    names: vi.fn(),
+    removeChild: vi.fn(),
+    unlink: vi.fn(),
+    rmdir: vi.fn(),
+    clean: vi.fn(),
+    proveOrphan: vi.fn()
+  }))
 vi.mock('../catalog/worktree-list-reader', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   readTranslatedWorktreeGraph: graph
 }))
-vi.mock('../../../filesystem/asar-transparent-fs', () => ({
+vi.mock('../../../filesystem/asar-transparent-fs', async (original) => ({
+  ...(await original<Record<string, unknown>>()),
   lstat: stat,
   lstatBigInt: statBigInt,
   readdir: names,
@@ -39,10 +29,6 @@ vi.mock('../../../filesystem/asar-transparent-fs', () => ({
   rm: removeChild,
   unlink,
   rmdir
-}))
-vi.mock('node:fs/promises', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
-  readFile: readMarker
 }))
 vi.mock('../../../workspaces/removal/worktree-removal-safety', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -76,6 +62,9 @@ beforeEach(() => {
     return { isDirectory: () => true, isSymbolicLink: () => false, dev: 1, ino: 1 }
   })
   statBigInt.mockImplementation(async (path: string) => {
+    if (path.endsWith('.git')) {
+      return lstatSync(path, { bigint: true })
+    }
     if (String(path).endsWith('locked')) {
       throw missing
     }
@@ -86,11 +75,6 @@ beforeEach(() => {
   unlink.mockResolvedValue(undefined)
   rmdir.mockResolvedValue(undefined)
   clean.mockResolvedValue(undefined)
-  readMarker.mockImplementation(async (path: string) =>
-    String(path).startsWith(tmpdir())
-      ? readFileSync(String(path), 'utf8')
-      : 'gitdir: C:/repo/.git/worktrees/feature'
-  )
   proveOrphan.mockResolvedValue(true)
 })
 afterEach(() => {
@@ -109,7 +93,6 @@ it('refuses before sweeping children when a checkout replaces the pinned marker 
     proveOrphan.mockImplementationOnce(async () => {
       unlinkSync(gitFile)
       writeFileSync(gitFile, 'gitdir: C:/repo/.git/worktrees/restored\n')
-      readMarker.mockResolvedValue('gitdir: C:/repo/.git/worktrees/restored\n')
       return true
     })
 

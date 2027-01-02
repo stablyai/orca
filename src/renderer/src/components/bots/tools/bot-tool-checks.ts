@@ -4,16 +4,17 @@ import { translate } from '@/i18n/i18n'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import { useBots } from '@/lib/bot-catalog'
-import { isSameBot, type BotRef } from '@/lib/bot-hosts'
-import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../../shared/bot-tools'
+import { botRefKey, isSameBot, type BotRef } from '@/lib/bot-hosts'
+import type { BotToolProblem, BotTools, ListedBotOwnTool } from '#shared/bot-tools'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { subscribe, toolsRevision } from '@/lib/bots/settings/bot-tools-revision'
+import { subscribe } from '@/lib/bots/settings/bot-tools-revision'
 import {
   currentProblems,
   finishedToolList,
   holdCheck,
   onToolList,
   readsFor,
+  toolRevisionFor,
   toolsChangedSince,
   toolsToCheck,
   type CheckAnswer,
@@ -55,9 +56,9 @@ const LOADING: BotToolsView = { status: 'loading' }
  */
 export type BotToolsCheck = 'check' | 'apps' | 'finished' | 'none'
 
-const ownTools = (tools: BotTools): BotOwnTool[] => ('own' in tools ? tools.own : [])
+const ownTools = (tools: BotTools): ListedBotOwnTool[] => ('own' in tools ? tools.own : [])
 
-const unconfirmed = (tools: readonly BotOwnTool[], detail?: string): Problems =>
+const unconfirmed = (tools: readonly ListedBotOwnTool[], detail?: string): Problems =>
   Object.fromEntries(
     tools.map((tool) => [
       tool.name,
@@ -89,11 +90,15 @@ function useKeptWhileLoading(view: BotToolsView, reader: string): BotToolsView {
 export function useBotTools(
   bot: BotRef | null,
   check: BotToolsCheck = 'check'
-): { view: BotToolsView } {
-  const current = useSyncExternalStore(subscribe, toolsRevision)
+): { view: BotToolsView; refreshing: boolean } {
   const agent = useBots(bot !== null).find((entry) => bot && isSameBot(entry, bot))?.agent ?? null
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
+  const getRevision = useMemo(() => {
+    const key = botId && hostId ? botRefKey({ id: botId, hostId }) : null
+    return () => (key === null ? 0 : toolRevisionFor(key))
+  }, [botId, hostId])
+  const current = useSyncExternalStore(subscribe, getRevision)
   const request = useMemo(
     () => ({ botId, hostId, agent, check, current }),
     [botId, hostId, agent, check, current]
@@ -112,7 +117,7 @@ export function useBotTools(
   const finished = useSyncExternalStore(subscribe, passive?.answer ?? (() => null))
   const [result, setResult] = useState<{ request: typeof request; view: BotToolsView }>()
   useEffect(() => {
-    const { botId, hostId, agent, check } = request
+    const { botId, hostId, agent, check, current } = request
     if (!botId || !hostId || check === 'finished') {
       return
     }
@@ -121,7 +126,7 @@ export function useBotTools(
     const scope: CheckScope | null = check === 'check' ? 'all' : check === 'apps' ? 'remote' : null
     let answer: CheckAnswer = { own: [], problems: {} }
     const ref = { hostId, id: botId }
-    const read = readsFor(ref, agent)
+    const read = readsFor(ref, agent, current)
     let view: BotToolsView = LOADING
     const setView = (next: BotToolsView) => {
       view = next
@@ -201,12 +206,13 @@ export function useBotTools(
     return finishedView(list, finished)
   }, [list, finished])
   const view = passive ? passiveView : result?.request === request ? result.view : LOADING
-  return { view: useKeptWhileLoading(view, JSON.stringify([hostId, botId, agent, check])) }
+  const shown = useKeptWhileLoading(view, JSON.stringify([hostId, botId, agent, check]))
+  return { view: shown, refreshing: shown !== view }
 }
 
 export function readFinishedTools(bot: BotRef): BotToolsView {
   const agent = readBots().find((entry) => isSameBot(entry, bot))?.agent ?? null
-  const read = finishedToolList(bot, agent, toolsRevision())
+  const read = finishedToolList(bot, agent)
   const tools = read.snapshot()
   return tools && !(tools instanceof Error) ? finishedView(tools, read.answer()) : LOADING
 }

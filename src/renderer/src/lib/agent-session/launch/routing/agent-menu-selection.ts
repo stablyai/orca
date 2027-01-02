@@ -1,4 +1,3 @@
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { AgentLaunchSurface } from './agent-session-launch-plan'
@@ -10,14 +9,14 @@ import type {
 
 /** Accepted renderer intent; route and explicitness remain distinct through admission. */
 export type AgentLaunchChoice = {
-  agent: TuiAgent
+  agent: string
   route: AgentLaunchRoute
   executionHostId?: ExecutionHostId
   requestedSurface?: AgentLaunchSurface
 }
 
 export function resolveAgentMenuSelection(input: {
-  agent: TuiAgent | null
+  agent: string | null
   surface?: AgentLaunchSurface
   preferredSurface?: 'chat'
   settings: NewTabAgentMenuSettings | null | undefined
@@ -32,6 +31,8 @@ export function resolveAgentMenuSelection(input: {
   ready: boolean
   choice?: AgentLaunchChoice
   cli: boolean
+  /** The pick or its default asks for a chat, whatever the host can open. */
+  wantsChat?: boolean
   /** Only the chosen terminal's host is still connecting; the choices themselves are known. */
   terminalWaiting?: boolean
 } {
@@ -52,6 +53,7 @@ export function resolveAgentMenuSelection(input: {
   return {
     ready: input.inventoryReady && !pending && !(input.cliMissing && route === 'terminal-tui'),
     cli: !pending && !input.plain && route === 'terminal-tui',
+    wantsChat,
     choice: {
       agent,
       route,

@@ -1,11 +1,11 @@
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import {
   daemonProtocolDowngradeError,
   isDaemonProtocolDowngrade,
   readManifestDaemonProtocolVersion
-} from '../../../shared/updater/daemon-protocol-downgrade'
-import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+} from '#shared/updater/daemon-protocol-downgrade'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { PlatformManifestStatus } from './updater-release-readiness'
 
 export function isHeldForDaemonProtocol(
@@ -30,7 +30,7 @@ export function updateInfoDaemonProtocolError(info: {
   version: string
 }): UpdaterCodedMessage | null {
   return daemonProtocolDowngradeError({
-    runningVersion: app.getVersion(),
+    runningVersion: getAppEnvironment().getVersion(),
     runningProtocol: PROTOCOL_VERSION,
     targetVersion: info.version,
     targetProtocol: readManifestDaemonProtocolVersion(info)

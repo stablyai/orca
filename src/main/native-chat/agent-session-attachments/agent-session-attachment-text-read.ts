@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import { stat, realpath } from 'node:fs/promises'
+import { readSnapshotFileRange } from '../../filesystem/local-file-io/local-file-range-read'
 import { openAuthorizedDocPreviewTarget } from '../../../shared/document-preview/doc-preview-file-access'
 import { validateFileRangeRequest } from '../../../shared/file-content/file-range-read'
 import { remoteRpcResultExceedsContentBudget } from '../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
@@ -30,70 +29,12 @@ export async function readAttachmentTextChunk(
     authorizedRootPaths: []
   })
   try {
-    const snapshot = async () => {
-      const [opened, current, canonical] = await Promise.all([
-        handle.stat({ bigint: true }),
-        stat(canonicalTarget, { bigint: true }),
-        realpath(request.path)
-      ])
-      if (
-        canonical !== canonicalTarget ||
-        opened.dev !== current.dev ||
-        opened.ino !== current.ino ||
-        opened.size !== current.size ||
-        opened.mtimeNs !== current.mtimeNs ||
-        opened.ctimeNs !== current.ctimeNs ||
-        opened.size > BigInt(AGENT_SESSION_ATTACHMENT_MAX_BYTES)
-      ) {
-        throw new Error('Attachment changed. Close it and try again.')
-      }
-      return {
-        size: Number(opened.size),
-        snapshot: createHash('sha256')
-          .update(
-            [
-              canonicalTarget,
-              opened.dev,
-              opened.ino,
-              opened.size,
-              opened.mtimeNs,
-              opened.ctimeNs
-            ].join(':')
-          )
-          .digest('hex')
-      }
-    }
-    const before = await snapshot()
-    if (request.expectedSnapshot && before.snapshot !== request.expectedSnapshot) {
-      throw new Error('Attachment changed. Close it and try again.')
-    }
-    if (request.offset > before.size) {
-      throw new Error('Attachment offset is beyond its end')
-    }
-    const buffer = Buffer.alloc(Math.min(request.length, before.size - request.offset))
-    let bytesRead = 0
-    while (bytesRead < buffer.length) {
-      const next = await handle.read(
-        buffer,
-        bytesRead,
-        buffer.length - bytesRead,
-        request.offset + bytesRead
-      )
-      if (!next.bytesRead) {
-        break
-      }
-      bytesRead += next.bytesRead
-    }
-    const after = await snapshot()
-    if (before.snapshot !== after.snapshot || (!bytesRead && request.offset < before.size)) {
-      throw new Error('Attachment changed. Close it and try again.')
-    }
-    const reply = {
-      ...before,
-      contentBase64: buffer.subarray(0, bytesRead).toString('base64'),
-      bytesRead,
-      eof: request.offset + bytesRead === before.size
-    }
+    const reply = await readSnapshotFileRange(
+      handle,
+      canonicalTarget,
+      request,
+      AGENT_SESSION_ATTACHMENT_MAX_BYTES
+    )
     if (
       maxContentBytes !== undefined &&
       remoteRpcResultExceedsContentBudget(reply, maxContentBytes, ['contentBase64'])

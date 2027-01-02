@@ -1,22 +1,24 @@
 // Edit a tool from the phone: the desktop's Edit tool dialog (BotToolEditor) as one grouped list whose
 // rows open a page per value, saved with bots.tools.update. Saved header and variable values never
 // reach the phone, only their names.
-import { useEffect, useState, type ReactNode } from 'react'
-import type { BotToolDetails } from '../../../../src/shared/bot-tools'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
+import type { BotToolDetails } from '#shared/bot-tools'
 import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
   type BotToolDraft
-} from '../../../../src/shared/bots/tools/bot-tool-draft'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+} from '#shared/bots/tools/bot-tool-draft'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { toolChangeErrorText } from '../core/bot-failure-message'
+import { useBotAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { BotHostConnectedContext } from '../panel/bot-host-connected'
+import { useBotDraftBack } from '../settings/use-bot-draft-back'
 import {
   botToolContextRead,
   botToolDetailsRead,
@@ -32,6 +34,8 @@ import {
   BotToolSecretPage
 } from './MobileBotToolDraftValuePages'
 import { BotToolValueRows, type BotToolValue } from './MobileBotToolValueRows'
+
+const asSaved = (draft: BotToolDraft) => JSON.stringify(botToolDraftInput(draft))
 
 type Loaded = { platform: NodeJS.Platform; saved: BotToolDetails }
 export function MobileBotEditToolPage(props: {
@@ -54,16 +58,22 @@ export function MobileBotEditToolPage(props: {
   const [readError, setReadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  useBackClaim(() => {
-    if (sub) {
-      setSub(null)
-    } else if (!saving) {
+  const guard = useBotDraftBack(
+    Boolean(draft && loaded && asSaved(draft) !== asSaved(draftFromServer(loaded.saved.server))),
+    saving,
+    t('bots.tools.editTitle', 'Edit tool'),
+    props.onCancel,
+    sub ? () => setSub(null) : undefined
+  )
+  const cancel = () => {
+    if (!guard.back() && !saving) {
       props.onCancel()
     }
     return true
-  })
+  }
+  useBackClaim(cancel)
   // Read again when the host comes back if the first read never landed.
-  const needsRead = loaded === null && props.online
+  const needsRead = useContext(BotHostConnectedContext) && loaded === null
   useEffect(() => {
     if (!client || !needsRead) {
       return
@@ -82,7 +92,7 @@ export function MobileBotEditToolPage(props: {
           setDraft(draftFromServer(saved.server))
         }
       })
-      .catch((caught: unknown) => live && setReadError(errorMessage(caught)))
+      .catch((caught: unknown) => live && setReadError(toolChangeErrorText(caught)))
     return () => {
       live = false
     }
@@ -104,16 +114,23 @@ export function MobileBotEditToolPage(props: {
       .then((response) => props.onSaved(botToolUpdate.interpret(response).tool))
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(errorMessage(caught))
+        setError(toolChangeErrorText(caught))
       })
   }
+  const agentName = useBotAgentLabel(bot.agent)
   const header = (
     <SheetHeader
       title={t('bots.tools.editTitle', 'Edit tool')}
-      subtitle={`${botAgentLabel(bot.agent)} · ${props.hostName}`}
-      leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel, disabled: saving }}
+      subtitle={`${agentName} · ${props.hostName}`}
+      leading={{
+        label: t('common.cancel', 'Cancel'),
+        symbol: 'close',
+        onPress: cancel,
+        disabled: saving
+      }}
       trailing={{
         label: t('bots.tools.save', 'Save'),
+        symbol: 'check',
         onPress: save,
         disabled: !draft || Boolean(invalid) || !props.online,
         busy: saving
@@ -218,12 +235,13 @@ export function MobileBotEditToolPage(props: {
     }
     return (
       <>
+        {guard.prompt}
         {header}
         {props.banner}
         <BotToolValueRows
           draft={draft}
           typeLabel={url ? urlLabel : commandLabel}
-          editable={!saving && props.online}
+          editable={!saving}
           onOpen={setSub}
         />
         {error || invalid ? (

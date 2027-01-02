@@ -26,7 +26,7 @@ import {
   getCompanionFileDiff,
   pushCompanionMember
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-actions'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 
 export function registerProjectWorkspaceHandlers(
   mainWindow: BrowserWindow | null,

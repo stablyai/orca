@@ -4,10 +4,10 @@ import {
   type OrcadMigrationTerminalScrollbackSnapshot,
   MAX_ORCAD_MIGRATION_SCROLLBACK_SNAPSHOTS,
   MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES
-} from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
-import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/orcad-migration/orcad-migration-scrollback'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '#shared/terminal/replay/terminal-scrollback-limits'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   makeTerminalScrollbackSnapshotRef,
   readTerminalScrollbackStoredBytesSync,
@@ -20,7 +20,7 @@ import { compareKeys } from '../catalog/orcad-source-key-order'
 export const ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT =
   'more saved terminal history than one move carries: close some terminal tabs'
 
-export type ProjectedOrcadMigrationScrollback = {
+type ProjectedOrcadMigrationScrollback = {
   session: WorkspaceSessionState
   snapshots: OrcadMigrationTerminalScrollbackSnapshot[]
   blockedItems: string[]

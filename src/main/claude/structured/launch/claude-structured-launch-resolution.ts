@@ -21,6 +21,7 @@ import {
 import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import {
   claudeChildEnvAsync,
+  claudeChildHomePath,
   resolveClaudeChildEnvSources,
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
@@ -62,6 +63,10 @@ export type {
 } from './claude-structured-launch-types'
 
 export const CLAUDE_SESSION_STATE_EVENTS_ENV = 'CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS'
+
+// By default the first turn waits until every server Orca passes has connected or timed out (30 s).
+// With a limit it starts without a slow one, whose tools join once it connects.
+const MCP_STARTUP_WAIT_ENV = { CLAUDE_CODE_MCP_STARTUP_WAIT_MS: '2000' }
 
 /** Replay acknowledgements require an explicit flag; the SDK supplies the other transport flags. */
 export const CLAUDE_STRUCTURED_BASE_OPTIONS: ClaudeStructuredSdkOptions = {
@@ -181,6 +186,7 @@ export function claudeStructuredLaunchPart(
     const linked = await basis.linkedSkills()
     const discovery = claudeDiscoveryOptions({
       configuredArgs: launchArgs,
+      homePath: claudeChildHomePath(sources),
       visuals: visuals && {
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder
@@ -281,10 +287,11 @@ export function claudeStructuredLaunchPart(
           ...(await claudeBotSessionOptions(basis, linked, delivered, flags)),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
+            // Before the user's Arguments for Claude, so their own --thinking-display wins.
+            ...thinkingDisplayArgs,
             ...discovery.extraArgs,
             ...CLAUDE_STRUCTURED_BASE_OPTIONS.extraArgs,
             ...permission.extraArgs,
-            ...thinkingDisplayArgs,
             ...chromeArgs
           },
           // Claude owns where a resumed conversation continues; the stored leaf is Orca's bookkeeping.
@@ -311,6 +318,7 @@ export function claudeStructuredLaunchPart(
           : {})
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
+      ...(delivered.servers.length > 0 ? { envDefaults: MCP_STARTUP_WAIT_ENV } : {}),
       configDir: launchHome,
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.

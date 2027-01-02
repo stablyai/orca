@@ -6,11 +6,18 @@ import {
 import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCallback, useContext, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
+import {
+  ConfirmationDialogContext,
+  type ConfirmationDialogContextValue
+} from '@/lib/confirmation/confirmation-dialog-context'
 import {
   buildAiVaultResumeCopyCommandForWorktree,
   buildAiVaultResumeStartupForWorktree
 } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
+import {
+  historySessionInCurrentFolder,
+  historySessionToStart
+} from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { useAppStore } from '@/store/index'
 import {
@@ -21,7 +28,10 @@ import {
 import { translate } from '@/i18n/i18n'
 import { describeAiVaultCliForkFailure, launchAiVaultCliFork } from './ai-vault-session-cli-fork'
 import { loadHostPreparedAiVaultContinuation } from './ai-vault-session-continuation'
-import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
+import {
+  canContinueAiVaultSessionInNewSession,
+  prepareAiVaultSessionContinuation
+} from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { isHostPreparedAiVaultHandoff } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
@@ -44,6 +54,35 @@ import type { AgentSessionContinuationRequest } from '../../../../../../shared/a
 
 type AiVaultTerminalLaunchStartup = AiVaultResumeStartup &
   Pick<Parameters<typeof launchAiVaultSessionAndReveal>[0], 'aiVaultTitle'>
+
+const sessionToStart = (
+  session: AiVaultSession,
+  worktreeId: string | undefined,
+  confirm: ConfirmationDialogContextValue | null
+): Promise<AiVaultSession | null> =>
+  historySessionToStart(session, confirm, {
+    canHandOff: canContinueAiVaultSessionInNewSession(session, worktreeId)
+  })
+
+const confirmThen = (
+  confirm: ConfirmationDialogContextValue | null,
+  onAgreed: () => void
+): ConfirmationDialogContextValue | null =>
+  confirm &&
+  (async (options) => {
+    const agreed = await confirm(options)
+    if (agreed) {
+      onAgreed()
+    }
+    return agreed
+  })
+
+const prepareContinuation = async (
+  target: Parameters<typeof loadHostPreparedAiVaultContinuation>[0]
+): Promise<AgentSessionContinuationRequest | null> =>
+  isHostPreparedAiVaultHandoff(target.session)
+    ? loadHostPreparedAiVaultContinuation(target)
+    : prepareAiVaultSessionContinuation(target)
 
 export function useAiVaultSessionLaunchActions({
   activeWorktree,
@@ -91,11 +130,21 @@ export function useAiVaultSessionLaunchActions({
       if (session.structuredSession) {
         return
       }
-      const isCurrent = beginAsyncClipboardCopy()
+      const targetId = worktreeId ?? activeWorktreeId ?? activeWorktree?.id
+      let isCurrent = beginAsyncClipboardCopy()
       let command: string
       try {
-        const preparedSession = await prepareAiVaultSessionForCopy(
+        const allowed = await sessionToStart(
           session,
+          targetId,
+          // Agreeing is a newer request than anything copied while the question was open.
+          confirmThen(confirm, () => (isCurrent = beginAsyncClipboardCopy()))
+        )
+        if (!allowed) {
+          return
+        }
+        const preparedSession = await prepareAiVaultSessionForCopy(
+          allowed,
           agentCmdOverrides?.[session.agent]
         )
         if (!isCurrent()) {
@@ -120,7 +169,7 @@ export function useAiVaultSessionLaunchActions({
         )
       })
     },
-    [agentCmdOverrides, buildResumeCommand]
+    [activeWorktree?.id, activeWorktreeId, agentCmdOverrides, buildResumeCommand, confirm]
   )
 
   const pendingResumes = useRef(new Set<string>())
@@ -128,7 +177,7 @@ export function useAiVaultSessionLaunchActions({
     (
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
-      prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup>,
+      prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup | null>,
       describeFailure: (message: string) => string = (message) => message
     ): void => {
       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
@@ -155,10 +204,12 @@ export function useAiVaultSessionLaunchActions({
       pending?.add(key)
       void prepareStartup(targetId.worktreeId)
         .then((startup) =>
-          launchAiVaultSessionAndReveal(
-            { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
-            describeFailure
-          )
+          startup
+            ? launchAiVaultSessionAndReveal(
+                { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
+                describeFailure
+              )
+            : undefined
         )
         .catch((error: unknown) =>
           notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
@@ -177,20 +228,24 @@ export function useAiVaultSessionLaunchActions({
       launchInTerminal(
         session,
         targetWorktreeId,
-        (worktreeId) =>
-          prepareAiVaultSessionForTerminalResume(session)
-            .then(dropDeletedRemoteResumeCwd)
-            .then((preparedSession): AiVaultTerminalLaunchStartup => ({
-              ...buildResumeStartup(preparedSession, worktreeId),
-              aiVaultTitle: {
-                title: session.title,
-                ...(session.titleKind ? { kind: session.titleKind } : {})
-              }
-            })),
+        async (worktreeId) => {
+          const allowed = await sessionToStart(session, worktreeId, confirm)
+          if (!allowed) {
+            return null
+          }
+          const prepared = await prepareAiVaultSessionForTerminalResume(allowed)
+          return {
+            ...buildResumeStartup(await dropDeletedRemoteResumeCwd(prepared), worktreeId),
+            aiVaultTitle: {
+              title: session.title,
+              ...(session.titleKind ? { kind: session.titleKind } : {})
+            }
+          }
+        },
         (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
       )
     },
-    [buildResumeStartup, launchInTerminal]
+    [buildResumeStartup, confirm, launchInTerminal]
   )
 
   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).
@@ -272,22 +327,26 @@ export function useAiVaultSessionLaunchActions({
       const target = { session, targetWorktreeId: targetId.worktreeId, targetWorkspacePath }
       const attempt = {}
       continuationAttempt.current = attempt
-      if (!isHostPreparedAiVaultHandoff(session)) {
-        setContinuation({ request: prepareAiVaultSessionContinuation(target) })
-        return
-      }
       setContinuation({ request: null })
-      void loadHostPreparedAiVaultContinuation(target).then((request) => {
-        if (continuationAttempt.current !== attempt) {
-          return
-        }
-        if (request) {
-          setContinuation({ request })
-          return
-        }
-        setContinuation(null)
-        notifyAiVaultSessionNoContinuationContext()
-      })
+      void historySessionInCurrentFolder(session)
+        .then((current) => prepareContinuation({ ...target, session: current }))
+        .then((request) => {
+          if (continuationAttempt.current !== attempt) {
+            return
+          }
+          if (request) {
+            setContinuation({ request })
+            return
+          }
+          setContinuation(null)
+          notifyAiVaultSessionNoContinuationContext()
+        })
+        .catch((error: unknown) => {
+          if (continuationAttempt.current === attempt) {
+            setContinuation(null)
+            notifyAiVaultSessionPreparationFailure(error, session.agent)
+          }
+        })
     },
     [activeWorktree?.id, activeWorktreeId, targetState]
   )
