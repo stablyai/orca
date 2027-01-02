@@ -1,16 +1,33 @@
+import {
+  CJK_API_KEY,
+  CJK_SECRET_BASE_WORD,
+  CJK_TOKEN_WORD,
+  redactPath,
+  replaceOffsetAndInput,
+  sanitizeCrashReportCore,
+  sanitizeCrashReportString,
+  truncateCrashReportString
+} from './crash-report-redaction'
+
+const MAX_NOTES_SPLIT_INPUT_LENGTH = 16_000
 const REDACTED_PATH = '[redacted-path]'
 // Private-use tags kept distinct from LABEL_AFTER_PATH (\ue000); notes containing them fail closed.
 const SPLIT_START = '\ue001'
 const SPLIT_SEP = '\ue002'
 const SPLIT_END = '\ue003'
-export const HAS_INTERNAL_SPLIT_MARKER = /[\ue001-\ue01f]/
+const HAS_INTERNAL_SPLIT_MARKER = /[\ue001-\ue01f]/
 // Carry over a first-pass split when LATE_PATH_PATTERNS absorbs a drive letter or tilde.
 const CARRY_OVER_SPLIT =
   /^(?:[A-Za-z]:|~)\[redacted-path\](\ue001[\ue010-\ue01f]{1,4}\ue002[^\ue001-\ue003]+\ue003)$/i
 
 // CJK sentence marks (U+3001/3002/FF01/FF0C/FF1B/FF1F/FF61/FF64) and closing brackets.
-export const HAS_CJK_SPLIT_CHAR =
+const HAS_CJK_SPLIT_CHAR =
   /[\u3001\u3002\uff01\uff0c\uff1b\uff1f\uff61\uff64\u3009\u300b\u3011\u3015\uff09]/
+
+// Expanded secret keywords for crash-note path splitting (no token-count exemption).
+const NOTES_SECRET_WORD_SOURCE = String.raw`${CJK_SECRET_BASE_WORD}|${CJK_TOKEN_WORD}|${CJK_API_KEY}|\ube44\ubc88|\u79d8[\u94a5\u9470]|\u79c1[\u94a5\u9470]|\u51ed[\u8bc1\u636e]|\u6191[\u8b49\u64da]|\u9a8c\u8bc1\u7801|\u9a57\u8b49\u78bc|\u6697\u8a3c|\u8a8d\u8a3c|token|secret|pass(?:word|phrase|wd|code)|privkey|credential|(?:api|account|access|private)[ _-]?key|authorization|bearer|(?<![a-z])(?:pass|pw|pin|pwd|auth)(?![a-z])`
+const NOTES_SECRET_WORD = new RegExp(NOTES_SECRET_WORD_SOURCE, 'i')
+const NOTES_SECRET_WORD_GLOBAL = new RegExp(NOTES_SECRET_WORD_SOURCE, 'gi')
 
 const SENTENCE_MARKS = '\u3001\u3002\uff01\uff0c\uff1b\uff1f\uff61\uff64'
 const NON_FINAL_COMMA_MARKS = '\u3001\uff0c\uff1b\uff64'
@@ -137,7 +154,7 @@ type PathContext = { tokenHasScheme: boolean; expectedOuterCloser: string }
 
 /** Forward-only O(N) cursor tracking scheme prefixes on the current whitespace token and unmatched
  *  outer CJK bracket openers on the current line. */
-export function createPathContextScanner(): (input: string, offset: number) => PathContext {
+function createPathContextScanner(): (input: string, offset: number) => PathContext {
   let lastInput = ''
   let scannedTo = 0
   let tokenHasScheme = false
@@ -184,18 +201,18 @@ function encodeSplitId(id: number): string {
   return encoded
 }
 
-export function tagSplitProse(id: number, prose: string): string {
+function tagSplitProse(id: number, prose: string): string {
   return `${REDACTED_PATH}${SPLIT_START}${encodeSplitId(id)}${SPLIT_SEP}${prose}${SPLIT_END}`
 }
 
-export function carryOverSplit(path: string): string | null {
+function carryOverSplit(path: string): string | null {
   const carried = CARRY_OVER_SPLIT.exec(path)
   return carried?.[1] ? `${REDACTED_PATH}${carried[1]}` : null
 }
 
 /** Verifies in one O(N) pass that every tagged suffix matches its exact recorded occurrence after
  *  a surviving [redacted-path], with strictly increasing IDs and stripped === strict. */
-export function verifyAndUnwrapSplitProse(
+function verifyAndUnwrapSplitProse(
   raw: string,
   strict: string,
   kept: string[]
@@ -246,7 +263,7 @@ export function verifyAndUnwrapSplitProse(
 
 /** O(N) line-granularity fail-closed pre-scan: true when a non-interior secret keyword precedes a
  *  path on the same line or carries across lines via pendingMultilineSecret. */
-export function hasSecretBeforePath(notes: string, secretWordGlobal: RegExp): boolean {
+function hasSecretBeforePath(notes: string): boolean {
   let pendingMultilineSecret = false
   for (const line of notes.split(/[\r\n\u2028\u2029]/)) {
     const nfkc = line.normalize('NFKC')
@@ -266,7 +283,7 @@ export function hasSecretBeforePath(notes: string, secretWordGlobal: RegExp): bo
     let cachedIsInterior = false
     let lineHasSecret = false
 
-    for (const match of nfkc.matchAll(secretWordGlobal)) {
+    for (const match of nfkc.matchAll(NOTES_SECRET_WORD_GLOBAL)) {
       const matchStart = match.index
       const matchEnd = matchStart + match[0].length
       let isInterior = false
@@ -323,12 +340,7 @@ export function hasSecretBeforePath(notes: string, secretWordGlobal: RegExp): bo
 }
 
 /** Where CJK prose glued to an unquoted path starts, or -1 to keep the whole match redacted. */
-export function gluedProseStart(
-  path: string,
-  prevChar: string,
-  expectedOuterCloser: string,
-  secretWord: RegExp
-): number {
+function gluedProseStart(path: string, prevChar: string, expectedOuterCloser: string): number {
   if (prevChar !== '' && OPENING_QUOTES.includes(prevChar)) {
     return -1
   }
@@ -391,7 +403,7 @@ export function gluedProseStart(
   if (
     nfkcProse.includes('@') ||
     TOKEN_LENGTH_RUN.test(nfkcProse) ||
-    secretWord.test(name.normalize('NFKC'))
+    NOTES_SECRET_WORD.test(name.normalize('NFKC'))
   ) {
     return -1
   }
@@ -410,4 +422,50 @@ export function gluedProseStart(
     }
   }
   return nameStart + start
+}
+
+/** Sanitizes user-entered crash notes while keeping eligible CJK prose glued after a path,
+ *  verified against strict redaction so no hidden content can leak. */
+export function sanitizeCrashReportNotes(notes: string, maxLength: number): string {
+  const limit =
+    Number.isFinite(maxLength) && maxLength >= 0 ? maxLength : MAX_NOTES_SPLIT_INPUT_LENGTH
+  if (
+    notes.length > MAX_NOTES_SPLIT_INPUT_LENGTH ||
+    !HAS_CJK_SPLIT_CHAR.test(notes) ||
+    HAS_INTERNAL_SPLIT_MARKER.test(notes)
+  ) {
+    return sanitizeCrashReportString(notes, limit)
+  }
+  const strict = sanitizeCrashReportCore(notes, redactPath)
+  if (!strict.includes(REDACTED_PATH) || hasSecretBeforePath(notes)) {
+    return truncateCrashReportString(strict, limit)
+  }
+
+  const kept: string[] = []
+  const scanContext = createPathContextScanner()
+  const raw = sanitizeCrashReportCore(notes, (path, ...args) => {
+    const carried = carryOverSplit(path)
+    if (carried !== null) {
+      return carried
+    }
+    const [offset, input] = replaceOffsetAndInput(args)
+    const { tokenHasScheme, expectedOuterCloser } = scanContext(input, offset)
+    const defaultRedacted = redactPath(path, ...args)
+    if (defaultRedacted !== REDACTED_PATH || tokenHasScheme) {
+      return defaultRedacted
+    }
+    const prevChar = offset > 0 ? input[offset - 1]! : ''
+    const start = gluedProseStart(path, prevChar, expectedOuterCloser)
+    if (start === -1) {
+      return defaultRedacted
+    }
+    const prose = path.slice(start)
+    const id = kept.length
+    kept.push(prose)
+    return tagSplitProse(id, prose)
+  })
+  if (kept.length === 0) {
+    return truncateCrashReportString(strict, limit)
+  }
+  return truncateCrashReportString(verifyAndUnwrapSplitProse(raw, strict, kept) ?? strict, limit)
 }

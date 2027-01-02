@@ -23,20 +23,9 @@ import {
   SECRET_KEY,
   SECRET_PATTERNS
 } from './secret-patterns'
-import {
-  carryOverSplit,
-  createPathContextScanner,
-  gluedProseStart,
-  HAS_CJK_SPLIT_CHAR,
-  HAS_INTERNAL_SPLIT_MARKER,
-  hasSecretBeforePath,
-  tagSplitProse,
-  verifyAndUnwrapSplitProse
-} from './crash-note-path-prose'
 
 const MAX_STRING_DETAIL_LENGTH = 240
 const MAX_STACK_DETAIL_LENGTH = 4_000
-const MAX_NOTES_SPLIT_INPUT_LENGTH = 16_000
 const REDACTED_PATH = '[redacted-path]'
 
 const SECRET_KEY_END = String.raw`(?:\\?["'])?\s*[:=]`
@@ -58,18 +47,14 @@ const CJK_VALUE_END = String.raw`[\uff0c\u3002\uff1b\u3001\uff01\uff1f\u2026\uff
 // A short number after the ja or ko word for token is a usage count, not a credential.
 const CJK_TOKEN_COUNT = String.raw`\s*\d{1,5}(?:[\s,;\u3040-\u9fff\uac00-\ud7a3]|${CJK_VALUE_END}|$)`
 // Orca's own zh, zh-Hant, ja and ko words for password, passphrase and token, and the Chinese ones for key.
-const CJK_TOKEN_WORD = String.raw`\u30c8\u30fc\u30af\u30f3|\ud1a0\ud070`
-const CJK_SECRET_BASE_WORD = String.raw`\u5bc6[\u7801\u78bc\u94a5\u9470]|\u91d1\u9470|\u53e3\u4ee4|\u4ee4\u724c|\u6b0a\u6756|\u30d1\u30b9(?:\u30ef\u30fc\u30c9|\u30d5\u30ec\u30fc\u30ba)|\ube44\ubc00\ubc88\ud638|\uc554\ud638(?:\s?\ubb38\uad6c)?`
+export const CJK_TOKEN_WORD = String.raw`\u30c8\u30fc\u30af\u30f3|\ud1a0\ud070`
+export const CJK_SECRET_BASE_WORD = String.raw`\u5bc6[\u7801\u78bc\u94a5\u9470]|\u91d1\u9470|\u53e3\u4ee4|\u4ee4\u724c|\u6b0a\u6756|\u30d1\u30b9(?:\u30ef\u30fc\u30c9|\u30d5\u30ec\u30fc\u30ba)|\ube44\ubc00\ubc88\ud638|\uc554\ud638(?:\s?\ubb38\uad6c)?`
 const CJK_SECRET_WORD = String.raw`(?:${CJK_SECRET_BASE_WORD}|(?:${CJK_TOKEN_WORD})(?!${CJK_KEY_END}${CJK_TOKEN_COUNT}))`
 // Input methods type a fullwidth colon or equals sign, also after an English key.
 const CJK_SECRET_KEY = String.raw`(?:${CJK_SECRET_WORD}|\b${SECRET_KEY}(?=${CJK_LABEL_QUOTE}\s*[\uff1a\uff1d]))`
 // Only the full ja and ko "API key": alone, their words for key also mean a keyboard key. Not in
 // CJK_SECRET_VALUE, so that a value never ends earlier because of it.
-const CJK_API_KEY = String.raw`api ?(?:\u30ad\u30fc|\ud0a4)`
-// Expanded secret keywords for crash-note path splitting (no token-count exemption).
-const NOTES_SECRET_WORD_SOURCE = String.raw`${CJK_SECRET_BASE_WORD}|${CJK_TOKEN_WORD}|${CJK_API_KEY}|\ube44\ubc88|\u79d8[\u94a5\u9470]|\u79c1[\u94a5\u9470]|\u51ed[\u8bc1\u636e]|\u6191[\u8b49\u64da]|\u9a8c\u8bc1\u7801|\u9a57\u8b49\u78bc|\u6697\u8a3c|\u8a8d\u8a3c|token|secret|pass(?:word|phrase|wd|code)|privkey|credential|(?:api|account|access|private)[ _-]?key|authorization|bearer|(?<![a-z])(?:pass|pw|pin|pwd|auth)(?![a-z])`
-const NOTES_SECRET_WORD = new RegExp(NOTES_SECRET_WORD_SOURCE, 'i')
-const NOTES_SECRET_WORD_GLOBAL = new RegExp(NOTES_SECRET_WORD_SOURCE, 'gi')
+export const CJK_API_KEY = String.raw`api ?(?:\u30ad\u30fc|\ud0a4)`
 const CJK_SECRET_LABEL = new RegExp(
   String.raw`(${CJK_SECRET_KEY}|${CJK_API_KEY})${CJK_KEY_END}(?!${NEXT_DIAGNOSTIC})\s*`,
   'gi'
@@ -204,9 +189,7 @@ const VALUE_AFTER_PATH = new RegExp(
   'g'
 )
 
-type PathReplacer = (path: string, ...args: unknown[]) => string
-
-function replaceOffsetAndInput(args: unknown[]): [offset: number, input: string] {
+export function replaceOffsetAndInput(args: unknown[]): [offset: number, input: string] {
   // With named capture groups, String.prototype.replace appends a trailing groups object after input.
   const inputIndex = typeof args.at(-1) === 'string' ? args.length - 1 : args.length - 2
   return [Number(args[inputIndex - 1]), String(args[inputIndex])]
@@ -214,7 +197,7 @@ function replaceOffsetAndInput(args: unknown[]): [offset: number, input: string]
 
 /** A path that ran into a secret's label leaves a fixed label behind, never text from the path, so the
  *  value after it is still found. */
-function redactPath(path: string, ...args: unknown[]): string {
+export function redactPath(path: string, ...args: unknown[]): string {
   const [offset, input] = replaceOffsetAndInput(args)
   const label = LABEL_AT_PATH_END.exec(path)
   LABEL_WITH_VALUE.lastIndex = offset + (label?.index ?? 0)
@@ -319,13 +302,16 @@ export function redactSecretLike(value: string): string {
   return redacted
 }
 
-function truncateCrashReportString(sanitized: string, maxLength: number): string {
+export function truncateCrashReportString(sanitized: string, maxLength: number): string {
   return sanitized.length > maxLength
     ? `${sliceAtCodeUnitLimit(sanitized, maxLength)}...`
     : sanitized
 }
 
-function sanitizeCrashReportCore(value: string, replacePath: PathReplacer): string {
+export function sanitizeCrashReportCore(
+  value: string,
+  replacePath: (path: string, ...args: unknown[]) => string
+): string {
   // A marker already in the text would be taken for ours.
   let sanitized = value.replaceAll(LABEL_AFTER_PATH, '\ufffd')
   // Also before the path rules, which would take the BEGIN marker of a key that directly follows a path.
@@ -368,54 +354,6 @@ export function sanitizeCrashReportString(
   maxLength = MAX_STRING_DETAIL_LENGTH
 ): string {
   return truncateCrashReportString(sanitizeCrashReportCore(value, redactPath), maxLength)
-}
-
-/** Sanitizes user-entered crash notes while keeping eligible CJK prose glued after a path,
- *  verified against strict redaction so no hidden content can leak. */
-export function sanitizeCrashReportNotes(notes: string, maxLength: number): string {
-  const limit =
-    Number.isFinite(maxLength) && maxLength >= 0 ? maxLength : MAX_NOTES_SPLIT_INPUT_LENGTH
-  if (
-    notes.length > MAX_NOTES_SPLIT_INPUT_LENGTH ||
-    !HAS_CJK_SPLIT_CHAR.test(notes) ||
-    HAS_INTERNAL_SPLIT_MARKER.test(notes)
-  ) {
-    return sanitizeCrashReportString(notes, limit)
-  }
-  const strict = sanitizeCrashReportCore(notes, redactPath)
-  if (!strict.includes(REDACTED_PATH) || hasSecretBeforePath(notes, NOTES_SECRET_WORD_GLOBAL)) {
-    return truncateCrashReportString(strict, limit)
-  }
-
-  const kept: string[] = []
-  const scanContext = createPathContextScanner()
-  const notesReplacePath: PathReplacer = (path, ...args) => {
-    const carried = carryOverSplit(path)
-    if (carried !== null) {
-      return carried
-    }
-    const [offset, input] = replaceOffsetAndInput(args)
-    const { tokenHasScheme, expectedOuterCloser } = scanContext(input, offset)
-    const defaultRedacted = redactPath(path, ...args)
-    if (defaultRedacted !== REDACTED_PATH || tokenHasScheme) {
-      return defaultRedacted
-    }
-    const prevChar = offset > 0 ? input[offset - 1]! : ''
-    const start = gluedProseStart(path, prevChar, expectedOuterCloser, NOTES_SECRET_WORD)
-    if (start === -1) {
-      return defaultRedacted
-    }
-    const prose = path.slice(start)
-    const id = kept.length
-    kept.push(prose)
-    return tagSplitProse(id, prose)
-  }
-
-  const raw = sanitizeCrashReportCore(notes, notesReplacePath)
-  if (kept.length === 0) {
-    return truncateCrashReportString(strict, limit)
-  }
-  return truncateCrashReportString(verifyAndUnwrapSplitProse(raw, strict, kept) ?? strict, limit)
 }
 
 export function sanitizeCrashReportDetails(

@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
-import { sanitizeCrashReportNotes, sanitizeCrashReportString } from './crash-report-redaction'
+import { sanitizeCrashReportNotes } from './crash-note-path-prose'
+import { sanitizeCrashReportString } from './crash-report-redaction'
 import { formatUncapturedCrashReportText } from './crash-reporting'
 
 it('keeps CJK prose after paths in notes while hiding extensionless filenames', () => {
