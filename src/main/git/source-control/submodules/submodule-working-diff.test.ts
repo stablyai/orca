@@ -1,10 +1,15 @@
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import type { GitStatusResult } from '#shared/git/status/git-status-types'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
+import { RuntimeGitStatusCommands } from '../../../runtime/integrations/git/runtime-git-status-commands'
+import type { RpcContext } from '../../../runtime/rpc/core'
+import { GIT_STATUS_METHODS } from '../../../runtime/rpc/methods/source-control/git/git-status-methods'
 import { getDiff } from '../diffs/file-diff'
 import { getSubmoduleStatus } from './submodule-status'
 import { attachLineStats } from '../status/status-line-stats'
@@ -95,6 +100,60 @@ it('leaves files out that differ only between the two submodule commits', async 
   await writeFile(join(child, 'working.txt'), 'working local edit\n')
   const status = await getSubmoduleStatus(parent, 'vendor', { uncommittedOnly: true })
   expect(status.entries.map((entry) => entry.path)).toEqual(['working.txt'])
+})
+
+/** Asks through the real path check, in a project at `path` that may lie in a bigger repository. */
+async function askAsPhone(path: string, submodulePath: string): Promise<GitStatusResult> {
+  const store = {
+    getRepos: () => [{ id: 'r', path, displayName: 'r' }],
+    getSettings: () => ({}),
+    getAllWorktreeMeta: () => ({}),
+    getProjects: () => [],
+    getFolderWorkspaces: () => [],
+    getProjectGroups: () => []
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read uses only these members.
+  const runtime = new RuntimeGitStatusCommands({
+    resolveRuntimeGitTarget: async () => ({ worktree: { path }, executionHostId: 'local' }),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: path checks read only the catalog.
+    authorizePath: (target: string) => resolveAuthorizedPath(target, store as never)
+  } as never)
+  const method = GIT_STATUS_METHODS.find(({ name }) => name === 'git.submoduleStatus')
+  const params = { worktree: 'id:w', submodulePath, uncommittedOnly: false }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
+  const phone = { runtime, clientKind: 'mobile' } as unknown as RpcContext
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler answers with a status.
+  return (await method?.handler(params as never, phone as never)) as GitStatusResult
+}
+
+it('gives a phone only the uncommitted changes, whatever it asks for', async () => {
+  await writeFile(join(child, 'working.txt'), 'working local edit\n')
+  expect(await askAsPhone(parent, 'vendor')).toMatchObject({ entries: [{ path: 'working.txt' }] })
+})
+
+it('gives a phone no file names from outside the project', async () => {
+  await writeFile(join(child, 'working.txt'), 'working local edit\n')
+  const project = join(parent, 'project')
+  await mkdir(join(project, 'plain'), { recursive: true })
+  await mkdir(join(project, 'nested'))
+  await writeFile(join(parent, 'secret-name.txt'), 'x\n')
+  await git(project, ['init', '-q', 'own'])
+  await writeFile(join(project, 'own', 'mine.txt'), 'x\n')
+  await symlink(child, join(project, 'out'), 'junction')
+  await symlink(child, join(project, 'nested', 'out'), 'junction')
+  await symlink(join(project, 'own'), join(project, 'back'), 'junction')
+  const names = async (path: string) =>
+    (await askAsPhone(project, path)).entries.map((entry) => entry.path)
+
+  for (const path of ['out', 'nested/out', 'plain', '../vendor', 'plain/../../vendor']) {
+    expect(await names(path), path).toEqual([])
+  }
+  expect(await names('own')).toEqual(['mine.txt'])
+  expect(await names('back')).toEqual(['mine.txt'])
+
+  await rename(join(project, 'own'), join(project, 'moved'))
+  await symlink(child, join(project, 'own'), 'junction')
+  expect(await names('own')).toEqual([])
 })
 
 it('keeps the rename source when a conflict replaces the submodule range row', async () => {

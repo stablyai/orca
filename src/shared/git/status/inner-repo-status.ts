@@ -1,28 +1,18 @@
 import {
-  createNormalizedPathInsideOrEqualMatcher,
-  normalizeRuntimePathForComparison
-} from '#shared/file-access/cross-platform-path'
-import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
-import {
   buildFolderStatusMap,
   buildStatusMap,
   getPathDecoration,
   ignoringPathCase
-} from '#shared/git/status/git-path-decoration'
-import type {
-  GitFileStatus,
-  GitStatusEntry,
-  GitStatusResult
-} from '#shared/git/status/git-status-types'
-import { joinPath } from '@/lib/path'
-import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
-import type { FileExplorerRowProjection } from './file-explorer-row-projection'
+} from './git-path-decoration'
+import type { GitFileStatus, GitStatusEntry, GitStatusResult } from './git-status-types'
 
 const MAX_OPEN_INNER_REPOS = 10
 
+type StatusEntry = Omit<GitStatusEntry, 'area'> & { area?: GitStatusEntry['area'] }
+
 /** One submodule's or inner repo's own changes, by paths inside it. */
-type InnerRepoStatus = {
-  entries: GitStatusEntry[]
+export type InnerRepoStatus<Entry = StatusEntry> = {
+  entries: Entry[]
   ignoreCase: boolean
   files: Map<string, GitFileStatus>
   folders: Map<string, GitFileStatus | null>
@@ -31,10 +21,13 @@ type InnerRepoStatus = {
 /** By the repo's folder as Files lists it. */
 export type InnerRepoStatuses = ReadonlyMap<string, InnerRepoStatus>
 
-export function createInnerRepoStatus({
+export function createInnerRepoStatus<Entry extends StatusEntry>({
   entries,
   ignoreCase = false
-}: Pick<GitStatusResult, 'entries' | 'ignoreCase'>): InnerRepoStatus {
+}: {
+  entries: Entry[]
+  ignoreCase?: boolean
+}): InnerRepoStatus<Entry> {
   return {
     entries,
     ignoreCase,
@@ -43,12 +36,20 @@ export function createInnerRepoStatus({
   }
 }
 
+/** False when the read failed, or when Git answered for the repo around one without its .git. */
+export function isInnerRepoAnswer({
+  entries,
+  readError
+}: Pick<GitStatusResult, 'readError'> & { entries: readonly { path: string }[] }): boolean {
+  return readError === undefined && !entries.some((entry) => entry.path.startsWith('../'))
+}
+
 /** The inner repos open in Files, each with what the workspace's own status says about it. */
 export function openInnerRepos(
-  entries: readonly GitStatusEntry[],
+  entries: readonly StatusEntry[],
   ignoreCase: boolean,
-  expanded: ReadonlySet<string>,
-  rowProjection: Pick<FileExplorerRowProjection, 'getRowByPath'>,
+  expanded: Iterable<string>,
+  rowProjection: { getRowByPath: (path: string) => { relativePath: string } | null },
   displayRoot?: string | null
 ): ReadonlyMap<string, string> {
   const reported = new Map<string, string>()
@@ -85,26 +86,9 @@ export function openInnerRepos(
   return open
 }
 
-export function innerReposHoldingChanges(
-  changes: readonly FsChangedPayload[],
-  worktreePath: string,
-  innerRepos: Iterable<string>
-): string[] {
-  const events = changes.flatMap((change) => change.events)
-  if (events.some((event) => event.kind === 'overflow')) {
-    return [...innerRepos]
-  }
-  const paths = events
-    .flatMap(({ absolutePath, oldAbsolutePath = absolutePath }) => [absolutePath, oldAbsolutePath])
-    .map(normalizeRuntimePathForComparison)
-  return [...innerRepos].filter((path) =>
-    paths.some(createNormalizedPathInsideOrEqualMatcher(joinPath(worktreePath, path)))
-  )
-}
-
 export function innerRepoNodeStatus(
   statuses: InnerRepoStatuses,
-  { isDirectory, relativePath }: Pick<TreeNode, 'isDirectory' | 'relativePath'>
+  { isDirectory, relativePath }: { isDirectory: boolean; relativePath: string }
 ): GitFileStatus | null {
   for (const [path, { files, folders }] of statuses) {
     if (relativePath.startsWith(`${path}/`)) {

@@ -166,6 +166,7 @@ export function useFolderListings({
   return {
     rootQuery,
     rootListed,
+    folders,
     listedAt,
     directoryCache,
     refreshDirectory,

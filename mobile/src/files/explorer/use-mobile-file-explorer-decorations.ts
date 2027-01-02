@@ -1,5 +1,6 @@
-import { useCallback, useMemo } from 'react'
-import type { UseQueryResult } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useFocusEffect } from 'expo-router'
+import { focusManager, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { GitFileStatus } from '#shared/git/status/git-status-types'
 import {
   buildFolderStatusMap,
@@ -8,9 +9,11 @@ import {
   getPathDecoration,
   shouldShowIgnoredDecoration
 } from '#shared/git/status/git-path-decoration'
+import { innerRepoNodeStatus, openInnerRepos } from '#shared/git/status/inner-repo-status'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { defineHostQuery, useHostQueries, useHostQuery } from '../../query/host-query'
-import type { HostQueryTarget } from '../../query/host-query-key'
+import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
+import { hostQueryKey, hostScopeKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   gitStatusSummaryQuery,
@@ -24,6 +27,12 @@ import {
   type FileExplorerRow
 } from './file-tree'
 import { MAX_IGNORED_QUERY_PATHS, requestIgnoredPaths } from './mobile-ignored-paths-request'
+import {
+  innerRepoStatusesOf,
+  pickInnerRepoReads,
+  innerRepoStatusQuery,
+  serverInnerRepoStatusQuery
+} from './mobile-inner-repo-status-query'
 
 type MobileFileDecoration = { status: GitFileStatus | null; ignored: boolean }
 export type DecorateFileRow = (relativePath: string, isDirectory: boolean) => MobileFileDecoration
@@ -64,9 +73,9 @@ function shownRowsByFolder(rows: readonly FileExplorerRow[]): Map<string, string
   return byFolder
 }
 
-function combineIgnored(results: UseQueryResult<string[]>[]): Set<string> {
-  return buildIgnoredSet(results.flatMap((result) => result.data ?? []))
-}
+// A plain list, so equal answers keep its identity.
+const pickIgnoredPaths = (results: UseQueryResult<string[]>[]): string[] =>
+  results.flatMap((result) => result.data ?? [])
 
 /** Desktop's tree decorations: git status colours and letters, folders rolled up, ignored rows dimmed. */
 export function useMobileFileExplorerDecorations(args: {
@@ -76,12 +85,15 @@ export function useMobileFileExplorerDecorations(args: {
   enabled: boolean
   directoryCache: DirectoryCache
   rows: readonly FileExplorerRow[]
+  /** The open folders the tree shows; none while a search covers it. */
+  openFolders: readonly { relativePath: string }[]
 }): DecorateFileRow {
-  const { host, target, directoryCache, rows } = args
+  const { host, target, directoryCache, rows, openFolders } = args
   // Folder workspaces have no repository to read status or ignore rules from.
   const enabled = args.enabled && !target.worktree.startsWith('folder:')
+  const isLocal = target.exec === LOCAL_EXECUTION_HOST_ID
   const { data: status } = useHostQuery(
-    target.exec === LOCAL_EXECUTION_HOST_ID ? gitStatusSummaryQuery : serverGitStatusSummaryQuery,
+    isLocal ? gitStatusSummaryQuery : serverGitStatusSummaryQuery,
     host,
     target,
     {},
@@ -97,6 +109,79 @@ export function useMobileFileExplorerDecorations(args: {
     () => buildFolderStatusMap(entries ?? [], ignoreCase),
     [entries, ignoreCase]
   )
+
+  const reportedRows = useMemo(
+    () =>
+      openInnerRepos(
+        entries ?? [],
+        ignoreCase,
+        openFolders.map(({ relativePath }) => relativePath),
+        { getRowByPath: (relativePath) => ({ relativePath }) }
+      ),
+    [entries, ignoreCase, openFolders]
+  )
+  const innerRepos = useMemo(
+    () => [...reportedRows.keys()].map((path) => ({ path })),
+    [reportedRows]
+  )
+  // Without a client the last letters stay and nothing is read, so they are there when Files is uncovered.
+  const [covered, setCovered] = useState(true)
+  const hasInnerRepo = innerRepos.length > 0
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasInnerRepo) {
+        return
+      }
+      setCovered(false)
+      return () => setCovered(true)
+    }, [hasInnerRepo])
+  )
+  const innerRepoReads = useHostQueries(
+    isLocal ? innerRepoStatusQuery : serverInnerRepoStatusQuery,
+    covered ? { ...host, client: null } : host,
+    target,
+    innerRepos,
+    pickInnerRepoReads
+  )
+  const innerRepoStatuses = useMemo(() => innerRepoStatusesOf(innerRepoReads), [innerRepoReads])
+
+  // Read a repo again when its own row in the project changes; one that closes is read when it opens again.
+  const queryClient = useQueryClient()
+  const { exec, worktree } = target
+  const { family } = isLocal ? innerRepoStatusQuery : serverInnerRepoStatusQuery
+  const lastRows = useRef({ worktree, rows: reportedRows })
+  useEffect(() => {
+    const last = lastRows.current
+    lastRows.current = { worktree, rows: reportedRows }
+    for (const [path, row] of last.worktree === worktree ? last.rows : []) {
+      const query = queryClient
+        .getQueryCache()
+        .find({ queryKey: hostQueryKey(host.hostId, family, { exec, worktree }, { path }) })
+      // Null: an older computer refused, and asking again gets the same answer.
+      if (query && query.state.data !== null && reportedRows.get(path) !== row) {
+        query.invalidate()
+        refetchHostQueryAfterInFlight(queryClient, query)
+      }
+    }
+  }, [exec, family, host.hostId, queryClient, reportedRows, worktree])
+
+  // Closing a folder ends its read; covering Files or leaving the app only hides it.
+  useEffect(() => {
+    const giveUpReads = (isHidden: boolean) =>
+      void queryClient.cancelQueries({
+        queryKey: [...hostScopeKey(host.hostId), family, { exec, worktree }],
+        predicate: (query) => isHidden || !query.isActive()
+      })
+    if (covered) {
+      giveUpReads(false)
+      return
+    }
+    return focusManager.subscribe((isFocused) => {
+      if (!isFocused) {
+        giveUpReads(true)
+      }
+    })
+  }, [covered, exec, family, host.hostId, queryClient, worktree])
 
   // Only a repository answers status, and only folders with rows on screen are asked about.
   const repository = enabled && status?.kind === 'ready' && !status.status.readError
@@ -121,18 +206,25 @@ export function useMobileFileExplorerDecorations(args: {
       }),
     [directoryCache, shownByFolder]
   )
-  const ignored = useHostQueries(ignoredPathsQuery, host, target, ignoredInputs, combineIgnored)
+  const ignoredPaths = useHostQueries(
+    ignoredPathsQuery,
+    host,
+    target,
+    ignoredInputs,
+    pickIgnoredPaths
+  )
+  const ignored = useMemo(() => buildIgnoredSet(ignoredPaths), [ignoredPaths])
 
   return useCallback(
     (relativePath, isDirectory) => {
-      const rowStatus = isDirectory
-        ? getPathDecoration(folderStatusByPath, relativePath)
-        : getPathDecoration(statusByPath, relativePath)
+      const rowStatus =
+        innerRepoNodeStatus(innerRepoStatuses, { isDirectory, relativePath }) ??
+        getPathDecoration(isDirectory ? folderStatusByPath : statusByPath, relativePath)
       const rowIgnored = shouldShowIgnoredDecoration(rowStatus, ignored, relativePath)
       return rowStatus === null && !rowIgnored
         ? NO_DECORATION
         : { status: rowStatus, ignored: rowIgnored }
     },
-    [folderStatusByPath, ignored, statusByPath]
+    [folderStatusByPath, ignored, innerRepoStatuses, statusByPath]
   )
 }

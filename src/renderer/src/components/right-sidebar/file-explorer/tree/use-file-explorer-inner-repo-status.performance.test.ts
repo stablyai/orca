@@ -11,7 +11,7 @@ import { ORCA_TERMINAL_COMMAND_FINISHED_EVENT } from '@/lib/terminal/output/term
 import { GitAdmissionScheduler } from '#shared/git/admission/git-admission-scheduler'
 import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
-import { innerRepoNodeStatus } from './inner-repo-status'
+import { innerRepoNodeStatus } from '#shared/git/status/inner-repo-status'
 import { createFileExplorerRowProjection } from './file-explorer-row-projection'
 import { useFileExplorerInnerRepoStatus } from './use-file-explorer-inner-repo-status'
 

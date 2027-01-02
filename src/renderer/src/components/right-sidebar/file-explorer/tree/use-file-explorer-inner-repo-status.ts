@@ -8,6 +8,13 @@ import { isWindowVisible } from '@/lib/window-activity/window-visibility-interva
 import { getRuntimeGitSubmoduleStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { areGitStatusEntriesEqual } from '@/store/slices/editor/git/git-status-reconciliation'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import {
+  createInnerRepoStatus,
+  isInnerRepoAnswer,
+  openInnerRepos,
+  type InnerRepoStatus,
+  type InnerRepoStatuses
+} from '#shared/git/status/inner-repo-status'
 import type { Repo } from '#shared/repository/repo-types'
 import { useGitStatusFileWatchRefresh } from '../../source-control/sync/git-status-file-watch-refresh'
 import { useGitStatusPushSignalRefresh } from '../../source-control/sync/git-status-push-signal-refresh'
@@ -20,12 +27,7 @@ import { useGitStatusWindowPresence } from '../../source-control/sync/use-git-st
 import { GIT_STATUS_CADENCE } from '../../source-control/sync/use-worktree-git-status-observation'
 import { useWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
-import {
-  createInnerRepoStatus,
-  innerReposHoldingChanges,
-  openInnerRepos,
-  type InnerRepoStatuses
-} from './inner-repo-status'
+import { innerReposHoldingChanges } from './inner-repo-watch-changes'
 
 type InnerRepoReader = {
   scheduler: GitStatusRefreshScheduler
@@ -37,7 +39,7 @@ type InnerRepoReader = {
   isUrgent: boolean
 }
 
-const NO_STATUSES: InnerRepoStatuses = new Map()
+const NO_STATUSES: ReadonlyMap<string, InnerRepoStatus<GitStatusEntry>> = new Map()
 
 /** Passes the signals for the workspace's own status on to every open repo. */
 function createSharedScheduler(
@@ -137,9 +139,8 @@ export function useFileExplorerInnerRepoStatus({
         'unstaged',
         { uncommittedOnly: true, admissionTier, signal }
       )
-      // A failed read keeps the last rows. Without its .git, Git answers for the repo around it.
-      const isOtherRepo = result.entries.some((entry) => entry.path.startsWith('../'))
-      if (signal.aborted || result.readError !== undefined || isOtherRepo) {
+      // A failed read keeps the last rows.
+      if (signal.aborted || !isInnerRepoAnswer(result)) {
         return
       }
       reader.didHitLimit = result.didHitLimit === true

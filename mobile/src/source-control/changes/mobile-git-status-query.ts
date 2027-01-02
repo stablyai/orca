@@ -163,7 +163,8 @@ export const gitStatusSummaryQuery = defineHostQuery({
   staleTime: 3_000,
   refetchOnWindowFocus: true,
   signal: { events: ['gitStatusChanged'], floorMs: 1_000, matches: namesThisStatus },
-  fetch: fetchStatusSummary
+  fetch: fetchStatusSummary,
+  keepCached: keepLastRead
 })
 
 // A relayed server's statuses get no desktop signal (namesThisStatus), so its reads hold no event stream.
@@ -171,7 +172,8 @@ export const serverGitStatusSummaryQuery = defineHostQuery({
   family: 'git.statusSummary.server',
   staleTime: 3_000,
   refetchOnWindowFocus: true,
-  fetch: fetchStatusSummary
+  fetch: fetchStatusSummary,
+  keepCached: keepLastRead
 })
 
 /** Hands a detailed read to the summary a folder list shows for the same worktree, so Back shows what an action just did. */

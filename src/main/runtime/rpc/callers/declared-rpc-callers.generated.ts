@@ -890,7 +890,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'git.sequencerContinue': CALLERS_11,
   'git.stage': CALLERS_9,
   'git.status': CALLERS_9,
-  'git.submoduleStatus': CALLERS_11,
+  'git.submoduleStatus': CALLERS_9,
   'git.switchBranch': CALLERS_11,
   'git.syncLocalBaseBranch': CALLERS_11,
   'git.taskFolderCommitMember': CALLERS_11,

@@ -18,7 +18,7 @@ import type {
   TreeNode
 } from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerShownReadError } from '../tree/use-file-explorer-shown-read-error'
-import { innerRepoNodeStatus, type InnerRepoStatuses } from '../tree/inner-repo-status'
+import { innerRepoNodeStatus, type InnerRepoStatuses } from '#shared/git/status/inner-repo-status'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'

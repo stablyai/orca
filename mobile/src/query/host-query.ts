@@ -66,6 +66,8 @@ export type HostQueryRead = {
   previousFromStore: boolean
   hostId: string
   queryKey?: QueryKey
+  // Aborts once no screen shows the query. Taking it gives up an answer that lands after that.
+  readonly signal?: AbortSignal
 }
 
 export function defineHostQuery<TInput extends HostQueryParams, TData>(
@@ -96,16 +98,20 @@ function buildHostQueryOptions<TInput extends HostQueryParams, TData, TSelected 
   return {
     ...freshness,
     queryKey,
-    // No abort signal: the host has no cancel, and a screen that unmounts still wants the answer cached.
+    // Only a fetch that takes `signal` is cancelled; any other answer is cached after its screen unmounts.
     queryFn: fetch
-      ? ({ client: queryClient, queryKey: activeKey }) => {
+      ? (context) => {
+          const { client: queryClient, queryKey: activeKey } = context
           noteHostQueryAsked(queryClient, hashKey(activeKey))
           const cached = () => queryClient.getQueryData<TData>(queryKey)
           const answer = fetch(hostReadClient(client), target, input, live ? undefined : cached(), {
             live,
             queryKey: activeKey,
             previousFromStore: !live && holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
-            hostId
+            hostId,
+            get signal() {
+              return context.signal
+            }
           })
           return keepCached ? answer.then((data) => keepCached(data, cached())) : answer
         }
