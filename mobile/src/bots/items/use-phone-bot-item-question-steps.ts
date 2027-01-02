@@ -29,6 +29,8 @@ import { pairedHostIdOfBotsKey } from '../core/host-bots-read'
 import {
   botItemListRetirer,
   bumpBotItemDraftClock,
+  clearAbsentOnRead,
+  confirmAbsentOnRead,
   isBotItemAskCardOnPage,
   type ListedBotItem
 } from './bot-item-ask-card-drafts'
@@ -46,8 +48,10 @@ const heldRow = (scopeKey: string): string =>
 type OffPageHeldRow = { itemKey: string; uid: string; askId: string; at: number }
 
 const offPageHeldRows = new Map<string, Map<string, OffPageHeldRow>>()
+const absentHeldOnce = new Map<string, Set<string>>()
 
 function dropOffPageHeldRow(bot: string, row: string): void {
+  clearAbsentOnRead(absentHeldOnce, bot, row)
   const rows = offPageHeldRows.get(bot)
   if (rows?.delete(row) && rows.size === 0) {
     offPageHeldRows.delete(bot)
@@ -84,6 +88,7 @@ function useHeldDraft(scopeKey: string): { draft: string; setDraft: (next: strin
         return
       }
       if (askId && readDurableDraftFields(row).held) {
+        clearAbsentOnRead(absentHeldOnce, bot, row)
         const rows = offPageHeldRows.get(bot) ?? new Map<string, OffPageHeldRow>()
         rows.set(row, {
           itemKey,
@@ -100,7 +105,7 @@ function useHeldDraft(scopeKey: string): { draft: string; setDraft: (next: strin
   return { draft, setDraft }
 }
 
-/** Retires loaded off-page legacy `itemAnswers` rows only when the item is closed or gone. */
+/** Retires loaded off-page legacy `itemAnswers` rows closed or absent across two open reads. */
 export function retireClosedPhoneBotItemHeldAnswers(
   hostKey: string,
   botId: string,
@@ -111,14 +116,25 @@ export function retireClosedPhoneBotItemHeldAnswers(
   const bot = `${hostKey}\0${botId}`
   const rows = offPageHeldRows.get(bot)
   if (!rows) {
+    clearAbsentOnRead(absentHeldOnce, bot)
     return
   }
-  const retire = botItemListRetirer(items, counts)
+  const { openComplete, classify } = botItemListRetirer(items, counts)
+  if (!openComplete) {
+    clearAbsentOnRead(absentHeldOnce, bot)
+  }
   for (const [row, entry] of rows) {
     if (entry.at > askedAt || isBotItemAskCardOnPage(entry.itemKey)) {
+      clearAbsentOnRead(absentHeldOnce, bot, row)
       continue
     }
-    if (retire(entry.uid, entry.askId) === 'closed') {
+    const reason = classify(entry.uid, entry.askId)
+    const shouldRetire =
+      reason === 'closed' || (reason === 'absent' && confirmAbsentOnRead(absentHeldOnce, bot, row))
+    if (reason !== 'absent') {
+      clearAbsentOnRead(absentHeldOnce, bot, row)
+    }
+    if (shouldRetire) {
       updateDurableDraftField(row, 'held', '')
       releaseDurableDraftFieldSlot(row)
       dropOffPageHeldRow(bot, row)

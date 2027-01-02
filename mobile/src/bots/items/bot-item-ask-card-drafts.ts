@@ -61,6 +61,7 @@ type Draft = {
 const drafts = new Map<string, Map<string, Draft>>()
 /** Cards on an open item page, whose own read gives their words back as it drops them. */
 const onPage = new Set<string>()
+const absentCardsOnce = new Map<string, Set<string>>()
 let clock = 0
 
 function botCardsKey(hostKey: string, botId: string): string {
@@ -85,6 +86,7 @@ function findDraft(itemKey: string): Draft | undefined {
 
 function dropDraft(itemKey: string): void {
   const { bot, uid } = splitItemKey(itemKey)
+  clearAbsentOnRead(absentCardsOnce, bot, uid)
   const cards = drafts.get(bot)
   if (cards?.delete(uid) && cards.size === 0) {
     drafts.delete(bot)
@@ -127,6 +129,8 @@ export function useSavedBotItemAskCard(itemKey: string): number {
     () => movedCard(itemKey) !== null
   )
   useEffect(() => {
+    const { bot, uid } = splitItemKey(itemKey)
+    clearAbsentOnRead(absentCardsOnce, bot, uid)
     onPage.add(itemKey)
     return () => {
       onPage.delete(itemKey)
@@ -201,6 +205,7 @@ export function saveBotItemAskCardDraft(
 
 function keepDraft(itemKey: string, draft: Draft): void {
   const { bot, uid } = splitItemKey(itemKey)
+  clearAbsentOnRead(absentCardsOnce, bot, uid)
   let cards = drafts.get(bot)
   if (!cards) {
     cards = new Map()
@@ -325,11 +330,50 @@ export function retireBotItemAskCardDraft(
 
 export type ListedBotItem = Pick<BotItem, 'uid' | 'status'> & Partial<Pick<BotItem, 'question'>>
 
+export type BotItemListRetireReason = 'closed' | 'absent' | 'replaced' | null
+
+/** Tracks keys missing from one `openComplete` read; returns true on the 2nd consecutive miss. */
+export function confirmAbsentOnRead(
+  absentOnce: Map<string, Set<string>>,
+  bot: string,
+  key: string
+): boolean {
+  const seen = absentOnce.get(bot)
+  if (seen?.delete(key)) {
+    if (seen.size === 0) {
+      absentOnce.delete(bot)
+    }
+    return true
+  }
+  const next = seen ?? new Set<string>()
+  next.add(key)
+  absentOnce.set(bot, next)
+  return false
+}
+
+export function clearAbsentOnRead(
+  absentOnce: Map<string, Set<string>>,
+  bot: string,
+  key?: string
+): void {
+  if (key === undefined) {
+    absentOnce.delete(bot)
+    return
+  }
+  const seen = absentOnce.get(bot)
+  if (seen?.delete(key) && seen.size === 0) {
+    absentOnce.delete(bot)
+  }
+}
+
 /** Classifies an item's ask from one list read; pass `counts` only on unscoped first pages. */
 export function botItemListRetirer(
   items: readonly ListedBotItem[],
   counts?: Partial<Record<BotItemStatus, number>>
-): (uid: string, askId: string) => 'closed' | 'replaced' | null {
+): {
+  openComplete: boolean
+  classify: (uid: string, askId: string) => BotItemListRetireReason
+} {
   const byUid = new Map<string, ListedBotItem>()
   for (const item of items) {
     byUid.set(item.uid, item)
@@ -353,25 +397,28 @@ export function botItemListRetirer(
     validCounts &&
     returnedOpen ===
       BOT_ITEM_OPEN_STATUSES.reduce((total, status) => total + (counts[status] ?? 0), 0)
-  return (uid, askId) => {
-    const item = byUid.get(uid)
-    if (!item) {
-      return openComplete ? 'closed' : null
+  return {
+    openComplete,
+    classify: (uid, askId) => {
+      const item = byUid.get(uid)
+      if (!item) {
+        return openComplete ? 'absent' : null
+      }
+      if (item.status === 'done' || item.status === 'canceled') {
+        return 'closed'
+      }
+      const question = item.status === 'needs_you' ? item.question : null
+      if (!question || !question.decisions?.length) {
+        return null
+      }
+      const nextId = parseBotItemEventId(question.eventId)
+      const draftId = parseBotItemEventId(askId)
+      return nextId !== null && draftId !== null && nextId > draftId ? 'replaced' : null
     }
-    if (item.status === 'done' || item.status === 'canceled') {
-      return 'closed'
-    }
-    const question = item.status === 'needs_you' ? item.question : null
-    if (!question || !question.decisions?.length) {
-      return null
-    }
-    const nextId = parseBotItemEventId(question.eventId)
-    const draftId = parseBotItemEventId(askId)
-    return nextId !== null && draftId !== null && nextId > draftId ? 'replaced' : null
   }
 }
 
-/** Retires off-page cards closed, absent from a complete open set, or replaced without words. */
+/** Retires off-page cards closed, absent across two open reads, or replaced without words. */
 export function retireClosedBotItemAskCardDrafts(
   hostKey: string,
   botId: string,
@@ -379,17 +426,31 @@ export function retireClosedBotItemAskCardDrafts(
   askedAt: number,
   counts?: Partial<Record<BotItemStatus, number>>
 ): void {
-  const cards = drafts.get(botCardsKey(hostKey, botId))
+  const bot = botCardsKey(hostKey, botId)
+  const cards = drafts.get(bot)
   if (!cards) {
+    clearAbsentOnRead(absentCardsOnce, bot)
     return
   }
-  const retire = botItemListRetirer(items, counts)
+  const { openComplete, classify } = botItemListRetirer(items, counts)
+  if (!openComplete) {
+    clearAbsentOnRead(absentCardsOnce, bot)
+  }
   for (const [uid, draft] of cards) {
     const itemKey = botItemAskCardKey(hostKey, botId, uid)
     if (draft.at > askedAt || draft.recording !== undefined || onPage.has(itemKey)) {
+      clearAbsentOnRead(absentCardsOnce, bot, uid)
       continue
     }
-    const reason = retire(uid, draft.askId)
+    const reason = classify(uid, draft.askId)
+    if (reason === 'absent') {
+      if (confirmAbsentOnRead(absentCardsOnce, bot, uid)) {
+        dropDraft(itemKey)
+        sessionBotItemReplyTargets.write(botItemReplyTargetKey(itemKey), '')
+      }
+      continue
+    }
+    clearAbsentOnRead(absentCardsOnce, bot, uid)
     if (reason === 'closed' || (reason === 'replaced' && unsentWords(draft) === '')) {
       dropDraft(itemKey)
       if (reason === 'closed') {

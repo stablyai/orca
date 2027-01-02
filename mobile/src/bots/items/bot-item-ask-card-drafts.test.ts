@@ -1,4 +1,4 @@
-import { createElement } from 'react'
+import { createElement, useEffect } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it } from 'vitest'
 import type { BotItemQuestionShape } from '#shared/bots/items/bot-item-ask'
@@ -44,18 +44,20 @@ function OnPageCard({ itemKey }: { itemKey: string }) {
 function HeldHarness({
   scopeKey,
   shape,
-  onHold
+  holdRef
 }: {
   scopeKey: string
   shape: BotItemQuestionShape
-  onHold: (hold: (answers: BotItemHeldAnswers) => void) => void
+  holdRef: { current: ((answers: BotItemHeldAnswers) => void) | null }
 }) {
   const { hold } = useBotItemHeldAnswers(scopeKey, shape)
-  onHold(hold)
+  useEffect(() => {
+    holdRef.current = hold
+  }, [hold, holdRef])
   return null
 }
 
-it('retires absent drafts on valid counts; guards {}, recording, askedAt, onPage', async () => {
+it('retires absent drafts on 2nd open-complete read; explicit done retires on 1st', async () => {
   const hostKey = 'host-1\nlocal'
   const botId = 'bot-1'
   const key = (uid: string) => botItemAskCardKey(hostKey, botId, uid)
@@ -63,6 +65,8 @@ it('retires absent drafts on valid counts; guards {}, recording, askedAt, onPage
 
   saveBotItemAskCardDraft(key('gone'), 'e10', { '0': { picks: [0], other: '' } })
   sessionBotItemReplyTargets.write(target('gone'), REPLY_TARGET)
+  saveBotItemAskCardDraft(key('closedNow'), 'e10', { '0': { picks: [0], other: '' } })
+  sessionBotItemReplyTargets.write(target('closedNow'), REPLY_TARGET)
   saveBotItemAskCardDraft(key('openPage'), 'e10', { '0': { picks: [0], other: '' } })
   const recording = captureBotItemAnswer(key('recording'), 'e10', '0', null, Symbol())
 
@@ -81,6 +85,20 @@ it('retires absent drafts on valid counts; guards {}, recording, askedAt, onPage
     expect(readBotItemAskCardDraft(key('gone'), 'e10')).toBeDefined()
     expect(sessionBotItemReplyTargets.read(target('gone'))).toBe(REPLY_TARGET)
 
+    // 1st open-complete read retires explicit done now and holds absent drafts for a 2nd read.
+    const doneRow: ListedBotItem[] = [{ uid: 'closedNow', status: 'done' }]
+    retireClosedBotItemAskCardDrafts(hostKey, botId, doneRow, askedAt, { done: 1 })
+    expect(readBotItemAskCardDraft(key('closedNow'), 'e10')).toBeUndefined()
+    expect(sessionBotItemReplyTargets.read(target('closedNow'))).toBe('')
+    expect(readBotItemAskCardDraft(key('gone'), 'e10')).toBeDefined()
+    expect(sessionBotItemReplyTargets.read(target('gone'))).toBe(REPLY_TARGET)
+
+    // A non-open-complete read resets the single-miss mark so two clean reads are required.
+    retireClosedBotItemAskCardDrafts(hostKey, botId, [], askedAt, {})
+    retireClosedBotItemAskCardDrafts(hostKey, botId, [], askedAt, ZERO_OPEN_COUNTS)
+    expect(readBotItemAskCardDraft(key('gone'), 'e10')).toBeDefined()
+
+    // 2nd consecutive open-complete read retires absent draft; keeps onPage, askedAt, recording.
     retireClosedBotItemAskCardDrafts(hostKey, botId, [], askedAt, ZERO_OPEN_COUNTS)
     expect(readBotItemAskCardDraft(key('gone'), 'e10')).toBeUndefined()
     expect(sessionBotItemReplyTargets.read(target('gone'))).toBe('')
@@ -141,7 +159,7 @@ it('retires loaded off-page held answers only when closed, not when replaced', a
     { question: 'Tag?', replies: [{ label: 'v1', recommended: false }] }
   ]
   const shape: BotItemQuestionShape = { body: '', decisions }
-  let hold!: (answers: BotItemHeldAnswers) => void
+  const holdRef: { current: ((answers: BotItemHeldAnswers) => void) | null } = { current: null }
   let renderer!: ReturnType<typeof create>
   let mounted = false
   try {
@@ -150,15 +168,14 @@ it('retires loaded off-page held answers only when closed, not when replaced', a
         createElement(HeldHarness, {
           scopeKey: botItemHeldAnswersScope(itemKey, 'e10'),
           shape,
-          onHold: (fn) => {
-            hold = fn
-          }
+          holdRef
         })
       )
       mounted = true
     })
+    expect(holdRef.current).not.toBeNull()
     await act(async () => {
-      hold([botItemHeldAnswer('Custom'), null])
+      holdRef.current?.([botItemHeldAnswer('Custom'), null])
     })
     sessionBotItemReplyTargets.write(target, REPLY_TARGET)
     await act(async () => renderer.unmount())
