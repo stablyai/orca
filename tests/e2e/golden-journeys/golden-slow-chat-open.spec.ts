@@ -78,7 +78,7 @@ async function slowChatReads(app: ElectronApplication): Promise<() => Promise<vo
     })
 }
 
-type Seen = { signs: string[]; failures: string[]; mostBlank: number }
+type Seen = { signs: string[]; failures: string[]; mostBlank: number; farthestFromTop: number }
 
 declare global {
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
@@ -88,10 +88,10 @@ declare global {
 }
 
 /** From the next load's first rows on, keeps what each frame showed: every change of loading sign, every line about
- *  a failure, and the largest share of the pane without messages. */
+ *  a failure, the largest share of the pane without messages, and how far a short page stood from the top. */
 async function watchChatFromNextLoad(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const seen: Seen = { signs: [], failures: [], mostBlank: 0 }
+    const seen: Seen = { signs: [], failures: [], mostBlank: 0, farthestFromTop: 0 }
     window.__slowChatSeen = seen
     let lastSigns = ''
     let started = false
@@ -127,6 +127,12 @@ async function watchChatFromNextLoad(page: Page): Promise<void> {
         }
       }
       const { top, bottom } = rows.getBoundingClientRect()
+      if (transcript.scrollHeight <= transcript.clientHeight) {
+        const inset = rows.parentElement!
+        const contentTop =
+          inset.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(inset).paddingTop)
+        seen.farthestFromTop = Math.max(seen.farthestFromTop, Math.abs(top - contentTop))
+      }
       const shown = Math.min(bottom, view.bottom) - Math.max(top, view.top)
       seen.mostBlank = Math.max(seen.mostBlank, 1 - shown / view.height)
     }
@@ -145,7 +151,7 @@ function blankShare(chat: Locator): Promise<number> {
   })
 }
 
-test('@golden a slow chat fills its pane, with one loading sign and no old failures', async ({
+test('@golden a slow chat opens at the top, then fills its pane, with one loading sign at a time and no old failures', async ({
   electronApp,
   orcaPage: page
 }) => {
@@ -176,20 +182,25 @@ test('@golden a slow chat fills its pane, with one loading sign and no old failu
 
   // Soft, so one run names each part of a slow open that broke.
   const reader = expect.configure({ soft: true })
-  await reader
-    .poll(() => blankShare(chat), {
-      message: 'older messages fill the pane while the newest are still on their way'
-    })
-    .toBeLessThan(0.5)
+  expect(await blankShare(chat), 'the chat opens on a short page').toBeGreaterThan(0.5)
 
   await sendNewestRows()
+  await reader
+    .poll(() => blankShare(chat), {
+      message: 'older messages fill the pane once the newest have landed'
+    })
+    .toBeLessThan(0.5)
   const firstRequest = chat.getByText('Explain it with a long-reply', { exact: true })
   await expect(firstRequest).toBeAttached()
   await expect(latestSign).toBeHidden()
   await expect(chat.getByText('Loading earlier messages…')).toBeHidden()
   const seen = await page.evaluate(() => window.__slowChatSeen!)
   expect(seen.mostBlank, 'the chat opened on a short page').toBeGreaterThan(0.5)
-  reader(seen.signs, 'one loading sign, shown once').toEqual(['Loading latest messages…'])
+  reader(seen.farthestFromTop, 'a short page starts at the top in every frame').toBeLessThan(1)
+  // An older page can outlast the first sign, so its own may follow.
+  reader(seen.signs.join(', then '), 'one loading sign at a time, each shown once').toMatch(
+    /^Loading latest messages…(?:, then Loading earlier messages…)?$/
+  )
   reader(seen.failures, 'failures of the partly loaded request stay folded').toEqual([])
 
   // They were there to show: opening that request lists them.

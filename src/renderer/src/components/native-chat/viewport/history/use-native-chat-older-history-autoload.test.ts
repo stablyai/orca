@@ -127,7 +127,6 @@ function renderAutoloadHarness(initialProps: HarnessProps = {}) {
         autoLoad: retention.autoLoadHistory,
         pausesFill: pausesFill || retention.selecting,
         catchUp: retention.autoLoadCatchUp,
-        fillsWhileWaiting: true,
         onManualLoad: retention.leaveEnd,
         loadingEarlier,
         loadEarlier
@@ -250,10 +249,11 @@ describe('useNativeChatOlderHistoryAutoload top scroll intent', () => {
         hook,
         resolveNextRead,
         latchFillCap
-      } = renderAutoloadHarness({ catchUp: 'waiting' })
+      } = renderAutoloadHarness()
       setScrollHeight(900 + scrollTop)
       root.scrollTop = scrollTop
       await latchFillCap()
+      hook.rerender({ catchUp: 'waiting' })
       expect(hook.result.current.retention.autoLoadCatchUp).toBe('waiting')
 
       act(() => {
