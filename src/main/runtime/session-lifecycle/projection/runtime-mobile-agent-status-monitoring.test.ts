@@ -7,6 +7,7 @@ import {
 } from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import {
+  renewRuntimeMobileAgentStatusFromPtyTitle,
   resolveRuntimeHookLiveAgentRow,
   selectRuntimeHookAgentRowForPane
 } from './runtime-mobile-agent-status-projection'
@@ -116,27 +117,103 @@ it('still lets a silent foreground turn fall back to the title', () => {
   expect(resolveRuntimeHookLiveAgentRow(live, restingClaudeTitle, false)).toBeNull()
 })
 
-it('publishes a turn held by a watched background shell as monitoring after hours without hooks', () => {
-  const tab: RuntimeMobileSessionTerminalTab = {
-    type: 'terminal',
-    id: 'tab',
-    title: '\u2733 Claude Code',
-    parentTabId: 'tab',
-    leafId: 'leaf',
-    ptyId: 'pty-1',
-    isActive: true
+const claudeTab: RuntimeMobileSessionTerminalTab = {
+  type: 'terminal',
+  id: 'tab',
+  title: '\u2733 Claude Code',
+  parentTabId: 'tab',
+  leafId: 'leaf',
+  ptyId: 'pty-1',
+  isActive: true
+}
+
+const claudePaneHost = {
+  getPaneKey: () => 'tab:leaf',
+  getLeaf: () => null,
+  getTrackedTitle: () => null
+}
+
+it.each([
+  ['a direct title change', now - 59_000, now - 2_000],
+  ['a change through a title without a status', null, null]
+])(
+  'stamps a child-held hook row after a title-only working frame: %s (#49963)',
+  (_case, invalidatedByWorking, invalidatedByIdle) => {
+    const row = hookRow({
+      receivedAt: now - 60_000,
+      stateStartedAt: now - 60_000,
+      subagents: [
+        {
+          id: 'background-worker',
+          agentType: 'claude',
+          description: 'background task',
+          state: 'working',
+          startedAt: now - 90_000
+        }
+      ]
+    })
+    const publish = (pty: RuntimePtyWorktreeRecord) =>
+      buildRuntimeMobileAgentStatus(pty, claudeTab, null, null, () => [row], claudePaneHost)
+        .agentStatus
+
+    const working = publish({
+      ...restingClaudeTitle,
+      lastAgentStatus: 'working',
+      lastOscTitle: '⠋ Claude Code',
+      lastOscTitleEpochMs: now - 50_000,
+      lastAgentStatusStartedAtEpochMs: now - 59_000,
+      lastAgentStatusRichInvalidatedAtEpochMs: invalidatedByWorking
+    })
+    expect(working).toMatchObject({ state: 'working', updatedAt: now - 50_000 })
+    expect(working?.subagents).toBeUndefined()
+
+    const restored = publish({
+      ...restingClaudeTitle,
+      // Repainted since the title went idle.
+      lastOscTitleEpochMs: now - 1_000,
+      lastAgentStatusStartedAtEpochMs: now - 2_000,
+      lastAgentStatusRichInvalidatedAtEpochMs: invalidatedByIdle
+    })
+    expect(restored).toMatchObject({
+      state: 'working',
+      subagents: row.subagents,
+      updatedAt: now - 2_000,
+      evidenceObservedAt: row.receivedAt
+    })
   }
+)
+
+it('keeps the time of a running Codex row under an idle title, so it cannot outrank a newer Done', () => {
+  const row = hookRow({
+    agentType: 'codex',
+    mainAgent: { state: 'working', stateStartedAt: now - 60_000 },
+    receivedAt: now - 60_000,
+    stateStartedAt: now - 60_000
+  })
+  const status = { ...row, updatedAt: row.receivedAt, stateHistory: [] }
+  const idleTitle: RuntimePtyWorktreeRecord = {
+    ...restingClaudeTitle,
+    launchAgent: 'codex',
+    lastOscTitle: 'Codex',
+    lastOscTitleEpochMs: now - 2_000,
+    lastAgentStatusStartedAtEpochMs: now - 2_000,
+    lastAgentStatusRichInvalidatedAtEpochMs: now - 2_000
+  }
+
+  expect(renewRuntimeMobileAgentStatusFromPtyTitle(status, idleTitle)).toMatchObject({
+    state: 'working',
+    updatedAt: row.receivedAt
+  })
+})
+
+it('publishes a turn held by a watched background shell as monitoring after hours without hooks', () => {
   const built = buildRuntimeMobileAgentStatus(
     restingClaudeTitle,
-    tab,
+    claudeTab,
     null,
     null,
     () => [monitoring],
-    {
-      getPaneKey: () => 'tab:leaf',
-      getLeaf: () => null,
-      getTrackedTitle: () => null
-    }
+    claudePaneHost
   )
   expect(built.agentStatus?.state).toBe('working')
   expect(built.agentStatus?.workingMode).toBe('monitoring')

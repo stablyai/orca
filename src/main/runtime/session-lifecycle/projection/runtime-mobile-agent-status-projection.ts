@@ -27,6 +27,18 @@ import type {
 import { codexAsyncQuestionOutlivesWorkingTitle } from './codex-async-question-title-hold'
 import { publishedSessionFields } from './published-session-fields'
 
+// Moves ordering past title evidence without extending the row's freshness.
+function advancePastPtyStatusEvidence(
+  status: AgentStatusEntry,
+  pty: RuntimePtyWorktreeRecord,
+  titleEvidenceAt: number
+): AgentStatusEntry {
+  const updatedAt = Math.max(status.updatedAt, ptyStatusEvidenceAt(pty, titleEvidenceAt))
+  return updatedAt === status.updatedAt
+    ? status
+    : { ...status, updatedAt, evidenceObservedAt: agentStatusAuthorityObservedAt(status) }
+}
+
 export function renewRuntimeMobileAgentStatusFromPtyTitle(
   status: AgentStatusEntry | null,
   pty: RuntimePtyWorktreeRecord | null,
@@ -69,15 +81,12 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     pty.lastAgentStatus !== 'working' &&
     pty.lastAgentStatus !== 'permission'
   ) {
-    const updatedAt = Math.max(status.updatedAt, ptyStatusEvidenceAt(pty, titleEvidenceAt ?? 0))
     // A shell title means the agent quit, so its model can no longer be switched (#26191).
     const current =
       status.modelSwitchCommand && terminalTitleBlocksExplicitAgentStatus(pty.lastOscTitle)
         ? { ...status, modelSwitchCommand: undefined }
         : status
-    return updatedAt === status.updatedAt
-      ? current
-      : { ...current, updatedAt, evidenceObservedAt: agentStatusAuthorityObservedAt(status) }
+    return advancePastPtyStatusEvidence(current, pty, titleEvidenceAt ?? 0)
   }
   if (titleEvidenceAt === null) {
     return richStatusCanOwnTitleInterval ? status : null
@@ -115,7 +124,12 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
   if (!titleConfirmsState) {
     // A repaint of the idle interval preceding this hook is not a new turn boundary.
     if (workingHookOwnsIdleTitleInterval(status, agentStatusAuthorityObservedAt(status), pty)) {
-      return status
+      // The row must outrank a title-only frame from before this idle interval, so it moves to the
+      // interval's start; a repaint moves it no further. A running Codex row keeps its own time, or
+      // an interrupted turn would displace a client's newer Done.
+      return codexHookReportsRunningTurn(status, agentStatusAuthorityObservedAt(status), pty)
+        ? status
+        : advancePastPtyStatusEvidence(status, pty, 0)
     }
     if (
       richStatusCanOwnTitleInterval &&
