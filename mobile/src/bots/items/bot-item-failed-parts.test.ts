@@ -60,7 +60,15 @@ it('keeps older activity failed while Retry reads again, then recovers', async (
   const client = createFakeRpcClient()
   let view: PhoneBotItemView | null = null
   function Harness() {
-    view = usePhoneBotItemView({ client, itemKey: 'k', uid: 'uid-1', reads: 0 })
+    view = usePhoneBotItemView({
+      client,
+      itemKey: 'k',
+      uid: 'uid-1',
+      row: null,
+      reads: 0,
+      isNew: () => false,
+      onRead: () => {}
+    })
     return null
   }
   await show(createElement(Harness))
