@@ -15,7 +15,8 @@ export function generatedSessionTitle(agent: AiVaultAgent, sessionId: string): s
 export const AI_VAULT_TITLE_AGENTS = [
   'claude',
   'codex',
-  'antigravity'
+  'antigravity',
+  'grok'
 ] as const satisfies readonly AiVaultAgent[]
 
 export type AiVaultTitleAgent = (typeof AI_VAULT_TITLE_AGENTS)[number]
@@ -55,7 +56,7 @@ export type AiVaultSessionTitlesResult = {
 export function isAiVaultTitleAgent(
   agent: string | null | undefined
 ): agent is AiVaultSessionTitle['agent'] {
-  return agent === 'claude' || agent === 'codex' || agent === 'antigravity'
+  return agent === 'claude' || agent === 'codex' || agent === 'antigravity' || agent === 'grok'
 }
 
 /** Kind is compared too, so a title whose text is unchanged can still become a known name. */

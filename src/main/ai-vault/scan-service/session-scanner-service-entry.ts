@@ -136,7 +136,10 @@ function cacheSessionTitles(sessions: readonly AiVaultSession[], generation: num
         agent: session.agent,
         sessionId: session.sessionId,
         title: session.title.trim(),
-        ...(session.titleKind ? { kind: session.titleKind } : { transcriptPath: session.filePath })
+        ...(session.titleKind ? { kind: session.titleKind } : {}),
+        ...(!session.titleKind || session.agent === 'grok'
+          ? { transcriptPath: session.filePath }
+          : {})
       })
     }
   }

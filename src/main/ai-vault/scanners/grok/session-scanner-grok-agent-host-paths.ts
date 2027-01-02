@@ -3,7 +3,7 @@ import { GROK_AGENT_TRANSCRIPTS_DIR } from '#shared/agent-hook-listener/provider
 import { isSafeGrokSessionId } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { pathSegments } from '../../discovery/session-file-discovery'
 
-const GROK_AGENT_HOST_DIRS = ['agent-host', 'agent-host-daemon']
+export const GROK_AGENT_HOST_DIRS = ['agent-host', 'agent-host-daemon']
 
 /** A legacy summary.json here would make the whole-directory delete remove agent-transcripts/. */
 export function isInsideGrokAgentHostStore(filePath: string): boolean {

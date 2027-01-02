@@ -112,7 +112,8 @@ export function createCursorSessionResumeState(
       sessionId: sessionIdFromFileName(file.path),
       messages
     }),
-    consumeCursorRecordLine
+    consumeCursorRecordLine,
+    agent === 'grok' ? 'fallback' : undefined
   )
 }
 

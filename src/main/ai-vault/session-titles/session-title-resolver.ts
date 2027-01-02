@@ -5,6 +5,7 @@ import {
   type AiVaultSessionTitleRequest,
   type AiVaultSessionTitlesResult
 } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import { isGrokLegacySummaryPath } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isCodexSessionRolloutFileName } from '../../codex/history/rollouts/codex-session-file-listing'
 import { resolveAiVaultSessionTitlesInBackground } from '../scan-service/session-scanner-background'
 
@@ -21,7 +22,8 @@ function normalizeRequest(request: AiVaultSessionTitleRequest): AiVaultSessionTi
     transcriptPath.length > TRANSCRIPT_PATH_MAX_LENGTH ||
     hasUnsafeProviderSessionIdChars(transcriptPath) ||
     (extname(transcriptPath).toLowerCase() !== '.jsonl' &&
-      !(request.agent === 'codex' && isCodexSessionRolloutFileName(transcriptPath.toLowerCase())))
+      !(request.agent === 'codex' && isCodexSessionRolloutFileName(transcriptPath.toLowerCase())) &&
+      !(request.agent === 'grok' && isGrokLegacySummaryPath(transcriptPath)))
   ) {
     return { agent: request.agent, sessionId }
   }

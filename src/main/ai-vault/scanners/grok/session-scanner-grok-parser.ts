@@ -49,9 +49,8 @@ export async function parseGrokSessionFile(
   const sessionId = extractString(info?.id) ?? sessionIdFromFileName(dirname(file.path))
   const accumulator = createAccumulator({ agent: 'grok', file, sessionId, messages })
   accumulator.cwd = grokSessionCwd(record)
-  accumulator.title =
-    normalizeTitleText(extractString(record.generated_title) ?? '') ??
-    normalizeTitleText(extractString(record.session_summary) ?? '')
+  const namedTitle = grokSummaryNamedTitle(record)
+  accumulator.title = namedTitle
   accumulator.model = extractString(record.current_model_id)
   accumulator.branch = extractString(record.head_branch)
   accumulator.messageCount =
@@ -60,7 +59,16 @@ export async function parseGrokSessionFile(
   updateTimeline(accumulator, extractString(record.updated_at))
   updateTimeline(accumulator, extractString(record.last_active_at))
   await consumeGrokChatHistory(accumulator, grokTranscriptPathForMetadata(file.path), signal)
-  return finalizeSession(accumulator, platform)
+  return finalizeSession(accumulator, platform, {
+    titleKind: namedTitle ? 'named' : 'fallback'
+  })
+}
+
+export function grokSummaryNamedTitle(summary: Record<string, unknown>): string | null {
+  return (
+    normalizeTitleText(extractString(summary.generated_title) ?? '') ??
+    normalizeTitleText(extractString(summary.session_summary) ?? '')
+  )
 }
 
 /** Scope discovery reads cwd from the summary without opening history. */

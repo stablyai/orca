@@ -111,6 +111,7 @@ export async function enrichGrokAgentHostSession(
       ...session,
       cwd,
       title: meta.title ?? session.title,
+      ...(meta.title ? { titleKind: 'named' as const } : {}),
       createdAt: meta.createdAt ?? session.createdAt,
       updatedAt,
       resumeCommand: buildAiVaultResumeCommand({

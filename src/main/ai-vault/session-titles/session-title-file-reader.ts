@@ -7,6 +7,7 @@ import {
   type AiVaultSessionTitlesResult
 } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import { parseAgentSessionFileCached } from '../parse-cache/session-scanner-parse-cache'
+import type { SessionSidecarObservation } from '../parse-cache/session-sidecar-stat'
 import { withSessionParseCacheTrace } from '../parse-cache/session-parse-cache-trace'
 
 import {
@@ -22,6 +23,7 @@ import {
   readAntigravityMetadataTitles,
   withAntigravityMetadataTitles
 } from '../scanners/antigravity/session-scanner-antigravity-title-index'
+import { resolveGrokSessionTitleRequest } from '../scanners/grok/session-scanner-grok-title'
 import {
   createAntigravitySummaryTitleLookup,
   type AntigravitySummaryTitleLookup
@@ -49,6 +51,52 @@ function cachedSessionTitle(
   return title
 }
 
+function cacheNamedTitle(
+  request: AiVaultSessionTitleRequest,
+  title: string,
+  cache?: AiVaultSessionTitleCache,
+  transcriptPath?: string
+): AiVaultSessionTitle {
+  const resolved: AiVaultSessionTitle = {
+    agent: request.agent,
+    sessionId: request.sessionId,
+    title,
+    kind: 'named'
+  }
+  cache?.set(transcriptPath ? { ...resolved, transcriptPath } : resolved)
+  return resolved
+}
+
+async function readNamedIndexTitle(
+  request: AiVaultSessionTitleRequest,
+  transcriptPath: string,
+  signal: AbortSignal | undefined,
+  summaryTitles: AntigravitySummaryTitleLookup | undefined
+): Promise<string | null> {
+  if (request.agent === 'codex') {
+    const home = codexHomeFromSessionFilePath(transcriptPath)
+    return home ? ((await readCodexSessionIndexTitles(home)).get(request.sessionId) ?? null) : null
+  }
+  if (request.agent !== 'antigravity') {
+    return null
+  }
+  const summariesDbPath = summaryTitles
+    ? antigravitySummariesDbPathFromTranscriptPath(transcriptPath)
+    : null
+  if (summariesDbPath && summaryTitles) {
+    // `agy /resume` F2 renames update only `conversation_summaries.db`, so it outranks `conversation_metadata.json`.
+    const title = await summaryTitles(summariesDbPath, request.sessionId)
+    if (title || signal?.aborted) {
+      return signal?.aborted ? null : title
+    }
+  }
+  const metadataPath = antigravityMetadataCachePathFromTranscriptPath(transcriptPath)
+  if (!metadataPath) {
+    return null
+  }
+  return (await readAntigravityMetadataTitles(metadataPath, signal)).get(request.sessionId) ?? null
+}
+
 async function readOneTitle(
   request: AiVaultSessionTitleRequest,
   signal: AbortSignal | undefined,
@@ -58,103 +106,66 @@ async function readOneTitle(
   if (signal?.aborted) {
     return null
   }
-  const transcriptPath = request.transcriptPath?.trim()
-  if (!transcriptPath) {
-    const cached = cache?.get(request)
-    if (!cached) {
+  try {
+    let effectivePath = request.transcriptPath?.trim() ?? ''
+    let sidecar: SessionSidecarObservation | undefined
+    if (request.agent === 'grok') {
+      const cached = cache?.get(request) ?? null
+      const grok = await resolveGrokSessionTitleRequest(request, cached, signal)
+      if (signal?.aborted || grok.kind === 'none') {
+        return null
+      }
+      if (grok.kind === 'resolved') {
+        return cacheNamedTitle(request, grok.title, cache, grok.cachePath)
+      }
+      if (grok.kind === 'fallback-cache') {
+        return cachedSessionTitle(request, cache)
+      }
+      effectivePath = grok.filePath
+      sidecar = grok.sidecar
+    } else if (!effectivePath) {
+      const cached = cache?.get(request)
+      if (!cached) {
+        return null
+      }
+      const { transcriptPath: cachedPath, ...title } = cached
+      // Why: History caches titles from parse rows saved before titles carried a kind; reading that
+      // transcript here classifies it once (the result replaces the cached entry, so this cannot repeat).
+      // A failed reread (a stalled WSL distro) still returns the cached title, unclassified.
+      return !title.kind && cachedPath
+        ? ((await readOneTitle(
+            { ...request, transcriptPath: cachedPath },
+            signal,
+            cache,
+            summaryTitles
+          )) ?? title)
+        : title
+    }
+    const indexedTitle = await readNamedIndexTitle(request, effectivePath, signal, summaryTitles)
+    if (signal?.aborted) {
       return null
     }
-    const { transcriptPath: cachedPath, ...title } = cached
-    // Why: History caches titles from parse rows saved before titles carried a kind; reading that
-    // transcript here classifies it once (the result replaces the cached entry, so this cannot repeat).
-    // A failed reread (a stalled WSL distro) still returns the cached title, unclassified.
-    return !title.kind && cachedPath
-      ? ((await readOneTitle(
-          { ...request, transcriptPath: cachedPath },
-          signal,
-          cache,
-          summaryTitles
-        )) ?? title)
-      : title
-  }
-  try {
-    const home = request.agent === 'codex' ? codexHomeFromSessionFilePath(transcriptPath) : null
-    if (home) {
-      const title = (await readCodexSessionIndexTitles(home)).get(request.sessionId)
-      if (signal?.aborted) {
-        return null
-      }
-      if (title) {
-        const resolved: AiVaultSessionTitle = {
-          agent: request.agent,
-          sessionId: request.sessionId,
-          title,
-          kind: 'named'
-        }
-        cache?.set(resolved)
-        return resolved
-      }
+    if (indexedTitle) {
+      return cacheNamedTitle(request, indexedTitle, cache)
     }
-    const antigravitySummariesDbPath =
-      request.agent === 'antigravity' && summaryTitles
-        ? antigravitySummariesDbPathFromTranscriptPath(transcriptPath)
-        : null
-    if (antigravitySummariesDbPath && summaryTitles) {
-      // `agy /resume` F2 renames update only `conversation_summaries.db`, so it outranks `conversation_metadata.json`.
-      const title = await summaryTitles(antigravitySummariesDbPath, request.sessionId)
-      if (signal?.aborted) {
-        return null
-      }
-      if (title) {
-        const resolved: AiVaultSessionTitle = {
-          agent: request.agent,
-          sessionId: request.sessionId,
-          title,
-          kind: 'named'
-        }
-        cache?.set(resolved)
-        return resolved
-      }
-    }
-    const antigravityMetadataPath =
-      request.agent === 'antigravity'
-        ? antigravityMetadataCachePathFromTranscriptPath(transcriptPath)
-        : null
-    if (antigravityMetadataPath) {
-      const title = (await readAntigravityMetadataTitles(antigravityMetadataPath, signal)).get(
-        request.sessionId
-      )
-      if (signal?.aborted) {
-        return null
-      }
-      if (title) {
-        const resolved: AiVaultSessionTitle = {
-          agent: request.agent,
-          sessionId: request.sessionId,
-          title,
-          kind: 'named'
-        }
-        cache?.set(resolved)
-        return resolved
-      }
-    }
-    const stats = await wslGatedLstat(transcriptPath, 'scan', signal)
+    const stats = await wslGatedLstat(effectivePath, 'scan', signal)
     if (signal?.aborted) {
       return null
     }
     if (!stats.isFile()) {
       return cachedSessionTitle(request, cache)
     }
-    // Raw lstat matches scanner keys for providers without sidecar content dependencies: Claude, Codex, and Antigravity.
+    // Preserve observed agent-host sidecar stats so History scans and title reads share parse-cache keys.
     const candidate = {
       agent: request.agent,
       // A busy writer could otherwise keep extending the read and hold up History scans.
       limitToStatSize: true,
       file: {
-        path: transcriptPath,
+        path: effectivePath,
         mtimeMs: stats.mtimeMs,
         modifiedAt: stats.mtime.toISOString(),
-        sizeBytes: stats.size
+        sizeBytes: stats.size,
+        ...(sidecar !== undefined ? { sidecar } : {})
       },
       codexHome: null
     }
@@ -197,8 +208,10 @@ async function readOneTitle(
       title: session.title.trim(),
       ...(session.titleKind ? { kind: session.titleKind } : {})
     }
-    // An unclassified title keeps its transcript so a later session-id-only request can still classify it.
-    cache?.set(title.kind ? title : { ...title, transcriptPath })
+    // Unclassified titles and Grok's pathless hook sessions keep their path so later id-only requests can reread them.
+    cache?.set(
+      title.kind && request.agent !== 'grok' ? title : { ...title, transcriptPath: effectivePath }
+    )
     return title
   } catch {
     // Fall back to a warm History title if the transcript path disappears or fails to read after access checks.
