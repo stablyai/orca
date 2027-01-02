@@ -9,6 +9,7 @@ import {
   loadIssueImageAttachments,
   type MediaResolutionStats
 } from './attachments/images'
+import { parseFileAttachmentMetas } from './attachments/meta'
 import type { JiraClientForSite } from './authenticated-request'
 import { asRecord, asString, type JiraRecord } from './jira-record-pages'
 import {
@@ -95,7 +96,12 @@ export async function prepareMediaResolver(
     return undefined
   }
   const stats: MediaResolutionStats = { attachmentResolvedCount: 0 }
-  const resolveMedia = createMediaMarkdownResolver(images, request.preferredIds, stats)
+  const resolveMedia = createMediaMarkdownResolver(
+    images,
+    request.preferredIds,
+    stats,
+    parseFileAttachmentMetas(request.attachmentField)
+  )
   return {
     options: { resolveMedia },
     stats,
