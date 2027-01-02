@@ -129,10 +129,12 @@ export class BotShareRoles {
   }
 
   /** Whether a known person may not change a bot that may have Members: a Member, and anybody without the
-   *  bot now. For any other bot, only somebody whose team can't be read. */
-  mayOnlyUse(person: Person): boolean {
+   *  bot now. For any other bot, only somebody whose team can't be read.
+   *  `atStart`: the bot's Members when the turn in question started, whose turn it stays. */
+  mayOnlyUse(person: Person, atStart: ReadonlySet<string> = new Set()): boolean {
     const access = this.accessOf(person)
-    return access !== 'full' && (access !== 'none' || this.hasMembers(person.botId))
+    const hadMembers = atStart.size > 0 || this.hasMembers(person.botId)
+    return atStart.has(person.accountId) || (access !== 'full' && (access !== 'none' || hadMembers))
   }
 
   /** `roleOf` where it is certain: absent for who has the bot through a team that can't be read. */
