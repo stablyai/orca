@@ -1131,7 +1131,11 @@
       "switchAccount": "Cambiar de cuenta",
       "accounts": "Cuentas",
       "accountUnavailable": "Este chat no se puede mover a otra cuenta. Transfiérelo a otro agente.",
-      "metaReset": "Restablecido",
+      "sessionHasReset": "{{agent}}: límite de sesión restablecido",
+      "weeklyHasReset": "{{agent}}: límite semanal restablecido",
+      "weeklyModelHasReset": "{{agent}}: límite semanal del modelo restablecido",
+      "creditsHasReset": "{{agent}}: límite de uso adicional restablecido",
+      "limitHasReset": "{{agent}}: límite restablecido",
       "metaResets": "Se restablece: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuar automáticamente",
@@ -1275,7 +1279,9 @@
     },
     "selectionQuote": {
       "action": "Citar",
-      "hint": "Añade el texto seleccionado al mensaje como cita"
+      "hint": "Añade el texto seleccionado al mensaje como cita",
+      "reply": "Responder",
+      "replyHint": "Cita el texto seleccionado en el mensaje y abre el teclado"
     },
     "botCards": {
       "step": {
@@ -5284,7 +5290,7 @@
       "historyUnusable": "No se puede cargar este chat.",
       "hostReconciling": "Orca todavía está comprobando este chat después de reiniciarse.",
       "messageNotSaved": "No se pudo guardar tu mensaje.",
-      "messageTooLarge": "Supera el límite de 256 KB por mensaje.",
+      "messageTooLarge": "Mensaje demasiado largo.",
       "messagesUnsettled": "Un mensaje que enviaste antes todavía no está confirmado.",
       "notAvailable": "Esto no está disponible en este chat.",
       "notDoneAnswer": "Tu respuesta no se envió.",
@@ -5318,7 +5324,7 @@
       "savedByNewerOrca": "Los chats se guardaron con una versión más reciente de Orca.",
       "sendOutcomeLost": "Orca no pudo confirmar que tu mensaje llegó al agente. Revisa el chat y vuelve a enviarlo si es necesario.",
       "settleEarlierMessage": "Espera a que se entregue tu mensaje anterior o vuelve a intentarlo.",
-      "shortenMessage": "Acórtalo o divídelo y vuelve a enviarlo.",
+      "shortenMessage": "Acórtalo o divídelo.",
       "shrinkQueue": "Elimina un mensaje de la cola o espera a que se entregue uno y vuelve a intentarlo.",
       "startNewChat": "Inicia un chat nuevo para continuar.",
       "terminalAgentHoldsChat": "Este chat sigue abierto en un agente de terminal.",
