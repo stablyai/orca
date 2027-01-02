@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { ConnectorReview } from '../../connector-review-contract'
+import { ConnectorReview } from '../../connectors/connector-review-contract'
 import { CONNECTOR_SOURCES } from '../../connectors/external-conversation-link'
 import {
   CONNECTOR_ACTION_VERBS,

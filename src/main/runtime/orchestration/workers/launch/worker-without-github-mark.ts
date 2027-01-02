@@ -6,6 +6,7 @@ import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonic
 import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
+import { startedAway } from '../../../../bots/github/started-github-account'
 import { workerStartOptions } from './worker-launch-observation'
 
 /** Whether that worker was ordered without GitHub, by the Orca its bot lives on. */
@@ -35,19 +36,13 @@ export const cannotKeepGitHubApart = (
       : `${agent ?? 'This agent'} can't keep this bot's work apart from the computer's own GitHub sign-in. Start the worker with another agent, such as claude or codex.`
   )
 
-// Chats whose agent last started without the computer's own GitHub sign-in. Not known after a restart.
-const startedAway = new Set<string>()
-
-export const noteChatStart = (sessionId: string, isAway: boolean): void =>
-  void startedAway[isAway ? 'add' : 'delete'](sessionId)
-
 /** Whatever its tab says: an agent that runs there may have the person's GitHub sign-in, which this work
  *  must not use. After a restart nobody knows, and it is refused too. */
 export function refuseChatOnComputersGitHub(sessionId: string, dispatchId: string): void {
   if (
     (getStructuredAgentSessionHost()?.reads.agentRunning(sessionId) ||
       keptRunningProviderRelayPid(sessionId) !== null) &&
-    !startedAway.has(sessionId)
+    !startedAway(sessionId)
   ) {
     throw new OrchestrationError(
       'worker_not_restartable',
