@@ -94,7 +94,8 @@ function isOrcaDataProject(projectPath: string): boolean {
 }
 
 type ImportableAgentMcpServer = DiscoveredAgentMcpServer & {
-  switchedOff: readonly string[]
+  /** Agents left out of `sources` because all of their copies are switched off. */
+  switchedOff: string[]
 }
 
 type ImportRow = {
@@ -137,12 +138,10 @@ function importRow(
     scope: {
       workspaces: mapped ? { later: false, on: keys, off: [] } : null,
       agentsOff: [
-        ...new Set([
-          ...agents.filter((agent) =>
-            found.sources.every((source) => source.agent !== agent || source.disabled)
-          ),
-          ...found.switchedOff
-        ])
+        ...agents.filter((agent) =>
+          found.sources.every((source) => source.agent !== agent || source.disabled)
+        ),
+        ...found.switchedOff
       ]
     },
     row: {
@@ -196,18 +195,14 @@ async function importRows(
 const importable = (servers: readonly DiscoveredAgentMcpServer[]): ImportableAgentMcpServer[] =>
   servers.flatMap((server) => {
     // Antigravity does not load a switched-off entry, but importing another copy still leaves it off.
-    const antigravity = server.sources.filter((source) => source.agent === 'antigravity')
     const sources = server.sources.filter(
       (source) => source.agent !== 'antigravity' || !source.disabled
     )
     if (sources.length === 0) {
       return []
     }
-    const switchedOff =
-      antigravity.some((source) => source.disabled) &&
-      !antigravity.some((source) => !source.disabled)
-        ? ['antigravity']
-        : []
+    const shown = new Set(agentsOf(sources))
+    const switchedOff = [...new Set(agentsOf(server.sources))].filter((agent) => !shown.has(agent))
     return [{ ...server, sources, switchedOff }]
   })
 
