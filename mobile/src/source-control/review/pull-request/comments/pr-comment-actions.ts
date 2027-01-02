@@ -1,7 +1,6 @@
 import type { PRComment } from '#shared/github/comments/comment-types'
 import { isMutablePRConversationComment } from '#shared/github/comments/pr-comment-mutability'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
-import type { PRState } from '#shared/github/pull-requests/pull-request-types'
 
 // Only inline review threads have resolvable node ids; conversation comments cannot resolve.
 export function isResolvableComment(comment: Pick<PRComment, 'threadId'>): boolean {
@@ -18,11 +17,6 @@ export function prCommentLocation(comment: PRComment): string | null {
 
 export function prCommentAuthorName(login: string): string {
   return login.replace(/\[bot\]$/i, '')
-}
-
-// GitHub and GitLab allow commenting on unlocked closed and merged PRs/MRs; the host enforces locks and permissions.
-export function canAddRootComment(state: PRState | null | undefined): boolean {
-  return state === 'open' || state === 'draft' || state === 'closed' || state === 'merged'
 }
 
 export type ReplyParams = {
