@@ -31,6 +31,19 @@ export const PR_E2E_SOURCE_ROUTES = [
       )
   },
   {
+    id: 'native-chat.slow-paired-bot-open',
+    specs: ['tests/e2e/golden-journeys/golden-slow-paired-bot-open.spec.ts'],
+    // Covers slow paired Home Chat viewport, folds, read owner, worker dock, paired dial, upload stream, and RPC queues.
+    matches: (file) =>
+      /^tests\/e2e\/(?:golden-journeys\/golden-slow-paired-bot-open\.spec\.ts$|remote\/paired-runtime\/client-hosts\/(?:slow-chat-|shaped-tcp-proxy\.ts$))/.test(
+        file
+      ) ||
+      (isProductSource(file) &&
+        /^(?:src\/renderer\/src\/(?:components\/native-chat\/(?:NativeChatMessageList\.tsx$|viewport\/|conversation\/slots\/|appearance\/|tools\/tasks\/|bot-items\/)|runtime\/native-chat\/(?:session-read\/|orchestration\/)|web\/preload-api\/agents\/web-agent-session-attachment-upload\.ts$)|src\/shared\/(?:remote-runtime\/(?:requests\/remote-runtime-subscription-dial\.ts$|rpc\/runtime-rpc-(?:call-queue|read-lanes|subscription-queue)\.ts$)|agent-session\/agent-session-attachment)|src\/main\/(?:ipc\/agent-attachments\/|native-chat\/agent-session-journal\/history\/|runtime\/rpc\/methods\/structured-sessions\/))/.test(
+          file
+        ))
+  },
+  {
     id: 'terminal.windows-wsl-launch-and-paste',
     specs: ['tests/e2e/golden-journeys/golden-tab-bar-agent-launch.spec.ts'],
     // Covers the IPC, daemon PTY, preload and renderer owners the WSL launch crosses.
