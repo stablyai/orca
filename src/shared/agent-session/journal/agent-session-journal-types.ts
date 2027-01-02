@@ -83,6 +83,9 @@ export type AgentJournalMessageItem = {
   /** The skills the user picked from the menu for this message, by the file the agent selects
    *  each by. The text still carries each `$name`; agents that select by name ignore this. */
   skills?: AgentJournalSkillRef[]
+  /** Present when a person answered an agent's question card with this message: the fold reads it
+   *  as that question's answer, not a mid-turn steer. Builds that predate it ignore the key. */
+  askAnswer?: true
   /** Present on a message another agent sent through Orca; absent, the person's. Host-written,
    *  outside every fingerprint, never sent to the provider. */
   from?: AgentMessageSource

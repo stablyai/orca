@@ -11,6 +11,7 @@ import type { QueuedMessageCard } from '../../../../../shared/agent-session/view
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   type NativeChatAnswerOperation,
+  NATIVE_CHAT_ASK_ANSWER_SEND_OPTIONS,
   formatAskAnswer,
   nativeChatAnswerEditedAway
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
@@ -172,6 +173,7 @@ export function NativeChatStructuredAsyncQuestion({
                 : null
             const current: PromptAnswerOperation = { promptKey, inFlight: true }
             const sent = send(formatAskAnswer(prompt, selections), [], {
+              ...NATIVE_CHAT_ASK_ANSWER_SEND_OPTIONS,
               ...nativeChatAnswerSendIntent(sendFollowUp),
               callerKeepsText: true,
               onCreated: (id) => {

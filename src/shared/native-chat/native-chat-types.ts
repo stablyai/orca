@@ -291,6 +291,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   parentId?: string
   /** How a user message was delivered when it was not an ordinary prompt. */
   sentAs?: AgentJournalMessageSendMode
+  /** A person's answer to an agent's question card; the fold does not read it as a steer. */
+  askAnswer?: true
   /** Its text was shortened to fit the copy sent to this client; the host keeps it whole. */
   shortened?: true
   /** The journal row's own lifecycle; absent means unknown, never live. */

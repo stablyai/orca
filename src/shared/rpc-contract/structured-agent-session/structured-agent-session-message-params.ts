@@ -58,7 +58,9 @@ export const SendBodyStructure = lazyZodSchema(() =>
       kind: z.literal('message'),
       role: z.literal('user'),
       blocks: z.array(SendBlock).min(1).max(MAX_BLOCKS),
-      skills: z.array(SendSkillRef).min(1).max(MAX_SKILL_REFS).optional()
+      skills: z.array(SendSkillRef).min(1).max(MAX_SKILL_REFS).optional(),
+      // A question card's answer is marked by the client; the host stores it on the journal row.
+      askAnswer: z.literal(true).optional()
     })
     .strict()
 )

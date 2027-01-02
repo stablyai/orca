@@ -51,6 +51,8 @@ import type { NativeChatMcpAppRef } from '../../mcp-apps/native-chat-mcp-app'
 /** Each surface supplies its own row-content results so folding sees exactly the prose it renders. */
 export type NativeChatTurnFoldRow = {
   goalCheckAnswer?: boolean
+  /** A person's answer to an agent's question card; it answers that question, it does not steer. */
+  askAnswer?: boolean
   /** The turn this row belongs to; undefined before the first user message. */
   turnKey: string | undefined
   role: NativeChatRole
@@ -211,6 +213,7 @@ function deriveTurnFoldRow(
   )
   const facts = {
     goalCheckAnswer: message.goalCheckAnswer === true,
+    askAnswer: message.askAnswer === true,
     turnKey,
     role: message.role,
     rendersProse: nativeChatRowRendersProse(message) && !message.blocks.some(isImageOperation),
@@ -249,7 +252,10 @@ function deriveTurnFoldRow(
     replyBoundary: message.blocks.some(isAgentSessionWakeupBoundaryBlock),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
-      (message.role === 'user' && message.from === undefined && content.tools.length === 0) ||
+      (message.role === 'user' &&
+        message.from === undefined &&
+        content.tools.length === 0 &&
+        message.askAnswer !== true) ||
       message.blocks.some(
         (block) =>
           isAgentSessionReplyBoundaryBlock(block) ||
