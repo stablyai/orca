@@ -9,6 +9,8 @@ import { translate } from '../../../../i18n/mobile-i18n'
 type MobileStructuredSendDelivery = {
   outcome: MobileNativeChatSendOutcome
   error: string | null
+  /** True when this message is settled as rejected and should not be resent on automatic retries. */
+  settledRefusal?: true
 }
 
 export function mobileStructuredSendDelivery(
@@ -28,18 +30,31 @@ export function mobileStructuredSendDelivery(
       failure.kind === 'refused' &&
       failure.code === 'agent_session_operation_conflict' &&
       failure.details?.reason === 'operationIdReused'
-    return taken || agentSessionRefusalOperationState(result.code) === 'unknown'
+    const state = agentSessionRefusalOperationState(result.code)
+    return taken || state === 'unknown'
       ? { outcome: 'unknown', error: null }
-      : { outcome: 'rejected', error: result.message }
+      : {
+          outcome: 'rejected',
+          error: result.message,
+          ...(state === 'settled-rejected' ? { settledRefusal: true as const } : {})
+        }
   }
   if (result.status !== 'accepted') {
-    return { outcome: 'rejected', error: result.message }
+    const settled =
+      result.failure.kind === 'refused' &&
+      agentSessionRefusalOperationState(result.failure.code) === 'settled-rejected'
+    return {
+      outcome: 'rejected',
+      error: result.message,
+      ...(settled ? { settledRefusal: true as const } : {})
+    }
   }
   if ('queued' in result.value && result.value.queued) {
     return result.value.queued.state === 'withdrawn'
       ? {
           outcome: 'rejected',
-          error: translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
+          error: translate('session.structuredSendDelivery.messageNotSent', 'Message not sent'),
+          settledRefusal: true
         }
       : { outcome: 'queued', error: null }
   }

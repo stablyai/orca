@@ -16,7 +16,11 @@ import {
   sendLauncherDraft,
   type LauncherSend
 } from './launcher-sent-drafts'
-import { forgetClearedLauncherStart } from './launcher-start-id'
+import {
+  flushLauncherStart,
+  forgetClearedLauncherStart,
+  launcherStartKey
+} from './launcher-start-id'
 import { recordTerminalInputHistory } from '../../terminal/history/terminal-input-history'
 
 /** The typed task's row, which words dictated after the launcher closed also go to. */
@@ -89,14 +93,17 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
   useAppLeavesForeground(() => {
     if (key) {
       flushPendingDraftRow(key)
+      flushPendingDraftRow(launcherStartKey(key))
     }
   })
   useEffect(() => {
     if (!key) {
       return
     }
+    const startKey = launcherStartKey(key)
     let stale = false
     let stopRecovering: (() => void) | undefined
+    void loadDurableDraftFields(startKey, hostId, attempt ? 'retry' : undefined)
     void loadDurableDraftFields(key, hostId, attempt ? 'retry' : undefined).then((loaded) => {
       if (loaded && !stale) {
         stopRecovering = keepRecoveringSends({ key, hostId })
@@ -105,7 +112,10 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
         setStatus(loaded ? 'loaded' : 'failed')
       }
     })
-    const flush = () => flushPendingDraftRow(key)
+    const flush = () => {
+      flushPendingDraftRow(key)
+      flushPendingDraftRow(startKey)
+    }
     const unsubscribe = onPageAppInactive(flush)
     return () => {
       stale = true
@@ -196,7 +206,9 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
           'sending',
           'start'
         ])
-      if (!(await save()) && !(await save())) {
+      const saved = (await save()) || (await save())
+      await flushLauncherStart(key)
+      if (!saved) {
         return translate(
           'newWorkspace.launcher.draftSaveFailed',
           'Couldn’t save draft changes. Check the workspace before sending again.'
