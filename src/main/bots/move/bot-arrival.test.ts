@@ -2,118 +2,40 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { BotArrivalState } from '#shared/bots/move/bot-move'
-import { Store } from '../../persistence/loading-store/store'
-import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
-import { BotController } from '../core/bot-controller'
+import { basename, join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { closeTestStores } from '../../persistence/persistence-test-harness'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
+import { workHere } from './bot-moved-work'
 
-const BOT_ID = 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11'
-const move = {
-  moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
-  botId: BOT_ID,
-  installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
-  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
-}
-const otherMove = { ...move, moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
-type ArrivedChat = NonNullable<BotArrivalState['chats']>[number]
-const chatOf = (sessionId: string, file = sessionId, copy = 1): ArrivedChat => ({
-  sessionId,
-  copy,
-  botMove: move.moveId,
-  installationId: move.installationId,
-  targetInstallationId: move.targetInstallationId,
-  targetSessionId: `${sessionId}-there`,
-  file: { id: file, byteLength: 1, sha256: '' },
-  label: 'MacBook',
-  worktree: 'id:none',
-  agent: 'codex'
-})
+import {
+  BOT_ID,
+  move,
+  otherMove,
+  chatOf,
+  input,
+  root,
+  homes,
+  waiting,
+  textOfFile,
+  textOf,
+  start,
+  arrive,
+  sendHome,
+  failSaveOf,
+  take,
+  type ArrivedChat,
+  type Says
+} from './bot-arrival.test-fixture'
+
 // Windows makes links only for some users.
 const canLink = process.platform !== 'win32'
-const input = { name: 'Scout', agent: 'codex' } as const
-
-let root: string
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'orca-bot-arrival-'))
-  installFakeAppEnvironment({ getPath: () => root })
-})
-afterEach(async () => {
-  await closeTestStores()
-  rmSync(root, { recursive: true, force: true })
-})
-
-const homes = () => (existsSync(join(root, 'bots')) ? readdirSync(join(root, 'bots')) : [])
-const waiting = () => readdirSync(join(root, 'arriving-bots'))
-const textOf = (...path: string[]) => readFileSync(join(root, ...path), 'utf8')
-
-/** This computer, started on what the last run left on disk. */
-function start() {
-  const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
-  const deps = {
-    getStore: () => store,
-    notifyBotsWritten: () => {},
-    createFolderWorkspace: async (home: Parameters<Store['createFolderWorkspace']>[0]) =>
-      store.createFolderWorkspace(home),
-    deleteFolderWorkspace: async (id: string) => store.removeFolderWorkspace(id),
-    deleteBotAutomations: async () => {},
-    installArrivedChat: async (_chat: ArrivedChat, _file: string, _worktree: string) => {},
-    botsRoot: () => join(root, 'bots'),
-    slackIconsRoot: () => join(root, 'icons'),
-    shareRolesFile: () => join(root, 'roles.json'),
-    filesystem: { ...localBotHomeFilesystem }
-  }
-  const bots = new BotController(deps)
-  return {
-    store,
-    deps,
-    bots,
-    arrivals: bots.arrivals,
-    stop: () => store.freezeWritesAsync(),
-    live: () => bots.list().map(({ id, name }) => [id, name])
-  }
-}
-const arrive = async (to: ReturnType<typeof start>) => {
-  expect(await to.arrivals.arrive(move, input)).toBe('absent')
-  return sendHome(to, 1)
-}
-const sendHome = (to: ReturnType<typeof start>, copy: number, soul = 'I am Scout') =>
-  to.arrivals.keepHome(move, copy, async (folder) => {
-    mkdirSync(folder)
-    writeFileSync(join(folder, 'SOUL.md'), soul)
-    return folder
-  })
-
-/** The first write that holds `state` fails, once `meanwhile` has run. */
-function failSaveOf(store: Store, state: string, meanwhile = () => {}) {
-  const flush = store.flushPendingOrThrowAsync
-  let failed = false
-  vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementation(async (...args) => {
-    if (!failed && store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.state === state) {
-      failed = true
-      meanwhile()
-      await new Promise((resolve) => setImmediate(resolve))
-      throw new Error('disk full')
-    }
-    return flush(...args)
-  })
-}
-
-const take = async (to: string) => {
-  mkdirSync(dirname(to), { recursive: true })
-  writeFileSync(to, `rows of ${basename(to)}`)
-}
 
 // Two computers acting as one bot, or none: what this one decided must outlive a stop and a late ask.
 describe('a bot that moves here', () => {
@@ -126,8 +48,7 @@ describe('a bot that moves here', () => {
     await first.stop()
 
     const second = start()
-    await second.arrivals.resume()
-    expect(await second.arrivals.arrive(move, input)).toBe('absent')
+    expect(await second.arrivals.arrive(move, input)).toMatchObject({ answer: 'absent' })
     expect(await second.arrivals.open(move)).toBe('arrived')
     expect([second.live(), homes(), waiting()]).toEqual([[[BOT_ID, 'Scout']], ['scout'], []])
     expect(textOf('bots', 'scout', 'SOUL.md')).toBe('I am Scout')
@@ -136,7 +57,7 @@ describe('a bot that moves here', () => {
 
     const third = start()
     expect(await third.arrivals.cancel(move)).toBe('arrived')
-    expect(await third.arrivals.arrive(move, input)).toBe('arrived')
+    expect(await third.arrivals.arrive(move, input)).toMatchObject({ answer: 'arrived' })
     expect([third.live(), homes()]).toEqual([[[BOT_ID, 'Scout']], ['scout']])
     await third.bots.delete({ botId: BOT_ID, deleteFolder: true })
     await third.stop()
@@ -156,7 +77,7 @@ describe('a bot that moves here', () => {
 
     const second = start()
     for (const cancelled of [move, otherMove]) {
-      expect(await second.arrivals.arrive(cancelled, input)).toBe('cancelled')
+      expect(await second.arrivals.arrive(cancelled, input)).toMatchObject({ answer: 'cancelled' })
       expect(await second.arrivals.open(cancelled)).toBe('cancelled')
     }
     expect([second.live(), homes(), waiting()]).toEqual([[], [], []])
@@ -305,11 +226,11 @@ describe('a bot that moves here', () => {
     const { arrivals } = first
     const sameMove = { ...move, botId: 'd2c1b8ef-7a1f-4e1d-8b64-1ea06a105b22' }
     const asked = await Promise.allSettled(
-      [move, sameMove, otherMove].map((each, index) =>
+      [move, sameMove].map((each, index) =>
         arrivals.arrive(each, { ...input, name: `Scout ${index}` })
       )
     )
-    expect(asked.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'rejected'])
+    expect(asked.map(({ status }) => status)).toEqual(['fulfilled', 'rejected'])
     await expect(arrivals.cancel(sameMove)).rejects.toThrow('bot_move_conflict')
     for (const bad of [{ botId: '/../../outside' }, { botId: 'a'.repeat(300) }, { moveId: '' }]) {
       await expect(arrivals.arrive({ ...otherMove, ...bad }, input)).rejects.toThrow()
@@ -319,6 +240,16 @@ describe('a bot that moves here', () => {
     expect(await arrivals.open(move)).toBe('arrived')
     await expect(arrivals.arrive(otherMove, input)).rejects.toThrow('bot_move_bot_exists')
     expect(first.live()).toEqual([[BOT_ID, 'Scout 0']])
+  })
+
+  // A restart cut it off from the desktop that brought it; only one the cloud was asked for can still come.
+  it('throws an unfinished copy away at the next start', async () => {
+    const first = start()
+    await arrive(first)
+    await first.stop()
+    const second = start()
+    await second.arrivals.resume()
+    expect([await second.arrivals.decision(move), waiting()]).toEqual(['cancelled', []])
   })
 
   it('makes no room while this computer is signed out of Orca Cloud', async () => {
@@ -580,6 +511,180 @@ describe('a bot that moves here', () => {
     ])
     const { path } = second.store.parts.bots.getBotOfferRow('botArrival', move.moveId)!
     expect(path).toBeUndefined()
+  })
+
+  // Else its old automations run beside the new ones, or the new ones never.
+  it('comes back in place of what it left here, also when the first save fails', async () => {
+    const to = start()
+    const { store, arrivals } = to
+    await arrive(to)
+    await arrivals.open(move)
+    const bot = store.getBots()[0]!
+    const old = store.createAutomation({
+      name: 'Each morning',
+      prompt: 'Look',
+      agentId: 'codex',
+      bot: { botId: BOT_ID, runsIn: 'new', resultsTo: 'none' },
+      projectId: '',
+      workspaceMode: 'existing',
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0',
+      dtstart: 1_700_000_000_000
+    })
+    store.parts.bots.saveBotOfferRow('botDeparture', BOT_ID, { move, state: 'gone', bot })
+    store.removeBot(bot)
+    const work = {
+      workspace: 'there',
+      automations: [{ ...old, id: 'new', name: 'Each evening' }],
+      runs: [],
+      clocks: {},
+      links: [],
+      actsFor: {}
+    }
+    const actsFor = {
+      listBotConversationActsFor: () => new Map(),
+      recordBotConversationActsFor: () => {}
+    }
+    Object.assign(to.deps, {
+      writeMovedRecords: async (
+        _move: typeof move,
+        _path: string,
+        _chats: object,
+        home: string
+      ) => ({
+        settings: {},
+        keep: workHere({ store, actsFor }, BOT_ID, work, home),
+        live: () => {}
+      })
+    })
+    await arrivals.arrive(otherMove, input)
+    await arrivals.keepHome(otherMove, 1, async (folder) => void mkdirSync(folder))
+    const flush = store.flushPendingOrThrowAsync
+    let failed = false
+    vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementation(async (...args) => {
+      if (!failed && store.getBots().length) {
+        failed = true
+        throw new Error('disk full')
+      }
+      return flush(...args)
+    })
+    expect(await arrivals.open(otherMove)).toBe('absent')
+    const departure = () => store.parts.bots.getBotOfferRow('botDeparture', BOT_ID)?.state
+    expect([failed, departure(), store.listAutomations(), to.live()]).toEqual([
+      true,
+      'gone',
+      [],
+      []
+    ])
+    store.parts.bots.saveBotOfferRow('botDeparture', BOT_ID)
+    expect(store.listAutomations()).toMatchObject([{ id: old.id, nextRunAt: old.nextRunAt }])
+    store.parts.bots.saveBotOfferRow('botDeparture', BOT_ID, { move, state: 'gone', bot })
+    expect(await arrivals.open(otherMove)).toBe('arrived')
+    expect([departure(), to.live()]).toEqual([undefined, [[BOT_ID, 'Scout']]])
+    expect(store.listAutomations()).toMatchObject([{ id: 'new' }])
+  })
+
+  // The old computer hears from the cloud that the bot went: then it must be here, whatever got lost.
+  it.each([
+    { left: 'taken by this one', says: { state: 'taken', here: true }, ends: [[BOT_ID, 'Scout']] },
+    { left: 'taken by another', says: { state: 'taken', here: false }, ends: [] },
+    { left: 'called off', says: { state: 'cancelled', here: false }, ends: [] },
+    { left: 'unknown to the cloud', says: { error: 'unknown_move' }, ends: [] }
+  ])('hears at the next start that the move was $left', async ({ says, ends }) => {
+    const first = start()
+    await arrive(first)
+    expect(await first.arrivals.take(move)).toBe('absent')
+    // The old one's word alone decides nothing any more.
+    expect(await first.arrivals.cancel(move)).toBe('absent')
+    expect([first.live(), waiting().length]).toEqual([[], 1])
+    await first.stop()
+    await closeTestStores()
+
+    const second = start(() => says)
+    await second.arrivals.resume()
+    await vi.waitFor(() => expect(second.store.parts.bots.getBotArrivals()).toEqual([]))
+    expect([second.live(), waiting(), second.asked]).toEqual([ends, [], [undefined]])
+    await second.stop()
+    await closeTestStores()
+    expect(start().live()).toEqual(ends)
+  })
+
+  it('asks again until the cloud answers, and takes nothing by asking', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      let answer: ReturnType<Says> = null
+      const here = start(() => answer)
+      await arrive(here)
+      expect(await here.arrivals.take(move)).toBe('absent')
+      await vi.waitFor(() => expect(here.asked).toEqual(['take', undefined]))
+      answer = { state: 'open', here: false }
+      await vi.waitFor(async () => {
+        await vi.advanceTimersByTimeAsync(3_000)
+        expect(here.asked.length).toBeGreaterThan(2)
+      })
+      expect([here.live(), here.asked.filter(Boolean)]).toEqual([[], ['take']])
+      answer = { state: 'taken', here: true }
+      await vi.waitFor(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(here.live()).toEqual([[BOT_ID, 'Scout']])
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // The cloud may have given the bot to this computer: then the checked copy is all there is of it.
+  it('keeps the copy it asked with until the move is decided', async () => {
+    let answer: ReturnType<Says> = null
+    const here = start(() => answer)
+    const installed: string[] = []
+    here.deps.installArrivedChat = async (_chat, file) => void installed.push(textOfFile(file))
+    await arrive(here)
+    await here.arrivals.keepChat(move.moveId, chatOf('one'), take)
+    expect(await here.arrivals.take(move)).toBe('absent')
+    const changed = () => [
+      sendHome(here, 2, 'I am broken'),
+      here.arrivals.keepChat(move.moveId, chatOf('one', 'newer', 2), take),
+      here.arrivals.keepChat(
+        move.moveId,
+        { ...chatOf('one', 'one', 2), file: { id: 'one', byteLength: 6, sha256: '' } },
+        async (to) => writeFileSync(to, 'broken')
+      )
+    ]
+    const refused = async () => {
+      for (const done of await Promise.allSettled(changed())) {
+        expect(String(done.status === 'rejected' && done.reason)).toContain('bot_move_changed')
+      }
+    }
+    await refused()
+    // A refusal now says nothing about the one before, whose answer was lost.
+    answer = { error: 'not_yet' }
+    expect(await here.arrivals.take(move)).toEqual({ refused: 'not_yet' })
+    await refused()
+    answer = { state: 'taken', here: true }
+    expect(await here.arrivals.take(move)).toBe('arrived')
+    expect([here.live(), textOf('bots', homes()[0]!, 'SOUL.md'), installed]).toEqual([
+      [[BOT_ID, 'Scout']],
+      'I am Scout',
+      ['rows of one']
+    ])
+  })
+
+  it('takes the bot only when the cloud gives it', async () => {
+    let answer: ReturnType<Says> = { error: 'not_yet' }
+    const here = start(() => answer)
+    await expect(here.arrivals.take(move)).rejects.toThrow('bot_move_changed')
+    await here.arrivals.arrive(move, input)
+    await expect(here.arrivals.take(move)).rejects.toThrow('bot_move_changed')
+    expect(here.asked).toEqual([])
+    await sendHome(here, 1)
+    expect(await here.arrivals.take(move)).toEqual({ refused: 'not_yet' })
+    expect([here.live(), waiting().length]).toEqual([[], 1])
+    // Refused for sure, so what changed since may still come.
+    await sendHome(here, 2)
+    answer = { state: 'taken', here: true }
+    expect(await here.arrivals.take(move)).toBe('arrived')
+    expect([here.live(), waiting()]).toEqual([[[BOT_ID, 'Scout']], []])
   })
 
   it('has its workspace on disk before a chat names it', async () => {

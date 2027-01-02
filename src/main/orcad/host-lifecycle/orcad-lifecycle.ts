@@ -22,7 +22,7 @@ import {
 import { ORCAD_BUNDLED_LAUNCHER_ENV } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
 import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
-import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
+import { ORCAD_EXIT_FAILED, resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -61,6 +61,11 @@ export type OrcadShutdownTrigger = (
 ) => boolean
 
 let installedShutdown: OrcadShutdownTrigger | null = null
+
+/** A failed start cleans up by itself; this bounds that, so a stuck cleanup cannot keep the process. */
+export function stopFailedOrcadStart(): void {
+  installedShutdown?.('a start that could not publish', undefined, ORCAD_EXIT_FAILED)
+}
 
 /** Deduplicate launcher/child signals into one bounded stop; onFailed retracts clean-stop records. */
 export function installOrcadShutdownSignals(

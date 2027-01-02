@@ -172,28 +172,63 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
 }
 
 const MODEL_NOT_RESTORED = 'Could not restore model '
+const NO_API_KEY_FOR = /\bNo API key(?: found)? for (\S+)/
 // A saved selector may pin an upstream and a thinking level (`id@upstream:high`); `:free` is part of the id.
 const SAVED_MODEL_QUALIFIERS =
   /^(?:@[^:]+)?(?::(?:off|auto|minimal|low|medium|high|xhigh|max|persistent))?$/
 
-// session/load fails alike for a signed-out provider and a removed model, but OMP lists only
-// signed-in providers' models, so the list tells them apart.
-const savedModelMayReturn: AcpDialect['savedModelMayReturn'] = (error, listed, picked) => {
+function sameProvider(modelId: string, provider: string): boolean {
+  return modelId.toLowerCase().startsWith(`${provider.toLowerCase()}/`)
+}
+
+// session/load fails alike for a signed-out provider and a removed model; when `provider/` is
+// absent from the replacement list, `/model` on the replacement session tells them apart.
+const savedModelMayReturn: AcpDialect['savedModelMayReturn'] = async (
+  error,
+  listed,
+  picked,
+  probe
+) => {
   const details = errorDetails(error)
   if (!details?.startsWith(MODEL_NOT_RESTORED)) {
     return undefined
   }
-  const saved = details.slice(MODEL_NOT_RESTORED.length)
+  const saved = details.slice(MODEL_NOT_RESTORED.length).trim()
   const provider = saved.split('/', 1)[0]
-  if (listed.some((id) => id.startsWith(`${provider}/`))) {
+  if (listed.some((id) => sameProvider(id, provider))) {
+    const savedLower = saved.toLowerCase()
     return listed.some(
-      (id) => saved.startsWith(id) && SAVED_MODEL_QUALIFIERS.test(saved.slice(id.length))
+      (id) =>
+        savedLower.startsWith(id.toLowerCase()) &&
+        SAVED_MODEL_QUALIFIERS.test(saved.slice(id.length))
     )
-      ? 'listed'
+      ? 'keep'
       : undefined
   }
   // Picking a listed model from another provider is the user's choice to go on there.
-  return picked !== undefined && listed.includes(picked) ? undefined : 'signedOut'
+  if (picked !== undefined && listed.includes(picked)) {
+    return undefined
+  }
+  if (probe && saved.includes('/') && !/\s/.test(saved)) {
+    const probed = await probe(saved)
+    if (probed === 'inconclusive') {
+      return 'keep'
+    }
+    if (probed) {
+      if ('applied' in probed) {
+        return 'keep'
+      }
+      if (probed.refused === 'notSignedIn') {
+        const named = NO_API_KEY_FOR.exec(probed.detail)?.[1]?.replace(/^["']|["'.:,;]+$/g, '')
+        return !named || !named.includes('/') || sameProvider(named, provider)
+          ? 'signedOut'
+          : 'keep'
+      }
+      // Only an explicit "Unknown model" with another working provider proves the model is gone.
+      return probed.unlisted && listed.length > 0 ? undefined : 'keep'
+    }
+  }
+  return 'signedOut'
 }
 
 export const OMP_ACP_DIALECT: AcpDialect = {
@@ -224,6 +259,8 @@ export const OMP_ACP_DIALECT: AcpDialect = {
     noModel: (error) => errorDetails(error)?.startsWith('No model selected.') === true,
     // Checked against published packages: 18.1.8's `/model` matches ids, 18.1.9's resolves roles.
     resolvesSelectorsFrom: '18.1.9',
+    // 19.3.0 awaits provider discovery before session/new answers, so "Unknown model" is authoritative.
+    probesSavedModelFrom: '19.3.0',
     text: (value) => `/model ${value}`,
     reply: modelCommandReply
   },

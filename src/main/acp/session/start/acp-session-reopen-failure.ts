@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -25,10 +27,12 @@ import {
   isAcpAuthenticateFailure,
   temporaryAcpProviderAnswer
 } from '../../transport/acp-errors'
-import type { AcpDialect } from '../../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpSavedModelProbe } from '../../acp-dialects/acp-dialect'
 import type { InitializeResponse } from '../../generated/acp-protocol.generated'
+import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
+import { acpPromptErrorDetail } from '../../turns/acp-prompt-failure'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
 import { retryAcpRequest } from '../../protocol/acp-request-retry'
 import { withAcpStartupDiagnostic } from './acp-startup-diagnostic'
@@ -113,9 +117,129 @@ export async function reopenAcpSession<Opened>(input: {
   }
 }
 
+const SAVED_MODEL_PROBE_TIMEOUT_MS = 5_000
+
+async function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted()
+  // Prevent an unhandled rejection if abort wins before the underlying call settles.
+  promise.catch(() => undefined)
+  let onAbort = (): void => {}
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(abortSignalReason(signal))
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  try {
+    return await Promise.race([promise, aborted])
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
+/** Probes the saved model selector through the agent's model command on an already-open replacement
+ *  session so a removed/disabled provider is not mistaken for a signed-out one. */
+export function createAcpSavedModelProbe(input: {
+  dialect: AcpDialect
+  connection: Pick<AcpStructuredConnection, 'sideCommand' | 'subscribe' | 'cancel'>
+  options: Pick<AcpStructuredOptions, 'commandReply'>
+  initialized: InitializeResponse
+  launchVersion?: string | null
+  replacementSessionId: string
+  signal: AbortSignal
+  assertStarting: () => void
+  timeoutMs?: number
+}): AcpSavedModelProbe {
+  const {
+    dialect,
+    connection,
+    options,
+    initialized,
+    replacementSessionId,
+    signal,
+    assertStarting
+  } = input
+  const timeoutMs = Math.min(
+    input.timeoutMs ?? SAVED_MODEL_PROBE_TIMEOUT_MS,
+    SAVED_MODEL_PROBE_TIMEOUT_MS
+  )
+  return async (selector) => {
+    const modelCommand = dialect.modelCommand
+    const requiredVersion = modelCommand?.probesSavedModelFrom
+    const version = initialized.agentInfo?.version.trim() || input.launchVersion
+    if (
+      !modelCommand ||
+      !requiredVersion ||
+      !connection.sideCommand ||
+      !version ||
+      !hasReachedAppVersion(version, requiredVersion)
+    ) {
+      return undefined
+    }
+    assertStarting()
+    let replyText = ''
+    let settled = false
+    options.commandReply = ''
+    const unsubscribe = connection.subscribe((event) => {
+      if (
+        settled ||
+        event.kind !== 'known' ||
+        event.notification.sessionId !== replacementSessionId
+      ) {
+        return
+      }
+      const { update } = event.notification
+      if (update.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text') {
+        replyText += update.content.text
+      }
+    })
+    const finishCapture = (): void => {
+      if (!settled) {
+        settled = true
+        unsubscribe()
+      }
+    }
+    const onAbort = (): void => {
+      void connection.cancel().catch(() => undefined)
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    try {
+      const result = await raceAbort(
+        connection.sideCommand(modelCommand.text(selector), timeoutMs, finishCapture),
+        signal
+      )
+      assertStarting()
+      if (result.stopReason !== 'end_turn' || !replyText.trim()) {
+        return 'inconclusive'
+      }
+      return modelCommand.reply(replyText)
+    } catch (error) {
+      assertStarting()
+      if (!settled) {
+        void connection.cancel().catch(() => undefined)
+      }
+      if (
+        error instanceof AcpAuthRequiredError ||
+        (error instanceof AcpAgentError && dialect.authenticationRequired?.(error) === true)
+      ) {
+        return {
+          refused: 'notSignedIn',
+          detail: acpPromptErrorDetail(dialect, error)
+        }
+      }
+      return 'inconclusive'
+    } finally {
+      signal.removeEventListener('abort', onAbort)
+      unsubscribe()
+      // On an unsettled timeout, keep absorbing until the handshake discards the lane and closes the session.
+      if (settled) {
+        options.commandReply = null
+      }
+    }
+  }
+}
+
 /** Closes the unused replacement session, then fails the start so the chat keeps its saved one. */
 export async function failKeepingSavedAcpSession(
-  reason: 'listed' | 'signedOut',
+  reason: 'keep' | 'signedOut',
   refusal: AcpAgentError,
   connection: Pick<AcpStructuredConnection, 'closeSession'>,
   initialized: InitializeResponse,
