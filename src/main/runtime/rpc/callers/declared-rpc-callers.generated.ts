@@ -480,6 +480,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.plugin.signIn': CALLERS_17,
   'bots.plugin.state': CALLERS_8,
   'bots.plugin.stopSignIn': CALLERS_17,
+  'bots.projectChoices': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none', member: false, withLevels: true }
+  },
   'bots.request.outcome': CALLERS_1,
   'bots.resultPlaces': CALLERS_1,
   'bots.roster': CALLERS_5,
@@ -491,7 +495,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.share.status': CALLERS_1,
   'bots.share.stop': CALLERS_1,
   'bots.share.view': CALLERS_1,
-  'bots.skillProjects.scan': CALLERS_1,
+  'bots.skillProjects.scan': CALLERS_13,
   'bots.slack.adoptApp': CALLERS_9,
   'bots.slack.forgetGrant': CALLERS_14,
   'bots.slack.handOff': CALLERS_9,
