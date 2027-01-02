@@ -62,9 +62,7 @@ function SelectTextHeader({
   const [divider] = useState(() => new Animated.Value(1).interpolate(ALWAYS))
   return (
     // Stays at the top of the sheet while a long message scrolls under it.
-    <SheetPageBarContext
-      value={{ inset: layout.groupInset, dividerOpacity: divider, onGlass: true }}
-    >
+    <SheetPageBarContext value={{ inset: layout.groupInset, dividerOpacity: divider }}>
       <View {...KEEP_SELECTION_PROPS} style={{ display: 'contents' }}>
         <SheetHeader
           title={t('chat.messageActionsSheet.selectText', 'Select text')}

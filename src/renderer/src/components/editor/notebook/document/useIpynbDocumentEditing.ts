@@ -122,10 +122,7 @@ export function useIpynbDocumentEditing({
       }
     }
     draftBasesRef.current = nextBases
-    const nextContent = updateIpynbCellSources(
-      latest ?? contentRef.current,
-      rebase.updates.filter(({ index, source }) => source !== cells[index]?.source)
-    )
+    const nextContent = updateIpynbCellSources(latest ?? contentRef.current, rebase.updates)
     // Why: unchanged text is republished only to recompute dirty after this view's own typing.
     if (hadTimer || rebase.dropped.length > 0 || nextContent !== contentRef.current) {
       contentRef.current = nextContent
