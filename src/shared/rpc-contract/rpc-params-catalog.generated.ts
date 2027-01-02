@@ -939,6 +939,7 @@ import {
   PairedServerServersParams,
   PairedServerSetAccessParams
 } from './paired-server-asks-params'
+import { PipelineList, PipelineShow, PipelineValidate } from './pipelines/pipeline-params'
 import {
   PluginCatalogAddParams,
   PluginCatalogRemoveParams,
@@ -2525,6 +2526,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
   'pairing.renewPhonePass': RenewPhonePassParamsSchema,
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
+  'pipelines.list': PipelineList,
+  'pipelines.show': PipelineShow,
+  'pipelines.validate': PipelineValidate,
   'plugins.catalogAdd': PluginCatalogAddParams,
   'plugins.catalogList': null,
   'plugins.catalogRemove': PluginCatalogRemoveParams,

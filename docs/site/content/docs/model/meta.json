@@ -5,6 +5,7 @@
     "worktrees",
     "multi-repo-projects",
     "orca-yaml",
+    "pipelines",
     "secrets-and-environment",
     "tabs-panes-splits",
     "agents-sessions",

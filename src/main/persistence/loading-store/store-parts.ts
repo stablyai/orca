@@ -18,6 +18,7 @@ import { FolderParentLineagePersistence } from './workspace-lineage/folder-paren
 import { WorktreeIdentityAdoption } from './workspace-lineage/worktree-identity-adoption'
 import { ProjectCollectionOperations } from './project-catalog/project-collection-operations'
 import { AutomationPersistence } from './automation-state/automation-persistence'
+import { PipelinePersistence } from './pipeline-state/pipeline-persistence'
 import { MobileTabSelectionPersistence } from './profile-preferences/mobile-tab-selection-persistence'
 import { BotPersistence } from './bot-state/bot-persistence'
 import { CodexResetCreditPersistence } from './codex-reset-credits/codex-reset-credit-persistence'
@@ -128,6 +129,7 @@ export function createStoreParts(runtime: StoreRuntimeState) {
     layoutCommands,
     ptyBindings: new PtyBindingPersistenceOperations(runtime, sessions, writes),
     automations: new AutomationPersistence(runtime, flushBarriers, preferences),
+    pipelines: new PipelinePersistence(runtime),
     mobileTabSelections: new MobileTabSelectionPersistence(runtime, scheduling),
     sparsePresets: new SparsePresetPersistence(runtime, scheduling),
     retiredWorktreeNames: new RetiredWorktreeNamePersistence(runtime, scheduling),
