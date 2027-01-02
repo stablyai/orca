@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
-import { decodeMountInfoField } from '../wsl/filesystem/wsl-guest-drive-mountinfo'
+import { visibleMountPoints } from '../wsl/filesystem/wsl-guest-drive-mountinfo'
 import { lstat, readdirWithFileTypes, readUtf8File, realpath } from './asar-transparent-fs'
 import { describeRemovalFailure } from './host-tree-removal-failure'
 
@@ -18,8 +18,7 @@ const PERMISSION_CODES = new Set(['EACCES', 'EPERM', 'EROFS'])
  */
 export async function readMountPoints(): Promise<string[]> {
   if (process.platform === 'linux') {
-    const mountInfo = await readUtf8File('/proc/self/mountinfo').catch(() => '')
-    return mountInfo.split('\n').map((line) => decodeMountInfoField(line.split(' ')[4] ?? ''))
+    return visibleMountPoints(await readUtf8File('/proc/self/mountinfo').catch(() => ''))
   }
   if (process.platform === 'darwin') {
     const mounts = await runProcess({
