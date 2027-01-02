@@ -10,6 +10,7 @@ import {
   setWslHostDistroId
 } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { wslHostAddRefusalText } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   OrcadManagedIdentityError,
@@ -90,7 +91,12 @@ export async function connectReplacedWslDistro(
           port.connector.readOrcadPublicKey(distro)
         )
     if (sharing) {
-      throw new Error(sharing.message)
+      // The SSH text's steps are for an Add; this host is already added.
+      throw new Error(
+        sharing.sharedServer
+          ? wslHostAddRefusalText('serverSavedHere', sharing.errorParams).text
+          : sharing.message
+      )
     }
     port.connector.forgetPairingFailures?.(environmentId)
     await (found

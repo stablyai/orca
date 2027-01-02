@@ -223,11 +223,14 @@ function DialogContent({
         {...props}
         {...initialFocusRingHandlers}
         ref={contentRef}
+        onMouseDownCapture={(event) => {
+          props.onMouseDownCapture?.(event)
+          // Destructive only: a press on Cancel must move the focus there, or Enter gives the other answer.
+          ignoreRepeatedClick(event, true)
+        }}
         onClickCapture={(event) => {
           props.onClickCapture?.(event)
-          if (initialFocus) {
-            ignoreRepeatedClick(event)
-          }
+          ignoreRepeatedClick(event, initialFocus === undefined)
         }}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)

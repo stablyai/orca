@@ -28,7 +28,6 @@ import type { CombinedDiffViewSeed } from './combined-diff-view-seed'
 
 export type CombinedDiffViewRestore = {
   invalidateViewStateCache: () => void
-  latestDomScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
   memoryLeaseRef: React.RefObject<CombinedDiffViewLease | null>
   scrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
   scrollOffsetRef: React.RefObject<number>
@@ -45,6 +44,44 @@ function readSectionChangeCheck(
     area === undefined
       ? isAllMode
       : !changedKeys || changedKeys.has(getUncommittedAreaPathKey({ area, path }))
+}
+
+/** If the file being read is gone, its place falls to one seen above it, else to the next one, or to the last. */
+function moveAnchorToNextSections(
+  anchor: NonNullable<VirtualizedScrollAnchor>,
+  previousSections: readonly DiffSection[],
+  nextSections: readonly DiffSection[]
+): void {
+  // Staging gives a file a new key; it is still the same file. A committed row never stands in for it.
+  const nextKeys = new Set(nextSections.map((section) => section.key))
+  const uncommittedKeys = new Map(
+    nextSections.flatMap(({ area, path, key }) => (area === undefined ? [] : [[path, key]]))
+  )
+  const newKeys = new Map<string, string>()
+  for (const { area, key, path } of previousSections) {
+    const newKey = uncommittedKeys.get(path)
+    if (area !== undefined && newKey !== undefined && !nextKeys.has(key)) {
+      newKeys.set(key, newKey)
+    }
+  }
+  const toNextKey = (key: string): string => newKeys.get(key) ?? key
+
+  const previousKeys = previousSections.map((section) => section.key)
+  const anchorIndex = previousKeys.indexOf(anchor.key)
+  const { fallbackKeys = [], fallbackOffsets = [] } = anchor
+  anchor.key = toNextKey(anchor.key)
+  if (anchorIndex === -1) {
+    anchor.fallbackKeys = fallbackKeys.map(toNextKey)
+    return
+  }
+  const isSeenAbove = (_: unknown, index: number): boolean =>
+    index < fallbackOffsets.length && previousKeys.indexOf(fallbackKeys[index]) < anchorIndex
+  anchor.fallbackOffsets = fallbackOffsets.filter(isSeenAbove)
+  anchor.fallbackKeys = [
+    ...fallbackKeys.filter(isSeenAbove),
+    ...previousKeys.slice(anchorIndex + 1),
+    ...previousKeys.slice(0, anchorIndex).toReversed()
+  ].map(toNextKey)
 }
 
 export function useCombinedDiffViewRestore({
@@ -110,7 +147,6 @@ export function useCombinedDiffViewRestore({
 
   const scrollOffsetRef = useRef(viewSeed.scrollTop)
   const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(viewSeed.scrollAnchor)
-  const latestDomScrollAnchorRef = useRef<VirtualizedScrollAnchor>(viewSeed.scrollAnchor)
 
   // Create the lease before viewer persist/scroll effects can write.
   const memoryLeaseRef = useRef<CombinedDiffViewLease | null>(null)
@@ -243,13 +279,11 @@ export function useCombinedDiffViewRestore({
       pendingIndexOidReloadsRef.current.clear()
       scrollOffsetRef.current = memory?.scrollTop ?? 0
       scrollAnchorRef.current = memory?.scrollAnchor ?? null
-      latestDomScrollAnchorRef.current = scrollAnchorRef.current
       return
     }
 
     scrollOffsetRef.current = memory?.scrollTop ?? 0
     scrollAnchorRef.current = memory?.scrollAnchor ?? null
-    latestDomScrollAnchorRef.current = scrollAnchorRef.current
     // A mount takes drafts from the remembered view; a refresh of the same file keeps its own.
     let draftSourceSections: readonly DiffSection[] = []
     if (initializedEntryState?.viewStateKey !== viewStateKey) {
@@ -257,14 +291,16 @@ export function useCombinedDiffViewRestore({
     } else if (initializedEntryState.ownerKey === ownerKey) {
       draftSourceSections = sectionsRef.current
     }
-    setSections(
-      buildCombinedDiffSections({
-        entries,
-        previousSections: draftSourceSections,
-        restoringView: !initializedEntryState,
-        treeMode
-      })
-    )
+    const nextSections = buildCombinedDiffSections({
+      entries,
+      previousSections: draftSourceSections,
+      restoringView: !initializedEntryState,
+      treeMode
+    })
+    if (scrollAnchorRef.current) {
+      moveAnchorToNextSections(scrollAnchorRef.current, draftSourceSections, nextSections)
+    }
+    setSections(nextSections)
     setSectionHeights({})
     loadedIndicesRef.current.clear()
     loadingIndicesRef.current.clear()
@@ -310,7 +346,6 @@ export function useCombinedDiffViewRestore({
 
   return {
     invalidateViewStateCache,
-    latestDomScrollAnchorRef,
     memoryLeaseRef,
     scrollAnchorRef,
     scrollOffsetRef

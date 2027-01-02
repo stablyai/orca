@@ -7,7 +7,7 @@ import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import { rootAssistantProseWithPages } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
 import {
   structuredAgentSessionTurnFailureDetail,
   structuredAgentSessionTurnFailureLine
@@ -25,7 +25,9 @@ import { observeStructuredSend } from '../../native-chat/agent-session-wire/deli
 import type { BackgroundRunPower } from '../automations/bot-background-run'
 import {
   createBackgroundWait,
+  pagesBeside,
   resolveRunBackgroundWork,
+  runTurnMessage,
   type BackgroundWaitScope
 } from './bot-run-background-work'
 import {
@@ -56,6 +58,8 @@ export type BotTurnEnd = { followedLimit?: true } & (
       turnItemId?: string
       shared?: boolean
       message: string
+      /** The answer with its visual directives, for a place that draws the run's pages. */
+      messageWithPages?: string
       error?: string
       /** The provider's redacted words behind a failed turn. */
       providerDetail?: string
@@ -196,11 +200,17 @@ async function readRunTurn(
     const closedItsChat = chatClosedOnItsOwnTurn(send)
     return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
   }
-  const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
+  const message = shared ? '' : runTurnMessage(items, sent.itemId, outcome)
   return {
     outcome,
     ...(outcome === 'failure' ? { turnItemId: sent.itemId, shared } : {}),
-    message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
+    message,
+    ...(outcome === 'success'
+      ? pagesBeside(
+          message,
+          runTurnMessage(items, sent.itemId, outcome, rootAssistantProseWithPages)
+        )
+      : {}),
     ...(outcome === 'failure'
       ? {
           error: structuredAgentSessionTurnFailureLine(items, sent.itemId),
@@ -395,12 +405,15 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               shared ||= 'shared' in end && end.shared === true
               const { clientMessageId, payloadFingerprint: fingerprint } = next
               send = { ...send, clientMessageId, fingerprint }
+              bgWait.restart()
               continue
             }
             if (next !== 'waiting') {
               const result =
-                shared && 'outcome' in end && end.outcome === 'success'
-                  ? unavailable('shared')
+                shared && 'outcome' in end
+                  ? end.outcome === 'success'
+                    ? unavailable('shared')
+                    : { ...end, shared, message: '' }
                   : end
               return limit?.followed ? { ...result, followedLimit: true } : result
             }

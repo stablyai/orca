@@ -325,7 +325,6 @@ function AgentPickerAgentList({
               selected={entry.agent === pane && !unselected}
               tabStop={entry.agent === pane}
               missing={missing}
-              dimmed={Boolean(matchingAgents?.length) && !matched}
               matched={matched}
               disabledReason={disabledReason}
               variant={variant}
@@ -344,7 +343,6 @@ function AgentPickerAgentList({
           selected={tab.id === pane && !unselected}
           tabStop={tab.id === pane}
           matched={matchingAgents?.includes(tab.id)}
-          dimmed={Boolean(matchingAgents?.length) && !matchingAgents?.includes(tab.id)}
           onClick={tab.onSelect}
         >
           {tab.iconAt?.(18) ?? tab.icon}

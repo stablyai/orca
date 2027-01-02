@@ -81,6 +81,8 @@ type ListRowProps = {
   picker?: boolean
   /** Draws a check: the row is the picked option. */
   selected?: boolean
+  /** Lights the row: the page it opens stands beside the list. */
+  current?: boolean
   /** A checkbox row that draws its own tick: its state for screen readers. */
   checked?: boolean
   /** A row that shows or hides content under it: its state for screen readers. */
@@ -137,6 +139,7 @@ export function ListRow({
   navigates = false,
   picker = false,
   selected,
+  current = false,
   checked,
   expanded,
   destructive = false,
@@ -308,14 +311,16 @@ export function ListRow({
           ? {
               ...inertState,
               ...(checked !== undefined && { checked }),
-              ...(expanded !== undefined && { expanded })
+              ...(expanded !== undefined && { expanded }),
+              ...(current && { selected: true })
             }
           : { ...inertState, checked: selected, selected }
       }
       // The page reads only the aria form.
       aria-checked={selected ?? checked}
+      aria-current={current || undefined}
       testID={testID}
-      style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
+      style={({ pressed }) => [...rowStyle, (pressed || current) && listRowStyles.pressed]}
     >
       {content}
     </Pressable>

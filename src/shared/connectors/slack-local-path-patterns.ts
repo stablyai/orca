@@ -56,3 +56,38 @@ export const REFERENCE = new RegExp(
 )
 export const STARTS_LOCAL = new RegExp(String.raw`^(?:${LOCAL_ROOT}|${WSL_DISTRO})${END}`, 'u')
 export const HOME_PREFIX = new RegExp(String.raw`^(?:${FILE_ROOT})?${HOME}(?=[\\/]|$)`, 'u')
+
+// Chinese and Japanese put no space after a path, so their punctuation can end one. Quotes that other languages share count only before such text.
+const CJK_WORD = String.raw`[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\u30fc]`
+const CLAUSE_MARK = String.raw`[\u3001\u3002\uff01\uff08\uff09\uff0c\uff1a\uff1b\uff1f\u3010\u3011]`
+const CJK_MARK = String.raw`(?:${CLAUSE_MARK}|[\u3008-\u300f\u2018\u2019\u201c\u201d](?=${CLAUSE_MARK}|${CJK_WORD}))`
+const AFTER_EXTENSION = String.raw`(?<=\.\d?[A-Za-z][A-Za-z0-9]{0,15}(?:[:#][LC\d:-]{1,32})?)(?:${CJK_MARK}|[\u2014\u2026]{0,2}${CJK_WORD})`
+// Brackets around part of a folder name are not prose.
+const BRACKETED = String.raw`[\uff08\u3010\u3008\u300a\u300c\u300e\u2018\u201c][^\\/\uff08\uff09\u3008-\u3011\u2018\u2019\u201c\u201d]{0,256}[\uff09\u3011\u3009\u300b\u300d\u300f\u2019\u201d]`
+const NEXT_TARGET = String.raw`(?:${LOCAL_ROOT}${END}|https?:\/\/)`
+const ACCOUNT_PARENT = String.raw`(?:${USERS}|(?<!\$)${HOME_DIR}|User Profiles|Home Folders|${DOCS_AND_SETTINGS})`
+const IN_ACCOUNT_NAME = String.raw`(?<=(?:(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+[^\\/]{0,255}|~[A-Za-z_][A-Za-z0-9._-]{0,63}[\\/])[\\/.,;:!?]*)`
+const OWN_HOME = String.raw`^(?:${FILE_ROOT})?${HOME}`
+// An account name may hold these marks itself, so it ends only at a separator, the end or another target.
+const pathBefore = (prose: string): RegExp => {
+  const stop = String.raw`(?:(?=${prose})(?:(?!${IN_ACCOUNT_NAME})|(?<=${OWN_HOME}[\\/]+))|(?=${CJK_MARK}(?:$|${NEXT_TARGET}))(?<=${OWN_HOME}))`
+  return new RegExp(
+    String.raw`^(?:[\0-\x7f]|(?!${stop})(?:${BRACKETED}|(?!${BRACKETED})[^\0-\x7f]))+(?=${stop})`,
+    'u'
+  )
+}
+export const CJK_TEXT = new RegExp(String.raw`${CJK_WORD}|${CLAUSE_MARK}`, 'u')
+/** The path at the start of a match that runs on into Chinese or Japanese prose. */
+export const PATH_BEFORE_PROSE = pathBefore(`(?:${AFTER_EXTENSION}|(?!${BRACKETED})${CJK_MARK})`)
+/** The same inside quotes or a code span, where only another target shows that the path ended. */
+export const DELIMITED_PATH_BEFORE_PROSE = pathBefore(`${CJK_MARK}${NEXT_TARGET}`)
+/** What must not be left once a match is split: an account name, or a path still written out. */
+export const STILL_PRIVATE = new RegExp(
+  String.raw`${ACCOUNT_PARENT}[\\/]|~[A-Za-z_]|${BARE_BOUNDARY}(?:${LOCAL_ROOT})(?=[\\/])`,
+  'u'
+)
+/** An account name before a space, comma or parenthesis, with the next word: it may belong to the name. */
+export const SPACED_ACCOUNT = new RegExp(
+  String.raw`(?:${ACCOUNT_PARENT}|[\\/]\.\.?)[\\/]+(?=([^\s\\/()]+(?:[\\/][\\/.,;:!?]*)?[ (),]+[^\s\\/()]*))`,
+  'gu'
+)

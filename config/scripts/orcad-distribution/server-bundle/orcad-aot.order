@@ -4186,7 +4186,7 @@ M 1659 src/main/daemon/terminal-host/terminal-host-handover-bundle.ts
 F 1659 0 b0 - 1:1
 M 1660 src/main/daemon/protocol/daemon-launch-note-protocol.ts
 F 1660 0 b0 - 1:1
-M 1661 src/main/network/macos-system-resolver-health.ts
+M 1661 src/main/daemon/health/macos-system-resolver-health.ts
 F 1661 0 b0 - 1:1
 M 1662 src/main/macos-permissions/macos-full-disk-access-status.ts
 F 1662 0 b0 - 1:1
@@ -12104,7 +12104,7 @@ M 4517 src/shared/file-write/staged-file-save.ts
 F 4517 0 b0 - 1:1
 M 4518 src/shared/file-write/file-bytes-write.ts
 F 4518 0 b0 - 1:1
-M 4519 src/shared/file-search/mobile-file-content-search.ts
+M 4519 src/shared/file-access/mobile-file-content-search.ts
 F 4519 0 b0 - 1:1
 M 4520 src/shared/file-access/files-runtime-capabilities.ts
 F 4520 0 b0 - 1:1
@@ -17405,9 +17405,9 @@ M 7076 src/main/persistence/loading-store/codex-reset-credits/codex-reset-credit
 F 7076 0 b0 - 1:1
 M 7077 src/main/remote-layout-snapshot/remote-layout-snapshot-persistence.ts
 F 7077 0 b0 - 1:1
-M 7078 src/main/host-repo-catalog-snapshot/host-repo-catalog-snapshot-persistence.ts
+M 7078 src/main/persistence/tracking-repos/host-repo-catalog-snapshot-persistence.ts
 F 7078 0 b0 - 1:1
-M 7079 src/main/ports/paired-forwards/paired-port-forward-persistence.ts
+M 7079 src/main/persistence/loading-store/paired-port-forward-persistence.ts
 F 7079 0 b0 - 1:1
 M 7080 src/main/persistence/loading-store/project-catalog/sparse-preset-persistence.ts
 F 7080 0 b0 - 1:1

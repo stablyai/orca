@@ -4,10 +4,12 @@ import {
   actsForOwner,
   askedBy,
   distinctAskers,
+  isOnePerson,
   whoAsked,
   OWNER_ACTS_FOR,
   type BotRequestAsker,
-  type BotRequestPerson
+  type BotRequestPerson,
+  type DispatchAsker
 } from '#shared/bots/access/bot-acts-for'
 import { inlineUntrusted } from '#shared/quoted-text-fence'
 import type { Bot } from '#shared/bot-types'
@@ -143,11 +145,13 @@ export function turnPersonOf(whom?: BotRequestPerson): ConnectorTurnPerson | und
 }
 
 /** `turnsWorkIsFor` a bot chat's running turn, by who has full access to that bot; undefined for any
- *  other caller. */
+ *  other caller. `forDispatch`: as a Dispatch keeps it, saying too who counts as the owner and whether
+ *  others wrote in the turn. */
 export async function startedWorkIsFor(
   runtime: OrcaRuntimeService,
-  sessionId: string | undefined
-): Promise<BotRequestAsker[] | undefined> {
+  sessionId: string | undefined,
+  forDispatch = false
+): Promise<DispatchAsker[] | undefined> {
   const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   if (!sessionId || !bot) {
     return undefined
@@ -157,17 +161,28 @@ export async function startedWorkIsFor(
     const turn = await runningTurnOf(runtime, sessionId).catch(() =>
       runningTurnOf(runtime, sessionId)
     )
+    const others =
+      forDispatch && !isOnePerson(turn.wrote ?? []) ? { withOthers: true as const } : {}
     const people = peopleTurnIsFor(turn)
     const whom = whomByAccess(runtime, bot.id, people)
     if (isAnother(whom)) {
       const asked = limitedTo(runtime, bot.id, openerOf(turn))
-      return distinctAskers([...whoAsked([askedBy(asked)]).map(askedBy), whom]).map((one) =>
-        relayedUnlessAlone(turn, one)
-      )
+      return distinctAskers([...whoAsked([askedBy(asked)]).map(askedBy), whom]).map((one) => ({
+        ...relayedUnlessAlone(turn, one),
+        ...others
+      }))
     }
     // A teammate with full access in the owner's chat starts and goes on with work as the owner does.
-    const asOwner = whom.kind === 'owner' && turn.askers.some(({ kind }) => kind === 'owner')
-    return asOwner && !actsForOwner(people) ? [...OWNER_ACTS_FOR] : turnsWorkIsFor(turn)
+    if (
+      whom.kind === 'owner' &&
+      turn.askers.some(({ kind }) => kind === 'owner') &&
+      !actsForOwner(people)
+    ) {
+      const [asked] = openerOf(turn)
+      const as = forDispatch && asked?.kind === 'person' ? { as: asked } : {}
+      return [{ kind: 'owner', ...as, ...others }]
+    }
+    return turnsWorkIsFor(turn).map((one) => ({ ...one, ...others }))
   } catch (error) {
     console.warn('[bots] could not read whom a turn starts work for', error)
     return [{ kind: 'unknown', notOwner: true }]
@@ -246,19 +261,16 @@ export async function helperWorksFor(
 type WorkerMail = { to: string; redirectedDispatchId?: string; answers?: boolean }
 
 /** Adds a bot chat's running turn to whom a worker it writes to works for, when the turn is for someone
- *  who may only ask; the owner's own mail changes nothing. Undefined for any other sender. */
+ *  who may only ask; the owner's own mail never widens it. Undefined for any other sender. */
 export function joinsWorkersItMails(
   runtime: OrcaRuntimeService,
   sessionId: string | undefined
 ): Promise<(mail: WorkerMail) => void> | undefined {
   const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   return bot
-    ? startedWorkIsFor(runtime, sessionId).then(
+    ? startedWorkIsFor(runtime, sessionId, true).then(
         (people = []) =>
           ({ to, redirectedDispatchId, answers }) => {
-            if (!isAnother(whomByAccess(runtime, bot.id, people))) {
-              return
-            }
             const db = runtime.parts.orchestration.getOrchestrationDb()
             const id =
               redirectedDispatchId ??
@@ -268,8 +280,13 @@ export function joinsWorkersItMails(
                     db.dispatchLookup.getActiveDispatchForIdentity(to) ??
                     (answers ? db.dispatchLookup.getLatestDispatchForTerminal(to) : undefined)
                   )?.id)
-            if (id) {
+            if (!id) {
+              return
+            }
+            if (isAnother(whomByAccess(runtime, bot.id, people))) {
               db.dispatchBriefs.joinDispatchActsFor(id, people, answers)
+            } else {
+              db.dispatchBriefs.keepAnswerWithAsker(id, people)
             }
           }
       )

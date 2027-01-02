@@ -129,7 +129,14 @@ export const BOT_FAILURE_COPY = {
   composioKeyCantCreateSessions:
     'This Composio key can’t create sessions. It needs {{permission}}.',
   composioKeyNeedsPermission: 'This Composio key is missing a permission. It needs {{permission}}.',
-  composioKeyMissingPermission: 'This Composio key is missing a permission Orca needs.'
+  composioKeyMissingPermission: 'This Composio key is missing a permission Orca needs.',
+  deleteChatsUnavailable: "Orca can't open this bot's chats right now, so nothing was deleted.",
+  deleteWorkerRunning:
+    "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
+  deleteSharedWorkspace: "Another bot uses this bot's workspace, so it can't be deleted.",
+  deleteTrashFailed: "Couldn't move its files to the Trash, so nothing was deleted.",
+  deleteRecycleBinFailed: "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+  deleteUnfinished: "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
 } as const
 
 export type BotFailureCode = keyof typeof BOT_FAILURE_COPY

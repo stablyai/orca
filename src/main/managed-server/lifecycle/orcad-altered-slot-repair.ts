@@ -1,4 +1,4 @@
-/** Installs an SSH host's active server again when that server refuses to start because its own files changed. */
+/** Installs an SSH host's active server again when its program is gone, or when it refuses to start because its own files changed. */
 import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
 import { errorMessage } from '#shared/errors/error-message'
 import {
@@ -7,6 +7,7 @@ import {
   ORCAD_PREFLIGHT_MISMATCH_MESSAGE
 } from '#shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { orcadRuntimePairOf } from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import {
   isSshCommandExitError,
@@ -16,17 +17,25 @@ import { isOrcadLaunchFailure } from '../activation/orcad-launch-failure'
 import {
   orcadSlotDir,
   slotLiveness,
-  type OrcadSlotIdentity,
   type OrcadSlotOptions
 } from '../activation/orcad-recovery-slot'
 import { readOrcadRuntimeFallbackState } from '../activation/orcad-runtime-fallback-store'
 import { isSshOrcadHostTarget } from '../install/orcad-host-transport'
 import type { PackedSlotSource } from '../install/orcad-packed-slot-upload'
+import { OrcadProgramMissingError } from '../install/orcad-remote-build-hash'
 import { orcadLivenessProvenExited } from '../install/orcad-remote-launch'
 import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
+import { readOrcadRemote } from '../install/orcad-remote-runtime-control'
+import {
+  ORCAD_INSTALL_MODEL,
+  ORCAD_STANDALONE_INSTALL_MODEL
+} from '../install/remote-install-model'
 import { installOrcadSlot } from './orcad-bun-deploy'
 import { readOrcadBunOffer, slotVersion } from './orcad-bun-offer'
 import { resolveOrcadRuntimeTarget } from './orcad-runtime-target'
+
+/** `ruledOut` says why no further try can help; null while only the host or the link stood in the way. */
+type RepairAttempt = { generation: number; ruledOut: string | null }
 
 type LocalSlot = { localOrcadDir: string; packed?: PackedSlotSource }
 
@@ -34,45 +43,61 @@ type LocalSlot = { localOrcadDir: string; packed?: PackedSlotSource }
 const REFUSALS = [ORCAD_ARTIFACTS_ALTERED_MESSAGE, ORCAD_ARTIFACT_IDENTITY_MESSAGE]
 
 /** One try per SSH connection, so a host that cannot be repaired is not uploaded to again and again. */
-const attempted = new WeakMap<object, number>()
+const attempts = new WeakMap<object, RepairAttempt>()
+
+/** The host's own trouble, which says nothing about the server that was being installed. */
+const HOST_REFUSES_WRITES =
+  /no space left|quota exceeded|permission denied|not permitted|read-only file system/iu
 
 /** Call under the activation fence. True once the files were installed again; false leaves the first failure to report. */
 export async function repairAlteredOrcadSlot(
   options: OrcadSlotOptions,
-  identity: OrcadSlotIdentity,
+  version: string,
   failure: unknown
 ): Promise<boolean> {
   const { conn, host } = options
+  const missing = failure instanceof OrcadProgramMissingError ? failure : null
+  const failedStart = isOrcadLaunchFailure(failure) ? failure : null
+  const refused = REFUSALS.some((text) => failedStart?.message.includes(text))
   // Windows installs write over the slot in place, which a live terminal daemon may still run from.
   if (
-    !isOrcadLaunchFailure(failure) ||
-    !REFUSALS.some((text) => failure.message.includes(text)) ||
+    (!missing && !failedStart) ||
     host.os === 'win32' ||
     !isSshOrcadHostTarget(conn.getTarget())
   ) {
     return false
   }
   const generation = conn.getConnectGeneration()
-  if (attempted.get(conn) === generation) {
+  const earlier = attempts.get(conn)
+  if (earlier?.generation === generation) {
+    ruleOutRepair(missing, earlier.ruledOut)
     return false
   }
+  const attempt: RepairAttempt = { generation, ruledOut: null }
   const label = conn.getTarget().label
+  const remoteDir = orcadSlotDir(options, version)
   try {
-    if (!(await slotIsAltered(options, identity))) {
-      return false
-    }
     const target = await resolveOrcadRuntimeTarget(options)
-    const local = await localCopyOf(options, target, identity.version)
-    // Asked last: only a server proven stopped may have its files replaced.
-    if (!local || !orcadLivenessProvenExited(await slotLiveness(options, identity.remoteDir))) {
+    const damaged =
+      missing !== null ||
+      (refused && (await slotIsAltered(options, remoteDir, version))) ||
+      !(await slotIsReadable(options, remoteDir, target))
+    if (!damaged) {
       return false
     }
-    attempted.set(conn, generation)
+    const local = await localCopyOf(options, target, version)
+    if (!local) {
+      ruleOutRepair(missing, 'This app has no copy of that server to install.')
+      return false
+    }
+    // Asked last: only a server proven stopped may have its files replaced.
+    if (!orcadLivenessProvenExited(await slotLiveness(options, remoteDir))) {
+      return false
+    }
+    attempts.set(conn, attempt)
     console.warn(`[orcad] Server files on ${label} are missing or altered; installing them again.`)
-    await installOrcadSlot(
-      { ...options, ...local, target, replaceInstalled: true },
-      identity.version
-    )
+    await installOrcadSlot({ ...options, ...local, target, replaceInstalled: true }, version)
+    attempt.ruledOut = 'It was installed again and went missing again.'
     return true
   } catch (error) {
     options.signal?.throwIfAborted()
@@ -80,15 +105,50 @@ export async function repairAlteredOrcadSlot(
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
-    console.warn(`[orcad] Could not repair the server files on ${label}: ${errorMessage(error)}`)
+    const reason = errorMessage(error)
+    if (
+      attempts.get(conn) === attempt &&
+      isSshCommandExitError(error) &&
+      !HOST_REFUSES_WRITES.test(reason)
+    ) {
+      attempt.ruledOut = reason
+      ruleOutRepair(missing, reason)
+    }
+    console.warn(`[orcad] Could not repair the server files on ${label}: ${reason}`)
     return false
   }
+}
+
+function ruleOutRepair(missing: OrcadProgramMissingError | null, reason: string | null): void {
+  if (missing) {
+    missing.repairRuledOut = reason
+  }
+}
+
+/** Without some files the server dies before it can name them. Whole if either server kind's list is; a closed folder proves nothing. */
+async function slotIsReadable(
+  options: OrcadSlotOptions,
+  remoteDir: string,
+  target: NodeRuntimeTarget
+): Promise<boolean> {
+  for (const model of [ORCAD_INSTALL_MODEL, ORCAD_STANDALONE_INSTALL_MODEL]) {
+    const files = model.requiredArtifacts(options.host, target).map(quotePosixShell).join(' ')
+    const answer = await readOrcadRemote(
+      options,
+      `(cd ${quotePosixShell(remoteDir)} 2>/dev/null || exit 0; for f in ${files}; do [ -f "$f" ] && [ -r "$f" ] || exit 1; done) && echo OK || echo MISSING`
+    )
+    if (answer.trim() === 'OK') {
+      return true
+    }
+  }
+  return false
 }
 
 /** The log the failure quotes may still show an older start's refusal, so the slot is asked again. */
 async function slotIsAltered(
   options: OrcadSlotOptions,
-  { remoteDir, version }: OrcadSlotIdentity
+  remoteDir: string,
+  version: string
 ): Promise<boolean> {
   try {
     await preflightInstalledOrcad({ ...options, remoteInstallDir: remoteDir, fullVersion: version })
@@ -112,11 +172,17 @@ async function localCopyOf(
   version: string
 ): Promise<LocalSlot | null> {
   const { signal } = options
-  const node = await materializeOrcadArtifact(target, { signal })
-  if ((await slotVersion(node)) === version) {
+  const unusable = (error: unknown): null => {
+    signal?.throwIfAborted()
+    console.warn(`[orcad] Could not read this app's own server files: ${errorMessage(error)}`)
+    return null
+  }
+  const node = await materializeOrcadArtifact(target, { signal }).catch(unusable)
+  if (node && (await slotVersion(node)) === version) {
     return { localOrcadDir: node }
   }
-  const offer = options.host.os === 'linux' ? await readOrcadBunOffer(target, signal) : null
+  const offer =
+    options.host.os === 'linux' ? await readOrcadBunOffer(target, signal).catch(unusable) : null
   if (offer?.version !== version) {
     return null
   }

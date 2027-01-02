@@ -41,6 +41,7 @@ import {
   type AgentSessionContinuationRequest
 } from '#shared/agent-session/conversation-context/agent-session-continuation'
 import { launchAgentSessionContinuation } from '@/lib/agent-session/launch/continuation/launch-agent-session-continuation'
+import { showAgentSessionContinuationToast } from './AgentSessionContinuationToast'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
@@ -237,6 +238,7 @@ export function AgentSessionContinuationDialog({
       ...(request.cancelUsageLimitContinue
         ? { cancelUsageLimitContinue: request.cancelUsageLimitContinue }
         : {}),
+      onPromptDeliveredNotice: showAgentSessionContinuationToast,
       signal
     })
     setStartingFor((current) => (current === start ? null : current))

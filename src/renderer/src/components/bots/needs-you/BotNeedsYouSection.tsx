@@ -24,11 +24,13 @@ import type { BotNeedView } from './use-bot-now'
 import { NEEDS_YOU_CAP, needsYouFold } from '#shared/bots/needs-you/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
+import { WishNeedRow } from '../wishes/BotWishNeedRow'
 import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { permissionNeedText, SessionNeedRow, type ReportApproval } from './BotSessionNeedRow'
-import { connectorNeed } from '../connectors/bot-connector-need'
+import { useConnectorNeed } from '../connectors/bot-connector-need'
+import type { BotConnectorEntry } from '../connectors/bot-connector-entries'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from '../groups/bot-group-face-pictures'
 import { botItemGroupName } from '#shared/bots/items/bot-item-status-name'
 
@@ -109,6 +111,31 @@ function SessionRowNeed({
   )
 }
 
+function ConnectorNeedRow({
+  bot,
+  connector
+}: {
+  bot: Bot
+  connector: BotConnectorEntry
+}): React.JSX.Element {
+  const t = useTranslate()
+  const name = botConnectorTitleText(connector.title)
+  const status = useConnectorNeed(bot, connector)
+  return (
+    <NeedRow
+      kind="sign-in"
+      title={name}
+      detail={status}
+      status={status}
+      action={{
+        label: t('bots.needs.fixConnector', 'Open {{name}}', { name }),
+        onOpen: () => manageConnectors(bot, connector.key),
+        named: true
+      }}
+    />
+  )
+}
+
 const NeedItem = memo(function NeedItem({
   bot,
   need,
@@ -164,21 +191,8 @@ const NeedItem = memo(function NeedItem({
           onApproval={onApproval}
         />
       )
-    case 'connector': {
-      const name = botConnectorTitleText(need.connector.title)
-      return (
-        <NeedRow
-          kind="sign-in"
-          title={name}
-          detail={connectorNeed(need.connector, name, t)}
-          action={{
-            label: t('bots.needs.fixConnector', 'Open {{name}}', { name }),
-            onOpen: () => manageConnectors(bot, need.connector.key),
-            named: true
-          }}
-        />
-      )
-    }
+    case 'connector':
+      return <ConnectorNeedRow bot={bot} connector={need.connector} />
     case 'access': {
       const { request } = need
       return (
@@ -197,6 +211,8 @@ const NeedItem = memo(function NeedItem({
         />
       )
     }
+    case 'wish':
+      return <WishNeedRow bot={bot} wish={need.wish} />
     case 'paired-ask':
       return <PairedAskNeedRow bot={bot} card={need.card} />
   }

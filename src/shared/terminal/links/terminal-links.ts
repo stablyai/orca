@@ -247,7 +247,7 @@ export function extractTerminalFileLinkReadings(
     ...remote
   ])
   // Quoted guesses use the spans of bare names to avoid offering duplicates.
-  const quoted = detectQuotedSpacedPathRanges(text)
+  const quoted = detectQuotedSpacedPathRanges(text, lineText)
   const bare =
     options?.skipBareFilenames && quoted.length === 0
       ? { links: [], guesses: [] }

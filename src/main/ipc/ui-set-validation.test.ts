@@ -311,6 +311,18 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: verifying retired key tolerance.
       { groupByHost: true, sidebarWidth: 340 } as Partial<PersistedUIState>
     )
+    const botFolders = {
+      folders: [
+        { id: 'f1', name: 'Work', folded: true, keys: ['bot-1'], color: '#ff0000' },
+        {
+          id: 'f2',
+          name: 'Home',
+          folded: false,
+          keys: [],
+          icon: { type: 'emoji' as const, emoji: '🏠' }
+        }
+      ]
+    }
     await applyMainWindowUIUpdate(store, {
       uiZoomLevel: -1.5,
       editorFontZoomLevel: -2,
@@ -321,6 +333,7 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       browserDefaultSearchEngine: null,
       usageMachine: 'runtime:env-1',
       wslMovedSectionCollapsed: true,
+      botSidebarFolders: botFolders,
       hiddenWslMovedProjectKeys: ['wsl:ubuntu:/repo'],
       rightSidebarTab: 'plugin:acme.demo/panel',
       taskResumeState: {
@@ -370,6 +383,8 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       windowBounds: { x: -1920, y: -120, width: 1440, height: 900 },
       usageMachine: null,
       wslMovedSectionCollapsed: true,
+      // Paired phones read the folders from here.
+      botSidebarFolders: botFolders,
       hiddenWslMovedProjectKeys: ['wsl:ubuntu:/repo'],
       rightSidebarTab: 'plugin:acme.demo/panel'
     })

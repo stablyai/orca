@@ -3,7 +3,7 @@ import {
   type BrowserGrabPayload
 } from '#shared/browser/element-grab/browser-grab-types'
 import { browserGrabTargetFrame } from '#shared/browser/element-grab/browser-grab-target-frame'
-import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export function elementSelectionKey(payload: BrowserGrabPayload): string {
   const frame = browserGrabTargetFrame(payload)
@@ -76,5 +76,5 @@ export function selectedElementChipLabel(payload: BrowserGrabPayload): string {
     payload.target.textSnippet ||
     payload.target.selector
   const compact = raw.replace(/\s+/g, ' ').trim()
-  return compact.length > 32 ? `${sliceAtCodeUnitLimit(compact, 29)}...` : compact
+  return compact.length > 32 ? `${sliceAtGraphemeCodeUnitLimit(compact, 29)}...` : compact
 }

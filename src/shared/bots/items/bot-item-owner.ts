@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { normalizeAgentSessionConversationName } from '../../agent-session/conversation-naming/agent-session-conversation-name'
 import type { AgentMessageSource } from '../../agent-session/journal/agent-session-message-source'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isBotWishMail } from '../wishes/bot-wish-mail-id'
 import { BOT_ITEM_MAIL_SENDER } from './bot-item-mail-sender'
 
 const BOT_ITEM_OWNER_ID_MAX_LENGTH = 200
@@ -32,14 +33,16 @@ export const botItemOwnerSchema = lazyZodSchema(() =>
   })
 )
 
-/** True when a message source carries only Orca's reserved item-mail sender. */
+/** True when a message source carries only Orca's item mail; a wish's goes out under the same sender. */
 export function isBotItemMailSource(from: AgentMessageSource | undefined): boolean {
   const mail = from?.orchestration
   return (
     mail?.message === 'mail-notice' &&
     Array.isArray(mail.messages) &&
     mail.messages.length > 0 &&
-    mail.messages.every((entry) => entry && entry.from === BOT_ITEM_MAIL_SENDER)
+    mail.messages.every(
+      (entry) => entry && entry.from === BOT_ITEM_MAIL_SENDER && !isBotWishMail(entry.messageId)
+    )
   )
 }
 
@@ -108,15 +111,21 @@ export function parseBotItemMailOwnerSourced(payload: string | null | undefined)
   return parsed !== null && 'ownerSourced' in parsed && parsed.ownerSourced === true
 }
 
-/** The uids of the items an item-mail JSON payload changed. */
-export function parseBotItemMailUids(payload: string | null | undefined): string[] {
+/** The changes an item-mail JSON payload tells of. */
+function botItemMailChanges(payload: string | null | undefined): object[] {
   const parsed = botItemMailPayload(payload, 'botItems')
   const items: unknown = parsed && 'botItems' in parsed ? parsed.botItems : null
   return Array.isArray(items)
-    ? items.flatMap((item: unknown) =>
-        item && typeof item === 'object' && 'uid' in item && typeof item.uid === 'string'
-          ? [item.uid]
-          : []
-      )
+    ? items.filter((item: unknown) => item !== null && typeof item === 'object')
     : []
 }
+
+/** The uids of the items an item-mail JSON payload changed. */
+export const parseBotItemMailUids = (payload: string | null | undefined): string[] =>
+  botItemMailChanges(payload).flatMap((item) =>
+    'uid' in item && typeof item.uid === 'string' ? [item.uid] : []
+  )
+
+/** Whether an item-mail JSON payload tells of a change a person made, the owner or a teammate. */
+export const isBotItemMailByPerson = (payload: string | null | undefined): boolean =>
+  botItemMailChanges(payload).some((item) => 'byPerson' in item)

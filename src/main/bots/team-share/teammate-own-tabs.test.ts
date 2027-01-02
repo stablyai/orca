@@ -90,6 +90,25 @@ describe('teammate own tabs', () => {
     expect(await start('owner-desk')).toBe(empty)
     expect(await start('owner-phone', 'alpha')).toBe(phone)
     expect(await start('mate-desk', 'alpha')).not.toBe(phone)
+
+    // Deleting the reserved chat must let the owner's retry start a fresh live chat.
+    expect(await r.call('owner-desk', 'agentSession.delete', { sessionId: phone })).toMatchObject({
+      outcome: 'deleted'
+    })
+    const replaced = await start('owner-phone', 'alpha')
+    expect(replaced).not.toBe(phone)
+    expect(r.host.deps.store.deletedChats.hasSession(replaced)).toBe(false)
+    expect(r.host.deps.store.getConversation(replaced)).not.toBeNull()
+    expect(await start('owner-phone', 'alpha')).toBe(replaced)
+
+    // Using the reserved chat on desktop must also give the owner's retry a separate chat.
+    await r.host.deps.store.updateRecord(desk, {
+      kind: 'last-turn',
+      lastTurn: { state: 'open', at: 1, prompt: 'desktop turn' }
+    })
+    const afterDesktopUse = await start('owner-desk', 'beta')
+    expect(afterDesktopUse).not.toBe(desk)
+    expect(await start('owner-desk', 'beta')).toBe(afterDesktopUse)
   })
 
   it('leaves the owner’s Home list byte-identical through a teammate’s reveal, create, close and a restore', async () => {

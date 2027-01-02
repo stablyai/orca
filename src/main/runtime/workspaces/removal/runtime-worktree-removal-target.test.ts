@@ -206,6 +206,76 @@ it.each([
   }
 )
 
+it('keeps the workspace of another project that lies inside, on delete, delete all and archive', async () => {
+  const { scratch, repoPath, path, canonicalPath, repo, git } = await initReplacementFixture()
+  try {
+    const other = { ...repo, id: 'other', path: join(scratch, 'other'), displayName: 'other' }
+    await git(['clone', '-q', repoPath, other.path])
+    await git(['-C', other.path, 'worktree', 'add', '-qb', 'inner', join(path, 'inner')])
+    const [, inner] = await listWorktreesStrict(other.path)
+    const work = join(inner.path, 'work.txt')
+    await writeFile(work, 'unsaved')
+    const meta = mergeWorktreeMetaForWrite(undefined, {})
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getProjectHostSetups: () => [],
+      getRepos: () => [repo, other],
+      getAllWorktreeMeta: () => ({ [`${other.id}::${inner.path}`]: meta })
+    })
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: [...WORKTREE_METHODS, ...WORKTREE_ARCHIVE_METHODS]
+    })
+    const worktree = `id:${repo.id}::${canonicalPath}`
+    for (const [method, params] of [
+      ['worktree.rm', { worktree, force: true, waitForBackgroundRemoval: true }],
+      ['worktree.previewNestedRemoval', { worktree }],
+      ['worktree.archive', { worktree }]
+    ] as const) {
+      expect(await rpc.dispatch({ id: method, authToken: 'test', method, params })).toMatchObject({
+        ok: false,
+        error: {
+          message: `Refusing to delete worktree because it contains another registered worktree: ${inner.path}`
+        }
+      })
+      expect(await readFile(work, 'utf8')).toBe('unsaved')
+    }
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
+it('deletes no nested worktree while one of them is also a folder project', async () => {
+  const { scratch, repoPath, path, canonicalPath, repo, git } = await initReplacementFixture()
+  try {
+    await git(['worktree', 'add', '-qb', 'nested-feature', join(path, 'nested')])
+    const approved = (await listWorktreesStrict(repoPath)).slice(1)
+    const nested = approved.find((item) => item.path !== canonicalPath)!.path
+    const folder: Repo = {
+      ...repo,
+      id: 'saved',
+      path: nested,
+      displayName: 'saved',
+      kind: 'folder'
+    }
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo, folder] })
+    )
+    await expect(
+      runtime.parts.workspaceRemoval.nestedWorktreeRemoval.remove(
+        `id:${repo.id}::${canonicalPath}`,
+        approved.map(({ path, head, branch }) => ({ path, head, branch })),
+        { force: true, hostId: 'local' }
+      )
+    ).rejects.toThrow(
+      `Refusing to delete worktree because it contains another registered worktree: ${nested}`
+    )
+    expect(await readdir(nested)).toEqual(['.git'])
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
 it("keeps a file that a phone's delete sheet did not show, before and after the archive script fails", async () => {
   const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
   try {

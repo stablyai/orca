@@ -1,11 +1,14 @@
+import { useContext } from 'react'
 import { View } from 'react-native'
 import { ChevronLeft, RefreshCw } from 'lucide-react-native'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { NavBar } from '../../components/nav-bar/NavBar'
+import { FoldListButton } from '../../components/nav-bar/FoldListButton'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useHostProfile } from '../../host-catalog/use-host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { ListFoldContext } from '../../layout/list-fold'
 import { useRefreshHint } from '../../query/refresh-hint'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -87,6 +90,7 @@ function MobileTasksNavBar({
   } = model
   const t = useMobileTranslation()
   const showRefreshLine = useRefreshHint(revalidating)
+  const fold = useContext(ListFoldContext)
   const host = useHostProfile(hostId)
   const hostTitle = useHostDisplay(host).title
   return (
@@ -103,12 +107,15 @@ function MobileTasksNavBar({
       // The host's name alone, as Automations and MCP show it; blank until it loads, never "Host".
       subtitle={host ? hostTitle : ''}
       trailing={
-        <NavBarButton
-          icon={RefreshCw}
-          accessibilityLabel={t('common.refresh', 'Refresh')}
-          disabled={!taskUiReady || loading || refreshing || githubProjectLoading}
-          onPress={isGithubProjectSearch ? refreshGitHubProject : refreshTasks}
-        />
+        <>
+          <NavBarButton
+            icon={RefreshCw}
+            accessibilityLabel={t('common.refresh', 'Refresh')}
+            disabled={!taskUiReady || loading || refreshing || githubProjectLoading}
+            onPress={isGithubProjectSearch ? refreshGitHubProject : refreshTasks}
+          />
+          {fold ? <FoldListButton fold={fold} /> : null}
+        </>
       }
       accessory={<MobileTasksTabs model={model} tabLists={tabLists} />}
       // A pull has its own spinner on the list it pulled.

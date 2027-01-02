@@ -5,6 +5,7 @@ import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-e
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -49,9 +50,15 @@ export async function findBot(
 ): Promise<HostBot> {
   const { result } = await callBots(client, 'bots.list')
   const key = selector.toLowerCase()
-  const bot =
+  const typed =
     result.bots.find((entry) => entry.id === selector) ??
     result.bots.find((entry) => entry.name.toLowerCase() === key)
+  const foldedKey = foldSearchText(selector)
+  const folded = typed
+    ? []
+    : result.bots.filter((entry) => foldSearchText(entry.name) === foldedKey)
+  // Writes use this lookup, so two names that fold alike are refused, never guessed.
+  const bot = typed ?? (folded.length === 1 ? folded[0] : undefined)
   if (!bot) {
     throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
   }

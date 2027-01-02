@@ -10,11 +10,15 @@ import {
 } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import { teammateViewCall } from '../../runtime/environments/teammate-view/teammate-view-channel'
+import { isTeammateViewSelector } from '../../bots/team-share/teammate-view-caller'
 
 export const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
 
 type AttachmentCallContext = AgentSessionAttachmentUploadTarget & {
   userDataPath: string
+  /** Whether a window's own document asked; a teammate view answers nothing else. */
+  fromWindow: boolean
   signal?: AbortSignal
 }
 
@@ -48,16 +52,20 @@ export function environmentCall(context: AttachmentCallContext): AgentSessionAtt
     // The abort is cleanup nobody asked for: it must never wake a host Orca stopped idle.
     const background = options?.abort === true
     // A WSL host relayed through a paired machine goes on that machine's relay, naming the host.
-    const response = await (relayedWslHostCall(context.userDataPath, {
-      selector: context.environmentId,
-      method,
-      params,
-      timeoutMs,
-      expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
-      expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId,
-      signal,
-      background
-    }) ??
+    const response = await (teammateViewCall(
+      { selector: context.environmentId, method, params },
+      context.fromWindow
+    ) ??
+      relayedWslHostCall(context.userDataPath, {
+        selector: context.environmentId,
+        method,
+        params,
+        timeoutMs,
+        expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
+        expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId,
+        signal,
+        background
+      }) ??
       callRuntimeEnvironment(
         context.userDataPath,
         context.environmentId,
@@ -81,15 +89,18 @@ export function environmentCall(context: AttachmentCallContext): AgentSessionAtt
 }
 
 /** The id uploads go to: a selector resolves to its server's id, which the manual-disconnect check
- *  keys on. A relayed WSL host's id is kept whole: only its paired machine's relay reaches it. */
+ *  keys on. A relayed WSL host's id is kept whole: only its paired machine's relay reaches it. So is
+ *  a teammate view answered in-process, which no saved server has. */
 export const resolveAttachmentEnvironmentId = async (userDataPath: string, selector: string) =>
-  parseRelayedWslHostEnvironmentId(selector)
+  parseRelayedWslHostEnvironmentId(selector) || isTeammateViewSelector(selector)
     ? selector
     : (await resolveEnvironment(userDataPath, selector)).id
 
-/** The binary stream rides one host's own socket; a relayed WSL host takes the chunked appends,
- *  which go through its machine's relay like every other relayed call. */
+/** The binary stream rides one host's own socket; a relayed WSL host and an in-process teammate view
+ *  have none, so they take the chunked appends. */
 export const streamedUploadContext = <T extends AttachmentCallContext>(context: T): T | undefined =>
-  context.streamedUpload && !parseRelayedWslHostEnvironmentId(context.environmentId)
+  context.streamedUpload &&
+  !parseRelayedWslHostEnvironmentId(context.environmentId) &&
+  !isTeammateViewSelector(context.environmentId)
     ? context
     : undefined

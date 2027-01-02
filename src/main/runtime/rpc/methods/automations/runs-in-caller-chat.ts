@@ -24,12 +24,13 @@ import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for
 const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
   "Only the human owner or that seat's own bot can schedule or edit an automation that runs in a group room seat. Do it in the Orca app as the human owner, or from that bot's own chats."
 
-/** Group room runs post as the owner, so only the human owner or that seat's own bot may schedule or edit them. */
-export function assertBotGroupRoomAutomationCaller(
+/** Group room runs post as the owner, so only the human owner or that seat's own bot may schedule or
+ *  edit them, and not in a turn a team Member has a part in. */
+export async function assertBotGroupRoomAutomationCaller(
   target: AutomationBotTarget | undefined,
   caller: string | undefined,
   context: Pick<RpcContext, 'caller' | 'callerScope' | 'runtime'>
-): void {
+): Promise<void> {
   const seat = botGroupRoomSeatOfTarget(target)
   if (!target || !seat) {
     return
@@ -44,7 +45,8 @@ export function assertBotGroupRoomAutomationCaller(
   if (
     context.caller?.kind === 'local-cli' &&
     caller !== undefined &&
-    isSeatBotChat(context.runtime, target.botId, seat, caller)
+    isSeatBotChat(context.runtime, target.botId, seat, caller) &&
+    !(await memberInTurn(context.runtime, caller, target.botId))
   ) {
     return
   }

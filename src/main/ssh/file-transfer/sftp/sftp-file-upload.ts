@@ -8,6 +8,12 @@ import { sftpSessionClosedError } from '../ssh-file-transfer-abort'
 
 // Buffer 2 MiB so ssh2 _writev pipelines requests instead of waiting one RTT per chunk, matching fastPut's 64 × 32 KiB window.
 export const SFTP_UPLOAD_IN_FLIGHT_BYTES = 2 * 1024 * 1024
+// ssh2 deflates every buffered chunk in one turn, so a full window would stall the main thread.
+const COMPRESSED_SFTP_UPLOAD_IN_FLIGHT_BYTES = 512 * 1024
+
+export function sftpUploadWindowBytes(compressed: boolean): number {
+  return compressed ? COMPRESSED_SFTP_UPLOAD_IN_FLIGHT_BYTES : SFTP_UPLOAD_IN_FLIGHT_BYTES
+}
 
 /** On dead links CLOSE may never reply; session close must settle transfer and close its local file handle. */
 function watchSessionClose(sftp: SFTPWrapper): { closed: Promise<'closed'>; release: () => void } {
@@ -17,15 +23,6 @@ function watchSessionClose(sftp: SFTPWrapper): { closed: Promise<'closed'>; rele
   })
   sftp.once('close', onClose)
   return { closed, release: () => sftp.removeListener('close', onClose) }
-}
-
-export async function uploadFile(
-  sftp: SFTPWrapper,
-  localPath: string,
-  remotePath: string,
-  options?: { exclusive?: boolean; signal?: AbortSignal }
-): Promise<void> {
-  await uploadFileWithWindow(sftp, localPath, remotePath, SFTP_UPLOAD_IN_FLIGHT_BYTES, options)
 }
 
 export async function uploadFileWithWindow(

@@ -9,7 +9,9 @@ import {
 
 type WindowCloseRequestHandler = (data: { isQuitting: boolean }) => void
 
-type WindowCloseGuard = () => boolean | Promise<boolean>
+/** False stops the close at once; 'stay' stops it after the other guards have saved theirs. */
+export type WindowCloseAnswer = boolean | 'stay'
+type WindowCloseGuard = () => WindowCloseAnswer | Promise<WindowCloseAnswer>
 
 let activeHandler: WindowCloseRequestHandler | null = null
 // Explicit app quits may degrade durable-session checkpoints to avoid trapping the user (#15352); arbitrary unload remains strict.
@@ -99,12 +101,15 @@ export function registerWindowCloseGuard(guard: WindowCloseGuard): () => void {
 }
 
 async function runWindowCloseGuards(): Promise<boolean> {
+  let stays = false
   for (const guard of closeGuards) {
-    if (!(await guard())) {
+    const answer = await guard()
+    if (!answer) {
       return false
     }
+    stays ||= answer === 'stay'
   }
-  return true
+  return !stays
 }
 
 /** Run pre-close guards, then the mounted rich handler; with no workbench, confirm directly because no tabs need protection (#5144). */

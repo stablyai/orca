@@ -121,13 +121,19 @@ export async function uploadDirectory(
   localDir: string,
   remoteDir: string,
   root = localDir,
-  options?: { exclusive?: boolean; signal?: AbortSignal; endSession?: () => void }
+  options?: {
+    exclusive?: boolean
+    signal?: AbortSignal
+    endSession?: () => void
+    windowBytes?: number
+  }
 ): Promise<void> {
   options?.signal?.throwIfAborted()
   const failure = new AbortController()
   const linked = createLinkedSshFileTransferSignal(
     options?.signal ? [options.signal, failure.signal] : [failure.signal]
   )
+  const windowBytes = options?.windowBytes ?? SFTP_UPLOAD_IN_FLIGHT_BYTES
   const active = new Set<Promise<void>>()
   let reservedBytes = 0
   let capacityWaiter: (() => void) | undefined
@@ -155,8 +161,8 @@ export async function uploadDirectory(
     size: number,
     rootRealPath: string
   ): Promise<void> => {
-    const window = Math.min(SFTP_UPLOAD_IN_FLIGHT_BYTES, Math.max(64 * 1024, size))
-    while (active.size >= 4 || reservedBytes + window > SFTP_UPLOAD_IN_FLIGHT_BYTES) {
+    const window = Math.min(windowBytes, Math.max(64 * 1024, size))
+    while (active.size >= 4 || reservedBytes + window > windowBytes) {
       linked.signal.throwIfAborted()
       await new Promise<void>((resolve) => {
         capacityWaiter = resolve

@@ -100,7 +100,9 @@ function gitHubStateFace(
             { login: account.login }
           ),
       status: {
-        label: translate('settings.bots.githubStatus.notInstalled', 'Orca not installed'),
+        label: view.github.ipAllowListBlocked
+          ? translate('settings.bots.githubStatus.ipAllowList', 'Blocked by IP allow list')
+          : translate('settings.bots.githubStatus.notInstalled', 'Orca not installed'),
         tone: 'attention'
       },
       ready: false

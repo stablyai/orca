@@ -22,6 +22,7 @@ import {
   botHomeStartedAt,
   type BotHomeOf
 } from '../../../shared/bots/chats/bot-home-of'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
@@ -80,13 +81,31 @@ export function botSharedWithAccount(
   bots: readonly Pick<Bot, 'id' | 'shares'>[],
   grant: { botId: string; accountId: string }
 ): boolean {
-  const bot = bots.find((entry) => entry.id === grant.botId)
+  return usableShareOf(bots, grant) !== undefined
+}
+
+/** Whether a share device counts: for the share its accept was for alone, whatever its person has by
+ *  now. A row from before rows kept that stands on a share by hand. */
+export function shareDeviceGranted(
+  bots: readonly Pick<Bot, 'id' | 'shares'>[],
+  device: { botId: string; accountId: string; acceptedShareId?: string }
+): boolean {
+  const shareId = usableShareOf(bots, device)?.shareId
   return (
-    bot?.shares?.some(
-      (share) =>
-        share.kind === 'account' && share.accountId === grant.accountId && botShareUsable(share)
-    ) ?? false
+    shareId !== undefined &&
+    (device.acceptedShareId ? device.acceptedShareId === shareId : !isTeamShareId(shareId))
   )
+}
+
+function usableShareOf(
+  bots: readonly Pick<Bot, 'id' | 'shares'>[],
+  { botId, accountId }: { botId: string; accountId: string }
+): BotShare | undefined {
+  return bots
+    .find((entry) => entry.id === botId)
+    ?.shares?.find(
+      (share) => share.kind === 'account' && share.accountId === accountId && botShareUsable(share)
+    )
 }
 
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar

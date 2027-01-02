@@ -125,6 +125,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   const {
     hooks,
     assertArchiveApproved,
+    archiveUnreadable,
     linkedPaths: initialLinks,
     archiveOnlyInCheckout
   } = await readWorktreeRemovalConfig(repo, canonicalPath)
@@ -160,6 +161,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   }
   if (args.keepCompanionChanges && args.runHooks && hooks?.scripts.archive) {
     await assertCompanionsClean()
+  }
+  if (archiveUnreadable && args.runHooks && !(await isCheckoutMissing())) {
+    assertArchiveApproved(args.approvedArchiveHash)
   }
   if (hooks?.scripts.archive) {
     if (!args.runHooks) {

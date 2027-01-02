@@ -45,7 +45,7 @@ const STATUS_TEXT_CLASS: Record<AgentListStatus, string> = {
 
 /** The words and marks of a list that names its threads differently from Activity. */
 export type ActivityThreadHoverCardFacts = {
-  title: string
+  title: React.ReactNode
   workspace?: string
   agent: string
   agentIcon: React.ReactNode

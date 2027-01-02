@@ -1,4 +1,7 @@
-import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import {
+  AgentConversationCopyError,
+  AgentConversationNotCopiedError
+} from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -62,12 +65,16 @@ export async function materializeClaudeConversationTranscript(input: {
       signal?.addEventListener('abort', abort, { once: true })
       worker.once(
         'message',
-        (message: { result?: ConversationCopy | null; error?: string; copyError?: boolean }) => {
+        (message: {
+          result?: ConversationCopy | null
+          error?: string
+          notCopied?: AgentConversationNotCopiedError['reason']
+        }) => {
           if (message.error) {
             reject(
-              new AgentConversationCopyError(
-                message.copyError && !input.rewind ? message.error : failure
-              )
+              message.notCopied && !input.rewind
+                ? new AgentConversationNotCopiedError(message.error, message.notCopied)
+                : new AgentConversationCopyError(failure)
             )
           } else {
             resolve(message.result ?? null)

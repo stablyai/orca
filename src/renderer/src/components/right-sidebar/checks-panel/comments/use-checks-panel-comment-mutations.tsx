@@ -8,7 +8,7 @@ import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-co
 import {
   buildPRCommentConversationReplyBody,
   commentBodyKeepingBlockIndent
-} from './pr-comment-conversation-reply-body'
+} from '@/lib/source-control/review/comments/pr-comment-conversation-reply-body'
 import {
   attachPRReviewReplyParent,
   canPostPRReviewThreadReply,

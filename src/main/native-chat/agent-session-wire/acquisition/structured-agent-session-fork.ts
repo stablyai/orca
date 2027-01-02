@@ -14,7 +14,9 @@ import { normalizeAgentSessionConversationName } from '../../../../shared/agent-
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import {
   AgentConversationCopyError,
-  AgentConversationCopySourceMissingError
+  AgentConversationCopySourceMissingError,
+  agentConversationCopyRefusal,
+  AgentConversationNotCopiedError
 } from '../../conversation-adoption/agent-conversation-copy-error'
 import { AgentCliInstallationError } from '../../agent-launch/agent-cli-installation-error'
 import { acpAgentName } from '../../../acp/session/acp-structured-agent-definitions'
@@ -126,6 +128,15 @@ export async function prepareStructuredAgentSessionFork(
   const copy = await copying.catch((error: unknown) => {
     if (isAgentSessionRefusalError(error)) {
       return fail(error)
+    }
+    if (error instanceof AgentConversationNotCopiedError) {
+      const refusal = agentConversationCopyRefusal(
+        'agent_session_operation_invalid',
+        { reason: error.reason },
+        error.message
+      )
+      refusal.refusal.createAttemptRefusedBeforeCommit = true
+      return fail(refusal)
     }
     host.deps.logger.warn('native conversation copy failed', {
       scope: 'chat-fork',

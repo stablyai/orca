@@ -149,6 +149,12 @@ export function useBotConnectorInventory(
   ])
 }
 
+const attentionLabel = ({
+  status
+}: {
+  status: { label: string; tone: string } | null
+}): string | undefined => (status?.tone === 'attention' ? status.label : undefined)
+
 /** The list itself, from the bot and its sources. */
 export function botConnectorEntries(
   bot: Bot,
@@ -174,24 +180,23 @@ export function botConnectorEntries(
       return {
         workspace: face.workspace,
         // Can't check (signed in elsewhere aside) is not the owner's to fix.
-        needsOwner: face.next !== null && face.next !== 'retry',
-        updateNeeded: face.next === 'update'
+        need: face.next !== null && face.next !== 'retry' ? face.status?.label : undefined
       }
     },
-    linearNeedsOwner: (workspace) =>
-      linearCardFace(workspace, linear, null).status?.tone === 'attention',
-    discordNeedsOwner: (server) =>
-      discordCardFace(server, discord, null).status?.tone === 'attention',
-    teamsNeedsOwner: (company) => teamsCardFace(bot, company, teams, null).needsOwner,
-    telegramNeedsOwner: (tg) => {
-      const tone = telegramCardFace(tg, telegram).status?.tone
-      return tone === 'attention'
+    linearNeed: (workspace) => attentionLabel(linearCardFace(workspace, linear, null)),
+    discordNeed: (server) => attentionLabel(discordCardFace(server, discord, null)),
+    teamsNeed: (company) => {
+      const face = teamsCardFace(bot, company, teams, null)
+      return face.needsOwner
+        ? (face.status?.label ?? t('bots.teams.status.attention', 'Needs attention'))
+        : undefined
     },
-    larkNeedsOwner: (app) => larkCardFace(app, lark).status?.tone === 'attention',
+    telegramNeed: (tg) => attentionLabel(telegramCardFace(tg, telegram)),
+    larkNeed: (app) => attentionLabel(larkCardFace(app, lark)),
     github: {
       installations:
         github.status === 'ready' && github.github.account ? github.github.installations : [],
-      needsOwner: gitHubCardFace(github, null).status?.tone === 'attention'
+      need: attentionLabel(gitHubCardFace(github, null))
     },
     google:
       google.status === 'ready'

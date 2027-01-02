@@ -57,6 +57,7 @@ vi.mock('react-native-reanimated', async () => {
   }
   return {
     default: { View: 'View', ScrollView: 'ScrollView' },
+    cubicBezier: () => '',
     Easing: { bezier: () => (value: number) => value },
     ReduceMotion: { Never: 'never' },
     cancelAnimation: () => {},

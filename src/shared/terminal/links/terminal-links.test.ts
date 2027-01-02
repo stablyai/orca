@@ -15,6 +15,22 @@ describe('terminal path helpers', () => {
     expect(readingsAt(text, text.indexOf('&'))).toEqual([
       { pathText: '/work/R&D/start.cjs', line: 2, column: 9 }
     ])
+    const callback = '    at /shop/Online Store/routes/[id]/price.cjs:3:27'.padEnd(80)
+    expect(readingsAt(callback, callback.indexOf('price.cjs'))).toContainEqual({
+      pathText: '/shop/Online Store/routes/[id]/price.cjs',
+      line: 3,
+      column: 27
+    })
+    const marked = '    at / work/Some[link](foo.cjs)/a.cjs:3:27'
+    expect(readingsAt(marked, marked.indexOf('['))).toContainEqual({
+      pathText: '/ work/Some[link](foo.cjs)/a.cjs',
+      line: 3,
+      column: 27
+    })
+    const windows = '    at async D:\\R&D\\price.cjs:3:27'
+    expect(readingsAt(windows, windows.indexOf('&'), true)).toEqual([
+      { pathText: 'D:\\R&D\\price.cjs', line: 3, column: 27 }
+    ])
     const literal = '    at run (/work/R&D/a?b.cjs:2:9)'
     expect(readingsAt(literal, literal.indexOf('?'))).toEqual([
       { pathText: '/work/R&D/a?b.cjs', line: 2, column: 9 }

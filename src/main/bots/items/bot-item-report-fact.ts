@@ -4,11 +4,12 @@ import {
   type AgentMessageSource,
   orchestrationMailNotice
 } from '#shared/agent-session/journal/agent-session-message-source'
-import { parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
+import { isBotItemMailByPerson, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
 import { isOpenBotItemStatus } from '#shared/bots/items/bot-items'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { StructuredMailReportItem } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { currentCompletionReportDispatchId } from '../../runtime/orchestration/workers/reports/report-follow-up-action'
 import { dispatchItemUid } from './bot-item-dispatch-facts'
 import type { BotItemsRemote } from './bot-items-ops'
@@ -44,11 +45,47 @@ export function botItemOfReport(items: { store(): BotItemsRemote }): StructuredM
   }
 }
 
-/** The uids of the items a message's mail is about: changed ones, and those a finished worker was started for. */
-export function mailItemUids(db: OrchestrationDb, from: AgentMessageSource): string[] {
+/** The uids of the items a message's mail is about: those a finished worker was started for, and
+ *  changed ones unless `reportsOnly`. */
+export function mailItemUids(
+  db: OrchestrationDb,
+  from: AgentMessageSource | undefined,
+  reportsOnly = false
+): string[] {
   return (orchestrationMailNotice(from)?.messages ?? []).flatMap(({ messageId }) => {
     const mail = db.inbox.getMessageById(messageId)
     const reported = mail && currentCompletionReportDispatchId(db, mail)
-    return reported ? (dispatchItemUid(db, reported) ?? []) : parseBotItemMailUids(mail?.payload)
+    if (reported) {
+      return dispatchItemUid(db, reported) ?? []
+    }
+    return reportsOnly ? [] : parseBotItemMailUids(mail?.payload)
   })
+}
+
+/** Whether a message's mail holds a person's words or changes on an item. */
+export const isMailByPerson = (
+  db: OrchestrationDb,
+  from: AgentMessageSource | undefined
+): boolean =>
+  (orchestrationMailNotice(from)?.messages ?? []).some(({ messageId }) =>
+    isBotItemMailByPerson(db.inbox.getMessageById(messageId)?.payload)
+  )
+
+/** Of `items`, those whose mail gets the chat to act on them: `from`'s, which this turn has, and a
+ *  linked worker's report or question the chat has yet to read. */
+export async function itemUidsInMail(
+  db: OrchestrationDb,
+  from: AgentMessageSource | undefined,
+  items: readonly { uid: string; workers: readonly string[] }[]
+): Promise<string[]> {
+  const dispatchIds = items.flatMap(({ workers }) => workers)
+  const unread = new Set(
+    dispatchIds.length
+      ? await orchestrationReader().read(db, 'unreadReportDispatches', { dispatchIds })
+      : []
+  )
+  return [
+    ...mailItemUids(db, from),
+    ...items.flatMap(({ uid, workers }) => (workers.some((id) => unread.has(id)) ? [uid] : []))
+  ]
 }

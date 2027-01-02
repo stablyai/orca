@@ -11,6 +11,12 @@ import {
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
+import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
+import {
+  HOSTS_BEFORE,
+  isMethodMissing,
+  isMethodUnknownToRelay
+} from '#shared/older-versions/hosts-before'
 import type { BotConnectionChange } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
@@ -413,6 +419,18 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
   return rows
 }
 
+/** The approved requests that changed its SOUL.md, newest first; none from a host too old to keep them. */
+export const readBotSoulHistory = (bot: BotRef): Promise<BotMemoryHistoryView[]> =>
+  callBotRpc(bot, 'bots.wishes.soulHistory', { botId: bot.id }).then(
+    ({ rows }) => rows,
+    (error: unknown) => {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330)) {
+        return []
+      }
+      throw error
+    }
+  )
+
 /** Undoes one change; false when the file no longer had anything of it to undo. */
 export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>
   callBotRpc(bot, 'bots.memory.undo', { botId: bot.id, id }).then(({ undone }) => undone)
@@ -438,7 +456,17 @@ export { readBotAvatarPng, readBotAvatarUpload, uploadBotAvatar } from './bot-av
 export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
-): Promise<void> => {
-  await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+): Promise<BotDeleted> => {
+  const deleted = await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
   await refreshBotHost(bot.hostId)
+  return deleted
 }
+
+/** What a whole delete will do; null on a host that only knows how to keep the folder and chats. */
+export const readBotDeletePlan = (bot: BotRef): Promise<BotDeletePlan | null> =>
+  callBotRpc(bot, 'bots.deletePlan', { botId: bot.id }).catch((error: unknown) => {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_330) || isMethodUnknownToRelay(error)) {
+      return null
+    }
+    throw error
+  })

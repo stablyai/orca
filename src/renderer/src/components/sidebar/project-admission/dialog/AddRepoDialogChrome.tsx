@@ -45,6 +45,7 @@ export function AddRepoDialogChrome({
         }}
         onCloseAutoFocus={onCloseAutoFocus}
         // Closing the dialog aborts the clone; require an explicit close while it runs.
+        data-unsaved-draft={isCloning || hasUnsavedDraft || undefined}
         onInteractOutside={preventOutsideDismissWhenDirty(() => isCloning || hasUnsavedDraft)}
         className={`min-w-0 overflow-hidden sm:max-w-lg [&>*]:min-w-0 ${
           step === 'nested' ? 'max-h-[calc(100vh-2rem)] grid-rows-[auto_auto_minmax(0,1fr)]' : ''

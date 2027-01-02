@@ -156,7 +156,7 @@ export function createFakeWslHostConnector(
     },
     disconnect: async (distro) => dropBridge(distro, { state: 'closed' }),
     // Use real terminal RPCs against the headless fixture server for removal proof; fake only decommission.
-    stopServer: async (distro, environmentId) => {
+    stopServer: async (distro, environmentId, stopOptions) => {
       // As the real connector: the fake distro always runs, so an unbridged server is reconnected
       // to stop it, rather than read as stopped (a re-enable connects nothing).
       if (!active.get(key(distro))) {
@@ -164,6 +164,7 @@ export function createFakeWslHostConnector(
       }
       return stopWslHostServer({
         ...wslHostRuntimeStopSteps(options.runtime, environmentId),
+        refuseFirstFor: stopOptions?.toRestart ? 'restart' : 'remove',
         closeBridge: async () => {
           if (active.delete(key(distro))) {
             onChange(distro, null, { state: 'closed' })

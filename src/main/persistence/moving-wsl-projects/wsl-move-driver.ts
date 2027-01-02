@@ -57,7 +57,7 @@ import { saveWindowsBeforeCommit } from './execution/wsl-move-driver-window-save
 import { stopIfWslMoveChanged } from './execution/wsl-move-driver-unchanged'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
-import { wslMoveHostDrop } from './execution/wsl-move-host-drop'
+import { wslMoveHostDropDetails } from './execution/wsl-move-host-drop'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
 import { resetWslMoveToZero } from './cutover-recovery/wsl-move-reset'
 import {
@@ -325,11 +325,11 @@ async function putBack(
 ): Promise<WslMoveResult> {
   const cause = failure?.error
   // Before the reset, whose own calls to the host may fail for another reason.
-  const hostDrop = failure && wslMoveHostDrop(failure.distro, cause)
+  const dropped = failure && wslMoveHostDropDetails(failure.distro, cause)
   const failed = {
     migrationId,
     errorCode: wslMoveErrorCode(cause),
-    ...(hostDrop ? { hostDrop } : {})
+    ...dropped
   }
   unlockWslMoveWindowsWithoutCommit(migrationId)
   let reset: Awaited<ReturnType<typeof resetWslMoveToZero>>

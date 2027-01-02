@@ -178,8 +178,8 @@ export const TERMINAL_SEND_METHODS = [
             ? async (ptyId?: string): Promise<void> => {
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
+                await assertPromptCurrent?.(ptyId)
                 assertSequenceBinding?.(ptyId)
-                assertPromptCurrent?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
                 }

@@ -14,6 +14,8 @@ import {
   type GoogleSetupStepStatus
 } from '#shared/google/google-setup-run'
 import type { GoogleServiceChoice } from '#shared/google/google-scopes'
+import { registerGoogleSetupRunsSettle } from '../shutdown-hooks/core-shutdown-hooks'
+import { announceGoogleSetupRunChanged } from './google-setup-change-events'
 import { reserveGoogleSetupCards, confirmGoogleSetupCards } from './google-setup-card-delivery'
 import type { GoogleSetupCardRef } from '#shared/google/google-setup-card'
 import { GoogleSetupRunFile } from './google-setup-run-file'
@@ -332,7 +334,10 @@ let installed: GoogleSetupRuns | null = null
 
 /** This runtime's setup runs, created on first use. */
 export function googleSetupRuns(): GoogleSetupRuns {
-  installed ??= new GoogleSetupRuns()
+  if (!installed) {
+    installed = new GoogleSetupRuns()
+    installed.onChange((run) => announceGoogleSetupRunChanged(run.botId))
+  }
   return installed
 }
 
@@ -340,3 +345,5 @@ export function googleSetupRuns(): GoogleSetupRuns {
 export function settleGoogleSetupRuns(): Promise<void> {
   return installed ? installed.settled() : Promise.resolve()
 }
+
+registerGoogleSetupRunsSettle(settleGoogleSetupRuns)

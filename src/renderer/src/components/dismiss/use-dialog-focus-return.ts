@@ -6,7 +6,7 @@ type Opener = { element: HTMLElement | null; label: string | null }
 const labelOf = (element: HTMLElement | null | undefined): string | null =>
   element?.ariaLabel ?? (element instanceof HTMLButtonElement ? element.textContent : null)
 
-/** What has focus as the dialog opens; for a menu item, which closes with its menu, the menu's button. */
+/** What has focus as the dialog opens; for a menu item, which closes with its menu, the menu's button (or context menu). */
 function dialogOpener(): Opener {
   let element = currentFocusTarget()
   for (
@@ -14,7 +14,15 @@ function dialogOpener(): Opener {
     menu;
     menu = element?.closest('[role="menu"]')
   ) {
-    element = document.getElementById(menu.getAttribute('aria-labelledby') ?? '')
+    const labelledBy = menu.getAttribute('aria-labelledby')
+    if (!labelledBy) {
+      const triggers = document.querySelectorAll<HTMLElement>(
+        '[data-slot="context-menu-trigger"][data-state="open"]'
+      )
+      element = triggers.length === 1 ? triggers[0] : null
+      break
+    }
+    element = document.getElementById(labelledBy)
   }
   return { element, label: labelOf(element) }
 }

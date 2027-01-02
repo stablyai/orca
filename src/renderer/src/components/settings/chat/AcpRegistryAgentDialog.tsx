@@ -22,7 +22,7 @@ import { AcpRegistryAgentMark } from './AcpRegistryAgentMark'
 import { AcpRegistryCatalogList, type AcpRegistryCatalogView } from './AcpRegistryCatalogList'
 import { AcpRegistryCustomStep } from './AcpRegistryCustomStep'
 import { AcpRegistryInstallStep } from './AcpRegistryInstallStep'
-import { CustomAgentDirtyContext } from './CustomAcpAgentDialog'
+import { CustomAgentDirtyContext } from './CustomAgentFormParts'
 
 type Step =
   | { kind: 'install'; entry: AcpRegistryCatalogEntry }

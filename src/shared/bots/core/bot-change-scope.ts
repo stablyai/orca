@@ -4,7 +4,7 @@
  *  - `bot`: a bot itself (created, edited, removed);
  *  - `chats`: its chat records; `status`: a phase of one of its panes; `workers`: its Dispatches or worktrees;
  *  - `automations`: its automations or their runs; `threads`: its conversation links; `lookAround`: its Up next;
- *  - `groups`: a group room; `access`: the host's access requests; `settings`: tools, sign-ins, connectors;
+ *  - `groups`: a group room; `access`: the host's access requests and wishes; `settings`: tools, sign-ins, connectors;
  *  - `items`: its items (what it is doing for its owner and needs from them). */
 export const BOT_CHANGE_KINDS = [
   'bot',

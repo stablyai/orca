@@ -114,9 +114,9 @@ it('tells two companies of one domain apart, in Connectors and where access is g
   const { bot, lists } = listsOf(true, { domain: 'harbor.example' })
   expect(lists.map(({ workspace }) => workspace)).toEqual([COMPANY, OTHER])
   const rows = botConnectorEntries(bot, {
-    slack: () => ({ workspace: null, needsOwner: false, updateNeeded: false }),
-    linearNeedsOwner: () => false,
-    github: { installations: [], needsOwner: false },
+    slack: () => ({ workspace: null, need: undefined }),
+    linearNeed: () => undefined,
+    github: { installations: [], need: undefined },
     google: null,
     composio: { key: undefined, added: false, unread: false, connections: [] },
     tools: null,

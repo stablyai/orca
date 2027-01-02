@@ -12,6 +12,7 @@ import {
   type Def,
   type InactiveClaudeCoordinatorState
 } from './service-inactive-claude-coordination'
+import { keepKnownFullReading } from './service-result-policy'
 import { INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
 
 export const INACTIVE_CLAUDE_PACING_MS = 2_000
@@ -294,10 +295,11 @@ export async function runInactiveClaudeAccountsPass(
         if (!pacedAbort && !(outcome === 'pre-dispatch-error' && hasDenial())) {
           const current = host.cache.get(account.id) ?? null
           const isHeld = outcome === 'cached-auth-or-400-hold' || outcome === 'cached-429-hold'
-          const applied =
+          const merged =
             isHeld && sameCachedError(current, fresh)
               ? current
               : host.mergeFetch(fresh, before, current, startedAt)
+          const applied = only && merged ? keepKnownFullReading(merged, current) : merged
           if (applied && !isIdenticalClaudeObservation(current, applied)) {
             void (host.cache.set(account.id, applied), host.recordReading(applied, account.id))
             rowChanged = true

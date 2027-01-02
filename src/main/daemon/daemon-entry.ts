@@ -29,7 +29,7 @@ import {
   probeMacosLoginSessionAlive
 } from '../providers/shell-launch/macos/tcc-login-shell'
 import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-session-death-watch'
-import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
+import { readCurrentProcessMacSystemResolverHealth } from './health/macos-system-resolver-health'
 import {
   readCurrentDaemonReadyIdentity,
   reportDaemonReady

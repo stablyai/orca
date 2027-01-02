@@ -1,4 +1,4 @@
-import { Fragment, type ComponentType, type JSX, type ReactNode } from 'react'
+import { Fragment, useMemo, type ComponentType, type JSX, type ReactNode } from 'react'
 import {
   ArrowUpDown,
   Eye,
@@ -27,6 +27,7 @@ import {
 import { optionRowClass, OptionRowValue } from './OptionRowValue'
 import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
+import { useProjectFilterEntries } from './use-project-filter-entries'
 import {
   HidePoppedOutWorkspacesFilterRow,
   WorkspaceFilterOptionRow
@@ -49,6 +50,7 @@ import {
   type WorkspaceViewOptionKey,
   type WorkspaceViewSection
 } from '#shared/workspace-view/workspace-view-options'
+import { withoutHiddenRepos } from '#shared/project/catalog/hidden-projects'
 import { useTranslate } from '@/i18n/use-translate'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { UnifiedSidebarOptionItems } from '../../threads/unified/UnifiedSidebarOptionItems'
@@ -267,7 +269,9 @@ export function WorkspaceOptionsMenuItems({
   workspaceFilterCount: number
 }): JSX.Element {
   const t = useTranslate()
-  const repoCount = useUserManagedRepos().length
+  const allRepos = useUserManagedRepos()
+  const listedRepos = useMemo(() => withoutHiddenRepos(allRepos), [allRepos])
+  const projectCount = useProjectFilterEntries(listedRepos).length
   const groupBy = useAppStoreKey('groupBy')
   const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
   const hideWorkspacesFromOtherDevices = useAppStoreKey('hideWorkspacesFromOtherDevices')
@@ -291,7 +295,7 @@ export function WorkspaceOptionsMenuItems({
     hideWorkspacesFromOtherDevices,
     newCardStyle,
     hasRemoteHosts: projectScoped ? false : shouldShowHostScopeControls(hostOptions),
-    projectCount: projectScoped ? 0 : repoCount,
+    projectCount: projectScoped ? 0 : projectCount,
     mayHaveServerHosts: !runtimeEnvironmentCatalogHydrated || runtimeEnvironmentCount > 0
   })
     .map((entry) =>

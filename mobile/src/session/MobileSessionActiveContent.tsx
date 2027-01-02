@@ -44,6 +44,7 @@ import { MobileTerminalAccountRefusal } from './MobileTerminalAccountRefusal'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileSessionMarkdownPane } from '../files/session-documents/MobileSessionMarkdownReader'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
+import { terminalAgentAsk } from '../terminal/session/accessory-keys/send-agent-smart-key'
 import type { MobileSessionActiveContentController } from './mobile-session-active-content-controller'
 
 export function MobileSessionActiveContent(props: {
@@ -327,6 +328,11 @@ export function MobileSessionActiveContent(props: {
             <TerminalPaneView
               key={terminal.handle}
               handle={terminal.handle}
+              asks={
+                terminal.handle === activeHandle
+                  ? terminalAgentAsk(controller.selection.activeSessionTab)
+                  : null
+              }
               active={terminal.handle === activeHandle}
               visible={visibleTerminalHandles.includes(terminal.handle)}
               splitIndex={

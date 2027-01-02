@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import { StrictDescendantPathIndex } from '@/lib/workspace/paths/strict-descendant-path-index'
+import { shareUnreadableRefusal } from '@/runtime/repo-hooks/unreadable-archive-refusal'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import type { Worktree } from '#shared/worktree/types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -146,6 +147,7 @@ export async function runWorktreeDeletesInParallel(
   /** Delete with Descendants: each child's lineage parent, which must wait for the child and stay if it stays. */
   lineageParentIdentityByIdentity?: ReadonlyMap<HostScopedWorktreeKey, HostScopedWorktreeKey>
 ): Promise<WorktreeRemovalTarget[]> {
+  const startedAt = performance.now()
   // A destructive command must run once per identity even if a refresh duplicated rows.
   const targetsByIdentity = new Map(
     targets.map((target) => [getWorktreeHostIdentity(target), target])
@@ -248,6 +250,11 @@ export async function runWorktreeDeletesInParallel(
         }
         // A remaining child lives below this target or in its lineage, so deleting it is unsafe.
         if (descendantKept) {
+          shareUnreadableRefusal(
+            [...(prerequisitesByTarget.get(target) ?? [])],
+            currentTarget,
+            startedAt
+          )
           clearWorktreeDeleteTargetState(target)
           return true
         }

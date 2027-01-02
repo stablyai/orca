@@ -78,6 +78,7 @@ export function useLauncherThreadStart(args: {
       } else if (retry.current?.target !== target || retry.current.text !== prompt) {
         retry.current = { target, text: prompt, id: structuredSessionOperationId() }
       }
+      const currentRetry = retry.current
       const result = bot
         ? desktopClient && hostId
           ? await startLauncherBotChat({
@@ -86,7 +87,12 @@ export function useLauncherThreadStart(args: {
               hostId,
               bot,
               text: prompt,
-              newChatId: retry.current?.id,
+              newChatId: currentRetry?.id,
+              onNewChatId: (id) => {
+                if (currentRetry && retry.current === currentRetry) {
+                  currentRetry.id = id
+                }
+              },
               photos: args.photos
             })
           : null

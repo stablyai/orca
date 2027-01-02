@@ -7,6 +7,7 @@ import { approvalBlockedPathToShow } from '../../../../src/shared/agent-session/
 import { approvalDetailPreview } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { readShellApprovalDetail } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { nativeChatQuestionOptionLabel } from '../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
+import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -46,11 +47,18 @@ export const somethingWrong = (t: Translate): string =>
   t('common.loadError.generic', 'Something went wrong. Try again.')
 
 /** Request-bound approval context drawn directly above its buttons, matching the full card. */
-export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalConsent }) {
+export function NeedsYouApprovalContext({
+  consent,
+  whole = false
+}: {
+  consent: InlineApprovalConsent
+  /** Starts with all of a long command open, where the card scrolls. */
+  whole?: boolean
+}) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(whole)
   const shell = consent.detail
     ? readShellApprovalDetail(consent.detail, consent.toolName, consent.description)
     : null
@@ -193,12 +201,14 @@ export function NeedsYouAnswerRows({
   )
 }
 
-/** An approval's buttons: Deny and Allow share a row when they fit, else every choice stacks. */
+/** An approval's buttons: Deny and Allow share a row when they fit, else every choice stacks. `large`: a
+ *  card of its own over a chat, whose buttons also say what a choice means. */
 export function NeedsYouDecisionButtons({
   choices,
   title,
-  disabled
-}: Omit<RowAnswers, 'answer'> & { choices: readonly Decision[] }) {
+  disabled,
+  large = false
+}: Omit<RowAnswers, 'answer'> & { choices: readonly Decision[]; large?: boolean }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -213,8 +223,10 @@ export function NeedsYouDecisionButtons({
   const allows = choices.filter((choice) => choice.role !== 'decline' && choice.role !== 'more')
   const paired = declines.length === 1 && allows.length === 1
   const ordered = paired ? [...declines, ...allows] : [...allows, ...declines]
+  // Below a long command they scroll into view well after the card came up.
+  const Buttons = large ? ReadFirst : View
   return (
-    <View style={styles.actions}>
+    <Buttons style={styles.actions}>
       <View style={[styles.buttons, !paired && styles.stacked]}>
         {ordered.map((choice) => {
           const primary = choice.role === 'primary'
@@ -225,18 +237,34 @@ export function NeedsYouDecisionButtons({
               hitSlop={BUTTON_HIT_SLOP}
               disabled={disabled}
               accessibilityRole="button"
-              accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
-                action: choice.label,
-                title
-              })}
+              accessibilityLabel={[
+                t('bots.needs.actionFor', '{{action}}: {{title}}', { action: choice.label, title }),
+                large && choice.detail
+              ]
+                .filter(Boolean)
+                .join(', ')}
               style={({ pressed }) => [
                 styles.button,
+                large && styles.largeButton,
                 paired && styles.pairedButton,
                 primary && styles.primary,
                 pressed && pressedStyle
               ]}
             >
-              <Text style={[styles.buttonText, primary && styles.primaryText]}>{choice.label}</Text>
+              <Text
+                style={[
+                  styles.buttonText,
+                  large && styles.largeButtonText,
+                  primary && styles.primaryText
+                ]}
+              >
+                {choice.label}
+              </Text>
+              {large && choice.detail ? (
+                <Text style={[styles.buttonDetail, primary && styles.primaryText]}>
+                  {choice.detail}
+                </Text>
+              ) : null}
             </Pressable>
           )
         })}
@@ -275,7 +303,7 @@ export function NeedsYouDecisionButtons({
           />
         </>
       ) : null}
-    </View>
+    </Buttons>
   )
 }
 
@@ -359,6 +387,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.button,
     backgroundColor: colors.translucentFill
   },
+  largeButton: { minHeight: 48, paddingHorizontal: spacing.lg },
+  largeButtonText: { ...type.button },
+  buttonDetail: { ...type.rowSubtitle, textAlign: 'center', color: colors.textSecondary },
   // Equal halves: a long label wraps inside its own button.
   pairedButton: { flexGrow: 1, flexBasis: 112 },
   primary: { backgroundColor: colors.accentBlue },

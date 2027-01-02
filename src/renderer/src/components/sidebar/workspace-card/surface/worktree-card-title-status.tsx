@@ -163,7 +163,7 @@ export function WorktreeCardTitleStatusProvider({
     lineageDescendantIdentities
   } = card
   const v2 = card.newCardStyleV2
-  // Open in another window, the row is its title alone in every style: no status lane, no agent lines.
+  // Open in another window, the row is its title and child control in every style: no status lane, no agent lines.
   const moved = Boolean(card.windowMarkerOwnerKey)
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)

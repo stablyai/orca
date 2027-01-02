@@ -100,6 +100,7 @@ export function useThreadRowFacts(
   const fullPlace = [...new Set([repo?.displayName, workspace, host])].filter(Boolean).join(' · ')
   return {
     title,
+    spokenTitle,
     forked,
     workspace,
     host,

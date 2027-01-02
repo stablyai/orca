@@ -109,6 +109,7 @@
 1 src/main/bots/team-share/bot-share-chats.ts
 1 src/main/bots/team-share/bot-share-phone-credentials.ts # per phone key removal writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/bots/team-share/bot-share-roles.ts # writeSecureFileAsync: only its rename, when a team list is saved (every 5 minutes at most); all else is async
+1 src/main/bots/wishes/bot-wish-store.ts # writeOwnerOnlyFileDurable: async; only its Windows add-on lookup is sync, once a process
 1 src/main/bots/team-share/bot-share-session-start.ts
 2 src/main/bots/team-share/work-person.ts
 5 src/main/bots/tool-oauth/bot-tool-credential-source.ts # +1: endRefusedBotToolSignIn, once per sign-in the app refuses right after a refresh
@@ -684,7 +685,8 @@
 1 src/main/native-chat/agent-session-wire/acquisition/imported-agent-session-fork-tip.ts
 1 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-adopted-import.ts
 2 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-receipt.ts
-3 src/main/native-chat/chat-deletion/orca-chat-delete.ts
+1 src/main/native-chat/chat-deletion/agent-chat-copies.ts # the owned Codex homes, read once per bot the owner deletes
+5 src/main/native-chat/chat-deletion/orca-chat-delete.ts # +2 deleted chats settle for a bot too, once per chat of a bot the owner deletes
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
 2 src/main/node-runtime/managed-runtime-installation.ts
@@ -896,7 +898,7 @@
 1 src/main/plugins/panels/frame-serving/plugin-frame-module-transform.ts
 1 src/main/plugins/panels/plugin-frame-protocol.ts
 2 src/main/plugins/panels/plugin-source-transpile-client.ts
-2 src/main/plugins/storage/plugin-storage-store.ts
+1 src/main/plugins/storage/plugin-storage-store.ts
 1 src/main/plugins/workers/parent-process/plugin-worker-env.ts # one-shot per worker spawn: the same CLI launcher path terminals and agent children already resolve
 1 src/main/ports/darwin-listener-verify.ts # Targeted Darwin lsof runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
 2 src/main/ports/darwin-process-metadata.ts
@@ -974,7 +976,7 @@
 1 src/main/runtime/agent-session/bots/bot-removal.ts
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
 3 src/main/runtime/agent-session/installation/manual-switch-limited-agents.ts
-7 src/main/runtime/agent-session/installation/runtime-structured-agent-session-bootstrap.ts
+6 src/main/runtime/agent-session/installation/runtime-structured-agent-session-bootstrap.ts
 1 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
@@ -1169,12 +1171,12 @@
 16 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-ask-import.ts
 13 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal.ts
 1 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-ask-returns.ts
-22 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-asks-loop.ts
+19 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-asks-loop.ts
 4 src/main/runtime/orchestration/federation/paired-server-asks/paired-server-asks-pull.ts
 5 src/main/runtime/orchestration/federation/peer-mail/paired-server-changes.ts # moved unchanged out of peer-mail-relay.ts: closing a removed or re-paired server's Run links
 2 src/main/runtime/orchestration/federation/peer-mail/peer-mail-listening-pull.ts
 1 src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay-environments.ts
-16 src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay.ts
+15 src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay.ts
 2 src/main/runtime/orchestration/federation/peer-mail/peer-questions-out.ts # one savepoint per asker told on an unpair, around orchestration DB writes that were already synchronous
 3 src/main/runtime/orchestration/federation/peer-mail/peer-reply-store.ts
 1 src/main/runtime/orchestration/federation/remote-owned/remote-forward-caller.ts
@@ -1245,7 +1247,6 @@
 2 src/main/runtime/orchestration/workers/approvals/terminal-approval-orphans.ts
 1 src/main/runtime/orchestration/workers/approvals/terminal-helper-approval-hold.ts
 3 src/main/runtime/orchestration/workers/identity/worker-identity.ts
-1 src/main/runtime/orchestration/workers/launch/worker-runtime.ts
 1 src/main/runtime/orchestration/workers/launch/worker-start-card.ts
 2 src/main/runtime/orchestration/workers/lifecycle/context-only-dispatch-release.ts
 1 src/main/runtime/orchestration/workers/lifecycle/external-worker-terminal-exit.ts
@@ -1301,7 +1302,7 @@
 3 src/main/runtime/rpc/methods/bots/items/write-methods.ts
 1 src/main/runtime/rpc/methods/bots/requests/request-outcome.ts
 1 src/main/runtime/rpc/methods/bots/roster/bots-list.ts
-1 src/main/runtime/rpc/methods/bots/roster/delete-cleanup.ts
+10 src/main/runtime/rpc/methods/bots/roster/delete-cleanup.ts # +9 when the owner deletes a bot: its plan is read before the question and twice before its folder goes, the rest runs once
 1 src/main/runtime/rpc/methods/bots/roster/list-facts.ts
 5 src/main/runtime/rpc/methods/bots/tools/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 1 src/main/runtime/rpc/methods/bots/tools/owned-sign-in.ts
@@ -1451,6 +1452,7 @@
 2 src/main/runtime/workspace-layout/per-server-json-file.ts # one-shot at quit, only after a failed read: calls the two helpers of per-server-file-copies.ts
 1 src/main/runtime/workspaces/catalog/repo-worktree-scans.ts
 1 src/main/runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller.ts
+1 src/main/runtime/workspaces/process-listing/structured-host-bot-chat-sweeps.ts # one-shot at start, only after a delete was cut
 1 src/main/runtime/workspaces/removal/runtime-nested-worktree-removal.ts
 1 src/main/runtime/workspaces/removal/workspace-removal-part.ts
 1 src/main/server/serve-pairing-readiness.ts
@@ -1516,8 +1518,8 @@
 3 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
-1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-observability-hang-reporting.ts # moved unchanged from main-process-observers.ts (one-shot startup observability and previous-hang reporting)
+1 src/main/startup/main-process-ipc-bootstrap.ts
 1 src/main/startup/main-process-preflight-failure.ts
 25 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution; +1 one-shot pre-ready macOS update-restart sentinel
 8 src/main/startup/main-process-ready-backend.ts # first HTTP marker sync moved from main-process-ready-foundation.ts + one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner quit hook (4 connection-lifecycle hooks moved to backend-connection-lifecycle.ts)

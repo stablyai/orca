@@ -464,7 +464,8 @@ describe('teammate peer view', () => {
     for (const [method, params] of [
       ['bots.teamShares.remove', remove],
       ['bots.teamShares.add', add],
-      ['bots.teamShares.resend', remove]
+      ['bots.teamShares.resend', remove],
+      ['bots.teamShares.everyone', { botId: remove.botId, on: true }]
     ] as const) {
       expect(await r.send('mate-desk', method, params), method).toMatchObject({ ok: false })
       expect(await view.call(method, params), method).toMatchObject({ ok: false })

@@ -10,7 +10,7 @@ import type {
   WslMoveFocusBeforePause,
   WslMoveInitiator
 } from './wsl-move-cutover'
-import type { WslMoveHostDrop } from './wsl-move-host-drop'
+import type { WslMoveConnectWait, WslMoveHostDrop } from './wsl-move-host-drop'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveExportReason } from './wsl-move-export-reason'
@@ -237,6 +237,7 @@ export type WslMoveResult =
       errorCode?: string
       /** Why the host dropped the call that failed, for telemetry. */
       hostDrop?: WslMoveHostDrop
+      connectWait?: WslMoveConnectWait
     }
   | {
       /** It may have reached the host; the projects stay read-only until the host answers. */
@@ -246,6 +247,7 @@ export type WslMoveResult =
       errorCode?: string
       /** Why the host dropped the call that failed, for telemetry. */
       hostDrop?: WslMoveHostDrop
+      connectWait?: WslMoveConnectWait
       /** As for `moved`: what this move left on this computer. */
       refused?: WslMoveRefusedProject[]
       heldByHost?: WslMoveRowRef[]

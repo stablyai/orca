@@ -63,6 +63,8 @@ const NATIVE_CHAT_SHARED_FORMATTERS = [
   )
 ]
 
+const BOT_RESULTS_LIST = path.join('src', 'shared', 'automations', 'bot-results-choices.ts')
+
 // Desktop and mobile ship separate catalogs under one contract: same call shape, key rules and gates.
 export const LOCALIZATION_SURFACES = {
   desktop: {
@@ -89,6 +91,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'plugins', 'plugin-display-text.ts'),
       path.join('src', 'shared', 'agent-session', 'journal', 'agent-journal-typed-by.ts'),
       path.join('src', 'shared', 'agent-session', 'chat-deletion', 'orca-chat-delete.ts'),
+      path.join('src', 'shared', 'bots', 'deletion', 'bot-delete-copy.ts'),
       path.join(
         'src',
         'shared',
@@ -114,12 +117,20 @@ export const LOCALIZATION_SURFACES = {
       HOST_ACCOUNT_SIGN_IN_FAILURE_COPY,
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
+      BOT_RESULTS_LIST,
       ...NATIVE_CHAT_SHARED_FORMATTERS,
       path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
       path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
       path.join('src', 'shared', 'remote-runtime', 'relay', 'relayed-wsl-hosts.ts'),
       path.join('src', 'shared', 'agent-usage', 'rate-limits', 'cursor-usage-buckets.ts'),
-      path.join('src', 'shared', 'native-chat', 'tools', 'native-chat-tool-identity.ts')
+      path.join('src', 'shared', 'native-chat', 'tools', 'native-chat-tool-identity.ts'),
+      path.join(
+        'src',
+        'shared',
+        'agent-session',
+        'view',
+        'agent-session-thread-goal-presentation.ts'
+      )
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Keys built at runtime whose every call passes the source's own English (pinned equal to
@@ -173,6 +184,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
       path.join('src', 'shared', 'agent-session', 'journal', 'agent-journal-typed-by.ts'),
       path.join('src', 'shared', 'agent-session', 'chat-deletion', 'orca-chat-delete.ts'),
+      path.join('src', 'shared', 'bots', 'deletion', 'bot-delete-copy.ts'),
       path.join(
         'src',
         'shared',
@@ -198,6 +210,7 @@ export const LOCALIZATION_SURFACES = {
       HOST_ACCOUNT_SIGN_IN_FAILURE_COPY,
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
+      BOT_RESULTS_LIST,
       ...NATIVE_CHAT_SHARED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),

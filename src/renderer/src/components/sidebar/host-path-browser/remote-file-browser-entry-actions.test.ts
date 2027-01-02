@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  filterEntries,
   parsePathInput,
   resolveSegmentStep,
   typedBrowsePath
@@ -103,6 +104,49 @@ describe('resolveSegmentStep', () => {
     ).toEqual({
       type: 'descend',
       name: 'cafe\u0301'
+    })
+  })
+
+  it('folds Turkish casing and typographic apostrophes in filtering and path segments', () => {
+    const entries = [
+      { name: '\u0130stanbul', isDirectory: true },
+      { name: 'Bob\u2019s Project', isDirectory: true },
+      { name: 'src', isDirectory: true }
+    ]
+
+    expect(filterEntries(entries, 'istanbul')).toEqual([entries[0]])
+    expect(filterEntries(entries, "bob's")).toEqual([entries[1]])
+    expect(filterEntries(entries, 'src')).toEqual([entries[2]])
+    expect(filterEntries(entries, '')).toEqual(entries)
+
+    expect(resolveSegmentStep('istanbul', '/srv', entries)).toEqual({
+      type: 'descend',
+      name: '\u0130stanbul'
+    })
+    expect(resolveSegmentStep("bob's", '/srv', entries)).toEqual({
+      type: 'descend',
+      name: 'Bob\u2019s Project'
+    })
+    expect(resolveSegmentStep('src', '/srv', entries)).toEqual({ type: 'descend', name: 'src' })
+
+    const straight = { name: "Bob's", isDirectory: true }
+    const curly = { name: 'Bob\u2019s', isDirectory: true }
+    expect(resolveSegmentStep("BOB'S", '/srv', [curly, straight])).toEqual({
+      type: 'descend',
+      name: "Bob's"
+    })
+    expect(resolveSegmentStep('BOB\u2019S', '/srv', [straight, curly])).toEqual({
+      type: 'descend',
+      name: 'Bob\u2019s'
+    })
+
+    const decomposedStraight = { name: "Cafe\u0301's", isDirectory: true }
+    const decomposedCurly = { name: 'Cafe\u0301\u2019s', isDirectory: true }
+    expect(
+      resolveSegmentStep("Caf\u00e9's", '/srv', [decomposedCurly, decomposedStraight])
+    ).toEqual({
+      type: 'descend',
+      name: "Cafe\u0301's"
     })
   })
 })

@@ -28,8 +28,7 @@ import { parseTranscriptLine } from './antigravity-child-transcript-codec'
 import {
   clearSettledStopAllFences,
   haltSwarmForServerRestart,
-  syncAntigravitySwarmMembers,
-  type SubagentKillWatch
+  syncAntigravitySwarmMembers
 } from './antigravity-swarm-kill-reconciliation'
 import type { CachedFileStat } from '../transcripts/antigravity-racy-stat'
 
@@ -53,7 +52,6 @@ export type DirectiveApplyContext = {
   roster: AntigravityChildRoster
   pendingInvokeLabels: PendingInvokeLabel[]
   pendingWakes?: Map<number, string>
-  killWatch?: SubagentKillWatch
   readParentStopAllWatermark?: () => Promise<number | null | undefined>
   isDisposed: () => boolean
   isPaused: () => boolean

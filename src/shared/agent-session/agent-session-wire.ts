@@ -222,7 +222,12 @@ export type AgentSessionSubscribeEvent =
 // ─── Status feed ────────────────────────────────────────────────────────────
 
 /** An open approval: the tool it asks to run and its command's first line, bounded like a status preview. */
-export type AgentSessionAwaitedApproval = { tool: string; input?: string }
+export type AgentSessionAwaitedApproval = {
+  tool: string
+  input?: string
+  /** `input` is the heading of the plan to approve. Older hosts omit it. */
+  inputIsPlanTitle?: true
+}
 
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
 export type AgentSessionStatusSummary = {
@@ -320,6 +325,9 @@ export type AgentSessionStatusSummary = {
   /** The host's record shows no name, turn, clear or rewind. Older hosts omit it, so its absence
    *  does not prove use. */
   unused?: true
+  /** The host's record shows no turn, provider handle, clear or rewind yet, even if user-named.
+   *  Older hosts omit it. */
+  noPrompt?: true
   /** Why the host could not name this chat, kept in memory only while the chat still has the
    *  name the failed run would have replaced. Absent from older hosts; older clients ignore it. */
   namingError?: AgentSessionNamingError
@@ -355,7 +363,7 @@ export type AgentSessionConversationName = {
   agent?: AgentSessionStatusSummary['agent']
 } & Pick<
   AgentSessionStatusSummary,
-  'conversationNameSource' | 'forkedFrom' | 'movedTo' | 'movedFrom' | 'unused'
+  'conversationNameSource' | 'forkedFrom' | 'movedTo' | 'movedFrom' | 'unused' | 'noPrompt'
 >
 
 /** Retain projections after child eviction; idle remains idle. Tabs decide list membership, never this feed. */

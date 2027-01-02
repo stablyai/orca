@@ -265,6 +265,31 @@ describe('tab create entry file locations', () => {
     }
   })
 
+  it.each([
+    ['"src/my file.ts"', 'src/my file.ts'],
+    ['"./src/cart.ts"', 'src/cart.ts']
+  ])('opens the listed relative path for %s', (query, relativePath) => {
+    const files = { ...EMPTY_FILES, files: [relativePath] }
+    expect(classifyTabEntryQuery(query, files)).toEqual({
+      kind: 'existing-file',
+      matchKind: 'exact-path',
+      relativePath
+    })
+  })
+
+  it('opens an exact quoted basename without promoting a quoted partial filename', () => {
+    const files = { ...EMPTY_FILES, files: ['lib/configuration.ts'] }
+    expect(classifyTabEntryQuery('"configuration.ts"', files)).toEqual({
+      kind: 'existing-file',
+      matchKind: 'exact-basename',
+      relativePath: 'lib/configuration.ts'
+    })
+    expect(classifyTabEntryQuery('"config"', files)).toMatchObject({
+      kind: 'search',
+      query: '"config"'
+    })
+  })
+
   it('opens an absolute path pasted with quotes as the same file', () => {
     const optionsFor = (query: string) =>
       getTabEntryOptions(query, EMPTY_FILES, 4, {

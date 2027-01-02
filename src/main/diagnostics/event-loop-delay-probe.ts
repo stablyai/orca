@@ -21,6 +21,7 @@ import {
   recordSyncCallsOnThisThread,
   resetSyncCalls
 } from './main-sync-calls'
+import type { EventLoopPowerContext } from '../power/read-main-power-context'
 
 export { createEventLoopStallSummary }
 
@@ -56,11 +57,6 @@ export type EventLoopDelayWindow = {
   p99: number
   max: number
   samples: number
-}
-
-export type EventLoopPowerContext = {
-  systemIdleState?: string
-  onBatteryPower?: boolean
 }
 
 function isEventLoopDelayProbeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {

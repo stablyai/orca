@@ -1,6 +1,10 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
+import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { MobileEdgeFade } from '../list/MobileEdgeFade'
+import { SHEET_BAR } from './sheet-bar-mark'
 
 const FULL_AFTER_PX = 12
 
@@ -19,6 +23,7 @@ function nextTo(bar: Element): Element | null {
  */
 export function SheetBarGround(): ReactNode {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const ref = useRef<HostInstance>(null)
   // Before the first paint: a picker opens part-way down its list.
   useLayoutEffect(() => {
@@ -27,6 +32,7 @@ export function SheetBarGround(): ReactNode {
     if (!(ground instanceof HTMLElement) || !bar) {
       return undefined
     }
+    ground.setAttribute(`data-${SHEET_BAR}`, '')
     const draw = () => {
       const next = nextTo(bar)
       const under = next ? bar.getBoundingClientRect().bottom - next.getBoundingClientRect().top : 0
@@ -37,7 +43,13 @@ export function SheetBarGround(): ReactNode {
     document.addEventListener('scroll', draw, { capture: true, passive: true })
     return () => document.removeEventListener('scroll', draw, { capture: true })
   }, [])
-  return <View ref={ref} pointerEvents="none" aria-hidden style={styles.ground} />
+  return (
+    <View ref={ref} pointerEvents="none" aria-hidden style={styles.ground}>
+      <View style={styles.under}>
+        <MobileEdgeFade edge="top" size={spacing.xl} color={colors.sheetSurface} />
+      </View>
+    </View>
+  )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
@@ -47,5 +59,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     zIndex: -1,
     opacity: 0,
     backgroundColor: colors.sheetSurface
-  }
+  },
+  under: { position: 'absolute', top: '100%', left: 0, right: 0, height: spacing.xl }
 }))

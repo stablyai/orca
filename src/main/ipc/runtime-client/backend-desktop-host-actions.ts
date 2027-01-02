@@ -242,18 +242,8 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'profileRelaunch') {
     return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
   }
-  if (parsed.op === 'openExternal') {
-    try {
-      const { allowedAccountUrl } = await import('./backend-account-url')
-      const url = allowedAccountUrl(parsed.url, parsed.consoleOrigin)
-      if (url && !signal?.aborted) {
-        await shell.openExternal(url)
-        return null
-      }
-    } catch {
-      // Shell failures can include the entire sign-in or console link.
-    }
-    throw new Error('orca_cloud_auth_browser_open_failed')
+  if (parsed.op === 'openExternal' || parsed.op === 'openSignInPage') {
+    return (await import('./backend-account-url')).openBackendDesktopUrl(parsed, signal)
   }
   if (parsed.op === 'sshHolds') {
     retainBackendSshHolds(parsed.value)
@@ -360,6 +350,16 @@ export async function handleDesktopHostAction(
     const { receiveNotificationEvent } =
       await import('../notifications/backend-notification-bridge')
     receiveNotificationEvent(parsed.event)
+    return null
+  }
+  if (parsed.op === 'profileSaveFailure') {
+    const { ProfileStateWriterError } =
+      await import('../../persistence/profile-state/writer/profile-state-writer-errors')
+    const { reportProfileStateWriteFailure } =
+      await import('../../startup/profile-startup/profile-state-write-failure')
+    reportProfileStateWriteFailure(
+      new ProfileStateWriterError('profile-state-write-failed', parsed.message, parsed.outcome)
+    )
     return null
   }
   if (parsed.op === 'backgroundRunAwake') {

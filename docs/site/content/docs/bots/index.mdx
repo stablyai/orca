@@ -36,7 +36,7 @@ Badges on sidebar rows count requests that need you. Select a folder's count to 
 
 ## Change its launch settings
 
-Use the agent picker in a bot's **Home Chat** to change its agent. After you confirm, the conversation continues with the new agent and the choice becomes the bot's default for automations and new chats. Its conversation, memory, skills, tools and items stay available; other existing chats keep their agent. You can also switch the Home Chat agent from your phone. See [Mobile companion](/docs/mobile).
+Use the agent picker in a bot's **Home Chat** to change its agent. After you confirm, the conversation continues with the new agent and the choice becomes the bot's default for automations and new chats. Its conversation, memory, skills, tools and items stay available; other existing chats keep their agent. Custom ACP agents let you choose models and reasoning effort when the agent exposes them. You can also switch the Home Chat agent from your phone. See [Mobile companion](/docs/mobile).
 
 <Callout title="Don't see Bots?">
   Bots are on by default. If the sidebar has no **Bots** section, turn on **Settings → Bots → Enable
@@ -61,7 +61,9 @@ A template comes with a purpose and, for some, abilities and schedules. Its sche
 
 ## Talk to it
 
-Select the bot in the sidebar to open its chat and ask it anything. In another agent's chat, type `@` to mention a bot. This tells that agent who the bot is and how to message it, but doesn't start the bot. Ask the agent to message the bot, or write in the bot's own chat.
+Select the bot in the sidebar to open its chat and ask it anything. In another agent's chat — including the first prompt of a new chat from the start page — type `@` to mention a bot. This tells that agent who the bot is and how to message it, but doesn't start the bot. Ask the agent to message the bot (for example, to send the result when the task finishes), or write in the bot's own chat.
+
+Pausing a bot stops its running chats and group seats and starts nothing new until you resume it. Workers the bot already started keep running (their reports wait) and must be stopped separately.
 
 By default, your follow-ups to a busy bot in Orca join its current turn. To wait until it finishes instead, turn on **Queue follow-ups while a bot works** in **Settings → Bots**. This setting also applies to your posts answering a busy bot in a group room and is separate from the [Chat UI follow-up setting](/docs/agents/native-chat).
 
@@ -138,7 +140,7 @@ Add a connector from the bot's **Connectors** tab. Then people ask it where they
 - **GitHub:** a mention on an issue or pull request, as the bot's **How to ask** line shows.
 - **Linear:** `@Orca scout` on an issue (Linear mentions go through the Orca app), or the label `bot:scout`.
 
-In a direct message with a bot, send `!new` to start over. It does what `/clear` does in Orca: the bot forgets the conversation so far and keeps its memory. Send `!compact` to keep the chat but have the bot sum it up when it gets long. Where the app has threads, a thread is a chat of its own too.
+In a direct message with a bot, outside any thread or topic, send `!new` to start over. It does what `/clear` does in Orca: the bot forgets the conversation so far and keeps its memory. Send `!compact` to keep the chat but have the bot sum it up when it gets long; with Claude, you can steer the summary (for example, `!compact keep the login part`). Where the app has threads, a thread is a chat of its own too.
 
 Slack needs a one-time App Configuration Token per workspace. Your workspace may also need an admin to approve the bot's app. [Connectors](/docs/bots/connectors#slack) walks through it.
 

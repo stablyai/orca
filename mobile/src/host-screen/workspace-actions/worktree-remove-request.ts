@@ -75,7 +75,7 @@ type WorktreeRemoveOutcome =
   | {
       accepted: false
       kept?: WorktreeKeptCertainty
-      refusal?: { code: string; message: string }
+      refusal?: { code: string; message: string; data?: unknown }
     }
 
 /** Sends the delete to the row's host; a refusal carries the host's code and message. */

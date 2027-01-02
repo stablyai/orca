@@ -39,15 +39,20 @@ export function useDraftRenameSheet({
   const [value, setValue] = useState(
     () => (draftKey ? readHostMutationDraft(draftKey) : undefined) ?? currentName
   )
+  const [openingValue, setOpeningValue] = useState(value)
   const [attempt, setAttempt] = useState<RenameAttempt | null>(null)
   // Each opening starts from the current name, or the text the desktop never took; closing keeps the text for the exit animation.
   if (draftKey !== shownKey) {
     setShownKey(draftKey)
     if (draftKey) {
-      setValue(readHostMutationDraft(draftKey) ?? currentName)
+      const opening = readHostMutationDraft(draftKey) ?? currentName
+      setValue(opening)
+      setOpeningValue(opening)
       setAttempt(null)
     }
   }
+  // Typed text away from what the sheet opened with, so a backdrop tap or Back can keep it.
+  const dirty = value !== openingValue
 
   // Offline wins over an older refusal: Save is off, and the notice says why.
   const error = blockedOffline ? null : (attempt?.error ?? null)
@@ -158,6 +163,7 @@ export function useDraftRenameSheet({
 
   return {
     value,
+    dirty,
     submit,
     sheetProps: {
       value,

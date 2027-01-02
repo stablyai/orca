@@ -73,6 +73,7 @@ function useOpenableWorkspaces(): readonly Worktree[] {
   const threadHomes = useListedThreadHomes()
   const bots = useBots()
   const botGroups = useBotGroups()
+  const hideBotWorkspaces = useAppStoreKey('hideBotCreatedWorkspaces')
   return useMemo(
     () =>
       [
@@ -90,10 +91,10 @@ function useOpenableWorkspaces(): readonly Worktree[] {
         (worktree) =>
           !worktree.isArchived &&
           !worktree.isBare &&
-          !worktree.botOwner &&
+          (!worktree.botOwner || hideBotWorkspaces === false) &&
           !worktree.orchestrationProvenance
       ),
-    [worktreesByRepo, folderWorkspaces, threadHomes, bots, botGroups]
+    [worktreesByRepo, folderWorkspaces, threadHomes, bots, botGroups, hideBotWorkspaces]
   )
 }
 

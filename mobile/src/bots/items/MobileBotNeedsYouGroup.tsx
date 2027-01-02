@@ -163,21 +163,18 @@ function ConnectorsAskRow({
   const t = useMobileTranslation()
   const [only] = needs
   const several = needs.length > 1
-  const title = several
-    ? t('bots.needs.signInApps', 'Sign in to {{count}} apps', { count: needs.length })
+  const context = several
+    ? [...new Set(needs.map((need) => need.service))].join(t('bots.needs.listSeparator', ', '))
     : only.title
+  const lead = several
+    ? t('bots.needs.appsNeedYou', '{{count}} apps need you', { count: needs.length })
+    : only.need
   return (
     <MobileBotNeedsYouCard
-      context={
-        several
-          ? [...new Set(needs.map((need) => need.service))].join(
-              t('bots.needs.listSeparator', ', ')
-            )
-          : only.need
-      }
-      lead={title}
+      context={context}
+      lead={lead}
       disabled={disabled}
-      accessibilityLabel={t('bots.needs.fixConnector', 'Open {{name}}', { name: title })}
+      accessibilityLabel={`${context}, ${lead}`}
       onPress={onOpen}
     />
   )

@@ -110,6 +110,7 @@ export const AutomationListExternalRow = React.memo(function AutomationListExter
         <div
           role="button"
           tabIndex={0}
+          data-automation-row-id={entry.key}
           data-automation-external-id={entry.key}
           data-current={isSelected ? 'true' : undefined}
           aria-label={[entry.job.name, scheduleLabel, showHost ? hostLabel : null]

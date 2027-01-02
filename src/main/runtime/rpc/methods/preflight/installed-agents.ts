@@ -11,11 +11,13 @@ import { getSshHostServerStatus } from '../../../../ssh/host-server/ssh-host-ser
 import { SshHostNotServedError } from '../../../../providers/ssh-host-not-served-error'
 import {
   assertAgentDetectionHostRunning,
+  detectAgentsAndCustomCliOnHost,
   detectAgentsOnHost,
   type AgentDetectionHost
 } from '../../../../preflight/workspace-agent-detection'
 import { getPreflightWslTarget } from '../../../../preflight/preflight-runtime-target'
 import { agentCommandOverrideDetectionOptions } from '../../../../preflight/installed-agent-detection'
+import { normalizeCustomCliAgents } from '#shared/agent-launch/custom-cli-agents'
 import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -164,10 +166,16 @@ export async function readInstalledAgentsOnHost(
   await assertAgentDetectionHostRunning(host)
   const settings = runtime.parts.host.requireStore().getSettings()
   const overrides = agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
-  const terminalAgents = await detectAgentsOnHost(
-    host,
-    onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides
-  )
+  const { agents: terminalAgents, customCliAgents } = onlyTuiAgent
+    ? {
+        agents: await detectAgentsOnHost(host, { ...overrides, onlyTuiAgent }),
+        customCliAgents: []
+      }
+    : await detectAgentsAndCustomCliOnHost(
+        host,
+        overrides,
+        normalizeCustomCliAgents(settings.customCliAgents)
+      )
   const agents = [...terminalAgents]
   const known = new Set(terminalAgents)
   if (
@@ -187,6 +195,7 @@ export async function readInstalledAgentsOnHost(
   }
   return {
     agents,
+    ...(customCliAgents.length > 0 ? { customCliAgents } : {}),
     settings: {
       disabledTuiAgents: settings.disabledTuiAgents,
       defaultTuiAgent: settings.defaultTuiAgent

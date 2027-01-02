@@ -6,7 +6,7 @@ import {
 import {
   buildPRCommentConversationReplyBody,
   commentBodyKeepingBlockIndent
-} from '@/components/right-sidebar/checks-panel/comments/pr-comment-conversation-reply-body'
+} from '@/lib/source-control/review/comments/pr-comment-conversation-reply-body'
 import {
   addIssueCommentForRepo,
   addPRReviewCommentReplyForRepo

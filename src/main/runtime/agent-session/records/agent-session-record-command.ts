@@ -87,6 +87,8 @@ export type AgentSessionRecordCommand =
       name: string | null
       expected?: string | null
       contextId: string | null
+      allowUserSource?: boolean
+      expectedUserNameVersion?: number
       now: number
     }
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
@@ -175,7 +177,9 @@ export function applyAgentSessionRecordCommand(
     }
     case 'name-if-current':
       if (
-        record.conversationNameSource === 'user' ||
+        (command.allowUserSource
+          ? record.conversationNameSource !== 'user'
+          : record.conversationNameSource === 'user') ||
         (command.expected !== undefined &&
           (record.conversationName ?? null) !== command.expected) ||
         (record.providerContextBoundary?.operationId ?? null) !== command.contextId

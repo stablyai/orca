@@ -22,7 +22,7 @@ export function NativeChatApprovalHeader({
   joined: boolean
   stacked: boolean
   isSubmitting: boolean
-  onCancel: (() => void) | undefined
+  onCancel: ((event: React.MouseEvent) => void) | undefined
   onCollapse: (() => void) | undefined
 }): React.JSX.Element {
   const t = useTranslate()

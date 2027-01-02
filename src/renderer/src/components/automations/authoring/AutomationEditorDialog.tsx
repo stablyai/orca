@@ -253,6 +253,7 @@ export function AutomationEditorDialog({
     <Dialog open={open} onOpenChange={requestOpenChange}>
       <DialogContent
         busy={isSaving}
+        data-unsaved-draft={isDirty || undefined}
         surface="opaque-panel"
         className="@container flex h-[min(880px,90vh)] w-[min(1080px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-[1080px]"
         aria-describedby={undefined}
