@@ -35,6 +35,7 @@ import {
   AgentLaunchReplay,
   type AgentLaunchParams
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { refuseCommandLaunchOfMissingAgent } from './agent-launch-missing-agent'
 import { refuseCommandLaunchInMissingFolder } from './agent-launch-missing-folder'
 import { refuseAgentLaunchInStoppedDistro } from './agent-launch-stopped-distro'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
@@ -126,11 +127,15 @@ async function refuseUnreachableFolder(
   params: AgentLaunchParams,
   context: HostLaunchContext
 ): Promise<void> {
-  await refuseAgentLaunchInStoppedDistro(params, context, async () => {
-    const { decidedMode } = await resolveCallerIntent(params, context, null)
-    return decidedMode.mode === 'terminal'
-  })
+  const decidedMode = async () =>
+    (await resolveCallerIntent(params, context, null)).decidedMode.mode
+  await refuseAgentLaunchInStoppedDistro(
+    params,
+    context,
+    async () => (await decidedMode()) === 'terminal'
+  )
   await refuseCommandLaunchInMissingFolder(params, context)
+  await refuseCommandLaunchOfMissingAgent(params, context, decidedMode)
 }
 
 /** Legacy unnamed launches retain the bounded create dedupe cache; named operations use durable admission. */

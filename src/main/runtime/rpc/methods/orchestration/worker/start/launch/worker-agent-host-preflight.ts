@@ -217,15 +217,35 @@ export async function refuseUninstalledWorkerAgent(
     mode?: 'structured' | 'terminal'
   }
 ): Promise<void> {
-  const { agent, repoSelector } = target
-  if (!agent || target.terminal || !repoSelector) {
+  const { agent } = target
+  if (!agent || target.terminal || (await isInstalledForLaunch(runtime, { ...target, agent }))) {
     return
+  }
+  throw new OrchestrationError(
+    WORKER_AGENT_UNAVAILABLE,
+    workerAgentNotInstalledMessage(agent, THIS_COMPUTER),
+    { effectsApplied: false, agent, reason: 'not_installed' }
+  )
+}
+
+/** False only when the host was read and lacks the agent. */
+export async function isInstalledForLaunch(
+  runtime: InstalledAgentRuntime,
+  target: {
+    agent: TuiAgent
+    repoSelector: string | undefined
+    mode?: 'structured' | 'terminal'
+  }
+): Promise<boolean> {
+  const { agent, repoSelector } = target
+  if (!repoSelector) {
+    return true
   }
   const context = await runtime.parts.catalog
     .detectProjectLaunchContext(repoSelector, agent)
     .catch(() => null)
   if (!context || context.agents.includes(agent)) {
-    return
+    return true
   }
   // Chat-only installs (e.g. official `dsh` without `dsh-tui`) still satisfy structured workers on the native host.
   const localChatHost =
@@ -233,17 +253,10 @@ export async function refuseUninstalledWorkerAgent(
     context.executionContext.kind === 'host' &&
     context.executionContext.projectRuntime.status === 'resolved' &&
     context.executionContext.projectRuntime.runtime.kind !== 'wsl'
-  if (
+  return (
     localChatHost &&
     (await structuredAgentChatProgramInstalled(agent, runtime.parts.host, undefined, {
       refreshOnMiss: true
     }))
-  ) {
-    return
-  }
-  throw new OrchestrationError(
-    WORKER_AGENT_UNAVAILABLE,
-    workerAgentNotInstalledMessage(agent, THIS_COMPUTER),
-    { effectsApplied: false, agent, reason: 'not_installed' }
   )
 }
