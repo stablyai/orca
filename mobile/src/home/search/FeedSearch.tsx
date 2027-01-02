@@ -149,7 +149,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       grouped
       prominent
       inColumn
-      focusSearch={props.focusSearch}
+      autoFocus={props.focusSearch}
       searchShortcutPage={!!props.onDismissSearch}
       onFocus={() => {
         props.onFocusHandled?.()

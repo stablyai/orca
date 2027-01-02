@@ -92,7 +92,7 @@ export type BottomSearchBarProps = {
   onCoveredHeightChange?: (height: number) => void
   /** For screens that search on Return rather than as you type. */
   onSubmitEditing?: () => void
-  focusSearch?: boolean
+  autoFocus?: boolean
   searchShortcutPage?: boolean
   onFocus?: () => void
   onBlur?: () => void
@@ -117,7 +117,6 @@ export type BottomSearchBarProps = {
 }
 
 export type SearchBarProps = BottomSearchBarProps & {
-  autoFocus?: boolean
   /** Close was pressed. */
   onClosed?: () => void
 }
@@ -143,7 +142,6 @@ function SearchBar({
   onBlur,
   onClear,
   hasSearch,
-  focusSearch,
   searchShortcutPage,
   editable,
   accessibilityLabel,
@@ -278,7 +276,6 @@ function SearchBar({
         <View style={styles.search}>
           <MobileSearchField
             inputRef={searchInputRef}
-            autoFocus={focusSearch}
             nativeID={searchShortcutPage ? 'orca-global-search' : undefined}
             value={value}
             onChangeText={onChangeText}
