@@ -30,6 +30,7 @@ import {
   removeUnusedTransfers,
   stageChatChunk
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
+import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import {
   holdChatMoveInstall,
   releaseChatMoveInstall
@@ -81,7 +82,12 @@ async function pack(
   const { workspaceId } = host.deps.store.requireWritableRecord(sessionId).location
   requireMove(movesWithoutProject(workspaceId, botMove) === (project === null), 'changed')
   const db = host.deps.journalDatabase
-  const { file, proof } = await packChat(db, sessionId, installationId, signal)
+  const { bots } = ctx.runtime.parts
+  const botId = botMove ? bots.botOfWorkspace(workspaceId) : null
+  const items = botId && (await bots.botItems.existingStore(false))
+  const root = agentSessionAttachmentStoreRoot(db.stateDirectory)
+  const uploads = items ? await items.botCommentUploads(botId, root) : []
+  const { file, proof } = await packChat(db, sessionId, installationId, signal, uploads)
   const id = randomUUID()
   files.add(file.id).add(id)
   const path = chatMovePath(db.stateDirectory, { id }, 'out')
@@ -134,8 +140,9 @@ async function packBot(
   const path = chatMovePath(root, { id }, 'out')
   await removeUnusedTransfers(root)
   const home = botHomeFolder(bot)
+  const uploads = agentSessionAttachmentStoreRoot(root)
   const packing = holdTransfer(path, async () =>
-    packBotFolder(home, path, await readMovingRecords(botItems, botId, home, sessionIds))
+    packBotFolder(home, path, await readMovingRecords(botItems, botId, home, sessionIds, uploads))
   )
   const { leftOut, ...file } = await packing.catch(async (error: unknown) => {
     await discardChatFile(root, { id })

@@ -1,8 +1,10 @@
 // What a moving bot has in Orca's own files, sent in one file with its home.
-import { readFile, realpath } from 'node:fs/promises'
+import { readdir, readFile, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { resolveBotItemRuntimeHostId } from '../items/bot-item-answer-format'
+import { isAgentSessionAttachmentPartFile } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { MovedItems } from '../items/bot-moved-items'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
@@ -15,7 +17,13 @@ const Records = lazyZodSchema(() =>
     /** The chats that come along, and the id the bot's items name each by. */
     chats: z.record(z.string(), z.string()),
     /** The old computer, as its items name it. */
-    host: z.string()
+    host: z.string(),
+    /** The files its items' comments name, by upload. Its chats bring them. */
+    uploads: z.strictObject({
+      root: z.string(),
+      windows: z.boolean(),
+      names: z.record(z.string(), z.array(z.string()))
+    })
   })
 )
 type Records = z.infer<typeof Records>
@@ -33,17 +41,30 @@ async function hostHere(): Promise<string> {
   return id
 }
 
+const storeHere = (root: string) => ({ root, windows: process.platform === 'win32' })
+
 export async function readMovingRecords(
   botItems: Items,
   botId: string,
   home: string,
-  sessionIds: readonly string[]
+  sessionIds: readonly string[],
+  root: string
 ): Promise<Records> {
   const store = await botItems.existingStore(false)
+  const names: Record<string, string[]> = {}
+  for (const id of (await store?.botCommentUploads(botId, root)) ?? []) {
+    // One that is gone is named, and nowhere.
+    const files = await readdir(join(root, id)).catch(() => [])
+    // The longest first, as one name may begin like another.
+    names[id] = files
+      .filter((name) => !isAgentSessionAttachmentPartFile(name))
+      .toSorted((a, b) => b.length - a.length)
+  }
   return {
     items: store ? await store.readMovingItems(botId, [home, await realpath(home)]) : null,
     chats: Object.fromEntries(sessionIds.map((id) => [id, botItems.chatRootOf(id)])),
-    host: await hostHere()
+    host: await hostHere(),
+    uploads: { ...storeHere(root), names }
   }
 }
 
@@ -63,9 +84,10 @@ export async function writeMovedRecords(
   botItems: Items,
   move: BotMoveIdentity,
   path: string,
-  moved: Readonly<Record<string, string>>
+  moved: Readonly<Record<string, string>>,
+  root: string
 ): Promise<void> {
-  const { items, chats, host } = await readRecords(path)
+  const { items, chats, host, uploads } = await readRecords(path)
   if (!items) {
     return
   }
@@ -74,7 +96,8 @@ export async function writeMovedRecords(
   )
   ids.push([host, await hostHere()])
   const store = botItems.store(false)
-  botItems.numbers.saw(await store.writeMovedItems(move, items, Object.fromEntries(ids)))
+  const files = { from: uploads, to: storeHere(root) }
+  botItems.numbers.saw(await store.writeMovedItems(move, items, Object.fromEntries(ids), files))
 }
 
 export async function openMovedCards(botItems: Items, botId: string): Promise<void> {

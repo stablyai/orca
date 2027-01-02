@@ -240,7 +240,8 @@ async function workspaceUnderOwnName(
   }
   const signIns = await Promise.all(
     possible.map(async (link) =>
-      linearWorksAs(await readLinearSignIn(link.workspaceId), '', onTeam)
+      // A team's bot never uses it, so one that can't be read stops none of its commands.
+      linearWorksAs(onTeam ? null : await readLinearSignIn(link.workspaceId), '', onTeam)
     )
   )
   // One that works counts before one that stopped, in whichever order they are linked.

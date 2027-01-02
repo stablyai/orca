@@ -1,3 +1,4 @@
+import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { join } from 'node:path'
 import { deleteAutomationsOfBot } from '../../../bots/automations/bot-automations-removal'
 import { syncBotAutomationAgents } from '../../../bots/automations/bot-automation-agent-sync'
@@ -39,7 +40,11 @@ export function createBotRecords(
       }),
     writeMovedRecords: async (...args) => {
       const { writeMovedRecords } = await import('../../../bots/move/bot-move-records')
-      await writeMovedRecords(host.service.parts.bots.botItems, ...args)
+      const { requireInstalledStructuredHost } =
+        await import('../../rpc/methods/structured-sessions/creation/structured-agent-session-gate')
+      const { deps } = await requireInstalledStructuredHost({ runtime: host.service })
+      const root = agentSessionAttachmentStoreRoot(deps.journalDatabase.stateDirectory)
+      await writeMovedRecords(host.service.parts.bots.botItems, ...args, root)
     },
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
