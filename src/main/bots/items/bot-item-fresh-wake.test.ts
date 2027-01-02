@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import { BotSchema } from '#shared/bot-types'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
@@ -14,6 +15,7 @@ import {
   shouldRouteItemWakeToFreshContext,
   wasFreshItemWakeSent
 } from './bot-item-fresh-wake'
+import { readDefaultFreshWakeSubmission } from './bot-item-fresh-wake-submission'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 import { BotItemsStore } from './bot-items-store'
@@ -25,10 +27,12 @@ const CHAT_A = '11111111-1111-4111-8111-111111111111'
 let dir = ''
 let items: BotItemsStore
 
-function makeRuntime(): OrcaRuntimeService {
+function makeRuntime(
+  ensureStructuredAgentSessionHost: () => Promise<void> = async () => undefined
+): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests inject startConversation and submission hooks directly
   return {
-    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } }
+    parts: { chatHost: { ensureStructuredAgentSessionHost } }
   } as unknown as OrcaRuntimeService
 }
 
@@ -751,4 +755,105 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
       vi.useRealTimers()
     }
   })
+
+  it.each(['missing-record', 'ensure-throws', 'host-null'] as const)(
+    'does not mark check-back sent via default submission reader on failed start (%s) and retries cleanly',
+    async (mode) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const db = new OrchestrationDb(':memory:')
+      try {
+        setStructuredAgentSessionHost(null)
+        let hostReady = mode === 'missing-record'
+        const bot = makeBot()
+        const { owed } = makeOwed(90)
+        const mail = { subject: 'Orca checked back', body: '- Item 1' }
+        const messageId = `msg_item_90_${mode}`
+        let attempt = 0
+        const markedSent: number[][] = []
+        const absentHost = {
+          deps: {
+            store: {
+              getConversation: () => null,
+              isSessionUnreadable: () => false
+            }
+          },
+          readJournal: async () => {
+            throw new Error('conversation does not exist')
+          }
+        }
+        const runtime = makeRuntime(async () => {
+          if (!hostReady && mode === 'ensure-throws') {
+            throw new Error('chat host offline')
+          }
+        })
+        const runDrain = async (): Promise<boolean> =>
+          sendRoutineItemWakeInFreshContext({
+            runtime,
+            db,
+            bot,
+            owed,
+            mail,
+            messageId,
+            isFor: OWNER_ACTS_FOR,
+            retryBaseMs: 500,
+            readSubmission: (sid, mid) =>
+              readDefaultFreshWakeSubmission(
+                runtime,
+                sid,
+                mid,
+                hostReady
+                  ? {
+                      getHost: () => absentHost,
+                      getRecordStore: () => ({ getRecord: () => null })
+                    }
+                  : undefined
+              ),
+            startConversation: async (_t, input) => {
+              attempt += 1
+              if (attempt === 1) {
+                throw new Error('startConversation failed before creating chat')
+              }
+              return {
+                sessionId: input.sessionId ?? '',
+                clientMessageId: messageId,
+                fingerprint: 'fp'
+              }
+            },
+            waitForHandover: async () => ({
+              kind: 'found',
+              submission: {
+                dispatchState: 'accepted',
+                handoverRecorded: true,
+                handedOverAt: T0 + 10
+              }
+            }),
+            markMailSent: async (ids) => {
+              markedSent.push([...ids])
+            },
+            triggerDrain: async () => {
+              await runDrain()
+            }
+          })
+
+        expect(await runDrain()).toBe(false)
+        expect(wasFreshItemWakeSent(db, messageId)).toBe(false)
+        const expectedReceipt = mode === 'missing-record' ? undefined : 'pending'
+        expect(
+          db.mutationReceipts.getMutationReceipt('orca:bot-item-fresh-wake', messageId)?.state
+        ).toBe(expectedReceipt)
+
+        // Once host is available with no persisted conversation, scheduled retry reclaims and delivers.
+        hostReady = true
+        await vi.advanceTimersByTimeAsync(550)
+        expect(attempt).toBe(2)
+        expect(markedSent).toEqual([[owed.id]])
+        expect(wasFreshItemWakeSent(db, messageId)).toBe(true)
+      } finally {
+        disposeFreshItemWakes(db)
+        db.close()
+        setStructuredAgentSessionHost(null)
+        vi.useRealTimers()
+      }
+    }
+  )
 })

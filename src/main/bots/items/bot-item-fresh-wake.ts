@@ -336,6 +336,10 @@ async function resolvePendingFreshWake(
       ensureFreshWakeObserver(priorSessionId, hooks)
       return 'still-pending'
     }
+    if (verdict === 'defer') {
+      scheduleFreshWakeRetry(hooks)
+      return 'still-pending'
+    }
   }
   // Proven unwritten (missing, rejected before agent, or queued by a dead prior process): reclaim.
   discardFreshWakeReceipt(db, state, receiptParams)
@@ -442,6 +446,9 @@ export async function sendRoutineItemWakeInFreshContext(
       }
       if (verdict === 'pending') {
         ensureFreshWakeObserver(sessionId, hooks)
+      } else if (verdict === 'defer') {
+        // Host unavailable: keep the pending receipt so retry can verify once the host returns.
+        scheduleFreshWakeRetry(hooks)
       } else {
         discardFreshWakeReceipt(db, state, receiptParams)
         scheduleFreshWakeRetry(hooks)

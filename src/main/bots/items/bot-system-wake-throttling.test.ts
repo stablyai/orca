@@ -750,6 +750,51 @@ describe('SOUL/MEMORY/topic/skill folding, unanswered reminders, context hint, a
     expect(afterEnable?.text).toBe('[Orca: still unanswered]')
   })
 
+  it('restores the adjusted position of an earlier reminder after withdrawing an earlier silent turn and a later reminder', () => {
+    const counts = new Map<string, BotPersonTurnsState>()
+    const notes = []
+    let saved: string | undefined
+    for (let turn = 1; turn <= 10; turn += 1) {
+      const note = botUnansweredQuestionNote(
+        counts,
+        CHAT_A,
+        true,
+        saved,
+        '[Orca: still unanswered]',
+        { now: T0 + turn * HOUR_MS, cooldownMs: 4 * HOUR_MS }
+      )
+      note?.given()
+      saved = note?.turns
+      notes.push(note)
+    }
+    expect(notes[4]?.text).toBe('[Orca: still unanswered]')
+    expect(notes[9]?.text).toBe('[Orca: still unanswered]')
+
+    // Withdrawing turn 2 moves reminder #1 from 5 -> 4 and reminder #2 from 10 -> 9.
+    notes[1]?.unsay?.()
+    expect(counts.get(CHAT_A)).toMatchObject({ turns: 9, lastRemindedTurn: 9 })
+
+    // Withdrawing reminder #2 (turn 10) must restore reminder #1 at its adjusted position 4 (not 5).
+    const unsaid10 = notes[9]?.unsay?.()
+    expect(counts.get(CHAT_A)).toMatchObject({
+      turns: 8,
+      lastRemindedAt: T0 + 5 * HOUR_MS,
+      lastRemindedTurn: 4
+    })
+    expect(unsaid10?.personTurns).toBe(`8@${(T0 + 5 * HOUR_MS).toString(36)}:4`)
+
+    // Next person turn (turn 9) is 5 turns after adjusted position 4 and past 4h cooldown -> emits!
+    const nextTurn = botUnansweredQuestionNote(
+      counts,
+      CHAT_A,
+      true,
+      unsaid10?.personTurns,
+      '[Orca: still unanswered]',
+      { now: T0 + 11 * HOUR_MS, cooldownMs: 4 * HOUR_MS }
+    )
+    expect(nextTurn?.text).toBe('[Orca: still unanswered]')
+  })
+
   it('emits context-size hint once per 50K boundary >= 100K and resets after compaction', () => {
     const memo = new Map<string, number>()
     expect(botContextSizeHint(memo, CHAT_A, 85_000)).toBeNull()
