@@ -144,16 +144,39 @@ export class OrcadManagedTunnelManager {
     return operation
   }
 
+  private liveConnection(environment: KnownRuntimeEnvironment): SshConnection | null {
+    const access = getRuntimeSshAccess(environment)
+    const connection =
+      access && this.dependencies.getConnectionManager()?.getConnection(access.sshTargetId)
+    // System SSH has no client here: its forward makes a login of its own.
+    return connection?.getClient() && connection.getState().status === 'connected'
+      ? connection
+      : null
+  }
+
+  /** Also with nobody asking: a start that hangs is replaced, a stopped server is not started. */
+  async recoverHungStartOverLiveSsh(environment: KnownRuntimeEnvironment): Promise<boolean> {
+    const connection = this.liveConnection(environment)
+    if (!connection || this.inFlight.has(environment.id)) {
+      return false
+    }
+    const { deployment, target } = resolveManagedTunnelBinding(environment, this.dependencies)
+    const { recoverHungOrcadStart } = await import('./orcad-hung-start-recovery')
+    return recoverHungOrcadStart({
+      environment,
+      target,
+      connection,
+      remotePort: deployment.remotePort
+    })
+  }
+
   /** For a redial nobody asked for: never connects SSH, signs in or starts a stopped server. */
   async rebuildOverLiveSsh(
     environment: KnownRuntimeEnvironment,
     resolveCurrent: () => Promise<KnownRuntimeEnvironment | null>
   ): Promise<void> {
-    const access = getRuntimeSshAccess(environment)
-    const connection =
-      access && this.dependencies.getConnectionManager()?.getConnection(access.sshTargetId)
-    // System SSH has no client here: its forward makes a login of its own.
-    if (!connection?.getClient() || connection.getState().status !== 'connected') {
+    const connection = this.liveConnection(environment)
+    if (!connection) {
       return
     }
     const transportGeneration = connection.getConnectGeneration()
