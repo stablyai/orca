@@ -167,6 +167,22 @@ describe('useHostedReviewAccess', () => {
     expect(snap.current?.access).toEqual(ACCESS)
   })
 
+  it.each([
+    ['account', { ghAccount: { host: 'github.com', user: 'bob' } }],
+    ['folder', { path: '/workspace/other' }]
+  ])('reads again when the %s changes and comes back mid-read', async (_, other) => {
+    const repo = { ...REPO, ghAccount: { host: 'github.com', user: 'alice' } }
+    useAppStore.setState({ repos: [repo] })
+    const late = hold()
+    await show({ repo, snap })
+    act(() => useAppStore.setState({ repos: [{ ...repo, ...other }] }))
+    act(() => useAppStore.setState({ repos: [repo] }))
+    await act(async () => late.resolve({ ...ACCESS, canClose: false }))
+    await tick()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(snap.current).toMatchObject({ access: ACCESS, error: false })
+  })
+
   it.each(['on screen', 'hidden'])(
     'keeps labels saved during a read with the view %s, then reads once more',
     async (view) => {

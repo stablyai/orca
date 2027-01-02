@@ -110,6 +110,8 @@ export async function startHostedReviewAccessRead(
 ): Promise<void> {
   const key = getHostedReviewPropertiesCacheKey(repo, target)
   const previous = hostedReviewAccessCache.get(key)
+  const { githubTaskCache } = useAppStore.getState()
+  const binding = githubTaskCache.capture(repo)
   const pending = readHostedReviewProperties(repo, target, { userAction })
   const base = { repo, target, card, access: previous?.access ?? null }
   writeEntry(key, { ...base, fetchedAt: previous?.fetchedAt ?? 0, pending })
@@ -123,10 +125,13 @@ export async function startHostedReviewAccessRead(
   if (current?.pending !== pending) {
     return
   }
-  if (access && isStillSameAccount(key, repo, target)) {
-    writeEntry(key, { ...base, access, fetchedAt: Date.now() })
-  } else {
+  if (!access || !isStillSameAccount(key, repo, target)) {
     writeEntry(key, { ...current, pending: undefined, failed: true })
+  } else if (binding && !githubTaskCache.current(binding)) {
+    // The account, folder or computer changed and came back, so the other one may have answered.
+    retireHostedReviewAccess(key, current)
+  } else {
+    writeEntry(key, { ...base, access, fetchedAt: Date.now() })
   }
 }
 
