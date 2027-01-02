@@ -282,12 +282,9 @@ describe('a bot that gets a new owner on the same computer', () => {
       state: 's'
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the exchange reads only these.
-    const signedIn = service.signInWithCode(
-      config as never,
-      code,
-      { signal: cancel.signal },
-      'org_acme'
-    )
+    const reached = config as never
+    const guards = { signal: cancel.signal }
+    const signedIn = service.signInWithCode(reached, code, guards, 'org_acme')
     await expect(signedIn).resolves.toMatchObject({ status: 'cancelled' })
     expect(seen).toEqual(['lea', null])
     expect(here.bots.oldOwners.of(id)).toBeUndefined()
