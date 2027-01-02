@@ -29,9 +29,11 @@ import {
 } from '../updater/lifecycle/main-window-updater'
 import {
   applyAutomaticUpdatesSetting,
+  getLoadedUpdateStatus,
   setPreSetupCheckingStatus
 } from '../updater/updater-service-slot'
-import { sendToMainWindow } from '../window/app-window-routing'
+import { mainWindow } from '../window/app-window-registry'
+import { sendToMainWindow, sendToOtherFullWindows } from '../window/app-window-routing'
 import { whenBackendTeamCapabilitiesReady } from './backend-team-capabilities'
 
 /** True while the runtime backend has never reached ready in this run and no live child holds an incarnation. */
@@ -155,13 +157,28 @@ export function scheduleBackendUpdates(
       await applyBothProxySessions(loaded)
       return
     }
-    setPreSetupCheckingStatus(true)
-    sendToMainWindow('updater:status', { state: 'checking', userInitiated: true })
-    const finishPreSetupChecking = (succeeded: boolean): void => {
-      setPreSetupCheckingStatus(false)
-      if (!succeeded) {
-        sendToMainWindow('updater:status', { state: 'idle' })
+    let preSetupCheckingActive = false
+    if (getLoadedUpdateStatus().state === 'idle') {
+      preSetupCheckingActive = true
+      setPreSetupCheckingStatus(true)
+      sendToMainWindow('updater:status', { state: 'checking', userInitiated: true })
+    }
+    const finishPreSetupChecking = (): void => {
+      if (!preSetupCheckingActive) {
+        return
       }
+      preSetupCheckingActive = false
+      setPreSetupCheckingStatus(false)
+      const currentStatus = getLoadedUpdateStatus()
+      // Clear secondary windows immediately; wait one turn for a waiting ordinary or pinned check
+      // to publish its own status before resetting the main window to idle.
+      sendToOtherFullWindows(mainWindow()?.webContents.id, 'updater:status', currentStatus)
+      setImmediate(() => {
+        const latestStatus = getLoadedUpdateStatus()
+        if (latestStatus.state === 'idle') {
+          sendToMainWindow('updater:status', latestStatus)
+        }
+      })
     }
     try {
       if (!backend.getConnectionState().unavailable) {
@@ -189,7 +206,7 @@ export function scheduleBackendUpdates(
         await applyBothProxySessions(nativeSettings.getSettings())
       }
     } catch (error) {
-      finishPreSetupChecking(false)
+      finishPreSetupChecking()
       throw error
     }
     return finishPreSetupChecking
