@@ -4,6 +4,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import type * as ResolveOwner from '@/lib/workspace/ownership/resolve-owner'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import { notifyUnchangedGitStatus } from '@/store/slices/editor/git/unchanged-git-status-listeners'
@@ -11,6 +12,9 @@ import { ORCA_TERMINAL_COMMAND_FINISHED_EVENT } from '@/lib/terminal/output/term
 import { GitAdmissionScheduler } from '#shared/git/admission/git-admission-scheduler'
 import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { GIT_SUBMODULE_WORKING_TREE_STATUS_RUNTIME_CAPABILITY } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { innerRepoNodeStatus } from './inner-repo-status'
 import { createFileExplorerRowProjection } from './file-explorer-row-projection'
 import { useFileExplorerInnerRepoStatus } from './use-file-explorer-inner-repo-status'
@@ -20,6 +24,7 @@ vi.mock('@/lib/workspace/ownership/worktree-git-copy', () => ({
 }))
 
 const ownerReads = vi.hoisted(() => ({ count: 0 }))
+const owner = vi.hoisted((): { target: RuntimeClientTarget } => ({ target: { kind: 'local' } }))
 vi.mock('@/lib/workspace/ownership/resolve-owner', async (original) => {
   const real = await original<typeof ResolveOwner>()
   return {
@@ -28,11 +33,9 @@ vi.mock('@/lib/workspace/ownership/resolve-owner', async (original) => {
       ownerReads.count += 1
       return real.resolveOwner(...args)
     },
-    runtimeTargetForWorkspaceOwner: (
-      ...args: Parameters<typeof real.runtimeTargetForWorkspaceOwner>
-    ) => {
+    runtimeTargetForWorkspaceOwner: () => {
       ownerReads.count += 1
-      return real.runtimeTargetForWorkspaceOwner(...args)
+      return owner.target
     }
   }
 })
@@ -49,6 +52,8 @@ let innerStatus: Pick<GitStatusResult, 'entries' | 'didHitLimit' | 'ignoreCase'>
 
 beforeEach(() => {
   vi.useFakeTimers()
+  owner.target = { kind: 'local' }
+  setLocalRuntimeCapabilitiesForTests([GIT_SUBMODULE_WORKING_TREE_STATUS_RUNTIME_CAPABILITY])
   reads = []
   tiers = []
   running = new Set()
@@ -71,6 +76,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  setLocalRuntimeCapabilitiesForTests(null)
   window.api = initialApi
   useAppStore.setState(initial, true)
 })
@@ -270,6 +276,45 @@ it('matches other letter cases once a later read finds that Git ignores case', a
       relativePath: 'repo-0/A.ts'
     })
   ).toBe('modified')
+})
+
+// A v1.4.330 host answers this read with what a moved submodule committed, so clean files looked edited.
+it('asks only a paired host that knows the read, and keeps no letters from another version', async () => {
+  owner.target = { kind: 'environment', environmentId: 'paired' }
+  const connect = (capabilities: string[]) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only the capabilities.
+    const status = { status: { capabilities }, checkedAt: 1 } as unknown as RuntimeEnvironmentStatus
+    act(() => useAppStore.setState({ runtimeStatusByEnvironmentId: new Map([['paired', status]]) }))
+  }
+  const updated = [GIT_SUBMODULE_WORKING_TREE_STATUS_RUNTIME_CAPABILITY]
+  const { result, show } = renderInnerRepos(2, 2)
+  await settle()
+  expect(reads).toEqual([])
+
+  connect([])
+  act(() => result.current.refreshInnerRepos())
+  window.dispatchEvent(new Event('focus'))
+  await settle()
+  expect(reads).toEqual([])
+
+  connect(updated)
+  await settle()
+  expect(reads).toEqual(['repo-0', 'repo-1'])
+  expect(result.current.innerRepoStatuses.size).toBe(2)
+
+  connect([])
+  expect(result.current.innerRepoStatuses.size).toBe(0)
+  await settle()
+  expect(reads).toHaveLength(2)
+
+  heldReads = new Promise(() => {})
+  connect(updated)
+  await settle()
+  expect(reads).toHaveLength(4)
+  expect(result.current.innerRepoStatuses.size).toBe(0)
+  show(0)
+  await settle()
+  expect(running.size).toBe(0)
 })
 
 it('reads the repo that holds the folder Files is scoped to', async () => {
