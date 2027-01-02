@@ -93,6 +93,18 @@ describe('mobile AI Vault resume target guards', () => {
     { id: 'group-runtime', parentGroupId: null, executionHostId: 'runtime:devbox' as const }
   ]
 
+  it('resumes a session under a reused task root in its live workspace', () => {
+    const moved = worktree({ worktreeId: 'moved', path: '/new', linkedSessionPaths: ['/old'] })
+    const task = worktree({ worktreeId: 'task', path: '/old/repo', taskFolderRoot: '/old' })
+    const target = resolve({
+      session: session({ cwd: '/old/src' }),
+      activeWorktreeId: 'moved',
+      worktrees: [moved, task],
+      repos
+    })
+    expect(target).toMatchObject({ status: 'ready', worktreeId: 'task' })
+  })
+
   const WSL_TRANSCRIPT = '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.claude\\projects\\app\\s.jsonl'
   const sshSessionWorktree = worktree({
     worktreeId: 'ssh-session-wt',

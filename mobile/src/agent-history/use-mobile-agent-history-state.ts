@@ -3,6 +3,7 @@ import { mobileChatShownName } from '../session/fork/mobile-fork-marked-name'
 import { CancelledError, useQueryClient } from '@tanstack/react-query'
 import { mobileStructuredSessionStatusFeed } from '../session/native-chat/agent-session/mobile-structured-session-status-feed'
 import type { AgentSessionConversationNames } from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
+import { subscribeSharedClientEvents } from '../transport/connection/shared-client-events'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -221,6 +222,21 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     })
     reloadWorkspaceContext()
   }, [hostId, queryClient, reloadWorkspaceContext, target])
+
+  useEffect(() => {
+    if (!client) {
+      return
+    }
+    return subscribeSharedClientEvents(client, (event) => {
+      if (
+        event.type === 'worktreesChanged' ||
+        event.type === 'reposChanged' ||
+        (event.type === 'ready' && 'replayed' in event)
+      ) {
+        reloadScope()
+      }
+    })
+  }, [client, reloadScope])
 
   const onRefresh = useCallback(async () => {
     if (!client || connState !== 'connected') {

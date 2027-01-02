@@ -10,7 +10,13 @@ import {
   type WorkspaceSessionWriteListener
 } from '../workspace-sessions/workspace-session-write-listeners'
 import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
-import { savesUserChange, type ProfileSaveDomains } from '../../profile-save-domains'
+import { retireClaimedHistoryLinks } from '../worktree-metadata/retire-claimed-history-links'
+import {
+  savedWorkspaceRoutingCatalog,
+  WORKTREE_METADATA_DOMAINS,
+  savesUserChange,
+  type ProfileSaveDomains
+} from '../../profile-save-domains'
 import { isWorkspaceSessionDomain } from '../../workspace-session-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import {
@@ -209,6 +215,12 @@ export class WriteSchedulingOperations {
     }
     if (dirtyDomains === undefined || dirtyDomains.includes('worktreeIdentityAliases')) {
       invalidateWorktreeIdentityAliasesIndex(runtime.state.worktreeIdentityAliases)
+    }
+    const rootsChanged =
+      savedWorkspaceRoutingCatalog(dirtyDomains, options) ||
+      (dirtyDomains?.includes('worktreeMeta') && !options?.preservesTaskFolderRoots)
+    if (rootsChanged && retireClaimedHistoryLinks(runtime.state) && dirtyDomains) {
+      dirtyDomains = [...new Set([...dirtyDomains, ...WORKTREE_METADATA_DOMAINS])]
     }
     notifyWorkspaceSessionWritten(
       runtime,

@@ -8,11 +8,21 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/configured-worktree-base-path'
 import { buildKnownOrcaWorkspaceLayouts } from '#shared/worktree/visibility/ownership'
 import type { SessionSearchScopeCatalog } from './session-search-scope-catalog'
+import { historyPathClaimed } from '#shared/ai-vault/scanning/ai-vault-prior-worktree-paths'
+import { registeredSessionRoots } from './session-history-claimed-paths'
 
 type ScopeRepo = SessionSearchScopeCatalog['repos'][number]
 
 export class ScopePathSet {
   private readonly entries = new Map<string, string>()
+  private registeredRoots?: Set<string>
+
+  addHistoryPath(path: string, catalog: SessionSearchScopeCatalog, explicit: boolean): void {
+    this.registeredRoots ??= registeredSessionRoots(catalog)
+    if (!historyPathClaimed(this.registeredRoots, path, explicit)) {
+      this.add(path)
+    }
+  }
 
   add(value: string | null | undefined): void {
     const trimmed = value?.trim()

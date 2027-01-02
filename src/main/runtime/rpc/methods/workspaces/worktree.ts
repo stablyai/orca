@@ -51,6 +51,7 @@ import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
 import { WORKTREE_ACTIVATE_METHOD } from './worktree-activate-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
+import { WORKTREE_LINK_HISTORY_METHOD } from './worktree-history-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
@@ -214,6 +215,7 @@ export const WORKTREE_METHODS = [
     }
   }),
   WORKTREE_SET_METHOD,
+  WORKTREE_LINK_HISTORY_METHOD,
   defineMethod({
     name: 'worktree.persistSortOrder',
     ...notShared('workspace'),

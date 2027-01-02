@@ -8,7 +8,10 @@ import {
 import type { ProjectHostSetup } from '#shared/project/project-types'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 
-type ScopeWorktree = Pick<Worktree, 'worktreeId' | 'path' | 'repoId' | 'priorWorktreeIds'>
+type ScopeWorktree = Pick<
+  Worktree,
+  'worktreeId' | 'path' | 'repoId' | 'priorWorktreeIds' | 'linkedSessionPaths' | 'taskFolderRoot'
+>
 
 /** The host's project setups a Project scope reads; empty on hosts that don't list them. */
 export type MobileAiVaultProjectSetup = Pick<ProjectHostSetup, 'projectId' | 'repoId' | 'path'>
@@ -49,6 +52,8 @@ function toScopePathWorktree(worktree: ScopeWorktree) {
     id: worktree.worktreeId,
     path: worktree.path,
     repoId: worktree.repoId,
-    priorWorktreeIds: worktree.priorWorktreeIds
+    priorWorktreeIds: worktree.priorWorktreeIds,
+    taskFolderRoot: worktree.taskFolderRoot,
+    linkedSessionPaths: worktree.linkedSessionPaths
   }
 }
