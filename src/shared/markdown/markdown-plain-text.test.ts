@@ -52,6 +52,9 @@ it.each([
 it.each([
   ['*https://e.org/?a=*[Guide]', 'https://e.org/?a=Guide'],
   ['**https://e.org/?a=**[Guide]&amp;', 'https://e.org/?a=Guide&'],
+  ['**https://e.org/?a=**[Guide]&amp;.', 'https://e.org/?a=Guide&.'],
+  ['**https://e.org/?a=**[Guide](/g)&amp;more', 'https://e.org/?a=Guide&more'],
+  ['**https://e.org/?a=**[Guide](/g)&amp;b=1&amp;more', 'https://e.org/?a=Guide&b=1&more'],
   ['**https://e.org/?a=**[Guide]*x*', 'https://e.org/?a=Guidex'],
   ['*https://e.org/[0]/*a**[Guide]', 'https://e.org/[0]/aGuide'],
   ['**https://e.org/[0]**&amp;_[Guide]_', 'https://e.org/[0]&Guide']
@@ -122,6 +125,12 @@ describe('markdownPlainText HTML entities', () => {
         'A &amp; \\&amp; `&amp;` **https://[::1]/(a)?items[0]=one&amp;b=2**(R&amp;D notes)\n```html\n&amp;\n```'
       )
     ).toBe('A & &amp; &amp; https://[::1]/(a)?items[0]=one&amp;b=2(R&D notes) &amp;')
+  })
+
+  it('keeps query separators when a mark does not end the address', () => {
+    const url = 'https://e.org/?a=_[0]=1&amp;b=2'
+    expect(markdownPlainText(`${url}\n\n[0]: /a`)).toBe(url)
+    expect(markdownPlainText(`**${url}**\n\n[0]: /a`)).toBe(url)
   })
 
   it('decodes prose in parentheses after a mark that follows an address', () => {

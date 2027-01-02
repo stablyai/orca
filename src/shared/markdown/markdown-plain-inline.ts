@@ -237,6 +237,7 @@ function inlineTokens(
   let literalStart = 0
   let literalEnd = 0
   let inQuery = false
+  let endsAtMark = false
   let pending: DelimToken['literal']
 
   function pushAngle(index: number): number {
@@ -248,8 +249,9 @@ function inlineTokens(
       return index
     }
     if (pending && index < literalEnd) {
-      // A query separator after a wildcard still belongs to the URL.
+      // A query separator after a wildcard still belongs to the URL, unless the mark ended it.
       if (
+        endsAtMark ||
         !inQuery ||
         angle.replacement !== '&' ||
         (angle.end >= literalEnd && text[index - 1] !== ';')
@@ -294,7 +296,9 @@ function inlineTokens(
       index += literal.length
       if (index >= literalEnd) {
         literalStart = index - literal.length
-        literalEnd = literalTailEnd(text, urlTailStart(text, index))
+        const tailStart = urlTailStart(text, index)
+        endsAtMark = tailStart > index
+        literalEnd = literalTailEnd(text, tailStart)
         inQuery = false
       }
       inQuery ||= index < literalEnd && URL_PARAMETERS.test(literal)
