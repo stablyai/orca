@@ -1,3 +1,46 @@
+diff --git a/build/global-state/getRouteInfoFromState.js b/build/global-state/getRouteInfoFromState.js
+index 9c10aaf029d35d844779b71eca5d19c61d5ee653..3b5a5a40aa2f9a74299e8f8d9f945103960cca64 100644
+--- a/build/global-state/getRouteInfoFromState.js
++++ b/build/global-state/getRouteInfoFromState.js
+@@ -159,12 +159,13 @@ function decodeParams(params) {
+         if (typeof value === 'string') {
+             return [
+                 key,
+-                (0, _url.safeDecodeURIComponent)(value)
++                // Orca: already decoded, as in useLocalSearchParams.
++                value
+             ];
+         } else if (Array.isArray(value)) {
+             return [
+                 key,
+-                value.map((v)=>typeof v === 'string' ? (0, _url.safeDecodeURIComponent)(v) : v)
++                value
+             ];
+         } else {
+             return [
+diff --git a/build/hooks/useLocalSearchParams.js b/build/hooks/useLocalSearchParams.js
+index 58fab6aa3c1f9c00552c7ffe07333980dd8fa76a..5feb8e2d2a578dafdcad62fd48e58ff0634e3379 100644
+--- a/build/hooks/useLocalSearchParams.js
++++ b/build/hooks/useLocalSearchParams.js
+@@ -57,7 +57,8 @@ function useLocalSearchParams() {
+                 key,
+                 value.map((v)=>{
+                     try {
+-                        return decodeURIComponent(v);
++                        // Orca: the route's state holds decoded values; decoding again turns a `%20` in a name into a space.
++                        return String(v);
+                     } catch  {
+                         return v;
+                     }
+@@ -67,7 +68,7 @@ function useLocalSearchParams() {
+             try {
+                 return [
+                     key,
+-                    decodeURIComponent(value)
++                    String(value)
+                 ];
+             } catch  {
+                 return [
 diff --git a/build/views/Sitemap.js b/build/views/Sitemap.js
 index 18d9d1e8ba358f8d461ef471e3a8407475bec4c5..bf0bee21415db0fb7998943c7ee78fe0b83bfb04 100644
 --- a/build/views/Sitemap.js

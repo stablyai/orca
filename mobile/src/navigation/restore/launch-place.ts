@@ -137,14 +137,7 @@ function focusedHostScreen(host: PlaceRoute): PlaceRoute | null {
 // A session the host's page was asked to open and has not taken yet, so its page has not reported it.
 function pendingOpenHref(params: object | undefined): string | null {
   const open: unknown = params && Reflect.get(params, BRIDGE_OPEN_ROUTE_PARAM)
-  if (typeof open !== 'string' || open === '') {
-    return null
-  }
-  try {
-    return open.startsWith('/') ? open : decodeURIComponent(open)
-  } catch {
-    return null
-  }
+  return typeof open === 'string' && open !== '' ? open : null
 }
 
 function hostParam(screen: PlaceRoute): unknown {
