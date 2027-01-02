@@ -36,9 +36,9 @@ function createQueue() {
     awaitRetirement: true,
     deadlineIncludesQueue: true,
     createUnavailableError: (message) => new Error(message),
-    describeTimeout: (ms) => 'Handoff timed out after ' + ms + 'ms',
-    describeExit: (code) => 'Handoff worker exited with code ' + code,
-    describeCrashLoop: (last) => 'Handoff worker failed repeatedly: ' + last,
+    describeTimeout: (ms) => `Handoff timed out after ${ms}ms`,
+    describeExit: (code) => `Handoff worker exited with code ${code}`,
+    describeCrashLoop: (last) => `Handoff worker failed repeatedly: ${last}`,
     onUnavailable: (error) => console.error('[orchestration] handoff worker unavailable', error)
   })
 }
@@ -50,22 +50,27 @@ export async function requestHandoff<K extends keyof Commands>(
   op: K,
   ...args: K extends 'set' ? [Parameters<typeof saveCheckpoint>[2]] : []
 ): Promise<ReturnType<Commands[K]>> {
-  if (!path || path === ':memory:')
+  if (!path || path === ':memory:') {
     throw new OrchestrationError(
       'invalid_argument',
       'A durable handoff requires a file-backed Run.'
     )
+  }
   const binding = { id: run.id, consumer_generation: run.consumer_generation }
   queue ??= createQueue()
   const response = await queue.dispatch((id) => {
     if (op === 'set') {
       const input = args[0]
-      if (!input) throw new Error('Missing handoff input')
+      if (!input) {
+        throw new Error('Missing handoff input')
+      }
       return { id, path, run: binding, op, input }
     }
     return { id, path, run: binding, op }
   }, 8000)
-  if (!response.ok) throw new OrchestrationError(response.code, response.message, response.data)
+  if (!response.ok) {
+    throw new OrchestrationError(response.code, response.message, response.data)
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each worker reply is matched to its request id and the operation determines the result.
   return response.value as ReturnType<Commands[K]>
 }

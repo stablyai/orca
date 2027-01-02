@@ -31,8 +31,9 @@ function execute(request: HandoffRequest): HandoffResponse {
       db.close()
     }
   } catch (error) {
-    if (error instanceof OrchestrationError)
+    if (error instanceof OrchestrationError) {
       return { id, ok: false, code: error.code, message: error.message, data: error.data }
+    }
     return {
       id,
       ok: false,
