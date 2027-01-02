@@ -33,11 +33,7 @@ import {
   setPreSetupCheckingStatus
 } from '../updater/updater-service-slot'
 import { mainWindow } from '../window/app-window-registry'
-import {
-  sendToAllFullWindows,
-  sendToMainWindow,
-  sendToOtherFullWindows
-} from '../window/app-window-routing'
+import { sendToMainWindow, sendToOtherFullWindows } from '../window/app-window-routing'
 import { whenBackendTeamCapabilitiesReady } from './backend-team-capabilities'
 
 /** True while the runtime backend has never reached ready in this run and no live child holds an incarnation. */
@@ -110,14 +106,6 @@ export function scheduleBackendUpdates(
   let liveAutomationActivated = false
   let teamCapabilitiesLoaded = false
   let disposed = false
-  let pendingMainIdleBroadcast: ReturnType<typeof setImmediate> | null = null
-
-  const clearPendingMainIdleBroadcast = (): void => {
-    if (pendingMainIdleBroadcast !== null) {
-      clearImmediate(pendingMainIdleBroadcast)
-      pendingMainIdleBroadcast = null
-    }
-  }
 
   const teamCapabilitiesReady = whenBackendTeamCapabilitiesReady().then(() => {
     teamCapabilitiesLoaded = true
@@ -141,7 +129,6 @@ export function scheduleBackendUpdates(
   const quit = new Promise<void>((resolve) => {
     app.once('will-quit', () => {
       disposed = true
-      clearPendingMainIdleBroadcast()
       unsubscribeTeamCapabilities()
       resolve()
     })
@@ -170,40 +157,23 @@ export function scheduleBackendUpdates(
       await applyBothProxySessions(loaded)
       return
     }
-    clearPendingMainIdleBroadcast()
     let preSetupCheckingActive = false
     if (getLoadedUpdateStatus().state === 'idle') {
       preSetupCheckingActive = true
       setPreSetupCheckingStatus(true)
       sendToMainWindow('updater:status', { state: 'checking', userInitiated: true })
     }
-    const finishPreSetupChecking = (succeeded: boolean): void => {
+    const finishPreSetupChecking = (): void => {
       if (!preSetupCheckingActive) {
         return
       }
       preSetupCheckingActive = false
       setPreSetupCheckingStatus(false)
-      clearPendingMainIdleBroadcast()
-      if (disposed) {
-        return
-      }
       const currentStatus = getLoadedUpdateStatus()
-      if (currentStatus.state !== 'idle') {
-        sendToOtherFullWindows(mainWindow()?.webContents.id, 'updater:status', currentStatus)
-        return
-      }
-      if (!succeeded) {
-        sendToAllFullWindows('updater:status', currentStatus)
-        return
-      }
       // Clear secondary windows immediately; wait one turn for a waiting ordinary or pinned check
       // to publish its own status before resetting the main window to idle.
       sendToOtherFullWindows(mainWindow()?.webContents.id, 'updater:status', currentStatus)
-      pendingMainIdleBroadcast = setImmediate(() => {
-        pendingMainIdleBroadcast = null
-        if (disposed) {
-          return
-        }
+      setImmediate(() => {
         const latestStatus = getLoadedUpdateStatus()
         if (latestStatus.state === 'idle') {
           sendToMainWindow('updater:status', latestStatus)
@@ -236,7 +206,7 @@ export function scheduleBackendUpdates(
         await applyBothProxySessions(nativeSettings.getSettings())
       }
     } catch (error) {
-      finishPreSetupChecking(false)
+      finishPreSetupChecking()
       throw error
     }
     return finishPreSetupChecking

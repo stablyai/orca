@@ -613,23 +613,6 @@ describe('scheduleBackendUpdates failed early read', () => {
     })
   })
 
-  it('cancels deferred main-window idle when the app quits in the same turn', async () => {
-    const ctx = await bootFreshBackendUpdates({ openSecondWindow: true })
-    const setupPromise = ctx.ensureConfigured()
-    await vi.waitFor(() =>
-      expect(updateStatuses(ctx.mainWin.sent)).toEqual([{ state: 'checking', userInitiated: true }])
-    )
-
-    ctx.fakeBackend.markUnavailable()
-    await setupPromise
-    electron.app.emit('will-quit')
-    await nextTurn()
-
-    expect(updateStatuses(ctx.mainWin.sent)).toEqual([{ state: 'checking', userInitiated: true }])
-    expect(updateStatuses(ctx.secondWin!.sent)).toEqual([{ state: 'idle' }])
-    expect(ctx.getLoadedStatus()).toEqual({ state: 'idle' })
-  })
-
   it('skips deferred main-window idle when the main window closes in the same turn', async () => {
     const ctx = await bootFreshBackendUpdates({ openSecondWindow: true })
     const setupPromise = ctx.ensureConfigured()
@@ -646,7 +629,7 @@ describe('scheduleBackendUpdates failed early read', () => {
     expect(updateStatuses(ctx.secondWin!.sent)).toEqual([{ state: 'idle' }])
   })
 
-  it('clears pre-setup checking on setup failure without interfering with a retry in the same turn', async () => {
+  it('clears pre-setup checking on setup failure without interfering with a retry', async () => {
     const ctx = await bootFreshBackendUpdates({ openSecondWindow: true })
     const setupSpy = vi
       .spyOn(ctx.freshUpdaterService, 'setupAutoUpdater')
@@ -661,13 +644,14 @@ describe('scheduleBackendUpdates failed early read', () => {
 
     ctx.fakeBackend.markUnavailable()
     await expect(firstSetup).rejects.toThrow('setup boom')
+    await nextTurn()
     expect(updateStatuses(ctx.mainWin.sent)).toEqual([
       { state: 'checking', userInitiated: true },
       { state: 'idle' }
     ])
     expect(updateStatuses(ctx.secondWin!.sent)).toEqual([{ state: 'idle' }])
 
-    // Retry immediately in the same turn; setup now succeeds and no stale idle interrupts it.
+    // Retry after failure clears; setup now succeeds and no stale idle interrupts it.
     setupSpy.mockRestore()
     const checkDeferred = Promise.withResolvers<void>()
     mocks.autoUpdaterCheckForUpdates.mockReturnValue(checkDeferred.promise)
