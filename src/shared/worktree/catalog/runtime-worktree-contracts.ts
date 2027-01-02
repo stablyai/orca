@@ -12,6 +12,7 @@ import type { ProgramStatusFacet } from '../../program-status/facet'
 import type { AgentListVerdict } from '../../agent-status/presentation/agent-list-status'
 import type {
   CheckStatus,
+  PRMergeableState,
   ProviderCheckSummary
 } from '../../github/pull-requests/pull-request-types'
 import type { AgentChildWorkView } from '../../agent-status/child-work/agent-status-child-work-view'
@@ -118,12 +119,15 @@ export type RuntimeWorktreePsSummary = {
   creatorProvenance?: Worktree['creatorProvenance']
   botOwner?: Worktree['botOwner']
   linkedIssue: number | null
-  /** The cached PR the desktop's PR lanes read, else a linked number with state UNCACHED_LINKED_PR_STATE. Old hosts omit title/url/checks. */
+  /** Cached desktop PR details. Uncached links and older hosts may provide only the number and state. */
   linkedPR: {
     number: number
     state: string
     title?: string
     url?: string
+    headSha?: string
+    updatedAt?: string
+    mergeable?: PRMergeableState
     checksStatus?: CheckStatus
     checksSummary?: ProviderCheckSummary
   } | null
