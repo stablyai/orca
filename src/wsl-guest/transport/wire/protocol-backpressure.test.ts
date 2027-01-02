@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FrameDecoder } from './relay-frame-decoder'
 import { FrameDecoderContinuationError } from '#shared/remote-runtime/relay/relay-frame-decoder-contract'
-import { HEADER_LENGTH, MAX_MESSAGE_SIZE } from '#shared/remote-runtime/relay/relay-frame-decoder'
+import {
+  FRAME_DECODER_MAX_FRAMES_PER_TURN,
+  HEADER_LENGTH,
+  MAX_MESSAGE_SIZE
+} from '#shared/remote-runtime/relay/relay-frame-decoder'
+import { RelayDispatcher } from '../publication/dispatcher'
 import { MessageType, encodeFrame } from './protocol'
 
 function createScheduler(): {
@@ -212,5 +217,51 @@ describe('relay FrameDecoder bounded turns', () => {
 
     decoder.feed(frame(5))
     expect(seen).toEqual([1, 3, 5])
+  })
+
+  it('stops delivering queued frames after RelayDispatcher.dispose or a broken link', async () => {
+    const totalFrames = FRAME_DECODER_MAX_FRAMES_PER_TURN + 1
+    const batch = Buffer.concat(
+      Array.from({ length: totalFrames }, (_, idx) =>
+        frame(idx + 1, JSON.stringify({ jsonrpc: '2.0', id: idx + 1, method: 'ping' }))
+      )
+    )
+
+    const seenAfterDispose: number[] = []
+    const dispatcher = new RelayDispatcher(() => true)
+    dispatcher.onRequest('ping', async () => {
+      seenAfterDispose.push(seenAfterDispose.length + 1)
+      return { ok: true }
+    })
+
+    dispatcher.feed(batch)
+    const countAtDispose = seenAfterDispose.length
+    expect(countAtDispose).toBeGreaterThan(0)
+    expect(countAtDispose).toBeLessThan(totalFrames)
+
+    dispatcher.dispose()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(seenAfterDispose).toHaveLength(countAtDispose)
+
+    // A broken write closes the link and must stop further feeds even before dispose().
+    const seenAfterBreak: number[] = []
+    const brokenDispatcher = new RelayDispatcher(() => {
+      throw new Error('broken pipe')
+    })
+    try {
+      brokenDispatcher.onRequest('ping', async () => {
+        seenAfterBreak.push(seenAfterBreak.length + 1)
+        return { ok: true }
+      })
+      brokenDispatcher.feed(frame(1, JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' })))
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(brokenDispatcher.activeClientIds()).toEqual([])
+      expect(seenAfterBreak).toHaveLength(1)
+      brokenDispatcher.feed(frame(2, JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'ping' })))
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(seenAfterBreak).toHaveLength(1)
+    } finally {
+      brokenDispatcher.dispose()
+    }
   })
 })

@@ -68,6 +68,9 @@ export class RelayLink {
   }
 
   feed(data: Buffer): void {
+    if (this.closed) {
+      return
+    }
     try {
       this.decoder.feed(data)
     } catch (err) {
@@ -107,6 +110,8 @@ export class RelayLink {
 
   close(error: Error): void {
     this.closed = true
+    this.stopKeepalive()
+    this.decoder.reset()
     this.writer.close(error)
   }
 
@@ -120,6 +125,9 @@ export class RelayLink {
   }
 
   private receive(frame: DecodedFrame): void {
+    if (this.closed) {
+      return
+    }
     if (frame.id > this.highestReceivedSeq) {
       this.highestReceivedSeq = frame.id
     }
