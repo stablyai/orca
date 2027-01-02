@@ -147,12 +147,10 @@ function UsageMachinePickerContent({
 
   const filtered = useMemo(
     () =>
-      searchWords.length > 0
-        ? options.filter((option) => {
-            const label = foldSearchText(option.label)
-            return searchWords.every((word) => includesComposedSearchText(label, word))
-          })
-        : options,
+      options.filter((option) => {
+        const label = foldSearchText(option.label)
+        return searchWords.every((word) => includesComposedSearchText(label, word))
+      }),
     [options, searchWords]
   )
   const totalItems = filtered.length + 1
