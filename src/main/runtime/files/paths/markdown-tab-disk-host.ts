@@ -19,6 +19,7 @@ import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-
 import { assertFileMutationOwnershipCapability } from '#shared/file-write/file-mutation-ownership'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { errorMessage } from '#shared/errors/error-message'
+import type { RuntimeFileCommandHost } from '../file-command-host'
 import { readLocalRuntimeFilePrefix } from '../file-reads'
 import {
   requireLocalRuntimeFileRoute,
@@ -44,7 +45,8 @@ type EnvironmentCall = (
 ) => Promise<unknown>
 
 export type MarkdownTabDiskRuntime = RuntimeLocalFileHost &
-  Pick<MarkdownTabDiskHost, 'getWorkspaceSessionForWorktree'> & {
+  Pick<MarkdownTabDiskHost, 'getWorkspaceSessionForWorktree'> &
+  Pick<RuntimeFileCommandHost, 'beforeEditorSave'> & {
     resolveRuntimeFileTarget(selector: string): Promise<ResolvedRuntimeFileTarget>
     callEnvironment: EnvironmentCall
     /** Pin every save call to the pairing captured by its initial probe. */
@@ -114,11 +116,17 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
           precondition
         )
       }
-      return requireRuntimeFileProvider(route.target, runtime).writeFileWithDiskPrecondition(
-        file.filePath,
-        content,
-        precondition
-      )
+      let saved: ((saved: string) => void) | null | undefined
+      const result = await requireRuntimeFileProvider(
+        route.target,
+        runtime
+      ).writeFileWithDiskPrecondition(file.filePath, content, precondition, async (path) => {
+        saved = await runtime.beforeEditorSave?.(path)
+      })
+      if (result.ok) {
+        saved?.(content)
+      }
+      return result
     }
   })
   return {

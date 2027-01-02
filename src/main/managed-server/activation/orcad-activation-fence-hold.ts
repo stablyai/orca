@@ -6,7 +6,7 @@ import {
 } from './orcad-activation-lock'
 import { readOrcadActivationTransaction } from './orcad-activation-transaction-store'
 import { orcadActivationFenceLockDir } from './orcad-activation-transaction'
-import { isRelayInstallLockStale } from '../install/remote-install-lock'
+import { isRelayInstallLockStale } from '../install/install-lock/remote-install-lock'
 import { findExitedOwnLockToken } from './orcad-exited-own-lock'
 import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 

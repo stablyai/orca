@@ -88,13 +88,18 @@ export function updateTaskCreateText(
   if (!title && !body) {
     updateDurableDraftField(key, 'source', '')
     updateDurableDraftField(key, 'repo', '')
+    updateDurableDraftField(key, 'team', '')
   } else if (source) {
     updateDurableDraftField(key, 'source', source)
   }
 }
 
 // A keystroke may just have added the first character or removed the last one.
-function keepTaskCreateTarget(key: string | null, field: 'repo' | 'source', value: string) {
+function keepTaskCreateTarget(
+  key: string | null,
+  field: 'repo' | 'team' | 'source',
+  value: string
+) {
   if (!key) {
     return
   }
@@ -109,36 +114,56 @@ export function useTaskCreateDraft(hostId: string, open: boolean) {
   const [createTitle] = useDurableDraftField(key, 'title')
   const [createBody] = useDurableDraftField(key, 'body')
   const [repoId] = useDurableDraftField(key, 'repo')
+  const [teamId] = useDurableDraftField(key, 'team')
   const [source] = useDurableDraftField(key, 'source')
-  const [settledKey, setSettledKey] = useState<string | null>(null)
   const [lastKey, setLastKey] = useState<string | null>(key)
+  const [loadResult, setLoadResult] = useState<{
+    key: string
+    attempt: number
+    loaded: boolean
+  } | null>(null)
+  const [attempt, setAttempt] = useState(0)
   if (lastKey !== key) {
     setLastKey(key)
-    setSettledKey(null)
+    setLoadResult(null)
   }
-  const createDraftPending = key !== null && key !== settledKey && !isDurableDraftLoaded(key)
+  const alreadyLoaded = key !== null && isDurableDraftLoaded(key)
+  const settled =
+    key !== null && loadResult !== null && loadResult.key === key && loadResult.attempt === attempt
+  const createDraftLoadFailed = key !== null && !alreadyLoaded && settled && !loadResult.loaded
+  // React Compiler reads `alreadyLoaded` once per key, so only `settled` says that this load is done.
+  const createDraftPending = key !== null && !alreadyLoaded && !settled
   useEffect(() => {
     if (!key || !createDraftPending) {
       return
     }
     let stale = false
-    // A failed read still leaves the sheet usable with an in-memory draft.
-    void loadDurableDraftFields(key).then(() => {
+    // A failed read must not expose empty inputs that would overwrite an unseen saved draft on recovery.
+    void loadDurableDraftFields(key, undefined, 'retry').then((loaded) => {
       if (!stale) {
-        setSettledKey(key)
+        setLoadResult({ key, attempt, loaded })
       }
     })
     return () => {
       stale = true
     }
-  }, [key, createDraftPending])
+  }, [key, attempt, createDraftPending])
+  const retryCreateDraftLoad = useCallback(() => {
+    setAttempt((n) => n + 1)
+  }, [])
   const setCreateDraftRepoId = useCallback(
     (repo: string) => keepTaskCreateTarget(key, 'repo', repo),
+    [key]
+  )
+  const setCreateDraftTeamId = useCallback(
+    (team: string) => keepTaskCreateTarget(key, 'team', team),
     [key]
   )
   const hasText = createTitle || createBody
   return {
     createDraftPending,
+    createDraftLoadFailed,
+    retryCreateDraftLoad,
     createTitle,
     setCreateTitle: (update: SetStateAction<string>, tracker?: TaskProvider) =>
       updateTaskCreateText(key, 'title', update, tracker),
@@ -148,6 +173,8 @@ export function useTaskCreateDraft(hostId: string, open: boolean) {
     createDraftSource: hasText && isTaskProvider(source) && source !== 'jira' ? source : undefined,
     setCreateDraftSource: (tracker: TaskProvider) => keepTaskCreateTarget(key, 'source', tracker),
     createDraftRepoId: hasText ? repoId : '',
-    setCreateDraftRepoId
+    setCreateDraftRepoId,
+    createDraftTeamId: hasText ? teamId : '',
+    setCreateDraftTeamId
   }
 }

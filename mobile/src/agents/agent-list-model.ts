@@ -1,6 +1,6 @@
-import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
-import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
-import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
+import { mobileAgentHostKey } from './mobile-agent-host-context'
+import { formatMobileAgentTypeLabel } from './mobile-tui-agents'
+import { toSearchWords } from '../../../src/shared/quick-open/quick-open-path-search'
 import { splitWorktreeId } from '../../../src/shared/worktree/id'
 import type { ThreadPlace } from './threads/row-thread'
 import { agentListEntryMatches } from './agent-list-row-text'
@@ -295,7 +295,7 @@ export function buildAgentList(
   // Paired isn't enough: with one computer's agents listed, its name on every row says nothing.
   const listsAny = (root: AgentListRow) => inProject(root) || root.workers.some(inProject)
   const nameDesktop = hosts.filter((host) => host.roots.some(listsAny)).length > 1
-  const query = toComposedSearchQuery(foldSearchText(options.query.trim()))
+  const words = toSearchWords(options.query)
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
   // would claim they were read. A coordinator stays for its unread worker.
@@ -309,11 +309,17 @@ export function buildAgentList(
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (listed: HostAgents, flat = false): AgentListRow[] => {
     // Search finds a thread wherever it was put; the other views list those aside at the end.
-    const host = query.lower ? listed : { ...listed, roots: withPlace(listed, 'open') }
-    if (query.lower) {
+    const host = words.length > 0 ? listed : { ...listed, roots: withPlace(listed, 'open') }
+    if (words.length > 0) {
       // A match is shown on its own; its coordinator may not match.
       return everyRow(host.roots)
-        .filter((row) => agentListEntryMatches(row.entry, query))
+        .filter((row) =>
+          agentListEntryMatches(
+            row.entry,
+            words,
+            mobileAgentHostKey(row.hostId, row.entry.executionHost?.id)
+          )
+        )
         .map(asTopLevel)
         .filter(shown)
     }
@@ -366,7 +372,7 @@ export function buildAgentList(
   })
 
   // Search is one flat list in row order whatever the grouping; last-seen rows rank as idle, so sort last.
-  if (query.lower) {
+  if (words.length > 0) {
     const rows = hosts.flatMap((host) => topLevel(host))
     return {
       sections:
@@ -475,7 +481,10 @@ export function buildAgentList(
             hostId: row.hostId
           }))
         : groupRows(rows, (row) => {
-            const label = formatAgentTypeLabel(row.entry.agent.agentType)
+            const label = formatMobileAgentTypeLabel(
+              row.entry.agent.agentType,
+              mobileAgentHostKey(row.hostId, row.entry.executionHost?.id)
+            )
             return { key: label, title: label }
           })
   const kind = view.groupBy

@@ -32,6 +32,7 @@ import { BotChatStatusSlot, useBotChatLabel } from '../chats/BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
+import { BotChatShareMark } from './BotChatShareMark'
 import { openWorkspaceChatRow } from '../chats/bot-session-open'
 
 function replyStatus(t: ReturnType<typeof useTranslate>, chat: BotChatTreeChat): string {
@@ -142,7 +143,7 @@ function BotChatPreview({
 
 const META = 'flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums'
 
-/** The preview line's end while workers wait or run: "N needs you" with its dot and "N running"
+/** The preview line's end while workers wait or run: "N need you" with its dot and "N running"
  *  with its spinner (their glyphs alone when narrow), and how many stopped on a usage limit. */
 function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | null {
   const t = useTranslate()
@@ -160,7 +161,10 @@ function ChatRowWork({ chat }: { chat: BotChatTreeChat }): React.JSX.Element | n
       (worker) => botChatTreeWorkerIsWorking(worker) && chat.running.includes(worker)
     ).length
   if (waiting + running + stopped.length > 0) {
-    const waitingLabel = t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting })
+    const waitingLabel = t('bots.chats.needsYouCount', '{{count}} need you', {
+      count: waiting,
+      defaultValue_one: '{{count}} needs you'
+    })
     const runningLabel = t('bots.chats.runningCount', '{{count}} running', { count: running })
     return (
       <span className="flex shrink-0 items-center gap-2">
@@ -313,6 +317,7 @@ export function BotChatTreeGroup({
               >
                 {title}
               </span>
+              <BotChatShareMark bot={bot} chat={chat} />
               {chat.unseen ? (
                 <span className="shrink-0 rounded border border-input px-1 text-[10px] leading-[14px] font-semibold text-foreground">
                   {t('bots.chats.newTag', 'New')}

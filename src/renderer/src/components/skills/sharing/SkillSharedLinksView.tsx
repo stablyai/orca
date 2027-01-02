@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,12 +23,12 @@ export function SkillSharedLinksView({
 }): React.JSX.Element {
   const t = useTranslate()
   const visible = useMemo(() => {
-    const searchQuery = toComposedSearchQuery(foldSearchText(query.trim()))
-    if (searchQuery.lower.length === 0) {
+    const words = toSearchWords(query)
+    if (words.length === 0) {
       return shares
     }
     return shares.filter((share) =>
-      includesComposedSearchText(foldSearchText(share.name), searchQuery)
+      words.every((word) => includesComposedSearchText(foldSearchText(share.name), word))
     )
   }, [query, shares])
 

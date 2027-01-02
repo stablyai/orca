@@ -1,10 +1,21 @@
 // Which silence may stop a Bun server: only silence on the port that server itself published.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  accessSync,
+  chmodSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { pinnedNodeRuntimeAsset } from '#shared/node-runtime/node-runtime-pin'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
 import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -15,8 +26,8 @@ import {
 } from '../activation/orcad-activation-record'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
-import type * as PreflightModule from '../install/orcad-remote-preflight'
-import type * as InstallLockModule from '../install/remote-install-lock'
+import type * as PreflightModule from '../install/launch/orcad-remote-preflight'
+import type * as InstallLockModule from '../install/install-lock/remote-install-lock'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import type * as BunDeployModule from './orcad-bun-deploy'
 import { wakeManagedOrcadUnlessCrashLooping } from './orcad-managed-crash-loop'
@@ -24,6 +35,7 @@ import { leaveSilentBunServer } from './orcad-managed-serving'
 
 const BUN = '0.2.0+bb01bb01bb01'
 const NODE = '0.2.0+cc01cc01cc01'
+const NODE_SHA = pinnedNodeRuntimeAsset('linux-x64-glibc').executableSha256
 const PID = 9999
 const CHILD_PID = 10_000
 const PREFERRED_PORT = 6768
@@ -35,6 +47,8 @@ type FakeRemote = {
   host: FakeOrcadHost | null
   /** The Node slot's files in `home`; its server dies at once while one of them is missing. */
   nodeFiles: string[]
+  /** The Node program in `home`; no start gets past it while it cannot be executed. */
+  nodeProgram: string | null
   crashes: boolean
   answering: number[]
   /** Null: the file is missing. */
@@ -46,6 +60,8 @@ type FakeRemote = {
   childCpuPerSecond: number
   childLeavesAfterMs: number
   threadState: string
+  /** The kernel function that thread sleeps in. */
+  threadWait: string
   /** What /proc/<pid>/io counted after so many seconds. */
   written: (seconds: number) => { calls: number; disk: number }
   childWritten: (seconds: number) => { calls: number; disk: number }
@@ -54,6 +70,7 @@ const remote = vi.hoisted((): FakeRemote => ({
   home: null,
   host: null,
   nodeFiles: [],
+  nodeProgram: null,
   crashes: false,
   answering: [],
   readiness: null,
@@ -64,6 +81,7 @@ const remote = vi.hoisted((): FakeRemote => ({
   childCpuPerSecond: 0,
   childLeavesAfterMs: Infinity,
   threadState: 'S',
+  threadWait: 'futex_wait_queue',
   written: () => ({ calls: 0, disk: 0 }),
   childWritten: () => ({ calls: 90, disk: 4096 })
 }))
@@ -103,7 +121,9 @@ function runHostCheck(script: string): Promise<string> {
       [`/proc/${PID}/io`]: io(remote.written(now / 1000)),
       [`/proc/${CHILD_PID}/io`]: io(remote.childWritten(now / 1000)),
       [`/proc/${PID}/task/${PID}/stat`]: stat('S', 1, 0),
-      [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0)
+      [`/proc/${PID}/task/${PID}/wchan`]: 'ep_poll',
+      [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0),
+      [`/proc/${PID}/task/77/wchan`]: remote.threadWait
     }
     return files[path]
   }
@@ -171,6 +191,13 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
       const line = command.slice(command.indexOf('(cd ')).replaceAll('/home/u', remote.home)
       return spawnSync('/bin/sh', ['-c', line], { encoding: 'utf8' }).stdout
     }
+    if (remote.home && command.includes('echo kept')) {
+      const line = command.slice(command.indexOf('[ -e ')).replaceAll('/home/u', remote.home)
+      return spawnSync('/bin/sh', ['-c', line], { encoding: 'utf8' }).stdout
+    }
+    if (command.includes('nohup') && remote.nodeProgram && !executable(remote.nodeProgram)) {
+      throw sshCommandExitError(command, 78, '')
+    }
     const answer = remote.host?.exec(command)
     if (command.includes('nohup') && (remote.crashes || !remote.nodeFiles.every(existsSync))) {
       remote.host?.alive.clear()
@@ -178,13 +205,13 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
     return answer
   }
 }))
-vi.mock('../install/remote-install-lock', async (original) => ({
+vi.mock('../install/install-lock/remote-install-lock', async (original) => ({
   ...(await original<typeof InstallLockModule>()),
   acquireInstallLock: async (...args: Parameters<typeof InstallLockModule.acquireInstallLock>) => {
     remote.host?.acquireFence(args[3])
   }
 }))
-vi.mock('../install/orcad-remote-preflight', async (original) => ({
+vi.mock('../install/launch/orcad-remote-preflight', async (original) => ({
   ...(await original<typeof PreflightModule>()),
   preflightInstalledOrcad: async () => ({})
 }))
@@ -208,7 +235,16 @@ vi.mock('./orcad-bun-deploy', async (original) => ({
 
 function writeFile(path: string): void {
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, NODE)
+  writeFileSync(path, path.endsWith('.runtime-node') ? NODE_SHA : NODE, { mode: 0o755 })
+}
+
+function executable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    return false
+  }
 }
 
 beforeEach(() => {
@@ -236,6 +272,7 @@ beforeEach(() => {
     childCpuPerSecond: 0,
     childLeavesAfterMs: Infinity,
     threadState: 'S',
+    threadWait: 'futex_wait_queue',
     written: () => ({ calls: 0, disk: 0 }),
     childWritten: () => ({ calls: 90, disk: 4096 })
   })
@@ -314,13 +351,15 @@ it.each([
     'its child process writes to a disk',
     {
       readiness: '',
-      childWritten: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 4096 })
+      childWritten: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 65_536 })
     }
   ],
   [
-    'it writes one log line to its disk',
-    { readiness: '', written: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 4096 }) }
+    'it writes through a mapped file to its disk',
+    { readiness: '', written: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 65_536 }) }
   ],
+  ['a thread waits for a file lock', { readiness: '', threadWait: 'locks_lock_inode_wait' }],
+  ['a thread sleeps where the kernel does not say', { readiness: '', threadWait: '0' }],
   ['a thread waits for the disk', { readiness: '', threadState: 'D' }],
   ['a thread waits for its turn on a busy host', { readiness: '', threadState: 'R' }],
   ['it is younger than 3 minutes', { readiness: '', uptimeSeconds: 170 }],
@@ -352,6 +391,46 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+// The terminal daemon and the servers of other Orca versions run from the same shared Node program.
+it.skipIf(process.platform === 'win32').each([
+  ['installs a server again whose Node program is gone', null, 'started', NODE],
+  ['never replaces a Node program that is there', 'other bytes', 'failed', 'other bytes']
+])('%s', async (_what, present, outcome, after) => {
+  const home = mkdtempSync(join(tmpdir(), 'orcad-node-gone-'))
+  const slots = join(home, '.orca-remote')
+  const nodeProgram = join(slots, 'runtimes', `node-${NODE_SHA}`, 'bin', 'node')
+  const files = ORCAD_INSTALL_MODEL.requiredArtifacts(bunSlot().host, 'linux-x64-glibc')
+  const nodeFiles = [...files.map((file) => join(slots, `orcad-${NODE}`, file)), nodeProgram]
+  Object.assign(remote, { home, nodeFiles, nodeProgram })
+  ;[...nodeFiles, join(home, 'app', '.version')].forEach(writeFile)
+  if (present) {
+    writeFileSync(nodeProgram, present)
+    chmodSync(nodeProgram, 0o644)
+  } else {
+    rmSync(nodeProgram)
+  }
+  remote.host?.alive.clear()
+  remote.host?.pidFiles.add(NODE)
+  Object.assign(remote.host ?? {}, {
+    record: JSON.stringify(
+      withActivatedVersion(emptyOrcadActivationRecord(), NODE, null, new Date(0))
+    )
+  })
+  try {
+    const wake = wakeManagedOrcadUnlessCrashLooping(`env-node-${outcome}`, 'box', bunSlot())
+    expect(
+      await wake.then(
+        (done) => done.outcome,
+        () => 'failed'
+      )
+    ).toBe(outcome)
+    expect(readFileSync(nodeProgram, 'utf8')).toBe(after)
+  } finally {
+    rmSync(home, { recursive: true })
+    Object.assign(remote, { home: null, nodeFiles: [], nodeProgram: null })
+  }
+})
 
 it.skipIf(process.platform === 'win32').each([
   ['installs a server again that dies because one of its files is gone', false, 'started'],

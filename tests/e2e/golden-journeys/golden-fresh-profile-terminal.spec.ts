@@ -153,12 +153,18 @@ async function assertBoundaryRetryGuard(page: Page): Promise<void> {
 
 async function assertPreferenceWriteFailure(page: Page): Promise<void> {
   const onboarding = await page.evaluate(() => window.api.onboarding.get())
+  // A fresh profile already opens agents in Chat, so only Terminal is a change to save.
+  const terminal = page
+    .locator('[data-onboarding-modal]')
+    .getByRole('radio', { name: /^Terminal\b/ })
+  await terminal.click()
+  await expect(terminal).toHaveAttribute('aria-checked', 'true')
   await page.evaluate(() => {
     const store = window.__store!
     const { updateSettingsOrThrow } = store.getState()
     store.setState({
       updateSettingsOrThrow: async (updates, onAcknowledged) => {
-        if (updates.agentDefaultSurface === 'chat') {
+        if (updates.agentDefaultSurface === 'terminal') {
           store.setState({ updateSettingsOrThrow })
           throw new Error('Isolated test preference write failure')
         }
@@ -168,9 +174,7 @@ async function assertPreferenceWriteFailure(page: Page): Promise<void> {
   })
   await page.getByRole('button', { name: 'Set up later' }).click()
   await expect(page.getByText('Could not save progress', { exact: true })).toBeVisible()
-  await expect(
-    page.locator('[data-onboarding-modal]').getByRole('radio', { name: /^Chat\b/ })
-  ).toHaveAttribute('aria-checked', 'true')
+  await expect(terminal).toHaveAttribute('aria-checked', 'true')
   expect(await page.evaluate(() => window.api.onboarding.get())).toEqual(onboarding)
 }
 

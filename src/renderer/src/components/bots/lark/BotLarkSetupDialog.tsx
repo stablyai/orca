@@ -223,6 +223,7 @@ export function BotLarkSetupDialog(p: {
         v.status === 'pending_admin' ||
         v.status === 'pending_enable'
       ) {
+        setDraft(EMPTY_LARK_MANUAL_DRAFT)
         void refreshBotLark(bot.hostId)
         return dispatch({ type: v.status, app: v.app })
       }
@@ -299,6 +300,7 @@ export function BotLarkSetupDialog(p: {
     }
     void refreshBotLark(bot.hostId)
     setReplaceAppId(undefined)
+    setDraft(EMPTY_LARK_MANUAL_DRAFT)
     dispatch({ type: 'not_you' })
   }
   const onManualConnect = async (appId: string, appSecret: string, serverAddress?: string) => {
@@ -332,6 +334,7 @@ export function BotLarkSetupDialog(p: {
       return dispatch({ type: 'error', error: v.error })
     }
     setReplaceAppId(undefined)
+    setDraft(EMPTY_LARK_MANUAL_DRAFT)
     void refreshBotHost(bot.hostId)
     void refreshBotLark(bot.hostId)
     if (replacing && v.status !== 'pairing_needed') {

@@ -54,8 +54,6 @@ vi.mock('../../components/bottom-drawer/second-tap-guard', () => ({
 vi.mock('../../components/list/use-tap-after-flick', () => ({
   useTapAfterFlick: (onPress: () => void) => ({ onPress })
 }))
-vi.mock('../../components/glass/glass-surface', () => ({ glassFillEdge: () => ({}) }))
-vi.mock('../../components/sheets/AlertCard', () => ({ AlertCard: () => null }))
 vi.mock('../../platform/haptics/haptics', () => ({ triggerMediumImpact: () => {} }))
 vi.mock('../../components/icons/MobileRepoIcon', () => ({ MobileRepoIcon: () => null }))
 vi.mock('../../new-workspace/creation/modal/NewWorktreeModalController', () => ({

@@ -7,8 +7,11 @@ import { ChevronLeft, MessageSquare, PanelLeftOpen, SquareTerminal } from 'lucid
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
-import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
+import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useRedial } from '../components/host-connection/use-redial'
+import { sessionChatStatusWord } from './session-connection-verdict'
+import { pickMobileNativeChatState } from './native-chat/status/mobile-native-chat-state'
+import { useMobileNativeChatLimitReached } from './native-chat/status/use-mobile-native-chat-usage-limit'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import {
   MobileSessionHeaderMoreMenu,
@@ -71,7 +74,7 @@ export type MobileSessionHeaderController = Pick<
   MobileSessionTabSummariesController &
   MobileSessionHeaderMoreMenuController
 
-const AgentViewButton = asNavBarButton(function AgentViewButton({
+function AgentViewButton({
   controller,
   press
 }: {
@@ -120,7 +123,7 @@ const AgentViewButton = asNavBarButton(function AgentViewButton({
       onPress={press(switchView)}
     />
   )
-})
+}
 
 /** The tab the remembered strip says this opens on, named before the computer confirms it. */
 function useOpeningTab(
@@ -137,13 +140,44 @@ function useOpeningTab(
   return tabs.find((row) => row.tab.id === tab?.id)
 }
 
+/** What is wrong with the open chat, in a word and as the header's line; null while nothing is. */
+function useChatState(
+  { bot, nativeChat, presentation, workspace }: MobileSessionHeaderController,
+  inChat: boolean,
+  { connectionIssue, paused }: { connectionIssue: boolean; paused: boolean }
+): { word: string; line: string } | null {
+  const t = useMobileTranslation()
+  const { nativeChatUsageLimit, nativeChatStartFailureId } = nativeChat.nativeChatController
+  const state = pickMobileNativeChatState({
+    outage: connectionIssue,
+    paused,
+    startFailed: nativeChatStartFailureId !== null,
+    limit: useMobileNativeChatLimitReached(nativeChatUsageLimit)
+  })
+  // A failed start or send changes nothing about the chat itself.
+  const word =
+    state === 'outage'
+      ? sessionChatStatusWord(presentation.connectionVerdict, presentation.presentedConnState, t)
+      : state === 'paused'
+        ? bot.botStatus?.line
+        : state === 'limit'
+          ? t('session.header.limitReached', 'Limit reached')
+          : undefined
+  if (!inChat || !word) {
+    return null
+  }
+  const place = bot.routeBot?.bot.name ?? workspace.worktreeName
+  return { word, line: place ? `${place} · ${word}` : word }
+}
+
 /** The open tab and workspace share one bar with navigation and session actions. */
 export function MobileSessionHeader({
   controller,
   summaries,
   sidebar,
   motion,
-  connectionIssue
+  connectionIssue,
+  paused
 }: {
   controller: MobileSessionHeaderController
   summaries: MobileSessionTabSummaryChannel
@@ -151,6 +185,8 @@ export function MobileSessionHeader({
   motion: SessionPageMotion
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
   connectionIssue: boolean
+  /** The open chat is one of a paused bot's own. */
+  paused: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -163,7 +199,10 @@ export function MobileSessionHeader({
   const { redialing, redial } = useRedial(() => void forceReconnectHost(hostId))
   // The tap shows at once, before the link itself reports a dial.
   const answering = presentation.showConnectionRetry && redialing
-  const showConnectionRetry = presentation.showConnectionRetry && !answering
+  // A chat has the state in a word here and the way on above its message box.
+  const inChat = controller.nativeChat.showNativeChat && !pendingTab
+  const chat = useChatState(controller, inChat, { connectionIssue, paused })
+  const showConnectionRetry = presentation.showConnectionRetry && !answering && !inChat
   const terminalSummary = answering
     ? mobileSessionStatusLabel('reconnecting', t)
     : presentation.terminalSummary
@@ -223,7 +262,8 @@ export function MobileSessionHeader({
     : worktreeName || t('session.header.terminalTitle', 'Terminal')
   // A bot's place line says how it's doing (Paused, Working…), as its header always has.
   const place = routeBot && botStatus ? `${routeBot.bot.name} · ${botStatus.line}` : workspace
-  const tabStatus = connectionIssue ? terminalSummary : place
+  const tabStatus = chat?.line ?? (connectionIssue ? terminalSummary : place)
+  const headerDot = connectionIssue && !inChat ? statusDot : null
   const tabSubtitle =
     workerLabel === 'header'
       ? `${t('session.workerAutoClose.badge', 'Worker')} · ${tabStatus}`
@@ -263,7 +303,7 @@ export function MobileSessionHeader({
         <MobileSessionTabMark row={{ tab: pendingTab, agentId: pendingTab.agentId }} size={16} />
       }
       subtitle={tabStatus}
-      status={connectionIssue ? statusDot : null}
+      status={headerDot}
       accessibilityLabel={pendingTab.title}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
@@ -275,8 +315,9 @@ export function MobileSessionHeader({
       forked={isForkedChatTab(titled.tab)}
       leading={sessionTitleTabMark(titled, routeBot?.avatar)}
       swipeBotAvatar={routeBot?.avatar}
+      endsInState={chat !== null}
       subtitle={tabSubtitle}
-      status={connectionIssue ? statusDot : null}
+      status={headerDot}
       accessibilityLabel={[
         isForkedChatTab(titled.tab) ? mobileForkAccessibleName(titled.title, t) : titled.title,
         ...(workerLabel ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : [])
@@ -290,15 +331,18 @@ export function MobileSessionHeader({
     <MobileSessionTitleBlock
       title={workspace}
       leading={routeBot ? <MobileBotAvatar avatar={routeBot.avatar} size={18} /> : undefined}
-      subtitle={routeBot && botStatus && !connectionIssue ? botStatus.line : terminalSummary}
-      status={connectionIssue ? statusDot : null}
+      subtitle={
+        chat?.word ?? (routeBot && botStatus && !connectionIssue ? botStatus.line : terminalSummary)
+      }
+      endsInState={chat !== null}
+      status={headerDot}
       accessibilityLabel={workspace}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
     />
   )
   return (
-    <View ref={topChrome.ref} style={barStyles.overChat} onLayout={topChrome.onLayout}>
+    <View ref={topChrome.ref} onLayout={topChrome.onLayout}>
       <GestureDetector gesture={swipe.gesture} touchAction="pan-y">
         <View ref={keepsKeyboard}>
           <SafeAreaView
@@ -345,8 +389,6 @@ export function MobileSessionHeader({
 }
 
 const barStyles = StyleSheet.create({
-  // The chat runs on under it and comes later in the page, so it would take the header's taps.
-  overChat: { zIndex: 1 },
   // The session chrome already draws the background.
   inChrome: {
     backgroundColor: 'transparent',

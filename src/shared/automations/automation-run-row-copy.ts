@@ -97,6 +97,7 @@ export const AUTOMATION_RUN_COPY = {
   'what.github.deploy_finished': 'Deploy finished',
   'what.github.security_alert': 'Security alert',
   'what.github.workflow_finished': 'Workflow run finished',
+  'what.github.release_published': 'Release published',
   'what.slack.mentioned': 'Mention',
   'what.slack.message': 'Message',
   'what.slack.reaction': 'Reaction',

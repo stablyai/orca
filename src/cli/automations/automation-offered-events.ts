@@ -1,8 +1,9 @@
-// Which of a source's events this bot's Orca Cloud sends: GitHub's newer events, and finished workflow
-// runs, only where it lists them.
+// Which of a source's events this bot's Orca Cloud sends: GitHub's newer events, finished workflow
+// runs and releases only where it lists them.
 import {
   CI_FINISHED_EVENT_KINDS,
   GITHUB2_EVENT_KINDS,
+  RELEASE_EVENT_KINDS,
   WORKFLOW_EVENT_KINDS
 } from '#shared/automation-github-triggers'
 import {
@@ -24,6 +25,7 @@ export function offeredEvents(
     (event) =>
       (bot.githubEvents2 === true || !GITHUB2_EVENT_KINDS.includes(event)) &&
       (bot.githubWorkflows === true || !WORKFLOW_EVENT_KINDS.includes(event)) &&
-      (bot.githubCiFinished === true || !CI_FINISHED_EVENT_KINDS.includes(event))
+      (bot.githubCiFinished === true || !CI_FINISHED_EVENT_KINDS.includes(event)) &&
+      (bot.githubReleases === true || !RELEASE_EVENT_KINDS.includes(event))
   )
 }

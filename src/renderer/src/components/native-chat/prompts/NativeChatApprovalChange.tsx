@@ -5,7 +5,7 @@ import { nativeChatEditFileBaseName } from '#shared/native-chat/tools/native-cha
 import type { NativeChatApprovalChange as Change } from '#shared/native-chat/input/native-chat-approval-change'
 import { DiffLineCounts } from '../../right-sidebar/source-control/listing/diff-line-counts'
 
-/** The first changed lines an approval asks for; the card's Details shows all of it. */
+/** The change an approval asks for, scrollable past the card's six-line preview; Details opens the full text. */
 export function NativeChatApprovalChange({ change }: { change: Change }): React.JSX.Element {
   const { path } = change
   const name = path === null ? null : nativeChatEditFileBaseName(path)
@@ -23,7 +23,9 @@ export function NativeChatApprovalChange({ change }: { change: Change }): React.
       ) : null}
       <div
         data-native-chat-code-content
-        className="max-h-[6lh] overflow-hidden font-mono text-chat-code leading-relaxed"
+        // Focusable so the whole change can be scrolled from the keyboard.
+        tabIndex={0}
+        className="max-h-[6lh] overflow-y-auto font-mono text-chat-code leading-relaxed scrollbar-sleek scrollbar-sleek-persistent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         {change.lines.map((line) => (
           <div

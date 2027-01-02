@@ -102,6 +102,27 @@ export class BotItemLinkJoin {
     )
   }
 
+  /** Batch-reads each Dispatch's worker, reusing cached finished local workers without reports. */
+  async readWorkers(dispatchIds: readonly string[]): Promise<Map<string, BotWorkWorker | null>> {
+    const unique = [...new Set(dispatchIds)]
+    if (unique.length === 0) {
+      return new Map()
+    }
+    const snapshot = await this.states.readStates(unique, false, false)
+    const workers = new Map<string, BotWorkWorker | null>()
+    for (const [id, state] of snapshot.states) {
+      workers.set(id, state?.worker ?? null)
+    }
+    setImmediate(() => {
+      try {
+        snapshot.keep()
+      } catch (error) {
+        console.warn('[bots] work: could not keep worker states', error)
+      }
+    })
+    return workers
+  }
+
   /** Lightweight link views for close-guard and passive-close checks: skips worker report reads. */
   async readCloseGuardLinkViews(
     links: readonly BotItemLinkRecord[],

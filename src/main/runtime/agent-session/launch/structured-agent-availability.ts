@@ -140,7 +140,8 @@ async function inspectChatProgram(
     }
     const { delimiter, isAbsolute } = process.platform === 'win32' ? win32 : posix
     if (isAbsolute(command)) {
-      return { status: 'available', refreshableOnMiss: false }
+      const found = await resolveExecutableCommandAsync(command)
+      return { status: found ? 'available' : 'missing', refreshableOnMiss: false }
     }
     const path = (readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? '').split(delimiter)
     // A literal `~` entry (e.g. macOS /etc/paths.d/dotnet-cli-tools) practically never names a

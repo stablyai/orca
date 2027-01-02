@@ -81,7 +81,7 @@ function readNodePtyProbeOutcome(
   }
 }
 
-export function classifyNodePtyProbeResult(
+function classifyNodePtyProbeResult(
   result: Pick<ProcessResult, 'code' | 'signal' | 'stdout' | 'stderr' | 'timedOut'>
 ): NodePtyProbeFailure | null {
   const outcome = readNodePtyProbeOutcome(result)
@@ -127,7 +127,7 @@ function classifyLoaderMessage(message: string): NodePtyProbeFailure {
 
 /** Dlopen before the wrapper can hide loader failures as module misses; print caught causes
  * as stdout verdicts, while uncatchable loader aborts remain child signals. */
-export function buildNodePtyLoadProbeScript(nodePtyDir: string): string {
+function buildNodePtyLoadProbeScript(nodePtyDir: string): string {
   const entry = JSON.stringify(join(nodePtyDir, 'lib', 'index.js'))
   const utils = JSON.stringify(join(nodePtyDir, 'lib', 'utils.js'))
   const root = JSON.stringify(nodePtyDir)

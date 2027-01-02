@@ -83,7 +83,7 @@ function getWindowsCmdPath(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /** Null when neither a real executable nor safe Store package target resolves; callers try the next shell. */
-export function resolveWindowsPowerShellExecutablePath(
+function resolveWindowsPowerShellExecutablePath(
   family: PowerShellFamily,
   options: WindowsPowerShellResolveOptions = {}
 ): string | null {

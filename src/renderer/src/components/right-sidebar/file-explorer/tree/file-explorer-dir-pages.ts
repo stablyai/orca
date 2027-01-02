@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
 import { sortDirEntries } from '#shared/file-listing/file-name-sort'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
@@ -43,6 +44,20 @@ export function fileExplorerListingToDirCache(
     ...(listing.paged ? { paged: true } : {}),
     ...(listing.outsideProject ? { outsideProject: true } : {})
   }
+}
+
+/** The listing already shown when a re-read found the same entries, so its rows do not re-render.
+ *  Callers still publish a new cache: its identity re-runs the stale-folder refresh. */
+export function keepUnchangedFileExplorerListing(
+  shown: DirCache | undefined,
+  read: DirCache
+): DirCache {
+  // The watcher invalidates a link row's target by identity, so links always take the new read.
+  return shown &&
+    !read.children.some((child) => child.symlinkTarget) &&
+    structuralValuesEqualIgnoringUndefined(shown, read)
+    ? shown
+    : read
 }
 
 /** Adds a further page after the rows already listed; a row the watcher already added stays once. */

@@ -23,7 +23,9 @@ import type { ProviderProcessLaunch } from '../../provider-process/provider-proc
 import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 import { isAcpSessionBusyError, type AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
+import { OMP_CONTEXT_REPORT } from './omp-context-report'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
+import type { AcpModelCommandReply } from './acp-model-command-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
 import type { AcpUpdateNormalization } from './acp-update-normalization-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
@@ -231,6 +233,11 @@ type AcpReportedFailure = Omit<
 /** Why Orca cancelled a prompt: a Stop, to take a newer message, or a session close. */
 export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 
+/** Result of probing a saved model through the agent's model command on a replacement session. */
+type AcpSavedModelProbeResult = AcpModelCommandReply | 'inconclusive'
+
+export type AcpSavedModelProbe = (selector: string) => Promise<AcpSavedModelProbeResult | undefined>
+
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
 
@@ -288,6 +295,10 @@ export type AcpDialect = AcpDialectBase & {
   /** Runs a new prompt before the next round it starts by itself, so messages need not wait for its
    *  own work to end. */
   takesPromptsBetweenRounds?: true
+  /** `tool` only waits for new input, which the agent takes from Orca once its prompt is cancelled.
+   *  Only for agents whose running prompt takes no further messages.
+   *  `ownRoundTools` set up rounds the agent starts by itself, which that cancel would stop. */
+  inputWait?: { tool: string; ownRoundTools: readonly string[] }
   /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
   wakeSettlesBackgroundTasks?: true
   /** A call that outlives its turn never sends a final status, so its task is wake-pinned. */
@@ -415,6 +426,14 @@ export type AcpDialect = AcpDialectBase & {
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
   reopenRefusedKeepSession?(error: AcpAgentError): boolean
+  /** Why the saved model a reopen refusal names may work again, so the chat keeps its saved session;
+   *  undefined lets the replacement session, which listed these models, stand. */
+  savedModelMayReturn?(
+    error: AcpAgentError,
+    listedModelIds: readonly string[],
+    pickedModel: string | undefined,
+    probe?: AcpSavedModelProbe
+  ): 'keep' | 'signedOut' | undefined | Promise<'keep' | 'signedOut' | undefined>
   /** Reopening moves a session into the folder it is reopened from, so reopen it where it is listed. */
   reopenMovesSession?: true
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
@@ -483,6 +502,18 @@ export type AcpDialect = AcpDialectBase & {
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
 
+const GENERIC_SKILL_SCOPES = new Set<unknown>([
+  'local',
+  'repo',
+  'user',
+  'server',
+  'bundled',
+  'plugin',
+  'project',
+  'global'
+])
+const SKILL_FILE_PATH = /(?:^|[\\/])SKILL\.md$/i
+
 export const GENERIC_ACP_DIALECT: AcpDialect = {
   clientCapabilities: {
     elicitation: { form: {} },
@@ -494,5 +525,22 @@ export const GENERIC_ACP_DIALECT: AcpDialect = {
   promptBusy: isAcpSessionBusyError,
   modeChangeBusy: isAcpSessionBusyError,
   notification: (method, params) => genericAcpSubagentNotification(method, params),
+  advertisedContextReport: {
+    command: OMP_CONTEXT_REPORT,
+    enabled(commands) {
+      // A command with the same name might stream its answer or send the prompt to a model.
+      const matches = commands.filter(({ name }) => name === OMP_CONTEXT_REPORT.name)
+      return matches.length === 1 && matches[0]?._meta?.['orca/context-report'] === 'omp-v1'
+    }
+  },
+  skillDescription: ({ name, description, _meta }) => {
+    const isSkill =
+      (name.startsWith('skill:') && name.length > 'skill:'.length) ||
+      _meta?.type === 'skill' ||
+      (GENERIC_SKILL_SCOPES.has(_meta?.scope) &&
+        typeof _meta?.path === 'string' &&
+        SKILL_FILE_PATH.test(_meta.path.trim()))
+    return isSkill ? (description ?? '') : null
+  },
   toolSubagents: genericToolSubagents
 }
