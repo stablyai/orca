@@ -20,6 +20,7 @@ import {
 import { SshPortForwardManager } from '../../src/main/ssh/port-forwarding/ssh-port-forward'
 import { Ssh2PortForwardProvider } from '../../src/main/ssh/port-forwarding/ssh2-port-forward-provider'
 import { verifyOrcadManagedServing } from '../../src/main/managed-server/lifecycle/orcad-managed-serving-verify'
+import { stopManagedOrcadEnvironment } from '../../src/main/managed-server/lifecycle/orcad-runtime-decommission'
 import { ensureOrcadManagedTunnel } from '../../src/main/managed-server/lifecycle/orcad-managed-tunnel'
 import { useInlineEnvironmentStoreForCli } from '../../src/shared/remote-runtime/host-store/runtime-environment-store-execution'
 import { addManagedOrcadEnvironment } from '../../src/shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
@@ -128,7 +129,10 @@ const target = {
 const registry = {
   getSshTarget: (id: string) => (id === target.id ? target : undefined),
   getSshTargets: () => [target],
-  getSettings: () => ({})
+  getSettings: () => ({}),
+  // Only what a Stop releases on this computer afterwards.
+  updateSshTarget: () => target,
+  flushPendingOrThrowAsync: async () => {}
 }
 
 async function main(): Promise<void> {
@@ -209,6 +213,31 @@ async function main(): Promise<void> {
           (serving) => say('connect-done', { began: at, ok: true, state: serving.state }),
           (error) => say('connect-done', { began: at, ok: false, code: plain(String(error)) })
         )
+      continue
+    }
+    // "Stop server" in this desktop's settings.
+    if (line === 'stop') {
+      say('stop')
+      const policy = {
+        isActiveEnvironment: () => false,
+        retireLocalState: () => {},
+        releaseHostTransport: async () => {}
+      }
+      void stopManagedOrcadEnvironment(data, { selector: ENV }, policy).then(
+        (r) =>
+          say('stop-done', {
+            began: at,
+            outcome: r.outcome,
+            code: 'code' in r ? r.code : undefined,
+            reason: 'reason' in r ? plain(r.reason) : undefined
+          }),
+        (error) =>
+          say('stop-done', {
+            began: at,
+            outcome: 'threw',
+            reason: plain(String((error as Error)?.stack ?? error))
+          })
+      )
       continue
     }
     say('request')

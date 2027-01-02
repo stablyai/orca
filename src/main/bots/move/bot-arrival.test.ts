@@ -2,140 +2,40 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { BotArrivalState } from '#shared/bots/move/bot-move'
-import { Store } from '../../persistence/loading-store/store'
-import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
-import { BotController } from '../core/bot-controller'
+import { basename, join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { closeTestStores } from '../../persistence/persistence-test-harness'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
-import type { stepBotMove } from './bot-move-server'
 import { workHere } from './bot-moved-work'
 
-const BOT_ID = 'c1b0a7de-6f0e-4d0c-9a53-0d9f5f0f4a11'
-const move = {
-  moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
-  botId: BOT_ID,
-  installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
-  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
-}
-const otherMove = { ...move, moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
-type ArrivedChat = NonNullable<BotArrivalState['chats']>[number]
-const chatOf = (sessionId: string, file = sessionId, copy = 1): ArrivedChat => ({
-  sessionId,
-  copy,
-  botMove: move.moveId,
-  installationId: move.installationId,
-  targetInstallationId: move.targetInstallationId,
-  targetSessionId: `${sessionId}-there`,
-  file: { id: file, byteLength: 1, sha256: '' },
-  label: 'MacBook',
-  worktree: 'id:none',
-  agent: 'codex'
-})
+import {
+  BOT_ID,
+  move,
+  otherMove,
+  chatOf,
+  input,
+  root,
+  homes,
+  waiting,
+  textOfFile,
+  textOf,
+  start,
+  arrive,
+  sendHome,
+  failSaveOf,
+  take,
+  type ArrivedChat,
+  type Says
+} from './bot-arrival.test-fixture'
+
 // Windows makes links only for some users.
 const canLink = process.platform !== 'win32'
-const input = { name: 'Scout', agent: 'codex' } as const
-
-let root: string
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'orca-bot-arrival-'))
-  installFakeAppEnvironment({ getPath: () => root })
-})
-afterEach(async () => {
-  await closeTestStores()
-  rmSync(root, { recursive: true, force: true })
-})
-
-const homes = () => (existsSync(join(root, 'bots')) ? readdirSync(join(root, 'bots')) : [])
-const waiting = () => readdirSync(join(root, 'arriving-bots'))
-const textOfFile = (path: string) => readFileSync(path, 'utf8')
-const textOf = (...path: string[]) => readFileSync(join(root, ...path), 'utf8')
-
-type Step = 'take' | undefined
-/** What the cloud says to each step; null when its answer is lost. */
-type Says = (step: Step) => { state: string; here: boolean } | { error: string } | null
-
-/** This computer, started on what the last run left on disk. */
-function start(says: Says = () => null) {
-  const asked: Step[] = []
-  const call = async (_path: string, body: { step?: 'take' } | undefined) => {
-    asked.push(body?.step)
-    const answer = says(body?.step)
-    const no = { ok: false, retryAfterMs: null } as const
-    return !answer
-      ? { ...no, status: null, error: null }
-      : 'error' in answer
-        ? { ...no, status: 409, error: answer.error }
-        : { ok: true, value: answer }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step uses only these two, and its answers are of its schema.
-  const cloud = <Parameters<typeof stepBotMove>[0]>{ call, signedInAccount: () => 'ada' }
-  const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
-  const deps = {
-    getStore: () => store,
-    notifyBotsWritten: () => {},
-    createFolderWorkspace: async (home: Parameters<Store['createFolderWorkspace']>[0]) =>
-      store.createFolderWorkspace(home),
-    deleteFolderWorkspace: async (id: string) => store.removeFolderWorkspace(id),
-    deleteBotAutomations: async () => {},
-    installArrivedChat: async (_chat: ArrivedChat, _file: string, _worktree: string) => {},
-    botsRoot: () => join(root, 'bots'),
-    slackIconsRoot: () => join(root, 'icons'),
-    shareRolesFile: () => join(root, 'roles.json'),
-    filesystem: { ...localBotHomeFilesystem },
-    connectorCloud: () => cloud
-  }
-  const bots = new BotController(deps)
-  return {
-    asked,
-    store,
-    deps,
-    bots,
-    arrivals: bots.arrivals,
-    stop: () => store.freezeWritesAsync(),
-    live: () => bots.list().map(({ id, name }) => [id, name])
-  }
-}
-const arrive = async (to: ReturnType<typeof start>) => {
-  expect(await to.arrivals.arrive(move, input)).toBe('absent')
-  return sendHome(to, 1)
-}
-const sendHome = (to: ReturnType<typeof start>, copy: number, soul = 'I am Scout') =>
-  to.arrivals.keepHome(move, copy, async (folder) => {
-    mkdirSync(folder)
-    writeFileSync(join(folder, 'SOUL.md'), soul)
-    return folder
-  })
-
-/** The first write that holds `state` fails, once `meanwhile` has run. */
-function failSaveOf(store: Store, state: string, meanwhile = () => {}) {
-  const flush = store.flushPendingOrThrowAsync
-  let failed = false
-  vi.spyOn(store, 'flushPendingOrThrowAsync').mockImplementation(async (...args) => {
-    if (!failed && store.parts.bots.getBotOfferRow('botArrival', move.moveId)?.state === state) {
-      failed = true
-      meanwhile()
-      await new Promise((resolve) => setImmediate(resolve))
-      throw new Error('disk full')
-    }
-    return flush(...args)
-  })
-}
-
-const take = async (to: string) => {
-  mkdirSync(dirname(to), { recursive: true })
-  writeFileSync(to, `rows of ${basename(to)}`)
-}
 
 // Two computers acting as one bot, or none: what this one decided must outlive a stop and a late ask.
 describe('a bot that moves here', () => {
@@ -148,8 +48,7 @@ describe('a bot that moves here', () => {
     await first.stop()
 
     const second = start()
-    await second.arrivals.resume()
-    expect(await second.arrivals.arrive(move, input)).toBe('absent')
+    expect(await second.arrivals.arrive(move, input)).toMatchObject({ answer: 'absent' })
     expect(await second.arrivals.open(move)).toBe('arrived')
     expect([second.live(), homes(), waiting()]).toEqual([[[BOT_ID, 'Scout']], ['scout'], []])
     expect(textOf('bots', 'scout', 'SOUL.md')).toBe('I am Scout')
@@ -158,7 +57,7 @@ describe('a bot that moves here', () => {
 
     const third = start()
     expect(await third.arrivals.cancel(move)).toBe('arrived')
-    expect(await third.arrivals.arrive(move, input)).toBe('arrived')
+    expect(await third.arrivals.arrive(move, input)).toMatchObject({ answer: 'arrived' })
     expect([third.live(), homes()]).toEqual([[[BOT_ID, 'Scout']], ['scout']])
     await third.bots.delete({ botId: BOT_ID, deleteFolder: true })
     await third.stop()
@@ -178,7 +77,7 @@ describe('a bot that moves here', () => {
 
     const second = start()
     for (const cancelled of [move, otherMove]) {
-      expect(await second.arrivals.arrive(cancelled, input)).toBe('cancelled')
+      expect(await second.arrivals.arrive(cancelled, input)).toMatchObject({ answer: 'cancelled' })
       expect(await second.arrivals.open(cancelled)).toBe('cancelled')
     }
     expect([second.live(), homes(), waiting()]).toEqual([[], [], []])
@@ -327,11 +226,11 @@ describe('a bot that moves here', () => {
     const { arrivals } = first
     const sameMove = { ...move, botId: 'd2c1b8ef-7a1f-4e1d-8b64-1ea06a105b22' }
     const asked = await Promise.allSettled(
-      [move, sameMove, otherMove].map((each, index) =>
+      [move, sameMove].map((each, index) =>
         arrivals.arrive(each, { ...input, name: `Scout ${index}` })
       )
     )
-    expect(asked.map(({ status }) => status)).toEqual(['fulfilled', 'rejected', 'rejected'])
+    expect(asked.map(({ status }) => status)).toEqual(['fulfilled', 'rejected'])
     await expect(arrivals.cancel(sameMove)).rejects.toThrow('bot_move_conflict')
     for (const bad of [{ botId: '/../../outside' }, { botId: 'a'.repeat(300) }, { moveId: '' }]) {
       await expect(arrivals.arrive({ ...otherMove, ...bad }, input)).rejects.toThrow()
@@ -343,11 +242,35 @@ describe('a bot that moves here', () => {
     expect(first.live()).toEqual([[BOT_ID, 'Scout 0']])
   })
 
-  it('makes no room while this computer is signed out of Orca Cloud', async () => {
-    const here = start()
-    Object.assign(here.deps, { accountUserId: () => null })
-    await expect(here.arrivals.arrive(move, input)).rejects.toThrow('bot_move_signed_out')
+  // A restart cut it off from the desktop that brought it; only one the cloud was asked for can still come.
+  it('throws an unfinished copy away at the next start', async () => {
+    const first = start()
+    await arrive(first)
+    await first.stop()
+    const second = start()
+    await second.arrivals.resume()
+    expect([await second.arrivals.decision(move), waiting()]).toEqual(['cancelled', []])
+  })
+
+  // What a person keeps on one account would come to another's computer.
+  it('makes no room and asks for nothing for another account', async () => {
+    const here = start(() => ({ state: 'taken', here: true }))
+    const signIn = (account: string | null) =>
+      vi.spyOn(here.deps.connectorCloud()!, 'signedInAccount').mockReturnValue(account)
+    for (const account of ['grace', null]) {
+      signIn(account)
+      await expect(here.arrivals.arrive(move, input)).rejects.toThrow('bot_move_other_account')
+    }
     expect(here.store.parts.bots.getBotArrivals()).toEqual([])
+    signIn('ada')
+    await arrive(here)
+    signIn('grace')
+    // The account can change while the bot is on its way.
+    await expect(sendHome(here, 2)).rejects.toThrow('bot_move_other_account')
+    const late = here.arrivals.keepChat(move.moveId, chatOf('one'), take)
+    await expect(late).rejects.toThrow('bot_move_other_account')
+    await expect(here.arrivals.take(move)).rejects.toThrow('bot_move_other_account')
+    expect([here.asked, here.live()]).toEqual([[], []])
   })
 
   it('refuses a name or an id taken here before anything is decided', async () => {

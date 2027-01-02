@@ -96,8 +96,12 @@
     },
     "nativeChatText": {
       "heading": "Text",
-      "footer": "Pinch to resize text in chat.",
+      "footer": "Text size is also in each chat’s menu.",
       "size": "Text size",
+      "smaller": "Smaller text",
+      "larger": "Larger text",
+      "sizeReset": "Reset",
+      "sizeEverywhere": "Applies to all your chats.",
       "sizeDefault": "Default",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} points",
@@ -4696,6 +4700,7 @@
       "weeklyHasReset": "{{agent}}'s weekly limit has reset",
       "weeklyModelHasReset": "{{agent}}'s weekly model limit has reset",
       "creditsHasReset": "{{agent}}'s extra usage limit has reset",
+      "canContinueNow": "{{agent}} can continue now",
       "limitHasReset": "{{agent}}'s limit has reset",
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -7116,7 +7121,8 @@
         "issueClosed": "When an issue is closed",
         "deployFinished": "When a deployment finishes",
         "securityAlert": "On a security alert",
-        "workflowFinished": "When a workflow run finishes"
+        "workflowFinished": "When a workflow run finishes",
+        "releasePublished": "When a release is published"
       },
       "linear": {
         "assigned": "When assigned in Linear",
@@ -8314,6 +8320,7 @@
       "reachSlack": "Post in Slack as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
+      "reachGitHubAsBots": "Work on GitHub as orca-bots",
       "reachGoogleEmail": "Read and send your email",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDrive": "Use your Drive files",

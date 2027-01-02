@@ -1,3 +1,4 @@
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { FRAME, StartPage } from '../start-page-fixture-form'
 import {
@@ -71,6 +72,30 @@ export const atRest = defineFixture({
   ...HISTORY,
   render: () => <StartPage />,
   interact: () => wait(300)
+})
+export const hiddenForChat = defineFixture({
+  ...HISTORY,
+  store: {
+    ...HISTORY.store,
+    settings: { ...getDefaultSettings(''), agentDefaultSurface: 'chat' }
+  },
+  render: () => <StartPage />,
+  interact: async () => {
+    await wait(300)
+    document
+      .querySelector('[data-native-chat-prompt-editor]')
+      ?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true })
+      )
+    await wait(300)
+    const icon = document.querySelector('[data-start-page-prompt-history]')
+    if (!icon || getComputedStyle(icon).visibility !== 'hidden') {
+      throw new Error('Chat is the default, so the history button must stay hidden')
+    }
+    if (document.querySelector('[cmdk-input]')) {
+      throw new Error('The up arrow opened the history')
+    }
+  }
 })
 export const atRestNarrow = defineFixture({
   ...HISTORY,

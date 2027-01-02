@@ -43,6 +43,8 @@ export type CodexSettingsBaselineSnapshotOptions = {
   mirroredMcpServerRoot?: boolean
   mirroredRefusals?: ReadonlySet<string>
   mirroredToolApprovals?: ReadonlySet<string> | null
+  /** The record this pass started from. */
+  previousToolApprovals?: ReadonlySet<string> | null
   nativeSource?: boolean
   /** Source config whose native-source mark this pass trusted without resolving it. */
   confirmNativeSource?: string
@@ -71,7 +73,7 @@ export function snapshotCodexRuntimeSettingsBaseline(
         settings.set(key, value?.raw ?? null)
       }
     }
-    writeCodexSettingsBaseline(runtimeHomePath, {
+    const baseline = {
       settings,
       conflicts,
       registrations: options.mirroredRegistrations
@@ -82,7 +84,11 @@ export function snapshotCodexRuntimeSettingsBaseline(
       mirroredRefusals: options.mirroredRefusals ?? new Set(),
       mirroredToolApprovals: options.mirroredToolApprovals,
       nativeSource: options.nativeSource
-    })
+    }
+    // A snapshot retaken now could take in an unpromoted Codex save, so the next pass records it.
+    if (!writeCodexSettingsBaseline(runtimeHomePath, baseline, options.previousToolApprovals)) {
+      throw new ConcurrentFileEditError(getCodexSettingsBaselinePath(runtimeHomePath))
+    }
     if (options.confirmNativeSource) {
       startCodexNativeSourceCheck(runtimeHomePath, options.confirmNativeSource)
     }
@@ -187,7 +193,14 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
     throw new CodexConfigLinkedIntoWslError(systemTomlPath)
   }
   if (runtimeTomlObservation.kind === 'absent') {
-    const absentPlan = { ...emptyPromotionPlan(), observedRuntimeConfig: null }
+    const absentPlan = {
+      ...emptyPromotionPlan(),
+      mirroredToolApprovals:
+        baselineObservation.kind === 'present'
+          ? baselineObservation.baseline.mirroredToolApprovals
+          : null,
+      observedRuntimeConfig: null
+    }
     return hostSource
       ? { ...absentPlan, nativeSource: 'path' in hostSource.writeTarget }
       : { ...absentPlan, nativeSource: true, confirmNativeSource: systemTomlPath }

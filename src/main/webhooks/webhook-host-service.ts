@@ -128,7 +128,10 @@ export class WebhookHostService {
     })
     this.sweep = new WebhookRecoverySweep({
       ledger: this.ledger,
-      settleRuns: () => this.runs.sweep(),
+      settleRuns: () => {
+        this.runs.resume()
+        this.ends.reportAll()
+      },
       reconcileHooks: () => void this.hooks.reconcile(),
       botFolders: deps.botFolders
     })
@@ -142,7 +145,6 @@ export class WebhookHostService {
   /** One recovery pass now, resolved once done; the sweep timer runs only while something is left to recover. */
   start(): Promise<void> {
     this.ledger.refile()
-    this.runs.resume()
     void this.hooks.reconcile()
     return this.sweep.start()
   }
@@ -271,9 +273,11 @@ export class WebhookHostService {
   }
 
   receive(delivery: TriggerDelivery, event: AutomationRunEvent): boolean {
-    const taken = this.runs.receive(delivery, event)
-    this.sweep.arm()
-    return taken
+    try {
+      return this.runs.receive(delivery, event)
+    } finally {
+      this.sweep.arm()
+    }
   }
 
   // Each of these changes what is left to recover, so the sweep timer follows.

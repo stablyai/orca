@@ -3,6 +3,8 @@ import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-
 const TICK_MS = 1_000
 /** The only wait in this step that is not a plain file write is the terminal self-test, which gives up after 3 s. */
 const PUBLISH_TICKS = 60
+/** Starts the log line of such an exit; a desktop finds it there. */
+export const ORCAD_NOT_PUBLISHED_MESSAGE = 'The server did not publish its port within'
 
 /**
  * Nobody can reach a managed server that never publishes its port, so it must not stay. Counts turns of a live
@@ -33,7 +35,7 @@ export async function publishWithinDeadline<T>(
     ticks += 1
     if (ticks === PUBLISH_TICKS) {
       clearInterval(timer)
-      expired.reject(new Error(`The server did not publish its port within ${PUBLISH_TICKS} s`))
+      expired.reject(new Error(`${ORCAD_NOT_PUBLISHED_MESSAGE} ${PUBLISH_TICKS} s`))
       onExpired()
     }
   }, TICK_MS)

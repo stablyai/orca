@@ -284,7 +284,9 @@ async function settleReadinessWait(
       : unobserved
         ? `Orca lost sight of Setup (${wait.reason}), so it never sent the brief; Setup may still be running.`
         : structuredSession
-          ? `Setup did not finish before the structured worker started (${wait.status}).`
+          ? (wait.exitCode ?? 0) > 0
+            ? `Setup failed (exit ${wait.exitCode}) before the structured worker started.`
+            : `Setup did not finish before the structured worker started (${wait.status}).`
           : `Agent did not become ready (${wait.status}).`,
     'exitCause' in wait ? wait.exitCause : undefined
   )

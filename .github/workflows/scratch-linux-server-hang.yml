@@ -4,7 +4,6 @@ on:
     branches: [nwparker/scratch-linux-server-retry]
 permissions:
   contents: read
-  actions: read
 concurrency:
   group: scratch-linux-server-hang-${{ github.ref_name }}
   cancel-in-progress: true
@@ -30,8 +29,61 @@ jobs:
           name: driver
           path: bundles
           retention-days: 14
+  # Both servers of one pair from merged main, built as publish-bun-linux-server.yml and orca-server-artifact.yml build them.
+  servers:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        kind: [bun, node]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      KIND: ${{ matrix.kind }}
+      TARGET: linux-${{ matrix.arch }}-glibc
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 253157407669b4f6ac42a17fea92be02757e8c1b
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Build the native helpers
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - name: Build and pack the server
+        env:
+          ORCA_ORCAD_STANDALONE_BUN: ${{ matrix.kind == 'bun' && '1' || '0' }}
+          ORCAD_OMIT_AGENT_BROWSER: '0'
+        run: |
+          set -euo pipefail
+          git log -1 --format='%H %cI %s'
+          pnpm build:orcad-template --targets "$TARGET"
+          [ "$KIND" = node ] || [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
+            --template out/orcad-template --target "$TARGET" --expected-runtime "$([ "$KIND" = bun ] && echo standalone-bun || echo node)" --out-dir out/orca-server
+          sha256sum out/orca-server/*.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-${{ matrix.kind }}-${{ matrix.arch }}
+          path: out/orca-server/orca-server-linux-${{ matrix.arch }}.tar.gz
+          compression-level: 0
+          retention-days: 14
   cases:
-    needs: driver
+    needs: [driver, servers]
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -52,19 +104,19 @@ jobs:
         with:
           name: driver
           path: driver
-      - run: bash scratch/hang/setup.sh v1.4.329 ${{ matrix.arch }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: patched-${{ matrix.arch }}
-          path: patched
-          # v1.4.329 plus self-exit.patch, built by this run of the same workflow.
-          run-id: 53254612494
-          github-token: ${{ github.token }}
-      - run: sudo mkdir -p /opt/probe && sudo gcc -O1 -shared -fPIC -o /opt/probe/spin.so scratch/hang/spin.c -lpthread && sha256sum patched/*
-      - run: sudo mkdir -p /rel/patched && sudo tar -xzf patched/*.tar.gz -C /rel/patched && cat /rel/patched/*/orcad/.version /rel/patched/*/orcad/.aot
+          name: server-bun-${{ matrix.arch }}
+          path: built/bun
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: server-node-${{ matrix.arch }}
+          path: built/node
+      - run: bash scratch/hang/setup.sh
+      - run: sudo mkdir -p /opt/probe && sudo gcc -O1 -shared -fPIC -o /opt/probe/spin.so scratch/hang/spin.c -lpthread
       - name: Cases
         run: >-
-          sudo env PROBE_SERVER=patched PROBE_DRIVER="$PWD/driver/driver.cjs" PROBE_KEY=/k/id PROBE_SSH_PORT=2222
+          sudo env PROBE_DRIVER="$PWD/driver/driver.cjs" PROBE_KEY=/k/id PROBE_SSH_PORT=2222
           PYTHONDONTWRITEBYTECODE=1 python3 scratch/hang/retry.py ${{ matrix.rows }} ${{ matrix.rounds }} ${{ matrix.first }}
       - if: always()
         run: sudo chmod -R a+rX /probe-out && sudo dmesg | tail -n 30

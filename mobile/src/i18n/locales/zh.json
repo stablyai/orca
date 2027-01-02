@@ -1034,6 +1034,7 @@
       "weeklyHasReset": "{{agent}} 的每周上限已重置",
       "weeklyModelHasReset": "{{agent}} 的模型每周上限已重置",
       "creditsHasReset": "{{agent}} 的额外用量上限已重置",
+      "canContinueNow": "{{agent}} 现在可以继续",
       "limitHasReset": "{{agent}} 的上限已重置",
       "metaResets": "{{time}} 重置",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -5470,8 +5471,12 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中双指缩放文字。",
+      "footer": "每个聊天的菜单中也有“文字大小”。",
       "size": "文字大小",
+      "smaller": "缩小文字",
+      "larger": "放大文字",
+      "sizeReset": "重置",
+      "sizeEverywhere": "应用于所有聊天。",
       "sizeDefault": "默认",
       "sizePoints": "{{size}} 磅",
       "sizeSpoken": "{{size}} 磅",
@@ -8787,6 +8792,7 @@
       "reachSlack": "以 {{name}} 的身份在 Slack 中发消息",
       "reachGitHub": "以你的身份在 GitHub 上评论、评审和推送",
       "reachGitHubAs": "以 {{account}} 的身份在 GitHub 上评论、评审和推送",
+      "reachGitHubAsBots": "以 orca-bots 的身份在 GitHub 上工作",
       "reachGoogleEmail": "读取和发送你的邮件",
       "reachGoogleCalendar": "使用你的日历",
       "reachGoogleDrive": "使用你的云端硬盘文件",
@@ -10229,7 +10235,8 @@
         "issueClosed": "议题关闭时",
         "deployFinished": "部署完成时",
         "securityAlert": "出现安全警报时",
-        "workflowFinished": "工作流运行完成时"
+        "workflowFinished": "工作流运行完成时",
+        "releasePublished": "发布新版本时"
       },
       "linear": {
         "assigned": "在 Linear 中被分配时",

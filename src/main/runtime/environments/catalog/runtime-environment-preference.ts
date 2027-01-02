@@ -94,7 +94,11 @@ export function watchRuntimeEnvironmentRegistry(
     const listeners = new Set<() => void>()
     let sweep: ReturnType<typeof setInterval> | undefined
     let sweepDelay: number | undefined
+    let sweepAllowed = !options?.sweepAfter
     const scheduleSweep = (): void => {
+      if (!sweepAllowed) {
+        return
+      }
       const delay = watch.isMissing() ? MISSING_REGISTRY_SWEEP_MS : REGISTRY_REBIND_SWEEP_MS
       if (sweepDelay === delay) {
         return
@@ -122,7 +126,10 @@ export function watchRuntimeEnvironmentRegistry(
       options
     )
     if (options?.sweepAfter) {
-      void options.sweepAfter.then(() => listeners.size > 0 && scheduleSweep())
+      void options.sweepAfter.then(() => {
+        sweepAllowed = listeners.size > 0
+        scheduleSweep()
+      })
     } else {
       scheduleSweep()
     }

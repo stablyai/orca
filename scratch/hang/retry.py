@@ -171,7 +171,7 @@ exec /usr/bin/nohup "$@"
         self.note('second', what=what, pid=self.pid, began=self.began)
 
     def install_hang(self, how):
-        if how == 'publish-main':
+        if how in ('publish-main', 'gaveup'):
             full_pipe(f'/run/probe-{self.user}', self.own)
             open(f'{self.home}/fake/block', 'w').close()
             return
@@ -291,7 +291,7 @@ def helper(case, job):
 def hung(case, when, how, misses, names=('a',)):
     """`before`: the desktops had been connected, and one click on Connect started the server that then hung.
     `new`: nobody had been connected; the desktop comes up against the server that hangs. Nobody asks after that."""
-    limit = 480 + 75 * misses + (60 if len(names) > 1 else 0)
+    limit = (240 if how == 'gaveup' else 480) + 75 * misses + (60 if len(names) > 1 else 0)
     def body():
         case.prepare()
         case.first_server()
@@ -344,6 +344,15 @@ def stopped(case, how):
         if how == 'button':
             case.note('decommission', **case.drive('decommission'))
             open(f'{case.home}/fake/second', 'w').close()
+        elif how == 'old-line':
+            # A line of an earlier start that gave up, dated before this run, and a served server killed by hand: its lock stays.
+            log = f'{case.slot}/orcad.log'
+            lines = read(log)
+            with open(log, 'w') as f:
+                f.write('2027-01-01T00:00:00.000Z orcad: failed to start: error: The server did not publish its port within 60 s\n' + lines)
+            os.kill(case.first, signal.SIGKILL)
+            wait(lambda: started(case.first) is None, 20)
+            case.note('killed', lock=os.path.exists(f'{case.data}/orcad.lock'), line='did not publish its port' in read(log))
         else:
             case.stop_first()
         if how == 'hung-killed':
@@ -361,6 +370,33 @@ def stopped(case, how):
         while time.time() - at < WATCH_STOPPED and not any(s[3] for s in case.servers()):
             time.sleep(1)
         case.note('still-down', watched=round(time.time() - at, 1), began=at, servers=len(case.servers()), started_since=len(case.servers()) - number, alive=[s[:2] for s in case.servers() if s[3]])
+    guarded(case, body)
+
+def in_gap(case):
+    """Somebody clicks Stop between the end of the hung server and the start of the Node server."""
+    def body():
+        case.prepare()
+        case.first_server(terminals=False)
+        d = case.desktop()
+        case.connected(d)
+        case.stop_first()
+        case.install_hang('loop-mid')
+        case.connect(d)
+        case.second_server()
+        helper(case, lambda: case.watch('loop-mid', 0))
+        if not wait(lambda: any(e['kind'] == 'console' and 'hung in its start; running the Node server' in e['text'] for e in d.events), 540):
+            raise RuntimeError('never recovered')
+        time.sleep(5)
+        def click(name):
+            before, at = case.servers(), time.time()
+            d.tell('stop')
+            wait(lambda: any(e['kind'] == 'stop-done' and e['began'] >= at - 0.05 for e in d.events), 240)
+            time.sleep(150)
+            case.note(name, at=at, before=before, done=d.last('stop-done'), after=case.servers(), ready=bool(case.node()), active=json.loads(read(f'{case.home}/.orca-remote/orcad-active.json')).get('active'))
+            return d.last('stop-done')
+        first = click('stop-in-gap')
+        if first and first['outcome'] != 'unlinked':
+            click('stop-again')
     guarded(case, body)
 
 def lost(case):
@@ -435,6 +471,8 @@ def run(row, n):
         hung(Retry(row, n), 'before', part[1], 0, ('a', 'b'))
     elif part[0] == 'stopped':
         stopped(Retry(row, n), part[1])
+    elif part[0] == 'gap':
+        in_gap(Retry(row, n))
     elif part[0] == 'lost':
         lost(Retry(row, n))
     elif part[0] == 'slow':

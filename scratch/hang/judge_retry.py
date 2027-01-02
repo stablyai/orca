@@ -57,7 +57,8 @@ def judge(directory):
         facts['limit'] = limit
         hung = f"HUNG {second['pid']} "
         bun, node = [s for s in servers if s[0] == 'bun'], [s for s in servers if s[0] == 'node']
-        takers = [e for d in desks.values() for e in d if e['kind'] == 'console' and 'hung in its start; running the Node server' in e['text']]
+        gaveup = up['how'] == 'gaveup'
+        takers = [e for d in desks.values() for e in d if e['kind'] == 'console' and ('gave up its start' if gaveup else 'hung in its start') + '; running the Node server' in e['text']]
         facts |= {'node starts': len(node), 'stops told by the new path': len(takers)}
         before_back = [t for t in asked if second['began'] + 0.01 < t < max(back['at'].values(), default=1e12)]
         held = terminals(up, events, up['health'] or {})
@@ -71,6 +72,12 @@ def judge(directory):
                     'at most one repeated Node start': len(node) <= 2, 'never two servers at once': all(len(s[5]) <= 1 for s in up['seen']),
                     'nobody asked': not before_back, 'signed in': all(a and a['ok'] for a in answers['answers'].values()) and all(answers['up'].values()),
                     'terminals survive': not any(v is False for v in held.values())}
+        if gaveup:
+            # Nothing to find hung and nothing to stop: the server must have ended by itself and said so.
+            for name in ('found hung by the check', 'nothing stopped before that'):
+                del demands[name]
+            demands['never called hung'] = not any(c['said'].startswith('HUNG') for c in every)
+            demands['it ended itself'] = gone is not None and 55 <= gone - second['began'] <= 95 and not any(e['kind'] == 'exec' and e['what'] == 'kill' for d in desks.values() for e in d)
         if when == 'before': demands['one stop, by one desktop'] = len(takers) == 1
     elif kind.startswith('stopped'):
         down = one(events, 'still-down')
@@ -80,8 +87,21 @@ def judge(directory):
         told = [e for e in d if e['kind'] == 'exec' and e['t'] >= down['began']]
         facts |= {'watched': down['watched'], 'tries': tries(d, down['began'], down['began'] + 600), 'commands per minute': [sum(down['began'] + 60 * m <= e['t'] < down['began'] + 60 * (m + 1) for e in told) for m in range(10)]}
         if facts['tries'] < 8: bad.append('the new path hardly ran')
+        killed = one(events, 'killed')
+        if killed and not (killed['lock'] and killed['line']): bad.append('the lock or the old line was missing')
         if any(t >= down['began'] for t in asked): bad.append('somebody asked')
         demands |= {'no start': down['started_since'] == 0 and not down['alive'] and not any(e['what'] == 'start' for e in told)}
+    elif kind == 'gap':
+        clicks = [e for e in events if e['kind'] in ('stop-in-gap', 'stop-again')]
+        if not clicks or not clicks[0]['done']:
+            return name, 'INVALID', {**facts, 'bad': bad + ['no answer to Stop']}
+        facts['clicks'] = [{'outcome': c['done']['outcome'], 'code': c['done'].get('code'), 'took': round(c['done']['t'] - c['at'], 1), 'servers before': len(c['before']), 'after': len(c['after']), 'alive': [s[:2] for s in c['after'] if s[3]], 'active': c['active']} for c in clicks]
+        if [s for s in clicks[0]['before'] if s[3]] or len(clicks[0]['before']) != 2: bad.append('not in the gap')
+        def fits(c):
+            alive = [s for s in c['after'] if s[3]]
+            return not alive and c['active'] is None and not any(s[2] > c['done']['t'] for s in c['after']) if c['done']['outcome'] == 'unlinked' else len(alive) == 1 and alive[0][0] == 'node' and c['ready']
+        demands |= {'the host is as the answer says': all(fits(c) for c in clicks), 'a Stop succeeds in the end': clicks[-1]['done']['outcome'] == 'unlinked',
+                    'the server came back at most once': len(clicks[-1]['after']) <= 3}
     elif kind == 'lost':
         kept = one(events, 'kept')
         if not kept:
@@ -103,7 +123,7 @@ def judge(directory):
     lost = [k for k, v in demands.items() if not v]
     # These count against the change even when the case itself went wrong.
     worst = {'no other process called hung', 'nothing stopped before that', 'never two servers at once', 'one stop, by one desktop', 'terminals survive', 'no start',
-             'same server all the time', 'same server, now published', 'never called hung'}
+             'same server all the time', 'same server, now published', 'never called hung', 'the host is as the answer says'}
     return name, 'FAIL' if lost and not bad or worst & set(lost) else 'INVALID' if bad else 'PASS', {**facts, 'not met': lost, 'bad': bad}
 
 if __name__ == '__main__':
