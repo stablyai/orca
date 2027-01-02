@@ -34757,7 +34757,8 @@
       "reachOwnName": "Travailler dans {{service}} en tant que {{name}}",
       "controlBriefAsApp": "Ces personnes peuvent faire travailler {{name}} sur GitHub en tant que {{account}}.",
       "controlBriefIfAddedAsApp": "Toute personne que vous ajoutez peut faire travailler {{name}} sur GitHub en tant que {{account}}.",
-      "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}"
+      "reachGitHubAs": "Commenter, soumettre des revues et pousser du code sur GitHub en tant que {{account}}",
+      "reachGitHubAsBots": "Travailler sur GitHub en tant que orca-bots"
     },
     "accessRequest": {
       "toast": "{{person}} a demandé l’accès à {{name}}",
@@ -36109,6 +36110,7 @@
       "worksAs": {
         "account": "Travaille en tant que @{{name}}, via gh sur {{host}}.",
         "app": "Travaille en tant que orca-bots. Exécutez <code>gh auth login</code> sur {{host}} pour qu’il travaille en votre nom.",
+        "appHere": "Travaille en tant que orca-bots. Exécutez <code>gh auth login</code> pour qu’il travaille en votre nom.",
         "appNoGh": "Travaille en tant que orca-bots. Il a besoin de gh sur {{host}} pour ouvrir des pull requests.",
         "copy": "Copier {{text}}",
         "thisComputer": "cet ordinateur",
