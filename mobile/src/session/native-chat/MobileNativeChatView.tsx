@@ -8,7 +8,7 @@ import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mob
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
-import { MobileHeldBotContext } from './use-mobile-held-bot'
+import { useBotHold } from './use-mobile-held-bot'
 import { nativeChatTaskListPredecessors } from '#shared/native-chat/input/task-lists/native-chat-task-list-history'
 import {
   MobileNativeChatDisclosureContext,
@@ -234,12 +234,11 @@ export function MobileNativeChatView({
     [onSend, onStructuredSendSettled]
   )
   const sendToHost = structuredActivityUi ? sendStructured : onSend
-  const heldBot = useContext(MobileHeldBotContext)
-  const isMoved = heldBot === 'moved'
+  const { botHeld, botMoved } = useBotHold()
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
-    held: member || isMoved || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
+    held: member || botMoved || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
     send: sendToHost,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
@@ -426,7 +425,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...{ ...offlineQueue.composerLock, ...Install.mobileInstallComposerLock(agentInstall) }}
-          sendDisabled={heldBot !== null || (!structuredActivityUi && hasPrompt)}
+          sendDisabled={botHeld || (!structuredActivityUi && hasPrompt)}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
