@@ -34,10 +34,7 @@ import { NativeChatTranscriptColumn } from '../../native-chat/NativeChatTranscri
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../../native-chat/appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from '../../native-chat/NativeChatTranscriptViewport'
 import { useNativeChatViewState } from '../../native-chat/pane/ownership/native-chat-view-memory'
-import {
-  NativeChatDock,
-  NativeChatDockTranscript
-} from '../../native-chat/pane/dock/NativeChatDock'
+import { NativeChatDock } from '../../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
 import { useBotGroupMembers } from './use-bot-group-members'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
@@ -53,6 +50,7 @@ import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-t
 import { nativeChatFindQuery } from '../../native-chat/viewport/find/native-chat-find-query'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { BotGroupApprovalDock } from './BotGroupApprovalDock'
+import { BotGroupWorkerTranscript } from './BotGroupWorkerDock'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatDraftCache,
@@ -320,7 +318,12 @@ export function BotGroupChat({
         {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
           <BotGroupChatHeader members={headerMembers} title={roomName} />
         ) : null}
-        <NativeChatDockTranscript>
+        <BotGroupWorkerTranscript
+          group={group}
+          bots={localBots}
+          sessions={sessions}
+          isVisible={isVisible}
+        >
           <NativeChatMentionNamesContext.Provider value={mentionNames}>
             <NativeChatTranscriptViewport
               scrollRef={follow.scrollRef}
@@ -415,7 +418,7 @@ export function BotGroupChat({
               </BotGroupTranscriptOwner>
             </NativeChatTranscriptViewport>
           </NativeChatMentionNamesContext.Provider>
-        </NativeChatDockTranscript>
+        </BotGroupWorkerTranscript>
         <NativeChatDock active={isVisible}>
           {group ? (
             <BotGroupApprovalDock

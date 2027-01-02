@@ -62,9 +62,10 @@ export function workerDockRowWords(
   const failure = workflow || shown.expanded ? '' : failureReason(row)
   const reason = workflow ? (row.reason ?? '') : failure
   const { doing } = shown
-  const facts =
+  const baseFacts =
     row.facts ??
     (row.kind === 'worker' && row.model ? workerDockAgentFacts({ model: row.model }) : '')
+  const facts = joined([row.ownerLabel ?? '', baseFacts])
   const lead = lineLead(row, state, note)
   return {
     title,
@@ -78,7 +79,7 @@ export function workerDockRowWords(
       facts,
       remoteOwnerHint(t, row)
     ]),
-    detail: joined([lead, failure || doing]),
+    detail: joined([row.ownerLabel ?? '', lead, failure || doing]),
     lead,
     failure,
     facts,

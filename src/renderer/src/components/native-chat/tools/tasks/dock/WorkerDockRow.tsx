@@ -43,6 +43,8 @@ export type WorkerDockRowView = WorkerDockEntry & {
   activity?: string
   /** What it runs on and has used. */
   facts?: string
+  /** Owning member bot name when shown inside a shared bot group chat. */
+  ownerLabel?: string
   /** Work that is over: it never counts beside work still listed as open. */
   ended?: boolean
   /** A press has nothing to open or expand. */
@@ -98,26 +100,31 @@ function WorkerDockRowMark({ row }: { row: WorkerDockRowView | undefined }) {
 
 function workflowLineDetail(
   run: NonNullable<WorkerDockRowWords['run']>,
-  treeOpen: boolean
+  treeOpen: boolean,
+  ownerLabel?: string
 ): React.ReactNode {
   // Open, the tree says which phase the run is in, so the title keeps the room.
   const place = treeOpen ? run.status : run.visible
-  return run.failed || place ? (
+  return run.failed || ownerLabel || place ? (
     // The failure count comes first, so it is never what is cut.
     <>
       {run.failed ? <span className="text-destructive">{run.failed}</span> : null}
-      <span className="@max-[24rem]/dock-row:hidden">
-        {run.failed && place ? ' · ' : null}
-        {place}
-      </span>
+      {ownerLabel ? (run.failed ? ` · ${ownerLabel}` : ownerLabel) : null}
+      {place ? (
+        <span className="@max-[24rem]/dock-row:hidden">
+          {run.failed || ownerLabel ? ' · ' : null}
+          {place}
+        </span>
+      ) : null}
     </>
   ) : null
 }
 
 /** Only the state is red; the reason reads as text. */
-function failureLineDetail(state: string, reason: string): React.ReactNode {
+function failureLineDetail(state: string, reason: string, ownerLabel?: string): React.ReactNode {
   return (
     <>
+      {ownerLabel ? `${ownerLabel} · ` : null}
       <span className="text-destructive">{state}</span> · {reason}
     </>
   )
@@ -197,9 +204,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     : workerDockLoadingWords(t)
   const { run, lead, failure, detail } = words
   const lineDetail = run
-    ? workflowLineDetail(run, treeOpen)
+    ? workflowLineDetail(run, treeOpen, row?.ownerLabel)
     : failure && lead
-      ? failureLineDetail(lead, failure)
+      ? failureLineDetail(lead, failure, row?.ownerLabel)
       : detail
   const hasMoreToSay = detail || words.facts || (workflow && !treeOpen)
   const details: WorkerDockRowDetails | null =
