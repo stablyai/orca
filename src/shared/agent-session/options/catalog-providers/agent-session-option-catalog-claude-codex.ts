@@ -281,7 +281,9 @@ export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     midSession: { kind: 'agent-picker', command: '/model', delivery: 'type' }
   },
   // New models may support efforts up to persistent; unsupported efforts fall back to the model default instead of failing.
-  unknownModelOptions: [codexEffort('persistent'), CODEX_SERVICE_TIER]
+  unknownModelOptions: [codexEffort('persistent'), CODEX_SERVICE_TIER],
+  // Models accept 'none' (reasoning off) at launch without listing it in the effort picker menu.
+  unknownModelLaunchOnlyEfforts: ['none']
 }
 
 export function translateClaudeBuiltinModelDescription(
