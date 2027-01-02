@@ -1346,6 +1346,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'projectHostSetup.clone': CALLERS_0,
   'projectHostSetup.create': CALLERS_0,
   'projectHostSetup.delete': CALLERS_0,
+  'projectHostSetup.findExistingCheckouts': CALLERS_0,
   'projectHostSetup.list': CALLERS_1,
   'projectHostSetup.setupExistingFolder': CALLERS_0,
   'projectHostSetup.update': CALLERS_0,

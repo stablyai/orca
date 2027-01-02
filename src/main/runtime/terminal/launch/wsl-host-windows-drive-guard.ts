@@ -32,30 +32,51 @@ export async function refuseWslHostWindowsDrivePath(
   }
 }
 
+/** WSL-host orcad only: the Windows drive mounts, read now; none off a WSL host. */
+export async function readWslHostWindowsDriveMounts(
+  deps: WslHostWindowsDriveGuardDeps = defaultDeps
+): Promise<readonly WindowsDriveMount[]> {
+  return deps.isWslHost() ? deps.readMounts() : []
+}
+
+/** The mount that owns `path` as spelled, without resolving links. */
+function windowsDriveMountOf(
+  path: string,
+  mounts: readonly WindowsDriveMount[]
+): { normalized: string; mount: WindowsDriveMount } | null {
+  const normalized = posix.normalize(path).replace(/(.)\/+$/, '$1')
+  // The innermost mount owns the path.
+  const mount = mounts
+    .filter(
+      (entry) => normalized === entry.mountPoint || normalized.startsWith(`${entry.mountPoint}/`)
+    )
+    .sort((a, b) => b.mountPoint.length - a.mountPoint.length)[0]
+  return mount ? { normalized, mount } : null
+}
+
+/** Whether `path`, as spelled, is a drive mount or inside one; links are not followed. */
+export function isSpelledOnWindowsDriveMount(
+  path: string,
+  mounts: readonly WindowsDriveMount[]
+): boolean {
+  return windowsDriveMountOf(path, mounts) !== null
+}
+
 /** WSL-host orcad only: the Windows path behind a drive-mounted `path` (null spelling when the mount does not say); null off a drive or off a WSL host. */
 export async function findWslHostWindowsDrivePath(
   path: string,
   deps: WslHostWindowsDriveGuardDeps = defaultDeps
 ): Promise<{ windowsPath: string | null } | null> {
-  if (!deps.isWslHost()) {
-    return null
-  }
-  const mounts = await deps.readMounts()
+  const mounts = await readWslHostWindowsDriveMounts(deps)
   if (mounts.length === 0) {
     return null
   }
   // A missing path cannot resolve; its spelling is still checked.
   const resolved = await deps.realpath(path).catch(() => null)
   for (const candidate of resolved ? [path, resolved] : [path]) {
-    const normalized = posix.normalize(candidate).replace(/(.)\/+$/, '$1')
-    // The innermost mount owns the path.
-    const mount = mounts
-      .filter(
-        (entry) => normalized === entry.mountPoint || normalized.startsWith(`${entry.mountPoint}/`)
-      )
-      .sort((a, b) => b.mountPoint.length - a.mountPoint.length)[0]
-    if (mount) {
-      return { windowsPath: windowsPathFor(normalized, mount) }
+    const owned = windowsDriveMountOf(candidate, mounts)
+    if (owned) {
+      return { windowsPath: windowsPathFor(owned.normalized, owned.mount) }
     }
   }
   return null

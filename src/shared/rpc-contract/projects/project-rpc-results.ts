@@ -2,6 +2,7 @@ import type { FolderWorkspaceCreateResult } from '../../folder-workspaces/folder
 import type { FolderWorkspacePathStatus } from '../../folder-workspaces/folder-workspace-path-status'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { GroupHookCheckResult } from '../../project/groups/project-group-hooks'
+import type { ExistingCheckoutSuggestion } from '../../project/host-setup/existing-checkout-suggestions'
 import type {
   NestedRepoScanResult,
   ProjectGroup,
@@ -70,6 +71,7 @@ export type ProjectRpcResults = {
   'projectHostSetup.clone': { result: ProjectHostSetupResult }
   'projectHostSetup.create': { result: ProjectHostSetupCreateResult }
   'projectHostSetup.delete': { result: ProjectHostSetupDeleteResult }
+  'projectHostSetup.findExistingCheckouts': { suggestions: ExistingCheckoutSuggestion[] }
   'projectHostSetup.list': { setups: ProjectHostSetup[] }
   'projectHostSetup.setupExistingFolder': { result: ProjectHostSetupResult }
   'projectHostSetup.update': { result: ProjectHostSetupUpdateResult }
