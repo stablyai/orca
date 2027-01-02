@@ -78,6 +78,8 @@ orca file open-changed --mode both
 
 Use `--worktree <selector>` when the shell's current directory is not inside the target worktree.
 
+For a diagnostic at `src/App.tsx:42:7`, run `orca file open src/App.tsx --line 42 --column 7`. Both positions start at 1. A column requires a line. Select the tab to see the position, or add `--focus` to jump there immediately. Older hosts open the file without positioning it.
+
 ## Browser profiles
 
 Browser profiles isolate tab session state, so a script or agent can test with different cookies, local storage, and logged-in identities. The CLI exposes profile commands under `orca browser tab profile`; start with `orca browser tab profile list --json`, then use `create`, `set`, `clone`, or `use-default` as needed.
