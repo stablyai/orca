@@ -139,6 +139,46 @@ it.each([
   }
 )
 
+it('quotes the message itself when only a piece of one of its words matches', async () => {
+  const index = await openIndexOf([
+    [['user', 'Moved useSessionStore into src/auth/session-store.ts to fix the login.']]
+  ])
+  try {
+    const snippet = (query: string): string | undefined =>
+      index.engine.search({ query }).hits[0]?.evidence?.snippet
+
+    expect(snippet('login')).toBe(
+      'Moved useSessionStore into src/auth/session-store.ts to fix the [[login.]]'
+    )
+    expect(snippet('session')).toBe(
+      'Moved [[useSessionStore]] into [[src/auth/session-store.ts]] to fix the login.'
+    )
+    // The path holds the whole file name, so the hook that shares two pieces stays unmarked.
+    expect(snippet('session-store.ts')).toBe(
+      'Moved useSessionStore into [[src/auth/session-store.ts]] to fix the login.'
+    )
+  } finally {
+    await index.close()
+  }
+})
+
+it('quotes the message for an accented query, and never for brackets of its own', async () => {
+  const index = await openIndexOf([
+    [['user', 'We met at the corner/cafe.']],
+    // This word is too long to quote.
+    [['user', `[[note]] logout.${'+padding'.repeat(70)}`]]
+  ])
+  try {
+    const snippet = (query: string): string | undefined =>
+      index.engine.search({ query }).hits[0]?.evidence?.snippet
+
+    expect(snippet('café')).toBe('We met at the [[corner/cafe.]]')
+    expect(snippet('logout')).toContain('[[logout]]')
+  } finally {
+    await index.close()
+  }
+})
+
 it('finds MCPServer by its pieces and by name, past newer chats full of those pieces', async () => {
   const common: Message = ['user', 'why is the server down and how do I start it']
   const index = await openIndexOf([
