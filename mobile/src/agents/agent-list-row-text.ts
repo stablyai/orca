@@ -72,7 +72,7 @@ export function agentListEntryMatches(
   hostId?: string | null
 ): boolean {
   const { agent } = entry
-  const fields = [
+  const text = [
     agentListTitle(agent, hostId),
     agent.activity?.listed === true ? agent.activity.title : null,
     entry.workspaceName,
@@ -81,6 +81,9 @@ export function agentListEntryMatches(
     formatMobileAgentTypeLabel(agent.agentType, hostId),
     agent.prompt,
     agent.lastAssistantMessage
-  ].flatMap((field) => (typeof field === 'string' ? [foldSearchText(field)] : []))
-  return words.every((word) => fields.some((field) => includesComposedSearchText(field, word)))
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const folded = foldSearchText(text)
+  return words.every((word) => includesComposedSearchText(folded, word))
 }
