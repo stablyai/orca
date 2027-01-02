@@ -327,6 +327,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   configureElectronNetworkCompatibility()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()
+  // Pre-ready order invariant (before app.whenReady()): configure main GPU features before headless
+  // serve's virtual display so serve sees earlier GPU/sandbox opt-outs and Xvfb env setup cannot alter GPU policy.
   if (!state.gpuFallbackActiveThisLaunch) {
     enableMainProcessGpuFeatures()
   }
