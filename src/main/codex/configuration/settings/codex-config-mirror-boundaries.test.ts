@@ -248,6 +248,10 @@ it('keeps an approval saved in the account, but not one ~/.codex withdrew or for
   expect(withdrawn).toContain(approval('own'))
   expect(withdrawn).not.toContain('shared')
 
+  writeFileSync(account, withdrawn.replace('"notes"\n', '"notes"\nenabled = false\n'))
+  expect(sync()).not.toContain('approval_mode')
+
+  writeFileSync(account, withdrawn)
   writeFileSync(system, `${server}args = ["--other"]\n`)
   expect(sync()).not.toContain('approval_mode')
 
@@ -272,7 +276,9 @@ it('keeps a connector approval, but not for a connector or tool the account turn
 })
 
 it('restores an emptied ~/.codex without the tool approvals, but with every other tool setting', () => {
-  const config = `[mcp_servers.notes]
+  const config = `model_context_window = 9007199254740993
+
+[mcp_servers.notes]
 command = "notes"
 tools.find.approval_mode = "approve"
 tools.edit = { approval_mode = "approve", output_token_limit = 9 }
@@ -290,6 +296,7 @@ delete = { enabled = false }
   expect(sync()).toContain(approval('own'))
   expect(readFileSync(system, 'utf8').replaceAll('\r\n', '\n'))
     .toBe(`model_reasoning_effort = "high"
+model_context_window = 9007199254740993
 
 [mcp_servers.notes]
 command = "notes"

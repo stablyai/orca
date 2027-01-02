@@ -173,7 +173,11 @@ function systemAllowsApproval(
   const systemOwner = childRecord(childRecord(system, root), owner)
   const runtimeOwner = childRecord(childRecord(runtime, root), owner)
   const systemTools = toolsOf(system, approval)
-  if (Object.hasOwn(systemTools, tool)) {
+  if (
+    Object.hasOwn(systemTools, tool) ||
+    // The sync drops what this home turned off; its approval would then run without asking.
+    (runtimeOwner.enabled === false && systemOwner.enabled !== false)
+  ) {
     return false
   }
   if (root === 'mcp_servers') {
@@ -182,8 +186,6 @@ function systemAllowsApproval(
       return false
     }
   } else if (
-    // The sync drops what this home turned off; its approval would then run without asking.
-    (runtimeOwner.enabled === false && systemOwner.enabled !== false) ||
     !isPlainApproval(toolsOf(runtime, approval)[tool]) ||
     // Codex also matches connector tools by title, and a table by name would hide that setting.
     !Object.values(systemTools).every(isPlainApproval) ||
@@ -272,7 +274,7 @@ function mayHoldToolApproval(config: string): boolean {
 
 function parseConfig(config: string): Record<string, unknown> | null {
   try {
-    return parseToml(withoutByteOrderMark(config))
+    return parseToml(withoutByteOrderMark(config), { integersAsBigInt: 'asNeeded' })
   } catch {
     return null
   }
