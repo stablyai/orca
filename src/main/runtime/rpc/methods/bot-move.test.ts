@@ -68,6 +68,7 @@ function start({
       done.push('call-off')
       return 'here'
     },
+    holds: () => true,
     open: async (): Promise<unknown> => null,
     hear: async () => 'gone',
     leftBehind: (): unknown => undefined
@@ -106,7 +107,7 @@ it('lets a bot go again that began to work before it was locked', async () => {
   mocks.works.mockReturnValue({ working: true, asks: false })
   const { ask, done, departures } = start()
   expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
-  expect(done).toEqual(['lock', 'call-off'])
+  expect(done.splice(0)).toEqual(['lock', 'call-off'])
   mocks.works.mockReturnValue({ working: false, asks: false })
   expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ state: 'locked' })
   // The desktop that drives the move went away: nobody else would let the bot go again.
@@ -114,6 +115,9 @@ it('lets a bot go again that began to work before it was locked', async () => {
   expect([mocks.held.mock.calls.length, done.pop()]).toEqual([1, 'lock'])
   lost()
   expect(done.pop()).toBe('call-off')
+  // A message ended the lock while the bot was looked at.
+  departures.holds = () => false
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
   // A message that ended the last try is still on its way back: the desktop waits and asks again.
   departures.lock = async () => {
     throw new Error('bot_move_busy')

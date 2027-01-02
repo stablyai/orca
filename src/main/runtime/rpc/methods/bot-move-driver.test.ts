@@ -76,8 +76,11 @@ vi.mock('./chat-move-driver', () => ({
   moveBotChats: async (...args: unknown[]) => {
     await mocks.copied()
     const quiet = args.at(-1)
-    if (typeof quiet === 'function') {
-      await quiet()
+    try {
+      await (typeof quiet === 'function' && quiet())
+    } catch {
+      // As the real one answers to what it doesn't know.
+      return { stopped: 'invalid' }
     }
     return mocks.locks()
   }

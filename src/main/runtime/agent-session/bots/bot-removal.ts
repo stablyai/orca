@@ -38,12 +38,13 @@ type BotLeftovers = {
 
 export async function leaveBotGroups(
   { host }: { host: Pick<RuntimeBotsDeps['host'], 'service'> },
-  botId: string
+  botId: string,
+  isGone?: () => boolean
 ): Promise<void> {
   const { forgetPairedServerAsksOf } =
     await import('../../orchestration/federation/paired-server-asks/paired-server-ask-removal')
   forgetPairedServerAsksOf(host.service, botId)
-  return (await loadBotSubsystems()).runtimeBotGroups(host.service).removeBot(botId)
+  return (await loadBotSubsystems()).runtimeBotGroups(host.service).removeBot(botId, isGone)
 }
 
 /** Clears what a deleted bot leaves behind. The delete waits for its items and its teammates' access only. */

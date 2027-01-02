@@ -36793,7 +36793,8 @@
         "update": "{{name}} couldn’t move: update Orca on {{computer}} first.",
         "offline": "{{name}} couldn’t move: {{computer}} didn’t answer.",
         "other": "{{name}} couldn’t move: something went wrong.",
-        "notInstalled": "{{name}} couldn’t move: {{agent}} can’t run on {{computer}}. Install or update it there, then try again."
+        "notInstalled": "{{name}} couldn’t move: {{agent}} can’t run on {{computer}}. Install or update it there, then try again.",
+        "unreadable": "{{name}} couldn’t move. Orca can’t read the file {{file}}."
       },
       "done": {
         "leftOut": "Couldn’t come along: {{list}}.",
@@ -38366,10 +38367,12 @@
     "checksPassed": "{{count}} passed",
     "couldNotLoadChanges": "Couldn't load changed files",
     "couldNotLoadChecks": "Couldn't load checks",
+    "couldNotLoadDescription": "Couldn't load description",
     "hiddenLines_one": "{{lines}} hidden line",
     "hiddenLines_other": "{{lines}} hidden lines",
     "loadingChangedFiles": "Loading changed files",
     "loadingChecks": "Loading checks",
+    "loadingDescription": "Loading description",
     "noChangedFiles": "No changed files",
     "noChecksYet": "No checks yet",
     "noTextChanges": "No text changes",

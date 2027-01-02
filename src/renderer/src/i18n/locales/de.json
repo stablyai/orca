@@ -36677,6 +36677,7 @@
         "account": "{{name}} konnte nicht verschoben werden: {{from}} und {{to}} sind bei verschiedenen Orca-Konten angemeldet.",
         "signedOut": "{{name}} konnte nicht verschoben werden: {{computer}} ist nicht bei Orca angemeldet. Dort anmelden, dann erneut versuchen.",
         "absent": "{{name}} konnte nicht verschoben werden: Die Datei {{file}} des Bots fehlt.",
+        "unreadable": "{{name}} konnte nicht verschoben werden. Orca kann die Datei {{file}} nicht lesen.",
         "size": "{{name}} konnte nicht verschoben werden: Der Ordner des Bots ist größer als 200 MB.",
         "update": "{{name}} konnte nicht verschoben werden: Zuerst Orca auf {{computer}} aktualisieren.",
         "offline": "{{name}} konnte nicht verschoben werden: {{computer}} hat nicht geantwortet.",
