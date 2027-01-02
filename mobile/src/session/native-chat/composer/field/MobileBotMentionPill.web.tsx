@@ -1,7 +1,7 @@
 import { memo, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Image as ImageIcon, Server } from 'lucide-react-native'
-import { botChatIdLabel } from '#shared/bots/turns/bot-mention-context'
+import { BOT_NEW_CHAT_MENTION_ID, botChatIdLabel } from '#shared/bots/turns/bot-mention-context'
 import { botInitial } from '#shared/bots/avatars/bot-avatar-fallback'
 import {
   deriveBotMentionHostBadge,
@@ -151,7 +151,9 @@ export const MobileBotMentionPill = memo(function MobileBotMentionPill({
   const displayName = hostBadge
     ? t('bots.chat.mentionNameOnHost', '{{name}} on {{host}}', { name, host: hostBadge.label })
     : name
-  const detail = chatId ? `› ${botChatIdLabel(chatId)}` : ''
+  const detail = chatId
+    ? `› ${chatId === BOT_NEW_CHAT_MENTION_ID ? t('bots.chats.untitled', 'New chat') : botChatIdLabel(chatId)}`
+    : ''
   const paused = row?.paused === true
   const label = [displayName, detail, paused ? t('bots.chat.mentionPaused', 'Paused') : '']
     .filter(Boolean)

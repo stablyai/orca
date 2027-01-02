@@ -8,8 +8,16 @@ import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import type { Bot } from '#shared/bot-types'
 import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
-import { botMentionOffersChat, botMentionToken } from '#shared/bots/turns/bot-mention-context'
-import { BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { MessageSquarePlus } from 'lucide-react'
+import {
+  BOT_NEW_CHAT_MENTION_ID,
+  botMentionOffersChat,
+  botMentionToken
+} from '#shared/bots/turns/bot-mention-context'
+import {
+  BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
+  BOTS_NEW_CHAT_MENTION_RUNTIME_CAPABILITY
+} from '#shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -55,8 +63,13 @@ export function useBotChatPicker(
     hostId ?? LOCAL_EXECUTION_HOST_ID,
     BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY
   )
+  const hostHasNewChatPick = useBotHostHas(
+    hostId ?? LOCAL_EXECUTION_HOST_ID,
+    BOTS_NEW_CHAT_MENTION_RUNTIME_CAPABILITY
+  )
   const hostVerified = useBotHostVerified(hostId ?? LOCAL_EXECUTION_HOST_ID)
   const capable = hostId !== null && hostHasChatPicks
+  const canPickNewChat = capable && hostHasNewChatPick
   const botOf = useCallback((botId: string) => bots.find((bot) => bot.id === botId), [bots])
   const viewed = (viewing && botOf(viewing)) || null
   // A watched pick needs a fresh check on host changes, including disconnects that keep the last bot list.
@@ -118,6 +131,7 @@ export function useBotChatPicker(
                 tree.chats,
                 viewed,
                 viewed.id === self?.id,
+                canPickNewChat,
                 t,
                 intlLocale
               )
@@ -128,7 +142,7 @@ export function useBotChatPicker(
       avatar: <BotAvatar bot={viewed} className="size-4 rounded-sm text-3xs" />,
       chats
     }
-  }, [viewed, reads, tree.chats, self, hostLabel, t, intlLocale])
+  }, [viewed, reads, tree.chats, self, canPickNewChat, hostLabel, t, intlLocale])
 
   const pick = useCallback(
     (botId: string, chatId: string): NativeChatBotChatPick => {
@@ -157,11 +171,28 @@ export function useBotChatPicker(
               )
         }
       }
+      if (chatId === BOT_NEW_CHAT_MENTION_ID && !canPickNewChat) {
+        return {
+          state: 'unavailable',
+          why: hostLabel
+            ? t(
+                'bots.chat.mentionChatOlderHost',
+                "The Orca on {{host}} can't send to a specific chat yet.",
+                {
+                  host: hostLabel
+                }
+              )
+            : t(
+                'bots.chat.mentionChatOlderHostHere',
+                "This Orca can't send to a specific chat yet."
+              )
+        }
+      }
       return chatPick(reads(bot), bot, chatId, unreachable(bot), t, () =>
         requestBotMentionChats(bot, caller)
       )
     },
-    [botOf, capable, hostId, hostLabel, hostVerified, reads, unreachable, t, caller]
+    [botOf, capable, canPickNewChat, hostId, hostLabel, hostVerified, reads, unreachable, t, caller]
   )
 
   return useMemo(() => {
@@ -225,6 +256,7 @@ function mailableChats(
   tree: readonly BotChatTreeChat[],
   bot: Bot,
   self: boolean,
+  canPickNewChat: boolean,
   t: Translate,
   intlLocale: string
 ): NativeChatMentionChat[] {
@@ -236,7 +268,21 @@ function mailableChats(
     .filter((row) => !listedIds.has(row.id))
     .sort((a, b) => Number(b.home) - Number(a.home) || b.lastActivityAt - a.lastActivityAt)
   const untitled = t('bots.chats.untitled', 'New chat')
+  const newChat: NativeChatMentionChat = {
+    id: BOT_NEW_CHAT_MENTION_ID,
+    title: untitled,
+    search: untitled,
+    icon: (
+      <span className="flex h-5 w-4 shrink-0 items-center justify-center text-muted-foreground">
+        <MessageSquarePlus className="size-3.5" aria-hidden="true" />
+      </span>
+    ),
+    line: t('bots.chat.mentionNewChatHint', 'Start a fresh chat when sent'),
+    time: null,
+    plain: false
+  }
   return [
+    ...(canPickNewChat ? [newChat] : []),
     ...listed.map((chat): NativeChatMentionChat => {
       const title = chat.title || untitled
       return {
@@ -280,6 +326,9 @@ function chatPick(
   t: Translate,
   retry: () => void
 ): NativeChatBotChatPick {
+  if (chatId === BOT_NEW_CHAT_MENTION_ID) {
+    return { state: 'ok' }
+  }
   if (read === null || read.status === 'loading') {
     return { state: 'checking' }
   }
