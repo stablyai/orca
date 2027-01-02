@@ -30,9 +30,22 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { errorMessage } from '../../../shared/errors/error-message'
 
 const PLUGIN_JSON_VALUE = lazyZodSchema(() => z.json())
+
+/** Formats a JsonValue schema issue with its nested input path for plugin authors. */
+export function formatPluginJsonValidationError(
+  requestName: string,
+  issue: Parameters<typeof firstPluginValidationIssue>[0]
+): string {
+  const nested = firstPluginValidationIssue(issue)
+  return `${requestName} answered with a non-JSON value at ${formatPluginValidationPath(nested?.path)}: ${nested?.message ?? 'invalid value'}`
+}
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
+import {
+  firstPluginValidationIssue,
+  formatPluginValidationPath
+} from '../workers/host-api/plugin-host-method-bind'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
 import {
@@ -188,7 +201,7 @@ export class PluginPanelBridge {
     if (!json.success) {
       throw new PluginHostCallError(
         'action_failed',
-        `${request.name} answered with a non-JSON value`
+        formatPluginJsonValidationError(request.name, json.error.issues[0])
       )
     }
     return json.data

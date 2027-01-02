@@ -6,7 +6,6 @@ import type { PluginHostServices } from './plugin-host-method-bindings'
 
 export type PluginHostMethodContext = {
   pluginId: string
-  /** Who called: frames (panel, editor) see less than a full-access worker. */
   surface: PluginSurface
   services: PluginHostServices
   scope: PluginHostCallScope
@@ -17,9 +16,41 @@ type PreparedPluginHostCall =
   | {
       ok: true
       params: unknown
-      /** Runs the handler; `value` is null when the result failed its schema. */
       execute: (ctx: PluginHostMethodContext) => Promise<{ value: unknown } | null>
     }
+
+type PluginValidationIssue = {
+  path?: readonly PropertyKey[]
+  message?: string
+  code?: string
+  errors?: readonly (readonly PluginValidationIssue[])[]
+}
+
+export function firstPluginValidationIssue(
+  issue: PluginValidationIssue | undefined
+): PluginValidationIssue | undefined {
+  if (issue?.code === 'invalid_union' && issue.errors) {
+    for (const branch of issue.errors) {
+      for (const branchIssue of branch) {
+        const nested = firstPluginValidationIssue(branchIssue)
+        if (nested?.path?.length) {
+          return { ...nested, path: [...(issue.path ?? []), ...nested.path] }
+        }
+      }
+    }
+  }
+  return issue
+}
+
+export function formatPluginValidationPath(path: readonly PropertyKey[] | undefined): string {
+  return (
+    path?.reduce<string>(
+      (result, segment) =>
+        typeof segment === 'number' ? `${result}[${segment}]` : `${result}.${String(segment)}`,
+      'input'
+    ) ?? 'input'
+  )
+}
 
 export type BoundPluginHostMethod = {
   spec: PluginHostMethodSpec
@@ -35,9 +66,9 @@ export function bind<P extends z.ZodType, R extends z.ZodType>(
     prepare(raw) {
       const parsed = spec.params.safeParse(raw)
       if (!parsed.success) {
-        const issue = parsed.error.issues[0]
-        const path = issue?.path.join('.') || '(root)'
-        return { ok: false, issue: `${path}: ${issue?.message ?? 'invalid params'}` }
+        const issue = firstPluginValidationIssue(parsed.error.issues[0])
+        const path = formatPluginValidationPath(issue?.path)
+        return { ok: false, issue: path + ': ' + (issue?.message ?? 'invalid params') }
       }
       return {
         ok: true,
