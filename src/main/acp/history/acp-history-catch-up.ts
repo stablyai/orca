@@ -1,4 +1,5 @@
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { withSavedToolCallEnd } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalLifecycleIdentityMutationInput } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
@@ -164,7 +165,10 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
           }
         } else if (!saved) {
           writes.push({ key, entry: { mutation } })
-        } else if (JSON.stringify(saved.body) !== JSON.stringify(mutation.body)) {
+        } else if (
+          JSON.stringify(saved.body) !==
+          JSON.stringify(withSavedToolCallEnd(saved.body, mutation.body))
+        ) {
           writes.push({
             key,
             entry: { mutation, expected: { canonicalItemId: key, revision: saved.revision } }

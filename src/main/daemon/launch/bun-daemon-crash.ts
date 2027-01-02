@@ -4,11 +4,15 @@ import { readSystemBootId } from '../../system/system-boot'
 import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
 import {
+  askWindowsLogonId,
   readBunDaemonRuns,
-  readWindowsLogonId,
+  readDaemonRuns,
+  readOwnWindowsLogonId,
   removeBunDaemonRun,
-  type BunDaemonRun
+  type BunDaemonRun,
+  type DaemonRun
 } from './bun-daemon-run-record'
+import { reportFoundDaemonEnd } from '../observability/found-daemon-end'
 import { SilentDaemonAnsweredError } from './silent-daemon'
 import { waitForTargetProcessExit } from './daemon-process-exit-probe'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
@@ -25,24 +29,32 @@ type LaunchCrashWatch = {
   onIncumbentReplaced: OnIncumbentReplacedCallback
   /** True when a runtime chosen earlier in this launch must be chosen again. */
   beforeSpawn: (lastOwner: DaemonPidOwner | null) => Promise<boolean>
+  howEnded: (owner: DaemonPidOwner | null) => { leftBunRun: boolean; killedByApp: boolean }
 }
 
 /** Notices a crash from before this launch, one during it, and a hung daemon that it had to kill. */
 export async function watchBunDaemonCrashes(
   runtimeDir: string,
   isPlannedRestart: boolean,
-  onIncumbentReplaced?: OnIncumbentReplacedCallback
+  onIncumbentReplaced?: OnIncumbentReplacedCallback,
+  answeringNonce?: string | null
 ): Promise<LaunchCrashWatch> {
-  await settleCrashes(runtimeDir)
+  const crashed = new Set<string>()
+  const killed = new Set<string>()
+  await settleCrashes(runtimeDir, crashed, answeringNonce)
   const running = new Map(
-    (await readBunDaemonRuns(runtimeDir)).map((run) => [run.launchNonce, run])
+    (await readDaemonRuns(runtimeDir, ['bun', 'node'])).map((run) => [run.launchNonce, run])
   )
-  let hung: BunDaemonRun | undefined
+  let hung: DaemonRun | undefined
   return {
     onIncumbentReplaced: (owner, how) => {
       // Only a kill passes an owner without saying how it ended.
+      if (how === undefined) {
+        killed.add(owner?.launchNonce ?? '')
+      }
       if (!isPlannedRestart && how === undefined) {
-        hung ??= running.get(owner?.launchNonce ?? '')
+        const run = running.get(owner?.launchNonce ?? '')
+        hung ??= run?.runtime === 'bun' ? run : undefined
       }
       onIncumbentReplaced?.(owner, how)
     },
@@ -51,8 +63,12 @@ export async function watchBunDaemonCrashes(
         await waitForTargetProcessExit(lastOwner.pid, lastOwner, EXIT_WAIT_MS)
       }
       const afterHang = hung && (await getBunDaemonFailureHandler()?.('hung', hung.appVersion))
-      return (await settleCrashes(runtimeDir)) || afterHang?.isThisVersion === true
-    }
+      return (await settleCrashes(runtimeDir, crashed)) || afterHang?.isThisVersion === true
+    },
+    howEnded: (owner) => ({
+      leftBunRun: crashed.has(owner?.launchNonce ?? ''),
+      killedByApp: isPlannedRestart || killed.has(owner?.launchNonce ?? '')
+    })
   }
 }
 
@@ -102,19 +118,29 @@ export async function findHungBunDaemon(
 }
 
 /** True when this app version must stop using Bun for its daemon. */
-async function settleCrashes(runtimeDir: string): Promise<boolean> {
+async function settleCrashes(
+  runtimeDir: string,
+  found: Set<string>,
+  answeringNonce?: string | null
+): Promise<boolean> {
   const onFailure = getBunDaemonFailureHandler()
-  const runs = onFailure ? await readBunDaemonRuns(runtimeDir) : []
+  const left = await readDaemonRuns(runtimeDir, onFailure ? ['bun', 'node'] : ['node'])
+  const runs = left.filter(({ launchNonce }) => launchNonce !== answeringNonce)
   const states = await Promise.all(runs.map(hasExited))
   const exited = runs.filter((_, index) => states[index])
-  if (!onFailure || exited.length === 0) {
+  if (exited.length === 0) {
     return false
   }
-  const isThisSession = await matchCurrentSession()
+  const isThisSession = await matchCurrentSession(exited)
   const crashed = exited.filter(isThisSession)
   let isThisVersionOff = false
-  const unsaved = new Set<BunDaemonRun>()
+  const unsaved = new Set<DaemonRun>()
   for (const run of crashed) {
+    found.add(run.launchNonce)
+    reportFoundDaemonEnd(run)
+    if (run.runtime === 'node' || !onFailure) {
+      continue
+    }
     const { saved, isThisVersion } = await onFailure('crashed', run.appVersion)
     console.warn(
       `[daemon] The Bun terminal daemon crashed (pid ${run.pid}); Orca ${run.appVersion ?? ''} uses Node for it from now on`
@@ -131,12 +157,15 @@ async function settleCrashes(runtimeDir: string): Promise<boolean> {
 }
 
 /** A restart or sign-out ends daemons too; when either can't be ruled out, nothing is counted. */
-async function matchCurrentSession(): Promise<(run: BunDaemonRun) => boolean> {
+async function matchCurrentSession(
+  exited: readonly DaemonRun[]
+): Promise<(run: BunDaemonRun) => boolean> {
   const bootId = await readSystemBootId()
   if (process.platform !== 'win32') {
     return (run) => run.bootId === bootId
   }
-  const logonId = await readWindowsLogonId()
+  const hasBunRun = exited.some(({ runtime }) => runtime === 'bun')
+  const logonId = readOwnWindowsLogonId() ?? (hasBunRun ? await askWindowsLogonId() : null)
   return (run) => run.bootId === bootId && logonId !== null && run.windowsLogonId === logonId
 }
 

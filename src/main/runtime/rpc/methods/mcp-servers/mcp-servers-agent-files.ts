@@ -7,7 +7,7 @@ import {
 } from '#shared/rpc-contract/mcp-servers-params'
 import { setMcpAgentFileAllowed } from '../../../../mcp-servers/mcp-host-list'
 import { defineMethod, notShared } from '../../core'
-import { onHost } from './mcp-servers'
+import { changeOnHost, onHost } from './mcp-servers'
 import {
   agentMcpImportHost,
   copyAgentMcpServer,
@@ -34,7 +34,7 @@ export const MCP_SERVER_AGENT_FILE_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerMove,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.move']> =>
-      onHost(context, () => importAgentMcpServer(context, params, moveAgentMcpServer), true)
+      changeOnHost(context, () => importAgentMcpServer(context, params, moveAgentMcpServer), true)
   }),
   defineMethod({
     name: 'mcpServers.copy',
@@ -42,7 +42,11 @@ export const MCP_SERVER_AGENT_FILE_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerImport,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.copy']> =>
-      onHost(context, () => importAgentMcpServer(context, params, copyAgentMcpServer), 'written')
+      changeOnHost(
+        context,
+        () => importAgentMcpServer(context, params, copyAgentMcpServer),
+        'written'
+      )
   }),
   defineMethod({
     name: 'mcpServers.agentFiles.allow',
@@ -50,7 +54,7 @@ export const MCP_SERVER_AGENT_FILE_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerAgentFilesAllow,
     handler: (params, context): Promise<RpcResultByMethod['mcpServers.agentFiles.allow']> =>
-      onHost(
+      changeOnHost(
         context,
         async () => ({ agentFiles: await setMcpAgentFileAllowed(params.agent, params.allowed) }),
         'written'

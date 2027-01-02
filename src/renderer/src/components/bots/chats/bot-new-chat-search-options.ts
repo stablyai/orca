@@ -11,6 +11,7 @@ import {
   type TabAgentLaunchOption
 } from '../../tab-bar/create-entry/tab-agent-launch-options'
 import { botAgentLabel } from '../core/bot-presentation'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 
 function searchAliases(label: string): string[] {
   const normalized = label.trim().toLowerCase()
@@ -23,11 +24,12 @@ export function buildBotNewChatSearchOptions(
   bot: Bot,
   agents: readonly BotNewChatAgent[],
   commandOverrides: Partial<Record<TuiAgent, string>> = {},
-  t: Translate = translate
+  t: Translate = translate,
+  statuses?: HostStructuredAgentsStatuses
 ): TabAgentLaunchOption[] {
   const sideChatAliases = searchAliases(t('bots.sideChats', 'Side chats'))
   return agents.map(({ agent, unavailable }): TabAgentLaunchOption => {
-    const label = botAgentLabel(agent)
+    const label = botAgentLabel(agent, bot.hostId, statuses)
     // The agent's own names and command, as in other workspaces, plus the section's words.
     const agentAliases = isTuiAgent(agent)
       ? (buildTabAgentLaunchOptions([agent], commandOverrides)[0]?.aliases ?? [])

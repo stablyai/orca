@@ -9,6 +9,7 @@ import type { CheckStatus as CoarseCheckStatus } from '#shared/github/pull-reque
 type CheckStatus = CoarseCheckStatus | 'cancelled'
 import { getGitHubPRCacheKey } from '#shared/github/cache/github-cache-key'
 import { getHostedReviewCacheKey } from '../../../../store/slices/hosted-review/hosted-review-cache-identity'
+import { isStaleMergedGitHubReviewForHead } from '../../../../store/slices/hosted-review/hosted-review-cache-state'
 import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 
 // Derive input types and cache keys together so a newly read field must also invalidate the cache.
@@ -114,7 +115,10 @@ function computeActiveChecksStatus(state: ActiveChecksStatusState): CheckStatus 
     activeRepo.executionHostId,
     true
   )
-  const hostedReview = state.hostedReviewCache?.[hostedReviewCacheKey]?.data ?? null
+  const hostedReviewEntry = state.hostedReviewCache?.[hostedReviewCacheKey]
+  const hostedReview = isStaleMergedGitHubReviewForHead(hostedReviewEntry, activeWorktree.head)
+    ? null
+    : (hostedReviewEntry?.data ?? null)
   if (hostedReview && hostedReview.provider !== 'github') {
     return getProviderChecksOutcome(hostedReview.checksSummary, hostedReview.status)
   }
@@ -126,7 +130,10 @@ function computeActiveChecksStatus(state: ActiveChecksStatusState): CheckStatus 
   ) {
     return null
   }
-  const branchPR = state.prCache[prCacheKey]?.data ?? null
+  const branchPREntry = state.prCache[prCacheKey]
+  const branchPR = isStaleMergedGitHubReviewForHead(branchPREntry, activeWorktree.head)
+    ? null
+    : (branchPREntry?.data ?? null)
   if (branchPR && !isGitHubPRSuppressed(activeWorktree, branchPR.number)) {
     return getProviderChecksOutcome(branchPR.checksSummary, branchPR.checksStatus)
   }

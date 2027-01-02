@@ -24,6 +24,7 @@ export type BrowserNavigationControls = {
 /** Share history/tool layout while the identity slot varies between editable URLs and read-only document paths. */
 export function BrowserNavigationControlRow({
   controls,
+  leading,
   addressSlot,
   reloadControl,
   reloadLabel,
@@ -36,6 +37,8 @@ export function BrowserNavigationControlRow({
   children
 }: {
   controls: BrowserNavigationControls
+  /** What the page is, before Back: a pinned website's icon and name. */
+  leading?: React.ReactNode
   /** The surface's identity widget: an editable address bar, or a read-only document chip. */
   addressSlot: React.ReactNode
   reloadControl?: React.ReactNode
@@ -60,6 +63,7 @@ export function BrowserNavigationControlRow({
       className={`relative z-10 flex shrink-0 items-center gap-1 px-2 py-1 ${STRIP_TINTED_TOOLBAR_CLASS}`}
       {...(showTourAnchors ? { 'data-contextual-tour-target': 'browser-toolbar' } : {})}
     >
+      {leading}
       {/* As in Chrome, a mouse click leaves the keyboard with the page; Space on a focused Back would go back again. */}
       <span
         className="contents"

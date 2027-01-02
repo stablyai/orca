@@ -3,6 +3,8 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { useMacGitNames } from '../../git/mac-git-names.test-fixture'
 import { gitPush } from '../../git/remotes/remote'
 import { resolveUniqueBranchName } from '../../git/worktrees/checkout/branch-rename'
 import {
@@ -52,7 +54,10 @@ async function setUp(
   const user = await clone(root, 'user')
   git(user, 'checkout', '-q', '--no-track', '-b', 'nautilus', 'origin/main')
   git(user, 'commit', '-q', '--allow-empty', '-m', 'my work')
-  const saved = { displayName: 'nautilus', pendingFirstAgentMessageRename: true }
+  const saved: Partial<WorktreeMeta> = {
+    displayName: 'nautilus',
+    pendingFirstAgentMessageRename: true
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reading and writing the label uses only these store members.
   const store = {
     getRepos: () => [{ id: 'repo', path: user }],
@@ -80,7 +85,8 @@ async function setUp(
     resolveWorktreeIdForTab: () => undefined,
     onRenamed: () => {},
     getTaskFolder: () => undefined,
-    setTaskFolderMembers: () => {}
+    setTaskFolderMembers: () => {},
+    moveReviewLinkBranch: label.moveReviewLinkBranch
   }
   const rename = (checkout = user) =>
     maybeAutoRenameBranchOnFirstWork(
@@ -208,6 +214,7 @@ describe('first-work branch rename against fetched remote branches', () => {
     await repo.rename()
     expect(repo.branch()).toBe('nautilus')
     expect(repo.saved.displayName).toBe('Fix login redirect')
+    repo.saved.reviewLinkBranch = 'nautilus'
 
     await fs.rm(refLock)
     clearFirstWorkAutomaticPause(`repo::${repo.user}`)
@@ -217,7 +224,23 @@ describe('first-work branch rename against fetched remote branches', () => {
     expect(duringGeneration).toHaveBeenCalledTimes(1)
     expect(repo.branch()).toBe('fix-login-redirect-2')
     expect(repo.saved.displayName).toBe('Fix login redirect 2')
+    // Left behind, the next start would take the rename for a switch and unlink the review.
+    expect(repo.saved.reviewLinkBranch).toBe('fix-login-redirect-2')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps the review on the branch name macOS Git stored for a separate-accent prefix',
+    async () => {
+      const repo = await setUp({ branchPrefix: 'custom', branchPrefixCustom: 'cafe\u0301' })
+      await useMacGitNames(path.dirname(repo.user))
+      repo.saved.reviewLinkBranch = 'nautilus'
+
+      await repo.rename()
+
+      expect(repo.branch()).toBe('caf\u00e9/fix-login-redirect')
+      expect(repo.saved.reviewLinkBranch).toBe('caf\u00e9/fix-login-redirect')
+    }
+  )
 
   it('leaves the name alone when the branch is switched while a name is generated', async () => {
     const repo = await setUp()

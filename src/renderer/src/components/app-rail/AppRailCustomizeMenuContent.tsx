@@ -6,6 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
+import { PinWebsiteMenuItem } from '@/components/plugins/pages/PinWebsiteMenuItem'
 import {
   refocusTriggerIfFocusLost,
   useMenuHeldInPlace,
@@ -62,6 +63,8 @@ export function AppRailCustomizeMenuContent({
       {...heldInPlace}
       onCloseAutoFocus={() => refocusTriggerIfFocusLost(triggerRef.current)}
     >
+      <PinWebsiteMenuItem />
+      <DropdownMenuSeparator className="first:hidden" />
       <AppRailCustomizeRows rows={rows} />
     </DropdownMenuContent>
   )

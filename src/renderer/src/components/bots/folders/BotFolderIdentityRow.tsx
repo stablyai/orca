@@ -8,6 +8,9 @@ import { FolderGlyph, folderTint, type FolderAction } from './BotFolderMenu'
 import type { BotFolderAppearance } from './bot-folder-action'
 import { BARE_HEADING_CLASS } from '../create/new-bot-bare-fields'
 
+// Once, as it opens: coming back from another app focuses it again, over a half-typed name.
+const selectName = (input: HTMLInputElement | null): void => input?.select()
+
 /** The folder's icon and name, editable where the action changes them. */
 export function BotFolderIdentityRow({
   kind,
@@ -73,6 +76,7 @@ export function BotFolderIdentityRow({
       )}
       {kind === 'rename' && (
         <Input
+          ref={selectName}
           autoFocus
           className="h-10"
           focusFeedback="border"
@@ -80,7 +84,6 @@ export function BotFolderIdentityRow({
           aria-label={t('bots.folders.name', 'Folder name')}
           placeholder={t('bots.folders.name', 'Folder name')}
           maxLength={55}
-          onFocus={(e) => e.target.select()}
           onChange={(e) => onNameChange(e.target.value)}
           aria-invalid={invalid}
         />

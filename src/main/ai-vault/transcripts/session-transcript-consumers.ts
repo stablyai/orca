@@ -17,6 +17,8 @@ export type TranscriptMessage = {
 export type TranscriptMessageSink = {
   /** False when nobody is listening: parsers skip the extraction entirely. */
   readonly active: boolean
+  /** True to receive user messages as stored, with what Orca wrote around the person's words. */
+  readonly keepOrcaContext?: boolean
   push(message: TranscriptMessage): void
   /** A later duplicate JSON array replaces every message emitted from the earlier array. */
   drain?: () => Promise<void>

@@ -16,7 +16,7 @@ import { STACK_METADATA_UNAVAILABLE_ERROR } from './../lookup/pr-stack-summary-c
 import { codeHostFailure } from '#shared/source-control/code-host-failure-copy'
 import { errorMessage } from '#shared/errors/error-message'
 
-export const PR_HEAD_MOVED_MERGE_ERROR =
+const PR_HEAD_MOVED_MERGE_ERROR =
   'This pull request changed since you loaded it. Refresh and review the latest commits before merging.'
 
 // Hosts may write one branch as `main`, `refs/heads/main` or `owner:main`; no branch name holds a colon.
@@ -156,7 +156,7 @@ export async function mergePR(
   }
 }
 
-export async function getPRMergeBlocker(
+async function getPRMergeBlocker(
   repoPath: string,
   prNumber: number,
   ownerRepo: GitHubApiRepository | null,
@@ -218,7 +218,7 @@ export async function getPRMergeBlocker(
   }
 }
 
-export function formatMergeConflictBlocker(
+function formatMergeConflictBlocker(
   baseRefName: string,
   summary: PRConflictSummary | undefined
 ): string {

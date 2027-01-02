@@ -15,7 +15,7 @@ import {
   useConnectorConnect
 } from './connector-connect-state'
 import { useRunPendingGitHubAccess } from './bot-github-pending-access'
-import { refreshBotGitHub, useBotGitHubRead } from '@/lib/bot-github-state'
+import { refreshBotGitHub, useBotGitHubRead } from '@/lib/bots/connectors/bot-github-state'
 import {
   addGitHubAccount,
   closeGitHubInstall,
@@ -39,7 +39,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpc }))
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
   getRuntimeEnvironmentStatus: readStatus
 }))
-vi.mock('@/lib/bot-host-page', () => ({
+vi.mock('@/lib/bots/hosts/bot-host-page', () => ({
   botHostHasPageBot: () => true,
   useBotHostPagesOpen: () => true,
   openBotHostPage: openHostPage,

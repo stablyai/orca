@@ -126,7 +126,7 @@ export const TERMINAL_DOCUMENT_ELEMENT_STYLE = `  #terminal-container {
     pointer-events: auto;
     background: var(--sel-surface, ${CHROME.bgRaised});
     border: 0.5px solid var(--sel-line, ${CHROME.borderSubtle});
-    border-radius: ${radii.button}px;
+    border-radius: ${radii.control}px;
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
     display: flex;
     overflow: hidden;

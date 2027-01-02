@@ -1,4 +1,5 @@
 // The runtime's one Tidy-up runner, ticked with Look around's on the automation scheduler.
+import { outsideActiveRpcCall } from '../../runtime/rpc/callers/active-call'
 import { open, readdir, readFile } from 'node:fs/promises'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { join } from 'node:path'
@@ -118,7 +119,8 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
   }
   const store = runtime.parts.bots.lookAround
   const runner = new BotTidyUpRunner({
-    bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
+    bots: () =>
+      runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.restingHere() : [],
     unsettled: runtime.parts.bots.unsettledBotSessions,
     store,
     newChats: async (bot, since) => {
@@ -181,10 +183,12 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),
     turnOff: async (bot, lastError, stillNeeded) => {
       let turnedOff = false
-      const off = await runtime.parts.bots.records.update(bot.id, (current) => {
-        turnedOff = stillNeeded(current)
-        return turnedOff ? { tidyUp: { on: false } } : null
-      })
+      const off = await outsideActiveRpcCall(() =>
+        runtime.parts.bots.records.update(bot.id, (current) => {
+          turnedOff = stillNeeded(current)
+          return turnedOff ? { tidyUp: { on: false } } : null
+        })
+      )
       if (turnedOff) {
         writeInChat(
           off.chatSessionId ?? undefined,

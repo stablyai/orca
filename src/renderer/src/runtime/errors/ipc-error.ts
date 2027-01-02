@@ -11,6 +11,7 @@ import {
 } from '#shared/agent-launch/choices/opencode-model-refusals'
 import {
   ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR,
+  ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR,
   ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR
 } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
@@ -167,6 +168,13 @@ export function unwrapIpcErrorMessage(
         )
         // The host can append branches that nested deletions kept.
         return changed + unwrapped.slice(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR.length)
+      }
+      if (unwrapped.startsWith(ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR)) {
+        const timeout = t(
+          'worktree.archiveTrust.timeoutKept',
+          'The archive script timed out and Orca could not confirm that it stopped, so the workspace was kept. Check for running processes, then try again.'
+        )
+        return timeout + unwrapped.slice(ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR.length)
       }
       if (unwrapped.startsWith(ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR)) {
         const unreadable = t(

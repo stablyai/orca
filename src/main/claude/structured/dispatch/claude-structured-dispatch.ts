@@ -1,3 +1,4 @@
+import type { ClaudeWorkMove } from '../../child-work/claude-running-step'
 import * as dispatchInput from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
@@ -137,7 +138,11 @@ export async function dispatchClaudeTurn(
     body: AgentJournalMessageItem
     sentUuid?: string
   },
-  beforeDispatch?: () => Promise<{ steers: boolean; modelCommand?: ClaudeModelCommand }>
+  /** `moveWork` is set for a steer. */
+  beforeDispatch?: () => Promise<{
+    moveWork?: ClaudeWorkMove
+    modelCommand?: ClaudeModelCommand
+  }>
 ): Promise<AgentSessionDispatchOutcome> {
   let content: unknown[]
   try {
@@ -205,39 +210,59 @@ export async function dispatchClaudeTurn(
     dispatchInput.assertLiveInputTurn(input.liveTurnId, active)
   }
   const pending = { replay: beforeDispatch ? undefined : arm() }
+  let onceWritten = () => {}
   const authorize = beforeDispatch
     ? async () => {
         checkTarget()
-        const { steers, modelCommand } = await beforeDispatch()
-        await admission.admitStructuredAgentSessionInput(input.admitFreshInput, () => {
-          if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
-            throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
+        const { moveWork, modelCommand } = await beforeDispatch()
+        const checkConnection = () => {
+          if (session.connection.closed || session.connection.faulted) {
+            throw claudeUnwrittenUserMessageError(new Error('Claude connection closed'))
           }
           checkTarget()
-          pending.replay = arm()
-          if (
-            modelCommand &&
-            admitClaudeModelCommand(session, modelCommand, pending.replay.waiter)
-          ) {
-            input.onModelCommandAdmitted?.()
-          }
-          if (steers) {
-            // `now` ends the running step at once; its open turn carries on with this message. It
-            // would also abort and restart Claude's compaction, so `next` joins the request after
-            // the summary. Read at commit, after admission's wait, so the write sees current state.
-            message.priority =
-              session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
-                ? 'next'
-                : 'now'
-            pending.replay.waiter.steers = true
-          }
-        })
+        }
+        await admission.admitStructuredAgentSessionInput(
+          input.admitFreshInput,
+          () => {
+            if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
+              throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
+            }
+            checkConnection()
+            pending.replay = arm()
+            if (
+              modelCommand &&
+              admitClaudeModelCommand(session, modelCommand, pending.replay.waiter)
+            ) {
+              input.onModelCommandAdmitted?.()
+            }
+            if (moveWork) {
+              // `now` ends the running step at once; its open turn carries on with this message. `next`
+              // lets a step that would lose something end first. `now` would also abort and restart
+              // Claude's compaction, so `next` joins the request after the summary. Read at commit,
+              // after admission's wait, so the write sees current state.
+              const { step } = session.childWork
+              const waits = step.wouldLose(input.sentNow === true)
+              if (waits) {
+                onceWritten = () => step.endSooner(moveWork)
+              }
+              message.priority =
+                waits ||
+                (session.compacting &&
+                  claudeNextJoinsCompactedRequest(session.translator?.cliVersion))
+                  ? 'next'
+                  : 'now'
+              pending.replay.waiter.steers = true
+            }
+          },
+          checkConnection
+        )
       }
     : undefined
   try {
     await (authorize
       ? session.connection.send(message, authorize)
       : session.connection.send(message))
+    onceWritten()
   } catch (error) {
     const replay = pending.replay
     if (!replay) {

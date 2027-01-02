@@ -1,3 +1,4 @@
+import * as hookRunner from '../../../workspace-hooks/hooks'
 import {
   mkdir,
   mkdtemp,
@@ -276,40 +277,48 @@ it('deletes no nested worktree while one of them is also a folder project', asyn
   }
 })
 
+function phoneRemoval(repo: Repo, canonicalPath: string, current?: string) {
+  const withScript: Repo = {
+    ...repo,
+    hookSettings: {
+      mode: 'auto',
+      scripts: { setup: '', archive: 'echo ran>> archive.log\nexit 1' }
+    }
+  }
+  const worktreeId = `${repo.id}::${canonicalPath}`
+  const meta = { ...mergeWorktreeMetaForWrite(undefined, {}), instanceId: current }
+  const store = partialRuntimeStore({
+    getProjects: () => [],
+    getProjectHostSetups: () => [],
+    parts: { projects: { getProjectOwner: () => undefined } },
+    getRepos: () => [withScript],
+    getRepo: (id) => (id === repo.id ? withScript : undefined),
+    getWorktreeMeta: (id) => (id === worktreeId ? meta : undefined),
+    getAllWorktreeMeta: () => ({ [worktreeId]: meta })
+  })
+  const runtime = new OrcaRuntimeService(store)
+  const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+  return (options: Record<string, unknown>) =>
+    rpc.dispatch({
+      id: 'rm',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `id:${worktreeId}`,
+        force: true,
+        runHooks: true,
+        waitForBackgroundRemoval: true,
+        ...options
+      }
+    })
+}
+
 it("keeps a file that a phone's delete sheet did not show, before and after the archive script fails", async () => {
   const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
   try {
-    const withScript: Repo = {
-      ...repo,
-      hookSettings: {
-        mode: 'auto',
-        scripts: { setup: '', archive: 'echo ran>> archive.log\nexit 1' }
-      }
-    }
-    const store = partialRuntimeStore({
-      getProjects: () => [],
-      getProjectHostSetups: () => [],
-      getRepos: () => [withScript],
-      getRepo: (id) => (id === repo.id ? withScript : undefined)
-    })
-    const rpc = new RpcDispatcher({
-      runtime: new OrcaRuntimeService(store),
-      methods: WORKTREE_METHODS
-    })
+    const remove = phoneRemoval(repo, canonicalPath)
     const phoneDelete = (waiver: { allowFailedArchiveHook?: true } = {}) =>
-      rpc.dispatch({
-        id: 'rm',
-        authToken: 'test',
-        method: 'worktree.rm',
-        params: {
-          worktree: `id:${repo.id}::${canonicalPath}`,
-          force: true,
-          keepUncommittedChanges: true,
-          runHooks: true,
-          waitForBackgroundRemoval: true,
-          ...waiver
-        }
-      })
+      remove({ keepUncommittedChanges: true, ...waiver })
     const unseen = join(path, 'unseen.txt')
     const refusedOver = (rows: string) => ({
       ok: false,
@@ -348,39 +357,8 @@ it.each([
 ] as const)('worktree.rm %s', async (_case, requested, current, accepted) => {
   const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
   try {
-    const withScript: Repo = {
-      ...repo,
-      hookSettings: {
-        mode: 'auto',
-        scripts: { setup: '', archive: 'echo ran>> archive.log\nexit 1' }
-      }
-    }
-    const worktreeId = `${repo.id}::${canonicalPath}`
-    const meta = { ...mergeWorktreeMetaForWrite(undefined, {}), instanceId: current }
-    const store = partialRuntimeStore({
-      getProjects: () => [],
-      getProjectHostSetups: () => [],
-      getRepos: () => [withScript],
-      getRepo: (id) => (id === repo.id ? withScript : undefined),
-      getWorktreeMeta: (id) => (id === worktreeId ? meta : undefined),
-      getAllWorktreeMeta: () => ({ [worktreeId]: meta })
-    })
-    const rpc = new RpcDispatcher({
-      runtime: new OrcaRuntimeService(store),
-      methods: WORKTREE_METHODS
-    })
-    const reply = await rpc.dispatch({
-      id: 'rm',
-      authToken: 'test',
-      method: 'worktree.rm',
-      params: {
-        worktree: `id:${worktreeId}`,
-        force: true,
-        runHooks: true,
-        waitForBackgroundRemoval: true,
-        ...(requested ? { worktreeInstanceId: requested } : {})
-      }
-    })
+    const remove = phoneRemoval(repo, canonicalPath, current)
+    const reply = await remove(requested ? { worktreeInstanceId: requested } : {})
     // The script fails on purpose, so an accepted delete stops right after running it.
     expect(reply).toMatchObject({
       ok: false,
@@ -586,6 +564,91 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
   } finally {
     pendingWorktreeRemovals.clear()
     failedWorktreeRemovals.clear()
+    await closeWorktreeRemovalRecords()
+    await removeTree(scratch)
+  }
+})
+
+it.each(['pipe', 'timeout'])('waived Git archive with %s still running', async (mode) => {
+  if (process.platform === 'win32' || (mode === 'pipe' && process.platform !== 'linux')) {
+    return
+  }
+  const run = hookRunner.runHook
+  vi.spyOn(hookRunner, 'runHook').mockImplementationOnce(
+    (name, cwd, repo, root, runtime, options) =>
+      run(name, cwd, repo, root, runtime, { ...options, timeoutMs: 500 })
+  )
+  const { scratch, repoPath, path, canonicalPath, repo } = await initReplacementFixture()
+  const records = join(scratch, 'records')
+  await mkdir(records)
+  await loadWorktreeRemovalRecords(records)
+  try {
+    const scripts: Record<string, string> = {
+      pipe: 'setsid sleep 15 & echo $! > ../pid; wait',
+      timeout:
+        'trap "" TERM; echo $$ > ../pid; while test -d "$PWD"; do sleep 0.05; done; echo late > ../marker; sleep 5'
+    }
+    await writeFile(
+      join(repoPath, 'orca.yaml'),
+      `scripts:\n  archive: ${JSON.stringify(scripts[mode])}\n`
+    )
+    const store = partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
+      getProjectHostSetups: () => [],
+      getRepos: () => [repo],
+      getRepo: () => repo,
+      removeWorktreeMeta: () => {},
+      setWorktreeMeta: (_target, meta) => mergeWorktreeMetaForWrite(undefined, meta)
+    })
+    const runtime = new OrcaRuntimeService(store)
+    vi.spyOn(runtime.parts.queries, 'listTerminals').mockResolvedValue({
+      terminals: [],
+      totalCount: 0,
+      truncated: false
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: No terminal is running in this synthetic checkout.
+    const provider = { listProcesses: async () => [] } as unknown as IPtyProvider
+    vi.spyOn(runtime.parts.host, 'getLocalProvider').mockReturnValue(provider)
+    const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
+    const remove = (flags: Record<string, unknown>) =>
+      rpc.dispatch({
+        id: 'rm',
+        authToken: 'test',
+        method: 'worktree.rm',
+        params: {
+          worktree: `path:${canonicalPath}`,
+          force: true,
+          allowUnverifiedPtyStop: true,
+          waitForBackgroundRemoval: true,
+          ...flags
+        }
+      })
+    if (mode === 'pipe') {
+      try {
+        expect(await remove({ runHooks: true, allowFailedArchiveHook: true })).toMatchObject({
+          ok: false,
+          error: { message: expect.stringContaining('could not confirm') }
+        })
+        expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
+      } finally {
+        process.kill(Number(await readFile(join(scratch, 'pid'), 'utf8')), 'SIGKILL')
+      }
+      return
+    }
+    const reply = await remove({ runHooks: true, allowFailedArchiveHook: true })
+    expect(reply, reply.ok ? undefined : reply.error.message).toMatchObject({
+      ok: true,
+      result: { removed: true }
+    })
+    expect((await listWorktreesStrict(repoPath)).map((w) => w.path)).not.toContain(canonicalPath)
+    expect(reply).toMatchObject({
+      result: { archiveHookOverride: { output: expect.stringContaining('timed out') } }
+    })
+    const pid = Number(await readFile(join(scratch, 'pid'), 'utf8'))
+    expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
+    await expect(readFile(join(scratch, 'marker'))).rejects.toMatchObject({ code: 'ENOENT' })
+  } finally {
     await closeWorktreeRemovalRecords()
     await removeTree(scratch)
   }
