@@ -69,6 +69,7 @@ export type CalendarEventSummary = {
   end: string
   allDay: boolean
   location?: string
+  colorId?: string
   meetUrl?: string
   attendees: CalendarAttendee[]
   /** The event is a repeating series or one of its occurrences. */

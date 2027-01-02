@@ -126,6 +126,7 @@ export function eventLine(event: CalendarEventSummary, clock: CalendarClock): st
     eventTime(event, clock),
     inlineUntrusted(event.title),
     ...(event.recurring ? ['repeats'] : []),
+    ...(event.colorId ? [`color ${inlineUntrusted(event.colorId)}`] : []),
     ...(replies(event) ? [replies(event)] : []),
     ...(event.location ? [`at ${inlineUntrusted(event.location)}`] : []),
     ...(event.meetUrl ? [`Meet ${event.meetUrl}`] : [])
@@ -306,6 +307,7 @@ export function formatCalendarEvent(view: CalendarEventView): string {
         event.title,
         eventTime(event, clock) + (event.recurring ? ' (repeats)' : ''),
         `Calendar: ${view.calendar.name}`,
+        ...(event.colorId ? [`Color ID: ${event.colorId}`] : []),
         ...(event.location ? [`Where: ${event.location}`] : []),
         ...(event.organizer ? [`Organizer: ${event.organizer}`] : []),
         ...(people.length > 0 ? ['People:', ...people] : []),

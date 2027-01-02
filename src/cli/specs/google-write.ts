@@ -7,6 +7,8 @@ const AS_OWNER =
 const ASKED_BY =
   'When someone other than your owner asked, Orca ends the text with "asked by <name> via <you>".'
 const NOTIFY = 'Guests get Google’s normal emails about it; --no-notify skips them.'
+const EVENT_COLOR =
+  'Use --color-id with a Google Calendar event color ID (for example, 7) or default to use the calendar color.'
 const ONE_OCCURRENCE =
   'On a repeating event this changes the one occurrence named (refs from `orca calendar list` are occurrences); --series changes all of them.'
 
@@ -116,7 +118,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     path: ['calendar', 'create'],
     summary: 'Create a calendar event, optionally with guests and a Meet link',
     usage:
-      'orca calendar create --title <text> --start <time|day> [--end <time|day> | --duration <30m>] [--all-day] [--tz <zone>] [--with <email>] [--where <text>] [--body <text> | --body-file <path|->] [--repeat <RRULE>] [--meet] [--no-notify] [--calendar <id|name>] [--account <email>] [--json]',
+      'orca calendar create --title <text> --start <time|day> [--end <time|day> | --duration <30m>] [--all-day] [--tz <zone>] [--with <email>] [--where <text>] [--color-id <id|default>] [--body <text> | --body-file <path|->] [--repeat <RRULE>] [--meet] [--no-notify] [--calendar <id|name>] [--account <email>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'title',
@@ -127,6 +129,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
       'tz',
       'with',
       'where',
+      'color-id',
       'body',
       'body-file',
       'repeat',
@@ -139,6 +142,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['all-day', 'meet', 'no-notify'],
     notes: [
       AS_OWNER,
+      EVENT_COLOR,
       'Times are 2026-11-04T10:00 in the calendar’s zone (or --tz America/New_York), or carry their offset. 30 minutes unless --end or --duration. --all-day takes days; --end is the last day.',
       `${NOTIFY} Add --meet only when asked for a video call.`,
       '--repeat takes an RRULE: FREQ=WEEKLY;BYDAY=TU;COUNT=6.',
@@ -151,9 +155,9 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['calendar', 'update'],
-    summary: 'Change a calendar event: time, title, place, guests, Meet link',
+    summary: 'Change a calendar event: time, title, place, color, guests, Meet link',
     usage:
-      'orca calendar update <calendar:…:event:…> [--title <text>] [--start <time|day>] [--end <time|day> | --duration <30m>] [--all-day] [--tz <zone>] [--where <text>] [--body <text> | --body-file <path|->] [--with <email>] [--without <email>] [--meet] [--series] [--no-notify] [--account <email>] [--json]',
+      'orca calendar update <calendar:…:event:…> [--title <text>] [--start <time|day>] [--end <time|day> | --duration <30m>] [--all-day] [--tz <zone>] [--where <text>] [--color-id <id|default>] [--body <text> | --body-file <path|->] [--with <email>] [--without <email>] [--meet] [--series] [--no-notify] [--account <email>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'ref',
@@ -164,6 +168,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
       'all-day',
       'tz',
       'where',
+      'color-id',
       'body',
       'body-file',
       'with',
@@ -179,6 +184,7 @@ export const GOOGLE_WRITE_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['all-day', 'meet', 'series', 'no-notify'],
     notes: [
       AS_OWNER,
+      EVENT_COLOR,
       'Only what you pass changes; a new --start keeps the event’s length. --with invites people, --without uninvites them.',
       'A timed event becomes all-day with --start <day> --all-day (one day unless --end <last day>); an all-day event becomes timed with --start <time> (30 minutes unless --end or --duration).',
       'Pass --where "" (or --where=) to clear the location.',

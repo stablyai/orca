@@ -17,6 +17,7 @@ Google commands (Gmail, Calendar, Drive, Docs, Sheets, Contacts) act **as your o
 | Archive, mark read, or label Gmail | `ORCA gmail archive\|mark-read <refs>`, `ORCA gmail label <refs> --add <label> --remove <label>` (not spam: `--add Inbox` takes mail out of Spam) |
 | Read Calendar | `ORCA calendar list [--from <day> --to <day>]`, `ORCA calendar get <ref>`, `--calendars` lists shared ones (times use the calendar's zone shown after "Now:") |
 | Find a time and book a meeting | `ORCA calendar suggest-time --with <emails> --duration 30m`, then `ORCA calendar create --title '...' --start <time> --with ...` (`--meet` only when asked; guests are emailed unless `--no-notify`) |
+| Set an event color | Add `--color-id 7` to `ORCA calendar create` or `ORCA calendar update <ref>` for Google event color 7. Use `--color-id default` to restore the calendar color. A change affects one occurrence unless you pass `--series`. |
 | Move, cancel, or answer a Calendar event | `ORCA calendar update <ref> --start <time>` (`--start <day> --all-day` makes it all-day), `ORCA calendar delete <ref>`, `ORCA calendar respond <ref> accept\|decline\|maybe` (one occurrence unless `--series`) |
 | Find someone's email by name | `ORCA contacts find '<name>'` (with several matches, ask which one) |
 | Find, read, or download Drive files | `ORCA drive search '<words>' [--in <folder>]`, `ORCA drive list <folder>`, `ORCA drive read <file>` (Docs, Sheets, Slides, and PDFs as text), `ORCA drive read --download <file>` saves it |
