@@ -206,7 +206,8 @@ async function downloadSkillPackageGrantUnobserved(
         statusCode: response.ok ? undefined : response.status
       })
     }
-    if (response.headers.get('content-type')?.split(';', 1)[0] !== SKILL_PACKAGE_CONTENT_TYPE) {
+    const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+    if (contentType !== SKILL_PACKAGE_CONTENT_TYPE) {
       throw new Error('skill-download-content-type-invalid')
     }
     const contentLength = response.headers.get('content-length')

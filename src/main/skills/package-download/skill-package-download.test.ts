@@ -141,4 +141,26 @@ describe('downloadSkillPackageGrant', () => {
     await expectation
     vi.useRealTimers()
   })
+
+  it('accepts mixed-case and whitespace-padded skill package content types', async () => {
+    const downloadInput = await input({
+      fetcher: fetcher(async () =>
+        response(bytes, {
+          headers: { 'content-type': 'Application/Vnd.Orca.Skill+Tar+Gzip ; charset=binary' }
+        })
+      )
+    })
+    const result = await downloadSkillPackageGrant(downloadInput)
+    expect(result.archiveSha256).toBe(digest)
+    await result.cleanup()
+
+    const wrongType = await input({
+      fetcher: fetcher(async () =>
+        response(bytes, { headers: { 'content-type': 'application/octet-stream' } })
+      )
+    })
+    await expect(downloadSkillPackageGrant(wrongType)).rejects.toThrow(
+      'skill-download-content-type-invalid'
+    )
+  })
 })
