@@ -2,7 +2,7 @@ import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/cli
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '../../../../../../shared/quick-open/quick-open-path-search'
 
 export const SOURCE_CONTROL_FILE_FILTER_QUERY_MAX_BYTES = 2 * 1024
@@ -42,12 +42,17 @@ export function filterSourceControlPathEntries<T extends SourceControlPathEntry>
   if (filter.tooLarge) {
     return []
   }
-  if (!filter.normalizedFilter) {
+  const words = toSearchWords(filter.normalizedFilter)
+  if (words.length === 0) {
     return entries
   }
-  const query = toComposedSearchQuery(filter.normalizedFilter)
-  const matches = (path: string): boolean => includesComposedSearchText(foldSearchText(path), query)
-  return entries.filter(
-    ({ path, oldPath }) => matches(path) || (oldPath !== undefined && matches(oldPath))
-  )
+  return entries.filter(({ path, oldPath }) => {
+    const foldedPath = foldSearchText(path)
+    const foldedOldPath = oldPath !== undefined ? foldSearchText(oldPath) : null
+    return words.every(
+      (word) =>
+        includesComposedSearchText(foldedPath, word) ||
+        (foldedOldPath !== null && includesComposedSearchText(foldedOldPath, word))
+    )
+  })
 }
