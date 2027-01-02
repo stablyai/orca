@@ -32,6 +32,7 @@ import { openBotItemFile, type OpenBotItemFileOptions } from '../bots/items/bot-
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useRouteHandoff } from '../navigation/route-handoff'
+import { botCopiesLeft } from '../bots/bot-cleanup-warning'
 import { hostStackHostRoute } from '../navigation/host-stack-navigation'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
 import { hostBotsKey } from '../bots/core/host-bots-read'
@@ -243,8 +244,12 @@ export function MobileSessionBotItemsHost({
     }
   }, [hostId, pageKey])
   const home = useMemo(
-    () => ({ folderPath: worktreePath, onDeleted: leaveDeletedBot }),
-    [worktreePath, leaveDeletedBot]
+    () => ({
+      folderPath: worktreePath,
+      onDeleted: leaveDeletedBot,
+      tellOnList: (message: string) => hostId && botCopiesLeft.remember(hostId, message)
+    }),
+    [hostId, worktreePath, leaveDeletedBot]
   )
   const showNativeChat = nativeChatController.showNativeChat
   const newAutomation = useMemo(

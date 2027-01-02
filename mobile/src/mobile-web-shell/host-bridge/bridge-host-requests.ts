@@ -1,4 +1,4 @@
-import { botDeleteReply, rememberBotCleanupWarning } from '../../bots/bot-cleanup-warning'
+import { botCleanupWarning, botDeleteReply } from '../../bots/bot-cleanup-warning'
 import { classifyExactGitHubOperation } from '../../../../src/shared/github/work-items/exact-work-item-operation'
 import {
   captureGitHubInvocation,
@@ -162,7 +162,7 @@ export class BridgeHostRequests {
           payload.ok &&
           botDeleteReply.safeParse(payload.result).data?.googleSetupCleanupUnconfirmed
         ) {
-          rememberBotCleanupWarning(this.deps.hostId)
+          botCleanupWarning.remember(this.deps.hostId, true)
         }
         if (this.settle(id, record)) {
           this.deps.sendReply(id, payload)

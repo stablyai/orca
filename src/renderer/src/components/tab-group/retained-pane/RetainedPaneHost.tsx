@@ -155,8 +155,8 @@ export function RetainedPaneHost({
     <div
       ref={overlayRef}
       style={style}
-      // Pane-local layers cannot compete with app notifications or escape their split rectangle.
-      className="isolate z-10 min-h-0 min-w-0 overflow-hidden"
+      // Focusing a terminal during a split must not scroll the host past its flush edges.
+      className={`isolate z-10 min-h-0 min-w-0 ${fitTerminal ? 'overflow-clip' : 'overflow-hidden'}`}
       data-retained-pane-host=""
       data-retained-group-id={groupId}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}

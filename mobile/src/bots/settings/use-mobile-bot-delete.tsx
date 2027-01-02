@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Alert } from 'react-native'
 import { readBotChangeScope } from '#shared/bots/core/bot-change-scope'
 import { botDeleteText, copiesLeftText } from '#shared/bots/deletion/bot-delete-copy'
 import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
@@ -16,17 +15,24 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { subscribeRuntimeClientEvents } from '../../transport/runtime-client-event-subscription'
 import { botFailureMessage } from '../core/bot-failure-message'
 import { botDelete, readBotDeletePlan, type SheetBot } from '../core/bot-sheet-operations'
-import { botAgentLabel, botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
+import { botSaveErrorMessage, useBotAgentLabels } from '../core/mobile-bot-sheet-copy'
 
 /** What ends each bot's running delete's wait for the notice, also once its Settings are closed. */
 const waiting = new Map<string, () => void>()
+
+export type BotHome = {
+  folderPath: string | null
+  onDeleted: () => void
+  /** For after `onDeleted`, as this page and its messages close with the bot. */
+  tellOnList: (message: string) => void
+}
 
 /** Delete bot… in Settings: reads what a delete does now, asks, and asks again when that changed. */
 export function useMobileBotDelete(props: {
   bot: SheetBot
   client: RpcClient | null
   hostName: string
-  home: { folderPath: string | null; onDeleted: () => void }
+  home: BotHome
   setSaving: (saving: boolean) => void
   showToast: (message: string, durationMs?: number) => void
   /** The page Settings shows; null is its list, the only place a question may open. */
@@ -44,8 +50,9 @@ export function useMobileBotDelete(props: {
   }, [page])
 
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const agentLabel = useBotAgentLabels()
   const nameAgents = (agents: readonly string[]) =>
-    formatList(t, agents.map(botAgentLabel), intlLocale, { type: 'conjunction' })
+    formatList(t, agents.map(agentLabel), intlLocale, { type: 'conjunction' })
   /** The host names the agents that may keep some chats in its answer or, later, in a notice. Both go
    *  through `tell`, which ends the wait, so they are shown once. A notice waits for `deleted`: until this
    *  phone's own delete is done, it can be about another device's. */
@@ -64,8 +71,7 @@ export function useMobileBotDelete(props: {
         waiting.delete(bot.id)
       }
       if (agents.length > 0) {
-        // The page and its messages close with the bot.
-        Alert.alert(bot.name, copiesLeftText(t, agents, nameAgents))
+        props.home.tellOnList(copiesLeftText(t, agents, nameAgents))
       }
     }
     waiting.get(bot.id)?.()

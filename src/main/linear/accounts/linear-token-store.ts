@@ -212,14 +212,16 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
     return
   }
 
-  await clearTokenFile(workspaceId)
   if (workspaceId === LEGACY_WORKSPACE_ID) {
+    await clearTokenFile(workspaceId)
     await clearLegacyViewerOnDisk()
     resetLegacyViewerCache()
     return
   }
 
+  // Read first: a disconnect that fails here has removed nothing.
   const file = await getWorkspaceFile()
+  await clearTokenFile(workspaceId)
   const workspaces = file.workspaces.filter((workspace) => workspace.id !== workspaceId)
   const activeWorkspaceId =
     file.activeWorkspaceId === workspaceId ? (workspaces[0]?.id ?? null) : file.activeWorkspaceId
@@ -257,12 +259,12 @@ export async function saveTestedConnection(
       return true
     }
     await saveWorkspaceToken(workspace.id, apiKey)
+    await upsert(workspace, { select: true, keyAccepted: true })
     if (savedAs === LEGACY_WORKSPACE_ID) {
       await clearTokenFile(LEGACY_WORKSPACE_ID)
       await clearLegacyViewerOnDisk()
       forgetLegacyViewer()
     }
-    await upsert(workspace, { select: true, keyAccepted: true })
     return true
   })
 }

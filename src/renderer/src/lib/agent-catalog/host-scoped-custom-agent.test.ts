@@ -1,0 +1,368 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
+import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
+import {
+  forgetHostStructuredAgents,
+  loadHostStructuredAgents,
+  readRegisteredAgentIcon
+} from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { getAgentLabel } from './agent-catalog'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import {
+  automationFilterExecutionHostId,
+  automationRowExecutionHostId,
+  filterAutomationAgentOptions
+} from '@/components/automations/listing/automation-list-agent-filter'
+import { queuedCommandStop } from '@/components/native-chat/queue/structured-agent-session-sending-queued-cards'
+import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
+import { resourceChatName } from '@/components/status-bar/resources/popover/resource-chat-name'
+import { resourceChatExecutionHostId } from '@/components/status-bar/resources/popover/resource-usage-chat-row'
+import { useAppStore } from '@/store/index'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+
+const { callRuntimeRpcMock } = vi.hoisted(() => ({
+  callRuntimeRpcMock: vi.fn<(...args: unknown[]) => Promise<unknown>>()
+}))
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: (...args: unknown[]) => callRuntimeRpcMock(...args)
+}))
+
+const PAIRED_ENV_ID = 'env-paired-test'
+const PAIRED_HOST_ID = toRuntimeExecutionHostId(PAIRED_ENV_ID)
+const CUSTOM_AGENT_ID = 'custom-acp-shared-bot'
+const CAPS = [STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY]
+
+function makeRegisteredAgent(overrides: {
+  agent: string
+  displayName?: string
+  iconUrl?: string
+  iconMonochrome?: boolean
+}) {
+  return {
+    agent: overrides.agent,
+    providerId: 'acp',
+    displayName: overrides.displayName,
+    iconUrl: overrides.iconUrl,
+    iconMonochrome: overrides.iconMonochrome,
+    capabilities: { steering: 'queue' }
+  }
+}
+
+function setPairedRuntimeId(runtimeId: string): void {
+  const next = new Map(useAppStore.getState().runtimeStatusByEnvironmentId)
+  next.set(PAIRED_ENV_ID, {
+    status: {
+      runtimeId,
+      rendererGraphEpoch: 0,
+      graphStatus: 'ready',
+      authoritativeWindowId: null,
+      liveTabCount: 0,
+      liveLeafCount: 0
+    },
+    checkedAt: 1
+  })
+  useAppStore.setState({ runtimeStatusByEnvironmentId: next })
+}
+
+async function seedHostAgents(
+  hostId: string,
+  runtimeId: string | null,
+  agents: ReturnType<typeof makeRegisteredAgent>[]
+): Promise<void> {
+  if (hostId === PAIRED_HOST_ID && runtimeId) {
+    setPairedRuntimeId(runtimeId)
+  }
+  callRuntimeRpcMock.mockResolvedValueOnce({ agents })
+  await loadHostStructuredAgents(hostId, CAPS, runtimeId, true)
+}
+
+describe('host-scoped custom agent labels, icons, filter search, and queued command stop (STA-44025)', () => {
+  const originalSettings = useAppStore.getState().settings
+  const originalStatuses = useAppStore.getState().runtimeStatusByEnvironmentId
+
+  beforeEach(() => {
+    callRuntimeRpcMock.mockReset()
+    forgetHostStructuredAgents([LOCAL_EXECUTION_HOST_ID, PAIRED_HOST_ID])
+  })
+
+  afterEach(() => {
+    forgetHostStructuredAgents([LOCAL_EXECUTION_HOST_ID, PAIRED_HOST_ID])
+    useAppStore.setState({
+      settings: originalSettings,
+      runtimeStatusByEnvironmentId: originalStatuses
+    })
+  })
+
+  it('scopes local and paired automation filter options, search, and row hosts by execution host', async () => {
+    const localCustom: CustomAcpAgentConfig = {
+      id: CUSTOM_AGENT_ID,
+      name: 'Local Bot',
+      command: 'local-bot',
+      args: []
+    }
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ customAcpAgents: [localCustom] })
+    })
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
+      makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Office Bot' })
+    ])
+
+    expect(getAgentLabel(CUSTOM_AGENT_ID, LOCAL_EXECUTION_HOST_ID)).toBe('Local Bot')
+    expect(filterAutomationAgentOptions([localCustom], 'Local Bot')).toEqual([
+      { id: CUSTOM_AGENT_ID, label: 'Local Bot' }
+    ])
+    expect(filterAutomationAgentOptions([localCustom], 'Office Bot')).toEqual([])
+
+    // Paired host selected in host filter resolves and searches the paired host's own custom agents.
+    const pairedHostKey = `runtime:${PAIRED_ENV_ID}:self`
+    const pairedExecutionHost = automationFilterExecutionHostId(
+      [pairedHostKey],
+      [
+        {
+          stableKey: pairedHostKey,
+          stableRef: {
+            authority: { kind: 'runtime', environmentId: PAIRED_ENV_ID },
+            selector: { kind: 'self' }
+          }
+        }
+      ]
+    )
+    expect(pairedExecutionHost).toBe(PAIRED_HOST_ID)
+    expect(filterAutomationAgentOptions([localCustom], 'Office Bot', pairedExecutionHost)).toEqual([
+      { id: CUSTOM_AGENT_ID, label: 'Office Bot' }
+    ])
+    expect(filterAutomationAgentOptions([localCustom], 'Local Bot', pairedExecutionHost)).toEqual(
+      []
+    )
+    expect(
+      automationRowExecutionHostId({
+        catalogRef: {
+          authority: { kind: 'runtime', environmentId: PAIRED_ENV_ID },
+          selector: { kind: 'self' }
+        }
+      })
+    ).toBe(PAIRED_HOST_ID)
+    expect(automationRowExecutionHostId({ catalogRef: null })).toBe(LOCAL_EXECUTION_HOST_ID)
+
+    // Stale local catalog after a local rename resolves to the updated local settings name immediately.
+    await seedHostAgents(LOCAL_EXECUTION_HOST_ID, null, [
+      makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Old Local Name' })
+    ])
+    expect(getAgentLabel(CUSTOM_AGENT_ID, LOCAL_EXECUTION_HOST_ID)).toBe('Local Bot')
+    expect(filterAutomationAgentOptions([localCustom], 'Local Bot')).toEqual([
+      { id: CUSTOM_AGENT_ID, label: 'Local Bot' }
+    ])
+  })
+
+  it('does not leak local labels onto paired, ssh, unparseable, or restarted-runtime hosts', async () => {
+    const localCustom: CustomAcpAgentConfig = {
+      id: CUSTOM_AGENT_ID,
+      name: 'Local Dev',
+      command: 'local-dev',
+      args: []
+    }
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ customAcpAgents: [localCustom] })
+    })
+    await seedHostAgents(LOCAL_EXECUTION_HOST_ID, null, [
+      makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Local Dev' })
+    ])
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [makeRegisteredAgent({ agent: CUSTOM_AGENT_ID })])
+
+    expect(getAgentLabel(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBe('ACP Shared Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, 'ssh:box-1')).toBe('ACP Shared Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, 'not-a-valid-host')).toBe('ACP Shared Bot')
+
+    // After a paired runtime restarts, stale agents from the previous runtimeId are ignored.
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
+      makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Stale Remote' })
+    ])
+    expect(getAgentLabel(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBe('Stale Remote')
+    setPairedRuntimeId('rt-2')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBe('ACP Shared Bot')
+  })
+
+  it('threads executionHostId through queuedCommandStop and attachmentInvalid delivery notices', async () => {
+    await seedHostAgents(LOCAL_EXECUTION_HOST_ID, null, [
+      makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Local Dev' })
+    ])
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
+      makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Remote Prod' })
+    ])
+
+    const cards: QueuedMessageCard[] = [
+      {
+        messageId: 'm1',
+        position: 0,
+        text: 'hello',
+        state: 'waiting',
+        hold: 'turn',
+        switchesTo: CUSTOM_AGENT_ID,
+        waitsForBackgroundTasks: true
+      }
+    ]
+    const result = queuedCommandStop(
+      {
+        commandStopFence: 7,
+        chatAgent: 'codex',
+        hasPendingPrompt: false,
+        stopping: false,
+        admit: () => null,
+        editTransport: {
+          sessionId: 'sess-1',
+          target: { kind: 'environment', environmentId: PAIRED_ENV_ID }
+        }
+      },
+      cards,
+      async (_keys, _pending, action) => action()
+    )
+
+    expect(result.commandStop?.executionHostId).toBe(PAIRED_HOST_ID)
+    expect(
+      structuredAgentLabel(result.commandStop!.agent, result.commandStop!.executionHostId)
+    ).toBe('Remote Prod')
+
+    const rejection: AgentSessionFailureFact = {
+      kind: 'attachmentInvalid',
+      attachment: { reason: 'unsupportedType' }
+    }
+    const notices = structuredAgentSessionDeliveryNotices({
+      pending: [],
+      submissions: [
+        {
+          clientMessageId: 'sub-1',
+          fence: 1,
+          payloadFingerprint: 'fp-1',
+          dispatchState: 'rejected',
+          providerItemId: null,
+          reason: 'attachment-invalid',
+          rejection,
+          submittedAt: 1,
+          resolvedAt: 2,
+          targetSelection: { agent: CUSTOM_AGENT_ID }
+        }
+      ],
+      agentName: 'Codex',
+      executionHostId: PAIRED_HOST_ID,
+      startFailures: []
+    })
+    const rejectedText = [...notices.values()][0]?.text ?? ''
+    expect(rejectedText).toContain('Remote Prod')
+    expect(rejectedText).not.toContain('Local Dev')
+  })
+
+  it('resolves host-scoped custom agent icon, fallback label, and Resource Usage chat host/name', async () => {
+    await seedHostAgents(LOCAL_EXECUTION_HOST_ID, null, [
+      makeRegisteredAgent({
+        agent: CUSTOM_AGENT_ID,
+        displayName: 'Local Dev',
+        iconUrl: 'https://local.example/icon.png'
+      })
+    ])
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
+      makeRegisteredAgent({
+        agent: CUSTOM_AGENT_ID,
+        displayName: 'Remote Prod',
+        iconUrl: 'https://remote.example/icon.png'
+      })
+    ])
+
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, PAIRED_HOST_ID)?.url).toBe(
+      'https://remote.example/icon.png'
+    )
+
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
+      makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Remote Prod' })
+    ])
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBeNull()
+    expect(getAgentLabel(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBe('Remote Prod')
+
+    expect(resourceChatExecutionHostId(PAIRED_HOST_ID, 'wt-1')).toBe(PAIRED_HOST_ID)
+    expect(resourceChatExecutionHostId(undefined, `${PAIRED_HOST_ID}|wt-1`, true)).toBe(
+      PAIRED_HOST_ID
+    )
+    expect(resourceChatExecutionHostId(undefined, 'wt-1')).toBe(LOCAL_EXECUTION_HOST_ID)
+    expect(resourceChatExecutionHostId(undefined, 'wt-1', true)).toBe(LOCAL_EXECUTION_HOST_ID)
+
+    const unnamedChat = {
+      agentSessionId: 'chat-1',
+      agent: CUSTOM_AGENT_ID,
+      name: '',
+      cpu: 0,
+      memory: 0
+    }
+    expect(resourceChatName(unnamedChat, PAIRED_HOST_ID)).toBe('Remote Prod')
+    expect(resourceChatName(unnamedChat, LOCAL_EXECUTION_HOST_ID)).toBe('Local Dev')
+  })
+
+  it('prefers local custom agent settings on unscoped and local lookups while keeping remote and invalid hosts isolated (STA-44186)', async () => {
+    const localCustom: CustomAcpAgentConfig = {
+      id: CUSTOM_AGENT_ID,
+      name: 'Local Bot',
+      command: 'local-bot',
+      args: []
+    }
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ customAcpAgents: [localCustom] })
+    })
+    // Paired host finishes loading before the local host.
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
+      makeRegisteredAgent({
+        agent: CUSTOM_AGENT_ID,
+        displayName: 'Office Bot',
+        iconUrl: 'https://office.example/icon.png'
+      })
+    ])
+    await seedHostAgents(LOCAL_EXECUTION_HOST_ID, null, [
+      makeRegisteredAgent({
+        agent: CUSTOM_AGENT_ID,
+        displayName: 'Old Local Bot',
+        iconUrl: 'https://local.example/icon.png'
+      })
+    ])
+
+    expect(getAgentLabel(CUSTOM_AGENT_ID)).toBe('Local Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, LOCAL_EXECUTION_HOST_ID)).toBe('Local Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, ' local ')).toBe('Local Bot')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, ' local ')?.url).toBe(
+      'https://local.example/icon.png'
+    )
+
+    // Remote, unparseable, blank, and restarted-runtime hosts stay strictly isolated.
+    expect(getAgentLabel(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBe('Office Bot')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, PAIRED_HOST_ID)?.url).toBe(
+      'https://office.example/icon.png'
+    )
+    expect(getAgentLabel(CUSTOM_AGENT_ID, 'ssh:box-1')).toBe('ACP Shared Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, 'not-a-valid-host')).toBe('ACP Shared Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, '')).toBe('ACP Shared Bot')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, '')).toBeNull()
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, 'not-a-valid-host')).toBeNull()
+    setPairedRuntimeId('rt-2')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBeNull()
+
+    // Local custom CLI agent sharing an ID with a paired ACP agent prefers the local name.
+    const localCli = {
+      id: CUSTOM_AGENT_ID,
+      name: 'Local CLI',
+      command: 'local-cli',
+      args: []
+    }
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ customCliAgents: [localCli] })
+    })
+    expect(getAgentLabel(CUSTOM_AGENT_ID)).toBe('Local CLI')
+
+    // Unscoped paired-only agent (not in local settings) still resolves the paired name.
+    useAppStore.setState({ settings: createGlobalSettingsFixture({}) })
+    setPairedRuntimeId('rt-1')
+    expect(getAgentLabel(CUSTOM_AGENT_ID)).toBe('Office Bot')
+  })
+})

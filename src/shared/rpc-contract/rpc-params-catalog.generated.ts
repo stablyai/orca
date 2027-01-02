@@ -166,6 +166,7 @@ import {
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
 import { AgentLaunchSettingsMutation } from './agent-launch/agent-launch-settings-params'
 import { CustomAcpAgentLaunch } from './agent-launch/custom-acp-agent-launch-params'
+import { CustomAgentList } from './agent-launch/custom-agent-list-params'
 import { CustomCliAgentLaunch } from './agent-launch/custom-cli-agent-launch-params'
 import {
   AiVaultDeleteSessionParams,
@@ -1991,6 +1992,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
   'customAcpAgent.launch': CustomAcpAgentLaunch,
+  'customAgent.list': CustomAgentList,
   'customCliAgent.launch': CustomCliAgentLaunch,
   'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,

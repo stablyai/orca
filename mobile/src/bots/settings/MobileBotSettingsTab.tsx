@@ -11,7 +11,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAvatarUpload } from '../core/bot-sheet-operations'
 import { useBotSettingSaves } from './use-bot-setting-saves'
-import { useMobileBotDelete } from './use-mobile-bot-delete'
+import { useMobileBotDelete, type BotHome } from './use-mobile-bot-delete'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import type { RouteBot } from '../panel/use-route-bot'
@@ -63,7 +63,7 @@ export function MobileBotSettingsTab(props: {
   online: boolean
   hostName: string
   /** The bot's home folder on its computer (null until read), and where to go once Settings deletes it. */
-  home: { folderPath: string | null; onDeleted: () => void }
+  home: BotHome
   /** Puts a draft in the bot's Home Chat, where hooks are made; null while no chat shows. */
   onAskInChat?: ((draft: string) => void) | null
   onOpenFile?: (path: string) => void
