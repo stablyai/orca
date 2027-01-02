@@ -13,7 +13,7 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 import { agentPickerChatModel } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
 import { rememberNewChatPick } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
+import { withShownTerminalEffort } from '@/components/agent/launch-setup/agent-picker-shown-effort'
 import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
   agentLaunchPromptOwnership,

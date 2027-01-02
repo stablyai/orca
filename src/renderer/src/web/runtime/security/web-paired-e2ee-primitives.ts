@@ -1,6 +1,6 @@
 import nacl from 'tweetnacl'
-import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import type { PairedE2EEPrimitives } from '#shared/remote-runtime/e2ee/paired-e2ee-primitives'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { derivePairedE2EEV2KeySchedule } from '#shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
 import {
   decrypt,

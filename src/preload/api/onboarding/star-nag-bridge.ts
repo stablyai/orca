@@ -18,6 +18,7 @@ export const starNagApi = {
     const listener = (): void => callback()
     return subscribeToIpc('star-nag:hide', listener)
   },
+  displayed: (): Promise<void> => ipcRenderer.invoke('star-nag:displayed'),
   dismiss: (): Promise<void> => ipcRenderer.invoke('star-nag:dismiss'),
   later: (): Promise<void> => ipcRenderer.invoke('star-nag:later'),
   complete: (): Promise<void> => ipcRenderer.invoke('star-nag:complete'),

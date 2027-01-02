@@ -11,7 +11,7 @@ const OUTPUT_UPDATES = new Set<SessionUpdate['sessionUpdate'] | undefined>([
   'plan'
 ])
 
-type HeldText = { text: string; deliver: () => void }
+type HeldText = { text: string; deliver: () => void; restored?: AcpContextReportCommand }
 
 /** The reply is the text right before the command's answer. Text is held until the next output
  *  or an answer tells which it was, so other output is never lost and no wording leaks. */
@@ -50,29 +50,41 @@ export class AcpHiddenContextReport {
     this.finish()?.deliver()
   }
 
-  /** True when the chat must not show the update now. `replayed` is the command unless the person
-   *  typed it: a kept agent replays its reply to an app that never asked, told by its wording. */
+  /** True when the chat must not show the update now. */
   withholds(
     update: SessionUpdate | undefined,
     deliver: () => void,
-    replayed?: AcpContextReportCommand
+    command?: AcpContextReportCommand,
+    typed?: 'live' | 'restored'
   ): boolean {
     if (!OUTPUT_UPDATES.has(update?.sessionUpdate)) {
       return false
     }
-    this.release()
-    if (update?.sessionUpdate !== 'agent_message_chunk' || update.content.type !== 'text') {
-      return false
-    }
-    const { text } = update.content
-    if (this.asking) {
-      this.held = { text, deliver }
+    const text =
+      update?.sessionUpdate === 'agent_message_chunk' && update.content.type === 'text'
+        ? update.content.text
+        : undefined
+    if (!this.asking) {
+      // A kept agent can replay an automatic report just before the typed one.
+      // Keep the reader through command updates and pass echoes through until the prompt settles.
+      const reader = this.held?.restored ?? command
+      if (typed === 'live' || text === undefined || !reader?.read(text)) {
+        return false
+      }
+      if (typed === 'restored' || this.held?.restored) {
+        this.held = { text, deliver, restored: reader }
+      }
       return true
     }
-    return replayed !== undefined && replayed.read(text) !== null
+    this.release()
+    if (text === undefined) {
+      return false
+    }
+    this.held = { text, deliver }
+    return true
   }
 
-  /** Shows held text that was not the reply: other output, or another prompt's answer, came next. */
+  /** Releases other output during a live query, or the last complete report for a restored prompt. */
   release(): void {
     const { held } = this
     this.held = null

@@ -53,7 +53,7 @@ function routeSegment(segment: string | undefined): string | null {
  * The stored keys a route's first screen draws, read once before the page renders. Every other key
  * restores when a screen first observes it.
  */
-export function firstPaintQueryKeys(hostId: string, route: URL): PersistedHostQueryKey[] {
+function firstPaintQueryKeys(hostId: string, route: URL): PersistedHostQueryKey[] {
   const [root, routeHost, screen, worktreeSegment] = route.pathname.split('/').filter(Boolean)
   if (root !== 'h' || routeSegment(routeHost) !== hostId) {
     return []

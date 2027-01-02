@@ -62,6 +62,25 @@ export function matchesWorkspaceAttachmentQuery(
   )
 }
 
+export function preserveWorkspaceAttachmentFragment(
+  query: WorkspaceAttachment | null,
+  result: WorkspaceAttachment
+): WorkspaceAttachment {
+  if (!query?.url || !result.url || query.url === result.url) {
+    return result
+  }
+  const pasted = URL.parse(query.url)
+  if (!pasted?.hash || !matchesWorkspaceAttachmentQuery(query, result)) {
+    return result
+  }
+  const resolved = URL.parse(result.url)
+  if (!resolved) {
+    return result
+  }
+  resolved.hash = pasted.hash
+  return { ...result, url: resolved.href }
+}
+
 export function isWorkspaceAttachmentLinked(
   items: readonly WorkspaceAttachment[],
   candidate: WorkspaceAttachment
