@@ -154,7 +154,8 @@ function projectConnectedStatus(
     },
     graph: {
       state: graphState
-    }
+    },
+    ...(response.result.hostCapacity ? { hostCapacity: response.result.hostCapacity } : {})
   })
 }
 

@@ -269,7 +269,8 @@ export class RuntimeClient {
           },
           graph: {
             state: graphState
-          }
+          },
+          ...(response.result.hostCapacity ? { hostCapacity: response.result.hostCapacity } : {})
         },
         _meta: response._meta
       }

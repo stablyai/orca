@@ -8,6 +8,10 @@ import { StatusGetParams } from '#shared/rpc-contract/host-management/status-par
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { HostStatusReply } from '#shared/rpc-contract/host-management/status-rpc-results'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import {
+  countActiveHostAgents,
+  readRuntimeHostCapacity
+} from '../../../hosts/platform-probe/runtime-host-capacity'
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   BOTS_HOME_PIN_SESSION_TABS_SIDE_CHATS_RUNTIME_CAPABILITY,
@@ -16,8 +20,10 @@ import {
 import { NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY } from '#shared/app-lifecycle/presence/desktop-client-presence'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
+import { isActiveManagedAuthBlocked } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
 import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace-tracker'
+import { actingShareScopeOf } from '../../../../bots/team-share/teammate-view-caller'
 import {
   ensureBundledMobileWebBundleCheckedAsync,
   warmBundledMobileWebBundle
@@ -109,6 +115,14 @@ export const STATUS_METHODS = [
         ...(hostMachine
           ? ({ hostMachine } satisfies AddedReplyField<HostStatusReply, 'hostMachine'>)
           : {}),
+        // Live load is the owner's, on his view of a teammate too, and waits for a managed sign-in.
+        ...(actingShareScopeOf(context.callerScope) || isActiveManagedAuthBlocked()
+          ? {}
+          : ({
+              hostCapacity: readRuntimeHostCapacity(
+                countActiveHostAgents(runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [])
+              )
+            } satisfies AddedReplyField<HostStatusReply, 'hostCapacity'>)),
         ...(pairedDeviceId
           ? ({ pairedDeviceId } satisfies AddedReplyField<HostStatusReply, 'pairedDeviceId'>)
           : {}),
