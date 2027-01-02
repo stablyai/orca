@@ -107,6 +107,12 @@ function createRepoWithTwoWorktrees(): {
   git(repoPath, ['worktree', 'add', '-b', 'feat-second', secondPath, 'main'])
   const firstHead = commit(firstPath, 'first.txt')
   const secondHead = commit(secondPath, 'second.txt')
+  const listedPaths = git(repoPath, ['worktree', 'list', '--porcelain'])
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith('worktree '))
+    .map((line) => line.slice('worktree '.length))
+  const listedFirstPath = listedPaths.find((p) => p.endsWith('/wt-first')) ?? firstPath
+  const listedSecondPath = listedPaths.find((p) => p.endsWith('/wt-second')) ?? secondPath
   const repo: Repo = {
     id: 'perf-repo',
     path: repoPath,
@@ -136,8 +142,8 @@ function createRepoWithTwoWorktrees(): {
   })
   return {
     repo,
-    first: makeWorktree(firstPath, 'refs/heads/feat-first', firstHead),
-    second: makeWorktree(secondPath, 'refs/heads/feat-second', secondHead)
+    first: makeWorktree(listedFirstPath, 'refs/heads/feat-first', firstHead),
+    second: makeWorktree(listedSecondPath, 'refs/heads/feat-second', secondHead)
   }
 }
 
@@ -171,7 +177,7 @@ describe('workspace cleanup target scan and evidence reuse probe bounds', () => 
     // Default RPC target parsing still enforces the 500-target batch cap.
     expect(getTargetWorktreeIdsByRepo({ worktreeIds: allIds }).get(repo.id)?.size).toBe(500)
 
-    const getOrchestrationDb = vi.fn(() => null)
+    const getExistingOrchestrationDb = vi.fn(() => null)
     const store = partialRuntimeStore({
       getProjects: () => [],
       getRepos: () => [repo],
@@ -207,7 +213,7 @@ describe('workspace cleanup target scan and evidence reuse probe bounds', () => 
     expect(candidates.has(second.id)).toBe(true)
     expect(probes.repoDiscoveries).toBe(1)
     expect(probes.remoteRefReads).toBe(1)
-    expect(getOrchestrationDb).toHaveBeenCalledTimes(1)
+    expect(getExistingOrchestrationDb).toHaveBeenCalledTimes(1)
   })
 
   // Guards budgeted evidence reuse: deferred unseen rows perform zero fs/Git key reads, and fresh unchanged landed rows skip base/coordinator ref lookups.
