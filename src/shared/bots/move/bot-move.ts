@@ -35,6 +35,9 @@ export type BotDeparture = {
   bot?: Bot
   /** The locks of its chats are over. */
   chatsEnded?: true
+  /** What was changed here after the last copy, so the other computer doesn't have it. Null: nobody could
+   *  compare. */
+  left?: BotMoveLeft | null
 }
 
 /** Whose a bot still is on a computer that somebody else signed in to, who said they take its bots over. */
@@ -53,6 +56,12 @@ export type BotOldOwner = {
    *  old owner is still open. `rests`: it doesn't give it. */
   phase: 'said' | 'asked' | 'given' | 'rests'
 }
+
+/** Paths in the bot's home, and the names of its records. */
+export const BotMoveLeft = lazyZodSchema(() =>
+  z.strictObject({ files: z.array(z.string()), records: z.array(z.string()) })
+)
+export type BotMoveLeft = z.infer<typeof BotMoveLeft>
 
 export function departureOf(state: object, botId: string): BotDeparture | undefined {
   return Reflect.get(state, `botDeparture:${botId}`)

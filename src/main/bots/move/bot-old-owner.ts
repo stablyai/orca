@@ -152,7 +152,7 @@ export function botOldOwners(
       return false
     }
     const cloud = deps().connectorCloud?.()
-    if (verdict(row) === 'rest' || !cloud?.withConnection || !deps().sharingOn?.()) {
+    if (verdict(row) === 'rest' || !cloud || !deps().sharingOn?.()) {
       // Asked again as somebody signs in, or sharing is on.
       return false
     }
@@ -166,13 +166,7 @@ export function botOldOwners(
       if (row.phase !== 'asked' && !(await save(botId, row, asked))) {
         return false
       }
-      const { call, signedInAccount, withConnection } = cloud
-      const reached = {
-        call: call.bind(cloud),
-        signedInAccount,
-        withConnection: withConnection.bind(cloud)
-      }
-      const answer = await askForBot(reached, botId, asked)
+      const answer = await askForBot(cloud, botId, asked)
       if (answer === null) {
         return true
       }

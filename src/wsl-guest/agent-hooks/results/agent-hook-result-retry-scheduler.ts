@@ -8,7 +8,7 @@ import {
 import {
   hasPendingAgentResultText,
   preparePendingGrokResultDiscovery
-} from '#shared/agent-hook-listener/grok-result-discovery'
+} from '#shared/agent-hook-listener/providers/grok/grok-result-discovery'
 import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
