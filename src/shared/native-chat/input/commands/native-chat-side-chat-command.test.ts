@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { appendNativeChatQuote, formatNativeChatQuote } from '../quotes/native-chat-quote-selection'
+import {
+  appendNativeChatQuote,
+  formatNativeChatQuote,
+  insertNativeChatQuote
+} from '../quotes/native-chat-quote-selection'
 import {
   nativeChatSideChatCommandToken,
   parseNativeChatSideChatDraft
@@ -20,6 +24,17 @@ it('parses /btw and /side after one or more Add to chat quotes', () => {
     question: '> First excerpt\n\n> Second excerpt\n\nHow are these related?'
   })
   expect(nativeChatSideChatCommandToken(`${twoQuotes}/side How are these related?`)).toBe('/side')
+})
+
+it.each([
+  ['> alpha\n>\n  > beta\n\n  /btw why?\n\n> gamma', '>alpha>>beta/btwwhy?>gamma'],
+  ['\n    /side why?', '/sidewhy?']
+])('still opens a side chat, losing no text, with a quote added anywhere in %j', (draft, typed) => {
+  for (let caret = 0; caret <= draft.length; caret++) {
+    const { text } = insertNativeChatQuote(draft, '> new\n\n', caret)
+    expect(parseNativeChatSideChatDraft(text), `caret ${caret}`).not.toBeNull()
+    expect(text.replace('> new', '').replace(/\s/g, ''), `caret ${caret}`).toBe(typed)
+  }
 })
 
 it.each([

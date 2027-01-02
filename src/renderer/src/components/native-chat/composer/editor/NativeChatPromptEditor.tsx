@@ -171,6 +171,16 @@ function NativePromptEditor({
           )
         )
       },
+      // Where the user put the caret, for Add to chat: a click (even on the restored caret) or a key in the editor.
+      handleDOMEvents: {
+        mousedown: () => selection.markPlacedByUser(),
+        keydown: (_view, event) => {
+          // Leaving the box or holding a modifier moves no caret.
+          if (!['Tab', 'Escape', 'Shift', 'Meta', 'Control', 'Alt'].includes(event.key)) {
+            selection.markPlacedByUser()
+          }
+        }
+      },
       // Clipboard input is read as plain text, as a draft is: a bot's token in it becomes its pill.
       handlePaste: (view, event) => {
         if (event.defaultPrevented) {
@@ -341,10 +351,11 @@ function NativePromptEditor({
             adopted,
             applyPosition,
             textPositions,
-            readMentionHost
+            readMentionHost,
+            hasUserCaret: () => selection.isPlacedByUser()
           })
         : null,
-    [editor, scopeKey, applyPosition, textPositions, readMentionHost]
+    [editor, scopeKey, applyPosition, textPositions, readMentionHost, selection]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)
