@@ -9,25 +9,46 @@ export function normalizeUpsertInputKey(rawText: string): string {
 /** Text Sheets reads as a plain number, never as a formula. */
 export const SHEETS_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 
+const LONG_INTEGER = /^[+-]?\d{16,}$/
+const NUMERIC_DATE =
+  /^(?:\d{1,4}[-/]\d{1,2}(?:[-/]\d{1,4})?|\d{1,4}\.\d{1,2}\.\d{1,4})(?:[T ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}| ?[ap]m)?)?$/i
+const NAMED_MONTH_DATE =
+  /^(?=.*\d)(?:\d{1,4}[ ,./-]+){0,2}(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:[ ,./-]+\d{1,4}){0,2}$/i
+const TIME = /^(?:\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?: ?[ap]m)?|\d{1,2} ?[ap]m)$/i
+const FORMATTED_NUMBER =
+  /^[+-]?(?:\p{Sc}\p{Zs}?)?(?:(?:\d{1,3}(?:[.,\p{Zs}]\d{3})+|\d+)(?:[.,]\d+)?|[.,]\d+)(?:\p{Zs}?[\p{Sc}%])?$/u
+
 /** Whether Sheets would show `text` differently after storing it as a number: 15 digits, `1e-7` as `1.00E-07`. */
 function changesAsNumber(text: string): boolean {
-  return (
-    SHEETS_NUMBER.test(text) &&
-    (/e/i.test(text) || String(Number(Number(text).toPrecision(15))) !== text)
-  )
+  return /e/i.test(text) || String(Number(Number(text).toPrecision(15))) !== text
 }
 
-/**
- * Sheets would store `007` as 7 and `1.10` as 1.1, or could keep the `'` of `'007` in a Plain text
- * column, so the next upsert would not find the row.
- */
+/** Keep literal keys as text when Sheets could change their spelling on a USER_ENTERED write. */
 export function newKeyNeedsText(cell: unknown): boolean {
-  if (typeof cell === 'string' && cell.startsWith("'")) {
+  if (typeof cell === 'number') {
+    const text = String(cell)
+    return (
+      Number.isFinite(cell) &&
+      (text.includes('e') || (Number.isSafeInteger(cell) && LONG_INTEGER.test(text)))
+    )
+  }
+  if (typeof cell !== 'string') {
+    return typeof cell === 'boolean'
+  }
+  if (cell.startsWith("'")) {
     return normalizeUpsertInputKey(cell).length > 0
   }
-  // An unsafe integer has already lost digits, so it is not kept as text.
-  const text = typeof cell === 'string' || Number.isSafeInteger(cell) ? String(cell).trim() : ''
-  return /^[+-]?\d{16,}$/.test(text) || changesAsNumber(text)
+  const text = cell.trim()
+  if (SHEETS_NUMBER.test(text)) {
+    return LONG_INTEGER.test(text) || changesAsNumber(text)
+  }
+  return (
+    /^(?:true|false)$/i.test(text) ||
+    NUMERIC_DATE.test(text) ||
+    NAMED_MONTH_DATE.test(text) ||
+    TIME.test(text) ||
+    FORMATTED_NUMBER.test(text)
+  )
 }
 
 export function createUpsertRowIndex(keys: readonly string[], column: string): Map<string, number> {

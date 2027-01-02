@@ -8,6 +8,16 @@ const WriteSchema = z.object({
   data: z.array(z.object({ range: z.string(), values: Rows })).optional(),
   values: Rows.optional()
 })
+const formattedKeys = new Map([
+  ['2026-01-05', '1/5/2026'],
+  ['Jan 6, 2026', '1/6/2026'],
+  ['15:30', '3:30 PM'],
+  ['false', 'FALSE'],
+  ['true', 'TRUE'],
+  ['12.00%', '12%'],
+  ['$9.50', '$9.5'],
+  ['1,234', '1234']
+])
 
 /**
  * A tab that stores cells as Sheets documents: RAW is kept as sent, typed numbers lose their spelling,
@@ -29,7 +39,10 @@ function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
     if (/^[+-]?(?:\d{16,}|\d+e[+-]?\d+)$/.test(text)) {
       return Number(text).toExponential(2).toUpperCase()
     }
-    return /^[+-]?\d+(?:\.\d+)?$/.test(text) ? String(Number(Number(text).toPrecision(15))) : text
+    return (
+      formattedKeys.get(text) ??
+      (/^[+-]?\d+(?:\.\d+)?$/.test(text) ? String(Number(Number(text).toPrecision(15))) : text)
+    )
   }
   const parsed = <T>(value: T | null): T => {
     if (value === null) {
@@ -115,3 +128,41 @@ it.each([
     }
   }
 )
+
+// Why: Sheets respells dates, times, booleans and formatted numbers on a typed write, so the next upsert missed them (#85912).
+it('updates conversion-sensitive keys in a mixed batch without duplicating rows', async () => {
+  const rows = [['ID', 'Hours']]
+  const api = sheetApi(rows, false)
+  const keys = [
+    '7',
+    '2026-01-05',
+    'Jan 6, 2026',
+    '15:30',
+    'false',
+    true,
+    '12.00%',
+    '$9.50',
+    '1,234',
+    1e-7
+  ]
+  for (const hours of [1, 2]) {
+    await upsertSheet(api, {
+      ref: 'digit-keys-spreadsheet',
+      key: 'ID',
+      values: keys.map((key) => [key, hours])
+    })
+  }
+  expect(rows).toEqual([
+    ['ID', 'Hours'],
+    ['7', '2'],
+    ['2026-01-05', '2'],
+    ['Jan 6, 2026', '2'],
+    ['15:30', '2'],
+    ['false', '2'],
+    ['true', '2'],
+    ['12.00%', '2'],
+    ['$9.50', '2'],
+    ['1,234', '2'],
+    ['1e-7', '2']
+  ])
+})
