@@ -46,6 +46,7 @@ export type NativeChatComposerInput = Pick<
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean
+  readonly composing?: boolean
   scrollCaretIntoView?: () => void
   clearValueAndResetUndoHistory?: () => void
   insertText?: (text: string) => void
@@ -88,6 +89,7 @@ export type NativeChatPromptEditorProps = Omit<
   placeholder: string
   /** This chat opens side chats: `/btw ` and `/side ` become the side-chat pill. */
   sideChat?: boolean
+  markdownShortcuts?: boolean
   /** The issue or PR a page's task is linked to, shown as a pill where the task names it. */
   linkedSource?: LinkedPromptSource | null
   onUnlinkSource?: () => void
