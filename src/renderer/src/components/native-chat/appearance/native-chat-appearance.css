@@ -43,7 +43,10 @@
 
 :root:is([data-theme-background], [data-window-material]) {
   --chat-canvas-opacity: calc(
-    max(var(--orca-theme-background-surface-opacity, var(--orca-window-surface-opacity, 1)), 0.8) *
+    max(
+        var(--orca-theme-background-surface-opacity, var(--orca-window-surface-opacity, 1)),
+        var(--orca-theme-background-chat-opacity, 0.8)
+      ) *
       100%
   );
 }

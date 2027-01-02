@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { pluginRelativePathSchema } from '../manifest/plugin-manifest-fields'
 import {
   PLUGIN_MANIFEST_V2_SINCE,
+  PLUGIN_THEME_CHAT_OPACITY_SINCE,
   PLUGIN_THEME_VIDEO_BACKGROUND_SINCE,
   pluginFieldDoc,
   pluginPathFieldDoc
@@ -12,6 +13,18 @@ import { PLUGIN_THEME_VIDEO_RULE_TEXT } from '../media/plugin-theme-video-rules'
 import { parsePluginImageUrl } from '../images/plugin-image-url'
 
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
+
+/** Exported for theme background opacity validation and authoring tools. */
+export const MIN_PLUGIN_THEME_CHAT_OPACITY = 0.35
+/** Exported for theme background opacity defaults and authoring tools. */
+export const DEFAULT_PLUGIN_THEME_CHAT_OPACITY = 0.8
+
+function clampTolerantChatOpacity(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return undefined
+  }
+  return Math.min(1, Math.max(MIN_PLUGIN_THEME_CHAT_OPACITY, value))
+}
 
 const createBackgroundStyleFields = () => ({
   opacity: z
@@ -24,6 +37,18 @@ const createBackgroundStyleFields = () => ({
         'How strongly the image shows over the theme background, 0 to 1. Defaults to 1.',
         NEXT,
         [0.35]
+      )
+    ),
+  chatOpacity: z
+    .number()
+    .min(MIN_PLUGIN_THEME_CHAT_OPACITY)
+    .max(1)
+    .optional()
+    .meta(
+      pluginFieldDoc(
+        `Minimum opacity of the agent chat canvas over the image, ${MIN_PLUGIN_THEME_CHAT_OPACITY} to 1. Defaults to ${DEFAULT_PLUGIN_THEME_CHAT_OPACITY}.`,
+        PLUGIN_THEME_CHAT_OPACITY_SINCE,
+        [0.45]
       )
     ),
   size: z
@@ -76,6 +101,7 @@ const tolerantBackgroundSchema = lazyZodSchema(() => {
     path: fields.path,
     videoPath: fields.videoPath.catch(undefined),
     opacity: styleFields.opacity.catch(undefined),
+    chatOpacity: z.preprocess(clampTolerantChatOpacity, styleFields.chatOpacity).catch(undefined),
     size: styleFields.size.catch(undefined),
     position: styleFields.position.catch(undefined)
   })

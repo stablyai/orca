@@ -38,6 +38,7 @@ export async function resolvePluginThemeBackground(
     url: imageUrl,
     ...(videoUrl ? { videoUrl } : {}),
     opacity: background.opacity,
+    chatOpacity: background.chatOpacity,
     size: background.size,
     position: background.position
   }
