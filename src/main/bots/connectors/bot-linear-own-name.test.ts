@@ -186,6 +186,26 @@ it("never takes the owner's sign-in to a workspace the bot isn't linked to, unle
   expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
 })
 
+it('works where it was woken, whichever other workspace of its own the owner is signed in to', async () => {
+  turnBy(RANGER_CHAT, askedBy('U_DANA', 'Dana'))
+  const initech = { workspaceId: 'org-3', workspaceName: 'Initech' }
+  Object.assign(mail.bots[0]!, { linearWorkspaces: [ACME, initech] })
+  await signIn()
+  await clearWorkspaceLogin(ACME.workspaceId)
+  await saveLoginEnd(ACME.workspaceId, true)
+  await signIn({ id: 'org-3', name: 'Initech', urlKey: 'initech' })
+  // Woken in neither: the one that works, also after one that stopped.
+  expect(await usedBy(RANGER_CHAT)).toBe("the computer's Linear")
+  const seam = mail.runtime.parts.bots.getExternalConversationSeam()
+  const key = { source: 'linear', externalId: 'org-1:session-1' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the reply target is read.
+  const inAcme = { ...seam, replyTarget: () => ({ key, turnId: 1 }) } as never
+  vi.spyOn(mail.runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(inAcme)
+  await expect(usedBy(RANGER_CHAT)).rejects.toThrow('stopped working')
+  await saveLoginEnd(ACME.workspaceId, null)
+  expect(await usedBy(RANGER_CHAT)).toMatchObject({ workspaceId: 'org-1' })
+})
+
 it("holds its workers to the same while their task is open, and leaves a person's chat alone", async () => {
   await signIn()
   onTeam = true
