@@ -332,14 +332,11 @@ function PeopleList({
     endTeammateView(folderWorkspaceKey(bot.folderWorkspaceId), 'pick-self')
   // A hidden field filters nothing: removing someone can hide it with a query still typed.
   const searchable = teammates.length + waiting.length + (owner ? 2 : 1) >= SEARCH_FROM
-  const words = searchable ? toSearchWords(query) : []
+  const searchWords = toSearchWords(searchable ? query : '')
   const youLabel = t('bots.chats.filter.you', 'You')
   const matches = (...names: string[]): boolean => {
-    if (words.length === 0) {
-      return true
-    }
-    const folded = names.map((name) => foldSearchText(name))
-    return words.every((word) => folded.some((name) => includesComposedSearchText(name, word)))
+    const text = foldSearchText(names.join('\n'))
+    return searchWords.every((word) => includesComposedSearchText(text, word))
   }
   const shown = teammates
     .filter((person) => matches(person.name, person.email))
