@@ -28311,6 +28311,8 @@
       "changed": "La cuenta nativa cambió. Selecciona de nuevo una cuenta guardada antes de iniciar agy.",
       "refresh": "Actualizar cuentas",
       "saved": "Cuenta de Google guardada",
+      "removeTitle": "¿Quitar la cuenta de Antigravity?",
+      "removeDescription": "Orca elimina el inicio de sesión que guardó para esta cuenta en {{host}}. Tu inicio de sesión de Antigravity CLI se conserva. Si esta cuenta está seleccionada, el próximo Antigravity que inicies con una cuenta de Google usará el inicio de sesión de Antigravity CLI.",
       "searchDescription": "Guarda y selecciona cuentas nativas de Google de agy en el host de ejecución.",
       "title": "Antigravity",
       "keyword": {

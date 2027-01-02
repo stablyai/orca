@@ -29078,6 +29078,8 @@
       "projectPlaceholder": "my-project-id",
       "locationPlaceholder": "us-central1",
       "saved": "Kaydedilmiş Google hesabı",
+      "removeTitle": "Antigravity Hesabı Kaldırılsın mı?",
+      "removeDescription": "Orca, bu hesap için {{host}} üzerinde kaydettiği oturum bilgilerini siler. Antigravity CLI oturumunuz korunur. Bu hesap seçiliyse Google hesabıyla başlatacağınız bir sonraki Antigravity, Antigravity CLI oturumunu kullanır.",
       "searchDescription": "Çalıştırma ana makinesinde agy'nin kullandığı Google hesaplarını kaydedin ve seçin.",
       "title": "Antigravity",
       "keyword": {

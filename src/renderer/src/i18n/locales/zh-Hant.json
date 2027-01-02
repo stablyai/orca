@@ -29073,6 +29073,8 @@
       "changed": "原生帳戶已變更。請在啟動 agy 前重新選擇已儲存的帳戶。",
       "refresh": "重新整理帳戶",
       "saved": "已儲存的 Google 帳戶",
+      "removeTitle": "要移除 Antigravity 帳戶嗎？",
+      "removeDescription": "Orca 會刪除它在 {{host}} 上為此帳戶儲存的登入資訊。你的 Antigravity CLI 登入會保留。如果目前選取的是此帳戶，下次使用 Google 帳戶啟動的 Antigravity 會使用 Antigravity CLI 的登入資訊。",
       "searchDescription": "在執行主機上儲存並選擇 agy 的原生 Google 帳戶。",
       "title": "Antigravity",
       "keyword": {
