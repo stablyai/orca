@@ -28,9 +28,15 @@ export function useMobileFilePreviewShare(
   scope: string | null,
   worktreeId: string | undefined,
   name: string,
-  relativePath: string
+  relativePath: string,
+  onVideoAbandoned?: () => void
 ): MobileFilePreviewShare | null {
-  const sharing = useMobileFileExplorerShare(scope, relativePath ? (worktreeId ?? '') : '')
+  const sharing = useMobileFileExplorerShare(
+    scope,
+    relativePath ? (worktreeId ?? '') : '',
+    undefined,
+    onVideoAbandoned
+  )
   const cancel = sharing?.cancel
   const navigation = useNavigation()
   useFocusEffect(useCallback(() => cancel, [cancel]))

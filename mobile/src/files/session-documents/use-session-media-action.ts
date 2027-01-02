@@ -65,16 +65,29 @@ export function useSessionMediaAction(
   const path = media && isSafeBridgeRelativePath(media.path) ? media.path : ''
   const scope = path ? JSON.stringify([scopeKey, tab?.id, path]) : null
   const name = path ? displayNameFromPreviewPath(path) : ''
-  const share = useMobileFilePreviewShare(scope, controller.route.worktreeId, name, path)
+  const interrupted = useRef<{ scopeKey: string; name: string } | null>(null)
+  const share = useMobileFilePreviewShare(scope, controller.route.worktreeId, name, path, () => {
+    interrupted.current = { scopeKey, name }
+  })
   const current = useRef<{ scopeKey: string; scope: string | null } | null>(null)
   const saving = useRef(false)
   const [savingImage, setSavingImage] = useState(false)
   useLayoutEffect(() => {
     current.current = { scopeKey, scope }
+    // The gallery copy may outlive cancellation. Only identify the file in its own workspace.
+    const video = interrupted.current
+    interrupted.current = null
+    if (video?.scopeKey === scopeKey) {
+      const message = t(
+        'files.filePreviewShare.videoSaveUnconfirmed',
+        'Couldn’t confirm the save. Check your gallery before saving again.'
+      )
+      showToast(`${message} · ${video.name}`)
+    }
     return () => {
       current.current = null
     }
-  }, [scopeKey, scope])
+  }, [scopeKey, scope, showToast, t])
 
   if (!scope || !menuTab) {
     return { action: null, share }
