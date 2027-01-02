@@ -14,8 +14,8 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
+import { hasUnmergedEntries } from '../status/unmerged-entries'
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from './rebase-index-observation'
 import { resolveGitDir } from '../resolve-git-dir'
@@ -114,36 +114,12 @@ async function continueRebaseUnlocked(
   const execution = gitOptionsForWorktree(worktreePath, options)
   const restore = await keepRebaseCommentLines(gitDir)
   const config = restore ? await readKeepMessageConfig(execution) : []
-  let output: string
-  let exitedCleanly: boolean
-  try {
-    const { stdout, stderr } = await gitExecFileAsync([...config, 'rebase', '--continue'], {
-      ...execution,
-      // A cancelled Continue must not release the worktree lock while Git still writes rebase state.
-      terminationBarrier: 'wait-for-posix-group',
-      env
-    })
-    output = joinGitOutput(stdout, stderr)
-    exitedCleanly = true
-  } catch (error) {
-    output = readGitErrorOutput(error)
-    exitedCleanly = false
-  }
+  const { output, exitedCleanly } = await runRebaseContinue(execution, config, env)
 
   if ((await detectConflictOperation(worktreePath, options)) !== 'rebase') {
-    if (!exitedCleanly) {
-      return { outcome: 'failed', message: output, branch }
-    }
-    const integratedUpstreamOid = takeOrcaRebaseProvenance(worktreePath, branch, before.incarnation)
-    const headOid = integratedUpstreamOid ? await readHead(worktreePath, options) : null
-    const autostashConflict = AUTOSTASH_REAPPLY_CONFLICT.test(output)
-    return {
-      outcome: autostashConflict ? 'completed_autostash_conflict' : 'completed',
-      ...(autostashConflict ? { message: output } : {}),
-      branch,
-      ...(integratedUpstreamOid ? { integratedUpstreamOid } : {}),
-      ...(headOid ? { headOid } : {})
-    }
+    return exitedCleanly
+      ? completedRebaseResult(worktreePath, options, before, branch, output)
+      : { outcome: 'failed', message: output, branch }
   }
   const stop = await readRebaseStopToken(worktreePath, options)
   const stopped = { message: output, stop, branch }
@@ -154,16 +130,62 @@ async function continueRebaseUnlocked(
   if (restore && sameStop(before, stop)) {
     await restore()
   }
+  return pausedRebaseResult(worktreePath, options, before, stopped)
+}
+
+/** Git's answer to `rebase --continue`; a stop at the next conflict is an answer too, so it never throws. */
+async function runRebaseContinue(
+  execution: ReturnType<typeof gitOptionsForWorktree>,
+  config: string[],
+  env: NodeJS.ProcessEnv
+): Promise<{ output: string; exitedCleanly: boolean }> {
+  try {
+    const { stdout, stderr } = await gitExecFileAsync([...config, 'rebase', '--continue'], {
+      ...execution,
+      // A cancelled Continue must not release the worktree lock while Git still writes rebase state.
+      terminationBarrier: 'wait-for-posix-group',
+      env
+    })
+    return { output: joinGitOutput(stdout, stderr), exitedCleanly: true }
+  } catch (error) {
+    return { output: readGitErrorOutput(error), exitedCleanly: false }
+  }
+}
+
+async function completedRebaseResult(
+  worktreePath: string,
+  options: GitRuntimeOptions,
+  before: RebaseStopToken,
+  branch: string | null,
+  output: string
+): Promise<ContinueRebaseResult> {
+  const integratedUpstreamOid = takeOrcaRebaseProvenance(worktreePath, branch, before.incarnation)
+  const headOid = integratedUpstreamOid ? await readHead(worktreePath, options) : null
+  const autostashConflict = AUTOSTASH_REAPPLY_CONFLICT.test(output)
+  return {
+    outcome: autostashConflict ? 'completed_autostash_conflict' : 'completed',
+    ...(autostashConflict ? { message: output } : {}),
+    branch,
+    ...(integratedUpstreamOid ? { integratedUpstreamOid } : {}),
+    ...(headOid ? { headOid } : {})
+  }
+}
+
+/** Why the rebase is still paused after Git refused to go on. */
+async function pausedRebaseResult(
+  worktreePath: string,
+  options: GitRuntimeOptions,
+  before: RebaseStopToken,
+  stopped: { message: string; stop: RebaseStopToken; branch: string | null }
+): Promise<ContinueRebaseResult> {
+  const { message, stop } = stopped
   // Dropped empty picks advance the step without moving HEAD; exec failures leave no unmerged paths.
   const advanced = stop.head !== before.head || stop.step !== before.step
-  if (advanced && (await hasUnmergedPaths(worktreePath, options))) {
-    return { outcome: 'conflicted', ...stopped }
+  if (advanced) {
+    const conflicted = await hasUnmergedPaths(worktreePath, options)
+    return { outcome: conflicted ? 'conflicted' : 'failed', ...stopped }
   }
-  if (
-    !advanced &&
-    EMPTY_PICK_OUTPUT.test(output) &&
-    !(await hasUnmergedPaths(worktreePath, options))
-  ) {
+  if (EMPTY_PICK_OUTPUT.test(message) && !(await hasUnmergedPaths(worktreePath, options))) {
     const indexBefore = await readRebaseIndexObservation(worktreePath, options)
     const hasStagedChanges = await readHasStagedChanges(worktreePath, options)
     const indexAfter = await readRebaseIndexObservation(worktreePath, options)
@@ -270,32 +292,13 @@ async function readHead(worktreePath: string, options: GitRuntimeOptions): Promi
   }
 }
 
-// `git ls-files -u` records contain `<mode> <oid> <stage>\t`; unanchored matching ignores WSL login-shell noise even without a trailing newline.
-const UNMERGED_STAGE_RECORD = /[0-7]{6} [0-9a-f]{40,64} [1-3]\t/
-
+/** An index that cannot be read counts as having no conflicts. */
 async function hasUnmergedPaths(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<boolean> {
   try {
-    let found = false
-    let tail = ''
-    await gitStreamStdout(['ls-files', '-u', '--', ':/'], {
-      cwd: worktreePath,
-      ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-      ...(options.signal ? { signal: options.signal } : {}),
-      ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
-      onStdout: (chunk) => {
-        const window = tail + chunk
-        if (UNMERGED_STAGE_RECORD.test(window)) {
-          found = true
-          return true
-        }
-        tail = window.length > 80 ? window.slice(-80) : window
-        return undefined
-      }
-    })
-    return found
+    return await hasUnmergedEntries(gitOptionsForWorktree(worktreePath, options))
   } catch {
     return false
   }

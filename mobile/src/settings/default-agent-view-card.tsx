@@ -20,6 +20,7 @@ export function DefaultAgentViewCard() {
         fill
         largeTargets
         onSheet
+        style={styles.track}
         selected={defaultView}
         onSelect={setDefaultView}
         segments={[
@@ -49,5 +50,6 @@ export function DefaultAgentViewCard() {
 const stylesSheet = themedStyleSheet((colors) => ({
   card: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md, gap: spacing.sm },
   title: { ...type.button, color: colors.textPrimary },
+  track: { backgroundColor: colors.bgPanel },
   description: { ...type.rowSubtitle, color: colors.textSecondary }
 }))

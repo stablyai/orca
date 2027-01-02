@@ -72,7 +72,10 @@ import {
 } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { ResetUndoSessionContext, useResetUndoSession } from '@/lib/notifications/reset-undo'
+import {
+  ResetUndoSessionContext,
+  useResetUndoSession
+} from '@/components/settings/form-controls/reset-undo'
 import { chatProgramInstalled } from '../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 export type AgentPermissionsRenderer = (props: AgentPermissionsSettingProps) => React.ReactNode

@@ -1,4 +1,8 @@
-import { bearerAfterEscape, bearerValue } from '../observability/redactor'
+import {
+  bearerAfterEscape,
+  bearerValue,
+  bearerValueAfterEncodedSpace
+} from '../observability/redactor'
 
 export const BEARER_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
 // Looser than the shared key list, which runs first.
@@ -9,7 +13,8 @@ export const SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
   /\bxox[baprse]-[A-Za-z0-9-]{10,}/g,
   /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g,
-  /(?<![A-Za-z0-9_-])(?:xai-|lin_api_)[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])/g
+  /(?<![A-Za-z0-9_-])(?:xai-|lin_api_)[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])/g,
+  bearerValueAfterEncodedSpace(20)
 ]
 // Run before the assignment rule, which would take only the BEGIN line of `private_key: <key>` and leave the body.
 export const PRIVATE_KEY_PATTERNS = [

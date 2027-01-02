@@ -183,6 +183,7 @@ export function fetchRerunPRChecks(
   args: {
     prNumber: number
     headSha?: string | null
+    expectedHeadSha?: string | null
     failedOnly?: boolean
     prRepo?: GitHubPrRepoSlug | null
   }
@@ -193,6 +194,9 @@ export function fetchRerunPRChecks(
   }
   if (args.headSha) {
     params.headSha = args.headSha
+  }
+  if (args.expectedHeadSha) {
+    params.expectedHeadSha = args.expectedHeadSha
   }
   return settleGithubPrMutation(githubPrChecksRerun, () =>
     githubPrChecksRerun.request(

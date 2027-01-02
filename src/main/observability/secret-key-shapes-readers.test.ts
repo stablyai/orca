@@ -115,12 +115,15 @@ const BEARER_READERS: ((text: string) => string)[] = [
 ]
 
 it('hides a Bearer value right after an escape, also behind a path or a label', () => {
-  const text = `Bearer ${['demo42', 'madeUp', 'secretTail99'].join('-')}`
+  const value = ['demo42', 'madeUp', 'secretTail99'].join('-')
   for (const before of ['\\n', '\\u0022', '%22', '%252F', '/srv/app/x.txt\\n', 'token=%22']) {
-    for (const shown of BEARER_READERS) {
-      expect(shown(`at ${before}${text}`)).not.toContain('secretTail99')
+    for (const space of [' ', '%20', '+', '%2520', '\\u0020', '%20ab%2Fcd%2B']) {
+      const text = `at ${before}Bearer${space}${value}`
+      for (const shown of BEARER_READERS) {
+        expect(shown(text)).not.toContain('secretTail99')
+      }
+      expect(containsSecretLike(text)).toBe(true)
     }
-    expect(containsSecretLike(`at ${before}${text}`)).toBe(true)
   }
 })
 
@@ -134,6 +137,19 @@ it('shows no more of what surrounds a Bearer value after an escape', () => {
   ]) {
     expect(redactString(text, 'server')).not.toMatch(/secretTail99/i)
     expect(sanitizeCrashReportString(text)).not.toMatch(/secretTail99/i)
+  }
+})
+
+it('leaves what is joined on to a Bearer value after an encoded space to the next pass', () => {
+  const value = ['Demo42', 'madeUp', 'Value9x8'].join('-')
+  for (const text of [
+    `Bearer%20${value}-password: secretTail99`,
+    `Bearer+${value}-C:/secretTail99`,
+    `Bearer%20${value}-/Users/ada SecretTail99/x`
+  ]) {
+    for (const first of [redactProviderTokens, redactSecretLike]) {
+      expect(redactString(first(text), 'server')).not.toMatch(/secretTail99/i)
+    }
   }
 })
 

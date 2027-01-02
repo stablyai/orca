@@ -44,7 +44,7 @@ function isConversationComment(
   return true
 }
 
-export function sameCommentText(a: string, b: string): boolean {
+function sameCommentText(a: string, b: string): boolean {
   return a.replace(/\r\n/g, '\n').trim() === b.replace(/\r\n/g, '\n').trim()
 }
 

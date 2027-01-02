@@ -169,7 +169,7 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
     conversationOpenElsewhere: () =>
       translate(
         'components.native-chat.failureWords.conversationOpenElsewhere',
-        COPY.conversationOpenElsewhere
+        'This chat is open in another app, terminal or chat. Close it there and try again.'
       ),
     conversationOpenInTerminal: (values) =>
       translate(
@@ -311,6 +311,24 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
     ...STOP_FAILURE_PIECES,
     answerUnconfirmed: () =>
       translate('components.native-chat.failureWords.answerUnconfirmed', COPY.answerUnconfirmed),
+    promptAnswerInvalidDate: (values) =>
+      translate(
+        'components.native-chat.failureWords.promptAnswerInvalidDate',
+        COPY.promptAnswerInvalidDate,
+        values
+      ),
+    promptAnswerInvalidDateTime: (values) =>
+      translate(
+        'components.native-chat.failureWords.promptAnswerInvalidDateTime',
+        COPY.promptAnswerInvalidDateTime,
+        values
+      ),
+    promptAnswerInvalidValue: (values) =>
+      translate(
+        'components.native-chat.failureWords.promptAnswerInvalidValue',
+        COPY.promptAnswerInvalidValue,
+        values
+      ),
     ...HOST_STOP_PIECES,
     ...PROVIDER_RETRY_PIECES,
     ...USAGE_LIMIT_PIECES,

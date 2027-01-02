@@ -49,7 +49,7 @@ export type MappedDriveAdvisoryDeps = {
 
 // Lazy: the move entry reads the store, which loads this module.
 async function defaultMappedDriveDeps(): Promise<MappedDriveAdvisoryDeps> {
-  const move = await import('../../components/wsl-move/wsl-mapped-drive-advisory-move')
+  const move = await import('../../components/wsl-move/start-move/wsl-mapped-drive-advisory-move')
   return { driveShare: move.classifiedDriveShare, moveToHost: move.moveToWslHostAction }
 }
 

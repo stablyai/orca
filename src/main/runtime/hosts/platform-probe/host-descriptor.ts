@@ -97,7 +97,7 @@ export async function loadOrCreateHostInstallationId(userDataPath: string): Prom
 }
 
 /** Keyed by the installation id so the binding never works as a cross-app machine identifier. */
-export function computeHostMachineBinding(
+function computeHostMachineBinding(
   installationId: string,
   machineIdentity: string,
   userDataPath: string

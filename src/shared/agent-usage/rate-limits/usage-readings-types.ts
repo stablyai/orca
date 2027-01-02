@@ -1,5 +1,4 @@
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../agent-accounts/host-system-default-usage'
-import { clampUsedPercent } from '../display/usage-percentage-display'
 import { getUsageWindowSections } from '../display/usage-provider-windows'
 import type { ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
 import { isPlainRecord } from '../../validation/plain-record'
@@ -174,6 +173,17 @@ export function extractUsageReadingWindows(
   return result
 }
 
+/** Clamps and rounds to integer 0..100 for storage without promoting < 100 to 100. */
+export function clampUsageReadingUsedPercent(usedPercent: number): number {
+  if (!Number.isFinite(usedPercent) || usedPercent <= 0) {
+    return 0
+  }
+  if (usedPercent >= 100) {
+    return 100
+  }
+  return Math.min(99, Math.round(usedPercent))
+}
+
 function parseUsageReadingPoint(raw: unknown): UsageReadingPoint | null {
   if (!Array.isArray(raw) || raw.length !== 3) {
     return null
@@ -196,7 +206,7 @@ function parseUsageReadingPoint(raw: unknown): UsageReadingPoint | null {
   }
   return [
     Math.floor(tSec),
-    clampUsedPercent(usedPercent),
+    clampUsageReadingUsedPercent(usedPercent),
     resetsAtSec === null ? null : Math.floor(resetsAtSec)
   ]
 }
