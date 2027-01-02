@@ -171,7 +171,9 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
                 />
               )}
               <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-                <MobileHeldBotContext.Provider value={heldBot?.bot ?? null}>
+                <MobileHeldBotContext.Provider
+                  value={controller.bot.botMoved ? 'moved' : (heldBot?.bot ?? null)}
+                >
                   <MobileSessionActiveContent
                     controller={controller}
                     onTerminalHeightChange={setTerminalHeight}

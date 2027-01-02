@@ -3,8 +3,8 @@ import { botChatsRead } from '../../bots/core/host-bots-operations'
 import type { RouteBot } from '../../bots/panel/use-route-bot'
 import type { MobileSessionGroups } from '../mobile-session-groups'
 
-/** The paused or moving bot whose own chat is open, so its Send waits. */
-export const MobileHeldBotContext = createContext<RouteBot['bot'] | null>(null)
+/** The paused or moving bot whose own chat is open, so its Send waits; 'moved' once another computer has it. */
+export const MobileHeldBotContext = createContext<RouteBot['bot'] | 'moved' | null>(null)
 
 /** The paused or moving bot the open chat is one of the own chats of; null for a worker's, which goes on, and
  *  while the computer is not connected. Its host is asked once per chat. */

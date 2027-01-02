@@ -40,6 +40,7 @@ export const BotMoveStep = lazyZodSchema(() =>
     z.strictObject({
       action: z.literal('programs'),
       installationId: z.uuid(),
+      agent: z.string().min(1).max(64),
       programs: z.array(z.string().min(1).max(1024)).max(256)
     }),
     z.strictObject({ action: z.literal('look'), installationId: z.uuid(), botId: z.uuid() }),

@@ -36,13 +36,11 @@ type CatalogSource = Pick<
   | 'getFolderWorkspaces'
   | 'getSshTargets'
   | 'getProjectHostSetups'
-> &
-  Partial<Pick<RuntimeStore, 'parts'>>
+>
 
 // Headless orcad has no SSH targets, so nothing of its own is ever a retained source.
 function catalogStore(store: CatalogSource) {
   return {
-    parts: store.parts,
     getRepos: () => store.getRepos(),
     getProjectGroups: () => store.getProjectGroups(),
     getFolderWorkspace: (id: string) => store.getFolderWorkspace(id),

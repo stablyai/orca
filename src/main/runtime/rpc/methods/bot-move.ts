@@ -27,11 +27,7 @@ import { botMoveTools } from '../../../bots/move/bot-move-tools'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botMoveFault } from '../../../bots/move/bot-move-fault'
 import { findCommandsOnLocalPath } from '../../../command-path/command-path-resolver'
-import {
-  createWindowsAppPathSnapshot,
-  withWindowsDiscoveryPath
-} from '../../../pty/environment/windows-app-path'
-import { mergePersistedWindowsPathAsync } from '../../../pty/environment/windows-environment-path'
+import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { watchBotMoves } from './bot-move-runs'
 import { changedInMovingBot } from './bot-move-copy'
 
@@ -93,9 +89,9 @@ async function runBotStep(
     return { account: ctx.runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null }
   }
   if (step.action === 'programs') {
-    const own = createWindowsAppPathSnapshot(process.env)
-    await mergePersistedWindowsPathAsync(own)
-    const env = withWindowsDiscoveryPath(own)
+    // As the agent itself would find them.
+    const settings = ctx.runtime.parts.host.requireStore().getSettings()
+    const env = await resolveHostStructuredAgentLaunchEnvironment(step.agent, settings)
     return {
       programs: [...(await findCommandsOnLocalPath(step.programs, { env }))],
       keeps: canSeal()
@@ -235,9 +231,9 @@ export const BOT_MOVE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotMoveCancel,
-    handler: ({ botId }, ctx) =>
+    handler: ({ run }, ctx) =>
       forPerson(ctx, async () => {
-        cancelBotMove(ctx, botId)
+        cancelBotMove(ctx, run)
         return {}
       })
   })

@@ -31,16 +31,18 @@ export function MobileNativeChatInputLockStatus({
     lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
       ? hostOutage
       : null
-  const moving = !outage && heldBot?.movingTo
-  const text = moving
-    ? t(
-        'bots.move.phone.moving',
-        '{{name}} is moving to {{computer}}. You can write to it there in a moment.',
-        { name: heldBot.name, computer: moving }
-      )
-    : lockReason === 'waiting'
-      ? waitingText
-      : (outage?.text ?? null)
+  const moving = outage
+    ? null
+    : heldBot === 'moved'
+      ? t('host.routeNotice.botMoved', 'This bot is on another computer now.')
+      : heldBot?.movingTo
+        ? t(
+            'bots.move.phone.moving',
+            '{{name}} is moving to {{computer}}. You can write to it there in a moment.',
+            { name: heldBot.name, computer: heldBot.movingTo }
+          )
+        : null
+  const text = moving ?? (lockReason === 'waiting' ? waitingText : (outage?.text ?? null))
   // Why always mounted: the polite live region must exist before its text changes.
   return (
     <View accessibilityLiveRegion="polite">

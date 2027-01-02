@@ -55,12 +55,15 @@ export function botDepartures(
         saved.parts.bots.saveBotOfferRow('botDeparture', botId, bot ? { ...row!, bot } : row)
         if (bot) {
           saved.removeBot(bot)
+          // Lists leave its home out, and a chat still open in it can go along. It stays so when the bot comes back.
+          saved.updateFolderWorkspace(bot.folderWorkspaceId, { isArchived: true })
         }
         await persistBotStore(saved)
       } catch (error) {
         saved.parts.bots.saveBotOfferRow('botDeparture', botId, before)
         if (bot) {
           saved.saveBot(bot)
+          saved.updateFolderWorkspace(bot.folderWorkspaceId, { isArchived: false })
         }
         throw error
       }
@@ -183,6 +186,11 @@ export function botDepartures(
     labels: (): [string, string][] =>
       (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([id, { state, label }]) =>
         state === 'gone' || !label ? [] : [[id, label]]
+      ),
+    /** The homes here of the bots that another computer has now. */
+    movedHomes: (): string[] =>
+      (deps().getStore()?.parts.bots.getBotDepartures() ?? []).flatMap(([, { state, bot }]) =>
+        state === 'gone' && bot ? [bot.folderWorkspaceId] : []
       ),
     /** Whether a message that comes in for this bot isn't taken now, as the bot is being moved or went. The
      *  caller confirms nothing, so it comes again. It ends the move, which waits until the bot has answered. */

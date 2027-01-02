@@ -36600,7 +36600,15 @@
         "size": "{{name}} couldn’t move: its folder is larger than 200 MB.",
         "update": "{{name}} couldn’t move: update Orca on {{computer}} first.",
         "offline": "{{name}} couldn’t move: {{computer}} didn’t answer.",
-        "other": "{{name}} couldn’t move: something went wrong."
+        "other": "{{name}} couldn’t move: something went wrong.",
+        "notInstalled": "{{name}} couldn’t move: {{agent}} can’t run on {{computer}}. Install or update it there, then try again."
+      },
+      "done": {
+        "leftOut": "Couldn’t come along: {{list}}.",
+        "left": "Changed in the last moment, so only on {{computer}}: {{list}}.",
+        "title": "{{name}} is on {{computer}} now.",
+        "unchecked": "Orca couldn’t check what changed in the last moment.",
+        "ok": "OK"
       },
       "stop": "Cancel",
       "resume": "Resume",
@@ -36615,12 +36623,8 @@
         "agentSignedOut": "It can’t work there until you sign in to {{agent}} on {{computer}}.",
         "programs": "Its tools need programs that aren’t on {{computer}}: {{list}}.",
         "title": "Move {{name}} to {{computer}}?",
-        "confirm": "Move"
-      },
-      "done": {
-        "leftOut": "Couldn’t come along: {{list}}.",
-        "left": "Changed in the last moment, so only on {{computer}}: {{list}}.",
-        "title": "{{name}} is on {{computer}} now."
+        "confirm": "Move",
+        "itsTools": "its tools"
       }
     }
   },
