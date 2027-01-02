@@ -211,7 +211,13 @@ export function prepareTerminalPaneMount(
     getManager: () => deps.managerRef.current,
     getContainer: () => deps.containerRef.current,
     getPtyIdForPane: (paneId) => paneTransports.get(paneId)?.getPtyId() ?? null,
-    getTabWideAgentHintLeafId: deps.getTabWideAgentHintLeafId
+    getTabWideAgentHintLeafId: deps.getTabWideAgentHintLeafId,
+    hasUndeliveredInput: () =>
+      [...paneTransports.values()].some((transport) => {
+        // Drops a hold past its grace, which would otherwise block parking until the 15-minute limit.
+        transport.isHoldingInput?.()
+        return transport.hasUndeliveredInput?.() === true
+      })
   })
   return {
     container,

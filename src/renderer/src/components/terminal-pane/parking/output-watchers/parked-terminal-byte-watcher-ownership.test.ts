@@ -10,6 +10,12 @@ import {
   probeTerminalProviderGoneSessions
 } from '@/components/terminal/provider-snapshots/terminal-provider-gone-sessions'
 import { terminalProviderAllowsParking } from '@/components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
+import { registerRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+import { TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { collectTerminalParkingPassCandidates } from '@/components/terminal/workspace-mounting/terminal-parking-pass-candidates'
+import type { TerminalParkingFoundation } from '@/components/terminal/workspace-mounting/use-terminal-parking-foundation'
+import { withholdUnparkableTerminalTabs } from '../retention/terminal-cold-park-withheld-tabs'
+import { selectRetentionForceParkedTerminalWorktrees } from '../retention/terminal-hidden-worktree-retention'
 import { isEvictionExemptTerminalTab } from '../retention/terminal-eviction-exempt-tabs'
 import { startParkedTerminalByteWatcher } from './parked-terminal-byte-watcher'
 import {
@@ -53,6 +59,17 @@ function seedTwoParkedTabs(settings: Partial<GlobalSettings> | null): void {
   })
 }
 
+const registerMountedPairedTab = (hasUndeliveredInput: () => boolean) =>
+  registerRuntimeTerminalTab({
+    tabId: 'paired',
+    worktreeId: 'wt',
+    getManager: () => null,
+    getContainer: () => null,
+    getPtyIdForPane: () => null,
+    getTabWideAgentHintLeafId: () => null,
+    hasUndeliveredInput
+  })
+
 afterEach(() => {
   flushPendingTerminalSideEffectBatches()
   vi.useRealTimers()
@@ -88,6 +105,113 @@ describe('parked terminal byte-watcher ownership', () => {
     expect(isEvictionExemptTerminalTab(tab, worktreeId)).toBe(true)
     markTerminalProviderSessionBound(ptyId)
     expect(exempt()).toBe(true)
+  })
+
+  it('keeps a paired tab mounted while typing held through an outage is undelivered, for 15 minutes at most', ({
+    onTestFinished
+  }) => {
+    const tab = makeTab({ id: 'paired', worktreeId: 'wt', ptyId: 'remote:env-1@@term_1' })
+    useAppStore.setState({
+      runtimeStatusByEnvironmentId: new Map([
+        [
+          'env-1',
+          {
+            checkedAt: 0,
+            status: {
+              runtimeId: 'runtime-1',
+              rendererGraphEpoch: 0,
+              graphStatus: 'ready',
+              authoritativeWindowId: null,
+              liveTabCount: 1,
+              liveLeafCount: 1,
+              capabilities: [TERMINAL_PAIRED_PARKING_RUNTIME_CAPABILITY]
+            }
+          }
+        ]
+      ]),
+      terminalLayoutsByTabId: {
+        paired: {
+          root: { type: 'leaf', leafId: LEAF_A },
+          activeLeafId: LEAF_A,
+          expandedLeafId: null
+        }
+      }
+    })
+    let undelivered = true
+    onTestFinished(registerMountedPairedTab(() => undelivered))
+    const parkAfter = (hiddenMs: number) => {
+      const { parkedTabIds, parkRecheckDeadlineMsByTabId } = withholdUnparkableTerminalTabs({
+        worktreeId: 'wt',
+        terminalTabs: [tab],
+        coldParkedTabIds: new Set(['paired']),
+        hiddenSinceByTabId: new Map([['paired', 0]]),
+        parkVerdictRecords: new Map(),
+        nowMs: hiddenMs
+      })
+      return {
+        parks: parkedTabIds.has('paired'),
+        recheckAt: parkRecheckDeadlineMsByTabId.get('paired')
+      }
+    }
+
+    expect(parkAfter(360_000)).toEqual({ parks: false, recheckAt: 390_000 })
+    expect(parkAfter(900_000)).toEqual({ parks: true, recheckAt: undefined })
+    undelivered = false
+    expect(parkAfter(390_000)).toEqual({ parks: true, recheckAt: undefined })
+  })
+
+  it('force-parks a workspace with undelivered typing only from its own pass, once the typing is gone', ({
+    onTestFinished
+  }) => {
+    vi.useFakeTimers()
+    let undelivered = true
+    onTestFinished(registerMountedPairedTab(() => undelivered))
+    const ids = ['wt', 'other']
+    const controller = {
+      activeView: 'terminal',
+      activityTerminalPortals: [],
+      measurableBackgroundWorktreeIdsRef: { current: new Set() },
+      measuringTerminalWorktreeIdsRef: { current: new Set() },
+      mountedWorktreeIdsRef: { current: new Set(ids) },
+      pairedRuntimeParkingEnvironmentIds: new Set(),
+      pendingStartupByTabId: {},
+      renderedActiveWorktreeId: null,
+      tabsByWorktree: {
+        wt: [makeTab({ id: 'paired', worktreeId: 'wt', ptyId: 'remote:env-1@@term_1' })],
+        other: [makeTab({ id: 'tab', worktreeId: 'other', ptyId: 'remote:env-1@@term_2' })]
+      },
+      terminalParkingEnabled: true,
+      terminalSshParkingEnabled: true,
+      terminalWorktreeHiddenSinceRef: { current: new Map() },
+      terminalWorktreeParkCooldownUntilRef: { current: new Map() },
+      terminalWorktreeParkingTimersRef: { current: new Map() },
+      workspaceSurfaceIdSet: new Set(ids)
+    }
+    const forceParkedAfter = (nowMs: number, changed: string[]) => {
+      vi.setSystemTime(nowMs)
+      const pass = collectTerminalParkingPassCandidates(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: passes every TerminalParkingFoundation field collectTerminalParkingPassCandidates reads.
+        controller as unknown as TerminalParkingFoundation,
+        new Set(changed)
+      )
+      return [
+        ...selectRetentionForceParkedTerminalWorktrees({
+          worktrees: pass.retentionBudgetCandidates,
+          parkingEnabled: true,
+          retentionBudgetEnabled: true,
+          nowMs: pass.nowMs,
+          retentionLimit: 1
+        })
+      ]
+    }
+
+    forceParkedAfter(0, ['wt'])
+    forceParkedAfter(1_000, ['other'])
+    expect(forceParkedAfter(31_500, ['other'])).toEqual([])
+    expect(forceParkedAfter(32_000, ['wt'])).toEqual([])
+    expect(controller.terminalWorktreeParkCooldownUntilRef.current.get('wt')).toBe(62_000)
+    undelivered = false
+    expect(forceParkedAfter(62_500, ['wt'])).toEqual(['wt'])
   })
 
   it('delivers queued burst title facts across shared-PTY handoff and solo dispose without bouncing the hidden gate (STA-21584)', async () => {

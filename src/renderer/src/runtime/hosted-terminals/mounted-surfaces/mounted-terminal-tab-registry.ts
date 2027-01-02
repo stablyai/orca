@@ -14,6 +14,8 @@ export type RegisteredTerminalTab = {
   getContainer: () => HTMLDivElement | null
   getPtyIdForPane: (paneId: number) => string | null
   getTabWideAgentHintLeafId: () => string | null
+  /** Typing the host has not taken yet, which unmounting the tab would drop. */
+  hasUndeliveredInput: () => boolean
 }
 
 type RegisteredTerminalTabKey = string
