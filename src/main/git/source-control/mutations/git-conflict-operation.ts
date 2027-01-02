@@ -155,7 +155,8 @@ export async function refuseAbortOverIgnoredFile(
     try {
       target = (await readFile(path.join(gitDir, file), 'utf8')).trim()
     } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
+      // ENOTDIR would mean Git's folder was not found, not that the file is absent.
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         throw error
       }
     }
