@@ -5,8 +5,8 @@ import type {
   ConnectorDelivery,
   ConnectorDeliveryResult,
   ConnectorTrigger
-} from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorTurnAutomation } from '../../shared/connector-trigger-event-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorTurnAutomation } from '#shared/connectors/connector-trigger-event-contract'
 import type { TriggerDelivery } from './connector-triggers'
 import type { TurnAutomations } from './connector-turn-automations'
 import type { RecordHandled, ThreadMuteOutcome } from './connector-thread-mute'
@@ -15,6 +15,7 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import type { ConnectorAccountTransport } from './connector-transport'
 import type { ConnectorWakeSocketFactory } from './polling/connector-wake-socket'
 import type { RequestDelivery } from './connector-deliveries'
+import type { BotMarkNotes } from '../bots/move/bot-move-server'
 
 export type ConnectorRuntimeKind = 'desktop' | 'serve'
 
@@ -30,12 +31,19 @@ export type ConnectorMachine = {
   seam: () => ExternalConversationSeam | null
   conversationHost: () => ExternalConversationHost
   bots: () => ConnectorBot[]
+  /** What a list says beside its bots about those that ever moved (bot-move-server.ts). */
+  botMarks?: {
+    said: (account: string) => BotMarkNotes
+    heard: (account: string, said: BotMarkNotes, answer: BotMarkNotes) => void
+  }
   previewBots?: () => (account: string | null) => ConnectorBot[]
   /** A bounded wait, never rejecting, for what `bots` reads asynchronously: the first hello is whole. */
   beforeFirstHello?: () => Promise<void>
   /** Awaited before each hello: a share list still being written is not said yet. */
   sharesSaved?: () => Promise<void>
   triggers: () => ConnectorTrigger[]
+  /** Leaves out what is for a bot that is being moved: it stays unconfirmed. Absent, all are taken. */
+  deliveriesToTake?: (raws: readonly unknown[]) => readonly unknown[]
   /** Hands a matched event to its bot automation; false once the automation no longer takes it. */
   runTrigger: (delivery: TriggerDelivery) => Promise<boolean>
   /** The automations a bot's start or send also carries, run in that turn; null for none. */
@@ -51,6 +59,8 @@ export type ConnectorMachine = {
   webhookNotice?: (
     delivery: Extract<ConnectorDelivery, { kind: 'webhook_notice' }>
   ) => Promise<boolean>
+  /** Sends a file somebody accepted; false once it is gone. */
+  fileWanted?: (delivery: Extract<ConnectorDelivery, { kind: 'file_wanted' }>) => Promise<boolean>
   /** Holds the event for the wake of the bot whose worker owns the pull request, if one here does. */
   prEvent?: (delivery: Extract<ConnectorDelivery, { kind: 'pr_event' }>) => Promise<void>
   /** An invite on a bot's share list signed in as an Orca account; false once the share isn't that email's. */

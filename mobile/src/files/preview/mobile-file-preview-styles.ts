@@ -142,8 +142,8 @@ export const chatAttachmentPreviewStylesSheet = themedStyleSheet((colors, scheme
     gap: spacing.md,
     paddingHorizontal: spacing.md
   },
-  backButton: {
-    width: 36,
+  textButton: {
+    minWidth: 36,
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',

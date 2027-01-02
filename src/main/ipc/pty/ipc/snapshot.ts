@@ -1,15 +1,15 @@
 import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import type { PtyMainBufferSnapshot } from '../../../../shared/terminal/replay/pty-main-buffer-snapshot'
+import type { PtyMainBufferSnapshot } from '#shared/terminal/replay/pty-main-buffer-snapshot'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
-import { providerSnapshotRequiredPtys } from '../delivery/visibility-state'
-import type { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
+import { providerSnapshotRequiredPtys } from '../../../pty/delivery/visibility-state'
+import type { PtyPendingDataDrainQueue } from '../../../pty/delivery/pty-pending-data-drain-queue'
 import {
   getPtyRendererDeliveryDebugSnapshot,
   installPowerSignalBreadcrumbs,
   resetPtyRendererDeliveryDebug,
   type PtyRendererDeliveryDebugSnapshot
-} from '../delivery/debug'
+} from '../../../pty/delivery/debug'
 
 function normalizeSnapshotScrollbackRows(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -37,6 +37,7 @@ export function installPtySnapshotIpcHandlers(deps: {
       const scrollbackRows = normalizeSnapshotScrollbackRows(args.opts?.scrollbackRows)
       try {
         const runtimeSeqBeforeSnapshot = runtime.parts.output.getPtyOutputSequence(args.id)
+        const sentBeforeSnapshot = pendingData.get(args.id)?.startSeq ?? runtimeSeqBeforeSnapshot
         const providerSnapshotRequired = providerSnapshotRequiredPtys.has(args.id)
         const providerSnapshot = providerSnapshotRequired
           ? await tryGetProviderForPty(args.id)?.getBufferSnapshot?.(args.id, {
@@ -47,11 +48,14 @@ export function installPtySnapshotIpcHandlers(deps: {
         if (providerSnapshotRequired && !providerSnapshot) {
           return null
         }
-        const image =
+        const { screens } = runtime.parts
+        let image =
           providerSnapshot ??
-          (await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer(args.id, {
-            scrollbackRows
-          }))
+          (await screens.serializeHiddenOutputRecoveryBuffer(args.id, { scrollbackRows }))
+        // A capture still running for an earlier reader misses output the pane already shows.
+        if (!providerSnapshot && image?.seq !== undefined && image.seq < sentBeforeSnapshot) {
+          image = await screens.serializeHiddenOutputRecoveryBuffer(args.id, { scrollbackRows })
+        }
         if (!image) {
           return null
         }
@@ -87,13 +91,18 @@ export function installPtySnapshotIpcHandlers(deps: {
 
   ipcMain.handle(
     'pty:getPlaceholderImages',
-    (_event, args: { id?: unknown; imageIds?: unknown }): string[] => {
+    async (
+      _event,
+      args: { id?: unknown; imageIds?: unknown; screen?: unknown; paintedSeq?: unknown }
+    ): Promise<string[]> => {
       if (!runtime || typeof args?.id !== 'string' || !Array.isArray(args.imageIds)) {
         return []
       }
       return runtime.parts.screens.readPlaceholderImageCommands(
         args.id,
-        new Set(args.imageIds.filter((imageId) => Number.isInteger(imageId)))
+        new Set(args.imageIds.filter((imageId) => Number.isInteger(imageId))),
+        args.screen === 'alternate' ? 'alternate' : 'normal',
+        typeof args.paintedSeq === 'number' ? args.paintedSeq : undefined
       )
     }
   )

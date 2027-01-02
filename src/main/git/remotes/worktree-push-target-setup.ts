@@ -1,12 +1,12 @@
-import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
+import type { GitPushTarget } from '#shared/worktree/types'
 import {
   findGitRemoteNameByFetchUrl,
   parseGitRemoteFetchUrls
-} from '../../../shared/git/remotes/git-remote-url-index'
+} from '#shared/git/remotes/git-remote-url-index'
 import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
-import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
-import { canonicalHostedReviewBranchIdentity } from '../../../shared/worktree/hosted-review/hosted-review-links'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
+import { canonicalHostedReviewBranchIdentity } from '#shared/worktree/hosted-review/hosted-review-links'
 import { probeExactRefs, probeExactRefsViaForEachRef } from '../refs/resolution/exact-ref-probe'
 import {
   remoteHasOrcaProvenance,
@@ -18,8 +18,12 @@ import {
   buildNarrowForkFetchRefspec,
   ensureRemoteAlsoTracksBranch,
   ensureRemoteTracksBranchNarrowly,
-  forkFetchExcludesBranch
+  forkFetchExcludesBranch,
+  getRemoteFetchRefspecs
 } from '../refs/fork-remotes/fork-remote-refspec'
+
+/** Runs one read-and-write of a repository's Git config at a time. */
+export type ForkRemoteConfigQueue = <T>(write: () => Promise<T>) => Promise<T>
 
 // One remote -v avoids a subprocess per configured remote (#17914).
 async function readRemotesVerbose(execGit: GitRemoteExec, repoPath: string): Promise<string> {
@@ -70,7 +74,7 @@ export async function remoteAlreadyMatchesUrl(
 }
 
 // Deferred materialization still needs upstream; resolve local HEAD because collision-renamed branches differ from the PR head.
-export async function resolveCheckedOutBranchName(
+async function resolveCheckedOutBranchName(
   execGit: GitRemoteExec,
   repoPath: string
 ): Promise<string | null> {
@@ -92,7 +96,7 @@ function parseRemoteNamesFromVerbose(remotesVerbose: string): Set<string> | unde
   return names.size ? names : undefined
 }
 
-export async function ensureUniqueRemoteName(
+async function ensureUniqueRemoteName(
   execGit: GitRemoteExec,
   repoPath: string,
   preferred: string,
@@ -159,12 +163,55 @@ export async function trackReusedForkBranch(
   await track(execGit, repoPath, remoteName, branchName)
 }
 
+async function configureForkRemote(
+  execGit: GitRemoteExec,
+  repoPath: string,
+  { remoteName: preferredName, branchName }: GitPushTarget,
+  remoteUrl: string,
+  isRemoteCreatedByKnownWorktree: (existingRemote: string) => boolean
+): Promise<{ remoteName: string; remoteCreated: boolean; remoteAddedHere: boolean }> {
+  const remotesVerbose = await readRemotesVerbose(execGit, repoPath)
+  const existingRemote = findGitRemoteNameByFetchUrl(remotesVerbose, (candidateUrl) =>
+    sameGitHubRemoteUrl(candidateUrl, remoteUrl)
+  )
+  if (existingRemote) {
+    // Reused Orca remotes retain ownership so removing the final worktree can reclaim them.
+    const remoteCreated = isRemoteCreatedByKnownWorktree(existingRemote)
+    // The migration sweep may drop a wide rule before this branch is stored, so narrow owned remotes now.
+    await trackReusedForkBranch(execGit, repoPath, existingRemote, branchName, remoteCreated)
+    return { remoteName: existingRemote, remoteCreated, remoteAddedHere: false }
+  }
+  const remoteName = await ensureUniqueRemoteName(
+    execGit,
+    repoPath,
+    preferredName,
+    parseRemoteNamesFromVerbose(remotesVerbose)
+  )
+  // Restrict branches and tags at creation so even transient config cannot import the whole fork.
+  await execGit(
+    ['remote', 'add', '-t', branchName, '--no-tags', '--', remoteName, remoteUrl],
+    repoPath
+  )
+  try {
+    // Rewrite -t's literal refspec to the trailing-* form that tolerates deleted branches.
+    await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, branchName)
+    // Git config provenance survives store purge and is removed with the remote.
+    await execGit(['config', `remote.${remoteName}.orca-created`, 'true'], repoPath)
+  } catch (error) {
+    // Failed provenance setup must roll back or cleanup cannot reclaim the half-configured remote.
+    await execGit(['remote', 'remove', '--', remoteName], repoPath).catch(() => {})
+    throw error
+  }
+  return { remoteName, remoteCreated: true, remoteAddedHere: true }
+}
+
 export async function prepareWorktreePushTargetWithExec(
   execGit: GitRemoteExec,
   repoPath: string,
   target: GitPushTarget,
   isRemoteCreatedByKnownWorktree: (existingRemote: string) => boolean,
-  isAuthenticatedGitHubHost: (host: string) => Promise<boolean>
+  isAuthenticatedGitHubHost: (host: string) => Promise<boolean>,
+  queueConfig: ForkRemoteConfigQueue = (write) => write()
 ): Promise<GitPushTarget> {
   const { remoteCreated: _ignoredRemoteCreated, ...sanitizedTarget } = target
   let remoteName = target.remoteName
@@ -174,49 +221,19 @@ export async function prepareWorktreePushTargetWithExec(
   if (target.remoteUrl) {
     const { remoteUrl } = target
     const remotesVerbose = await readRemotesVerbose(execGit, repoPath)
-    const existingRemote = findGitRemoteNameByFetchUrl(remotesVerbose, (candidateUrl) =>
+    const isConfigured = findGitRemoteNameByFetchUrl(remotesVerbose, (candidateUrl) =>
       sameGitHubRemoteUrl(candidateUrl, remoteUrl)
     )
-    if (existingRemote) {
-      remoteName = existingRemote
-      // Reused Orca remotes retain ownership so removing the final worktree can reclaim them.
-      remoteCreated = isRemoteCreatedByKnownWorktree(existingRemote)
-      // The migration sweep may drop a wide rule before this branch is stored, so narrow owned remotes now.
-      await trackReusedForkBranch(execGit, repoPath, remoteName, target.branchName, remoteCreated)
-    } else {
-      let checkedAuth = false
-      const known = await isKnownPushTargetHost(remotesVerbose, remoteUrl, (host) => {
-        checkedAuth = true
-        return isAuthenticatedGitHubHost(host)
-      })
-      if (!known) {
-        throw new Error('Invalid PR push target remote URL.')
-      }
-      remoteName = await ensureUniqueRemoteName(
-        execGit,
-        repoPath,
-        target.remoteName,
-        // A separate auth check may have taken long enough for the remote list to change.
-        checkedAuth ? undefined : parseRemoteNamesFromVerbose(remotesVerbose)
-      )
-      // Restrict branches and tags at creation so even transient config cannot import the whole fork.
-      await execGit(
-        ['remote', 'add', '-t', target.branchName, '--no-tags', '--', remoteName, target.remoteUrl],
-        repoPath
-      )
-      remoteAddedHere = true
-      try {
-        // Rewrite -t's literal refspec to the trailing-* form that tolerates deleted branches.
-        await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, target.branchName)
-        // Git config provenance survives store purge and is removed with the remote.
-        await execGit(['config', `remote.${remoteName}.orca-created`, 'true'], repoPath)
-      } catch (error) {
-        // Failed provenance setup must roll back or cleanup cannot reclaim the half-configured remote.
-        await execGit(['remote', 'remove', '--', remoteName], repoPath).catch(() => {})
-        throw error
-      }
-      remoteCreated = true
+    // The auth check can use the network, so it stays out of the queue.
+    if (
+      !isConfigured &&
+      !(await isKnownPushTargetHost(remotesVerbose, remoteUrl, isAuthenticatedGitHubHost))
+    ) {
+      throw new Error('Invalid PR push target remote URL.')
     }
+    ;({ remoteName, remoteCreated, remoteAddedHere } = await queueConfig(() =>
+      configureForkRemote(execGit, repoPath, target, remoteUrl, isRemoteCreatedByKnownWorktree)
+    ))
   }
 
   try {
@@ -231,9 +248,13 @@ export async function prepareWorktreePushTargetWithExec(
       (args) => execGit(args, repoPath)
     )
   } catch (error) {
-    // Failed creation has no future removal event; roll back only this call's remote, preserving reused siblings.
+    // Failed creation has no future removal event; roll back only this call's remote, unless a sibling added its branch.
     if (remoteAddedHere) {
-      await execGit(['remote', 'remove', '--', remoteName], repoPath).catch(() => {})
+      await queueConfig(async () => {
+        if ((await getRemoteFetchRefspecs(execGit, repoPath, remoteName)).length === 1) {
+          await execGit(['remote', 'remove', '--', remoteName], repoPath).catch(() => {})
+        }
+      })
     }
     throw error
   }

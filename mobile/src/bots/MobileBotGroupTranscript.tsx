@@ -1,33 +1,41 @@
-import { useCallback, useMemo, useRef, type ReactNode, type Ref } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+  type Ref
+} from 'react'
 import {
   Platform,
-  Pressable,
   ScrollView,
-  Text,
   View,
   type HostInstance,
+  type ViewStyle,
   type ScrollViewInstance
 } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
-import {
-  MobileNativeChatPinchZoom,
-  useMobileNativeChatPinchGesture
-} from '../session/native-chat/transcript/viewport/mobile-native-chat-pinch-zoom'
-import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
-import { typography } from '../theme/mobile-theme'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { useNativeChatTextSettingsFollowingShell } from '../session/native-chat/preferences/native-chat-text-settings'
+import { mobileNativeChatListHeader } from '../session/native-chat/transcript/viewport/mobile-native-chat-list-header'
+import { stylesSheet as chatStylesSheet } from '../session/native-chat/mobile-native-chat-view-styles'
+import type { OlderPagePhase } from '../session/native-chat/transcript/ingestion/use-mobile-older-page-loader'
 import {
   distanceFromTail,
   useMobileNativeChatTailFollow
 } from '../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
+import { MobileNativeChatLeaveTailContext } from '../session/native-chat/transcript/viewport/mobile-native-chat-leave-tail-context'
 import { MobileNativeChatFloatingControls } from '../session/native-chat/lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatEmptyStateView } from '../session/native-chat/transcript/viewport/MobileNativeChatEmptyStateView'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
+import type { BotGroupTranscript } from '#shared/bots/groups/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { registerStatusBarTapScroller } from '../platform/status-bar/status-bar-tap-scrollers'
 import { groupStylesSheet } from './mobile-bot-group-styles'
+import { useBotGroupReadingPlace } from './bot-group-reading-place'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -39,6 +47,14 @@ import {
 import { useThemedStyles } from '../theme/themed-styles'
 
 const READER_SCROLL_MS = 300
+// `useBotGroupReadingPlace` keeps the reader's place, so the browser must not correct it too. RN Web passes
+// it through to CSS; ViewStyle doesn't name it.
+const roomScroller: ViewStyle & { overflowAnchor: 'none'; touchAction: 'pan-x pan-y' } = {
+  flex: 1,
+  overflowAnchor: 'none',
+  // No two-finger zoom of the whole page.
+  touchAction: 'pan-x pan-y'
+}
 const EMPTY_FACES = 34
 /** Names an empty room lists before "and N more". */
 const NAMED = 3
@@ -56,35 +72,84 @@ function memberNames(members: readonly { name: string }[], t: Translate): string
     : t('bots.groups.andNames', '{{names}} and {{last}}', { names: listed.join(', '), last })
 }
 
-export function MobileBotGroupTranscript({
-  client,
-  roomId,
-  data,
-  members,
-  onLoadEarlier,
-  endRef,
-  children
-}: {
+type RoomRowsProps = {
   client: RpcClient
   /** The group's id for its original room, a thread's id for that thread. */
   roomId: string
-  data: BotGroupTranscript | null
-  /** Who is in the room, for its empty state. */
-  members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
-  onLoadEarlier?: LoadEarlier
+  data: BotGroupTranscript
+  /** The post the reader sent last: sending goes to the end. */
+  sentId: string | undefined
+  earlierPhase: OlderPagePhase
+  onLoadEarlier: LoadEarlier
   /** Marks the end of the newest row. */
   endRef: Ref<HostInstance>
   children: (fontScale: number, jump: MobileBotGroupQuestionJump) => ReactNode
+}
+
+export function MobileBotGroupTranscript({
+  members,
+  empty,
+  ...room
+}: RoomRowsProps & {
+  /** The room has no posts, sent or still being sent. */
+  empty: boolean
+  /** Who is in the room, for its empty state. */
+  members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
 }) {
+  const t = useMobileTranslation()
+  const { data, roomId } = room
+  if (!empty) {
+    return <RoomRows key={roomId} {...room} />
+  }
+  // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.
+  return (
+    <MobileNativeChatEmptyStateView
+      picture={<MobileBotFaceStack faces={members} slot={EMPTY_FACES} />}
+      copy={{
+        title:
+          roomId === data.group.id
+            ? data.group.name
+            : t('bots.groups.newThread', 'New thread in {{name}}', { name: data.group.name }),
+        // The bots list may not have loaded yet; no names is better than " are here."
+        subtitle:
+          members.length > 0
+            ? t('bots.groups.membersHere', '{{names}} are here.', {
+                names: memberNames(members, t),
+                count: members.length
+              })
+            : ''
+      }}
+    />
+  )
+}
+
+function RoomRows({
+  client,
+  roomId,
+  data,
+  sentId,
+  earlierPhase,
+  onLoadEarlier,
+  endRef,
+  children
+}: RoomRowsProps) {
   const styles = useThemedStyles(groupStylesSheet)
   const t = useMobileTranslation()
-  const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
-  const hasItems = Boolean(data?.messages.length)
-  const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems })
+  const { fontScale } = useNativeChatTextSettingsFollowingShell()
+  const chatStyles = useThemedStyles(chatStylesSheet)
+  const tail = useMobileNativeChatTailFollow({ scopeKey: roomId, hasItems: true })
+  const { jumpToTail } = tail
   const attach = tail.listProps.ref
   // The page's ScrollView reports no drags, so a scroll right after the reader's touch is theirs.
   const readerAt = useRef(0)
   const scrollRef = useRef<ScrollViewInstance | null>(null)
+  const rowsRef = useRef<HostInstance | null>(null)
+  // Before the reading place, so sending from further up already counts as following.
+  useLayoutEffect(() => {
+    if (sentId !== undefined) {
+      jumpToTail()
+    }
+  }, [sentId, jumpToTail])
   const { jump, cancel } = useMobileBotGroupQuestionJump(
     scrollRef,
     roomId,
@@ -96,6 +161,21 @@ export function MobileBotGroupTranscript({
     readerAt.current = Date.now()
     cancel()
   }
+  const place = useBotGroupReadingPlace(
+    scrollRef,
+    rowsRef,
+    tail.pageListProps.isFollowing,
+    noteReader
+  )
+  const loadEarlier = () => void onLoadEarlier(place.current?.atRest)
+  const loadEarlierNearTop = () => {
+    if (data.hasEarlier && earlierPhase === 'idle' && place.current?.wantsEarlier()) {
+      loadEarlier()
+    }
+  }
+  // A page too short to scroll leaves the reader at the top, with no scroll to ask for the next.
+  const onRoomDrawn = useEffectEvent(loadEarlierNearTop)
+  useEffect(() => onRoomDrawn(), [data, earlierPhase])
   const byReader = (scroll: () => void) => () => {
     cancel()
     scroll()
@@ -123,7 +203,7 @@ export function MobileBotGroupTranscript({
     },
     [attach, cancel]
   )
-  const folderId = data?.group.folderWorkspaceId
+  const folderId = data.group.folderWorkspaceId
   const conversation = useMemo(() => ({ surfaceId: `group:${roomId}`, sessionId: null }), [roomId])
   const imageSource = useMemo(
     () => (folderId ? { client, worktreeId: folderWorkspaceKey(folderId) } : undefined),
@@ -131,28 +211,6 @@ export function MobileBotGroupTranscript({
   )
   // Memoized so local tail-follow state changes on scroll never rebuild loaded posts.
   const renderedPosts = useMemo(() => children(fontScale, jump), [children, fontScale, jump])
-  // A loaded room with no messages yet: who is in it, its name, and their names, as an empty chat shows.
-  if (data?.messages.length === 0) {
-    return (
-      <MobileNativeChatEmptyStateView
-        picture={<MobileBotFaceStack faces={members} slot={EMPTY_FACES} />}
-        copy={{
-          title:
-            roomId === data.group.id
-              ? data.group.name
-              : t('bots.groups.newThread', 'New thread in {{name}}', { name: data.group.name }),
-          // The bots list may not have loaded yet; no names is better than " are here."
-          subtitle:
-            members.length > 0
-              ? t('bots.groups.membersHere', '{{names}} are here.', {
-                  names: memberNames(members, t),
-                  count: members.length
-                })
-              : ''
-        }}
-      />
-    )
-  }
   return (
     <MobileNativeChatRowOverlaysHost
       conversation={conversation}
@@ -160,40 +218,36 @@ export function MobileBotGroupTranscript({
       linkOpenMode="ask"
     >
       <GestureHandlerRootView style={styles.grow}>
-        <MobileNativeChatPinchZoom gesture={pinchGesture}>
-          <ScrollView
-            ref={ref}
-            keyboardShouldPersistTaps="handled"
-            style={styles.grow}
-            contentContainerStyle={styles.transcript}
-            onContentSizeChange={tail.pinToTailAfterContentResize}
-            onLayout={tail.pinToTail}
-            onScroll={(event) =>
-              Platform.OS === 'web'
-                ? tail.pageListProps.onEndDistance(
-                    distanceFromTail(event.nativeEvent),
-                    Date.now() - readerAt.current < READER_SCROLL_MS
-                  )
-                : tail.recordScrollMetrics(event.nativeEvent)
+        <ScrollView
+          ref={ref}
+          keyboardShouldPersistTaps="handled"
+          style={roomScroller}
+          contentContainerStyle={styles.transcript}
+          onContentSizeChange={tail.pinToTailAfterContentResize}
+          onLayout={tail.pinToTail}
+          onScroll={(event) => {
+            tail.recordScrollMetrics(event.nativeEvent)
+            if (Platform.OS === 'web') {
+              const fromEnd = distanceFromTail(event.nativeEvent)
+              // A fling's last scroll comes long after the touch; one that reaches the end follows again.
+              const byReader = Date.now() - readerAt.current < READER_SCROLL_MS || fromEnd <= 1
+              tail.pageListProps.onEndDistance(fromEnd, byReader)
             }
-            onTouchMove={noteReader}
-            onScrollBeginDrag={byReader(tail.beginUserScroll)}
-            onScrollEndDrag={tail.endUserDrag}
-            onMomentumScrollBegin={tail.beginMomentum}
-            onMomentumScrollEnd={tail.endMomentum}
-            scrollEventThrottle={32}
-          >
-            {data?.hasEarlier && onLoadEarlier ? (
-              <Pressable accessibilityRole="button" onPress={() => void onLoadEarlier()}>
-                <Text style={[styles.notice, scaledType(typography.metaSize, fontScale, 4)]}>
-                  {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
-                </Text>
-              </Pressable>
-            ) : null}
-            {renderedPosts}
-            <View ref={endRef} />
-          </ScrollView>
-        </MobileNativeChatPinchZoom>
+            loadEarlierNearTop()
+          }}
+          onTouchMove={noteReader}
+          onScrollBeginDrag={byReader(tail.beginUserScroll)}
+          onScrollEndDrag={tail.endUserDrag}
+          onMomentumScrollBegin={tail.beginMomentum}
+          onMomentumScrollEnd={tail.endMomentum}
+          scrollEventThrottle={32}
+        >
+          {mobileNativeChatListHeader(data.hasEarlier, earlierPhase, loadEarlier, chatStyles, t)}
+          <MobileNativeChatLeaveTailContext value={tail.onRowToggle}>
+            <View ref={rowsRef}>{renderedPosts}</View>
+          </MobileNativeChatLeaveTailContext>
+          <View ref={endRef} />
+        </ScrollView>
         <MobileNativeChatFloatingControls
           showJumpToTail={tail.showJumpToTail}
           onJumpToTail={byReader(tail.jumpToTail)}

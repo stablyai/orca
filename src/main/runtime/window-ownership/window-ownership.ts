@@ -1,16 +1,16 @@
-import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
-import type { WindowItemRemap } from '../../../shared/window-ownership/window-claim-workspace-migration'
+import type { ItemGoneEvent } from '#shared/window-ownership/window-claim-mutations'
+import type { WindowItemRemap } from '#shared/window-ownership/window-claim-workspace-migration'
 import type {
   PrunedRestoreClaimsResult,
   RestoredWindowClaimRecord
-} from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   type WindowClaim,
   type WindowOwnershipSnapshot,
   type WindowOwnershipView,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type {
   ClaimOptions,
   ClaimResult,
@@ -18,7 +18,7 @@ import type {
   WindowBoundsRect,
   WindowMoveDestinationsResult,
   WindowOwnershipListResult
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { LayoutTab } from '#shared/workspace-layout/workspace-layout-model'
 import {
@@ -165,6 +165,11 @@ export class WindowOwnershipService {
   hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
   ownerOf = (ws: WorkspaceIdentity): string => this.groups.ownerOfTab(ws, null)
   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
+  /** The window drawing this tab is open but not listening yet: it is starting or reloading. */
+  isTabWindowStarting = (ws: WorkspaceIdentity, tabId: string): boolean => {
+    const windowKey = this.groups.ownerOfTab(ws, tabId)
+    return this.ports.windows.isLive(windowKey) && !this.ports.windows.isReady(windowKey)
+  }
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
   waitForOwnershipSettled = (): Promise<void> => this.mutationQueue
   claimsSnapshot = (): WindowOwnershipSnapshot => this.state.claimsSnapshot()

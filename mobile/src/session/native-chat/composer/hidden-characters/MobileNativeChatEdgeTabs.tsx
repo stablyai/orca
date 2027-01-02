@@ -9,7 +9,7 @@ import { paddedIconButton } from '../../../../components/code-presentation/Mobil
 import { queuedMessageStylesSheet } from '../../input/queued-messages/mobile-native-chat-queued-message-styles'
 import { MobileNativeChatQuoteTab, quoteTabStylesSheet } from '../quotes/MobileNativeChatQuoteTab'
 import type { MobileNativeChatHiddenCharacters } from './use-mobile-native-chat-hidden-characters'
-import { hiddenCharacterRemovalNotice } from '../../../../../../src/shared/text/prompt-hidden-characters'
+import { hiddenCharacterRemovalNotice } from '#shared/text/prompt-hidden-characters'
 
 /** The composer's top-edge tabs about text added from outside: the selected-reply quote offer and
  *  what hidden characters left the draft. */
@@ -35,9 +35,11 @@ export function MobileNativeChatEdgeTabs({
     <>
       {editSession ? null : (
         <MobileNativeChatQuoteTab
-          value={value}
-          fieldRef={fieldRef}
-          onChangeText={(next) => onChangeText(hidden.stripEdit(value, next))}
+          composer={{
+            value,
+            fieldRef,
+            onChangeText: (next) => onChangeText(hidden.stripEdit(value, next))
+          }}
         />
       )}
       {hidden.removal ? (

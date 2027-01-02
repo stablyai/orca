@@ -10,10 +10,12 @@ import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import type { Element, ElementContent, Root, Text } from 'hast'
+import { rehypeMarkdownPreviewColumnWidths } from './markdown-preview-table-layout'
 import { visitParents } from 'unist-util-visit-parents'
 import { remarkMarkdownDocLinks } from '../../markdown/documents/markdown-doc-links'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
 import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../../../../../../shared/github/markdown/github-callouts'
+import { remarkCjkStrikethrough } from '#shared/markdown/remark-cjk-emphasis'
 import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-github-callouts'
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
 import { remarkSkipImpossibleGfm } from '../../../../../../shared/markdown/remark-gfm-probes'
@@ -207,6 +209,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkSkipImpossibleGfm,
   remarkAutolinkLiteralProseBoundary,
   remarkCjkFriendly,
+  remarkCjkStrikethrough,
   remarkGitHubCallouts,
   remarkLineBreaks,
   remarkGfmTagFilter,
@@ -221,7 +224,8 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   rehypeNamedAnchorIds,
   [rehypeSanitize, markdownPreviewSanitizeSchema],
   rehypeNormalizePreBreaks,
-  rehypeSlug
+  rehypeSlug,
+  rehypeMarkdownPreviewColumnWidths
 ]
 function isHighlightedCodeElement(element: Element): boolean {
   if (element.tagName !== 'code' || element.children.length === 0) {

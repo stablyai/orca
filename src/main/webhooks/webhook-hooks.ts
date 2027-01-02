@@ -26,7 +26,7 @@ type HookChange = NonNullable<LedgerHook['change']>
 const STALE_INTENT_MS = 10 * 60 * 1000
 const MINT_ATTEMPTS = 3
 
-export const WEBHOOKS_UNSUPPORTED = "Orca Cloud doesn't support webhooks yet."
+const WEBHOOKS_UNSUPPORTED = "Orca Cloud doesn't support webhooks yet."
 export const WEBHOOKS_NOT_CONNECTED =
   "This Orca isn't connected to Orca Cloud, so it can't make a webhook. Sign in to Orca and try again."
 
@@ -71,7 +71,7 @@ export function dropWebhookRule<T>(
       )
 }
 
-export type WebhookHooksDeps = {
+type WebhookHooksDeps = {
   ledger: WebhookHostLedger
   cloud: WebhookCloudCalls
   automations: {
@@ -217,6 +217,10 @@ export class WebhookHooks {
   }
 
   private async reconcileOnce(): Promise<void> {
+    // Hooks without their intents would look abandoned.
+    if (this.deps.ledger.isUnread()) {
+      return
+    }
     const wanted = new Map<string, 'live' | 'paused'>()
     for (const automation of this.deps.automations.list()) {
       const rule = automationWebhookTrigger(automation)

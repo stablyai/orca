@@ -4,6 +4,8 @@
 
 # Checks
 
+For end-to-end branch review and PR submission, use [review-and-submit](docs/agents-md-refs/review-and-submit/SKILL.md).
+
 CI runs everything on every push, and this machine is shared with other agents. Local checks only catch what you'd be embarrassed to push.
 
 - **Your own scripts count too.** Fuzzers, simulators, benchmarks and before/after comparisons use at most 2 workers and the smallest sample that answers the question. Never one worker per core.

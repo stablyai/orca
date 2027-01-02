@@ -66,7 +66,6 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'page-metadata-worker-entry',
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
-  'worktree-stat-worker-entry',
   'worker-thread-child-process-entry',
   'browser-extension-manifest-worker-entry',
   'cdp-screenshot-stitch-worker-entry'
@@ -120,6 +119,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}yaml`, priority: 66.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-page-parser`, priority: 66.25 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-shared`, priority: 66 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-job`, priority: 65.75 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-login-shell`, priority: 65.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-watchdog`, priority: 65 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-scanner-shared`, priority: 63.5 },
@@ -129,7 +129,9 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`, priority: 62.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`, priority: 61.5 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree-shared`, priority: 61.2 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree`, priority: 61 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree-lazy`, priority: 60.8 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-light`, priority: 60.7 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`, priority: 60.6 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light`, priority: 60.5 },
@@ -156,6 +158,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
   { name: 'packed-worker-light', priority: 32 },
   { name: 'packed-worker-extensions', priority: 32 },
+  { name: 'packed-worker-sax', priority: 32 },
   { name: 'packed-worker-watchdog', priority: 31.5 },
   { name: 'packed-worker-stt', priority: 31.2 },
   { name: 'packed-worker-zodfree', priority: 31 },
@@ -170,11 +173,13 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend', priority: 24 },
   { name: 'packed-backend-deferred', priority: 23.95 },
   { name: 'packed-backend-plugin-startup', priority: 23.92 },
+  { name: 'packed-backend-lazy-plugin-catalog', priority: 23.915 },
   // Above every lazy domain so none of them is required by it.
   { name: PACKED_BACKEND_AGENT_SESSION_CHUNK, priority: 23.91 },
   { name: PACKED_BACKEND_ORCHESTRATION_DB_CHUNK, priority: 23.905 },
   // Above every lazy domain: in the workspace domain the runner would load every other domain with it.
   { name: PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK, priority: 23.9025 },
+  { name: 'packed-backend-lazy-browser-shared', priority: 23.901 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({

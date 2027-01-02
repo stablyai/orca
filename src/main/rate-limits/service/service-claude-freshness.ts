@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 export const MIN_REFETCH_MS = 5 * 60 * 1000
@@ -6,6 +6,7 @@ const CLAUDE_HELD_AUTH_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'stale-token',
   'missing-credentials',
   'missing-scope',
+  'no-subscription',
   'usage-unavailable'
 ])
 
@@ -294,6 +295,7 @@ export function isIdenticalClaudeObservation(
     am?.authProvenance === bm?.authProvenance &&
     am?.retryAtMs === bm?.retryAtMs &&
     am?.source === bm?.source &&
+    am?.hydrated === bm?.hydrated &&
     ar?.accountId === br?.accountId &&
     ar?.runtime === br?.runtime &&
     ar?.wslDistro === br?.wslDistro

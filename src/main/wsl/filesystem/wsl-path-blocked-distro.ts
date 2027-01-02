@@ -1,4 +1,4 @@
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
 import {
   readWslDistroRunningState,

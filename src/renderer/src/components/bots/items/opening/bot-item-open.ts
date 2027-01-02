@@ -16,12 +16,12 @@ import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/rou
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
-import { botOfHomeWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { botItemPanel } from '../../../../../../shared/bots/items/bot-item-number-panel'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { botItemPanel } from '#shared/bots/items/bot-item-number-panel'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { ItemChatFollow } from './bot-item-beside-chat-open'
 import { seedBotItemView } from '../use-bot-item-view'
 
@@ -104,6 +104,7 @@ export async function openBotItemNumber(
     {
       item: String(number),
       newest: true,
+      ...(home.group ? {} : { saidBy: home.bot.id }),
       // A teammate's call must name the shared bot; an owner's item may be another bot's.
       ...(isSharedBotHost(home.bot.hostId) ? { botId: home.bot.id } : {})
     }
@@ -186,7 +187,7 @@ export function openBotItemReference(home: BotItemLinkHome, number: number, alwa
  *  With `ignoreAutomaticSelection`, nor does a workspace Orca selects by itself. */
 export function runBotItemLinkOpen(
   key: readonly (string | number)[],
-  open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>,
+  open: (signal: AbortSignal, openPage: typeof openBotHome) => Promise<void>,
   options?: { supersede?: boolean; ignoreAutomaticSelection?: boolean }
 ): Promise<void> {
   return runBotThreadOpen(
@@ -194,7 +195,8 @@ export function runBotItemLinkOpen(
     (signal) =>
       withBotThreadOpenNavigation(
         signal,
-        (navigate) => open(signal, (bot) => navigate(() => openBotHome(bot))),
+        (navigate) =>
+          open(signal, (bot, onNotified) => navigate(() => openBotHome(bot, onNotified))),
         options
       ),
     { ...options, opensItem: true }

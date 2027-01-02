@@ -4,6 +4,7 @@ import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/pag
 import {
   fitsDeviceStore,
   pageDraftRowBackend,
+  splitDraftRowKey,
   workspaceDraftRowKey,
   type DurableDraftRowBackend,
   type WorkspaceDraftScope
@@ -68,7 +69,7 @@ export type MarkdownDraftLocation = Omit<MarkdownDraftIndexEntry, 'refreshedAt'>
 export type PersistedMarkdownDraft = MarkdownDraftIndexEntry & DocumentEditDraft
 
 // Coalesce repeated index refreshes during active typing bursts while keeping index TTL close to its drafts.
-export const MARKDOWN_DRAFT_INDEX_REFRESH_MS = 60 * 1000
+const MARKDOWN_DRAFT_INDEX_REFRESH_MS = 60 * 1000
 
 export const sameWorkspaceDraftScope = (a: WorkspaceDraftScope, b: WorkspaceDraftScope): boolean =>
   a.hostId === b.hostId && a.worktreeId === b.worktreeId && a.executionHost === b.executionHost
@@ -109,7 +110,7 @@ const withWorkspaceIndex = <T>(
 ): Promise<T> => serializeByKey(pendingByWorkspace, key, () => op(pageDraftRowBackend(key)))
 
 /** Returns the index entry's stored `refreshedAt` on success, or `null` if the read/write failed. */
-export function registerMarkdownDraftLocation(
+function registerMarkdownDraftLocation(
   location: MarkdownDraftLocation,
   options?: { refresh?: boolean }
 ): Promise<number | null> {
@@ -203,13 +204,13 @@ export async function loadOrphanedMarkdownDrafts(
   let batch: MarkdownDraftIndexEntry[] = []
   while (batch.length > 0 || fromMemory.length > 0) {
     if (batch.length > 0) {
-      const store = readPageDeviceStore()
+      const store = readPageDeviceStore(scope.hostId)
       if (!store?.available()) {
         return undefined
       }
       const read = await store.read(
         'draft',
-        batch.map((entry) => markdownTabDraftKey(scope, entry.tabId))
+        batch.map((entry) => splitDraftRowKey(markdownTabDraftKey(scope, entry.tabId)).storeKey)
       )
       if (read.status !== 'ok') {
         return undefined
@@ -309,6 +310,7 @@ export function wrapMarkdownDraftBackend(
 ): DurableDraftRowBackend {
   slot.backend = draft
   return {
+    followOtherPages: draft.followOtherPages,
     async read() {
       const result = await draft.read()
       if (result.ok && slot.markdown && documentEditDraftSchema.safeParse(result.value).success) {

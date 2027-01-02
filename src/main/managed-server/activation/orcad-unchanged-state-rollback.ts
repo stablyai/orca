@@ -21,7 +21,7 @@ import {
 import { orcadSnapshotPath } from './orcad-incumbent-recovery'
 import type { OrcadSlotOptions } from './orcad-recovery-slot'
 
-export type OrcadUnchangedStateRollback =
+type OrcadUnchangedStateRollback =
   | { outcome: 'rolled-back'; record: OrcadActivationRecord }
   /** `retry` marks a refusal another run or a later boot may clear by itself. */
   | { outcome: 'refused'; code: string; retry: boolean; reason: string }

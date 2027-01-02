@@ -1,5 +1,5 @@
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { isMobileTuiAgentEnabled } from '../../../agents/mobile-tui-agents'
 import {
   NEW_WORKTREE_BLANK_AGENT,
@@ -24,6 +24,8 @@ export type WorkspaceAgentPicker = {
 export function useNewWorkspaceAgentSelection(args: {
   visible: boolean
   runtimeSettings: NewWorktreeRuntimeSettings | null
+  /** Still being read, and never read before: they name the default agent. */
+  settingsPending: boolean
   detection: WorkspaceAgentDetection
   /** The agent picked last time: null when none was, undefined until that is read. */
   lastAgentId: string | null | undefined
@@ -38,11 +40,13 @@ export function useNewWorkspaceAgentSelection(args: {
   formNotice?: string
 } {
   const t = useMobileTranslation()
-  const { ids, failed, unconfirmed, retry } = args.detection
+  const { ids: installed, failed, unconfirmed, retry } = args.detection
   const [selectedAgentState, setSelectedAgent] =
     useState<NewWorktreeAgentOption>(NEW_WORKTREE_BLANK_AGENT)
   const [agentOverriddenState, setAgentOverridden] = useState(false)
   const [lastAgentRead, setLastAgentRead] = useState(false)
+  // Only an explicit pick starts before the computer has named its default.
+  const ids = args.settingsPending && !agentOverriddenState ? null : installed
   const resolution = resolveNewWorktreeAgentSelection({
     visible: args.visible,
     selectedAgent: selectedAgentState,
@@ -58,17 +62,26 @@ export function useNewWorkspaceAgentSelection(args: {
       setAgentOverridden(true)
     }
   }
-  const visibleAgentOptions = NEW_WORKTREE_AGENT_OPTIONS.filter(
-    (agent: NewWorktreeAgentOption) =>
-      agent.id !== '__blank__' &&
-      !unconfirmed &&
-      ids?.has(agent.id) === true &&
-      isMobileTuiAgentEnabled(agent.id, args.runtimeSettings?.disabledTuiAgents)
+  const disabled = args.runtimeSettings?.disabledTuiAgents
+  const blankLabel = t('components.newWorktreeAgentSelection.blankTerminal', 'Blank terminal')
+  const blankAgent = useMemo(
+    () => ({ ...NEW_WORKTREE_BLANK_AGENT, label: blankLabel }),
+    [blankLabel]
   )
-  const blankAgent = {
-    ...NEW_WORKTREE_BLANK_AGENT,
-    label: t('components.newWorktreeAgentSelection.blankTerminal', 'Blank terminal')
-  }
+  // The model catalog depends on this list. Typing doesn't change which agents are installed.
+  const options = useMemo(
+    () => [
+      ...NEW_WORKTREE_AGENT_OPTIONS.filter(
+        (agent: NewWorktreeAgentOption) =>
+          agent.id !== '__blank__' &&
+          !unconfirmed &&
+          installed?.has(agent.id) === true &&
+          isMobileTuiAgentEnabled(agent.id, disabled)
+      ),
+      blankAgent
+    ],
+    [blankAgent, disabled, installed, unconfirmed]
+  )
   // After a failed check only Blank terminal can start: a kept pick isn't confirmed on this target.
   const canStartBlank = ids !== null || resolution.agentOverridden
   const canCreateWithAgent =
@@ -90,7 +103,7 @@ export function useNewWorkspaceAgentSelection(args: {
       setAgentOverridden(true)
     },
     picker: {
-      options: [...visibleAgentOptions, blankAgent],
+      options,
       selectedId: canCreateWithAgent ? resolution.selectedAgent.id : '',
       confirmSelection: () => {
         setSelectedAgent(resolution.selectedAgent)

@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import type { AgentModelJump } from './use-agent-model-rail'
 
 export type AgentModelPickerRow = {
   key: string
@@ -18,8 +19,12 @@ export type AgentModelPickerRow = {
   disabled?: boolean
   /** Shows or hides further rows in place, rather than picking anything. */
   toggles?: 'open' | 'closed'
+  /** The row to light among those it shows: the picked one, else the first. */
+  opened?: string
   /** The agent this row starts, and what the row chooses for it; `null` drops any choice. */
   setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices | null }
+  /** What the card says for a bot, whose own settings hold its model. */
+  bot?: AgentPickerChoice['bot']
   onSelect: (close: boolean) => void
 }
 
@@ -31,6 +36,27 @@ export type AgentModelPickerSectionContent = {
   loading?: boolean
   /** Keeps the 4-row pending slot height after settling so lower groups do not shift. */
   reservedHeight?: boolean
+  /** Folds the group again, once opened past its first rows. */
+  onFold?: () => void
+  /** Its places on the rail: itself, or each of its agents. */
+  jumps?: AgentModelJump[]
+}
+
+export function modelJumpTarget(
+  sections: readonly AgentModelPickerSectionContent[],
+  to: AgentModelJump
+): AgentModelPickerRow | undefined {
+  if (to.isRow) {
+    for (const section of sections) {
+      const row = section.rows.find((item) => item.key === to.key)
+      if (row) {
+        return row
+      }
+    }
+    return undefined
+  }
+  const rows = sections.find((section) => section.key === to.key)?.rows ?? []
+  return rows.find((row) => row.current && !row.disabled) ?? rows.find((row) => !row.disabled)
 }
 
 const SKELETON_WIDTHS = ['46%', '58%', '40%', '52%']
@@ -68,7 +94,8 @@ export function AgentModelPickerSection({
   shownKey,
   shownRef,
   disabled,
-  onSelect
+  onSelect,
+  onFold
 }: {
   section: AgentModelPickerSectionContent
   /** The row whose setup is open, which anchors it. */
@@ -76,25 +103,42 @@ export function AgentModelPickerSection({
   shownRef: Ref<HTMLDivElement>
   disabled?: boolean
   onSelect: (row: AgentModelPickerRow) => void
+  onFold: (section: AgentModelPickerSectionContent) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const skeletonCount = section.loading ? Math.max(0, PENDING_GROUP_ROWS - section.rows.length) : 0
   return (
-    <div role="group" aria-label={section.title}>
+    <div role="group" aria-label={section.title} data-jump={section.key}>
       {section.title ? (
-        <div className="flex h-7 items-end px-3 pb-1 text-xs font-medium text-muted-foreground">
-          {section.title}
+        <div
+          data-section-heading=""
+          className="sticky top-0 z-10 flex h-7 items-end justify-between gap-2 bg-popover pr-1.5 pb-1 pl-3.5 text-xs font-medium text-muted-foreground"
+        >
+          <span className="min-w-0 truncate">{section.title}</span>
+          {section.onFold ? (
+            <button
+              type="button"
+              className="shrink-0 cursor-pointer rounded-sm px-1 font-normal outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+              onClick={() => onFold(section)}
+            >
+              {t('agentPicker.showFewer', 'Show fewer')}
+            </button>
+          ) : null}
         </div>
       ) : null}
-      <CommandGroup className={section.reservedHeight ? 'min-h-[8.5rem]' : undefined}>
+      <CommandGroup
+        variant="lane"
+        className={section.reservedHeight ? 'min-h-[8.5rem]' : undefined}
+      >
         {section.rows.map((row) => (
           <CommandItem
             key={row.key}
             ref={row.key === shownKey ? shownRef : undefined}
             value={row.key}
             selection="palette"
-            density="search"
+            density="lane"
             disabled={disabled || row.disabled}
+            data-jump={row.key}
             data-current={row.current}
             aria-current={row.current || undefined}
             aria-expanded={row.toggles && row.toggles === 'open'}
@@ -145,7 +189,7 @@ export function AgentModelPickerSection({
             </span>
           </CommandItem>
         ))}
-        {skeletonCount > 0 ? <SkeletonRows count={skeletonCount} rowClassName="px-2" /> : null}
+        {skeletonCount > 0 ? <SkeletonRows count={skeletonCount} rowClassName="px-1.5" /> : null}
       </CommandGroup>
     </div>
   )

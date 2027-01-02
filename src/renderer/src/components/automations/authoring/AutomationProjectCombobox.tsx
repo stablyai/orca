@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Fragment, useCallback, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, Plus, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -6,16 +6,18 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isRepoSearchQueryTooLarge, searchRepos } from '@/lib/workspace/catalog/repo-search'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { projectHostCountLabel } from '@/components/host-picker/project-host-count-label'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Bot } from '../../../../../shared/bot-types'
-import { filterAutomationProjectBots } from './automation-picker-search'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Bot } from '#shared/bot-types'
+import {
+  filterAutomationProjectBots,
+  filterAutomationProjectGroups
+} from './automation-picker-search'
 import {
   getAutomationProjectGroupForRepo,
   getAutomationProjectGroups,
@@ -25,6 +27,7 @@ import {
 } from './automation-project-groups'
 import { AutomationProjectOptionRow } from './AutomationProjectOptionRow'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
+import { useProjectHostHoverMenu } from './use-project-host-hover-menu'
 import { AutomationBotTargetOptions } from './AutomationBotTargetOptions'
 import { botTargetLabel } from './automation-bot-target-label'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
@@ -68,13 +71,6 @@ export default function AutomationProjectCombobox({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [commandValue, setCommandValue] = useState('')
-  const [hostMenuProjectKey, setHostMenuProjectKey] = useState<string | null>(null)
-  const hostMenuCloseTimerRef = useRef<number | null>(null)
-  const hostMenuHoverRef = useRef<{
-    projectKey: string | null
-    row: boolean
-    content: boolean
-  }>({ projectKey: null, row: false, content: false })
   const addRepo = appStoreActions.addRepo
   const fetchWorktrees = appStoreActions.fetchWorktrees
   const [isAdding, setIsAdding] = useState(false)
@@ -103,20 +99,25 @@ export default function AutomationProjectCombobox({
         .map((group) => group.repo.displayName)
     )
   }, [groups])
-  const filteredGroups = useMemo(() => {
-    if (isRepoSearchQueryTooLarge(query)) {
-      return []
-    }
-    const trimmed = query.trim()
-    if (!trimmed) {
-      return groups
-    }
-    return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
-  }, [groups, query])
+  const filteredGroups = useMemo(
+    () => filterAutomationProjectGroups(groups, query),
+    [groups, query]
+  )
   const filteredBots = useMemo(() => filterAutomationProjectBots(bots, query), [bots, query])
-  const showRecordedChoice =
-    recordedChoice !== null &&
-    filterAutomationProjectBots([{ name: recordedChoice.label }], query).length > 0
+  const filteredRecorded = filterAutomationProjectBots(
+    recordedChoice ? [{ id: recordedChoice.id, name: recordedChoice.label }] : [],
+    query
+  )
+  // cmdk highlights the first row, so every match as typed comes before any that needs accents ignored.
+  const matchTiers = (['typed', 'accentOnly'] as const).map((spelling) => ({
+    spelling,
+    bots: filteredBots[spelling],
+    recorded: filteredRecorded[spelling],
+    groups: filteredGroups[spelling]
+  }))
+  const hasMatches = matchTiers.some(
+    (tier) => tier.bots.length + tier.recorded.length + tier.groups.length > 0
+  )
 
   const cancelFocusFrame = useCallback((): void => {
     if (focusFrameRef.current !== null) {
@@ -143,41 +144,8 @@ export default function AutomationProjectCombobox({
     })
   }, [cancelFocusFrame])
 
-  const clearHostMenuCloseTimer = useCallback(() => {
-    if (hostMenuCloseTimerRef.current !== null) {
-      window.clearTimeout(hostMenuCloseTimerRef.current)
-      hostMenuCloseTimerRef.current = null
-    }
-  }, [])
-
-  const resetHostMenuHover = useCallback(() => {
-    hostMenuHoverRef.current = { projectKey: null, row: false, content: false }
-  }, [])
-
-  const setHostMenuHover = useCallback(
-    (projectKey: string, region: 'row' | 'content', hovered: boolean) => {
-      clearHostMenuCloseTimer()
-      if (hostMenuHoverRef.current.projectKey !== projectKey) {
-        hostMenuHoverRef.current = { projectKey, row: false, content: false }
-      }
-      hostMenuHoverRef.current[region] = hovered
-      if (hovered) {
-        setHostMenuProjectKey(projectKey)
-        return
-      }
-      hostMenuCloseTimerRef.current = window.setTimeout(() => {
-        const hover = hostMenuHoverRef.current
-        if (hover.projectKey === projectKey && !hover.row && !hover.content) {
-          setHostMenuProjectKey((current) => (current === projectKey ? null : current))
-          resetHostMenuHover()
-        }
-        hostMenuCloseTimerRef.current = null
-      }, 100)
-    },
-    [clearHostMenuCloseTimer, resetHostMenuHover]
-  )
-
-  useEffect(() => clearHostMenuCloseTimer, [clearHostMenuCloseTimer])
+  const { hostMenuProjectKey, setHostMenuProjectKey, setHostMenuHover, closeHostMenu } =
+    useProjectHostHoverMenu()
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -188,10 +156,9 @@ export default function AutomationProjectCombobox({
       }
       cancelFocusFrame()
       setQuery('')
-      setHostMenuProjectKey(null)
-      resetHostMenuHover()
+      closeHostMenu()
     },
-    [cancelFocusFrame, resetHostMenuHover, selectedBot, value]
+    [cancelFocusFrame, closeHostMenu, selectedBot, value]
   )
 
   const handleSelect = useCallback(
@@ -200,10 +167,9 @@ export default function AutomationProjectCombobox({
       onValueChange(repoId)
       setOpen(false)
       setQuery('')
-      setHostMenuProjectKey(null)
-      resetHostMenuHover()
+      closeHostMenu()
     },
-    [onValueChange, resetHostMenuHover]
+    [closeHostMenu, onValueChange]
   )
 
   const handleSelectBot = (bot: BotRef): void => {
@@ -295,23 +261,7 @@ export default function AutomationProjectCombobox({
           />
           <CommandList>
             <div className="p-1">
-              {/* Bots first: a long project list would push them out of view. */}
-              <AutomationBotTargetOptions
-                bots={filteredBots}
-                selectedBot={selectedBot}
-                onSelect={handleSelectBot}
-              />
-              {showRecordedChoice ? (
-                <CommandItem
-                  value={recordedChoice.id}
-                  density="menu"
-                  className="min-h-9"
-                  onSelect={() => handleSelect(recordedChoice.id)}
-                >
-                  {recordedChoice.label}
-                </CommandItem>
-              ) : null}
-              {filteredGroups.length === 0 && filteredBots.length === 0 && !showRecordedChoice ? (
+              {hasMatches ? null : (
                 <div className="px-3 py-6 text-center text-xs text-muted-foreground">
                   {bots.length > 0
                     ? t(
@@ -323,42 +273,66 @@ export default function AutomationProjectCombobox({
                         'No projects/folders match your search.'
                       )}
                 </div>
-              ) : null}
-              {filteredGroups.map((group) => {
-                const selectedSource = getAutomationProjectSelectedSource(group, value)
-                const selectedProject = group.sources.some((source) => source.id === value)
-                const hasHostMenu = hasMultipleAutomationProjectHosts(group.sources)
-                const hostLabel = showHostLabels ? getRepoHostLabel?.(selectedSource) : null
-                const detail = hasHostMenu
-                  ? `${hostLabel?.trim() || getRepoExecutionHostId(selectedSource)} · ${projectHostCountLabel(group.sources.length, t)}`
-                  : getAutomationProjectRepoDetail(selectedSource, hostLabel)
-                return (
-                  <AutomationProjectOptionRow
-                    key={group.projectKey}
-                    repo={group.repo}
-                    sources={group.sources}
-                    selectedSource={selectedSource}
-                    selectedProject={selectedProject}
-                    highlighted={commandValue === group.repo.id}
-                    hasHostMenu={hasHostMenu}
-                    hostMenuOpen={hostMenuProjectKey === group.projectKey}
-                    detail={detail}
-                    showDetail={
-                      Boolean(detail) && ambiguousProjectNames.has(group.repo.displayName)
-                    }
-                    showHostLabels={showHostLabels}
-                    getRepoHostLabel={getRepoHostLabel}
-                    onHighlight={() => setCommandValue(group.repo.id)}
-                    onHostMenuHover={(region, hovered) =>
-                      setHostMenuHover(group.projectKey, region, hovered)
-                    }
-                    onHostMenuOpenChange={(nextOpen) =>
-                      setHostMenuProjectKey(nextOpen ? group.projectKey : null)
-                    }
-                    onSelect={handleSelect}
+              )}
+              {matchTiers.map((tier) => (
+                <Fragment key={tier.spelling}>
+                  {/* Bots first: a long project list would push them out of view. */}
+                  <AutomationBotTargetOptions
+                    bots={tier.bots}
+                    selectedBot={selectedBot}
+                    onSelect={handleSelectBot}
                   />
-                )
-              })}
+                  {tier.recorded.map((recorded) => (
+                    <CommandItem
+                      key={recorded.id}
+                      value={recorded.id}
+                      density="menu"
+                      className="min-h-9"
+                      onSelect={() => handleSelect(recorded.id)}
+                    >
+                      {recorded.name}
+                    </CommandItem>
+                  ))}
+                  {tier.groups.map((group) => {
+                    const selectedSource = getAutomationProjectSelectedSource(group, value)
+                    const selectedProject = group.sources.some((source) => source.id === value)
+                    const hasHostMenu = hasMultipleAutomationProjectHosts(group.sources)
+                    const hostLabel = showHostLabels ? getRepoHostLabel?.(selectedSource) : null
+                    const detail = hasHostMenu
+                      ? `${hostLabel?.trim() || getRepoExecutionHostId(selectedSource)} · ${projectHostCountLabel(group.sources.length, t)}`
+                      : getAutomationProjectRepoDetail(selectedSource, hostLabel)
+                    return (
+                      <AutomationProjectOptionRow
+                        key={group.projectKey}
+                        repo={group.repo}
+                        sources={group.sources}
+                        selectedSource={selectedSource}
+                        selectedProject={selectedProject}
+                        highlighted={commandValue === group.repo.id}
+                        hasHostMenu={hasHostMenu}
+                        hostMenuOpen={hostMenuProjectKey === group.projectKey}
+                        otherHostMenuOpen={
+                          hostMenuProjectKey !== null && hostMenuProjectKey !== group.projectKey
+                        }
+                        detail={detail}
+                        showDetail={
+                          Boolean(detail) && ambiguousProjectNames.has(group.repo.displayName)
+                        }
+                        showHostLabels={showHostLabels}
+                        getRepoHostLabel={getRepoHostLabel}
+                        onHighlight={() => setCommandValue(group.repo.id)}
+                        onHostMenuHover={(region, hovered) =>
+                          setHostMenuHover(group.projectKey, region, hovered)
+                        }
+                        onHostMenuOpenChange={(nextOpen) =>
+                          setHostMenuProjectKey(nextOpen ? group.projectKey : null)
+                        }
+                        onSelect={handleSelect}
+                      />
+                    )
+                  })}
+                </Fragment>
+              ))}
             </div>
           </CommandList>
           {allowAddProject ? (
@@ -398,7 +372,7 @@ export default function AutomationProjectCombobox({
               <button
                 type="button"
                 onClick={() => {
-                  setOpen(false)
+                  handleOpenChange(false)
                   onManageProjects(selectedRepo?.id ?? null)
                 }}
                 onMouseDown={(event) => event.preventDefault()}

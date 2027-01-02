@@ -27,7 +27,7 @@ const MAX_FILE_CACHE_ENTRIES = 64
 const LOOKUP_DEADLINE_MS = 1_500
 
 /** Strict boolean parse: returns `true`/`false` only when explicit boolean, else `undefined`. */
-export function parseClaudeSideloadPolicyValue(value: unknown): boolean | undefined {
+function parseClaudeSideloadPolicyValue(value: unknown): boolean | undefined {
   if (!isPlainRecord(value)) {
     return undefined
   }
@@ -103,7 +103,7 @@ function anyTrue(checks: readonly Promise<boolean>[]): Promise<boolean> {
   })
 }
 
-export type ClaudeSideloadPolicyReaderDeps = {
+type ClaudeSideloadPolicyReaderDeps = {
   platform?: NodeJS.Platform
   now?: () => number
   macOsCacheTtlMs?: number
@@ -114,14 +114,14 @@ export type ClaudeSideloadPolicyReaderDeps = {
   hasRuntimeRefusal?: (configDir: string) => boolean
 }
 
-export type ClaudeSideloadPolicyQuery = {
+type ClaudeSideloadPolicyQuery = {
   configDir?: string
   env?: NodeJS.ProcessEnv
   /** Skip user-account sources (`remote-settings.json` and runtime refusals), e.g. for WSL spawns. */
   machineOnly?: boolean
 }
 
-export type ClaudeSideloadPolicyReader = {
+type ClaudeSideloadPolicyReader = {
   isRefused: (query?: ClaudeSideloadPolicyQuery) => Promise<boolean>
 }
 
@@ -269,7 +269,7 @@ export function createClaudeSideloadPolicyReader(
   }
 }
 
-export const claudeSideloadPolicyReader = createClaudeSideloadPolicyReader()
+const claudeSideloadPolicyReader = createClaudeSideloadPolicyReader()
 
 export function isClaudeSideloadingRefused(query?: ClaudeSideloadPolicyQuery): Promise<boolean> {
   return claudeSideloadPolicyReader.isRefused(query)

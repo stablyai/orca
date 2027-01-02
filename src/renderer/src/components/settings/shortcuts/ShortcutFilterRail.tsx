@@ -1,12 +1,13 @@
 import React from 'react'
 import { Search, X } from 'lucide-react'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
 import {
   buildKeybindingSearchMatcher,
-  isModifierSearchName
-} from '../../../../../shared/keybindings/search-query'
-import type { KeybindingDefinition } from '../../../../../shared/keybindings/types'
+  isModifierSearchName,
+  isWholeChordSearch
+} from '#shared/keybindings/search-query'
+import type { KeybindingDefinition } from '#shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
@@ -109,13 +110,15 @@ export function buildShortcutLocalSearchMatcher(
     !isModifierSearchName(query, platform) ||
     !rows.some((row) => foldDottedI(row.item.title.toLowerCase()).includes(query))
   const matchesKeys = searchesKeys ? buildKeybindingSearchMatcher(query, platform) : () => false
+  // Why: `Ctrl+A` is a substring of the label `Ctrl+Alt+C`; a whole chord matches by key identity only.
+  const searchesLabels = !isWholeChordSearch(query, platform)
   return (row) => {
     const searchableText = [
       row.item.title,
       row.item.id,
       row.groupTitle,
       ...row.item.searchKeywords,
-      formatKeybindingList(row.effective, platform)
+      ...(searchesLabels ? [formatKeybindingList(row.effective, platform)] : [])
     ]
     return (
       searchableText.some((value) => foldDottedI(value.toLowerCase()).includes(query)) ||
@@ -132,17 +135,15 @@ export function ShortcutFilterRail({
   filter,
   onFilterChange,
   filterCounts,
-  visibleCount,
-  totalCount
+  action
 }: {
-  searchInputRef: React.Ref<HTMLInputElement>
+  searchInputRef: React.RefObject<HTMLInputElement | null>
   query: string
   onQueryChange: (value: string) => void
   filter: ShortcutFilter
   onFilterChange: (value: ShortcutFilter) => void
   filterCounts: Record<ShortcutFilter, number>
-  visibleCount: number
-  totalCount: number
+  action: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const filters = (Object.keys(SHORTCUT_FILTER_LABELS) as ShortcutFilter[]).map((id) => ({
@@ -152,17 +153,12 @@ export function ShortcutFilterRail({
   }))
 
   return (
-    <aside className="flex min-h-0 flex-col gap-5 @min-[720px]/shortcuts:h-full">
-      <div className="shrink-0 space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="shortcut-filter-search" className="text-xs font-medium">
+    <div className="flex shrink-0 flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="relative min-w-0 flex-[1_1_14rem]">
+          <label htmlFor="shortcut-filter-search" className="sr-only">
             {t('auto.components.settings.ShortcutFilterRail.02dc7d4251', 'Find shortcuts')}
           </label>
-          <span className="text-[11px] text-muted-foreground">
-            {visibleCount}/{totalCount}
-          </span>
-        </div>
-        <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchInputRef}
@@ -173,7 +169,11 @@ export function ShortcutFilterRail({
               'auto.components.settings.ShortcutFilterRail.f733c4b89f',
               'Search command or keys'
             )}
-            className="h-8 pl-8 pr-8 text-sm"
+            className="h-8"
+            variant="search"
+            inset="leadingIcon"
+            adornment={query ? 'trailing' : 'none'}
+            focusFeedback="border"
           />
           {query ? (
             <Button
@@ -184,13 +184,18 @@ export function ShortcutFilterRail({
                 'auto.components.settings.ShortcutFilterRail.df8466f3fc',
                 'Clear shortcut search'
               )}
-              onClick={() => onQueryChange('')}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onQueryChange('')
+                searchInputRef.current?.focus({ preventScroll: true })
+              }}
               className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground"
             >
               <X className="size-3" />
             </Button>
           ) : null}
         </div>
+        {action}
       </div>
 
       <nav
@@ -198,30 +203,26 @@ export function ShortcutFilterRail({
           'auto.components.settings.ShortcutFilterRail.8a1e78c14b',
           'Shortcut status filters'
         )}
-        className="shrink-0 space-y-2"
+        className="flex flex-wrap items-center gap-1 @max-[310px]/shortcuts:grid @max-[310px]/shortcuts:grid-cols-2"
       >
-        <p className="text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">
-          {t('auto.components.settings.ShortcutFilterRail.28b63545bf', 'Status')}
-        </p>
-        <div className="grid gap-1 @min-[310px]/shortcuts:@max-[720px]/shortcuts:grid-cols-2">
-          {filters.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => onFilterChange(option.id)}
-              className={cn(
-                'flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                filter === option.id
-                  ? 'bg-accent font-medium text-accent-foreground'
-                  : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-              )}
-            >
-              <span className="truncate">{option.label}</span>
-              <span className="text-[11px] tabular-nums opacity-80">{option.count}</span>
-            </button>
-          ))}
-        </div>
+        {filters.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={filter === option.id}
+            onClick={() => onFilterChange(option.id)}
+            className={cn(
+              'flex min-w-0 items-center gap-1.5 rounded-md px-2.5 py-1 @max-[370px]/shortcuts:px-1.5 text-left text-xs outline-none transition-colors focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-ring/50',
+              filter === option.id
+                ? 'bg-accent font-medium text-accent-foreground'
+                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+            )}
+          >
+            <span className="min-w-0 wrap-anywhere">{option.label}</span>
+            <span className="text-2xs tabular-nums text-muted-foreground">{option.count}</span>
+          </button>
+        ))}
       </nav>
-    </aside>
+    </div>
   )
 }

@@ -3,13 +3,13 @@ import { ipcMain, type BrowserWindow, type WebContents } from 'electron'
 import {
   QUIT_RENDERER_ACK_TIMEOUT_MS,
   WILL_QUIT_TEARDOWN_DEADLINE_MS
-} from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
+} from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 
 type BeforeReload = (options: { webContentsId: number; ignoreCache: boolean }) => void
 /** saved: durable; failed: renderer refused (cancel); unreachable: reload as before; superseded: document already gone. */
 type PrepareOutcome = 'saved' | 'failed' | 'unreachable' | 'superseded'
 type NativeUnload = {
-  prepare(purpose?: 'update' | 'recovery'): Promise<PrepareOutcome>
+  prepare(purpose?: 'update' | 'renewal' | 'recovery'): Promise<PrepareOutcome>
   /** Tells the last prepared document that main will not reload it after all. */
   cancelPrepared(): void
   beforeReload?: BeforeReload
@@ -167,9 +167,10 @@ export function installNativeUnloadCoordinator(
   })
 }
 
-/** A background update requires the current document's durable checkpoint. */
+/** A background update requires the current document's durable checkpoint; a renewal repeats one that has aged. */
 export async function prepareRendererForUpdate(
-  contents: WebContents
+  contents: WebContents,
+  purpose: 'update' | 'renewal' = 'update'
 ): Promise<(() => void) | null> {
   const coordinator = coordinators.get(contents)
   if (
@@ -183,7 +184,7 @@ export async function prepareRendererForUpdate(
   const preparation = Promise.withResolvers<void>()
   updatesInFlight.set(contents, preparation.promise)
   contents.once('destroyed', preparation.resolve)
-  const outcome = await coordinator.prepare('update')
+  const outcome = await coordinator.prepare(purpose)
   // Close waits only for the checkpoint: the install that follows closes this window itself.
   preparation.resolve()
   contents.removeListener('destroyed', preparation.resolve)

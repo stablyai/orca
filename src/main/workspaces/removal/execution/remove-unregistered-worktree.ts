@@ -33,9 +33,11 @@ import {
   type ProvenOrphanCheckoutGuard
 } from '../worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../worktree-removal-table'
+import { shouldDeleteWorkspaceBranch } from '../should-delete-workspace-branch'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import { notifyWorktreesChanged } from '../../catalog/worktree-change-notifications'
 import { invalidateAuthorizedRootsCache } from '../../authorized-roots/registered-worktree-roots-cache'
+import { verifyLocalWorktreeCompanions } from './registered-local-worktree-purge'
 import type { RemoveWorktreeArgs, WorktreeRemovalContext } from './worktree-removal-request'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import {
@@ -113,6 +115,9 @@ export async function removeUnregisteredWorktree({
         throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
       }
       await dropProvenGoneCheckoutTrust(removal)
+    } else {
+      // The other repositories are still on disk even though this checkout is gone.
+      await verifyLocalWorktreeCompanions(context, args, worktreePath, removalHostId)
     }
     if (args.requireMissingCheckout) {
       await stopWorktreePtys(removal)
@@ -128,7 +133,7 @@ export async function removeUnregisteredWorktree({
     await cleanupStoredWorktreeCompanions(context.store, args.worktreeId, worktreePath, {
       discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force,
-      deleteBranch: removedMeta?.preserveBranchOnDelete !== true,
+      deleteBranch: shouldDeleteWorkspaceBranch(removedMeta),
       hostId: removalHostId,
       isRetry: true
     })

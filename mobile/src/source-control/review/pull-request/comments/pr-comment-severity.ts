@@ -19,7 +19,32 @@ const SEVERITY_PATTERN = new RegExp(
 )
 const SEVERITY_HEAD_CHARS = 160
 
+// CodeRabbit's picture markup alone can exceed the whole plain-text badge budget.
+const PICTURE_HEAD_CHARS = 1024
+const PICTURE_SEVERITY = new RegExp(`^\\*\\*(${SEVERITY_WORDS})\\*\\*`, 'i')
+
+function pictureBadgeLine(body: string): { severity: PrCommentSeverity; end: number } | null {
+  const header = /^(?:<!-- coderabbit-ai-generated:v1 -->\s*)?(\*\*<picture>[^\n]*)/.exec(
+    body.slice(0, PICTURE_HEAD_CHARS)
+  )
+  if (!header || header[0].length === PICTURE_HEAD_CHARS) {
+    return null
+  }
+  const labels = header[1].replace(
+    /<picture>(?:<source\b[^>]*>)*<img\b[^>]*><\/picture>[ \t]*/gi,
+    ''
+  )
+  const word = labels.match(PICTURE_SEVERITY)?.[1]
+  return word && isLabelOnlyLine(labels)
+    ? { severity: SEVERITY_BY_WORD[word.toLowerCase()], end: header[0].length }
+    : null
+}
+
 export function prCommentSeverity(body: string): PrCommentSeverity | null {
+  const badge = pictureBadgeLine(body)
+  if (badge) {
+    return badge.severity
+  }
   const word = body.slice(0, SEVERITY_HEAD_CHARS).match(SEVERITY_PATTERN)?.[1]
   return word ? (SEVERITY_BY_WORD[word.toLowerCase()] ?? null) : null
 }
@@ -118,6 +143,11 @@ function stripLeadingBadges(first: string): string | null {
  *  ("_⚠️ Potential issue_ | _🟠 Major_"); a line that goes on to say something keeps its words
  *  ("**Critical:** The handler drops errors" becomes "The handler drops errors"). */
 export function withoutSeverityLine(body: string): string {
+  const badge = pictureBadgeLine(body)
+  if (badge) {
+    const rest = body.slice(badge.end)
+    return rest.trim() ? rest : body
+  }
   const text = body.trimStart()
   const end = text.indexOf('\n')
   const first = end === -1 ? text : text.slice(0, end)

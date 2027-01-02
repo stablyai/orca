@@ -1,15 +1,15 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   compareFeatureInteractionUsageBuckets,
   getFeatureInteractionUsageBucket
-} from '../../../shared/feature-education/interactions/feature-interaction-usage-buckets'
-import { getFeatureInteractionCategory } from '../../../shared/feature-education/interactions/feature-interaction-categories'
+} from '#shared/feature-education/interactions/feature-interaction-usage-buckets'
+import { getFeatureInteractionCategory } from '#shared/feature-education/interactions/feature-interaction-categories'
 import {
   normalizeFeatureInteractions,
   normalizeFeatureInteractionTelemetryBuckets
-} from '../../../shared/feature-education/interactions/feature-interactions'
-import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
-import { track } from '../../telemetry/client'
+} from '#shared/feature-education/interactions/feature-interactions'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
+import { recordDailyFeatureInteraction, track } from '../../telemetry/client'
 import { getCohortAtEmit } from '../../telemetry/cohort-classifier'
 
 export type FeatureInteractionOperations = {
@@ -56,6 +56,8 @@ export function recordFeatureInteraction(
   if (!existing) {
     operations.notifyUIChanged()
   }
+
+  recordDailyFeatureInteraction(id)
 
   if (shouldEmit) {
     track('feature_interaction_usage_bucket_reached', {

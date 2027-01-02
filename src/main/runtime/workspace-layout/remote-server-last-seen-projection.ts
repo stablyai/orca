@@ -111,6 +111,101 @@ function withoutUnbackedDesktopOnlyTabs(
   return hidden ? withoutHiddenBrowserTabs(layout, hidden) : layout
 }
 
+function warnOnce(warned: Set<string>, key: string, ...message: unknown[]): void {
+  if (!warned.has(key)) {
+    warned.add(key)
+    console.warn(...message)
+  }
+}
+
+type PublishedTab = PublishedWorkspaceLayout['tabs'][number]
+
+function terminalTabTitle(tab: PublishedTab): string {
+  const liveTitle = tab.terminal?.panes.find((p) => p.liveTitle?.trim())?.liveTitle?.trim()
+  return (
+    tab.customTitle?.trim() ||
+    tab.quickCommandLabel?.trim() ||
+    tab.generatedTitle?.trim() ||
+    liveTitle ||
+    tab.terminal?.defaultTitle?.trim() ||
+    'Terminal'
+  )
+}
+
+/** A browser or editor tab's label; null for a tab that carries none. */
+function contentTabLabel(layout: PublishedWorkspaceLayout, tab: PublishedTab): string | null {
+  if (tab.kind === 'browser') {
+    const record = layout.browserTabs.find((b) => b.id === tab.entityId)
+    return tab.customTitle?.trim() || record?.label?.trim() || 'Browser'
+  }
+  if (tab.kind === 'editor' || tab.kind === 'diff') {
+    const file = tab.editorView?.file ?? editorTabFile(layout, tab.entityId)
+    const path = file?.relativePath || file?.filePath
+    return tab.customTitle?.trim() || (path ? fileBaseName(path) : 'Editor')
+  }
+  return null
+}
+
+type BrowserPages = NonNullable<WorkspaceSessionState['browserPagesByWorkspace']>
+type BrowserTab = NonNullable<WorkspaceSessionState['browserTabsByWorktree']>[string][number]
+
+/** A browser tab's saved pages under their owner, or blank ones when the server sent none. */
+function ownedBrowserPages(
+  tab: BrowserTab,
+  worktreeId: string,
+  environmentId: string,
+  saved: BrowserPages[string] | undefined
+): BrowserPages[string] {
+  const browserRuntimeEnvironmentId = tab.clientHost?.desktopOnly === true ? null : environmentId
+  if (saved && saved.length > 0) {
+    return saved.map((page) => ({ ...page, browserRuntimeEnvironmentId }))
+  }
+  const pageIds = tab.pageIds && tab.pageIds.length > 0 ? tab.pageIds : [`${tab.id}:page`]
+  return pageIds.map((pageId) => ({
+    id: pageId,
+    workspaceId: tab.id,
+    worktreeId,
+    url: tab.url || 'about:blank',
+    title: tab.title || tab.label || 'Browser',
+    loading: false,
+    faviconUrl: null,
+    canGoBack: false,
+    canGoForward: false,
+    loadError: null,
+    createdAt: tab.createdAt,
+    browserRuntimeEnvironmentId
+  }))
+}
+
+/** Mark every display-only editor and server-owned browser entry as server-mirrored so handover never
+ *  writes them back, while preserving desktop-local unsaved editor drafts and local webview pages. */
+function asServerMirror(
+  saved: WorkspaceSessionState,
+  environmentId: string
+): WorkspaceSessionState {
+  const openFilesByWorktree: NonNullable<WorkspaceSessionState['openFilesByWorktree']> = {}
+  for (const [worktreeId, files] of Object.entries(saved.openFilesByWorktree ?? {})) {
+    openFilesByWorktree[worktreeId] = files.map((file) => ({
+      ...file,
+      mirroredFromRuntimeSession: true
+    }))
+  }
+  const browserPagesByWorkspace: BrowserPages = { ...saved.browserPagesByWorkspace }
+  const browserTabsByWorktree: NonNullable<WorkspaceSessionState['browserTabsByWorktree']> = {}
+  for (const [worktreeId, tabs] of Object.entries(saved.browserTabsByWorktree ?? {})) {
+    browserTabsByWorktree[worktreeId] = [...tabs]
+    for (const tab of tabs) {
+      browserPagesByWorkspace[tab.id] = ownedBrowserPages(
+        tab,
+        worktreeId,
+        environmentId,
+        browserPagesByWorkspace[tab.id]
+      )
+    }
+  }
+  return { ...saved, openFilesByWorktree, browserTabsByWorktree, browserPagesByWorkspace }
+}
+
 /** Build a read-only display WorkspaceSessionState from a pure-client server's last-seen layouts. */
 export function projectLastSeenWorkspaceSessionResult(
   environmentId: string,
@@ -140,13 +235,11 @@ export function projectLastSeenWorkspaceSessionResult(
       if (droppedKinds.length > 0) {
         incomplete = true
         for (const kind of droppedKinds) {
-          const warnKey = `${environmentId}\0${key}\0${kind}`
-          if (!warnedUnknownTabKinds.has(warnKey)) {
-            warnedUnknownTabKinds.add(warnKey)
-            console.warn(
-              `[last-seen] dropping unknown tab kind "${kind}" from ${environmentId} workspace ${key}`
-            )
-          }
+          warnOnce(
+            warnedUnknownTabKinds,
+            `${environmentId}\0${key}\0${kind}`,
+            `[last-seen] dropping unknown tab kind "${kind}" from ${environmentId} workspace ${key}`
+          )
         }
       }
       const backedRaw = withoutUnbackedDesktopOnlyTabs(knownRaw, desktopOverlay)
@@ -156,22 +249,12 @@ export function projectLastSeenWorkspaceSessionResult(
       const labels: Record<string, string> = {}
       for (const tab of layout.tabs) {
         if (tab.kind === 'terminal') {
-          const liveTitle = tab.terminal?.panes.find((p) => p.liveTitle?.trim())?.liveTitle?.trim()
-          const title =
-            tab.customTitle?.trim() ||
-            tab.quickCommandLabel?.trim() ||
-            tab.generatedTitle?.trim() ||
-            liveTitle ||
-            tab.terminal?.defaultTitle?.trim() ||
-            'Terminal'
-          wsTerminalRows[tab.entityId] = { title, generation: 0 }
-        } else if (tab.kind === 'browser') {
-          const record = layout.browserTabs.find((b) => b.id === tab.entityId)
-          labels[tab.id] = tab.customTitle?.trim() || record?.label?.trim() || 'Browser'
-        } else if (tab.kind === 'editor' || tab.kind === 'diff') {
-          const file = tab.editorView?.file ?? editorTabFile(layout, tab.entityId)
-          const path = file?.relativePath || file?.filePath
-          labels[tab.id] = tab.customTitle?.trim() || (path ? fileBaseName(path) : 'Editor')
+          wsTerminalRows[tab.entityId] = { title: terminalTabTitle(tab), generation: 0 }
+          continue
+        }
+        const label = contentTabLabel(layout, tab)
+        if (label !== null) {
+          labels[tab.id] = label
         }
       }
       const { groups, activeGroupId, shown } = lastSeenTabSelection(
@@ -198,14 +281,12 @@ export function projectLastSeenWorkspaceSessionResult(
       }
     } catch (error) {
       incomplete = true
-      const warnKey = `${environmentId}\0${key}`
-      if (!warnedUnprojectableWorkspaces.has(warnKey)) {
-        warnedUnprojectableWorkspaces.add(warnKey)
-        console.warn(
-          `[last-seen] skipping unprojectable workspace ${key} for ${environmentId}:`,
-          error
-        )
-      }
+      warnOnce(
+        warnedUnprojectableWorkspaces,
+        `${environmentId}\0${key}`,
+        `[last-seen] skipping unprojectable workspace ${key} for ${environmentId}:`,
+        error
+      )
     }
   }
 
@@ -249,54 +330,7 @@ export function projectLastSeenWorkspaceSessionResult(
     { keepEmptyGroups: true }
   )
 
-  // Mark every display-only editor and server-owned browser entry as server-mirrored so handover never
-  // writes them back, while preserving desktop-local unsaved editor drafts and local webview pages.
-  const baseOpenFiles: NonNullable<WorkspaceSessionState['openFilesByWorktree']> = {}
-  for (const [wsKey, files] of Object.entries(saved.openFilesByWorktree ?? {})) {
-    baseOpenFiles[wsKey] = files.map((file) => ({
-      ...file,
-      mirroredFromRuntimeSession: true
-    }))
-  }
-  const browserPagesByWorkspace: NonNullable<WorkspaceSessionState['browserPagesByWorkspace']> = {
-    ...saved.browserPagesByWorkspace
-  }
-  const browserTabsByWorktree: NonNullable<WorkspaceSessionState['browserTabsByWorktree']> = {}
-  for (const [wsKey, browserTabs] of Object.entries(saved.browserTabsByWorktree ?? {})) {
-    browserTabsByWorktree[wsKey] = browserTabs.map((tab) => {
-      const ownerEnv = tab.clientHost?.desktopOnly === true ? null : environmentId
-      const existing = browserPagesByWorkspace[tab.id]
-      if (existing && existing.length > 0) {
-        browserPagesByWorkspace[tab.id] = existing.map((page) => ({
-          ...page,
-          browserRuntimeEnvironmentId: ownerEnv
-        }))
-      } else {
-        const pageIds = tab.pageIds && tab.pageIds.length > 0 ? tab.pageIds : [`${tab.id}:page`]
-        browserPagesByWorkspace[tab.id] = pageIds.map((pageId) => ({
-          id: pageId,
-          workspaceId: tab.id,
-          worktreeId: wsKey,
-          url: tab.url || 'about:blank',
-          title: tab.title || tab.label || 'Browser',
-          loading: false,
-          faviconUrl: null,
-          canGoBack: false,
-          canGoForward: false,
-          loadError: null,
-          createdAt: tab.createdAt,
-          browserRuntimeEnvironmentId: ownerEnv
-        }))
-      }
-      return tab
-    })
-  }
-  const base: WorkspaceSessionState = {
-    ...saved,
-    openFilesByWorktree: baseOpenFiles,
-    browserTabsByWorktree,
-    browserPagesByWorkspace
-  }
+  const base = asServerMirror(saved, environmentId)
   return {
     session: desktopOverlay
       ? mergeDesktopOverlayIntoSession(environmentId, base, desktopOverlay)

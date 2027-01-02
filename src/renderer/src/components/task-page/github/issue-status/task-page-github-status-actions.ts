@@ -1,26 +1,26 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type {
   GitHubIssueCloseReason,
   GitHubIssueUpdate
-} from '../../../../../../shared/work-items/issue-mutation-types'
+} from '#shared/work-items/issue-mutation-types'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 
 export type TaskPageGitHubCloseAction =
   | { stateReason: Exclude<GitHubIssueCloseReason, 'duplicate'> }
   | { stateReason: 'duplicate'; duplicateOf: number }
 
-export type TaskPageGitHubDuplicateValidation =
+type TaskPageGitHubDuplicateValidation =
   | { ok: true; duplicateOf: number }
   | {
       ok: false
       reason: 'missing' | 'not_integer' | 'not_positive' | 'same_issue'
     }
 
-export type TaskPageGitHubDuplicateValidationError = Extract<
+type TaskPageGitHubDuplicateValidationError = Extract<
   TaskPageGitHubDuplicateValidation,
   { ok: false }
 >
@@ -96,18 +96,12 @@ export function getTaskPageGitHubDuplicateCandidates(
   currentIssueNumber: number,
   query: string
 ): GitHubWorkItem[] {
-  const trimmed = withoutIssueHash(query)
-  const searchQuery = trimmed ? toComposedSearchQuery(foldSearchText(trimmed)) : null
+  const searchWords = toSearchWords(query)
   return items.filter((candidate) => {
     if (candidate.type !== 'issue' || candidate.number === currentIssueNumber) {
       return false
     }
-    if (!searchQuery) {
-      return true
-    }
-    return (
-      includesComposedSearchText(foldSearchText(candidate.title), searchQuery) ||
-      String(candidate.number).includes(searchQuery.lower)
-    )
+    const text = foldSearchText(`#${candidate.number} ${candidate.title}`)
+    return searchWords.every((word) => includesComposedSearchText(text, word))
   })
 }

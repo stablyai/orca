@@ -1,6 +1,6 @@
-import type { TaskRepo } from '../../../../src/shared/work-items/task-repo-selection'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchPrompt } from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
+import type { TaskRepo } from '#shared/work-items/task-repo-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchPrompt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   resolveComposerMrBase,
@@ -8,7 +8,8 @@ import {
 } from '../source-selection/composer-source-base-resolve'
 import { getBaseResolveError } from '../source-selection/composer-source-copy'
 import type { MobileComposerCreateSelection } from '../source-selection/mobile-composer-source-types'
-import { resolveWorkspaceCreateName } from '../../../../src/shared/workspace/naming/workspace-name'
+import { resolveWorkspaceCreateName } from '#shared/workspace/naming/workspace-name'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
 import type { WorkspaceAgentChoice } from './workspace-agent-selection'
 import { toTaskItem } from '../source-selection/composer-work-item-task'
 import {
@@ -17,7 +18,7 @@ import {
   buildTaskWorkspaceCreateParams,
   type WorkspaceCreateParams
 } from './workspace-create-params'
-import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../src/shared/worktree/create-types'
+import type { SetupDecision as WorkspaceCreateSetupDecision } from '#shared/worktree/create-types'
 import {
   createWorktreeWithNameRetry,
   type WorktreeCreateParent,
@@ -26,15 +27,15 @@ import {
 import type { WorktreeCreateAgentLaunch } from '../../session/agent-launch/agent-launch-request'
 import { seedLauncherChatDraft } from './seed-launcher-chat-draft'
 import type { WorktreeCreateIdempotencyProbe } from './worktree-create-idempotency-policy'
-import { getClientWorktreeCreateCandidate } from '../../../../src/shared/new-workspace/worktree-create-retry-policy'
-import type { SetupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
+import { getClientWorktreeCreateCandidate } from '#shared/new-workspace/worktree-create-retry-policy'
+import type { SetupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 
 // Host resolution applies agent permission flags and shell quoting.
-export type WorkspaceCreateAgentBundle = {
+type WorkspaceCreateAgentBundle = {
   choice: WorkspaceAgentChoice
 }
 
-export type CreateWorkspaceFromComposerArgs = {
+type CreateWorkspaceFromComposerArgs = {
   client: RpcClient
   hostId?: string
   selection: MobileComposerCreateSelection
@@ -44,6 +45,7 @@ export type CreateWorkspaceFromComposerArgs = {
   agent: WorkspaceCreateAgentBundle
   workspaceName: string | undefined
   nameIsAutoManaged?: boolean
+  jiraIssueKeyCasing?: JiraIssueKeyCasing
   note: string | undefined
   /** The agent's first message; a linked item's URL goes with it. */
   prompt?: string
@@ -54,6 +56,7 @@ export type CreateWorkspaceFromComposerArgs = {
   branchIntentSupported?: boolean | Promise<boolean>
   repoChoices?: RepoChoices
   parent?: WorktreeCreateParent
+  startId?: string
 }
 
 export async function createWorkspaceFromComposerSource(
@@ -181,12 +184,14 @@ async function createWorkItemWorkspace(
     compareBaseRef,
     branchNameOverride,
     pushTarget,
-    nameIsAutoManaged: args.nameIsAutoManaged
+    nameIsAutoManaged: args.nameIsAutoManaged,
+    jiraIssueKeyCasing: args.jiraIssueKeyCasing
   })
   // Reuse the computed name for collision suffixes, matching blank-workspace creation.
   const result = await createWorktreeWithNameRetry({
     repoChoices: args.repoChoices,
     parent: args.parent,
+    startId: args.startId,
     approvedSetupHash: args.approvedSetupHash,
     client,
     baseName: String(params.name),
@@ -236,6 +241,7 @@ async function createBranchWorkspace(
     return createWorktreeWithNameRetry({
       repoChoices: args.repoChoices,
       parent: args.parent,
+      startId: args.startId,
       approvedSetupHash: args.approvedSetupHash,
       client,
       baseName,
@@ -265,6 +271,7 @@ async function createBranchWorkspace(
   return createWorktreeWithNameRetry({
     repoChoices: args.repoChoices,
     parent: args.parent,
+    startId: args.startId,
     approvedSetupHash: args.approvedSetupHash,
     client,
     baseName,
@@ -315,6 +322,7 @@ async function createNewBranchWorkspace(
   return createWorktreeWithNameRetry({
     repoChoices: args.repoChoices,
     parent: args.parent,
+    startId: args.startId,
     approvedSetupHash: args.approvedSetupHash,
     client,
     baseName: selection.branchName,

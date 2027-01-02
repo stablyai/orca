@@ -1,14 +1,14 @@
 import type {
   BrowserPagePromptRequest,
   BrowserStreamedPagePromptKind
-} from '../../../../../shared/browser/prompts/browser-page-prompt'
+} from '#shared/browser/prompts/browser-page-prompt'
 import {
   RemoteBrowserJavaScriptDialog,
   type RemoteBrowserDialogPage,
   type RemoteBrowserJavaScriptDialogAsk
 } from './remote-browser-javascript-dialog'
 import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
-import type { BrowserFileChooserRequest } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserFileChooserRequest } from '#shared/browser/runtime/runtime-browser-contracts'
 
 type StreamedPagePromptRequest = BrowserPagePromptRequest<BrowserStreamedPagePromptKind>
 
@@ -19,8 +19,8 @@ export type RemoteBrowserPagePromptDeps = {
   /** False when no app on this computer opened the link. */
   openExternalAppLink: (url: string) => Promise<boolean>
   reportPagePromptFailed: (request: StreamedPagePromptRequest) => void
-  /** This computer's file picker; empty when the user closes it. */
-  pickFiles: (multiple: boolean) => Promise<string[]>
+  /** This computer's file or folder picker; empty when the user closes it. */
+  pickFiles: (multiple: boolean, directory?: boolean) => Promise<string[]>
   /** Copies the files to the page's host and returns its paths; empty when none arrived (reported here). */
   stageFilesOnHost: (page: RemoteBrowserDialogPage, paths: string[]) => Promise<string[]>
   /** The page's input was gone or the answer failed after the files uploaded. */
@@ -64,7 +64,7 @@ export class RemoteBrowserPagePrompts {
         { timeoutMs: 15_000, suppressFeatureInteraction: true }
       )
     void (async () => {
-      const picked = await this.deps.pickFiles(request.multiple)
+      const picked = await this.deps.pickFiles(request.multiple, request.directory)
       const files = picked.length > 0 ? await this.deps.stageFilesOnHost(page, picked) : []
       const { result } = await answer(files.length > 0 ? files : null)
       if (files.length > 0 && result !== 'answered') {

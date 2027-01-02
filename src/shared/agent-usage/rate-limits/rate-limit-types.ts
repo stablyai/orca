@@ -68,6 +68,8 @@ export type UsageRateLimitFailureKind =
   | 'delegated-refresh-required'
   | 'deferred-by-live-session'
   | 'keychain-unavailable'
+  /** Cursor on a Mac: nobody let Orca read Cursor's Keychain entry yet; a person's refresh asks. */
+  | 'keychain-permission-needed'
   | 'missing-scope'
   /** The account is authenticated but not entitled to the product being polled. */
   | 'no-subscription'
@@ -104,6 +106,7 @@ export type UsageRateLimitMetadata = {
   authProvenance?: string
   /** Grok: the login behind a reading or an expired sign-in, only compared and never shown. Older hosts omit it. */
   loginIdentity?: string
+  grokPlanRefused?: true
   lastSuccessfulSource?: UsageRateLimitSource
   /** Unix ms timestamp before which usage refetches should not be attempted (from HTTP Retry-After). */
   retryAtMs?: number
@@ -123,11 +126,15 @@ export type UsageRateLimitMetadata = {
   unsupportedUsage?: boolean
   /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
   signedOutAt?: number
+  /** Claude: when the plan was refused, on a reading that only repeats that answer; not shown. */
+  planRefusedAt?: number
   /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */
   apiKeyBilling?: true
   /** Antigravity: chats on this host sign in with this, so they bill Google Cloud per use; the
    *  reading then carries no plan windows. Older hosts omit it. */
   chatBilledMethod?: AntigravityChatBilledMethod
+  /** Reconstructed from persisted readings on startup; never proves room until freshly read. */
+  hydrated?: true
 }
 
 export type AntigravityChatBilledMethod = 'gemini-api-key' | 'agent-platform'
@@ -206,6 +213,12 @@ export type CodexRateLimitResetResult = {
   state: RateLimitState
 }
 
+/** A null outcome means the shown account or offer was no longer current, so nothing was spent. */
+export type ShownCodexResetResult = {
+  outcome: CodexRateLimitResetOutcome | null
+  state: RateLimitState
+}
+
 export type RateLimitRuntimeTarget = {
   runtime: 'host' | 'wsl'
   wslDistro: string | null
@@ -264,6 +277,8 @@ export type CursorAccountStatus = {
   planType: string | null
   tokenFresh: boolean
   error: string | null
+  /** macOS: a refresh here may ask to read Cursor's Keychain entry; not a failure. Older hosts omit it. */
+  keychainPermissionNeeded?: true
 }
 
 export type CopilotAccountStatus = {

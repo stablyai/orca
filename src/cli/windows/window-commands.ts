@@ -1,3 +1,4 @@
+import { normalizeTypedName } from '#shared/text/typed-name-normalization'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type {
   WindowListEntry,
@@ -7,6 +8,7 @@ import { getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { rejectNonlocalSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { printResult } from '../output/command-result-output'
+import { foldTypedName } from '../projects/project-selector'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 function formatWindowLine(entry: WindowListEntry, keyWidth: number): string {
@@ -15,7 +17,7 @@ function formatWindowLine(entry: WindowListEntry, keyWidth: number): string {
   return `${focusMark} ${entry.windowKey.padEnd(keyWidth)}  ${entry.kind.padEnd(9)}  ${entry.title}${liveLabel}`
 }
 
-export function formatWindowList(result: WindowOwnershipListResult): string {
+function formatWindowList(result: WindowOwnershipListResult): string {
   if (result.windows.length === 0) {
     return 'No open windows.'
   }
@@ -54,8 +56,14 @@ export function resolveWindowFocusKey(
     )
   }
 
-  const lowered = trimmed.toLowerCase()
-  const titleMatches = windows.filter((entry) => entry.title.toLowerCase() === lowered)
+  const normalized = normalizeTypedName(trimmed)
+  const exactTitleMatches = windows.filter(
+    (entry) => normalizeTypedName(entry.title) === normalized
+  )
+  const titleMatches =
+    exactTitleMatches.length > 0
+      ? exactTitleMatches
+      : windows.filter((entry) => foldTypedName(entry.title) === foldTypedName(trimmed))
   if (titleMatches.length === 1) {
     return { windowKey: titleMatches[0].windowKey, title: titleMatches[0].title }
   }

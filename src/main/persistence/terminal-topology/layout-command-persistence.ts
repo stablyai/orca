@@ -1,6 +1,6 @@
-import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { LayoutClientVisibility } from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   CommandOf,
   LayoutApplyOutcome,
@@ -8,7 +8,7 @@ import type {
   LayoutCommandResult,
   LayoutEffects,
   LayoutRefusalCode
-} from '../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import type { LayoutLiveContext } from './pane-admission/terminal-pane-admission'
 import {
   resolveHostId,
@@ -110,7 +110,12 @@ export class LayoutCommandPersistence {
     const resolved = hostIds.length > 0 ? hostIds.map(resolveHostId) : [resolveHostId()]
     let effects: LayoutEffects | undefined
     const context = this.topology()
-    const live = { leadChatOf: this.leadChatOf, ...run.live, visibility: run.visibility }
+    const live = {
+      leadChatOf: this.leadChatOf,
+      equalizeGroupSplits: this.equalizeGroupSplits(),
+      ...run.live,
+      visibility: run.visibility
+    }
     const commit = raisingBindingGenerations(
       this.runtime.ptyBindingGenerations,
       resolved,
@@ -248,7 +253,7 @@ export class LayoutCommandPersistence {
         this.runtime.ptyBindingGenerations,
         hostIds,
         (hostId) => this.sessions.getWorkspaceSession(hostId),
-        applyChatTabBatch(resolved, this.topology())
+        applyChatTabBatch(resolved, this.topology(), this.equalizeGroupSplits())
       ),
       { batchable: true }
     )
@@ -273,6 +278,7 @@ export class LayoutCommandPersistence {
           },
           { hostId: to, session: commit.getSession(to), views: heldLayouts.of(to) },
           command,
+          this.equalizeGroupSplits(),
           run?.visibility
         )
         if (!moved.sessions) {
@@ -310,6 +316,10 @@ export class LayoutCommandPersistence {
     return this.writes.runDurableMutation(
       repairDuplicatePtyPanesMutation(this.topology(), transfer)
     )
+  }
+
+  private equalizeGroupSplits(): boolean {
+    return this.runtime.state.settings.terminalEqualizeSplits !== false
   }
 
   private topology(): TerminalTopologyCommitContext {

@@ -3,9 +3,14 @@ import { Activity, ChevronDown, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import {
+  isCustomCliAgentCandidate,
+  useHostAgentCatalogRevision
+} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
@@ -283,6 +288,16 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   hasHoverDetails?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  let customAgentCandidates: string[] | null = null
+  for (const row of agents) {
+    if (row.rowSource !== 'subagent' && isCustomCliAgentCandidate(row.agentType)) {
+      if (customAgentCandidates === null) {
+        customAgentCandidates = []
+      }
+      customAgentCandidates.push(row.agentType)
+    }
+  }
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, customAgentCandidates)
   const { compactRootListExpanded, toggleCompactRootList } = useWorktreeAgentExpansionState(
     worktreeId,
     executionHostId
@@ -300,21 +315,25 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     () => buildAgentMarkStackSummary(rootRows, sharedSignals?.lines, childrenByParentPaneKey),
     [rootRows, sharedSignals, childrenByParentPaneKey]
   )
-  const accessibleSummary = useMemo(() => {
-    if (rootRows.length === 0) {
-      return ''
-    }
-    const agentTypes = [
-      ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType)))
-    ].join(', ')
-    const statusSummary = summarizeAgentStates(rootDotStates, agentTypes, t)
-    return hasMultipleDotStates(rootDotStates)
-      ? statusSummary
-      : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
-          agents: agentTypes,
-          status: statusSummary
-        })
-  }, [rootDotStates, rootRows, t])
+  const accessibleSummary = useMemo(
+    () =>
+      recomputeOn([revision, statuses], () => {
+        if (rootRows.length === 0) {
+          return ''
+        }
+        const agentTypes = [
+          ...new Set(rootRows.map((row) => getAgentLabel(row.agentType, executionHostId, statuses)))
+        ].join(', ')
+        const statusSummary = summarizeAgentStates(rootDotStates, agentTypes, t)
+        return hasMultipleDotStates(rootDotStates)
+          ? statusSummary
+          : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
+              agents: agentTypes,
+              status: statusSummary
+            })
+      }),
+    [executionHostId, revision, rootDotStates, rootRows, statuses, t]
+  )
 
   const hover = useMemo(
     () =>
@@ -378,6 +397,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
           >
             <AgentMarkIcon
               agentType={kind}
+              executionHostId={executionHostId}
               active={badge !== null}
               className={cn(
                 'transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',

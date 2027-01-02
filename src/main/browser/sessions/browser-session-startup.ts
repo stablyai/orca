@@ -1,9 +1,9 @@
 import { ipcMain } from 'electron'
 import { browserSessionRegistry } from './profiles/browser-session-registry'
 import type { BrowserSessionRegistryProfileOptions } from './profiles/browser-session-registry'
-import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/browser-extension-discarded-tabs'
 import {
   collectRestoredLocalBrowserTabSessions,
+  type SavedBrowserSessionsSource,
   type RestoredLocalBrowserTabSessionHint
 } from './saved-browser-tab-sessions'
 // Initialize route registries and ownership probes before profile startup.
@@ -145,10 +145,7 @@ async function ensureRestoredBrowserPartitionsInitialized(
 
 /** Restored tabs must load through their proxy and signed in. Unused profiles stay deferred until first use. */
 export function whenBrowserSessionsReadyForRestoredTabs(
-  savedBrowserTabs?: Pick<
-    SavedBrowserTabsSource,
-    'getWorkspaceSessionHostIds' | 'getWorkspaceSession'
-  >
+  savedBrowserTabs?: SavedBrowserSessionsSource
 ): Promise<void> {
   const partitions = savedBrowserTabs
     ? resolveRestoredLocalProfilePartitions(

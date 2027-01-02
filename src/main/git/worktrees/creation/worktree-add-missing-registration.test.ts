@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type * as GitExecFile from '../../command-runner/git-exec-file'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
@@ -233,6 +233,34 @@ describe('addWorktree when git fails after creating the checkout', () => {
     expect(existsSync(join(targetPath, 'src', 'index.ts'))).toBe(true)
     expect(await isRegistered(targetPath)).toBe(true)
     expect(await listBranches()).toEqual(['live', 'main'])
+  })
+
+  it('frees a reused branch for a retry, and never removes the checkout the retry made', async () => {
+    await writeFailingHook('git commit -q --allow-empty -m "hook commit"\n')
+    await git(['branch', 'reused'])
+    const startOid = await git(['rev-parse', 'reused'])
+    const targetPath = join(workspaceRoot, 'reused')
+    const addReused = () =>
+      addWorktree(repoPath, targetPath, 'reused', undefined, false, false, {
+        ...provenAbsent,
+        checkoutExistingBranch: true
+      })
+
+    await expect(addReused()).rejects.toThrow(/hook failed/)
+
+    expect(existsSync(targetPath)).toBe(false)
+    expect(await isRegistered(targetPath)).toBe(false)
+    expect(await git(['rev-parse', 'reused~1'])).toBe(startOid)
+
+    await removeTree(join(repoPath, '.git', 'hooks', 'post-checkout'))
+    await addReused()
+    await writeFile(join(targetPath, 'unsaved.txt'), 'mine\n')
+
+    // A second create that lost the race for the same path and branch.
+    await expect(addReused()).rejects.toThrow(/already exists/)
+
+    expect(await readFile(join(targetPath, 'unsaved.txt'), 'utf8')).toBe('mine\n')
+    expect(await isRegistered(targetPath)).toBe(true)
   })
 
   it('leaves a directory that existed before the call alone', async () => {

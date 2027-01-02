@@ -1,17 +1,14 @@
 import type { ProfileLoadFindings } from './profile-load-findings'
-import { sidebarPreviewActive } from '../../../../shared/settings/sidebar-sections-intro'
+import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { homedir } from 'node:os'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
-import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { DEFAULT_EXPERIMENTAL_SETTINGS } from '../../../../shared/settings/default-experimental-settings'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '#shared/feature-education/chat-ui-launch-tip-audience'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { DEFAULT_EXPERIMENTAL_SETTINGS } from '#shared/settings/default-experimental-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** What the first load would seed for a new profile; writers that run before it must seed the same. */
 export const NEW_PROFILE_COHORT_SEEDS = {
@@ -33,6 +30,8 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
   showPluginsButton: true,
+  // First-run setup recommends Chat; saved profiles and servers keep the Terminal default.
+  agentDefaultSurface: 'chat',
   experimentalUnifiedSidebar: true,
   unifiedSidebarView: { workspaces: false, threadGroupBy: 'none' },
   sidebarSectionsIntro: 'new',
@@ -48,7 +47,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
 
 type SidebarIntro = GlobalSettings['sidebarSectionsIntro']
 
-export function nextSidebarSectionsIntro(
+function nextSidebarSectionsIntro(
   saved: SidebarIntro,
   existingProfile: boolean,
   version = process.env.ORCA_APP_VERSION
@@ -97,14 +96,13 @@ export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'nativeChatMarkNewMessages',
   'nativeChatQueueFollowUps',
   'nativeChatComposerDetails',
-  'nativeChatContinueInTerminalButton',
   'terminalEqualizeSplitsNoticePending',
   'orcaChatHistoryNoticeEligible'
 ] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
 
 /** Markers every load stamps; a profile first saved without them would have its own choices migrated as legacy on the next load. */
 export const ONE_SHOT_MIGRATION_MARKERS = {
-  settings: { terminalMacOptionAsAltMigrated: true },
+  settings: { terminalMacOptionAsAltMigrated: true, paneHeaderOverflowMigrated: true },
   ui: {
     _sortBySmartMigrated: true,
     _agentsReadFilterDefaultedToUnread: true,
@@ -115,17 +113,15 @@ export const ONE_SHOT_MIGRATION_MARKERS = {
   }
 } as const satisfies { settings: Partial<GlobalSettings>; ui: Partial<PersistedState['ui']> }
 
-export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
+const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
-  worktreeCardsUpdateNoticeSeen: true,
   worktreeCardsV2IntroNoticeSeen: true,
   worktreeCardsMinimalDisplayIntroSeen: false
 } as const satisfies Partial<PersistedState['ui']>
 
 /** Hide change announcements a new user never saw and hold later nudges until onboarding settles. */
-export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
+const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
   appRailIntroSeen: true,
-  botFollowUpsChangeNoticeSeen: true,
   codexTerminalServerIsolationNoticeSeen: true,
   codexSharedSettingsNoticeSeen: true,
   localBaseRefSuggestionFirstSkipped: false,
@@ -136,12 +132,6 @@ export const NEW_PROFILE_UI_SEEDS = {
   groupBy: 'none',
   ...NEW_PROFILE_WORKTREE_CARD_NOTICES,
   ...NEW_PROFILE_FIRST_RUN_UI_SEEDS
-} as const satisfies Partial<PersistedState['ui']>
-
-export const NEW_OFFLINE_PROFILE_NOTICES = {
-  ...NEW_PROFILE_UI_SEEDS,
-  statusBarCompactChangeNoticeDismissed: true,
-  usagePercentageDisplayChangeNoticeDismissed: true
 } as const satisfies Partial<PersistedState['ui']>
 
 export const TELEMETRY_ONLY_PROFILE_COHORT_SEEDS = {
@@ -187,7 +177,7 @@ export function newProfileSeededState(): PersistedState {
   }
 }
 
-/** The CLI can't tell whether a desktop or a server opens the profile it makes, so it leaves the desktop's sidebar out. */
+/** The CLI can't tell whether a desktop or a server opens the profile it makes, so it leaves the desktop's sidebar and Chat default out. */
 export function newOfflineProfileSeededState(): PersistedState {
   const seeded = newProfileSeededState()
   const {
@@ -197,7 +187,7 @@ export function newOfflineProfileSeededState(): PersistedState {
   } = seeded.settings
   return {
     ...seeded,
-    settings,
+    settings: { ...settings, agentDefaultSurface: 'terminal' },
     ui: { ...seeded.ui, groupBy: getDefaultPersistedState(homedir()).ui.groupBy }
   }
 }
@@ -216,7 +206,7 @@ export function seedTelemetryOnlyProfileJson(rawJson: string): string {
   }
   return JSON.stringify({
     settings: { telemetry, ...TELEMETRY_ONLY_PROFILE_COHORT_SEEDS },
-    ui: NEW_OFFLINE_PROFILE_NOTICES,
+    ui: NEW_PROFILE_UI_SEEDS,
     chatUiLaunchTipAudience: NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
   })
 }

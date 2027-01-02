@@ -23,6 +23,7 @@ import {
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { runtimeLookAroundRunner } from '../../../../../bots/look-around/bot-look-around-runtime'
 import { noteInChat } from '../../../../../bots/chats/bot-chat-status-line'
+import { FULL_ACCESS_SCOPED } from '../../../callers/rpc-method-callers'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { botById } from '../access/caller-bot'
 
@@ -35,7 +36,7 @@ function callerOf(
 }
 
 /** What changed, in the words the chat line shows. */
-export function lookAroundChangeText(before: BotLookAround, after: BotLookAround): string {
+function lookAroundChangeText(before: BotLookAround, after: BotLookAround): string {
   if (before.on !== after.on) {
     return after.on ? 'Look around turned on' : 'Look around turned off'
   }
@@ -143,7 +144,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.lookAround.lookNow',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotLookNow,
     handler: (params, context) => {
       context.runtime.parts.bots.records.assertEnabled()

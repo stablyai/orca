@@ -7,7 +7,7 @@ import {
   type RepoIconFetch
 } from '../runtime/sidebar-inputs/repo-icons/repo-icon-remote-fetch'
 
-export type ConnectorAvatarImage = { data: Buffer; mimeType: string }
+type ConnectorAvatarImage = { data: Buffer; mimeType: string }
 
 // The image types an avatar may be, told by their bytes rather than the server's header.
 function imageMimeType(data: Buffer): string | null {

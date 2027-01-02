@@ -29,7 +29,7 @@ type ServerBrowserTabBridge = {
 }
 
 /** orcad's out-of-process engine pages, listed like bridge pages so client projection keeps their rows. */
-export function listEngineBrowserTabs(
+function listEngineBrowserTabs(
   worktreeId: string,
   readEngineTabs: RuntimeBrowserEngineSessionTabsReader = runtimeBrowserEngineSessionTabs
 ): Omit<BrowserTabInfo, 'index'>[] {

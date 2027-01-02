@@ -1,17 +1,26 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitWindow
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { overageCarriesTurns } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
-import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import {
+  hasNoClaudePlan,
+  usageLoginRefusedAt,
+  usageSignedOutAt
+} from '#shared/agent-usage/rate-limits/usage-sign-out'
 import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
-} from '../../../shared/agent-accounts/codex/codex-auth-errors'
+} from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex
-} from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
+} from '#shared/agent-usage/status-copy/usage-waiting-for-cli'
 import {
   isWslDistroNotRunningRefusal,
   wslNotRunningRefusalDistro
@@ -91,6 +100,72 @@ export function applyStalePolicy(
   return withSignOutVerdict(mergeWithPrevious(fresh, previous), fresh, previous)
 }
 
+/** A failed read says nothing about usage, so a switch still sees a full account until its reset. */
+export function keepKnownFullReading(
+  failed: ProviderRateLimits,
+  previous: ProviderRateLimits | null
+): ProviderRateLimits {
+  const now = Date.now()
+  if (
+    failed.status !== 'error' ||
+    previous?.status !== 'ok' ||
+    usageLoginRefusedAt(failed, now) !== undefined ||
+    hasKnownProvenanceChange(previous, failed) ||
+    ![previous.session, previous.weekly, previous.monthly, previous.fableWeekly].some(
+      (window) => window && window.usedPercent >= 100 && (window.resetsAt ?? 0) > now
+    )
+  ) {
+    return failed
+  }
+  const retryAtMs = failed.usageMetadata?.retryAtMs
+  return retryAtMs === undefined
+    ? previous
+    : { ...previous, usageMetadata: { ...previous.usageMetadata, retryAtMs } }
+}
+
+function spentFutureWindow(
+  window: RateLimitWindow | null | undefined,
+  now: number
+): RateLimitWindow | null {
+  if (!window || !(window.usedPercent >= 100)) {
+    return null
+  }
+  const resetAt = validResetAt(window.resetsAt)
+  return resetAt !== null && resetAt > now ? window : null
+}
+
+function retainPreviousForError(
+  fresh: ProviderRateLimits,
+  previous: ProviderRateLimits,
+  staleThresholdMs: number,
+  now: number
+): ProviderRateLimits | null {
+  if (now - previous.updatedAt <= staleThresholdMs) {
+    const current = withoutResetWindows(previous, now)
+    return hasUsageData(current) ? current : null
+  }
+  if (fresh.provider !== 'claude' || overageCarriesTurns(previous.extraUsage)) {
+    return null
+  }
+  const session = spentFutureWindow(previous.session, now)
+  const weekly = spentFutureWindow(previous.weekly, now)
+  const fableWeekly =
+    previous.fableWeekly === undefined ? undefined : spentFutureWindow(previous.fableWeekly, now)
+  const monthly =
+    previous.monthly === undefined ? undefined : spentFutureWindow(previous.monthly, now)
+  if (!session && !weekly && !fableWeekly && !monthly) {
+    return null
+  }
+  return {
+    ...previous,
+    session,
+    weekly,
+    ...(fableWeekly !== undefined ? { fableWeekly } : {}),
+    ...(monthly !== undefined ? { monthly } : {}),
+    extraUsage: null
+  }
+}
+
 function mergeWithPrevious(
   fresh: ProviderRateLimits,
   previous: ProviderRateLimits | null
@@ -106,11 +181,12 @@ function mergeWithPrevious(
     }
   }
 
-  // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
+  // Unavailability, a signed-out, plan-less or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
   const stoppedDistro = isWslDistroNotRunningRefusal(fresh.error)
   if (
     (fresh.status === 'unavailable' && !stoppedDistro) ||
-    (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
+    (fresh.provider === 'claude' &&
+      (fresh.usageMetadata?.failureKind === 'missing-credentials' || hasNoClaudePlan(fresh))) ||
     isCodexUsageSignInRequired(fresh) ||
     isCodexUsageUnavailable(fresh) ||
     isClaudeNonSubscriptionUsage(fresh)
@@ -126,6 +202,12 @@ function mergeWithPrevious(
   const freshLogin = fresh.usageMetadata?.loginIdentity
   const isSameKnownLogin =
     freshLogin !== undefined && freshLogin === previous.usageMetadata?.loginIdentity
+  if (
+    fresh.usageMetadata?.grokPlanRefused &&
+    (!isSameKnownLogin || previous.usageMetadata?.lastSuccessfulSource === 'cli')
+  ) {
+    return fresh
+  }
   // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
   const staleThresholdMs =
     failureKind === 'rate-limited' ||
@@ -135,13 +217,8 @@ function mergeWithPrevious(
     isCodexUsageWaitingForCodex(fresh)
       ? LONG_STALE_THRESHOLD_MS
       : STALE_THRESHOLD_MS
-  const now = Date.now()
-  if (now - previous.updatedAt > staleThresholdMs) {
-    return fresh
-  }
-
-  const current = withoutResetWindows(previous, now)
-  if (!hasUsageData(current)) {
+  const current = retainPreviousForError(fresh, previous, staleThresholdMs, Date.now())
+  if (!current) {
     return fresh
   }
 

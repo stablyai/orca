@@ -1,4 +1,4 @@
-import { placeCreatedSessionTab } from '../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
+import { placeCreatedSessionTab } from '#shared/workspace-layout/tab-groups/session-tab-placement'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import {
   LAUNCHED_SELECTION_SNAPSHOT_BUDGET,

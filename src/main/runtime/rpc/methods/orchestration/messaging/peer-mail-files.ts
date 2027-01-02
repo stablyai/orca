@@ -4,17 +4,17 @@
 import { readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   sanitizeAgentSessionAttachmentName,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
-} from '../../../../../../shared/agent-session/agent-session-attachments'
-import { BOT_ITEM_COMMENT_FILE_MAX_COUNT } from '../../../../../../shared/bots/items/bot-items'
-import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { parseBotAddress } from '../../../../../../shared/bot-roster'
-import { uploadBufferWith } from '../../../../../ipc/agent-attachments/agent-session-attachment-upload'
+} from '#shared/agent-session/agent-session-attachments'
+import { BOT_ITEM_COMMENT_FILE_MAX_COUNT } from '#shared/bots/items/bot-items'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { parseBotAddress } from '#shared/bot-roster'
+import { uploadBufferWith } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-upload-client'
 import type { OrchestrationWorkerServer } from '../../../../orchestration/federation/environment-transport'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'

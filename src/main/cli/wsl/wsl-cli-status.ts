@@ -33,7 +33,7 @@ export class WslCliLoginPathUnavailableError extends Error {
   }
 }
 
-export type ReadyWslCliState = {
+type ReadyWslCliState = {
   distro: string
   commandPath: string
   bridgePath: string
@@ -101,7 +101,7 @@ export function buildWslCliStatus(args: {
   }
 }
 
-export function unsupportedWslCliStatus(
+function unsupportedWslCliStatus(
   unsupportedReason: NonNullable<CliInstallStatus['unsupportedReason']>,
   detail: string
 ): CliInstallStatus {

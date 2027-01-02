@@ -4,7 +4,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
@@ -74,11 +74,7 @@ export function BrowserTabContextMenu({
       animation="none"
       className="min-w-[13rem] max-w-[calc(100vw-1rem)] whitespace-nowrap"
     >
-      <TabWorkspaceLayoutMenuSection
-        unifiedTabId={unifiedTabId}
-        groupId={groupId}
-        moveToSplitLabel={t('components.tab.bar.BrowserTab.moveToSplit', 'Move to split')}
-      />
+      <TabWorkspaceLayoutMenuSection unifiedTabId={unifiedTabId} groupId={groupId} />
       <ContextMenuItem onSelect={onTogglePin}>
         {isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
         {isPinned

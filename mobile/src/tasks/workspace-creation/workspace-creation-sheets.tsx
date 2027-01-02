@@ -21,8 +21,8 @@ type SheetsScreen = Pick<
   ConnectionPresentationModel,
   | 'client'
   | 'colors'
-  | 'composerInputStyles'
   | 'groupFieldStyles'
+  | 'itemFailures'
   | 'persistSetupHookTrust'
   | 'setError'
   | 'styles'

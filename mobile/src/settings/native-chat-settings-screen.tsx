@@ -1,13 +1,17 @@
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useState } from 'react'
-import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { ListRow } from '../components/list/ListGroup'
+import { Presence } from '../components/motion/AutoHeight'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { hostOs } from '../platform/host-os'
 import {
+  nativeChatFontFamily,
   resetNativeChatTextSettings,
   updateNativeChatTextSettings,
   useNativeChatTextSettingsSnapshot,
@@ -19,27 +23,30 @@ import {
   nativeChatTextSizeLabel,
   StackedRow
 } from './native-chat-text-controls'
+import { NativeChatTextPreview } from './NativeChatTextPreview'
 import { SettingsScreen, SettingsSection, settingsScreenStylesSheet } from './settings-screen-frame'
 import { useThemedStyles } from '../theme/themed-styles'
 
-const IOS = Platform.OS === 'ios'
-
 function fontOptions(t: Translate): PickerOption<NativeChatFont>[] {
+  // The phone's OS, not the page's 'web'.
+  const ios = hostOs() === 'ios'
   return [
     {
       value: 'system',
       label: t('settings.nativeChatText.fontSystem', 'System'),
-      subtitle: IOS ? 'SF Pro' : 'Roboto'
+      subtitle: ios ? 'SF Pro' : 'Roboto'
     },
     {
       value: 'serif',
       label: t('settings.nativeChatText.fontSerif', 'Serif'),
-      subtitle: IOS ? 'New York' : 'Noto Serif'
+      subtitle: ios ? 'New York' : 'Noto Serif',
+      fontFamily: nativeChatFontFamily('serif')
     },
     {
       value: 'mono',
       label: t('settings.nativeChatText.fontMono', 'Monospace'),
-      subtitle: t('settings.nativeChatText.fontMonoSubtitle', 'Same as code')
+      subtitle: t('settings.nativeChatText.fontMonoSubtitle', 'Same as code'),
+      fontFamily: nativeChatFontFamily('mono')
     }
   ]
 }
@@ -53,6 +60,17 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const [draggedSize, setDraggedSize] = useState<number | null>(null)
   const size = draggedSize ?? settings.size
   const fonts = fontOptions(t)
+  const insets = useSafeAreaInsets()
+  const { message, action, showActionToast } = useTransientToast()
+  const reset = () => {
+    const undo = resetNativeChatTextSettings()
+    if (undo) {
+      showActionToast(t('settings.nativeChatText.resetDone', 'Text settings reset'), {
+        label: t('common.undo', 'Undo'),
+        onPress: undo
+      })
+    }
+  }
 
   // The slider's gesture needs a root here, as Terminal settings has.
   return (
@@ -61,20 +79,23 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
         title={t('settings.menuItems.chat', 'Chat')}
         onBack={onBack ?? (() => router.back())}
         overlays={
-          <PickerModal<NativeChatFont>
-            visible={fontPickerOpen}
-            title={t('settings.nativeChatText.fontPickerTitle', 'Chat font')}
-            options={fonts}
-            selected={settings.font}
-            onSelect={(font) => void updateNativeChatTextSettings({ font })}
-            onClose={() => setFontPickerOpen(false)}
-          />
+          <>
+            <PickerModal<NativeChatFont>
+              visible={fontPickerOpen}
+              title={t('settings.nativeChatText.fontPickerTitle', 'Chat font')}
+              options={fonts}
+              selected={settings.font}
+              onSelect={(font) => void updateNativeChatTextSettings({ font })}
+              onClose={() => setFontPickerOpen(false)}
+            />
+            <TransientToast message={message} action={action} bottomInset={insets.bottom} />
+          </>
         }
       >
+        <NativeChatTextPreview size={size} />
         <SettingsSection
-          first
           title={t('settings.nativeChatText.heading', 'Text')}
-          footer={t('settings.nativeChatText.footer', 'Pinch to resize text in chat.')}
+          footer={t('settings.nativeChatText.footer', 'Text size is also in each chat’s menu.')}
         >
           <StackedRow
             key="size"
@@ -114,16 +135,18 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
           </StackedRow>
         </SettingsSection>
 
-        {stored ? (
-          <SettingsSection>
-            <ListRow
-              key="reset"
-              title={t('settings.nativeChatText.reset', 'Reset text settings')}
-              onPress={() => void resetNativeChatTextSettings()}
-              testID="chat-text-reset"
-            />
-          </SettingsSection>
-        ) : null}
+        <Presence>
+          {stored ? (
+            <SettingsSection>
+              <ListRow
+                key="reset"
+                title={t('settings.nativeChatText.reset', 'Reset text settings')}
+                onPress={reset}
+                testID="chat-text-reset"
+              />
+            </SettingsSection>
+          ) : null}
+        </Presence>
       </SettingsScreen>
     </GestureHandlerRootView>
   )

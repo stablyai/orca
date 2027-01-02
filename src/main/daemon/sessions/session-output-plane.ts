@@ -2,18 +2,19 @@ import type { ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import {
   resolveProcessExitCause,
   type TerminalExitCause
-} from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { XtermConptyOptions } from '../../../shared/terminal/pty/native-process/xterm-conpty-options'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { XtermConptyOptions } from '#shared/terminal/pty/native-process/xterm-conpty-options'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
+import type { SavedKittyImage } from '../emulation/kitty-image-screens'
 import { StartupDeviceAttributesQueryFilter } from '../emulation/startup-device-attributes-responder'
 import { normalizePtySize } from '../protocol/daemon-pty-size'
-import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
+import type { PtyIngressEmission } from '#shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import type { PendingOutputRecord, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type {
   TerminalSnapshot,
   TerminalVisibleProjectionSnapshot
 } from '../protocol/terminal-snapshot'
-import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { nudgePowerShellPromptRepaint } from './session-powershell-prompt-repaint'
 import { SessionEmulatorSlot } from './session-emulator-slot'
@@ -32,7 +33,7 @@ export type AttachedClient = {
   onExit: (code: number, incarnationId: string, cause?: TerminalExitCause) => void
 }
 
-export type SessionOutputPlaneOptions = {
+type SessionOutputPlaneOptions = {
   cols: number
   rows: number
   scrollback?: number | undefined
@@ -55,8 +56,9 @@ export class SessionOutputPlane {
   private readonly canSuspendExternal: (() => boolean) | undefined
   private readonly readTerminalOwner: (() => TerminalOwner | undefined) | undefined
   private attachedClients: AttachedClient[] = []
-  private readonly pendingOutput = new SessionPendingOutputBuffer(() =>
-    this.emulatorSlot.getSnapshot({ scrollbackRows: 0 })
+  private readonly pendingOutput = new SessionPendingOutputBuffer(
+    () => this.emulatorSlot.getSnapshot({ scrollbackRows: 0 }),
+    () => this.emulatorSlot.isAlternateScreen()
   )
   private _outputSequence = 0
   // Main counts a new session's stream from its first attach, so bytes emitted before it (ConPTY's startup preamble) stay out of the sequence.
@@ -80,13 +82,14 @@ export class SessionOutputPlane {
       this.historySeedShellPosition = h.historySeedShellPosition
       this._outputSequence = h.outputSequence
       this.streamOpened = h.streamOpened
-      this.pendingOutput.hydrate(h)
       this.emulatorSlot = new SessionEmulatorSlot({
         initialCheckpoint: h.checkpoint,
+        initialImages: h.images,
         recreateOptions,
         canSuspend: this.canSuspendEmulator,
         idleSuspendMs: opts.idleSuspendMs
       })
+      this.pendingOutput.hydrate(h)
       return
     }
     const seeded = createSeededHeadlessEmulator({
@@ -109,11 +112,14 @@ export class SessionOutputPlane {
   exportHandoverState(): OutputPlaneHandoverState | null {
     return buildOutputPlaneHandoverState({
       checkpoint: this.emulatorSlot.exportCheckpoint(),
+      images: this.emulatorSlot.exportImages(),
       outputSequence: this._outputSequence,
       streamOpened: this.streamOpened,
       pendingOutputRecords: this.pendingOutput.records,
       pendingOutputSeq: this.pendingOutput.seq,
       pendingOutputOverflowed: this.pendingOutput.overflowed,
+      pendingOutputClearSeq: this.pendingOutput.lastClearSeq,
+      pendingOutputParts: this.pendingOutput.overflowParts,
       historySeeded: this.historySeeded,
       historySeedShellPosition: this.historySeedShellPosition
     })
@@ -212,6 +218,7 @@ export class SessionOutputPlane {
     if (!base) {
       return null
     }
+    this.emulatorSlot.markImages(this._outputSequence)
     const terminalOwner = this.readTerminalOwner?.()
     return {
       ...base,
@@ -222,6 +229,10 @@ export class SessionOutputPlane {
       outputSequence: this._outputSequence
     }
   }
+
+  /** What the text of the snapshot at `paintedSeq` cannot carry. */
+  getImages = (paintedSeq?: number): SavedKittyImage[] =>
+    this.disposed ? [] : this.emulatorSlot.saveImages(paintedSeq)
 
   getVisibleProjection(): TerminalVisibleProjectionSnapshot | null {
     const base = this.disposed ? null : this.emulatorSlot.getVisibleProjection()

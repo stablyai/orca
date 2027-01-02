@@ -1,11 +1,15 @@
 // Inline keyboard builders, posting, and retirement for Telegram prompt cards.
 import { randomBytes } from 'node:crypto'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
-import type {
-  ConnectorPromptCards,
-  PromptCardRetirement
+import {
+  answerLine,
+  approvalLook,
+  connectorPromptText,
+  promptCardEnd,
+  type ConnectorPromptCards,
+  type PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
 import { CODE_UNITS, cutPromptText } from '../external-conversations/cut-prompt-text'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
@@ -31,26 +35,24 @@ export const buildStopKeyboard = (id: string): TelegramInlineKeyboardMarkup => (
   inline_keyboard: [[{ text: 'Stop', callback_data: `s:${id.slice(0, 48)}`, style: 'danger' }]]
 })
 
+const MAX_LABEL_CHARS = 64
+
 export function buildPromptKeyboard(
   token: string,
   options: readonly { id: string; label: string }[],
-  isApproval: boolean
+  isApproval: boolean,
+  prefix = 'p',
+  maxLabelChars = MAX_LABEL_CHARS
 ): TelegramInlineKeyboardMarkup {
   const rows: TelegramInlineKeyboardMarkup['inline_keyboard'] = []
   for (let i = 0; i < options.length; i += 2) {
     rows.push(
       options.slice(i, i + 2).map((opt, off) => {
-        const key = `${opt.id} ${opt.label}`
-        const style = !isApproval
-          ? undefined
-          : /deny|reject|decline|cancel/i.test(key)
-            ? 'danger'
-            : /approve|allow|yes|accept/i.test(key)
-              ? 'success'
-              : undefined
+        const look = isApproval ? approvalLook(opt) : undefined
+        const style = look && (look === 'bad' ? 'danger' : 'success')
         return {
-          text: sliceAtCodeUnitLimit(opt.label, 64),
-          callback_data: `p:${token}:${i + off}`.slice(0, 64),
+          text: sliceAtCodeUnitLimit(opt.label, maxLabelChars),
+          callback_data: `${prefix}:${token}:${i + off}`.slice(0, 64),
           ...(style ? { style } : {})
         }
       })
@@ -84,33 +86,28 @@ export async function postTelegramPrompt(
   }
   const token = randomBytes(4).toString('hex')
   const isApproval = prompt.kind === 'approval'
-  // Outside a private chat an Orca-raised prompt shows neither its text nor its option labels.
-  const masked = prompt.raisedBy === 'orca' && !isPrivateTelegramChatId(target.chatId)
-  const text = masked
-    ? 'Needs attention in Orca.'
-    : isApproval
-      ? prompt.summary
-        ? `${prompt.tool}\n\n${prompt.summary}`
-        : `Approve ${prompt.tool}?`
-      : prompt.kind === 'unsupported'
-        ? (prompt.text ?? 'Needs attention in Orca.')
-        : prompt.header
-          ? `${prompt.header}\n\n${prompt.question}`
-          : prompt.question
+  const prompted = connectorPromptText(prompt, isPrivateTelegramChatId(target.chatId))
+  const { masked, how } = prompted
   const options = prompt.kind === 'unsupported' ? [] : prompt.options
+  // A button cuts a long choice, so the message lists them all in full.
+  const listed =
+    !masked &&
+    prompt.kind === 'question' &&
+    options.some(({ label }) => label.length > MAX_LABEL_CHARS && !prompted.text.includes(label))
+  const numbered = options.map((option, i) => ({ ...option, label: `${i + 1}. ${option.label}` }))
+  const text = listed
+    ? `${prompted.text}\n\n${numbered.map(({ label }) => label).join('\n')}`
+    : prompted.text
   const orcaOnly = !masked && options.length === 0
-  // In a group a message that is no reply may never reach the assistant.
-  const typed = isPrivateTelegramChatId(target.chatId)
-    ? 'Type your answer here.'
-    : 'Reply to this message to answer.'
-  const how =
-    prompt.kind === 'unsupported' && prompt.byReply ? typed : 'Answer in Orca to continue.'
   const msg = await client.sendMessage({
     chatId: target.chatId,
     text: orcaOnly ? promptWithStatus(text, how) : cutTelegramPrompt(text),
     parseMode: orcaOnly ? 'HTML' : undefined,
     messageThreadId: target.threadId,
-    replyMarkup: masked || orcaOnly ? undefined : buildPromptKeyboard(token, options, isApproval)
+    replyMarkup:
+      masked || orcaOnly
+        ? undefined
+        : buildPromptKeyboard(token, listed ? numbered : options, isApproval)
   })
   if (masked) {
     return null
@@ -127,10 +124,6 @@ export async function postTelegramPrompt(
     options
   }
 }
-
-/** The choice and where it was made, apart as on a Lark card, so neither reads as part of the other. */
-const answerLine = (where: string, label?: string): string =>
-  label ? `✓ ${label} · ${where}` : `✓ ${where}`
 
 /** Message ids are only unique within their chat. */
 export const telegramItemCardRef = (chatId: number, messageId: number): string =>
@@ -231,17 +224,11 @@ export async function retireTelegramPrompts(
   why: PromptCardRetirement
 ): Promise<void> {
   for (const entry of prompts) {
-    const how =
-      why.kind === 'closed'
-        ? 'This prompt is no longer pending.'
-        : why.kind === 'answered_here'
-          ? answerLine('Answered here')
-          : answerLine('Answered in Orca', why.answeredWith)
     await client
       .editMessageText({
         chatId: entry.chatId,
         messageId: entry.messageId,
-        text: promptWithStatus(entry.promptText, how),
+        text: promptWithStatus(entry.promptText, promptCardEnd(why)),
         parseMode: 'HTML'
       })
       .catch(() => undefined)

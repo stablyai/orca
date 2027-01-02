@@ -11,11 +11,12 @@ import {
   Trash2,
   Zap
 } from 'lucide-react-native'
-import { automationPausedBot } from '../../../../src/shared/automations/automation-paused-bot'
-import { hasAutomationSchedule } from '../../../../src/shared/automation-event-triggers'
+import { automationPausedBot } from '#shared/automations/automation-paused-bot'
+import { stripLeadingWaitPrefix } from '#shared/automations/automation-wait-label'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import { useNow } from '../../hooks/use-now'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { botWaitTimeFormat } from '../../../../src/shared/bots/sidebar/bot-row-line'
+import { botWaitTimeFormat } from '#shared/bots/sidebar/bot-row-line'
 import { MobileStateButton, MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -28,8 +29,8 @@ import {
   SectionHeader
 } from '../../components/list/ListGroup'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { BotAutomationRow } from '../../../../src/shared/bots/automations/bot-automation-rows'
-import type { BotAutomationView } from '../../../../src/shared/bots/work/bot-activity-schema'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import type { BotAutomationView } from '#shared/bots/work/bot-activity-schema'
 import type { SheetBot } from '../core/bot-sheet-operations'
 import { automationBotPausedLabel } from '../../automations/automation-next-run-label'
 import { automationWhenText, automationWontFireNote } from '../core/mobile-bot-sheet-copy'
@@ -41,7 +42,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 /** What an automation's ⋯ menu can do besides Run now and Delete; each is absent where it can't. */
-export type BotAutomationRowActions = {
+type BotAutomationRowActions = {
   onEdit: ((automationId: string) => void) | null
   /** Drafts a message in the agent's chat, where its events are changed. */
   onAskInChat: ((draft: string) => void) | null
@@ -213,7 +214,7 @@ function WaitRow(props: {
           inRow
           label={t('bots.waits.cancel', 'Cancel')}
           accessibilityLabel={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {
-            name: automation.name
+            name: stripLeadingWaitPrefix(automation.name)
           })}
           onPress={props.onCancel}
           disabled={props.disabled}

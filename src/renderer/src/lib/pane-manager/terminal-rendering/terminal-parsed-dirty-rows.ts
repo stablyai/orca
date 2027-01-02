@@ -4,7 +4,7 @@ export type ParsedDirtyRowSpan = { start: number; end: number }
 type RequestRefreshRowsEvent = { start: number; end: number } | undefined
 
 /** Key by terminal identity while accepting callers’ partial views; private parse signals remain defensive probes, never type requirements. */
-export type ParsedDirtyRowTerminal = WeakKey
+type ParsedDirtyRowTerminal = WeakKey
 
 type ParsedDirtyRowSource = {
   _core?: {

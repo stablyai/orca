@@ -1,9 +1,10 @@
 import { createContext, useContext, useLayoutEffect, useState, type RefObject } from 'react'
-import type { BotMemoryFact } from '../../../../src/shared/bot-memory-lines'
+import type { BotMemoryFact } from '#shared/bot-memory-lines'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteShown } from '../../navigation/route-shown'
 import { useBackClaim, type BackClaim } from '../../navigation/use-back-claim'
+import { useSessionLeaveGuard } from '../../session/session-leave-guard'
 
 export const BotDraftBackContext = createContext<RefObject<BackClaim> | null>(null)
 
@@ -33,6 +34,8 @@ export function useBotDraftBack(
     return true
   }
   useBackClaim(dirty || closeCleanFact ? back : null)
+  // The list beside the page (an iPad, an opened foldable) replaces it without going through Back.
+  useSessionLeaveGuard(dirty && shown ? (destination) => destination !== 'over' && back() : null)
   useLayoutEffect(() => {
     if (!slot || !shown || !dirty) {
       return
@@ -70,7 +73,7 @@ export function useMemoryDrafts(busy: boolean) {
     Boolean(changed || quickAdd),
     busy,
     editing ? t('bots.memory.fact', 'Memory') : t('bots.memory.add', 'Add memory'),
-    () => (editing ? setEditing({ ...editing, draft: editing.fact.text }) : setQuickAdd('')),
+    () => (editing ? setEditing(null) : setQuickAdd('')),
     editing && !changed ? () => setEditing(null) : undefined
   )
   return { editing, setEditing, quickAdd, setQuickAdd, guard }

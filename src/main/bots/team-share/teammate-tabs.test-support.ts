@@ -21,18 +21,18 @@ import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { BotShareDevices } from './bot-share-access'
 import { teammateTabListKey, type TabListPerson } from './teammate-rules'
-import { createSessionTabsTabDeltaDecoder } from '../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
+import { createSessionTabsTabDeltaDecoder } from '#shared/remote-runtime/session-graph/session-tabs-tab-delta'
 import { botShareAsker } from './bot-share-chats'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { createChatAs } from './teammate-chat-create.test-support'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { teammateOwnWorkspaceReads } from './teammate-own-workspace-reads.test-support'
-import { botHome } from '../../../shared/bots/chats/bot-home-of'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
+import { botHome } from '#shared/bots/chats/bot-home-of'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
 import { teammateHomeFirstSettled } from './teammate-home-first'
 import { loadTeammateRigModules } from './teammate-rig-modules.test-support'
 
@@ -95,7 +95,8 @@ export const SHARED = {
   shares: [share(TEAMMATE.accountId, 'Mate'), share(OTHER.accountId, 'Other')]
 }
 
-/** Devices: the owner's `owner-*` computers and phone; Mate's desk and phone; Other's desk. */
+/** Devices: the owner's `owner-*` computers and phone; Mate's desk and phone, and `mate-member`, their
+ *  desk while the team has them as a Member; Other's desk. */
 function shareDevices(): BotShareDevices {
   return {
     teammateOfDevice: (deviceId) =>
@@ -159,7 +160,13 @@ export async function rig(
       makeTestBot({
         id: TEAMMATE.botId,
         folderWorkspaceId: homeFolder,
-        ...SHARED
+        ...SHARED,
+        // An existing teammate has had a Home.
+        shares: SHARED.shares.map((share) =>
+          share.accountId === TEAMMATE.accountId && !options.firstOpen
+            ? { ...share, homeStartedAt: 1 }
+            : share
+        )
       })
     )
     if (!options.firstOpen) {
@@ -191,7 +198,7 @@ export async function rig(
       ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
     ),
     callerScope: deviceId.startsWith('mate-')
-      ? SCOPE
+      ? { ...SCOPE, ...(deviceId === 'mate-member' ? { member: true as const } : {}) }
       : deviceId.startsWith('other-')
         ? { ...SCOPE, ...OTHER }
         : { kind: 'runtime-paired' as const, grants: [] }

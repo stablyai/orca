@@ -1,3 +1,5 @@
+import { StructuredAgentSessionEvictionError } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-eviction'
+import { keptAgentMayStillRun } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-kept-agent-stop'
 import type { StructuredAgentSessionCloseWork } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 import type { StructuredAgentSessionEvictedBy } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-stop-cause'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -102,10 +104,15 @@ export async function closeStructuredAgentSessionChild(
       return admitted
     })
   let closeFailure: string | undefined
+  let keptAgentUnproven = false
   try {
     await host.close(sessionId, 'evict', { admit, keepPersonInputAfter, evictedBy })
   } catch (error) {
     closeFailure = errorMessage(error)
+    // Any other failure is bookkeeping after a proven exit, which the settled check judges.
+    keptAgentUnproven =
+      error instanceof StructuredAgentSessionEvictionError &&
+      keptAgentMayStillRun(host.deps.store.getRecord(sessionId))
   } finally {
     // A refused close leaves the live worker's ownership and retry edges intact.
     if (admitted) {
@@ -127,7 +134,7 @@ export async function closeStructuredAgentSessionChild(
       whenStartEnds: settleCancelledStart(host, sessionId, surface, options, handOver)
     }
   }
-  if (!admitted || !structuredSessionCloseSettled(sessionId)) {
+  if (!admitted || keptAgentUnproven || !structuredSessionCloseSettled(sessionId)) {
     return {
       stopped: false,
       closeAttempted: true,

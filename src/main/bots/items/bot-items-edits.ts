@@ -46,7 +46,10 @@ export class BotItemsEdits {
       BotItemTransactions,
       'appendEvent' | 'openQuestions' | 'run'
     >,
-    private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
+    private readonly steps: Pick<
+      BotItemSteps,
+      'closedLinksAdvice' | 'insertLinks' | 'moveToWait' | 'writeStatus'
+    >
   ) {}
 
   add(input: BotItemAddInput, actor: BotItemBotActor, now = Date.now()): BotItemWriteOutcome {
@@ -99,13 +102,14 @@ export class BotItemsEdits {
         ...(input.links.length > 0 ? { links: input.links.map(linkWords) } : {}),
         ...(input.startedIn ? { startedIn: input.startedIn } : {}),
         ...(input.slackOrigin ? { slackOrigin: input.slackOrigin } : {}),
-        ...(input.actsFor ? { actsFor: input.actsFor } : {})
+        ...(input.actsFor ? { actsFor: input.actsFor } : {}),
+        ...(input.workIsFor ? { workIsFor: input.workIsFor } : {})
       },
       false,
       now
     )
     this.steps.insertLinks(uid, input.links, eventId)
-    return { uid, eventId, created: true }
+    return { uid, eventId, created: true, ...this.steps.closedLinksAdvice(input.links) }
   }
 
   set(
@@ -135,6 +139,11 @@ export class BotItemsEdits {
         throw new BotItemError('invalid_argument', botItemStillAsks(this.tables, item, open))
       }
     }
+    // What it waits for may have closed before it was Waiting, when no close told it.
+    let waited: BotItemWriteOutcome['advice'] =
+      waitNote === undefined
+        ? undefined
+        : this.steps.closedLinksAdvice(this.tables.links(uid)).advice
     const baseMail = mailsItemChat(item, actor)
     const fields: Partial<Record<TextField, { from: string | null; to: string | null }>> = {}
     for (const field of ['title', 'description', 'doneMeans'] as const) {
@@ -156,6 +165,7 @@ export class BotItemsEdits {
             ...(changes.ask && changes.askedInConversation
               ? { askedInConversation: changes.askedInConversation }
               : {}),
+            ...(changes.askedFor ? { askedFor: changes.askedFor } : {}),
             ...(changes.ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {}),
             ...(changes.suppressSlackOriginCard ? { suppressSlackOriginCard: true as const } : {})
           }
@@ -170,7 +180,7 @@ export class BotItemsEdits {
         ? changes.status
         : undefined
     if (!edited && status === undefined && commentData === undefined) {
-      return { uid, eventId: null, unchanged: true }
+      return { uid, eventId: null, unchanged: true, ...(waited && { advice: waited }) }
     }
     const passiveRepeatedWait =
       item.status === 'waiting' && status === 'waiting' && !edited && commentData === undefined
@@ -192,7 +202,14 @@ export class BotItemsEdits {
       if (waitNote !== undefined) {
         return this.steps.moveToWait(item, waitNote, actor, mail, now)
       }
-      this.steps.writeStatus(uid, status!, question, actor, now, closing ? closeNote : null)
+      waited = this.steps.writeStatus(
+        uid,
+        status!,
+        question,
+        actor,
+        now,
+        closing ? closeNote : null
+      )
       const data = {
         from: item.status,
         to: status,
@@ -227,10 +244,13 @@ export class BotItemsEdits {
     const asked = status === 'needs_you' && item.status !== 'needs_you'
     const plain = changes.status === 'needs_you' && !changes.ask
     const open = plain ? this.transactions.openQuestions(item) : []
-    const advice = open.length > 0 && {
-      codes: ['still_asks'],
-      tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
-    }
+    const advice =
+      open.length > 0
+        ? {
+            codes: ['still_asks'],
+            tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
+          }
+        : waited
     return { uid, eventId, ...(asked ? { asked: true as const } : {}), ...(advice && { advice }) }
   }
 
@@ -298,7 +318,7 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   assertBotItemText('description', changes.description)
   assertBotItemText('doneMeans', changes.doneMeans)
   assertBotItemText('note', changes.note)
-  assertBotItemText('note', changes.reason)
+  assertBotItemText('reason', changes.reason)
   assertBotItemText('text', changes.comment)
   if (changes.force && changes.status !== 'done' && changes.status !== 'canceled') {
     throw new BotItemError(

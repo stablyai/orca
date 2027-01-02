@@ -2,7 +2,7 @@ import {
   getPreferredPairingOffer,
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   readManagedOrcadPublishedKey,
   readManagedOrcadPublishedPort,
@@ -15,12 +15,13 @@ import {
   verifyManagedOrcadTunnelIdentity,
   type OrcadTunnelIdentity
 } from './orcad-managed-tunnel-identity'
+import { managedOrcadProgramGivenUp } from './orcad-managed-serving'
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
 import { OrcadCrashLoopError, wakeManagedOrcadUnlessCrashLooping } from './orcad-managed-crash-loop'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 
@@ -79,6 +80,9 @@ export function readPublishedPortBeforeRedial(
   targeting: OrcadManagedTunnelTargeting,
   input: OrcadTunnelPortInput
 ): Promise<number | null> {
+  if (managedOrcadProgramGivenUp(input.environment.id, input.connection)) {
+    return Promise.resolve(null)
+  }
   const signal = AbortSignal.timeout(REDIAL_PORT_READ_TIMEOUT_MS)
   const read = targeting.readPublishedPort?.({ ...input, signal }) ?? Promise.resolve(null)
   return withTimeout(read, REDIAL_PORT_READ_TIMEOUT_MS, null)

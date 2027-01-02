@@ -23,6 +23,12 @@ function restoreFailure(failure: UtilityWorkerFailure): Error {
   return error
 }
 
+export function isResourceStartFailure(
+  code?: string
+): code is 'ERR_WORKER_INIT_FAILED' | 'ERR_WORKER_OUT_OF_MEMORY' {
+  return code === 'ERR_WORKER_INIT_FAILED' || code === 'ERR_WORKER_OUT_OF_MEMORY'
+}
+
 export type HostedWorkerSupervisor = {
   startFailed(error: NodeJS.ErrnoException | undefined): void
   portLost(): void
@@ -31,6 +37,7 @@ export type HostedWorkerSupervisor = {
   exited(worker: HostedWorker): void
   /** Main consumed a reply the host held against its relay budget. */
   ack(seq: number): void
+  outdated(): boolean
 }
 
 /** Consumer-side stand-in for a worker thread that runs inside a utility process, over its port. */
@@ -45,9 +52,9 @@ export class HostedWorker extends EventEmitter {
   /** The host's process exited; replies it sent first are still on the port until it closes. */
   private draining?: { error: Error; code: number; timer: ReturnType<typeof setTimeout> }
   /** Loaded (or answered): a death now may be real work dying, never a reason to move in-process. */
-  heard = false
+  private heard = false
   terminating = false
-  readonly spawnedAt = Date.now()
+  private readonly spawnedAt = Date.now()
   lastReplyType: string | null = null
   receivedBytes = 0
   unreleasedBytes = 0
@@ -109,6 +116,15 @@ export class HostedWorker extends EventEmitter {
 
   unref(): void {
     this.local?.unref()
+  }
+
+  /** A new worker would start on a newer runtime than this one's host. */
+  get outdated(): boolean {
+    return !this.local && this.exitCode === undefined && this.supervisor.outdated()
+  }
+
+  get unanswered(): boolean {
+    return !this.heard && Date.now() - this.spawnedAt >= 5_000
   }
 
   terminate(): Promise<number> {

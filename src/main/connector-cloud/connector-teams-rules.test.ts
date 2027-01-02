@@ -190,3 +190,14 @@ it('leaves such an automation out of a copy, and says so', async () => {
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+it('takes requests for access from Teams while the cloud lists Teams, and from the start for a bot in Teams', () => {
+  const machine = fakeMachine(() => null)
+  const features = (listed: string[] | null) =>
+    connectorHello(machine, connectorHelloSaid(machine, listed && new Set(listed))).body.features
+  expect(features(['slack.teams', 'teams'])).toContain('access.requests.teams')
+  expect(features(['slack.teams'])).not.toContain('access.requests.teams')
+  expect(features(null)).not.toContain('access.requests.teams')
+  machine.botList = connectorBots({ getBots: () => [inTeams] }, true, [], null)
+  expect(features(null)).toContain('access.requests.teams')
+})

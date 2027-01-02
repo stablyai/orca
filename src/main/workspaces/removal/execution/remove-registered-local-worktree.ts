@@ -6,12 +6,12 @@ import {
 } from '../worktree-registration-after-trash'
 import { prepareRegisteredLocalWorktreeRemoval } from '../registered-local-worktree-preflight'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
 import {
   removeMissingWorktreeRegistration,
@@ -47,25 +47,44 @@ import {
   verifyLocalWorktreeCompanions
 } from './registered-local-worktree-purge'
 
-export async function removeRegisteredLocalWorktree(
-  context: WorktreeRemovalContext,
-  args: RemoveWorktreeArgs,
-  repo: Repo,
-  repoId: string,
-  registeredWorktree: GitWorktreeInfo,
-  removalHostId: ExecutionHostId,
-  removedMeta: WorktreeMeta | undefined,
-  localWorktreeGitOptions: LocalProjectWorktreeGitOptions,
-  hasLocalWorktreeGitOptions: boolean,
-  deleteBranch: boolean,
-  prelistedWorktrees?: readonly GitWorktreeInfo[],
+type RegisteredLocalWorktreeRemoval = {
+  context: WorktreeRemovalContext
+  args: RemoveWorktreeArgs
+  repo: Repo
+  repoId: string
+  registeredWorktree: GitWorktreeInfo
+  removalHostId: ExecutionHostId
+  removedMeta: WorktreeMeta | undefined
+  localWorktreeGitOptions: LocalProjectWorktreeGitOptions
+  hasLocalWorktreeGitOptions: boolean
+  deleteBranch: boolean
+  prelistedWorktrees?: readonly GitWorktreeInfo[]
   archiveHookOutcome?: Pick<
     RemoveWorktreeResult,
     'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped'
-  >,
-  preloadedLinkedPaths?: string[],
+  >
+  preloadedLinkedPaths?: string[]
   checkoutGuard?: { gitdir: string | undefined }
-): Promise<RemoveWorktreeResult> {
+  assertShown: () => Promise<void>
+}
+
+export async function removeRegisteredLocalWorktree({
+  context,
+  args,
+  repo,
+  repoId,
+  registeredWorktree,
+  removalHostId,
+  removedMeta,
+  localWorktreeGitOptions,
+  hasLocalWorktreeGitOptions,
+  deleteBranch,
+  prelistedWorktrees,
+  archiveHookOutcome,
+  preloadedLinkedPaths,
+  checkoutGuard,
+  assertShown
+}: RegisteredLocalWorktreeRemoval): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
   const { expectedCheckout, force = false } = args
   const verifyCompanions = () =>
@@ -82,9 +101,12 @@ export async function removeRegisteredLocalWorktree(
     checkoutGuard,
     linkedPaths: preloadedLinkedPaths ?? (await getWorktreeSharedLinkPathsAsync(repo, 'remove')),
     prelistedWorktrees: !expectedCheckout && preloadedLinkedPaths ? prelistedWorktrees : undefined,
-    beforeUnlockCheck: expectedCheckout
-      ? (refreshed) => assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])
-      : undefined
+    beforeUnlockCheck: async (refreshed) => {
+      if (expectedCheckout) {
+        assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])
+      }
+      await assertShown()
+    }
   })
   const cleanupPushTarget = () =>
     cleanupUnusedWorktreePushTargetRemote(
@@ -139,8 +161,10 @@ export async function removeRegisteredLocalWorktree(
     localWorktreeGitOptions
   )
   const prepare = async (): Promise<RemoveWorktreeResult> => {
-    const removalGate = await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
-      context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
+    const removalGate = prepared.restoreLinksOnRefusal(
+      await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
+        context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
+      )
     )
     let accepted = false
     try {

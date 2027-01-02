@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { pluginFrameKey, pluginFrameUrl } from '#shared/plugins/frames/plugin-frame-guest'
 import { pluginManifestSchema } from '#shared/plugins/manifest/plugin-manifest'
+import { PluginDesktopState } from '../plugin-desktop-snapshot'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { createPluginSourceModuleCompiler } from './frame-serving/plugin-frame-module-transform'
 import { createPluginFrameRequestHandler } from './plugin-frame-protocol'
@@ -34,27 +35,50 @@ async function installedPlugin(files: Record<string, string>) {
     pluginApi: 1,
     capabilities: []
   })
+  const state = new PluginDesktopState()
+  state.replace({
+    blocked: [],
+    runnable: [],
+    commands: [],
+    languages: [],
+    approved: [
+      {
+        revision: tree.hash,
+        plugin: {
+          pluginKey: 'samples.demo',
+          rootDir: root,
+          manifest,
+          consentFingerprint: 'approved',
+          contentHash: tree.hash,
+          isDev: false
+        }
+      }
+    ]
+  })
   const handle = createPluginFrameRequestHandler(
     {
-      findApprovedPluginByFrameKey: () => ({
-        pluginKey: 'samples.demo',
-        rootDir: root,
-        manifest,
-        consentFingerprint: 'approved',
-        contentHash: tree.hash,
-        isDev: false
-      }),
+      findApprovedPluginByFrameKey: () =>
+        state.available() ? state.findApprovedPlugin('samples.demo') : null,
       compileSourceModule: createPluginSourceModuleCompiler({
         transpile: async (path, source) => transpilePluginSource(path, source)
       })
     },
     frameKey
   )
-  return { root, get: (path: string) => handle(new Request(pluginFrameUrl(frameKey, path))) }
+  return { state, root, get: (path: string) => handle(new Request(pluginFrameUrl(frameKey, path))) }
 }
 
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
+it('refuses a cached guest file after the replacement core starts with plugins off', async () => {
+  const { state, get } = await installedPlugin({ 'app.js': 'export default 1' })
+  expect((await get('app.js')).status).toBe(200)
+  state.disconnect()
+  expect((await get('app.js')).status).toBe(404)
+  state.replace({ approved: [], blocked: [], runnable: [], commands: [], languages: [] })
+  expect((await get('app.js')).status).toBe(404)
 })
 
 // Why probe once: case and normalization rules differ per volume, not only per OS.

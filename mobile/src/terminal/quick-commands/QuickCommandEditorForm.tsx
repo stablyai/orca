@@ -8,11 +8,11 @@ import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGro
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { getQuickCommandAgentLabel } from './quick-commands'
-import { getTerminalQuickCommandBodySize } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { getTerminalQuickCommandBodySize } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   MAX_QUICK_COMMAND_LABEL_LENGTH,
   MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 
 import { type QuickCommandDraft, isQuickCommandDraftPromptTooLong } from './quick-command-draft'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -30,6 +30,9 @@ type Props = {
   agentPromptMaxLength: number | null
   onChange: (patch: Partial<QuickCommandDraft>) => void
   onOpenAgentPicker: () => void
+  /** Offers Delete for a saved command; it asks first. */
+  onDelete?: () => void
+  deleteDisabled: boolean
 }
 
 function ToggleGroup<T extends string>({
@@ -43,7 +46,7 @@ function ToggleGroup<T extends string>({
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.toggleGroup}>
+    <View style={styles.toggleGroup} accessibilityRole="radiogroup">
       {options.map((option) => {
         const selected = value === option.value
         return (
@@ -57,8 +60,10 @@ function ToggleGroup<T extends string>({
               pressed && !selected && styles.pressed
             ]}
             onPress={() => onChange(option.value)}
-            accessibilityRole="button"
-            accessibilityState={{ selected, disabled: option.disabled === true }}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected, disabled: option.disabled === true }}
+            // The page reads only the aria form.
+            aria-checked={selected}
           >
             <Text style={[styles.toggleText, selected && styles.toggleTextSelected]}>
               {option.label}
@@ -78,7 +83,9 @@ export function QuickCommandEditorForm({
   repoName,
   agentPromptMaxLength,
   onChange,
-  onOpenAgentPicker
+  onOpenAgentPicker,
+  onDelete,
+  deleteDisabled
 }: Props) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -102,8 +109,6 @@ export function QuickCommandEditorForm({
         value={draft.label}
         onChangeText={(label) => onChange({ label })}
         placeholder={t('session.quickCommandEditorForm.labelPlaceholder', 'Start dev server')}
-        autoCapitalize="none"
-        autoCorrect={false}
         maxLength={MAX_QUICK_COMMAND_LABEL_LENGTH}
       />
 
@@ -124,7 +129,7 @@ export function QuickCommandEditorForm({
       />
 
       {isAgent ? (
-        <ListGroup style={styles.agentGroup}>
+        <ListGroup style={styles.loneGroup}>
           <ListRow
             title={t('session.quickCommandEditorForm.agent', 'Agent')}
             value={
@@ -262,6 +267,16 @@ export function QuickCommandEditorForm({
           {draft.scope.type === 'repo' && repoName ? <SettingsNote>{repoName}</SettingsNote> : null}
         </>
       ) : null}
+      {onDelete ? (
+        <ListGroup style={styles.loneGroup}>
+          <ListRow
+            title={t('common.delete', 'Delete')}
+            destructive
+            disabled={deleteDisabled}
+            onPress={onDelete}
+          />
+        </ListGroup>
+      ) : null}
     </View>
   )
 }
@@ -285,6 +300,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   toggleText: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
   toggleTextSelected: { color: colors.textPrimary },
   advancedGroup: { marginBottom: spacing.sm },
-  // The picker row follows the Action toggle the way a section follows another.
-  agentGroup: { marginTop: spacing.lg }
+  // A row on its own follows what is above it the way a section follows another.
+  loneGroup: { marginTop: spacing.lg }
 }))

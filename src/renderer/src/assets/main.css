@@ -79,6 +79,7 @@
   --color-chat-hint: var(--chat-hint);
   --color-chat-unread: var(--chat-unread);
   --color-chat-user-surface: var(--chat-user-surface);
+  --color-chat-invocation: var(--chat-invocation);
   --color-chat-user-border: var(--chat-user-border);
   --color-chat-code-foreground: var(--chat-code-foreground);
   --color-chat-code-surface: var(--chat-code-surface);
@@ -769,6 +770,8 @@
   /* Sent bot mention chip: polarity-matched accent blue clearing AA across all bundled terminal palettes. */
   --chat-mention-foreground: #054a9e;
   --chat-mention-surface: color-mix(in srgb, #0969da 11%, transparent);
+  /* Commands and skills in sent messages: plain purple text, so they read as neither a link nor a mention. */
+  --chat-invocation: #6639ba;
   /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): white reads better on this accent. */
   --theme-accent-foreground: #fafafa;
   --callout-important: #8250df;
@@ -812,6 +815,7 @@
   --callout-note: #4493f8;
   --chat-mention-foreground: #85c7ff;
   --chat-mention-surface: color-mix(in srgb, #4493f8 13%, transparent);
+  --chat-invocation: #d2a8ff;
   /* Keep in step with accentInkHex (src/shared/color/accent-ink.ts): near-black reads better on this accent. */
   --theme-accent-foreground: #171717;
   --callout-important: #ab7df8;
@@ -1382,6 +1386,12 @@ body[data-modal-overlay-open]
   /* macOS opt-in: native smoothing draws heavier code glyphs than the app-wide grayscale. */
   :root[data-code-font-smoothing] :is(.xterm, .monaco-editor, .editor-typography-surface) {
     -webkit-font-smoothing: auto;
+  }
+
+  /* Preflight gives <code> its own mono font; code on an editor surface follows the editor font. */
+  .editor-typography-surface code {
+    font-family: inherit;
+    font-feature-settings: inherit;
   }
 
   ul {
@@ -2015,21 +2025,73 @@ body[data-modal-overlay-open]
   border-bottom-right-radius: 0;
 }
 
-[data-shell-card] [data-workspace-shell-content][data-shell-card-below-header]::after {
-  content: '';
+/* Separate edge strips avoid promoting a full-card Overlap layer above WebGL canvases. */
+[data-workspace-shell-content] > [data-shell-card-hairline] {
+  display: var(--shell-card-hairline-display, none);
   position: absolute;
-  inset: var(--app-header-height) 0 0;
   z-index: 15;
-  border: 1px solid var(--sidebar-border);
-  border-radius: var(--shell-card-radius);
   pointer-events: none;
+  box-sizing: border-box;
+  --shell-card-hairline-top: 0px;
+  --shell-card-hairline-cap: max(1px, var(--shell-card-radius));
+}
+
+[data-workspace-shell-content]
+  > :is([data-shell-card-hairline='top'], [data-shell-card-hairline='bottom']) {
+  left: 0;
+  right: 0;
+  height: var(--shell-card-hairline-cap);
+  border: 1px solid var(--sidebar-border);
+}
+
+[data-workspace-shell-content] > [data-shell-card-hairline='top'] {
+  top: var(--shell-card-hairline-top);
+  border-bottom: none;
+  border-radius: var(--shell-card-radius) var(--shell-card-radius) 0 0;
+}
+
+[data-workspace-shell-content] > [data-shell-card-hairline='bottom'] {
+  bottom: 0;
+  border-top: none;
+  border-radius: 0 0 var(--shell-card-radius) var(--shell-card-radius);
+}
+
+[data-workspace-shell-content]
+  > :is([data-shell-card-hairline='left'], [data-shell-card-hairline='right']) {
+  top: calc(var(--shell-card-hairline-top) + var(--shell-card-hairline-cap));
+  bottom: var(--shell-card-hairline-cap);
+  width: 0;
+}
+
+[data-workspace-shell-content] > [data-shell-card-hairline='left'] {
+  left: 0;
+  border-left: 1px solid var(--sidebar-border);
+}
+
+[data-workspace-shell-content] > [data-shell-card-hairline='right'] {
+  right: 0;
+  border-right: 1px solid var(--sidebar-border);
 }
 
 [data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header][data-shell-card-right-connected]::after {
+  [data-workspace-shell-content][data-shell-card-right-connected]
+  > :is([data-shell-card-hairline='top'], [data-shell-card-hairline='bottom']) {
   border-right: none;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-right-connected]
+  > [data-shell-card-hairline='right'] {
+  display: none;
+}
+
+[data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  > [data-shell-card-hairline] {
+  --shell-card-hairline-display: block;
+  --shell-card-hairline-top: var(--app-header-height);
 }
 
 [data-shell-card]
@@ -2117,7 +2179,9 @@ body[data-modal-overlay-open]
     --pane-rim-card-radius-right: 0px;
   }
 
-  .tab-group-canvas[data-has-top-banner] ~ * {
+  /* Name the hosts: a bare `~ *` makes long documents slow to open and leave. */
+  .tab-group-canvas[data-has-top-banner]
+    ~ :is([data-retained-pane-host], * [data-retained-pane-host]) {
     --pane-rim-card-radius-top: 0px;
   }
 
@@ -2334,29 +2398,27 @@ body[data-modal-overlay-open]
   border: none;
   border-radius: var(--shell-card-radius);
 
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 15;
-    border: 1px solid var(--sidebar-border);
-    border-top: none;
-    border-radius: inherit;
-    pointer-events: none;
+  > [data-shell-card-hairline] {
+    --shell-card-hairline-display: block;
   }
 
-  .titlebar + * &::after {
-    border-top: 1px solid var(--sidebar-border);
+  > [data-shell-card-hairline='top'] {
+    border-top: none;
   }
 
   &[data-shell-card-right-connected] {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
-
-    &::after {
-      border-right: none;
-    }
   }
+}
+
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  .titlebar
+  + *
+  [data-workspace-shell-content]:not([data-shell-card-below-header], [data-shell-card-settings])
+  > [data-shell-card-hairline='top'] {
+  border-top: 1px solid var(--sidebar-border);
 }
 
 :root:is([data-window-material], [data-theme-background])
@@ -2471,6 +2533,26 @@ body[data-modal-overlay-open]
   filter: var(--app-layout-modal-blur);
 }
 
+/* Blur each transcript row and everything around the transcripts on their own (modal-blur-path.ts). */
+.app-layout > [data-modal-blur-path] {
+  filter: none;
+}
+
+/* The path itself stays sharp, and a hairline is all but invisible once blurred. */
+:root:not([data-reduce-effects]) .app-layout [data-modal-blur-path] {
+  border-color: transparent;
+}
+
+:root:not([data-reduce-effects]) [data-modal-blur-part] {
+  filter: blur(2px);
+}
+
+/* A filtered part traps the z-index that keeps a collapsed sidebar's controls over the tab strip.
+   An open tinted sidebar paints under the workspace card's corners, so it stays below. */
+.app-layout [data-app-left-column]:not([data-sidebar-tinted])[data-modal-blur-part] {
+  z-index: 20;
+}
+
 :root:not([data-reduce-effects])
   body
   > :is(
@@ -2511,8 +2593,7 @@ html.native-shell .app-layout[data-landing] > [data-orca-status-bar] {
 }
 
 /* Sharing the page's tiles relies on a non-scrolling native shell with no positioned ancestors. */
-html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle],
-html.native-shell body > .status-bar-change-notice-card {
+html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle] {
   position: absolute;
 }
 
@@ -2879,7 +2960,6 @@ html.native-shell body > .status-bar-change-notice-card {
 
 /* Modal inline pointer styles must not turn noninteractive labels into hit targets. */
 [data-radix-popper-content-wrapper]:has(> [data-slot='tooltip-content'].pointer-events-none),
-[data-radix-popper-content-wrapper]:has(> [data-workspace-board-moved-hint]),
 [data-slot='tooltip-content'].pointer-events-none {
   pointer-events: none !important;
 }
@@ -3350,6 +3430,24 @@ html.native-shell body > .status-bar-change-notice-card {
   --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 14%, transparent);
   background: var(--jump-palette-selection-surface);
   box-shadow: none;
+}
+
+/* The bottom edge of a `lane` command list fades until the list ends. A strip over the list, since a
+   mask on the list repaints every row on each scroll frame. An ancestor of both sets timeline-scope. */
+@keyframes command-list-fade {
+  from,
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.command-list-fade {
+  opacity: 0;
+  animation: command-list-fade linear both;
+  animation-timeline: --command-list;
 }
 
 /* Keep shimmer on the compositor: animate transform on a clipped pseudo-element instead of background-position. */
@@ -3891,94 +3989,6 @@ html.native-shell body > .status-bar-change-notice-card {
 
 .dark .worktree-agent-row-hover[data-focused-agent-pane='true'] {
   background: color-mix(in srgb, var(--accent) 70%, transparent);
-}
-
-/* Why: one-shot sidebar education cards need stronger separation than
-   worktree-sidebar-accent, which sits almost on top of the sidebar fill. */
-.worktree-sidebar-notice-card {
-  position: relative;
-  border: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, var(--worktree-sidebar));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent),
-    0 1px 2px color-mix(in srgb, var(--worktree-sidebar-foreground) 10%, transparent);
-}
-
-.dark .worktree-sidebar-notice-card {
-  border-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 14%, var(--worktree-sidebar));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--worktree-sidebar-foreground) 12%, transparent),
-    0 1px 4px rgb(0 0 0 / 0.28);
-}
-
-/* Why: the project-order notice sits directly under the Projects header; a
-   caret aligned to that label reads as a callout instead of a random card. */
-.worktree-sidebar-notice-card--to-section-title::before {
-  content: '';
-  position: absolute;
-  top: -5px;
-  left: 1.75rem;
-  width: 10px;
-  height: 10px;
-  transform: rotate(45deg);
-  border-left: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  border-top: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, var(--worktree-sidebar));
-}
-
-.dark .worktree-sidebar-notice-card--to-section-title::before {
-  border-left-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  border-top-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 14%, var(--worktree-sidebar));
-}
-
-/* Opaque token-based gradient lifts the callout above surrounding chrome. */
-.status-bar-change-notice-card {
-  --status-bar-notice-border: color-mix(in srgb, var(--popover-foreground) 12%, var(--border));
-  --status-bar-notice-surface-bottom: color-mix(
-    in srgb,
-    var(--popover-foreground) 4%,
-    var(--popover)
-  );
-  border: 1px solid var(--status-bar-notice-border);
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--popover-foreground) 10%, var(--popover)),
-    var(--status-bar-notice-surface-bottom)
-  );
-  color: var(--popover-foreground);
-  /* STYLEGUIDE: floating elevation for popovers that escape the editor surface. */
-  box-shadow: var(--shadow-floating);
-}
-
-/* Why: caret points down at the usage meters this notice explains. */
-.status-bar-change-notice-card::after {
-  content: '';
-  position: absolute;
-  left: 1.25rem;
-  bottom: -6px;
-  width: 12px;
-  height: 12px;
-  transform: rotate(45deg);
-  border-right: 1px solid var(--status-bar-notice-border);
-  border-bottom: 1px solid var(--status-bar-notice-border);
-  background: var(--status-bar-notice-surface-bottom);
 }
 
 /* Why: the first-run Mobile Emulator intro sits directly under that menu row;
@@ -6301,14 +6311,17 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 
 .orca-diff-comment-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 6px 12px;
   min-width: 0;
 }
 
 .orca-diff-comment-meta-group {
   display: flex;
+  flex: 1 1 64px;
+  max-width: max-content;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
@@ -6717,4 +6730,9 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
   margin-top: -2px;
   background: var(--ring);
   pointer-events: none;
+}
+
+/* Overlay hosts live outside the split tree and set display inline. */
+[data-hidden-by-expansion] {
+  display: none !important;
 }
