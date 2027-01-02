@@ -725,7 +725,7 @@ describe('Hermes state.db subagent reader and observer', () => {
       }
       db.prepare(
         `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
-         VALUES ('comp-live-seg-35', 'subagent', 'comp-live-seg-34', ?, 1042)`
+         VALUES ('comp-live-seg-35', 'subagent', 'comp-live-seg-34', ?, 1039)`
       ).run(JSON.stringify({ _delegate_from: 'root-64', _subagent_id: 'sa-comp-live' }))
       db.prepare(
         `INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
@@ -735,6 +735,13 @@ describe('Hermes state.db subagent reader and observer', () => {
       const compressedReopenSnap = parseHermesSubagentsReadResult(
         readHermesSubagents({ dbPath, parentSessionId: 'root-64', messageCursors: {} })
       )
+      // The clock stepped back on the final rotation. Its live tip still follows segment 34.
+      expect(
+        compressedReopenSnap?.children.find((child) => child.segmentIds.includes('comp-live-seg-0'))
+      ).toMatchObject({
+        state: 'working',
+        segmentIds: Array.from({ length: 36 }, (_, i) => `comp-live-seg-${i}`)
+      })
       expect(compressedReopenSnap?.activeTruncated).toBeUndefined()
       expect(compressedReopenSnap?.children.map((child) => child.id)).toContain('comp-live-seg-0')
       expect(compressedReopenSnap?.children.map((child) => child.id)).toContain('comp-nested-live')

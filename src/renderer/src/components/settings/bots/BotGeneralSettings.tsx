@@ -16,6 +16,8 @@ import {
   botDefaultPermissionUnknownLabel
 } from '@/components/bots/settings-view/bot-default-permission-copy'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useBotDefaultPermission } from '@/components/bots/settings-view/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
@@ -69,7 +71,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
       }
       return
     }
-    if (await confirmAgentSwitch(bot.name, agent, modelLabel)) {
+    if (await confirmAgentSwitch(bot.name, agent, modelLabel, bot.hostId)) {
       await update({ agent, launch: launch ?? null })
     }
   }
@@ -164,6 +166,7 @@ export function BotPermissionSettings({
   update: Update
 }): React.JSX.Element {
   const t = useTranslate()
+  const { revision, statuses } = useHostAgentCatalogRevision(bot.hostId)
   const controlsOff = useContext(SettingsControlsOffContext)
   const offline = useBotHostOffline(bot.hostId)
   const hostLabel = useBotHostLabel(bot.hostId)
@@ -191,14 +194,21 @@ export function BotPermissionSettings({
   const rowDisabled = asksNoApprovals || controlsOff
 
   const defaultShort = botDefaultPermissionBadgeLabel(t)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    botAgentLabel(bot.agent, bot.hostId, statuses)
+  )
   const defaultTooltip = (resolvedLabel: string): string =>
-    botDefaultPermissionTooltip({
-      agent: bot.agent,
-      fellBackFrom,
-      resolvedLabel,
-      hostLabel,
-      t
-    })
+    recomputeOn([revision, statuses], () =>
+      botDefaultPermissionTooltip({
+        agent: bot.agent,
+        fellBackFrom,
+        resolvedLabel,
+        hostLabel,
+        executionHostId: bot.hostId,
+        statuses,
+        t
+      })
+    )
   // The owner's own setting: a teammate has no page of it.
   const agentsPageOff = controlsOff || offline || bot.shareViewer !== undefined
   const agentsLink = agentsPageOff ? (
@@ -236,7 +246,7 @@ export function BotPermissionSettings({
             detail: t(
               'settings.bots.permissionOwnDescription',
               'Uses {{agent}}’s own permission settings',
-              { agent: botAgentLabel(bot.agent) }
+              { agent: agentLabel }
             ),
             tooltip: defaultTooltip(ownLabel),
             select: () => void update({ permissionMode: null })
