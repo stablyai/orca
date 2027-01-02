@@ -12,7 +12,12 @@ import {
   nativeChatPastedTextCardTitle
 } from '#shared/native-chat/input/composer/native-chat-pasted-text-card'
 import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
-import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
+import {
+  mayHideCharacters,
+  stripHiddenPromptCharacters,
+  textAround
+} from '#shared/text/prompt-hidden-characters'
+import { reportNativeChatHiddenCharacters } from '../controls/native-chat-hidden-characters'
 import {
   useNativeChatPastedTextScope,
   useNativeChatPromptDisabled
@@ -137,18 +142,36 @@ export function NativeChatPastedTextCardPill({
   const disabled = useNativeChatPromptDisabled()
   const text = String(node.attrs.text ?? '')
 
+  const sanitizeCardText = (nextText: string, pos: number): string => {
+    const normalized = toLfPastedText(nextText)
+    if (normalized === text) {
+      return normalized
+    }
+    const { doc } = editor.state
+    const context = mayHideCharacters(normalized)
+      ? (() => {
+          const before = doc.textBetween(0, pos, '\n')
+          const after = doc.textBetween(pos + node.nodeSize, doc.content.size, '\n')
+          return textAround(`${before}${after}`, before.length, before.length)
+        })()
+      : undefined
+    const { text: cleaned, removed } = stripHiddenPromptCharacters(normalized, context)
+    reportNativeChatHiddenCharacters(scopeKey || undefined, removed)
+    return cleaned
+  }
+
   const handleUpdate = (nextText: string): void => {
     if (disabled || !editor.isEditable) {
       return
     }
-    const cleaned = stripNativeChatAddedText(scopeKey || undefined, toLfPastedText(nextText))
+    const pos = getPos()
+    if (typeof pos !== 'number') {
+      return
+    }
+    const cleaned = sanitizeCardText(nextText, pos)
     if (cleaned.trim() === '') {
       deleteNode()
       editor.commands.focus()
-      return
-    }
-    const pos = getPos()
-    if (typeof pos !== 'number') {
       return
     }
     editor.view.dispatch(closeHistory(editor.state.tr))
@@ -163,14 +186,14 @@ export function NativeChatPastedTextCardPill({
     if (disabled || !editor.isEditable) {
       return
     }
-    const cleaned = stripNativeChatAddedText(scopeKey || undefined, toLfPastedText(nextText))
+    const pos = getPos()
+    if (typeof pos !== 'number') {
+      return
+    }
+    const cleaned = sanitizeCardText(nextText, pos)
     if (cleaned === '') {
       deleteNode()
       editor.commands.focus()
-      return
-    }
-    const pos = getPos()
-    if (typeof pos !== 'number') {
       return
     }
     const content = editor.schema.nodeFromJSON(promptTextContent(cleaned))
