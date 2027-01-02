@@ -14,6 +14,8 @@ export const UPDATER_FAILURE_COPY = {
     'Could not prepare the supervised server restart. Orca remains running.',
   serveNotSupervised:
     'This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.',
+  chatMoveInstallHeld:
+    'A chat is moving between computers. Install the update once the move finishes.',
   serveUpdateIncomplete: 'The server update did not complete: {{reason}}',
   releaseNotReady: "A newer release isn't available for this device yet. Check again later.",
   updateServerUnreachable: "Couldn't reach the update server. Try again in a few minutes.",

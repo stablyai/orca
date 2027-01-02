@@ -1,6 +1,7 @@
 // @protected-copy scope=file
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { UPDATER_FAILURE_COPY } from '#shared/updater/updater-failure-copy'
 import type { UpdateInstallBlock } from '../../../../../shared/updater/update-status-types'
 
 export function getUpdateInstallBlockGuidance(
@@ -9,8 +10,14 @@ export function getUpdateInstallBlockGuidance(
 ): {
   title: string
   summary: string
-  explainer: string
+  explainer?: string
 } {
+  if (block.reason === 'chat-moving') {
+    return {
+      title: t('updates.installBlock.readyTitle', 'Your update is ready'),
+      summary: t('updates.failure.chatMoveInstallHeld', UPDATER_FAILURE_COPY.chatMoveInstallHeld)
+    }
+  }
   if (block.reason === 'busy') {
     return {
       title: t('updates.installBlock.busyTitle', 'Another Orca is updating'),
