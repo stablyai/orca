@@ -301,6 +301,7 @@ export function useFileExplorerTreePaneState({
     isClickOnRowMovedByOpenedLink,
     toggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
+    getPageSize: rowScrolling.getPageSize,
     onOpenSearch,
     pathOwner
   })

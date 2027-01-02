@@ -45,6 +45,7 @@ type UseFileExplorerNodeCommandsParams = {
   isClickOnRowMovedByOpenedLink: IsClickOnRowMovedByOpenedLink
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
+  getPageSize?: () => number | undefined
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   pathOwner: LocalPathOpenOwner
 }
@@ -82,6 +83,7 @@ export function useFileExplorerNodeCommands({
   isClickOnRowMovedByOpenedLink,
   toggleDir,
   scrollToIndex,
+  getPageSize,
   onOpenSearch,
   pathOwner
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
@@ -123,6 +125,7 @@ export function useFileExplorerNodeCommands({
     requestDelete,
     requestDeleteAll: deleteRows,
     scrollToIndex,
+    getPageSize,
     onOpenSearch,
     activeWorktreeId,
     pathOwner

@@ -69,6 +69,7 @@ export function useFileExplorerKeys(opts: {
   requestDelete: (node: TreeNode) => void
   requestDeleteAll: (nodes: TreeNode[]) => void
   scrollToIndex: (index: number) => void
+  getPageSize?: () => number | undefined
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   activeWorktreeId: string | null
   pathOwner: LocalPathOpenOwner
@@ -111,6 +112,8 @@ export function useFileExplorerKeys(opts: {
   toggleDirRef.current = opts.toggleDir
   const scrollToIndexRef = useRef(opts.scrollToIndex)
   scrollToIndexRef.current = opts.scrollToIndex
+  const getPageSizeRef = useRef(opts.getPageSize)
+  getPageSizeRef.current = opts.getPageSize
   const activeWorktreeIdRef = useRef(opts.activeWorktreeId)
   activeWorktreeIdRef.current = opts.activeWorktreeId
 
@@ -228,6 +231,7 @@ export function useFileExplorerKeys(opts: {
             isExpanded: isDirExpanded,
             canToggleDirectories: canToggleDirectoriesRef.current,
             findFocusedIndex,
+            getPageSize: () => getPageSizeRef.current?.(),
             handlers: {
               moveSelection: moveSelectionRef.current,
               toggleDir: toggleDirRef.current,

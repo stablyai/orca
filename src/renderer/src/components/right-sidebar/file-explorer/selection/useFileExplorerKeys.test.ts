@@ -168,3 +168,97 @@ describe('useFileExplorerKeys delete target', () => {
     expect(document.activeElement).toBe(userClicked ? editor : list?.querySelector('button'))
   })
 })
+
+describe('useFileExplorerKeys page navigation', () => {
+  beforeEach(() => {
+    useAppStore.setState(initialStoreState, true)
+    useAppStore.setState({
+      rightSidebarOpen: true,
+      rightSidebarTab: 'explorer',
+      rightSidebarExplorerView: 'files',
+      keybindings: {}
+    })
+    setUserAgent('Mozilla/5.0 (X11; Linux x86_64)')
+  })
+
+  afterEach(() => {
+    cleanup()
+    document.body.innerHTML = ''
+    setUserAgent(originalUserAgent)
+  })
+
+  const makeRows = (count: number): TreeNode[] =>
+    Array.from({ length: count }, (_, index) => ({
+      name: `file-${index}.ts`,
+      path: `/repo/file-${index}.ts`,
+      relativePath: `file-${index}.ts`,
+      isDirectory: false,
+      depth: 0
+    }))
+
+  function pressPageKey(
+    total: number,
+    startIndex: number,
+    key: 'PageDown' | 'PageUp',
+    pageSize?: number
+  ) {
+    const rows = makeRows(total)
+    const shell = document.createElement('div')
+    const wrapper = document.createElement('div')
+    wrapper.dataset.index = String(startIndex)
+    const button = document.createElement('button')
+    wrapper.appendChild(button)
+    shell.appendChild(wrapper)
+    document.body.appendChild(shell)
+    const moveSelection = vi.fn()
+    const scrollToIndex = vi.fn()
+    renderExplorerKeys(shell, {
+      rowProjection: createFileExplorerRowProjection(rows),
+      selectedNode: rows[startIndex],
+      selectedPaths: new Set([rows[startIndex].path]),
+      moveSelection,
+      scrollToIndex,
+      getPageSize: () => pageSize
+    })
+    button.focus()
+    dispatchKey(button, { key, code: key })
+    return {
+      movedTo: moveSelection.mock.calls[0]?.[0],
+      scrolledTo: scrollToIndex.mock.calls[0]?.[0]
+    }
+  }
+
+  it('jumps by viewport row capacity instead of 10% of total rows', () => {
+    expect(pressPageKey(40, 0, 'PageDown', 20)).toEqual({
+      movedTo: '/repo/file-20.ts',
+      scrolledTo: 20
+    })
+    expect(pressPageKey(40, 39, 'PageUp', 20)).toEqual({
+      movedTo: '/repo/file-19.ts',
+      scrolledTo: 19
+    })
+    expect(pressPageKey(1000, 0, 'PageDown', 20)).toEqual({
+      movedTo: '/repo/file-20.ts',
+      scrolledTo: 20
+    })
+    expect(pressPageKey(1000, 999, 'PageUp', 20)).toEqual({
+      movedTo: '/repo/file-979.ts',
+      scrolledTo: 979
+    })
+  })
+
+  it('clamps to list bounds and falls back when viewport height is unmeasured', () => {
+    expect(pressPageKey(10, 4, 'PageDown', 20)).toEqual({
+      movedTo: '/repo/file-9.ts',
+      scrolledTo: 9
+    })
+    expect(pressPageKey(10, 4, 'PageUp', 20)).toEqual({
+      movedTo: '/repo/file-0.ts',
+      scrolledTo: 0
+    })
+    expect(pressPageKey(40, 0, 'PageDown', undefined)).toEqual({
+      movedTo: '/repo/file-4.ts',
+      scrolledTo: 4
+    })
+  })
+})
