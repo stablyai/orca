@@ -243,3 +243,34 @@ it('keeps every pane typing, beside the draft a cell has fallen behind', async (
   await settle()
   expect(storedTexts()).toEqual(['newer draft'])
 })
+
+it('does not restamp a text from behind the file with a newer disk version', async () => {
+  await openPage()
+  const dirtyOn = (lastKnownDiskSignature: string) =>
+    setState({
+      openFiles: [{ ...file, isDirty: true, lastKnownDiskSignature }],
+      editorDrafts: { file: 'newer draft' }
+    })
+  browser.pending = [{ text: 'old file with my cell', isBehind: true }]
+  dirtyOn('first')
+  await settle()
+  dirtyOn('second')
+  await settle()
+  const behind = [...browser.stored.values()].find((copy) => copy.isBehind)
+  expect(behind).toMatchObject({ content: 'old file with my cell', diskSignature: 'first' })
+})
+
+it('keeps a cell text that the draft set aside on close does not hold', async () => {
+  await openPage()
+  browser.pending = [{ text: 'old file with my cell', isBehind: true }]
+  type('newer draft')
+  await settle()
+  browser.pending = []
+  setState({
+    openFiles: [],
+    editorDrafts: {},
+    strandedEditorDrafts: { [file.worktreeId]: [{ ...file, dirtyDraftContent: 'newer draft' }] }
+  })
+  await settle()
+  expect(storedTexts().sort()).toEqual(['newer draft', 'old file with my cell'])
+})

@@ -227,13 +227,20 @@ function dirtyFiles(state: Pick<AppState, 'openFiles' | 'editorDrafts'>): {
     Array.from(new Set([...current, ...behind])).forEach((text, index) => {
       const at = nthKey(key, index)
       const known = dirty.get(at)
+      const isBehind = index >= current.length
+      // The disk moving on says nothing new about a text already behind it.
+      const isKnown =
+        known?.content === text &&
+        Boolean(known.isBehind) === isBehind &&
+        (isBehind || known.diskSignature === file.lastKnownDiskSignature)
       texts.set(
         at,
-        known?.content === text && known.diskSignature === file.lastKnownDiskSignature
+        isKnown
           ? known
           : {
               ...copyOf(file, `${unsavedCopyPageId}:${at}`, text),
-              pageId: unsavedCopyPageId
+              pageId: unsavedCopyPageId,
+              ...(isBehind ? { isBehind } : {})
             }
       )
     })
@@ -257,11 +264,11 @@ function takeStrandedTexts(state: AppState): UnsavedCopy[] {
 function followStore(state: AppState): void {
   const before = dirty
   const stranded = takeStrandedTexts(state)
-  const strandedKeys = new Set(
+  // A frame sets one text per file aside; an open CSV cell can hold another.
+  const strandedTexts = new Set(
     Object.values(state.strandedEditorDrafts)
       .flat()
-      .filter((draft) => draft.dirtyDraftContent !== undefined)
-      .map(fileKeyOf)
+      .map((draft) => JSON.stringify([fileKeyOf(draft), draft.dirtyDraftContent]))
   )
   const { texts, openKeys } = dirtyFiles(state)
   const written = [...stranded]
@@ -279,7 +286,7 @@ function followStore(state: AppState): void {
     removedIds.push(copy.id)
     // Saved or dropped here: its tab is still open, only clean. A tab gone with its text keeps it.
     if (
-      !strandedKeys.has(fileKeyPart(key)) &&
+      !strandedTexts.has(JSON.stringify([fileKeyPart(key), copy.content])) &&
       !openKeys.has(fileKeyPart(key)) &&
       !movedTexts.has(copy.content)
     ) {

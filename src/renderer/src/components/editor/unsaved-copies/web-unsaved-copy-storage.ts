@@ -24,6 +24,8 @@ export type UnsavedCopy = {
   readonly savedAt: number
   /** The page that types on it still; absent once its tab closed. */
   readonly pageId?: string
+  /** From a cell left open while its document was replaced: restoring it undoes that change. */
+  readonly isBehind?: boolean
 }
 
 let connection: ReturnType<typeof indexedDbConnection> | null = null
@@ -62,7 +64,8 @@ function parseCopy(value: unknown): UnsavedCopy | null {
         content,
         savedAt,
         ...(typeof value.diskSignature === 'string' ? { diskSignature: value.diskSignature } : {}),
-        ...(typeof value.pageId === 'string' ? { pageId: value.pageId } : {})
+        ...(typeof value.pageId === 'string' ? { pageId: value.pageId } : {}),
+        ...(value.isBehind === true ? { isBehind: true } : {})
       }
     : null
 }

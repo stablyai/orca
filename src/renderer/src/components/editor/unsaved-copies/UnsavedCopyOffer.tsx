@@ -66,9 +66,10 @@ function WebUnsavedCopyOffer({ file, fileContent, children }: Props): React.JSX.
             !fileContent?.readOnly
           }
           isChangedOnDisk={
-            onDisk !== null &&
-            offered.diskSignature !== undefined &&
-            getDiskBaselineSignature(onDisk) !== offered.diskSignature
+            offered.isBehind === true ||
+            (onDisk !== null &&
+              offered.diskSignature !== undefined &&
+              getDiskBaselineSignature(onDisk) !== offered.diskSignature)
           }
         />
       ) : null}
