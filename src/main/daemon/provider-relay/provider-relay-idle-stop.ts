@@ -18,6 +18,14 @@ export { readProviderRelayDetachPolicy } from './provider-relay-detach-policy'
 /** The marker group of an agent's turns: one blocked on an approval is waiting, not busy. */
 const PROVIDER_RELAY_TURN_GROUP = 'turn'
 
+/**
+ * Backstop for armed detached relays whose policy asks to never idle-stop
+ * (`idleStopMs: null`): without a client attached, one day is the most an ended
+ * run's relay may stay pinned and attachable (#103309: real Windows logs showed
+ * armed relays alive 141 h, holding whole agent process trees).
+ */
+const ARMED_DETACHED_MAX_IDLE_MS = 24 * 60 * 60 * 1000
+
 /** Each read starts a process, and after a sleep every relay can fall due at once. */
 const jobReadSlots = new PrioritySemaphore(8)
 
@@ -210,7 +218,7 @@ export class ProviderRelayIdleStop {
     this.host.log('relay-detached', { armed: this.armed, busy: this.work?.busy ?? null })
     this.waitingForLine = false
     this.lastActivityAt = Date.now()
-    this.schedule(this.armed ? (this.policy?.idleStopMs ?? null) : null)
+    this.schedule(this.armed ? (this.policy?.idleStopMs ?? ARMED_DETACHED_MAX_IDLE_MS) : null)
   }
 
   /** The work open when an app attached, which it can't see yet; null when none was tracked. */
@@ -283,7 +291,7 @@ export class ProviderRelayIdleStop {
     // Only an agent line can end a detached chat's work, so a busy one waits for it, not a timer.
     if (this.armed && this.waitingForLine) {
       this.waitingForLine = false
-      this.schedule(this.policy?.idleStopMs ?? null)
+      this.schedule(this.policy?.idleStopMs ?? ARMED_DETACHED_MAX_IDLE_MS)
     }
   }
 
@@ -335,12 +343,14 @@ export class ProviderRelayIdleStop {
   check(): void {
     this.timer = null
     const policy = this.policy
-    if (!this.armed || !this.work || !policy || policy.idleStopMs === null) {
+    if (!this.armed || !this.work || !policy) {
       return
     }
+    // A policy that opts out of idle-stop still gets the armed-detached backstop (#103309).
+    const idleMs = policy.idleStopMs ?? ARMED_DETACHED_MAX_IDLE_MS
     const quietFor = Date.now() - this.lastActivityAt
-    if (quietFor < policy.idleStopMs) {
-      this.schedule(policy.idleStopMs - quietFor)
+    if (quietFor < idleMs) {
+      this.schedule(idleMs - quietFor)
       return
     }
     if (!this.host.live() || this.host.attached()) {
@@ -360,7 +370,7 @@ export class ProviderRelayIdleStop {
       this.host.idleUnread()
       return
     }
-    void this.stopUnlessJobRuns(policy.idleStopMs)
+    void this.stopUnlessJobRuns(idleMs)
   }
 
   private async stopUnlessJobRuns(idleStopMs: number): Promise<void> {
