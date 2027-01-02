@@ -5206,7 +5206,7 @@ const ORCHESTRATION_COORDINATOR_LOOP_REFERENCE_MARKDOWN = [
   "",
   "```text",
   "ORCA orchestration checkpoint show --environment local --run <run_id>",
-  "ORCA orchestration checkpoint set --environment local --run <run_id> --if-revision <revision> --task <task_id> --note \"<decisions, last verified result, next step>\"",
+  "ORCA orchestration checkpoint set --environment local --run <run_id> --if-revision <revision> --task <task_id> --note '<decisions, last verified result, next step>'",
   "ORCA orchestration checkpoint history --environment local --run <run_id>",
   "```",
   "",

@@ -110,7 +110,7 @@ export function* scanRetiredRunParties(
 
   for (let afterStatus = '', afterRowid = 0; ;) {
     yield
-    if (isRetiringRunWritten(orchestrationDb)) {
+    if (isRetiringRunWritten(orchestrationDb, runId)) {
       return null
     }
     const page = db
@@ -134,7 +134,7 @@ export function* scanRetiredRunParties(
 
   for (let afterRowid = 0; ;) {
     yield
-    if (isRetiringRunWritten(orchestrationDb)) {
+    if (isRetiringRunWritten(orchestrationDb, runId)) {
       return null
     }
     const page = db
@@ -162,7 +162,7 @@ export function* scanRetiredRunParties(
 
   for (let afterCreatedAt = '', afterRowid = 0; ;) {
     yield
-    if (isRetiringRunWritten(orchestrationDb)) {
+    if (isRetiringRunWritten(orchestrationDb, runId)) {
       return null
     }
     const page = db
@@ -183,7 +183,7 @@ export function* scanRetiredRunParties(
 
   for (let after = 0; ;) {
     yield
-    if (isRetiringRunWritten(orchestrationDb)) {
+    if (isRetiringRunWritten(orchestrationDb, runId)) {
       return null
     }
     const page = db

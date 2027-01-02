@@ -324,6 +324,21 @@ In text output, `failure` and `interruption` appear as `failed`. A stopped or re
 
 `agent wait <request-id>` waits, up to `--timeout` seconds (default 60, at most 600), for the turn that took that message, on the same host as the send. `done` means that turn ended, with its outcome; only `success` means it answered, and `shared` means the message joined a turn another message opened. `timed_out` means it is still queued or running; `unproven` means Orca can't tell which turn handled it; `fenced` means the chat's conversation was replaced; `refused` means the agent refused it before any turn. Waiting does not restart a paused queue. Open the chat in Orca and choose Resume when available, then wait again with the same request ID. It exits 0 only for `done`, 2 for `timed_out` and 1 otherwise.
 
+## Coordinator handoffs
+
+The current [Run coordinator](/docs/cli/orchestration#recovery) can save a short note and link one Task from the same Run. For example, set `RUN_ID` and `TASK_ID` to the IDs from your Run, then read the current revision before saving.
+
+```bash
+orca orchestration checkpoint show --run "$RUN_ID"
+# Use 0 only if no note has been saved yet.
+orca orchestration checkpoint set --run "$RUN_ID" --if-revision 0 --task "$TASK_ID" --note 'Verify the export before sending it.'
+orca orchestration checkpoint history --run "$RUN_ID"
+```
+
+- `show` displays the saved note alongside the linked Task's current state and flags assignment changes.
+- `set` replaces the note and its optional Task link. Pass the revision returned by `show` to `--if-revision`. If another save wins, read again and reconcile the notes. Omitting `--task` clears the link.
+- `history` lists the ten most recent saved revisions, newest first.
+
 ## Bots
 
 Bot commands run against the host selected by the current runtime. See [Bots quickstart](/docs/bots) for the app flow.
