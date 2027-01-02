@@ -1,5 +1,4 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { ClaudeLiveSchedules } from '../../../../claude/child-work/claude-live-schedules'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
@@ -481,27 +480,13 @@ it('idle-stops a worker whose open task is at a reported rest, and mail starts i
   await failed.sweepPastIdleWindow()
   expect(failed.agentRunning()).toBe(true)
 
-  // A recurring or distant schedule dies with the agent; a resumed worker with none stops.
-  const cron = (list: unknown[]) => ({ work_in_flight: { session_cron_list: list } })
-  const scheduleCases: [unknown, string[] | null, boolean][] = [
-    [cron([]), [], false],
-    [cron([{ id: 'c1', recurring: true }]), [], true],
-    [cron([{ id: 'l1', loop: true, next_fire_at: NOW + IDLE_MS + 60_000 }]), [], true],
-    [cron([]), ['d1'], true],
-    [cron([]), null, true],
-    [{ claude_code_version: '2.1.332' }, [], true]
-  ]
-  for (const [answer, savedJobs, stays] of scheduleCases) {
-    const scheduled = await startWorker()
-    const schedules = new ClaudeLiveSchedules(true)
-    schedules.adopt(answer, savedJobs)
-    scheduled.current.adapter.awaitsSchedule = (_, now, anyTime) =>
-      anyTime ? schedules.mayStillFire(now) : schedules.dueSoon(now)
-    await scheduled.finishTurn('success')
-    expect(scheduled.reportRest()).toBe(true)
-    await scheduled.sweepPastIdleWindow()
-    expect(scheduled.agentRunning()).toBe(stays)
-  }
+  // A recurring or distant schedule dies with the agent, and no mail would replace it.
+  const scheduled = await startWorker()
+  scheduled.current.adapter.awaitsSchedule = (_id, _now, anyTime) => anyTime === true
+  await scheduled.finishTurn('success')
+  expect(scheduled.reportRest()).toBe(true)
+  await scheduled.sweepPastIdleWindow()
+  expect(scheduled.agentRunning()).toBe(true)
 })
 
 it('resumes a cleanly idle-evicted worker at launch to deliver mail accepted during quit (in db or already admitted to journal)', async () => {
@@ -703,16 +688,6 @@ it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and
     expect(worker.current.starts.mock.calls.length).toBe(startsBefore)
   }
 
-  const assertRefusedBoth = async (worker: Awaited<ReturnType<typeof startWorker>>) => {
-    await assertRefusedAtLaunch(worker)
-    await assertRefusedAtLaunch(worker, `run:${worker.run.id}`)
-  }
-  const assertUnexpected = async (worker: Awaited<ReturnType<typeof startWorker>>) => {
-    expect(worker.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
-    expect(worker.readDock()?.state).toBe('unexpected')
-    await assertRefusedBoth(worker)
-  }
-
   // Idle-evicted personal chats (orca_session_id: mailboxes) stay stopped at launch.
   const personal = await startWorker()
   await personal.finishTurn('success')
@@ -726,7 +701,10 @@ it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and
   await userStopped.current.host.serialize(SESSION, () =>
     userStopped.lifetime.stopAgent(SESSION, { recorded: 'user-stop' })
   )
-  await assertUnexpected(userStopped)
+  expect(userStopped.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(userStopped.readDock()?.state).toBe('unexpected')
+  await assertRefusedAtLaunch(userStopped)
+  await assertRefusedAtLaunch(userStopped, `run:${userStopped.run.id}`)
 
   // Explicitly closed chat with evictedIdle stays stopped at launch (worker and coordinator).
   const closedChat = await startWorker()
@@ -735,30 +713,46 @@ it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and
   await closedChat.current.store.backfillBackgroundSessions(() => false)
   await closedChat.current.store.setSessionTabVisibility(SESSION, false)
   expect(closedChat.current.store.isSessionExplicitlyClosed(SESSION)).toBe(true)
-  await assertRefusedBoth(closedChat)
+  await assertRefusedAtLaunch(closedChat)
+  await assertRefusedAtLaunch(closedChat, `run:${closedChat.run.id}`)
 
   // Mid-turn quit stays unexpected and stopped at launch (worker and coordinator).
   const evictedMidTurn = await startWorker()
   await evictedMidTurn.current.host.flushAllStreamedEvents({ trigger: 'quit' })
-  await assertUnexpected(evictedMidTurn)
+  expect(evictedMidTurn.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(evictedMidTurn.readDock()?.state).toBe('unexpected')
+  await assertRefusedAtLaunch(evictedMidTurn)
+  await assertRefusedAtLaunch(evictedMidTurn, `run:${evictedMidTurn.run.id}`)
 
   // Crashed mid-turn stays as today (resumeByMail set, evictedIdle absent, not started at launch).
   const crashed = await startWorker()
   await crashed.crashMidTurn()
+  expect(crashed.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
   expect(crashed.record().lease.deathEvidence?.resumeByMail).toBe(true)
+  expect(crashed.readDock()?.state).toBe('unexpected')
   expect(crashed.project(true).worker).toMatchObject({
     attention: { requiresAction: true, categories: ['interruption'] },
     nextAction: { kind: 'recover' }
   })
-  await assertUnexpected(crashed)
+  await assertRefusedAtLaunch(crashed)
+  await assertRefusedAtLaunch(crashed, `run:${crashed.run.id}`)
 
   // Usage-limited and non-usage-limited failed turns stay as today.
-  for (const usageLimited of [true, false]) {
-    const failedTurn = await startWorker()
-    await failedTurn.finishTurn('failure', usageLimited)
-    await failedTurn.current.host.flushAllStreamedEvents({ trigger: 'quit' })
-    await assertUnexpected(failedTurn)
-  }
+  const usageLimited = await startWorker()
+  await usageLimited.finishTurn('failure', true)
+  await usageLimited.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  expect(usageLimited.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(usageLimited.readDock()?.state).toBe('unexpected')
+  await assertRefusedAtLaunch(usageLimited)
+  await assertRefusedAtLaunch(usageLimited, `run:${usageLimited.run.id}`)
+
+  const failedTurn = await startWorker()
+  await failedTurn.finishTurn('failure', false)
+  await failedTurn.current.host.flushAllStreamedEvents({ trigger: 'quit' })
+  expect(failedTurn.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(failedTurn.readDock()?.state).toBe('unexpected')
+  await assertRefusedAtLaunch(failedTurn)
+  await assertRefusedAtLaunch(failedTurn, `run:${failedTurn.run.id}`)
 
   // Old record without evictedIdle behaves as today (dock unexpected, not started at launch).
   const legacyRecord = await startWorker()
@@ -770,15 +764,19 @@ it('keeps personal, user-stopped, closed, mid-turn, crashed, failed, asleep, and
   })
   await legacyRecord.current.crashRestartHostFromDisk()
   setStructuredAgentSessionHost(legacyRecord.current.host)
+  expect(legacyRecord.record().lease.deathEvidence?.evictedIdle).toBeUndefined()
+  expect(legacyRecord.readDock()?.state).toBe('unexpected')
   expect(legacyRecord.project(false).worker.nextAction.kind).toBe('recover')
-  await assertUnexpected(legacyRecord)
+  await assertRefusedAtLaunch(legacyRecord)
+  await assertRefusedAtLaunch(legacyRecord, `run:${legacyRecord.run.id}`)
 
   // Asleep workspace with evictedIdle does not wake at launch (worker and coordinator).
   const asleep = await startWorker({ asleep: true })
   await asleep.finishTurn('success')
   await asleep.current.host.flushAllStreamedEvents({ trigger: 'quit' })
   expect(asleep.record().lease.deathEvidence?.evictedIdle).toBe(true)
-  await assertRefusedBoth(asleep)
+  await assertRefusedAtLaunch(asleep)
+  await assertRefusedAtLaunch(asleep, `run:${asleep.run.id}`)
 })
 
 async function startCompactedWorker(starter: 'orca' | 'person', restFirst = true) {

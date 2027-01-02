@@ -267,6 +267,7 @@ function readSavedSingleCount(
   const entry = saved?.eventDeliverySingleCounts?.[name]
   return entry &&
     typeof entry === 'object' &&
+    Number.isInteger(entry.day) &&
     entry.day === today &&
     Number.isInteger(entry.count) &&
     entry.count > 0
@@ -274,19 +275,19 @@ function readSavedSingleCount(
     : 0
 }
 
-function singleDeliverySampleRate(
+function singleDeliveryCapped(
   name: EventName,
   maxPerDay: number,
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
-): 0 | 1 {
+): boolean {
   const today = utcDayNumber(now)
   let entry = singleDeliveryRunCache.get(name)
   if (!entry || entry.day !== today) {
     entry = { day: today, count: readSavedSingleCount(savedTelemetry(), name, today) }
     singleDeliveryRunCache.set(name, entry)
   }
-  return entry.count < maxPerDay ? 1 : 0
+  return entry.count >= maxPerDay
 }
 
 function noteSingleDeliveryQueued(name: EventName, now: number, store: Store): void {
@@ -341,10 +342,9 @@ export function telemetryEventSampleRate(
   if (isRoutineLegacyRetirementFiltered(name, props)) {
     return 0
   }
-  const deliveryRule = resolveEventDeliveryRule(name)
-  if (deliveryRule?.mode === 'single') {
-    const rate = singleDeliverySampleRate(name, deliveryRule.maxPerDay, now, savedTelemetry)
-    return rate && name === 'claude_schedules_read' ? 0.01 : rate
+  const rule = resolveEventDeliveryRule(name)
+  if (rule?.mode === 'single' && singleDeliveryCapped(name, rule.maxPerDay, now, savedTelemetry)) {
+    return 0
   }
   if (name === 'agent_started') {
     return agentStartedSampleRate(props, now, savedTelemetry)

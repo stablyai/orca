@@ -33,8 +33,8 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 export type ClaudeKeptAgentRelay = {
   /** Lets the kept output through once the chat can route it. */
   releaseOutput: () => void
-  /** Asks a still-running kept agent for its current startup facts, including live schedules. */
-  reinitialize?: (timeoutMs?: number) => Promise<unknown>
+  /** The agent's `initialize` answer as of now; null once it has exited. */
+  reinitialize: () => Promise<unknown>
   pendingReplay: () => Promise<void> | undefined
   /** Background tasks open when the last app let go, and those that ended since: this app never
    *  saw them start, so each is restated and the replayed end settles one that ended. */
@@ -304,16 +304,10 @@ export async function openKeptClaudeAgentConnection(
     ...createClaudeControlSurface(keptQuery),
     kept: {
       releaseOutput: () => child.releaseOutput(),
-      ...(child.attachResult?.exit == null
-        ? {
-            reinitialize: (timeoutMs?: number) =>
-              child.exited !== null
-                ? Promise.reject(new Error('kept claude agent already exited'))
-                : keptQuery
-                    .request({ subtype: 'initialize' }, timeoutMs)
-                    .then((answer) => answer.response)
-          }
-        : {}),
+      reinitialize: async () =>
+        child.attachResult?.exit || child.exited !== null
+          ? null
+          : (await keptQuery.request({ subtype: 'initialize' })).response,
       pendingReplay: child.pendingReplay,
       ...claudeRelayAttachTaskIds(child.attachResult),
       workCarried:

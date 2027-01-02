@@ -16,16 +16,6 @@ const DUE_SOON_MS = 60 * 60_000
 /** How late a due prompt may still start its turn. */
 const FIRE_GRACE_MS = 5 * 60_000
 
-export type ClaudeSchedulesAdoptResult =
-  | 'none'
-  | 'has_timers'
-  | 'saved_job'
-  | 'not_reported'
-  | 'file_unreadable'
-
-export const hasClaudeScheduleList = (answer: unknown): boolean =>
-  claudeScheduleList(answer) !== null
-
 /** Claude's schedules that start turns on their own. A fired one-shot stays until a list drops it. */
 export class ClaudeLiveSchedules {
   private readonly calls = new BoundedMap<string, ClaudeToolUse>({ maxEntries: 64 })
@@ -35,11 +25,7 @@ export class ClaudeLiveSchedules {
   private wakeupDueAt: number | null = null
 
   /** `unlisted`: a resumed or kept agent may bring schedules only its own list settles. */
-  constructor(private unlisted = false) {}
-
-  get unknown(): boolean {
-    return this.unlisted
-  }
+  constructor(public unlisted = false) {}
 
   get any(): boolean {
     return this.wakeup || this.crons.size > 0
@@ -93,41 +79,23 @@ export class ClaudeLiveSchedules {
     }
   }
 
-  /** Settles an unknown resumed or kept agent from Claude's `initialize` reply and saved jobs. */
-  adopt(
-    answer: unknown,
-    savedJobs: readonly string[] | null = []
-  ): ClaudeSchedulesAdoptResult | null {
+  /** Merges Claude's own list; `complete` when no other schedule can be missing from it. */
+  adopt(list: readonly unknown[], complete: boolean): void {
     if (!this.unlisted) {
-      return null
-    }
-    const list = claudeScheduleList(answer)
-    if (!list) {
-      return 'not_reported'
+      return
     }
     for (const entry of list) {
       const job = claudeRecord(entry)
-      if (job?.loop === true) {
-        const dueAt = reportedTime(job.next_fire_at)
-        this.wakeupDueAt = this.wakeup ? (this.wakeupDueAt ?? dueAt) : dueAt
+      // Anything but a plain one-shot has no known end.
+      const dueAt = job?.recurring === false ? reportedTime(job.next_fire_at) : null
+      if (job?.loop === true && job.recurring === false) {
         this.wakeup = true
-        continue
-      }
-      const id = claudeText(job?.id) ?? UNIDENTIFIED_CRON
-      if (!this.crons.has(id)) {
-        this.crons.set(id, job?.recurring === true ? null : reportedTime(job?.next_fire_at))
+        this.wakeupDueAt ??= dueAt
+      } else {
+        this.crons.set(claudeText(job?.id) ?? UNIDENTIFIED_CRON, dueAt)
       }
     }
-    if (savedJobs === null) {
-      return 'file_unreadable'
-    }
-    for (const id of savedJobs) {
-      if (!this.crons.has(id)) {
-        this.crons.set(id, null)
-      }
-    }
-    this.unlisted = false
-    return list.length > 0 ? 'has_timers' : savedJobs.length > 0 ? 'saved_job' : 'none'
+    this.unlisted = !complete
   }
 
   clear(): void {
@@ -177,11 +145,6 @@ export class ClaudeLiveSchedules {
       )
     }
   }
-}
-
-function claudeScheduleList(answer: unknown): unknown[] | null {
-  const list = claudeRecord(claudeRecord(answer)?.work_in_flight)?.session_cron_list
-  return Array.isArray(list) ? list : null
 }
 
 function oneShotDueAt(job: Record<string, unknown> | null): number | null {

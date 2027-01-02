@@ -15,11 +15,8 @@ import {
 import { catchUpClaudeTranscript } from '../../transcripts/claude-transcript-catch-up'
 import { adoptClaudeImportedResumePoint } from '../turns/claude-structured-resume-point'
 import { readyClaudePromptSuggestionPause } from '../claude-prompt-suggestion-pause'
+import { adoptClaudeStartupSchedules } from '../../child-work/claude-startup-schedules'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
-import {
-  adoptClaudeStartupSchedules,
-  reportClaudeSchedulesRead
-} from '../../child-work/claude-saved-schedules'
 import { applyKeptClaudeModeOwed, noteKeptClaudeReattach } from '../../relay/claude-kept-permission'
 import { restateKeptClaudeBackgroundTasks } from '../../relay/claude-kept-background-tasks'
 import {
@@ -185,32 +182,10 @@ async function openStartingClaudeSession(
     ) {
       void applyKeptClaudeModeOwed(session, undefined).catch(() => {})
     }
-    // The cached initialize answer predates the restart; ask once before releasing held output.
-    if (session.schedules.unknown && kept.reinitialize) {
-      const askTimeoutMs = Math.min(deps.requestTimeoutMs ?? 5_000, 5_000)
-      try {
-        const answer = await waitForPromiseWithSignal(
-          kept.reinitialize(askTimeoutMs),
-          request.signal
-        )
-        current()
-        await adoptClaudeStartupSchedules({
-          schedules: session.schedules,
-          cwd: session.initialization.cwd,
-          providerSessionId: session.providerSessionId,
-          start: 'kept',
-          answer,
-          isCurrent: () => sessions.get(request.sessionId) === session && !request.signal.aborted
-        })
-      } catch (error) {
-        if (request.signal.aborted || sessions.get(request.sessionId) !== session) {
-          throw error
-        }
-        reportClaudeSchedulesRead('kept', 'ask_failed')
-      }
-    }
     input.publishChildWork?.(request.sessionId, session)
   }
+  // Never waited for: until it settles the agent counts as having schedules.
+  void adoptClaudeStartupSchedules(session)
   // With no turn end saved (the first turn never finished here), what came after its prompt.
   const fromFirstPrompt = !leafUuid && origin?.kind !== 'native_copy'
   if (!kept && resumesTranscript && events) {
