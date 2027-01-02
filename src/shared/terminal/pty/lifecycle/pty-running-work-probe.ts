@@ -5,7 +5,7 @@ import {
 } from './terminal-process-inspection'
 
 /** Owning-host verdicts: see docs/agents-md-refs/ssh-execution-boundary.md. */
-export type PtyRunningWorkVerdict = 'live' | 'unverifiable' | 'exited'
+type PtyRunningWorkVerdict = 'live' | 'unverifiable' | 'exited'
 
 export type PtyRunningWorkProbe = {
   ptyId: string
@@ -23,7 +23,7 @@ export type PtyRunningWorkProbe = {
 /** Never rejects; unanswered probes stay unverifiable until owning-host evidence arrives. */
 export async function probePtyRunningWorkWithInspection(
   ptyIds: readonly string[],
-  options: { timeoutMs: number },
+  options: { timeoutMs: number; startDeadline?: (act: () => void, ms: number) => () => void },
   inspect: (ptyId: string) => Promise<TerminalProcessInspection>
 ): Promise<PtyRunningWorkProbe[]> {
   if (ptyIds.length === 0) {
@@ -75,16 +75,21 @@ export async function probePtyRunningWorkWithInspection(
     })
   )
 
-  let deadline: ReturnType<typeof setTimeout> | undefined
+  let cancelDeadline: (() => void) | undefined
   try {
     await Promise.race([
       settle,
       new Promise<void>((resolve) => {
-        deadline = setTimeout(resolve, options.timeoutMs)
+        if (options.startDeadline) {
+          cancelDeadline = options.startDeadline(resolve, options.timeoutMs)
+        } else {
+          const deadline = setTimeout(resolve, options.timeoutMs)
+          cancelDeadline = () => clearTimeout(deadline)
+        }
       })
     ])
   } finally {
-    clearTimeout(deadline)
+    cancelDeadline?.()
   }
   return probes
 }

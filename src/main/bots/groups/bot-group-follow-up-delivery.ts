@@ -68,12 +68,16 @@ async function personTurnToJoin(
   if (steering !== 'inject') {
     return undefined
   }
+  if (!host.mayHaveRunningTurn(sessionId)) {
+    return undefined
+  }
   const reads = await host.journalReads(sessionId)
   const running = await reads.runningRequest()
   if (running?.kind !== 'turn') {
     return undefined
   }
   const { snapshot } = await reads.operationWindow({
+    caller: 'bot-group-follow-up-delivery',
     itemIds: [running.id],
     throughAnchoredTurns: true,
     turnShape: true

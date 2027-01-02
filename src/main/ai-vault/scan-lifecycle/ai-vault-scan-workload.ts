@@ -3,7 +3,7 @@ import type { AiVaultScanReadingProgress } from '#shared/ai-vault/scanning/ai-va
 import type { SessionFileCandidate } from '../session-scanner-types'
 
 type Ownership = { globalRemaining: number; owners: number; parsed: boolean }
-export type ScanReadPass = 'global' | 'walk' | 'bucket'
+type ScanReadPass = 'global' | 'walk' | 'bucket'
 const OWNER = { walk: 1, bucket: 2 } as const
 
 /** Logical membership is fixed before execution; repeated execution visits stay independent. */

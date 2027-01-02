@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   JsonlRpcAgentExitError,
   type JsonlRpcAgentConnectionOptions

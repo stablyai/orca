@@ -1,15 +1,15 @@
-import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { projectHostSetupProjectionFromRepos } from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import { getRepoHostIdentityForParts } from '../../../../../shared/repository/repo-host-identity'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import type { ProjectGroupingModel } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
+} from '#shared/execution-host/execution-host'
+import { projectHostSetupProjectionFromRepos } from '#shared/project/host-setup/project-host-setup-projection'
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
 
 export type SettingsProject = {
   project: Project
@@ -55,9 +55,7 @@ export function getSettingsEntryHostSelection(
 export type SettingsProjectRemovalScope = 'project' | 'checkout'
 
 /** Prefer local, then lowest repo ID, to keep navigation and pane identity stable until that repo is removed. */
-export function getSettingsProjectRepresentativeRepoId(
-  setups: readonly ProjectHostSetup[]
-): string {
+function getSettingsProjectRepresentativeRepoId(setups: readonly ProjectHostSetup[]): string {
   const localSetup = setups.find(
     (setup) => setup.hostId === LOCAL_EXECUTION_HOST_ID && setup.repoId.trim().length > 0
   )
@@ -122,7 +120,7 @@ export function getSettingsSetupCheckoutKey(setup: ProjectHostSetup): string {
 }
 
 /** Validate saved host selection against live setups; fall back to Settings host, local, ready, then first. */
-export function resolveEffectiveProjectHost(
+function resolveEffectiveProjectHost(
   setups: readonly ProjectHostSetup[],
   selectedHostId: ExecutionHostId | undefined,
   fallbackHostId?: ExecutionHostId

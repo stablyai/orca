@@ -1,5 +1,5 @@
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { recheckUnconfirmedStructuredAgentLaunches } from '../../../lib/agent-session/launch/structured-agent-session-launch-unconfirmed-recheck'
 import { useAppStore } from '../../../store/index'
 import { recoverMirroredTerminalOrphansBeforeApply } from '../terminal-handles/mirror-terminal-orphan-recovery'
@@ -25,7 +25,7 @@ import { applyWebSessionTabsStorePatch } from '../snapshots/store-patch'
 import { isHostMirroredWorktree } from '../identity/host-mirrored-worktree'
 import type { VisibilityResumeCoordinator } from '../visibility-resume/visibility-resume-coordinator'
 
-export type GlobalSessionInventoryEventArgs = {
+type GlobalSessionInventoryEventArgs = {
   environmentId: string
   expectedEnvironmentConnectionGeneration: number
   expectedEnvironmentPairingRevision?: number

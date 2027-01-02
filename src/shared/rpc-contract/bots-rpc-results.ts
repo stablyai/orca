@@ -1,4 +1,5 @@
 import type { BotA2aStatus } from '../bots/bot-a2a'
+import type { BotWish, BotWishAsked, BotWishPage } from '../bots/wishes/bot-wish'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionCancelResult,
@@ -22,6 +23,7 @@ import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { BotItemShown } from '../bots/items/bot-item-question-view'
 import type { BotItemsListRead } from '../bots/items/bot-item-schema'
 import type { BotItem, BotItemEvent, BotItemStatus } from '../bots/items/bot-items'
+import type { BotDeleted, BotDeletePlan } from '../bots/deletion/bot-delete-plan'
 import type { BotAskRow } from '../bots/needs-you/bot-ask-row'
 import type { BotActivityRead } from '../bots/work/bot-activity-schema'
 import type { BotWorkListResult } from '../bots/work/bot-work-list'
@@ -38,7 +40,9 @@ import type { BotShareCandidateSummary, BotSharePartFile } from '../bots/sharing
 import type { BotSharePicks } from '../bots/sharing/bot-share-picks'
 import type { BotShareReview } from '../bots/sharing/bot-share-received'
 import type { BotOwnedShare, BotSharePublished } from '../bots/sharing/bot-share-status'
+import type { BotTeamEveryoneView } from '../bots/sharing/bot-team-everyone'
 import type { BotRowLineChat } from '../bots/sidebar/bot-row-line'
+import type { BotProjectChoices } from '../bots/workspaces/bot-project-choices'
 import type { BotOwnSkillsView, BotSkillProjectView } from '../bots/skills/bot-skill-projects'
 import type { BotMemoryHistoryView } from '../bots/soul-memory/bot-memory-history'
 import type { BotTidyUpView } from '../bots/soul-memory/bot-tidy-up'
@@ -98,6 +102,8 @@ export type BotsListAnswer = {
   githubEvents2?: boolean
   githubWorkflows?: boolean
   githubCiFinished?: boolean
+  /** Absent until the host's Orca Cloud answered, and from an older host. */
+  teams?: boolean
   teamsEvents?: true
   /** The host's name when it is a headless Orca server; null with a window; absent from an older host. */
   signInServer?: string | null
@@ -110,8 +116,12 @@ type BotItemWriteAnswer = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  /** Set only when the item isn't the writer's own; absent from older hosts. */
+  otherBotOwner?: BotItem['owner']
   advice?: { codes: string[]; tip: string }
   slackQuestion?: string
+  /** Absent from older hosts. */
+  waits?: string
   intro?: string
 }
 
@@ -126,6 +136,8 @@ type BotGoogleSetupAnswer = {
   run: GoogleSetupRun | null
   blocker?: GoogleSetupBlocker | null
   keyMissing?: boolean
+  /** Signed in, but the bot may not use the account yet. Absent from older hosts. */
+  awaitsAccess?: boolean
 }
 
 export type BotRpcResults = {
@@ -137,6 +149,12 @@ export type BotRpcResults = {
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
   'bots.access.redeem': BotAccessRedeemOutcome
+  'bots.wishes.list': BotWish[]
+  'bots.wishes.show': BotWishPage
+  'bots.wishes.soulHistory': { rows: BotMemoryHistoryView[] }
+  'bots.wishes.decide': Record<string, never>
+  'bots.wishes.say': Record<string, never>
+  'bots.wishes.ask': BotWishAsked
   'bots.activity': { activity: BotActivityRead }
   'bots.agentChoices': BotAgentChoicesAnswer
   'bots.asks': { bot: string; asks: BotAskRow[] }
@@ -157,6 +175,7 @@ export type BotRpcResults = {
     focused: boolean
     opensRoom?: boolean
   }
+  'bots.chats.share': { ok: true }
   'bots.chats.own': {
     /** An empty list, not a record, from v1.4.283 to v1.4.290 while bots are off. */
     chats: Record<string, BotRowLineChat[]>
@@ -188,7 +207,8 @@ export type BotRpcResults = {
   'bots.connectors': BotConnectorsView
   'bots.create': { bot: Bot }
   'bots.createOffer': { offered: boolean; message: string }
-  'bots.delete': { deleted: boolean }
+  'bots.delete': BotDeleted
+  'bots.deletePlan': BotDeletePlan
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>
   'bots.googleSetup.answer': BotGoogleSetupAnswer
   'bots.googleSetup.importHostKey': BotGoogleSetupAnswer &
@@ -256,6 +276,7 @@ export type BotRpcResults = {
   'bots.offer.reserve': BotOfferSourceState
   'bots.offer.settle': BotOfferSourceState | null
   'bots.request.outcome': BotRequestCardReading
+  'bots.projectChoices': BotProjectChoices
   'bots.roster': {
     bots: BotRosterEntry[]
     unreachable?: { name: string }[]
@@ -276,8 +297,10 @@ export type BotRpcResults = {
   'bots.suggestions.start': { ask: string }
   'bots.takeOver': { sessionId: string }
   'bots.teamShares.add': { bot: Bot }
+  'bots.teamShares.everyone': { everyone: BotTeamEveryoneView | null }
   'bots.teamShares.remove': { bot: Bot }
   'bots.teamShares.resend': { bot: Bot; emailed: boolean }
+  'bots.teamShares.setLevel': { bot: Bot }
   'bots.tidyUp.get': { tidyUp: BotTidyUpView }
   'bots.tidyUp.now': { started: true }
   'bots.tidyUp.undo': { undone: boolean; tidyUp: BotTidyUpView }

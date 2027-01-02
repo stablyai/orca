@@ -1,16 +1,17 @@
-import { agentSessionFailureDetailText } from '../../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { agentSessionFailureDetails } from '#shared/agent-session/failures/agent-session-start-problem-words'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import {
   readWholeAgentSessionFailureFact,
   type AgentSessionFailureFact
-} from '../../../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureStatedByRow } from '../../../../../../../shared/agent-session/failures/agent-session-visible-failures'
-import { classifyDispatchRejection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionRejectionParts } from '../../../../../../../shared/agent-session/failures/structured-agent-session-rejection-words'
-import { structuredAgentSessionRejectedShownInPlace } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureStatedByRow } from '#shared/agent-session/failures/agent-session-visible-failures'
+import { classifyDispatchRejection } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionRejectionParts } from '#shared/agent-session/failures/structured-agent-session-rejection-words'
+import { structuredAgentSessionRejectedShownInPlace } from '#shared/agent-session/view/structured-agent-session-message-projection'
+import { agentSessionWriteNotDoneParts } from '#shared/agent-session/failures/agent-session-refusal-notice'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
@@ -72,6 +73,7 @@ export function structuredAgentSessionDeliveryNotices(args: {
   pending: readonly StructuredAgentSessionPendingSend[]
   submissions: readonly AgentJournalSubmission[]
   agentName: string
+  executionHostId?: string
   startFailures: readonly AgentSessionFailureFact[]
   commandItemIds?: ReadonlySet<string>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
@@ -118,13 +120,15 @@ export function structuredAgentSessionDeliveryNotices(args: {
       const fact = readWholeAgentSessionFailureFact(submission.rejection)
       const target = submission.targetSelection?.agent
       const rejectionAgent =
-        fact?.kind === 'attachmentInvalid' && target ? structuredAgentLabel(target) : agentName
+        fact?.kind === 'attachmentInvalid' && target
+          ? structuredAgentLabel(target, args.executionHostId)
+          : agentName
       const statedByRow = agentSessionFailureStatedByRow(fact, args.startFailures)
       const detail =
         fact &&
         classifyDispatchRejection({ reason: null, rejection: fact }).category === 'startFailed' &&
         !statedByRow
-          ? agentSessionFailureDetailText(fact)
+          ? agentSessionFailureDetails(fact, sayAgentSessionFailureTranslated)
           : undefined
       notices.set(id, {
         failureKind: statedByRow ? undefined : fact?.kind,

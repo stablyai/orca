@@ -21,18 +21,16 @@ export const outageReasonScenario = (encodedWorktree) => ({
       activePath: 'relay',
       pendingPath: null
     }
-    // Said once, in the header; the composer says what it means for the message.
-    const saidOnce = async (reason) => {
-      await shown(reason).waitFor({ timeout: 2_000 })
-      const said = await page.getByText(reason).locator('visible=true').count()
-      if (said !== 1) {
-        throw new Error(`"${reason}" is on the page ${said} times`)
+    // The header has the state in a word; the card above the message box says the rest, with the way on.
+    const said = async (sentence) => {
+      await page.getByRole('button', { name: 'Offline' }).waitFor({ timeout: 2_000 })
+      await shown(sentence).waitFor({ timeout: 2_000 })
+      const reconnects = page.getByRole('button', { name: 'Reconnect' })
+      if ((await reconnects.count()) !== 1) {
+        throw new Error(`Reconnect is on the page ${await reconnects.count()} times`)
       }
-      // The header's button holds it, so a screen reader that lands there hears it.
-      await page.getByRole('button', { name: reason }).waitFor({ timeout: 2_000 })
-      await shown('Sends when Mock Mac is back').waitFor({ timeout: 2_000 })
       const nudged = once(ctx.calls, 'notify.foreground')
-      await page.getByRole('button', { name: 'Reconnect', exact: true }).click()
+      await reconnects.click()
       const [{ reason: nudge }] = await nudged
       if (nudge !== 'app-resume') {
         throw new Error(`Reconnect asked the shell for "${nudge}"`)
@@ -42,23 +40,27 @@ export const outageReasonScenario = (encodedWorktree) => ({
 
     // Relay's word on the computer itself does not wait, on a page that saw no outage before.
     await post({ ...lost, reconnectAttempt: 1, relayHostReachability: 'host-offline' })
-    await saidOnce('Mock Mac is offline')
+    await said('Sends when Mock Mac is back.')
     await post({ reconnectAttempt: 0 })
-    await shown('Mock Mac is offline').waitFor({ state: 'detached' })
+    await page.getByText('Sends when Mock Mac is back').waitFor({ state: 'detached' })
     // Past the hold after an outage, in which the next drop would count as the same one.
     await page.waitForTimeout(3_500)
 
     // Quick failures warn of nothing for five seconds, and then once.
     const lostAt = Date.now()
     await post({ ...lost, reconnectAttempt: 4, relayHostReachability: 'unreachable' })
+    const warnings = page.getByText(/Can't reach Relay|Can't connect|Offline/i)
     while (Date.now() - lostAt < 4_500) {
-      for (const warning of ["Can't reach Relay", "Can't connect", 'Mock Mac is offline']) {
-        if (await page.getByText(warning).count()) {
-          throw new Error(`"${warning}" shows ${Date.now() - lostAt} ms after a drop`)
-        }
+      const count = await warnings.count()
+      const elapsed = Date.now() - lostAt
+      // A slow read can land after the five seconds, when the warning is due.
+      if (count > 0 && elapsed < 5_000) {
+        throw new Error(
+          `"${await warnings.first().textContent()}" shows ${elapsed} ms after a drop`
+        )
       }
       await page.waitForTimeout(100)
     }
-    await saidOnce("Can't reach Relay")
+    await said("Can't reach Relay. Sends when Mock Mac is back.")
   }
 })

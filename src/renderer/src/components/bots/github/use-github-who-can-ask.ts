@@ -1,26 +1,29 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { useBotGitHubRead } from '@/lib/bot-github-state'
+import { useBotGitHubRead } from '@/lib/bots/connectors/bot-github-state'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { gitHubMembersOf } from '../../../../../shared/bot-types'
+import { gitHubMembersOf, type Bot } from '#shared/bot-types'
 import {
+  gitHubAccountWorkedAs,
   gitHubLinkedAccounts,
-  gitHubUserFor
-} from '../../../../../shared/connector-bot-github-contract'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
+  gitHubUserFor,
+  gitHubWorksAsOf,
+  hasConnectedGitHubAccount
+} from '#shared/connector-bot-github-contract'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { botGitHubErrorMessage } from './bot-github-copy'
 
 /** A bot's GitHub row › People with access: the GitHub users the owner lets ask it, saved by numeric id.
  *  `linked`: linked and installed, so the bot is reachable on GitHub. `installationId`: one org's row. */
 export function useGitHubWhoCanAsk(
-  hostId: ExecutionHostId,
+  bot: Bot,
   linked: boolean,
   installationId?: string
 ): BotWhoCanAskService {
   const t = useTranslate()
+  const { hostId, name } = bot
   const hostName = useBotHostLabel(hostId)
   const view = useBotGitHubRead(hostId)
   const github = view.status === 'ready' ? view.github : null
@@ -28,6 +31,10 @@ export function useGitHubWhoCanAsk(
   const shown = github ? gitHubUserFor(github, installationId) : null
   const ownerId = shown?.userId ?? null
   const ownerName = shown?.login ?? null
+  const worksAs = gitHubWorksAsOf(github, bot.id)
+  const gitHubAs = gitHubAccountWorkedAs(github, bot.id)
+  const asSomeoneElse =
+    (worksAs?.kind === 'bot' && gitHubAs !== undefined) || hasConnectedGitHubAccount(worksAs)
   const otherOwnerIds = useMemo(
     () =>
       (github ? gitHubLinkedAccounts(github) : [])
@@ -61,12 +68,15 @@ export function useGitHubWhoCanAsk(
       otherOwnerIds,
       ownerName,
       kind: 'github',
+      ownNameIn: asSomeoneElse ? 'GitHub' : undefined,
+      gitHubAs,
       connector: 'GitHub',
       workspace: null,
       outsiders: linked
         ? t(
-            'bots.github.whoCanAsk.outsiders',
-            'Everyone else on GitHub gets a public reply to ask you.'
+            'bots.whoCanAsk.outsidersPublic',
+            'Anyone else who mentions {{name}} is told, publicly, to ask you first.',
+            { name }
           )
         : null,
       notYet: t(
@@ -74,6 +84,18 @@ export function useGitHubWhoCanAsk(
         'Finish setup to link your GitHub account, then pick people here.'
       )
     }),
-    [hostId, hostName, linked, installationId, ownerId, otherOwnerIds, ownerName, t]
+    [
+      hostId,
+      name,
+      hostName,
+      linked,
+      installationId,
+      ownerId,
+      otherOwnerIds,
+      ownerName,
+      asSomeoneElse,
+      gitHubAs,
+      t
+    ]
   )
 }

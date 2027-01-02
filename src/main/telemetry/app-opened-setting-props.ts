@@ -1,6 +1,8 @@
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
-import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { resolveDesktopBunAotRuntimePath } from '#shared/runtime/desktop-bun-aot-runtime'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
 import { unifiedSidebarMode } from './unified-sidebar-mode'
 import { isHealthSampled } from './event-sampling'
 import { pendingAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
@@ -21,9 +23,13 @@ export function appOpenedSettingProps(settings: GlobalSettings) {
   const birthProofPending = pendingAgentHookBirthProof() !== null
   return {
     agent_dashboard_enabled: settings.experimentalAgentDashboardPopout === true,
+    automatic_update_mode: resolveAutomaticUpdateMode(settings),
     bun_aot_runtime_enabled: resolveDesktopBunAotRuntimePath() !== null,
     opencode_saved_accounts: savedOpenCodeAccounts(),
     automatic_account_switching: settings.automaticAccountSwitching === true,
+    automatic_account_switch_disabled_providers: AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.filter(
+      (p) => settings.automaticAccountSwitchingByProvider?.[p] === false
+    ),
     unified_sidebar_mode: unifiedSidebarMode(settings),
     app_rail_enabled: appRail,
     activity_center_enabled: appRail && settings.experimentalActivityCenter === true,

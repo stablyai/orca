@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
-} from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { sendAgentDraftPasteContent } from '../../lib/agent-session/messaging/paste/agent-draft-paste-content'
 import { sendRuntimePtyInputVerified } from '../hosted-terminals/input/runtime-terminal-verified-input'
 import {

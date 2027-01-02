@@ -1,9 +1,9 @@
-import { BotMemoryUpdatedNoteSchema } from '../../../../shared/bots/soul-memory/bot-memory-updated-note'
-import { BotLaunchSchema } from '../../../../shared/bots/chats/bot-launch'
+import { BotMemoryUpdatedNoteSchema } from '#shared/bots/soul-memory/bot-memory-updated-note'
+import { BotLaunchSchema } from '#shared/bots/chats/bot-launch'
 // What a bot's chat adds to a saved journal, declared so strict storage keeps it.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { SentSessionRequestSchema } from '../../../../shared/native-chat/transcript/events/sent-session-request'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { SentSessionRequestSchema } from '#shared/native-chat/transcript/events/sent-session-request'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
 import { storedBotSetupNotes } from './journal-storage-bot-setup-schema'
 
@@ -22,7 +22,9 @@ export const storedConnectorAsker = lazyZodSchema(() =>
     noAccess: z.array(z.object({ name: text, text: z.string() })).optional(),
     via: z.object({ userId: z.string(), name: z.string() }).optional(),
     app: z.literal(true).optional(),
-    viaAccount: text
+    viaAccount: text,
+    sharedAccount: text,
+    appName: text
   })
 )
 
@@ -36,8 +38,10 @@ export const storedAutomationResultNote = lazyZodSchema(() =>
     trigger: z.string(),
     outcome: z.string(),
     result: z.string(),
+    resultWithPages: text,
     at: z.number(),
-    readWith: text
+    readWith: text,
+    untold: z.boolean().optional()
   })
 )
 
@@ -180,6 +184,22 @@ export const storedWaitEnded = {
   ending: lazyZodSchema(() => z.object({ kind: z.string(), at: z.number(), actor: text }))
 }
 
+const createStoredAsker = () =>
+  z.object({
+    kind: z.string(),
+    clientId: text,
+    source: text,
+    userId: text,
+    name: text,
+    workspaceId: z.string().nullable().optional(),
+    role: z.string().nullable().optional(),
+    placeKind: text,
+    viaAccount: text,
+    sharedAccount: text,
+    relayed: z.literal(true).optional(),
+    asked: z.literal(true).optional()
+  })
+
 /** What a run's message or its Couldn't start card keeps: the run as delivered. */
 export const storedAutomationRun = lazyZodSchema(() =>
   z.object({
@@ -213,27 +233,16 @@ export const storedAutomationRun = lazyZodSchema(() =>
       })
       .optional(),
     instructionsLength: z.number(),
-    home: text
+    home: text,
+    isFor: createStoredAsker()
+      .extend({ notOwner: z.literal(true).optional() })
+      .optional()
   })
 )
 
 export const storedAutomationRunNotStarted = {
   run: storedAutomationRun,
-  actsFor: lazyZodSchema(() =>
-    z.array(
-      z.object({
-        kind: z.string(),
-        clientId: text,
-        source: text,
-        userId: text,
-        name: text,
-        workspaceId: z.string().nullable().optional(),
-        role: z.string().nullable().optional(),
-        placeKind: text,
-        viaAccount: text
-      })
-    )
-  ),
+  actsFor: lazyZodSchema(() => z.array(createStoredAsker())),
   error: lazyZodSchema(() => z.string()),
   refusal: lazyZodSchema(() => storedRefusalReference.optional()),
   text: lazyZodSchema(() => z.string()),

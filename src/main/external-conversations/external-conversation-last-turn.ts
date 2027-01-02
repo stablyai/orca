@@ -1,5 +1,5 @@
 // Which side began a linked chat's latest turn: its conversation, or someone in Orca.
-import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { isBotAgent } from '#shared/bot-types'
 import type {
   ExternalConversationLink,
   ExternalConversationTurnSource
@@ -51,7 +51,8 @@ export function recordAdmittedTurn(
     delivered: () => body.origin === 'connector',
     reported: () => opensConversationReport(body, link)
   })
-  if (owned || !joinsRunningTurn) {
+  // A `/compact` is nobody's turn: what the row names stays.
+  if (!(body.kind === 'message' && body.command) && (owned || !joinsRunningTurn)) {
     recordLastTurn(deps, link, owned ? 'conversation' : 'orca', workspace)
   }
   syncAdmittedBotSwitch(deps, link, workspace, sessionId, clientMessageId, body, signal)
@@ -82,7 +83,7 @@ function syncAdmittedBotSwitch(
     fence === link.agentSwitchFence ||
     fence === pending.baseFence ||
     record.provider !== pending.agent ||
-    !isNativeChatAgent(record.provider)
+    !isBotAgent(record.provider)
   ) {
     return
   }

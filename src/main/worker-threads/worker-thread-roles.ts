@@ -24,6 +24,7 @@ export type WorkerThreadRole =
   | 'orca-journal-sql-writer'
   | 'orca-main-thread-hang-watchdog'
   | 'orca-markdown-account-home'
+  | 'orca-missing-path-look'
   | 'orca-opencode-sqlite-reader'
   | 'orca-orchestration-checkpoint'
   | 'orca-orchestration-reader'
@@ -41,7 +42,6 @@ export type WorkerThreadRole =
   | 'orca-warp-theme-parser'
   | 'orca-workspace-space-scan'
   | 'orca-worktree-catalog'
-  | 'orca-worktree-stat'
   | 'orcad-event-loop-watchdog'
 
 // Linux comm cuts both journal SQL roles to "orca-journal-sq" after 15 bytes.

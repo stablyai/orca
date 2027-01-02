@@ -1,11 +1,12 @@
+// Not plain 'constant': Monaco's light theme paints it in error red.
 const PIERRE_TO_MONACO_TOKEN = new Map<string, string>([
   ['attribute', 'annotation'],
   ['attribute.jsx', 'attribute.name'],
-  ['boolean', 'constant'],
+  ['boolean', 'keyword.constant'],
   ['comment', 'comment'],
   ['comment.doc', 'comment'],
-  ['constant', 'constant'],
-  ['constant.builtin', 'constant'],
+  ['constant', 'keyword.constant'],
+  ['constant.builtin', 'keyword.constant'],
   ['constructor', 'type'],
   ['diff.minus', 'invalid'],
   ['diff.plus', 'number'],
@@ -64,7 +65,7 @@ const PIERRE_TO_MONACO_TOKEN = new Map<string, string>([
   ['variable.jsdoc', 'variable'],
   ['variable.parameter', 'variable.parameter'],
   ['variable.special', 'variable.predefined'],
-  ['variant', 'constant']
+  ['variant', 'keyword.constant']
 ])
 
 export function defaultPierreScopeMapper(languageId: string): (tokenName: string) => string {

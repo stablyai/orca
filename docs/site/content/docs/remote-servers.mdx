@@ -29,7 +29,7 @@ Server computer · Orca server
 
 Install and authenticate Codex, Claude Code, OpenCode, `git`, and any provider CLIs on the **server computer**. A login on your laptop does not automatically carry over to the server.
 
-On a headless `orca serve` host, register managed Claude/Codex accounts from the server shell (the remote client disables **Add account**):
+On a headless `orca serve` host, register managed Claude/Codex accounts from the server shell:
 
 ```bash
 orca account add --agent claude
@@ -68,7 +68,7 @@ On the computer that should keep the sessions running:
 
 1. Open the Orca desktop app.
 1. Open **Settings → Remote hosts**.
-1. Under **This computer**, click **Share** beside **Share this computer**. Once links exist, the button reads **Manage**.
+1. Under **This computer**, click **Share** on this computer's row. Once links exist, the button reads **Manage**.
 1. Under **Who will open the link**, choose **Another device**.
 1. For **Address**, select the Tailscale address. It usually looks like `100.x.y.z`.
 1. Click **Create link**.
@@ -104,7 +104,7 @@ You can also add it from the sidebar: in the add-project menu, open the project 
   caption="On the client: name the server, paste its access link, and add it. The pairing code is redacted in this example."
 />
 
-Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote hosts** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
+Adding a server saves it without forcing every new project onto it. Choose **Open new projects here** in the server's **⋯** menu in **Settings → Remote hosts** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
 
 ## Use the remote server
 
@@ -264,11 +264,11 @@ cli="$HOME/.local/share/orca-server/bin/orca-ide"
 
 Or prepend `"$HOME/.local/share/orca-server/bin"` to `PATH` before running `orca-ide serve service install` and `orca-ide pair --address <server-tailscale-ip-or-lan-address>`. That default works for Tailscale and LAN clients; if pairing over a public address, pass `--pairing-address <public-hostname>` or `--allow-public` to `serve service install`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
 
-On Linux x64, paired desktops (and phones connected through a paired desktop) can update a server running the default `orcad` runtime—installed from the server tarball (Node or standalone Bun), the AppImage, or a `.deb`/`.rpm` package—when it runs with `--supervise` (for example via `orca-ide serve service install`) and a writable data directory. Those `orcad` updates need no `sudo`: they stage and activate under `.orca-remote/` in the data directory without modifying the base install directory or the existing `systemd` user service unit. Unsupervised `orcad` servers (without `--supervise`), `arm64` Linux `orcad` installs, and Linux `.deb`/`.rpm` installs running the desktop GUI (**Share this computer**) or `ORCA_SERVE_RUNTIME=electron` still update by hand. Builds predating the remote updater need one manual upgrade first.
+On Linux x64, paired desktops (and phones connected through a paired desktop) can update a server running the default `orcad` runtime—installed from the server tarball (Node or standalone Bun), the AppImage, or a `.deb`/`.rpm` package—when it runs with `--supervise` (for example via `orca-ide serve service install`) and a writable data directory. These servers also keep themselves updated: they download a new stable release when one is out and restart onto it once nothing is running there. To turn that off, use **Update automatically** in **Edit computer** on your phone, or pick the server in **Settings → General → Updates** on your desktop. Those `orcad` updates need no `sudo`: they stage and activate under `.orca-remote/` in the data directory without modifying the base install directory or the existing `systemd` user service unit. Unsupervised `orcad` servers (without `--supervise`), `arm64` Linux `orcad` installs, and Linux `.deb`/`.rpm` installs running the desktop GUI (**Share this computer**) or `ORCA_SERVE_RUNTIME=electron` still update by hand. Builds predating the remote updater need one manual upgrade first.
 
 For a manual upgrade, stop the server. For a tarball, unpack the verified release into a new directory and point your launch command or existing service at the new launcher. For a package or AppImage, upgrade it in place. Keep the same service account, arguments, environment and profile path so the server uses your existing data and pairings. If you edited a systemd user unit, run `systemctl --user daemon-reload` before restarting the server.
 
-After a paired `orcad` update, the server boots from its active copy under `.orca-remote/` in the data directory rather than the base install directory or package. When you later launch a base release that supports slot selection, replacing the base install with a strictly newer release boots that newer release and keeps remote updates working, while an older base install (logged at startup) or an equal base install is ignored—so manual downgrade is not done by overwriting the base directory alone. A package server keeps using the installed package for browser panes and dictation. If a new version fails its startup check, the server attempts to roll back to the previous version on its own; if restoring the previous version fails, the supervisor stops and leaves the server stopped until an operator recovers it. If an updated server later crashes repeatedly (6 failures in 15 minutes), the supervisor also stops restarting it and it stays stopped until someone intervenes. After fixing the cause, use `orca-ide serve service install` only for an unmodified generated service with its original options. Outside a service, use `orca-ide serve --supervise --force`.
+After a paired `orcad` update, the server boots from its active copy under `.orca-remote/` in the data directory rather than the base install directory or package. When you later launch a base release that supports slot selection, replacing the base install with a strictly newer release boots that newer release and keeps remote updates working, while an older base install (logged at startup) or an equal base install is ignored—so manual downgrade is not done by overwriting the base directory alone. A package server keeps using the installed package for browser panes and dictation. If a new version fails its startup check, the server attempts to roll back to the previous version on its own; if restoring the previous version fails, the supervisor stops and leaves the server stopped until an operator recovers it. If a server crashes repeatedly (6 failures in 15 minutes) within a week of an update, it goes back to the version that update replaced and keeps your current data. If that version can't take over, or there was no recent update, the supervisor stops restarting it and it stays stopped until someone intervenes. After fixing the cause, use `orca-ide serve service install` only for an unmodified generated service with its original options. Outside a service, use `orca-ide serve --supervise --force`.
 
 ### `orca serve` as a service
 
@@ -335,7 +335,7 @@ orca-ide serve --pairing-address 100.64.1.20 --mobile-pairing
 
 Without `--pairing-address`, the QR code uses this machine's LAN or Tailscale address, the same one `orca pair --mobile` picks. Pass `--pairing-address` to choose another, such as a reverse proxy URL.
 
-Keep the phone on the same tailnet, open Orca Mobile, choose **Pair**, and scan the terminal QR code or paste the printed link.
+Keep the phone on the same tailnet, open Orca Mobile, and scan the terminal QR code or paste the printed link. If the phone already has a computer, tap **Pair a computer** in **Feed** first. See [Mobile companion](/docs/mobile#pairing).
 
 ### Pair without restarting the server
 

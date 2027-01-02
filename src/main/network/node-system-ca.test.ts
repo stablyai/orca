@@ -3,10 +3,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
+import { text } from 'node:stream/consumers'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { createSelfSignedCertForHost } from './node-env-proxy-fetch.test-fixture'
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest'
+import {
+  createSelfSignedCertForHost,
+  listen,
+  type Cleanups
+} from './node-env-proxy-fetch.test-fixture'
 
 const execFileAsync = promisify(execFile)
 const HELPER_URL = pathToFileURL(join(import.meta.dirname, 'node-system-ca.ts')).href
@@ -93,6 +98,9 @@ if (mode === 'global-dispatcher') {
   const res1 = await directFetchWithOsTrust(url)
   const res2 = await directFetchWithOsTrust(url)
   process.stdout.write(JSON.stringify({ status1: res1.status, status2: res2.status }))
+} else if (mode === 'redirected-post') {
+  const res = await directFetchWithOsTrust(url, { method: 'POST', body: 'token' })
+  process.stdout.write(JSON.stringify({ body: await res.text() }))
 } else if (mode === 'post-resolution-restrict') {
   const first = await getOsTrustCa()
   const firstRes = await directFetchWithOsTrust(url)
@@ -124,6 +132,7 @@ type ProbeResult = {
 
 describe('node-system-ca security boundary', () => {
   let workDir: string
+  let fixtureKey: string
   let fixtureCert: string
   let fixtureCertB: string
   let fixtureCaPath: string
@@ -141,6 +150,7 @@ describe('node-system-ca security boundary', () => {
     workDir = mkdtempSync(join(tmpdir(), 'orca-system-ca-'))
     const fixture = createSelfSignedCertForHost('127.0.0.1')
     const fixtureB = createSelfSignedCertForHost('127.0.0.1')
+    fixtureKey = fixture.key
     fixtureCert = fixture.cert
     fixtureCertB = fixtureB.cert
     fixtureCaPath = join(workDir, 'fixture-ca.pem')
@@ -299,6 +309,33 @@ setGlobalDispatcher(
       expect(result.ca, name).toBeNull()
       expect(result.after, name).toEqual(result.before)
     }
+  })
+
+  it('sends a redirected POST once to each host that needs the system list', async () => {
+    if (process.platform !== 'linux') {
+      return
+    }
+    const received: string[] = []
+    const cleanups: Cleanups = []
+    onTestFinished(async () => {
+      await Promise.all(cleanups.map((cleanup) => cleanup()))
+    })
+    const startHost = (name: string, location?: string): Promise<number> => {
+      const host = createHttpsServer({ key: fixtureKey, cert: fixtureCert }, async (req, res) => {
+        received.push(`${name} ${req.method} ${await text(req)}`)
+        res.writeHead(location ? 307 : 200, location ? { location } : {}).end('done')
+      })
+      return listen(host, cleanups)
+    }
+    const second = await startHost('second')
+    const first = await startHost('first', `https://127.0.0.1:${second}/`)
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      [handshakeProbePath, 'redirected-post', `https://127.0.0.1:${first}/`],
+      { env: cleanProbeEnv(), cwd: workDir }
+    )
+    expect(JSON.parse(stdout)).toEqual({ body: 'done' })
+    expect(received).toEqual(['first POST token', 'second POST token'])
   })
 
   it('honors a restrictive global fetch dispatcher and post-resolution setDefaultCACertificates on real handshakes', async () => {

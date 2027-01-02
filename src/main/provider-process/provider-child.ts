@@ -1,3 +1,4 @@
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { notifyRuntimeListeners } from '../runtime/events/runtime-listener-delivery'
 import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { Readable, Writable } from 'node:stream'
@@ -29,9 +30,12 @@ export type ProviderChild = Pick<
     readonly watcherPid?: number
     /** Bounded Linux scope discovery before the supervised owner starts. */
     readonly ownerScopeReady?: Promise<void>
-    waitForClaudeRefresh?: (interrupt?: () => void) => Promise<void> | undefined
+    waitForClaudeRefresh?: (
+      interrupt?: () => void,
+      placement?: 'direct' | 'relayed'
+    ) => Promise<void> | undefined
     ready?: Promise<void>
-    /** The systemd scope's launcher ended before the owner reported in, so the CLI never ran. */
+    /** The scope failed before the gate opened, so the CLI never ran. */
     readonly scopeFailed?: boolean
     /** Group observation is independent of the real leader's outcome. */
     readonly groupVerdict?: DescendantTreeVerdict
@@ -66,9 +70,168 @@ export function directOwnerUnreaped(owner: ProviderOwnerProcess): boolean | unde
   return owner.exitCode === null && owner.signalCode === null
 }
 
+/** Upper bound on waiting for an asynchronous process start before ending the wait as timed out. */
+export const PROVIDER_SPAWN_TIMEOUT_MS = 120_000
+
+export type SpawnTrackedTarget = {
+  readonly pid?: number | undefined
+  readonly ready?: Promise<void>
+  readonly spawned?: Promise<void>
+}
+
+function pendingSpawn(target: SpawnTrackedTarget): Promise<void> | undefined {
+  return target.pid === undefined ? (target.ready ?? target.spawned) : undefined
+}
+
 /** Native children expose `pid` only once the CLI runs; a failed launch leaves it unset. */
-export async function awaitProviderChildSpawn(child: ProviderChild): Promise<void> {
+export async function awaitProviderChildSpawn(child: Pick<ProviderChild, 'ready'>): Promise<void> {
   await child.ready?.catch(() => {})
+}
+
+/** Arms `timeoutMs` once the process exists (synchronously if it already does), bounded by 120 s. */
+export function armDeadlineAfterSpawn(
+  target: SpawnTrackedTarget,
+  timeoutMs: number,
+  onTimeout: () => void,
+  options?: { unref?: boolean; onArm?: () => void }
+): () => void {
+  let done = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const schedule = (delayMs: number): void => {
+    timer = setTimeout(() => {
+      if (done) {
+        return
+      }
+      done = true
+      timer = undefined
+      onTimeout()
+    }, delayMs)
+    if (options?.unref) {
+      timer.unref()
+    }
+  }
+  const arm = (): void => {
+    if (done) {
+      return
+    }
+    clearTimeout(timer)
+    options?.onArm?.()
+    schedule(timeoutMs)
+  }
+  const wait = pendingSpawn(target)
+  if (!wait) {
+    arm()
+  } else {
+    schedule(PROVIDER_SPAWN_TIMEOUT_MS)
+    void wait.then(arm, arm)
+  }
+  return () => {
+    done = true
+    clearTimeout(timer)
+    timer = undefined
+  }
+}
+
+/** Waits for `target`'s process to exist, bounded by `signal` and the 120 s start limit. */
+export function awaitProviderSpawn(
+  target: SpawnTrackedTarget,
+  signal?: AbortSignal,
+  createTimeoutError: () => Error = () => new Error('Agent process start timed out')
+): Promise<void> {
+  if (signal?.aborted) {
+    return Promise.reject(abortSignalReason(signal))
+  }
+  const wait = pendingSpawn(target)
+  if (!wait) {
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve, reject) => {
+    const finish = (fn: () => void): void => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      fn()
+    }
+    const onAbort = (): void => {
+      if (signal) {
+        finish(() => reject(abortSignalReason(signal)))
+      }
+    }
+    const timer = setTimeout(
+      () => finish(() => reject(createTimeoutError())),
+      PROVIDER_SPAWN_TIMEOUT_MS
+    )
+    signal?.addEventListener('abort', onAbort, { once: true })
+    void wait.then(
+      () => finish(resolve),
+      () => finish(resolve)
+    )
+  })
+}
+
+export type PausableDeadline = {
+  readonly signal: AbortSignal
+  hold(target: SpawnTrackedTarget): void
+  remainingMs(): number
+  dispose(): void
+}
+
+/** Deadline whose clock pauses while a child waits to spawn, capped at 120 s per hold. */
+export function createPausableDeadline(
+  timeoutMs: number,
+  createError: () => Error,
+  controller = new AbortController()
+): PausableDeadline {
+  let remaining = timeoutMs
+  let startedAt = performance.now()
+  let heldCount = 0
+  let disposed = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const expire = (): void => {
+    timer = undefined
+    if (!disposed && !controller.signal.aborted) {
+      controller.abort(createError())
+    }
+  }
+  const arm = (delayMs: number): void => {
+    if (disposed || controller.signal.aborted) {
+      return
+    }
+    clearTimeout(timer)
+    startedAt = performance.now()
+    timer = setTimeout(expire, delayMs)
+  }
+  arm(remaining)
+  return {
+    signal: controller.signal,
+    hold(target) {
+      const wait = !disposed && !controller.signal.aborted ? pendingSpawn(target) : undefined
+      if (!wait) {
+        return
+      }
+      if (heldCount === 0 && timer !== undefined) {
+        remaining = Math.max(1, remaining - Math.max(0, performance.now() - startedAt))
+        clearTimeout(timer)
+        timer = setTimeout(expire, PROVIDER_SPAWN_TIMEOUT_MS)
+      }
+      heldCount += 1
+      const resume = (): void => {
+        heldCount = Math.max(0, heldCount - 1)
+        if (heldCount === 0 && !disposed && !controller.signal.aborted) {
+          arm(remaining)
+        }
+      }
+      void wait.then(resume, resume)
+    },
+    remainingMs: () =>
+      heldCount > 0 || timer === undefined
+        ? remaining
+        : Math.max(1, remaining - Math.max(0, performance.now() - startedAt)),
+    dispose() {
+      disposed = true
+      clearTimeout(timer)
+      timer = undefined
+    }
+  }
 }
 
 export function notifyProviderChild(child: EventEmitter, event: string, ...args: unknown[]): void {

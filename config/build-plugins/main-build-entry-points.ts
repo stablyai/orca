@@ -8,6 +8,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'runtime-environment-store-worker-entry': resolve(
     'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts'
   ),
+  'electron-backend-entry': resolve('src/main/backend-desktop/electron-backend-entry.ts'),
   'backend-entry': resolve('src/main/backend/backend-entry.ts'),
   'browser-extension-native-host-supervisor-entry': resolve(
     'src/main/browser/extensions/native-messaging/browser-extension-native-host-supervisor-entry.ts'
@@ -119,9 +120,6 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   // Isolate native @parcel/watcher faults from main (#7547).
   'parcel-watcher-process-entry': resolve(
     'src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts'
-  ),
-  'worktree-stat-worker-entry': resolve(
-    'src/main/workspaces/watchers/stat-worker/worktree-stat-worker-entry.ts'
   ),
   // Why: `orca serve` runs it under ELECTRON_RUN_AS_NODE so the CLI never bundles orcad prep.
   [ORCAD_LOCAL_SERVE_SELECTION_ENTRY]: resolve(

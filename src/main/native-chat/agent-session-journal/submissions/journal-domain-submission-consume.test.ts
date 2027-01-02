@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { queuedBefore } from '../queued-messages/queued-message-pause'
 import { journalMailSenderKey } from '../writing/journal-writer-host-facts'

@@ -24,7 +24,7 @@ export type WarpThemeScanBudget = {
   isExpired: () => boolean
 }
 
-export type WarpThemeDirectoryScanOptions = {
+type WarpThemeDirectoryScanOptions = {
   themeFileLimit?: number
   reportThemeFileLimit?: boolean
 }
@@ -77,17 +77,29 @@ export function sanitizeReadError(fallback: string): string {
   return fallback
 }
 
-async function collectYamlFilesFromDirectory(
-  directoryPath: string,
-  sourceLabel: string,
-  relativeDirectory: string,
-  depth: number,
-  files: ThemeFileCandidate[],
-  skippedFiles: WarpThemeImportSkippedFile[],
-  budget: DirectoryScanBudget,
-  state: DirectoryScanState,
+type YamlDirectoryScan = {
+  directoryPath: string
+  sourceLabel: string
+  relativeDirectory: string
+  depth: number
+  files: ThemeFileCandidate[]
+  skippedFiles: WarpThemeImportSkippedFile[]
+  budget: DirectoryScanBudget
+  state: DirectoryScanState
   scanBudget?: WarpThemeScanBudget
-): Promise<void> {
+}
+
+async function collectYamlFilesFromDirectory({
+  directoryPath,
+  sourceLabel,
+  relativeDirectory,
+  depth,
+  files,
+  skippedFiles,
+  budget,
+  state,
+  scanBudget
+}: YamlDirectoryScan): Promise<void> {
   if (scanBudget?.isExpired()) {
     reportPreviewBudgetExpired(sourceLabel, skippedFiles, budget)
     return
@@ -187,17 +199,17 @@ async function collectYamlFilesFromDirectory(
         })
         continue
       }
-      await collectYamlFilesFromDirectory(
-        entryPath,
+      await collectYamlFilesFromDirectory({
+        directoryPath: entryPath,
         sourceLabel,
-        relativeLabel,
-        depth + 1,
+        relativeDirectory: relativeLabel,
+        depth: depth + 1,
         files,
         skippedFiles,
         budget,
         state,
         scanBudget
-      )
+      })
       if (
         files.length >= budget.themeFileLimit &&
         sortedEntries.slice(index + 1).some(couldContainThemeFile)
@@ -235,17 +247,17 @@ export async function scanWarpThemeDirectory(
     themeFileLimit
   }
   const state: DirectoryScanState = { rootReadable: false }
-  await collectYamlFilesFromDirectory(
+  await collectYamlFilesFromDirectory({
     directoryPath,
     sourceLabel,
-    '',
-    0,
+    relativeDirectory: '',
+    depth: 0,
     files,
     skippedFiles,
     budget,
     state,
     scanBudget
-  )
+  })
   if (budget.themeFileLimitHit && options.reportThemeFileLimit !== false) {
     skippedFiles.push({
       label: sourceLabel,

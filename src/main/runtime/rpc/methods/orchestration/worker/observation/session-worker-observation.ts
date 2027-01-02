@@ -1,5 +1,5 @@
 import type { ChatHostRuntime } from '../../../../../session-tabs/chat/structured-chat-host-contract'
-import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import {
   chatAssigneeSessionId,
   observeChatAssignee
@@ -11,7 +11,7 @@ import {
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 
-export type SessionWorkerObservation = {
+type SessionWorkerObservation = {
   terminal: null
   exact: boolean
   status: 'identity_changed' | 'live' | 'exited' | 'unverifiable'

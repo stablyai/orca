@@ -35,7 +35,7 @@ import {
 } from './bun-aot-runtime-download'
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
 import { bindBunAotCircuitBreakerObservers, BunAotCircuitBreaker } from './bun-aot-circuit-breaker'
-import { hasUnprovenScannerStart } from './bun-aot-scanner-slow-start'
+import { hasUnprovenStart } from './bun-aot-slow-start'
 import {
   prepareStagedBunAotHelpers,
   startStagedBunAotHelperPolicyLiveUpdates
@@ -251,7 +251,7 @@ export function resolveBunAotCliRevokeScope(options: {
 }
 
 /** Installs kill-switch and circuit-breaker hooks immediately on boot before core composition spawns helpers. */
-export function installEarlyBunAotSafetyHooks(
+function installEarlyBunAotSafetyHooks(
   state: EarlyBunAotSafetyState,
   userDataPath: string,
   appVersion: string
@@ -263,7 +263,7 @@ export function installEarlyBunAotSafetyHooks(
       void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
     }
   })
-  void hasUnprovenScannerStart(userDataPath, appVersion).then((unproven) => {
+  void hasUnprovenStart(userDataPath, appVersion, 'scanner').then((unproven) => {
     if (unproven) {
       state.breaker.noteUnprovenScannerStart()
     }

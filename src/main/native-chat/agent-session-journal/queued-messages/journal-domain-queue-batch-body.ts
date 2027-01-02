@@ -3,22 +3,22 @@ import { typedOnAnotherDevice } from '../../../bots/turns/bot-typed-in-orca'
 import {
   personTypistOf,
   typistOtherThanViewer
-} from '../../../../shared/agent-session/journal/agent-journal-typed-by'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-journal-typed-by'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   AgentSessionRefusalError,
   refuseUnclassified
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   MAX_PROMPT_BYTES,
   SendBodyStructure
-} from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { offsetSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { QueuedMessageRow } from './queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
   type AgentSessionQueueBatchBlock
-} from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
 
 export function refuseBatch(block: AgentSessionQueueBatchBlock): never {
   throw new AgentSessionRefusalError(
@@ -100,8 +100,11 @@ export function combinedQueueBody(
   }
   const sender = cards[0]?.body.typedBy
   const oneSender = cards.every(({ body }) => isDeepStrictEqual(body.typedBy, sender))
+  // A teammate's mark outlives the batch, whoever else's messages it joins.
+  const ofTeam = cards.find(({ body: { typedBy } }) => typedBy?.by !== 'host' && typedBy?.share)
   const typedBy =
     (oneSender ? sender : undefined) ??
+    ofTeam?.body.typedBy ??
     cards.find(typedOnAnotherDevice)?.body.typedBy ??
     cards.find(({ body }) => body.typedBy?.by === 'agent')?.body.typedBy
   const normalizedTypedBy =
@@ -111,7 +114,8 @@ export function combinedQueueBody(
           deviceId: typedBy.deviceId,
           own: typedBy.own,
           // Several senders' message is no one account's.
-          ...(oneSender ? { accountId: typedBy.accountId } : {})
+          ...(oneSender ? { accountId: typedBy.accountId } : {}),
+          ...(ofTeam ? { share: true as const } : {})
         }
       : typedBy
   return { ...parsed.data, ...(normalizedTypedBy ? { typedBy: normalizedTypedBy } : {}) }

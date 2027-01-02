@@ -1,6 +1,6 @@
 import { OrderedAvailability } from './acp-history-ordered-availability'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isHistoricalProviderTimelineItem } from '../../native-chat/agent-session-timeline/provider-timeline-history'
 import type { AcpHistoryItem } from './acp-history-journal-overlay'
 import type { AcpIdentifiedHistoryTurn } from './acp-history-replay'

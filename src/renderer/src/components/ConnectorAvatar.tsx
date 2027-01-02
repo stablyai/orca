@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { cn } from '@/lib/class-names'
-import { connectorAvatarSrc } from '../../../shared/connector-avatar-scheme'
-import { connectorAskerInitials } from '../../../shared/connectors/connector-message-asker-view'
+import { connectorAvatarSrc } from '#shared/connectors/connector-avatar-scheme'
+import { connectorAskerInitials } from '#shared/connectors/connector-message-asker-view'
 
 /** A connector person's picture, cached by the desktop; a client that can't serve it (or a failed
  *  fetch) shows `fallback`, or initials. `className` sizes and places it. */

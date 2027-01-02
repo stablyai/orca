@@ -1,10 +1,7 @@
 import { existsSync } from 'node:fs'
-import {
-  isAiVaultAgent,
-  type AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { isAiVaultAgent, type AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { buildOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
+import { extractString } from '#shared/text/trimmed-string'
 import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { tableExists } from '../../../sqlite/sqlite-schema-probes'
@@ -17,7 +14,8 @@ import {
 } from '../../parsing/session-scanner-accumulator'
 import {
   addDecodedSessionMessage,
-  recordSessionOpening
+  recordSessionOpening,
+  withPersonsWordsOnly
 } from '../../parsing/session-scanner-messages'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { extractFullFirstUserPromptText } from '../../prompts/session-scanner-first-user-prompt'
@@ -41,6 +39,7 @@ export type OrcaJournalReadArgs = {
   folderWorkspacePathsById?: Readonly<Record<string, string>>
   taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   onSnapshot?: (durationMs: number) => void
+  isCancelled?: () => boolean
 }
 
 type OrcaJournalHeader = {
@@ -152,11 +151,17 @@ export function readOrcaJournalVisibleMessages(
   db: SyncDatabase,
   args: Omit<OrcaJournalReadArgs, 'dbPath' | 'platform' | 'fullFirstUserPrompt'>
 ): OrcaJournalVisibleMessages | null {
+  if (args.isCancelled?.()) {
+    return null
+  }
   const header = readOrcaJournalHeader(db, args)
-  if (!header) {
+  if (!header || args.isCancelled?.()) {
     return null
   }
   const contextFloor = latestContextClearSequence(db, args.orcaSessionId, header.epoch)
+  if (args.isCancelled?.()) {
+    return null
+  }
   const floorClause = contextFloor === null ? '' : ' AND sequence > ?'
   const floorParams: readonly number[] = contextFloor === null ? [] : [contextFloor]
   const countRow = asRecord(
@@ -197,7 +202,8 @@ export function buildRowDecoder(
       hasTailTable && row.tail_seq === null && typeof row.item_id === 'string'
         ? { ...row, no_tail_id: row.item_id }
         : row
-    return decodeStoredJournalMessage(db, hasTailTable, orcaSessionId, epoch, normalized)
+    const stored = decodeStoredJournalMessage(db, hasTailTable, orcaSessionId, epoch, normalized)
+    return stored && withPersonsWordsOnly(stored)
   }
 }
 
@@ -210,9 +216,13 @@ type PreviewMetadataArgs = {
   accumulator: ReturnType<typeof createAccumulator>
   decodeRow: (row: Record<string, unknown> | null) => DecodedSessionMessage | null
   onSnapshot?: (durationMs: number) => void
+  isCancelled?: () => boolean
 }
 
 function* openingUserPrompts(args: PreviewMetadataArgs, clause: string): Generator<string[]> {
+  if (args.isCancelled?.()) {
+    return
+  }
   const { header, floorParams } = args.visible
   const rows = timedSqliteStatement(args.onSnapshot, () =>
     args.db
@@ -225,6 +235,9 @@ function* openingUserPrompts(args: PreviewMetadataArgs, clause: string): Generat
       .all(args.orcaSessionId, header.epoch, ...floorParams)
   )
   for (const row of rows) {
+    if (args.isCancelled?.()) {
+      return
+    }
     const decoded = args.decodeRow(asRecord(row))
     const parts = decoded ? decodedTextParts(decoded) : []
     if (parts.some((part) => part.trim())) {
@@ -260,6 +273,9 @@ export function populatePreviewMetadata(args: PreviewMetadataArgs): void {
       }
     }
   }
+  if (args.isCancelled?.()) {
+    return
+  }
   const tailRows = timedSqliteStatement(args.onSnapshot, () =>
     args.db
       .prepare(
@@ -272,6 +288,9 @@ export function populatePreviewMetadata(args: PreviewMetadataArgs): void {
     accumulator.previewMessagesTruncated = true
   }
   for (const row of tailRows.toReversed()) {
+    if (args.isCancelled?.()) {
+      return
+    }
     const decoded = decodeRow(asRecord(row))
     if (decoded) {
       addDecodedSessionMessage(accumulator, decoded, { seedFirstUserPrompt: false })
@@ -303,14 +322,14 @@ export function createJournalAccumulator(
 }
 
 export function parseOrcaJournalSqliteSession(args: OrcaJournalReadArgs): AiVaultSession | null {
-  if (!existsSync(args.dbPath)) {
+  if (args.isCancelled?.() || !existsSync(args.dbPath)) {
     return null
   }
   return readOpenCodeDatabase({
     dbPath: args.dbPath,
     read: (db) => {
       const visible = readOrcaJournalVisibleMessages(db, args)
-      if (!visible) {
+      if (!visible || args.isCancelled?.()) {
         return null
       }
       const { header, messageCount } = visible
@@ -327,8 +346,12 @@ export function parseOrcaJournalSqliteSession(args: OrcaJournalReadArgs): AiVaul
         fullFirstUserPrompt: args.fullFirstUserPrompt === true,
         accumulator,
         decodeRow,
-        onSnapshot: args.onSnapshot
+        onSnapshot: args.onSnapshot,
+        isCancelled: args.isCancelled
       })
+      if (args.isCancelled?.()) {
+        return null
+      }
       const session = finalizeSession(accumulator, args.platform)
       return session && { ...session, resumeCommand: '' }
     }

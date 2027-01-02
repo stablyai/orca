@@ -129,6 +129,11 @@ export function withBotA2aSessionPolicy(
         external(args[0]) ? null : ((await wiring.turnContext.launchUpdate?.(...args)) ?? null),
       launchedInstructions: (id) =>
         external(id) ? null : (wiring.turnContext.launchedInstructions?.(id) ?? null),
+      openedInstructions: (id, prompt) => {
+        if (!external(id)) {
+          wiring.turnContext.openedInstructions?.(id, prompt)
+        }
+      },
       unrun: (id, messageId) =>
         external(id) ? undefined : wiring.turnContext.unrun?.(id, messageId),
       providerDisconnected: (id) => {
@@ -136,9 +141,9 @@ export function withBotA2aSessionPolicy(
           wiring.turnContext.providerDisconnected?.(id)
         }
       },
-      compacted: (id, held) => {
+      compacted: (id, ...context) => {
         if (!external(id)) {
-          wiring.turnContext.compacted?.(id, held)
+          wiring.turnContext.compacted?.(id, ...context)
         }
       },
       compactionGeneration: (id) =>
@@ -147,6 +152,8 @@ export function withBotA2aSessionPolicy(
         external(args[0]) ? null : ((await wiring.turnContext.mentions?.(...args)) ?? null),
       writerLine: async (...args) =>
         external(args[0]) ? null : ((await wiring.turnContext.writerLine?.(...args)) ?? null),
+      mailRule: (...args) =>
+        external(args[0]) ? null : (wiring.turnContext.mailRule?.(...args) ?? null),
       dispose: () => wiring.turnContext.dispose?.(),
       turnRunning: (id) => {
         if (!external(id)) {

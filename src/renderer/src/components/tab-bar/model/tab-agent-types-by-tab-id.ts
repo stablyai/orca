@@ -2,13 +2,13 @@ import { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import {
   agentStatusEntries,
   type AgentStatusRows
-} from '../../../../../shared/agent-status/contracts/agent-status-rows'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '../../../../../shared/agent-status/mobile-terminal-status-shaping'
+} from '#shared/agent-status/contracts/agent-status-rows'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '#shared/agent-status/mobile-terminal-status-shaping'
 import { resolveNativeChatActiveLayoutLeafId } from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 
-export type TabBarAgentProjectionState = {
+type TabBarAgentProjectionState = {
   agentStatusByPaneKey?: AgentStatusRows
   terminalLayoutsByTabId?: Record<string, TerminalLayoutSnapshot>
 }
@@ -17,7 +17,7 @@ export type TabBarAgentProjections = {
   nativeChatTabWideFallbackUnsafeTabsById: Record<string, true>
   revision?: number
 }
-export function selectTabAgentTypesByTabId(
+function selectTabAgentTypesByTabId(
   statuses: AgentStatusRows,
   layouts: Record<string, TerminalLayoutSnapshot> = {}
 ): Record<string, AgentType> {
@@ -47,7 +47,7 @@ export function selectTabAgentTypesByTabId(
   }
   return types
 }
-export function selectNativeChatTabWideFallbackUnsafeTabsById(
+function selectNativeChatTabWideFallbackUnsafeTabsById(
   layouts: Record<string, TerminalLayoutSnapshot> = {}
 ): Record<string, true> {
   return Object.fromEntries(
@@ -56,7 +56,7 @@ export function selectNativeChatTabWideFallbackUnsafeTabsById(
       .map(([key]) => [key, true])
   )
 }
-export function createTabBarAgentProjectionSelector(): (
+function createTabBarAgentProjectionSelector(): (
   state: TabBarAgentProjectionState
 ) => TabBarAgentProjections {
   let source: AgentStatusRows | undefined,

@@ -1,3 +1,4 @@
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
@@ -36,6 +37,7 @@ import type { JournalSqlDatabase } from '../../agent-session-journal/database/jo
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { DeferredStructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import type { JournalStopSettle } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
+import type { AgentJournalTypedBy } from '#shared/agent-session/journal/agent-journal-typed-by'
 import type { QueuedMessageOwed } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type * as Provider from '../providers/structured-agent-session-adapter'
@@ -111,6 +113,8 @@ type StructuredAgentSessionChildClose = {
 export type StructuredAgentSessionProviderChild = StructuredAgentSessionProviderChildIdentity & {
   /** No input or authoritative options until host open settles. */
   phase: Provider.StructuredAgentSessionProviderChildPhase
+  /** Models the live agent's CLI is too old for, as their refusals name them. */
+  refusedModels?: readonly string[]
   /** MCP servers handed to the agent whose session open has not answered yet, memory-only. */
   startingMcpServers?: readonly string[]
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */
@@ -178,6 +182,8 @@ export type StructuredAgentSessionHostSession = {
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection
+  /** Messages whose failed start last saved its reason in the chat. */
+  startFailureSavedFor?: readonly string[]
   workerContinue?: { id: string; refused: () => void }
   /** One live restart action owns progress. */
   restartResume?: NonNullable<Wire.AgentSessionStatusSummary['restartResume']> & {
@@ -208,6 +214,8 @@ export type StructuredAgentSessionHostDeps = {
   resolveLaunchArgs?: (
     provider: AgentSessionRecord['provider']
   ) => Promise<string[] | undefined> | string[] | undefined
+  /** Whether the agent's current launch arguments set an effort. */
+  launchArgsSetEffort?: (provider: AgentSessionRecord['provider']) => Promise<boolean>
   /** The environment a chat of `provider` starts from now; its saved conversations are found there. */
   resolveLaunchEnv?: (provider: AgentSessionRecord['provider']) => Promise<Record<string, string>>
   openCodeProfileStatus?: (
@@ -234,7 +242,7 @@ export type StructuredAgentSessionHostDeps = {
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
   usageLimitAutoContinue?: usageLimitAccounts.UsageLimitAccountSwitching & {
-    isEnabled: () => boolean
+    isEnabled: (provider?: string) => boolean
     isAccountSwitchingEnabled?: () => boolean
     subscribe: (changed: () => void) => () => void
     isWorkspaceAsleep: (id: string, host?: ExecutionHostId, awake?: boolean) => boolean
@@ -264,13 +272,20 @@ export type StructuredAgentSessionHostDeps = {
     /** Earliest reset among other cooling-down accounts when switching is on. */
     earliestSwitchResetAt?: (r: AgentSessionRecord, now: number, at?: number) => number | undefined
     /** Whether automatic account switching is currently enabled on this host. */
-    isAutomaticAccountSwitchingOn?: () => boolean
+    isAutomaticAccountSwitchingOn?: (provider?: string) => boolean
     /** Lowers a provider's switch floor if needed so the user's explicit switch pick covers this cut. */
     allowSwitchForCut?: (provider: string | undefined, turnEndedAt?: number) => void
     /** True when a chat belongs to a scheduled automation run already replaced by a newer run. */
     isSupersededRun?: SupersededRunCheck
   }
-  assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** Asked before a waiting message runs; throws for one that may not. */
+  assertQueuedMessageAllowed?: (
+    sessionId: string,
+    messageId: string,
+    typedBy: AgentJournalTypedBy | undefined
+  ) => void
+  /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet. */
+  chatPaused?: (sessionId: string, founding?: AgentSessionConversationView) => boolean
   /** Settles once this start has carried on what the last run cut; groups go on from there. */
   restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -386,8 +401,13 @@ export type StructuredAgentSessionConversationNaming = {
    *  chat is called afterwards, which differs from the request when a legacy alias was refused. */
   setUserName: SetAgentSessionUserName
   /** Applies an automatic provider title unless auto-naming is off, the chat is user-named or a person's bot
-   *  Home (its /clear successors included), or a worker owns the name; a bot's other chats take it. */
-  setProviderName: (sessionId: string, name: string) => Promise<boolean>
+   *  Home (its /clear successors included), or a worker owns the name; a bot's other chats take it.
+   *  An English-only title never replaces a mainly CJK name, unless it `mayBeUserRename`. */
+  setProviderName: (
+    sessionId: string,
+    name: string,
+    options?: { mayBeUserRename?: boolean }
+  ) => Promise<boolean>
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
@@ -396,12 +416,14 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void
+  /** Tells only the clients waiting for this send's hand-over. */
+  handoverBegan?: () => void
   /** Quit has stopped delivery. */
   quitting?: () => boolean
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
   settleEndedInput?: (owner: () => void) => Promise<void>
   /** The journal recorded this send as accepted or rejected. */
-  settled?: (clientMessageId: string) => void
+  settled?: (clientMessageId: string, refusedModel?: string) => void
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined

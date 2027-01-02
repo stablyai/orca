@@ -1,11 +1,12 @@
 // What a running turn is doing at its live end, read from its newest rows.
 
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
-import { isAgentSessionReplyBoundary } from '../../agent-session/journal/agent-session-reply-boundary'
-import type {
-  NativeChatBlock,
-  NativeChatMessage,
-  NativeChatToolCallBlock
+import { isAgentSessionWakeupBoundary } from '../../agent-session/journal/agent-session-reply-boundary'
+import {
+  isToolCallBlock,
+  type NativeChatBlock,
+  type NativeChatMessage,
+  type NativeChatToolCallBlock
 } from '../native-chat-types'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../input/questions/codex-async-question-input'
 import { isNativeChatThought } from '../transcript/row-content/native-chat-narration'
@@ -34,6 +35,8 @@ export type NativeChatLiveTail =
   | {
       kind: 'quiet'
       afterTool?: boolean
+      /** The call that step ended with. */
+      call?: NativeChatToolCallBlock
       id?: string
       startedAt?: number
       thoughts: readonly number[]
@@ -111,7 +114,9 @@ export function nativeChatLiveTail(
   rows: readonly NativeChatMessage[],
   inLiveTurn: (index: number) => boolean
 ): NativeChatLiveTail {
-  let lastStep: { id: string; afterTool?: boolean; startedAt?: number } | undefined
+  let lastStep:
+    | { id: string; afterTool?: boolean; call?: NativeChatToolCallBlock; startedAt?: number }
+    | undefined
   let agentId: string | null = null
   const thoughts: number[] = []
   let opener: number | undefined
@@ -124,7 +129,7 @@ export function nativeChatLiveTail(
   const unresolved: (readonly NativeChatBlock[])[] = []
   for (let index = rows.length - 1; index >= 0; index -= 1) {
     const row = rows[index]!
-    if (isAgentSessionReplyBoundary(row)) {
+    if (isAgentSessionWakeupBoundary(row)) {
       lastStep ??= { id: row.id }
       break
     }
@@ -175,7 +180,16 @@ export function nativeChatLiveTail(
       note.startedAt = Math.max(note.startedAt, row.completedAt ?? 0)
     }
     if (hasTools && !(newest && textLast)) {
-      lastStep ??= { id: lastToolStepId(row, content), afterTool: true }
+      // Overlapping tools can end out of row order; the pause starts at the latest end.
+      if (lastStep?.afterTool && lastStep.startedAt !== undefined) {
+        lastStep.startedAt = Math.max(lastStep.startedAt, row.completedAt ?? 0)
+      }
+      lastStep ??= {
+        id: lastToolStepId(row, content),
+        afterTool: true,
+        call: row.blocks.findLast(isToolCallBlock),
+        startedAt: row.completedAt
+      }
     }
     const toPairLater = blocksToPairLater(row, content)
     if (toPairLater) {

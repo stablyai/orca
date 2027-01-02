@@ -1,11 +1,12 @@
-import { haveSameDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { haveSameDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   localAgentInventoryContextKey,
   localAgentInventoryHostScopeKey
 } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import {
   clearLocalAgentLifecycle,
   deleteLocalAgentLifecycleContexts,
@@ -29,7 +30,7 @@ import {
 import { readLocalAgentInventoryOutcome } from './local-agent-inventory-outcome'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 function haveSameCommandOverrides(
   a: Partial<Record<string, string>> | undefined,
@@ -201,15 +202,16 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
           ) {
             lifecycle.failedDetectContextKeys.add(contextKey)
             markLocalAgentRefusal(lifecycle, contextKey, error)
+            const kept = (isBackendUnavailableError(error) && existing) || []
             const exposeToLegacy = lifecycle.legacyDetectContextKey === contextKey
             if (exposeToLegacy) {
               lifecycle.legacyDetectContextKey = null
             }
             set((state) => ({
-              ...(exposeToLegacy ? { detectedAgentIds: [], isDetectingAgents: false } : {}),
+              ...(exposeToLegacy ? { detectedAgentIds: kept, isDetectingAgents: false } : {}),
               localDetectedAgentIdsByContext: {
                 ...state.localDetectedAgentIdsByContext,
-                [contextKey]: []
+                [contextKey]: kept
               },
               isDetectingLocalAgentsByContext: contextEviction.removeLocalAgentContextEntry(
                 state.isDetectingLocalAgentsByContext,

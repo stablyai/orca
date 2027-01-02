@@ -14,6 +14,7 @@ export type ParsedArgs = {
   commandPath: string[]
   flags: Map<string, string | boolean>
   positionalFlagConflicts?: string[]
+  repeatedSingleUseFlag?: string
 }
 
 const GLOBAL_FLAGS = CLI_GLOBAL_FLAGS
@@ -30,14 +31,15 @@ function setFlagValue(
   name: string,
   value: string,
   repeatable: ReadonlySet<string>,
-  preserveMissingValueFlags?: readonly string[]
+  preserveMissingValueFlags?: readonly string[],
+  isBoolean = false
 ): void {
   const existing = flags.get(name)
   if ((existing === true || existing === '') && preserveMissingValueFlags?.includes(name)) {
     return
   }
   // A later value must not erase an earlier missing repeatable-string value.
-  if (existing === true && repeatable.has(name) && !BOOLEAN_FLAGS.has(name)) {
+  if (existing === true && repeatable.has(name) && !isBoolean) {
     return
   }
   if (typeof existing === 'string' && repeatable.has(name)) {
@@ -122,7 +124,8 @@ export function parseArgs(
     }
     const hasNext = i + 1 < argv.length
     const next = argv[i + 1]
-    if (!hasNext || next.startsWith('--')) {
+    // Why: `-h` after a flag that takes a value is a help request, not the value.
+    if (!hasNext || next === '-h' || next.startsWith('--')) {
       flagEntries.push([flag, true])
       continue
     }
@@ -133,9 +136,22 @@ export function parseArgs(
   const commandSpec = specForPathPrefix(specs, commandPath)
   const repeatable = new Set(commandSpec?.repeatableFlags)
   const flags = new Map<string, string | boolean>()
+  const parsed: ParsedArgs = { commandPath, flags }
   for (const [name, value] of flagEntries) {
+    // Report the conflict in validation, once --help and --json have been parsed.
+    if (commandSpec?.singleUseFlags?.includes(name) && flags.has(name)) {
+      parsed.repeatedSingleUseFlag ??= name
+      continue
+    }
     if (typeof value === 'string') {
-      setFlagValue(flags, name, value, repeatable, commandSpec?.preserveMissingValueFlags)
+      setFlagValue(
+        flags,
+        name,
+        value,
+        repeatable,
+        commandSpec?.preserveMissingValueFlags,
+        isBooleanFlag(name, commandSpec)
+      )
     } else if (value) {
       // Why: a later bare switch must not hide `--secure=false` from the does-not-take-a-value check.
       if (!(typeof flags.get(name) === 'string' && isBooleanFlag(name, commandSpec))) {
@@ -145,7 +161,7 @@ export function parseArgs(
       flags.delete(name)
     }
   }
-  return { commandPath, flags }
+  return parsed
 }
 
 export function resolveHelpPath(parsed: ParsedArgs): string[] | null {
@@ -227,7 +243,7 @@ export function normalizeCommandPositionals(specs: CommandSpec[], parsed: Parsed
           setFlagValue(flags, name, value, new Set(spec.repeatableFlags ?? []))
         }
       })
-      return { commandPath: spec.path, flags, positionalFlagConflicts }
+      return { ...parsed, commandPath: spec.path, flags, positionalFlagConflicts }
     }
   }
   return parsed
@@ -263,6 +279,13 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
     )
   }
 
+  if (parsed.repeatedSingleUseFlag) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Pass --${parsed.repeatedSingleUseFlag} only once for ${spec.path.join(' ')}.`
+    )
+  }
+
   if (parsed.positionalFlagConflicts && parsed.positionalFlagConflicts.length > 0) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -290,7 +313,7 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
     if (typeof value === 'string' && isBooleanFlag(flag, spec)) {
       throw new RuntimeClientError('invalid_argument', `--${flag} does not take a value.`)
     }
-    if (repeatable.has(flag) && !BOOLEAN_FLAGS.has(flag) && typeof value !== 'string') {
+    if (repeatable.has(flag) && !isBooleanFlag(flag, spec) && typeof value !== 'string') {
       throw new RuntimeClientError('invalid_argument', `Flag --${flag} requires a value.`)
     }
   }

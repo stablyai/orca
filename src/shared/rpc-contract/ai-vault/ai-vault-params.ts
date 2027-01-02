@@ -11,11 +11,11 @@ import {
 } from '../../ai-vault/contracts/ai-vault-session-title'
 
 // Bound discovery input; scopePaths are host-local match prefixes, never traversal paths.
-export const AI_VAULT_SCOPE_PATH_MAX_LENGTH = 4096
+const AI_VAULT_SCOPE_PATH_MAX_LENGTH = 4096
 
-export const AI_VAULT_LIMIT_MAX = 2000
+const AI_VAULT_LIMIT_MAX = 2000
 
-export const executionHostIdSchema = lazyZodSchema(() =>
+const executionHostIdSchema = lazyZodSchema(() =>
   z.string().transform((value, ctx): `runtime:${string}` => {
     const parsed = parseExecutionHostId(value)
     if (parsed?.kind === 'runtime') {
@@ -82,6 +82,23 @@ const AiVaultRowResumeParams = lazyZodSchema(() =>
 export const AiVaultPrepareSessionResumeParams = lazyZodSchema(() =>
   z.union([
     AiVaultRowResumeParams,
+    z
+      .object({
+        agent: AiVaultAgentSchema,
+        filePath: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
+        executionHostId: z.string().optional(),
+        chatFolder: z
+          .object({
+            cwd: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
+            createdAt: z.string().max(64).optional(),
+            updatedAt: z.string().max(64).optional(),
+            latestCwd: z.string().max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).optional(),
+            // Unused, but the first apps that ask send it, and a refusal reads as an older host.
+            resumeCommand: z.string().max(32_768).optional()
+          })
+          .strict()
+      })
+      .strict(),
     z
       .object({
         agent: z.literal('opencode2'),

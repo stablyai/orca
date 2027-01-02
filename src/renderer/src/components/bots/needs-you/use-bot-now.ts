@@ -5,7 +5,7 @@ import type { AppStateView } from '@/store/retained-views/app-state-view'
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readRequests, useAccessRequests } from '@/lib/bot-access-requests'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import {
   botNeedsYouCount,
@@ -13,9 +13,10 @@ import {
   botWaitingChats,
   type BotNeed,
   type BotNow
-} from '../../../../../shared/bots/needs-you/bot-now'
+} from '#shared/bots/needs-you/bot-now'
 import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import { usePublishBotNeedsYou } from './bot-needs-you-published'
+import { readBotWishes, useBotWishes } from '../wishes/use-bot-wishes'
 import { readBotActivity, useBotActivity } from '../work/use-bot-activity'
 import { readBotChats, useBotChatTree } from '../chat-tree/use-bot-chat-tree'
 import {
@@ -23,21 +24,21 @@ import {
   useBotConnectorEntries,
   type BotConnectorEntry
 } from '../connectors/bot-connector-entries'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { readPairedServerAsks, usePairedServerAsks } from '../hosts/use-paired-server-asks'
 import { readBotOthersWorkScope, useBotOthersWorkScope } from '@/lib/bot-own-work'
 import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   agentStatusEntryFromSessionSummary,
   useBotSessionFeedState
 } from '../home-chat/bot-feed-home-status'
 
-export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
+type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>
 
 /** What needs the owner and what is working, for the panel header, Activity tab and list, and panel toggle. */
@@ -82,14 +83,25 @@ export function useBotNow(bot: Bot | null): BotNowView {
     [requests, botId, hostId]
   )
   const pairedAsks = usePairedServerAsks(bot)
+  const wishes = useBotWishes(member ? null : bot)
   return useMemo(
     () =>
       botNowForReader(
-        { activity, chatState, connectors, accessRequests, waitingChats, pairedAsks },
+        { activity, chatState, connectors, accessRequests, waitingChats, pairedAsks, wishes },
         others,
         agentHostId
       ),
-    [activity, chatState, connectors, accessRequests, waitingChats, pairedAsks, others, agentHostId]
+    [
+      activity,
+      chatState,
+      connectors,
+      accessRequests,
+      waitingChats,
+      pairedAsks,
+      wishes,
+      others,
+      agentHostId
+    ]
   )
 }
 
@@ -127,7 +139,8 @@ export function readBotNow(bot: Bot, view: AppStateView): BotNowView {
         (request) => request.botId === bot.id && request.hostId === bot.hostId
       ),
       waitingChats: botWaitingChats(readBotChats(bot)),
-      pairedAsks: readPairedServerAsks(botRefKey(bot))
+      pairedAsks: readPairedServerAsks(botRefKey(bot)),
+      wishes: botMemberReason(bot) ? [] : readBotWishes(bot)
     },
     readBotOthersWorkScope(bot),
     bot.hostId

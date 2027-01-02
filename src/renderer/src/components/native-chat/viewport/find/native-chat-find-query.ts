@@ -1,13 +1,15 @@
 import { createContext, useContext } from 'react'
+import { dropPartialSearchPreviewGrapheme } from '#shared/file-search/search-match-line-parts'
 import {
   buildLocaleLowercaseIndex,
   type FindFoldMode,
   foldSearchText
-} from '../../../../../../shared/locale-lowercase-index'
+} from '#shared/locale-lowercase-index'
 import {
   ellipsizeCodeUnits,
+  sliceAtGraphemeCodeUnitLimit,
   sliceFromCodeUnitStart
-} from '../../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/text/surrogate-safe-text-slice'
 
 /** What the chat's Find bar searches for while it's open; '' when closed. Rows that keep text out of
  *  the DOM while folded read it to open on a match, so find can see and step to that text. */
@@ -47,9 +49,16 @@ export function nativeChatFindExcerpt(
   const match = folded.text.indexOf(foldSearchText(query, mode))
   const at = folded.originalStartByNormalizedOffset?.[match] ?? match
   const start = Math.max(0, at - EXCERPT_CONTEXT)
-  const excerpt = ellipsizeCodeUnits(
-    sliceFromCodeUnitStart(text, start),
-    2 * EXCERPT_CONTEXT + query.length
-  )
+  const cut = sliceFromCodeUnitStart(text, start)
+  const whole = dropPartialSearchPreviewGrapheme(text, cut)
+  // A grapheme can overlap the match; showing the match wins over a clean edge.
+  const tail = whole.length < text.length - at ? cut : whole
+  const limit = 2 * EXCERPT_CONTEXT + query.length
+  const matchEnd = at - (text.length - tail.length) + query.length
+  const head = sliceAtGraphemeCodeUnitLimit(tail, limit)
+  const excerpt =
+    head.length === tail.length || head.length < matchEnd
+      ? ellipsizeCodeUnits(tail, limit)
+      : `${head}…`
   return start > 0 ? `…${excerpt}` : excerpt
 }

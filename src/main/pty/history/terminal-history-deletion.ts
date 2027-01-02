@@ -17,12 +17,12 @@ import {
 } from '../../wsl/history/wsl-fish-history-cleanup'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { deferUntilWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const pendingHistoryTreeRemovals = new Map<string, Promise<void>>()
 export const MAX_PENDING_HISTORY_TREE_REMOVALS = 64
 // Retry transient failures such as Windows EBUSY without polling a stuck tree indefinitely.
-export const HISTORY_TREE_REMOVAL_RETRY_DELAYS_MS = [30_000, 120_000]
+const HISTORY_TREE_REMOVAL_RETRY_DELAYS_MS = [30_000, 120_000]
 const historyTreeRemovalAttempts = new Map<string, number>()
 const historyTreeRemovalRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const wslDistroByTombstone = new Map<string, string>()

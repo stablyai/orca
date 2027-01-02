@@ -1,11 +1,12 @@
+import { getSecretStore } from '#shared/secure-storage/secret-store'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type {
   OrcaProfileCloudSummary,
   OrcaProfileListState
-} from '../../../shared/orca-profiles/orca-profiles'
-import { hasAllowedOrgMembership } from '../../../shared/orca-profiles/orca-managed-auth-gate'
-import { hostCopyEnglish, type HostCopyCode } from '../../../shared/host-copy/host-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/orca-profiles/orca-profiles'
+import { hasAllowedOrgMembership } from '#shared/orca-profiles/orca-managed-auth-gate'
+import { hostCopyEnglish, type HostCopyCode } from '#shared/host-copy/host-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 import { leaveAccount } from '../../phone-account-access/leave-account'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
@@ -23,6 +24,7 @@ import {
   currentDesktopSession,
   orcaCloudSessionKey,
   pendingSessionSave,
+  readStoredTeamPolicySession,
   captureSessionBeforeSignIn,
   usesDesktopSessionPort,
   type OrcaCloudSession,
@@ -76,6 +78,15 @@ type CommitArgs = {
 }
 
 const accountCommits = new Map<string, Promise<void>>()
+
+export function pendingAccountCommit(
+  profileId: string,
+  userDataPath: string
+): Promise<void> | undefined {
+  return accountCommits.size
+    ? accountCommits.get(orcaCloudSessionKey(profileId, userDataPath))
+    : undefined
+}
 
 export function commitExchangedCloudSession(args: CommitArgs): Promise<CloudSessionCommitOutcome> {
   const key = usesDesktopSessionPort()
@@ -131,6 +142,17 @@ async function installExchangedSession(
       return refusedWith('orcaAccountOrgNotApproved')
     }
     const previousCloud = profileCloud(profileId, userDataPath)
+    const changingAccount = previousCloud?.userId !== exchange.cloud.userId
+    // A temporary sign-in can hide a sealed session that predates identity stamps.
+    if (key && changingAccount && !getSecretStore().isEncryptionAvailable('electron-sync')) {
+      const stored = await readStoredTeamPolicySession(profileId, userDataPath)
+      if (cancelled()) {
+        return { status: 'cancelled' }
+      }
+      if (stored.status === 'unreadable') {
+        return { status: 'refused', error: stored.error }
+      }
+    }
     const checkLinks = () =>
       guards.mayCommit?.({
         profileId,
@@ -142,12 +164,16 @@ async function installExchangedSession(
       return { status: 'refused', error: refusal }
     }
     const replaced = readCloudSession(profileId, userDataPath)
-    if (key && replaced.status === 'unreadable') {
+    if (
+      key &&
+      replaced.status === 'unreadable' &&
+      (!replaced.encryptionUnavailable || getSecretStore().isEncryptionAvailable('electron-sync'))
+    ) {
       return { status: 'refused', error: replaced.error }
     }
     const previous = attributed(replaced, previousCloud)
     const undo = key ? captureSessionBeforeSignIn(profileId, userDataPath) : undefined
-    signInCloudSession(profileId, userDataPath, exchange, {
+    const persistence = signInCloudSession(profileId, userDataPath, exchange, {
       requireSealed: guards.requireSealedStorage
     })
     const save = key && pendingSessionSave(key)
@@ -155,7 +181,8 @@ async function installExchangedSession(
       restoreCloudSession(profileId, userDataPath, previous)
       return key && pendingSessionSave(key)
     }
-    if (key && save) {
+    // Link synchronously before the queued memory write can run. A failed link supersedes it.
+    if (key && save && persistence !== 'memory-only') {
       await save
       if (currentDesktopSession(key)?.refreshToken !== exchange.refreshToken) {
         return { status: 'cancelled' }
@@ -199,11 +226,14 @@ async function installExchangedSession(
     }
     committed = true
     markCloudConnectAttemptLinked(attempt)
+    if (save && persistence === 'memory-only') {
+      await save
+    }
     if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
       revokeInBackground(
         config,
         replaced.session,
-        previousCloud?.userId !== exchange.cloud.userId
+        changingAccount
           ? leaveAccount(userDataPath, config, previousCloud, replaced.session)
           : undefined
       )

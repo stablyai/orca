@@ -1,4 +1,4 @@
-import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
+import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import type { AppState } from '@/store/types'
 import type { RemoveWorktreeOptions } from './worktree-removal-options'

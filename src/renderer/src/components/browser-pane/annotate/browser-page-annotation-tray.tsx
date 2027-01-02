@@ -1,5 +1,5 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { useId, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -18,18 +18,17 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   getBrowserAnnotationPayloads,
   GRAB_BUDGET,
-  type BrowserAnnotationIntent,
-  type BrowserPageAnnotation
-} from '../../../../../shared/browser/element-grab/browser-grab-types'
+  type BrowserAnnotationIntent
+} from '#shared/browser/element-grab/browser-grab-types'
 import { BROWSER_ANNOTATION_INTENT_OPTIONS } from '../describe-page/browser-annotation-geometry'
 import { browserAnnotationCopyTooltip } from './delivery/BrowserAnnotationSendMenuContent'
 import { BrowserAnnotationSendMenu } from './delivery/BrowserAnnotationSendMenu'
 import { SendNotesSlot } from '@/components/editor/review-note-delivery/SendNotesButton'
 import { useClearNotesConfirm } from '@/components/editor/review-note-delivery/notes-copy-clear'
 import { browserAnnotationMatchesPageUrl } from './viewport/browser-annotation-page-url'
-import { useBrowserAnnotationImages } from './delivery/use-browser-annotation-images'
 import { BrowserAnnotationImageStrip } from './delivery/browser-annotation-image-strip'
 import type { BrowserPageAnnotationTrayProps } from '../describe-page/browser-page-types'
+import { useAnnotationNoteEdit } from './use-annotation-note-edit'
 import { useAnnotationTrayReveal } from './use-annotation-tray-reveal'
 
 export function BrowserPageAnnotationTray({
@@ -57,49 +56,24 @@ export function BrowserPageAnnotationTray({
 }: BrowserPageAnnotationTrayProps): React.JSX.Element {
   const t = useTranslate()
   const listId = useId()
-  const [editingAnnotationId, setEditingAnnotationId] = useState<string | null>(null)
-  const [editComment, setEditComment] = useState('')
   const editCommentRef = useRef<HTMLTextAreaElement>(null)
-  const [editIntent, setEditIntent] = useState<BrowserAnnotationIntent>('change')
-  const editImages = useBrowserAnnotationImages(worktreeId)
+  const {
+    editingAnnotationId,
+    editFormRef,
+    editComment,
+    setEditComment,
+    editIntent,
+    setEditIntent,
+    editImages,
+    canStartEdit,
+    canSaveEdit,
+    handleStartEdit,
+    handleCancelEdit,
+    handleSaveEdit
+  } = useAnnotationNoteEdit({ browserAnnotations, worktreeId, handleUpdateBrowserAnnotation })
   const { expanded, setExpanded, headerRef } = useAnnotationTrayReveal(revealSignal)
   const clearConfirm = useClearNotesConfirm()
   const ToggleChevron = expanded ? ChevronDown : ChevronRight
-
-  // Why: a delete or clear while a row is mid-edit must not leave edit state pointing at nothing.
-  if (
-    editingAnnotationId &&
-    !browserAnnotations.some((annotation) => annotation.id === editingAnnotationId)
-  ) {
-    setEditingAnnotationId(null)
-    editImages.resetImages()
-  }
-
-  const handleStartEdit = (annotation: BrowserPageAnnotation): void => {
-    setEditingAnnotationId(annotation.id)
-    setEditComment(annotation.comment)
-    setEditIntent(annotation.intent)
-    editImages.resetImages(annotation.imagePaths)
-  }
-
-  const handleCancelEdit = (): void => {
-    setEditingAnnotationId(null)
-    editImages.resetImages()
-  }
-
-  const canSaveEdit = Boolean(editComment.trim()) && !editImages.saving
-  const handleSaveEdit = (): void => {
-    if (!canSaveEdit || !editingAnnotationId) {
-      return
-    }
-    handleUpdateBrowserAnnotation(
-      editingAnnotationId,
-      editComment.trim(),
-      editIntent,
-      editImages.imagePaths
-    )
-    handleCancelEdit()
-  }
 
   return (
     <div
@@ -220,6 +194,7 @@ export function BrowserPageAnnotationTray({
                 </div>
                 {isEditing ? (
                   <div
+                    ref={editFormRef}
                     className="min-w-0 flex-1"
                     data-slot="annotation-edit"
                     onKeyDown={(event) => {
@@ -256,6 +231,7 @@ export function BrowserPageAnnotationTray({
                       }}
                     />
                     <BrowserAnnotationImageStrip
+                      worktreeId={worktreeId}
                       images={editImages.images}
                       onRemove={(id) => {
                         editImages.removeImage(id)
@@ -373,6 +349,7 @@ export function BrowserPageAnnotationTray({
                         size="icon-xs"
                         variant="ghost"
                         className="can-hover:opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100"
+                        disabled={!canStartEdit}
                         onClick={() => handleStartEdit(annotation)}
                         aria-label={t(
                           'auto.components.browser.pane.annotate.browser.page.annotation.tray.09a7c1df70',

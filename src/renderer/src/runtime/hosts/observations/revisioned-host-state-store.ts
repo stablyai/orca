@@ -102,7 +102,7 @@ export function createRevisionedHostStateStore<Subject, S extends { revision: nu
 
   const open = (entry: Entry<Subject, S>): void => {
     close(entry)
-    const { generation } = entry
+    let { generation } = entry
     const current = (): boolean => entry.observers > 0 && entry.generation === generation
     const lost = (): void => {
       if (!current()) {
@@ -123,6 +123,15 @@ export function createRevisionedHostStateStore<Subject, S extends { revision: nu
           if (current() && isState(result)) {
             entry.failures = 0
             accept(entry, result, generation)
+          }
+        },
+        onLost: () => {
+          if (!current()) {
+            return
+          }
+          generation = ++entry.generation
+          if (entry.snapshot.kind !== 'known') {
+            setSnapshot(entry, { kind: 'readFailed' })
           }
         },
         onError: lost,

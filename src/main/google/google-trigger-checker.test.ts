@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AutomationGoogleTrigger } from '../../shared/automation-google-triggers'
+import type { AutomationGoogleTrigger } from '#shared/automation-google-triggers'
 import type { GoogleApi } from './google-api-client'
 import { GoogleTriggerChecker, type GoogleTriggerCheckerDeps } from './google-trigger-checker'
 import type { GoogleTriggerState } from './google-trigger-state'
@@ -193,6 +193,117 @@ describe('Calendar timers follow their rule', () => {
       checker.stop()
     }
   )
+})
+
+describe('Gmail rules while an account cannot be used', () => {
+  // Rules on a@x.com (named, and by default) and on b@x.com, which always works. Each mail's subject is its id.
+  function mailboxes(namedRule: { subjectContains?: string } = {}) {
+    let now = NOW
+    let state: GoogleTriggerState = { accounts: {}, listeners: {} }
+    const mail: { id: string; to: string; at: number }[] = []
+    const started: string[] = []
+    const world = { usable: true, enabled: true }
+    const api = (account: string): GoogleApi => {
+      const inbox = mail.filter(({ to }) => to === account)
+      const answer = (url: string): unknown => {
+        const { pathname, searchParams } = new URL(url)
+        const historyId = String(1 + inbox.length)
+        if (pathname.endsWith('/profile')) {
+          return { historyId }
+        }
+        if (pathname.endsWith('/history')) {
+          const added = inbox.slice(Number(searchParams.get('startHistoryId')) - 1)
+          const messagesAdded = added.map(({ id }) => ({ message: { id, threadId: id } }))
+          return { historyId, history: [{ messagesAdded }] }
+        }
+        const { id, at } = inbox.find((entry) => pathname.endsWith(`/${entry.id}`))!
+        const headers = [{ name: 'Subject', value: id }]
+        return { id, threadId: id, internalDate: String(at), payload: { headers } }
+      }
+      return {
+        ...calendarApi(account),
+        get: async (_service, url, read) => read(answer(url))!,
+        find: async (_service, url, read) => read(answer(url))
+      }
+    }
+    const automation = (id: string, account?: string, filter = {}) => ({
+      id,
+      enabled: world.enabled,
+      bot: { botId: id, runsIn: 'new', resultsTo: 'chat' } as const,
+      on: [{ id: 'r', source: 'gmail', event: 'new_email', account, ...filter } as const]
+    })
+    const checker = new GoogleTriggerChecker({
+      automations: () => [
+        automation('named', 'a@x.com', namedRule),
+        automation('default'),
+        { ...automation('other', 'b@x.com'), enabled: true }
+      ],
+      bots: () => ['named', 'default', 'other'].map((id) => ({ id, google: true })),
+      accounts: () => [world.usable ? 'a@x.com' : { unavailable: 'a@x.com' }, 'b@x.com'],
+      defaultAccount: async () => ({ email: 'a@x.com' }),
+      api,
+      runForEvent: async (automationId, event) => {
+        started.push(`${automationId} ${event.key.split(':')[2]}`)
+      },
+      readState: () => structuredClone(state),
+      writeState: (next) => {
+        state = structuredClone(next)
+      },
+      now: () => now,
+      tickMs: 60_000
+    })
+    return {
+      world,
+      started,
+      receive: (id: string, to: string) => mail.push({ id, to, at: (now += 1000) }),
+      tick: () => {
+        now += 60_000
+        return checker.tick()
+      }
+    }
+  }
+
+  it('starts runs for mail that came before the account works again, once', async () => {
+    const { world, started, receive, tick } = mailboxes()
+    await tick()
+    world.usable = false
+    receive('a1', 'a@x.com')
+    receive('b1', 'b@x.com')
+    await tick()
+    expect(started).toEqual(['other b1'])
+    world.usable = true
+    await tick()
+    await tick()
+    expect(started).toEqual(['other b1', 'named a1', 'default a1'])
+  })
+
+  it('starts nothing for mail from before a rule was turned back on', async () => {
+    const { world, started, receive, tick } = mailboxes()
+    await tick()
+    Object.assign(world, { usable: false, enabled: false })
+    receive('a1', 'a@x.com')
+    await tick()
+    world.enabled = true
+    await tick()
+    world.usable = true
+    await tick()
+    receive('a2', 'a@x.com')
+    await tick()
+    expect(started).toEqual(['named a2', 'default a2'])
+  })
+
+  it('starts on a match older than 60 other new mails, once, beside a rule that takes them all', async () => {
+    const { started, receive, tick } = mailboxes({ subjectContains: 'outage' })
+    await tick()
+    receive('outage', 'a@x.com')
+    for (let index = 0; index < 60; index++) {
+      receive(`news${index}`, 'a@x.com')
+    }
+    await tick()
+    await tick()
+    expect(started.filter((run) => run.startsWith('named'))).toEqual(['named outage'])
+    expect(started.filter((run) => run.startsWith('default'))).toHaveLength(50)
+  })
 })
 
 describe('Gmail from= rules start only on a sender Gmail confirmed', () => {

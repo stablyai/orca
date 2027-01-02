@@ -1,6 +1,7 @@
 export const WORKTREE_CREATE_CHANNELS = [
   'worktrees:create',
   'worktrees:runApprovedSetup',
+  'worktrees:runSetupBeforeChat',
   'worktrees:adoptProvisionedRoot'
 ] as const
 export const WORKTREE_PREFETCH_CHANNELS = ['worktrees:prefetchCreateBase'] as const

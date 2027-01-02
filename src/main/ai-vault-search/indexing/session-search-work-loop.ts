@@ -1,6 +1,6 @@
 import type { SessionSearchClock, SessionSearchTimerHandle } from './session-search-clock'
 
-export type SessionSearchWorkLoopOptions = {
+type SessionSearchWorkLoopOptions = {
   clock: SessionSearchClock
   intervalMs: number
   /** Reports failures unless the task was aborted. */

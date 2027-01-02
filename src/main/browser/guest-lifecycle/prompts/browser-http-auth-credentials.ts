@@ -1,11 +1,16 @@
-import { browserPagePromptOrigin } from './browser-page-prompts'
+import type { BrowserManager } from '../manager/browser-manager'
+import {
+  answerBrowserHttpAuthPrompt,
+  browserPagePromptOrigin,
+  hasBrowserHttpAuthPrompt
+} from './browser-page-prompts'
 
-export type BrowserHttpAuthGuest = Pick<
+type BrowserHttpAuthGuest = Pick<
   Electron.WebContents,
   'id' | 'getURL' | 'isDestroyed' | 'on' | 'removeListener' | 'once'
 >
 
-export type ProgrammedGuestHttpAuth = {
+type ProgrammedGuestHttpAuth = {
   origin: string | null
   username: string
   password: string
@@ -15,15 +20,26 @@ const programmedCredentialsByGuestId = new Map<number, ProgrammedGuestHttpAuth>(
 const programmedCleanupAttachedGuestIds = new Set<number>()
 const pendingOriginLatchCleanupByGuestId = new Map<number, () => void>()
 
+/** The site whose open prompt holds up the tab's own navigation; null for prompts of frames and subresources. */
+export function browserSignInOrigin(
+  guest: Electron.WebContents,
+  navigations: Pick<BrowserManager, 'awaitedOrigin'>
+): string | null {
+  const origin = navigations.awaitedOrigin(guest)
+  return origin && hasBrowserHttpAuthPrompt(guest.id, origin) ? origin : null
+}
+
+/** `signInOrigin` comes from `browserSignInOrigin`; its open prompt is answered too. */
 export function setBrowserGuestHttpAuthCredentials(
   guest: BrowserHttpAuthGuest,
   username: string,
-  password: string
+  password: string,
+  signInOrigin: string | null = null
 ): { ok: true; origin: string | null } {
   pendingOriginLatchCleanupByGuestId.get(guest.id)?.()
   pendingOriginLatchCleanupByGuestId.delete(guest.id)
 
-  const origin = browserPagePromptOrigin(guest.getURL())
+  const origin = signInOrigin ?? browserPagePromptOrigin(guest.getURL())
   const entry: ProgrammedGuestHttpAuth = { origin, username, password }
   programmedCredentialsByGuestId.set(guest.id, entry)
 
@@ -60,6 +76,9 @@ export function setBrowserGuestHttpAuthCredentials(
     guest.once('destroyed', () => {
       clearBrowserGuestHttpAuthCredentials(guest.id)
     })
+  }
+  if (signInOrigin) {
+    answerBrowserHttpAuthPrompt(guest.id, signInOrigin, { username, password })
   }
   return { ok: true, origin }
 }

@@ -17,7 +17,11 @@ import {
 import { piRpcProviderLink } from './launch/pi-provider-link'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { piModelOptionId } from './options/rpc-model-options'
-import { readPiRpcCommands, readPiRpcSessionOptions } from './options/rpc-options'
+import {
+  applyPiRpcSessionOption,
+  readPiRpcCommands,
+  readPiRpcSessionOptions
+} from './options/rpc-options'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 import { catchUpPiSession } from './history/rpc-history-catch-up'
@@ -25,6 +29,8 @@ import type { PiHistoryAnchor } from './history/rpc-history-capture'
 import { decodePiHistoryClaim, encodePiHistoryClaim } from './history/rpc-history-journal-view'
 import { reattachKeptPiSession } from './relay/pi-relay-reattach'
 import type { PiRpcSession } from './rpc-session'
+
+const PICKED_MODEL_TIMEOUT_MS = 2_000
 
 export class PiRpcSessionStartup {
   commands?: AgentSessionSlashCommand[]
@@ -66,9 +72,9 @@ export class PiRpcSessionStartup {
       signal
     )
     this.assertLive(signal)
-    const state = piRpcStateSchema.parse(answer)
+    let state = piRpcStateSchema.parse(answer)
     if (state.model?.provider === 'unknown') {
-      throw this.notSignedIn()
+      state = await this.startOnPickedModel(signal)
     }
     const link = piRpcProviderLink(
       launch,
@@ -186,6 +192,32 @@ export class PiRpcSessionStartup {
     } catch (error) {
       this.warn('Pi commands could not be read', 'pi-commands', error)
     }
+  }
+
+  /** Pi chooses its model once, so without one it stays 'unknown' even after a login loads.
+   *  `set_model` refuses a model whose provider has no login. */
+  private async startOnPickedModel(signal: AbortSignal): Promise<PiRpcState> {
+    const picked = this.input.options?.model
+    if (this.resolvesConfig && picked) {
+      const limit = { timeoutMs: PICKED_MODEL_TIMEOUT_MS }
+      try {
+        await this.wait(
+          applyPiRpcSessionOption(this.connection, new Map(), 'model', picked, limit),
+          signal
+        )
+        const state = piRpcStateSchema.parse(
+          await this.wait(this.connection.request('get_state', {}, limit), signal)
+        )
+        this.assertLive(signal)
+        if (state.model?.provider !== 'unknown') {
+          return state
+        }
+      } catch (error) {
+        this.assertLive(signal)
+        this.warn('Pi did not start on the picked model', 'pi-picked-model', error)
+      }
+    }
+    throw this.notSignedIn()
   }
 
   assertLive(signal: AbortSignal, allowExited = false): void {

@@ -1,11 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { AppState } from '../../../store/types'
-import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { MemorySnapshot } from '#shared/diagnostics/process-stats-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { mergeSnapshotAndSessions } from './workspace-attribution/merge-snapshot-and-sessions'
 import { teammateResourceRows } from './workspace-attribution/resource-teammate-rows'
 import { createResourceMergeCache } from './workspace-attribution/resource-chat-row-groups'
@@ -14,7 +11,7 @@ import {
   resolveResourceWorkspaceHost
 } from './workspace-attribution/resource-workspace-host'
 import type { RuntimeHostResourceSample } from './workspace-attribution/resource-usage-merge-types'
-import type { PtyListedSession as DaemonSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyListedSession as DaemonSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 
 import {
   type ResourceSessionBindingInputs,
@@ -109,14 +106,23 @@ export function useResourceUsageDerivedModel({
   // Why: runtime-hosted repos have no local samples or killable sessions; their rows come only from that server's own samples.
   const repoRuntimeHostIdById = useMemo(() => {
     const map = new Map<string, string>()
+    const repoIdsHere = new Set<string>()
     for (const repo of repos) {
       const parsed = parseExecutionHostId(getRepoExecutionHostId(repo))
       if (parsed?.kind === 'runtime') {
         map.set(repo.id, parsed.id)
+      } else {
+        repoIdsHere.add(repo.id)
+      }
+    }
+    // Why: a paired server can register the same repo id; this computer's samples belong to its own row.
+    if (!serverHostId) {
+      for (const repoId of repoIdsHere) {
+        map.delete(repoId)
       }
     }
     return map
-  }, [repos])
+  }, [repos, serverHostId])
 
   const worktreeById = useMemo(
     () => new Map(allWorktrees.map((worktree) => [worktree.id, worktree])),

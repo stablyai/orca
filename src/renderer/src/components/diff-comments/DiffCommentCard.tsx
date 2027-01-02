@@ -15,6 +15,7 @@ import {
   useUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { takeInterruptedNoteEditCaret, trackNoteEditFocus } from './note-edit-focus'
+import { fitNoteField, refitNoteField } from './note-field-height'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 
@@ -42,13 +43,6 @@ type Props = {
   headerActions?: ReactNode
 }
 
-function resizeDiffCommentTextarea(textarea: HTMLTextAreaElement): boolean {
-  const previousHeight = textarea.style.height
-  textarea.style.height = 'auto'
-  textarea.style.height = `${Math.min(textarea.scrollHeight, 240)}px`
-  return textarea.style.height !== previousHeight
-}
-
 export function DiffCommentCard({
   editKey,
   lineNumber,
@@ -71,7 +65,6 @@ export function DiffCommentCard({
   // Zone cards live in separate React roots, so subscribe directly to language changes.
   useUiLanguageRevision()
   const [startedEdit, setStartedEdit] = useState(false)
-  const editTextKey = `note-edit:${editKey}`
   const {
     body: unsentEdit,
     edited,
@@ -79,7 +72,7 @@ export function DiffCommentCard({
     setBody: setUnsentEdit,
     send,
     discard: discardEdit
-  } = useUnsentReviewText(editTextKey)
+  } = useUnsentReviewText(editKey)
   const editing = startedEdit || edited
   const draft = edited ? unsentEdit : body
   const cardRef = useRef<HTMLDivElement | null>(null)
@@ -101,7 +94,7 @@ export function DiffCommentCard({
       return
     }
     restoringEditRef.current = false
-    resizeDiffCommentTextarea(el)
+    fitNoteField(el)
     const caret = takeInterruptedNoteEditCaret(editKey)
     if (caret && document.activeElement === document.body) {
       el.focus({ preventScroll: true })
@@ -135,6 +128,7 @@ export function DiffCommentCard({
     // Initial Monaco estimates miss narrow-pane wrapping; observe actual card height in both diff layouts.
     const observer = new ResizeObserver(() => {
       settleRestoredEdit()
+      refitNoteField(textareaRef.current)
       notifyResize()
     })
     observer.observe(card)
@@ -165,7 +159,7 @@ export function DiffCommentCard({
     if (!el) {
       return
     }
-    resizeDiffCommentTextarea(el)
+    fitNoteField(el)
     if (startedEditRef.current) {
       takeInterruptedNoteEditCaret(editKey)
       el.focus()
@@ -178,11 +172,11 @@ export function DiffCommentCard({
     return () => {
       stopTracking()
       // Saved, cancelled or unchanged: no edit is left to come back to.
-      if (!hasUnsentReviewText(editTextKey)) {
+      if (!hasUnsentReviewText(editKey)) {
         takeInterruptedNoteEditCaret(editKey)
       }
     }
-  }, [editKey, editTextKey, editing, settleRestoredEdit])
+  }, [editKey, editing, settleRestoredEdit])
 
   const handleCancel = (): void => {
     setStartedEdit(false)
@@ -200,7 +194,8 @@ export function DiffCommentCard({
   )
   const metaText = [
     author || t('auto.components.diff.comments.DiffCommentCard.noteAuthorFallback', 'Note'),
-    lineLabel,
+    // Breaks before "line 52", never inside it.
+    lineLabel?.replaceAll(' ', '\u00a0'),
     postedAgo ||
       (sentAt ? t('auto.components.diff.comments.DiffCommentCard.sentMeta', 'sent') : null)
   ]
@@ -331,7 +326,7 @@ export function DiffCommentCard({
                 // The typed text alone keeps the box open now, so a save closes it in every split.
                 setStartedEdit(false)
                 // Why: rich-review layout measures every note; skip it when this card stayed put.
-                if (resizeDiffCommentTextarea(e.currentTarget)) {
+                if (fitNoteField(e.currentTarget)) {
                   onContentResizeRef.current?.()
                 }
               }}

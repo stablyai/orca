@@ -11,10 +11,10 @@ import {
   openCodeUserConfigFiles,
   type OpenCodeConfigLayout
 } from '../opencode/model-launch/opencode-model-config-files'
-import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { openCodeForkSessionHistory } from '../opencode/transcripts/opencode-session-history'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 
 const MIMO_CONFIG_LAYOUT: OpenCodeConfigLayout = {
   app: 'mimocode',

@@ -6,14 +6,14 @@ import { useAppStore } from '@/store'
 import { readBots, readBotsEnabled, subscribeToBotChanges } from '@/lib/bot-catalog'
 import { botHomeRuleApplies } from '@/lib/bot-host-capability'
 import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Bot } from '#shared/bot-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   isBotHomeTab,
   isHostedBotChatTab,
   selectLocalBotHomeTabs,
   type HostlessChatsAreLocal
-} from '../../../../../shared/bots/chats/bot-home-tab'
+} from '#shared/bots/chats/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import {
   currentWindowKey,
@@ -26,13 +26,13 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   workspaceIdentityOf,
   type WindowOwnershipSnapshot
-} from '../../../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+} from '#shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { keepHomeShown, type ShownHomeGroups } from './bot-home-shown-group'
@@ -42,7 +42,7 @@ type TabPlacementState = Pick<
   'unifiedTabsByWorktree' | 'groupsByWorktree' | 'layoutByWorktree'
 >
 
-export type BotHomeTabMove =
+type BotHomeTabMove =
   | { kind: 'group'; tabId: string; groupId: string }
   | { kind: 'order'; groupId: string; tabOrder: string[] }
 

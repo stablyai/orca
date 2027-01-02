@@ -9,14 +9,14 @@ import {
   withPaneDraftMarkers,
   reservePreviousPaneDraft
 } from '@/store/native-chat/drafts/native-chat-pane-draft-moves'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import {
   isTerminalLeafMoveRequest,
   terminalLeafMovePaneKeys
-} from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
 /** Draft loading and the first layout snapshot can finish in either order. */
 export function recoverLatePaneDrafts(

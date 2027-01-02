@@ -1,12 +1,12 @@
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { errorMessage } from '#shared/errors/error-message'
 import { readableWslDistroHoldText } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
-import { formatTerminalStartFailure } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import { formatTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   describeTerminalHostCapRefusal,
   readTerminalHostCapRefusal
-} from '../../../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
-import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+import { OPERATOR_CLOSE_EXIT_CAUSE } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isOperatorClosedTerminalError } from '../../../../../terminal/wait/terminal-wait-results'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerDispatchRow } from '../../../../../orchestration/db/orchestration-records'
@@ -25,11 +25,11 @@ import {
   type OrchestrationWorkerLaunchReceipt
 } from './launch/worker-launch-preferences'
 import { workerModelNotFoundStartWarning } from './launch/worker-model-warning'
-import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import { replaceDispatchCapabilities } from '../../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
-import { redactString } from '../../../../../../../shared/observability/redactor'
-import { stripAnsiEscapeSequences } from '../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { toSafeDisplayLine } from '../../../../../../../shared/text/display-text-safety'
+import { redactString } from '#shared/observability/redactor'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 
 type WorkerStartFailureArgs = {
   runtime: OrcaRuntimeService
@@ -57,6 +57,10 @@ export function reportedWorkerOutcome(
 
 function settledWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartReceipt | undefined {
   const worker = args.db.workerDispatches.getWorkerDispatch(args.dispatchId)
+  // A launch carrying a brief binds early. Its exit can settle and report before readiness fails.
+  if (!args.structuredSession && worker?.state === 'failed' && worker.stage === 'process_exited') {
+    return failedWorkerStartReceipt(args, worker)
+  }
   const workerOutcome = reportedWorkerOutcome(worker)
   if (!worker || !workerOutcome) {
     return undefined
@@ -98,7 +102,10 @@ export async function failWorkerStartWithReceipt(
   }
 }
 
-function failedWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartReceipt {
+function failedWorkerStartReceipt(
+  args: WorkerStartFailureArgs,
+  exited?: WorkerDispatchRow
+): WorkerStartReceipt {
   const hostCap = readTerminalHostCapRefusal(args.error)
   // A launch's printed output can echo its injected capability or other secrets; the receipt must never carry them.
   const reason = redactString(
@@ -108,17 +115,18 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartRece
         readableWslDistroHoldText(errorMessage(args.error))
     ).value
   )
-  const unknown = isUnknownWorkerStartOutcome(args.error)
+  const unknown = !exited && isUnknownWorkerStartOutcome(args.error)
   const worker = unknown
     ? args.db.workerDispatches.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason)
-    : args.db.workerDispatches.failWorkerStart(
+    : (exited ??
+      args.db.workerDispatches.failWorkerStart(
         args.dispatchId,
         args.failedStage,
         reason,
         isOperatorClosedTerminalError(args.error)
           ? { terminationReason: OPERATOR_CLOSE_EXIT_CAUSE.kind }
           : undefined
-      )
+      ))
   const circuitBroken =
     !unknown &&
     args.db.dispatches.getDispatchContextById(args.dispatchId)?.status === 'circuit_broken'
@@ -138,7 +146,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): WorkerStartRece
       .catch((error: unknown) => {
         console.warn('[orchestration] reporting an unconfirmed worker start failed', error)
       })
-  } else if (!unknown) {
+  } else if (!unknown && !exited) {
     reportFailedWorkerStart(
       args.db,
       worker,
