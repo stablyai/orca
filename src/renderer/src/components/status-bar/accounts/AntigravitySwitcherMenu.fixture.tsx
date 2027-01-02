@@ -93,7 +93,6 @@ type SampleAccount = {
   geminiPercent: number | null
   claudePercent?: number
   updatedAgoMs?: number
-  limits?: ProviderRateLimits
 }
 
 function makeSummary(account: SampleAccount): AntigravityAccountSummary {
@@ -120,12 +119,11 @@ function buildFixture({
   const active = accounts[0]
   const activeLimits = chatBilledMethod
     ? chatBilledLimits(chatBilledMethod)
-    : (active?.limits ??
-      antigravityLimits(
+    : antigravityLimits(
         active?.geminiPercent ?? 100,
         active?.claudePercent ?? 0,
         active ? { id: active.id, email: active.email } : { id: null, email: 'kelvin@example.com' }
-      ))
+      )
   const antigravityAccounts: AntigravityAccountUsage[] = accounts.map((account, index) => ({
     accountId: account.id,
     email: account.email,
@@ -133,15 +131,14 @@ function buildFixture({
     active: index === 0,
     selected: index === 0,
     rateLimits:
-      account.limits ??
-      (account.geminiPercent === null
+      account.geminiPercent === null
         ? null
         : antigravityLimits(
             account.geminiPercent,
             account.claudePercent ?? 12,
             { id: account.id, email: account.email },
             account.updatedAgoMs ?? (index === 0 ? 5 * 60_000 : 18 * 60_000)
-          ))
+          )
   }))
   const rateLimits = createEmptyRateLimitState({
     antigravity: activeLimits,
@@ -244,119 +241,7 @@ const NAMED_ACCOUNTS: SampleAccount[] = [
   { id: 'acc-3', email: 'team.sandbox@company.dev', geminiPercent: null }
 ]
 
-const MIXED_QUOTA_ACCOUNTS: SampleAccount[] = [
-  {
-    id: 'mix-1',
-    email: 'gemini.only@work.com',
-    geminiPercent: 28,
-    limits: {
-      provider: 'antigravity',
-      session: null,
-      weekly: null,
-      buckets: [
-        {
-          name: 'Gemini models',
-          group: 'Gemini models',
-          usedPercent: 28,
-          windowMinutes: 300,
-          resetsAt: NOW + 42 * 60_000,
-          resetDescription: null
-        },
-        {
-          name: 'Gemini models',
-          group: 'Gemini models',
-          usedPercent: 0,
-          windowMinutes: 10_080,
-          resetsAt: null,
-          resetDescription: null
-        }
-      ],
-      updatedAt: NOW - 2 * 60_000,
-      error: null,
-      status: 'ok',
-      usageMetadata: {
-        source: 'cli',
-        attemptedSources: ['cli'],
-        account: { id: 'mix-1', email: 'gemini.only@work.com' }
-      }
-    }
-  },
-  {
-    id: 'mix-2',
-    email: 'claude.pool@gmail.com',
-    geminiPercent: 64,
-    limits: {
-      provider: 'antigravity',
-      session: null,
-      weekly: null,
-      buckets: [
-        {
-          name: 'Claude/GPT models',
-          group: 'Claude/GPT models',
-          usedPercent: 0,
-          windowMinutes: 300,
-          resetsAt: null,
-          resetDescription: null
-        },
-        {
-          name: 'Claude/GPT models',
-          group: 'Claude/GPT models',
-          usedPercent: 64,
-          windowMinutes: 10_080,
-          resetsAt: NOW + 3 * DAY + 16 * HOUR,
-          resetDescription: null
-        }
-      ],
-      updatedAt: NOW - DAY,
-      error: null,
-      status: 'ok',
-      usageMetadata: {
-        source: 'cli',
-        attemptedSources: ['cli'],
-        account: { id: 'mix-2', email: 'claude.pool@gmail.com' }
-      }
-    }
-  },
-  {
-    id: 'mix-3',
-    email: 'alexander.volkov.team@example.com',
-    geminiPercent: 45,
-    limits: {
-      provider: 'antigravity',
-      session: null,
-      weekly: null,
-      buckets: [
-        {
-          name: 'Gemini models',
-          group: 'Gemini models',
-          usedPercent: 45,
-          windowMinutes: 300,
-          resetsAt: NOW + 80 * 60_000,
-          resetDescription: null
-        },
-        {
-          name: 'Gemini models',
-          group: 'Gemini models',
-          usedPercent: 14,
-          windowMinutes: 10_080,
-          resetsAt: NOW + 5 * DAY + 9 * HOUR,
-          resetDescription: null
-        }
-      ],
-      updatedAt: NOW - 14 * 60_000,
-      error: null,
-      status: 'ok',
-      usageMetadata: {
-        source: 'cli',
-        attemptedSources: ['cli'],
-        account: { id: 'mix-3', email: 'alexander.volkov.team@example.com' }
-      }
-    }
-  }
-]
-
 export const multipleAccounts = buildFixture({ accounts: MULTI_ACCOUNTS })
-export const mixedQuotas = buildFixture({ accounts: MIXED_QUOTA_ACCOUNTS })
 export const namedAccounts = buildFixture({ accounts: NAMED_ACCOUNTS })
 export const singleAccount = buildFixture({ accounts: MULTI_ACCOUNTS.slice(0, 1) })
 export const noSavedAccounts = buildFixture({ accounts: [] })

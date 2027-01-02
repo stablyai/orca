@@ -100,7 +100,7 @@ export function AccountSwitchRowItem({
         {children ? (
           <div
             className={cn(
-              'pointer-events-auto @container/usage flex min-h-7 w-[56%] max-w-56 @max-[320px]/accounts:w-full @max-[320px]/accounts:max-w-none shrink-0 flex-col justify-center text-xs transition-[height] duration-150 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none',
+              'pointer-events-auto @container/usage flex min-h-7 w-1/2 max-w-48 @max-[320px]/accounts:w-full @max-[320px]/accounts:max-w-none shrink-0 flex-col justify-center text-xs transition-[height] duration-150 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none',
               paused && 'opacity-60'
             )}
           >

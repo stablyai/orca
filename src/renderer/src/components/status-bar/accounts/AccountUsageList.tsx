@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useLayoutEffect, useRef } from 'react'
+import React, { createContext, useContext } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
@@ -49,8 +49,7 @@ function ResetTime({
     <>
       <span
         aria-hidden={Boolean(reason)}
-        data-usage-reset=""
-        className="min-w-[6ch] justify-self-end whitespace-nowrap text-right tabular-nums"
+        className="min-w-[6ch] whitespace-nowrap text-right tabular-nums"
       >
         {formatLocalizedResetDuration(at, now, locale)}
       </span>
@@ -106,36 +105,6 @@ function keepRowInView(list: HTMLDivElement | null): (() => void) | undefined {
   return stop
 }
 
-/** Share widest label and reset widths across accounts so bars align vertically. */
-function syncUsageColumnWidths(list: HTMLDivElement): void {
-  let maxLabel = 0
-  for (const label of list.querySelectorAll<HTMLElement>('[data-usage-label]')) {
-    maxLabel = Math.max(maxLabel, label.scrollWidth)
-  }
-  let maxReset = 0
-  for (const reset of list.querySelectorAll<HTMLElement>('[data-usage-reset]')) {
-    maxReset = Math.max(maxReset, reset.scrollWidth)
-  }
-  if (maxLabel > 0 && maxReset > 0) {
-    // Why +1: scrollWidth rounds fractional pixels and ignores opening scale transforms.
-    const labelW = `${Math.max(48, maxLabel + 1)}px`
-    const resetW = `${maxReset + 1}px`
-    if (list.style.getPropertyValue('--account-usage-label-w') !== labelW) {
-      list.style.setProperty('--account-usage-label-w', labelW)
-    }
-    if (list.style.getPropertyValue('--account-usage-reset-w') !== resetW) {
-      list.style.setProperty('--account-usage-reset-w', resetW)
-    }
-    if (!('usageAligned' in list.dataset)) {
-      list.dataset.usageAligned = ''
-    }
-  } else {
-    list.style.removeProperty('--account-usage-label-w')
-    list.style.removeProperty('--account-usage-reset-w')
-    delete list.dataset.usageAligned
-  }
-}
-
 export function AccountUsageList({
   readings,
   display,
@@ -145,8 +114,6 @@ export function AccountUsageList({
   display: UsagePercentageDisplay
   children: React.ReactNode
 }): React.JSX.Element {
-  const locale = useIntlLocale()
-  const listRef = useRef<HTMLDivElement>(null)
   const resets = React.useMemo(
     () => readings.flatMap((p) => (p ? usageResetTimes(p) : [])),
     [readings]
@@ -159,31 +126,13 @@ export function AccountUsageList({
   )
   const countdown = useResetCountdownClock(boundaries)
   const listTime = Math.max(expiry, countdown)
-  useLayoutEffect(() => keepRowInView(listRef.current), [])
-  useLayoutEffect(() => {
-    const list = listRef.current
-    if (!list) {
-      return
-    }
-    const syncColumns = (): void => {
-      syncUsageColumnWidths(list)
-    }
-    syncColumns()
-    const rows = list.firstElementChild
-    if (!rows || typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const observer = new ResizeObserver(syncColumns)
-    observer.observe(rows)
-    return () => observer.disconnect()
-  }, [readings, listTime, locale])
   return (
     <AccountDisplay value={display}>
       <AccountExpiry value={expiry}>
         <AccountListTime value={listTime}>
           <div
-            ref={listRef}
-            className="group/accounts @container/accounts relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
+            ref={keepRowInView}
+            className="@container/accounts relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
           >
             <div>{children}</div>
           </div>
@@ -253,7 +202,7 @@ const AccountReading = React.memo(function AccountReading({
   const blocked = getBlockedUsageWindows(limits)
   return (
     <div className={fetching ? 'animate-pulse motion-reduce:animate-none' : undefined}>
-      <div className="grid grid-cols-[minmax(0,max-content)_minmax(24px,1fr)_auto] gap-x-1 group-data-[usage-aligned]/accounts:grid-cols-[min(var(--account-usage-label-w),max(0px,calc(100cqi_-_var(--account-usage-reset-w)_-_2rem)))_minmax(24px,1fr)_minmax(var(--account-usage-reset-w),auto)]">
+      <div className="grid grid-cols-[minmax(0,max-content)_minmax(24px,1fr)_auto] gap-x-1">
         {sections.map(({ window, label }) => {
           if (!window) {
             return null
@@ -279,12 +228,7 @@ const AccountReading = React.memo(function AccountReading({
               }
             >
               <div className="col-span-full grid min-h-5 grid-cols-subgrid items-center">
-                <span
-                  data-usage-label=""
-                  className="min-w-12 max-w-full justify-self-start truncate text-muted-foreground group-data-[usage-aligned]/accounts:min-w-0"
-                >
-                  {name}
-                </span>
+                <span className="min-w-12 truncate text-muted-foreground">{name}</span>
                 <UsageBar
                   usedPercent={window.usedPercent}
                   display={display}
