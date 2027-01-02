@@ -9,7 +9,7 @@ import { normalizeSshConfigAlias } from '#shared/remote-runtime/ssh/ssh-config-a
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery,
+  toSearchWords,
   type ComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
 import { activeSshConfigProxy, loadUserSshConfig, type SshConfigHost } from './ssh-config-parser'
@@ -38,7 +38,7 @@ export function searchSshConfigHosts(
       [target.configHost, target.label].map(normalizeSshConfigAlias).filter(Boolean)
     )
   )
-  const normalizedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+  const searchWords = toSearchWords(query)
   const suppressedAliasSet = new Set(suppressedAliases.map(normalizeSshConfigAlias))
   const summaries: SshConfigHostSummary[] = []
   // All that Restore brings back, so neither the limit nor the query applies.
@@ -65,7 +65,7 @@ export function searchSshConfigHosts(
     totalHostCount += 1
     // Match passive import: Add all preserves tombstones.
     newHostCount += alreadyInOrca || suppressedAliasSet.has(normalizedAlias) ? 0 : 1
-    if (!matchesQuery(entry, normalizedQuery)) {
+    if (!matchesQuery(entry, searchWords)) {
       continue
     }
     matchCount += 1
@@ -165,11 +165,12 @@ function toSummary(
   }
 }
 
-function matchesQuery(entry: SshConfigHost, query: ComposedSearchQuery): boolean {
-  return (
-    !query.lower ||
-    includesComposedSearchText(foldSearchText(entry.host), query) ||
-    includesComposedSearchText(foldSearchText(entry.hostname ?? entry.host), query) ||
-    includesComposedSearchText(foldSearchText(entry.user ?? ''), query)
+function matchesQuery(entry: SshConfigHost, searchWords: readonly ComposedSearchQuery[]): boolean {
+  if (searchWords.length === 0) {
+    return true
+  }
+  const fields = foldSearchText(
+    [entry.host, entry.hostname ?? entry.host, entry.user ?? ''].filter(Boolean).join('\n')
   )
+  return searchWords.every((word) => includesComposedSearchText(fields, word))
 }
