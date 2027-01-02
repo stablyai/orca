@@ -26645,7 +26645,9 @@
       "title": "ブラウザページが停止しました",
       "failed": "ブラウザページが予期せず停止しました。復元を再試行してください。",
       "keyringUnavailable": "キーリングのロックを解除し、GNOME Keyring の場合は --password-store=gnome-libsecret、KWallet の場合は --password-store=kwallet6 を付けて Orca を再起動してください。",
-      "keychainUnavailable": "システムのキーチェーンを設定してロックを解除し、サインイン済みのデスクトップセッションから Orca を再起動してください。"
+      "keychainUnavailable": "システムのキーチェーンを設定してロックを解除し、サインイン済みのデスクトップセッションから Orca を再起動してください。",
+      "pinnedWebsiteProfileRemoved": "この Web サイトのブラウザプロファイルは削除されました。「Web サイトを編集…」を開いて別のプロファイルを選択してください。",
+      "profileRemoved": "このページのブラウザプロファイルは削除されました。ブラウザのツールバーメニューから別のプロファイルを選択してください。"
     },
     "claimedDownload": {
       "saved": "{{place}} に保存しました"
@@ -27325,6 +27327,11 @@
     },
     "popup": {
       "unknownOrigin": "不明"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "プロファイル「{{profile}}」を削除しますか？",
+      "pinnedWebsitesDescriptionOne": "ピン留めされた Web サイト「{{websites}}」はこのプロファイルを使用しています。削除後、「Web サイトを編集…」を開いて別のプロファイルを選択してください。",
+      "pinnedWebsitesDescriptionMany": "ピン留めされた Web サイト（{{websites}}）はこのプロファイルを使用しています。削除後、それぞれの「Web サイトを編集…」を開いて別のプロファイルを選択してください。"
     }
   },
   "runtimeRpc": {
@@ -38443,6 +38450,8 @@
     "unpinned": "{{name}} のピン留めを解除しました",
     "undo": "元に戻す",
     "openedInTab": "{{host}} をブラウザタブで開きました",
-    "rename": "名前を変更"
+    "openInOrcaNeedsLocalWorkspace": "ブラウザタブで開くには、ローカルワークスペースを選択してください。",
+    "rename": "名前を変更",
+    "removedProfileHint": "この Web サイトのブラウザプロファイルは削除されました。別のプロファイルを選択して保存すると再び開けます。"
   }
 }

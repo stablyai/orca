@@ -556,7 +556,9 @@
       "title": "瀏覽器頁面已停止",
       "failed": "瀏覽器頁面意外停止。重試恢復它。",
       "keyringUnavailable": "請解鎖鑰匙圈，然後使用 --password-store=gnome-libsecret（GNOME Keyring）或 --password-store=kwallet6（KWallet）重新啟動 Orca。",
-      "keychainUnavailable": "請設定並解鎖系統鑰匙圈，然後從已登入的桌面工作階段重新啟動 Orca。"
+      "keychainUnavailable": "請設定並解鎖系統鑰匙圈，然後從已登入的桌面工作階段重新啟動 Orca。",
+      "pinnedWebsiteProfileRemoved": "此網站的瀏覽器設定檔已被刪除。請開啟「編輯網站…」以選擇其他設定檔。",
+      "profileRemoved": "此頁面的瀏覽器設定檔已被刪除。請從瀏覽器工具列選單中選擇其他設定檔。"
     },
     "claimedDownload": {
       "saved": "已儲存至 {{place}}"
@@ -1245,6 +1247,11 @@
         "keptChanged_one": "保留了 {{count}} 個在 Orca 中已變更的網站：{{sites}}"
       },
       "rowSiteCount_one": "{{count}} 個網站"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "要刪除設定檔「{{profile}}」嗎？",
+      "pinnedWebsitesDescriptionOne": "已釘選的網站 {{websites}} 正在使用此設定檔。刪除後，請開啟「編輯網站…」以選擇其他設定檔。",
+      "pinnedWebsitesDescriptionMany": "已釘選的網站（{{websites}}）正在使用此設定檔。刪除後，請分別為每個網站開啟「編輯網站…」以選擇其他設定檔。"
     }
   },
   "editor": {
@@ -38471,6 +38478,8 @@
     "unpinned": "已取消固定 {{name}}",
     "undo": "復原",
     "openedInTab": "已在瀏覽器分頁中開啟 {{host}}",
-    "rename": "重新命名"
+    "openInOrcaNeedsLocalWorkspace": "選擇一個本機工作區，以在瀏覽器分頁中開啟此內容。",
+    "rename": "重新命名",
+    "removedProfileHint": "此網站的瀏覽器設定檔已被刪除。請選擇其他設定檔並儲存以重新開啟。"
   }
 }

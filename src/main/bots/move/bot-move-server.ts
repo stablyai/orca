@@ -104,25 +104,82 @@ type BotMoveAnswer =
 export async function stepBotMove(
   cloud: Pick<ConnectorCloud, 'call' | 'signedInAccount'>,
   store: BotMarkStore,
-  { botId, moveId }: Pick<BotMoveIdentity, 'botId' | 'moveId'>,
+  { botId, moveId, taker }: Pick<BotMoveIdentity, 'botId' | 'moveId' | 'taker'>,
   step?: 'open' | 'take' | 'cancel'
 ): Promise<BotMoveAnswer> {
   const account = cloud.signedInAccount()
   const result = await cloud.call(
     `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/moves/${moveId}`,
-    step && { v: 1, step },
+    // The offer, so that the move ends as that one is taken and in no other way. By a step of its own, which a
+    // cloud that knows no offers refuses.
+    step &&
+      (step === 'open' && taker
+        ? { v: 1, step: 'open_offer', offer: taker.offerId }
+        : { v: 1, step }),
     StepAnswer,
     { method: step ? 'PUT' : 'GET' }
   )
   if (!result.ok) {
     const { status, error, moveId: other } = result
-    return (status === 404 || status === 409) && error
+    // 400 to an offer's move: a cloud that knows no offers.
+    const isNo = status === 404 || status === 409 || (status === 400 && taker !== undefined)
+    return isNo && error
       ? { refused: error, ...(other ? { moveId: other } : {}) }
       : { refused: 'unreachable' }
   }
-  const { mark, ...answer } = result.value
+  return heard(cloud, store, { botId, account }, result.value)
+}
+
+function heard(
+  cloud: Pick<ConnectorCloud, 'signedInAccount'>,
+  store: BotMarkStore,
+  { botId, account }: { botId: string; account: string | null },
+  { mark, ...answer }: z.infer<typeof StepAnswer>
+): BotMoveAnswer {
   if (mark && account && cloud.signedInAccount() === account) {
     store.parts.bots.saveBotOfferRow('botMark', botId, { account, mark })
   }
   return answer
+}
+
+// Said before the cloud looks at the bot, or while it can't say: an earlier request may have got there.
+const SAYS_NOTHING = new Set(['hello_required', 'unavailable'])
+
+/** The last step of a move to another person's computer: the bot gets its new owner with it. Sent again it gets
+ *  the same answer, and once it is refused for good nobody there can have it any more. */
+export async function takeOfferedBot(
+  cloud: Pick<ConnectorCloud, 'call' | 'signedInAccount'>,
+  store: BotMarkStore,
+  { botId, moveId, account: ownerId, taker }: BotMoveIdentity & { taker: object },
+  selectTeam?: (orgId: string) => Promise<void>
+): Promise<BotMoveAnswer> {
+  const account = cloud.signedInAccount()
+  // Somebody else may have signed in meanwhile, whom the cloud refuses what it gave to this person.
+  if (account !== taker.account) {
+    return { refused: 'unreachable' }
+  }
+  const take = () =>
+    cloud.call(
+      `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/take-overs/${taker.offerId}`,
+      { v: 1, orgId: taker.orgId, ownerId, move: moveId },
+      StepAnswer,
+      { method: 'PUT' }
+    )
+  let result = await take()
+  if (!result.ok && result.error === 'team_not_active' && cloud.signedInAccount() === account) {
+    await selectTeam?.(taker.orgId).catch((failed: unknown) => {
+      console.warn('[bots] could not choose the team of a bot that gets a new owner', failed)
+    })
+    result = await take()
+  }
+  if (result.ok) {
+    return heard(cloud, store, { botId, account }, result.value)
+  }
+  const { error } = result
+  if (cloud.signedInAccount() !== account) {
+    return { refused: 'unreachable' }
+  }
+  return !error || SAYS_NOTHING.has(error)
+    ? { refused: 'unreachable' }
+    : { refused: error === 'not_offered' ? 'unknown_move' : error }
 }

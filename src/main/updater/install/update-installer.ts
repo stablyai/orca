@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { waitForAppImageUpdateCopy } from '../../cli/appimage/appimage-copy-pre-extraction'
 import { withUpdaterSpan } from '../../observability/instrumentation'
 import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
 import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
@@ -37,6 +38,9 @@ import type { InstallBlockers, InstallPreparation } from './install-preparation'
 import { preflightMacInstall } from './mac-install-preflight'
 import type { QuitTimeInstall } from './quit-time-install'
 import type { RequiredTeamRestart } from './required-team-restart'
+
+// Twice the longest of 225 measured unpacks (1 to 4 s).
+const APPIMAGE_UPDATE_COPY_WAIT_MS = 8_000
 
 function installOutcomeTrigger(trigger: UpdateInstallTrigger): AppUpdateOutcome['trigger'] {
   return trigger === 'team-policy' ? 'team' : trigger === 'automatic' ? 'background' : 'manual'
@@ -156,6 +160,7 @@ export class UpdateInstaller {
           trigger,
           macInstallerReady
         })
+        await waitForAppImageUpdateCopy(APPIMAGE_UPDATE_COPY_WAIT_MS)
         span.addEvent('pre_quit_cleanup_start')
         preparingProfile = true
         backend?.assertConnected()

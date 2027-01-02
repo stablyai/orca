@@ -229,6 +229,7 @@ export class FullCyclePreparation {
       gated: claudeFetchGated,
       runtime: claudeTarget.runtime,
       configDir: this.deps.claude.watchedConfigDir(claudeAuthPreparation),
+      login: this.deps.claude.watchedLogin(claudeAuthPreparation),
       signal: providerSignals.claude
     }
     const codexWatch = {

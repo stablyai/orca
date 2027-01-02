@@ -16,6 +16,7 @@ export const UNKNOWN_CAPABILITY_MAX_ATTEMPTS = 8
 // Unknown stays mounted but re-askable; permanent settlement would prevent force-parking even after daemon recovery.
 const SETTLED_UNKNOWN_REASK_MS = 5 * 60_000
 const CAPABILITY_RESOLUTION_TIMEOUT_MS = 1_000
+const CAPABILITY_BATCH_SIZE = 512
 let lastSynchronizedLivePtyIds: readonly string[] | null = null
 let lastSynchronizedLivePtyIdSet: ReadonlySet<string> = new Set()
 let capabilityEpoch = 0
@@ -52,6 +53,11 @@ function backOffUnknownCapability(ptyId: string, nowMs: number): void {
   )
 }
 
+function forgetUnknownCapabilityRetry(ptyId: string): void {
+  unknownCapabilityRetryAtByPtyId.delete(ptyId)
+  unknownCapabilityAttemptsByPtyId.delete(ptyId)
+}
+
 function unknownCapabilityRetryDelayMs(nowMs: number): number | null {
   return earliestUnknownCapabilityRetryAtMs === Number.POSITIVE_INFINITY
     ? null
@@ -75,18 +81,66 @@ export async function resolveSnapshotCapabilityBatch(
   }
 }
 
+function publishChangedCapabilities(changedPtyIds: ReadonlySet<string>): void {
+  if (changedPtyIds.size > 0) {
+    publishTerminalProviderCapabilityChange(changedPtyIds)
+  }
+}
+
+/** Forgets what is known about closed terminals; returns those that had an authoritative snapshot. */
+function forgetClosedPtys(live: ReadonlySet<string>): Set<string> {
+  const changedPtyIds = new Set<string>()
+  for (const [cachedId, authoritative] of authoritativeSnapshotByPtyId) {
+    if (!live.has(cachedId)) {
+      if (authoritative) {
+        changedPtyIds.add(cachedId)
+      }
+      authoritativeSnapshotByPtyId.delete(cachedId)
+    }
+  }
+  pruneTerminalProviderGoneSessions(live)
+  for (const pendingId of unknownCapabilityRetryAtByPtyId.keys()) {
+    if (!live.has(pendingId) || authoritativeSnapshotByPtyId.has(pendingId)) {
+      forgetUnknownCapabilityRetry(pendingId)
+    }
+  }
+  return changedPtyIds
+}
+
+function capabilityIsDue(ptyId: string, nowMs: number): boolean {
+  return (
+    !authoritativeSnapshotByPtyId.has(ptyId) &&
+    (unknownCapabilityRetryAtByPtyId.get(ptyId) ?? 0) <= nowMs
+  )
+}
+
+/** Stores one batch of answers and adds each id whose support changed to `changedPtyIds`. */
+function recordCapabilityAnswers(
+  batch: readonly string[],
+  answers: readonly SnapshotCapability[],
+  nowMs: number,
+  changedPtyIds: Set<string>
+): void {
+  const answerById = new Map(answers.map((entry) => [entry.id, entry.authoritative]))
+  for (const id of batch) {
+    const authoritative = answerById.get(id)
+    if (typeof authoritative !== 'boolean') {
+      backOffUnknownCapability(id, nowMs)
+      continue
+    }
+    if (terminalProviderHasAuthoritativeSnapshot(id) !== authoritative) {
+      changedPtyIds.add(id)
+    }
+    settleCapabilityAnswer(id, authoritative)
+  }
+}
+
+/** Asks for every due terminal; resolves to the delay until the next retry, or null when none is waiting. */
 async function synchronizeTerminalProviderSnapshotCapabilities(
   livePtyIds: readonly string[],
-  resolveCapabilities?: SnapshotCapabilityResolver,
-  observedAtMs?: number
+  resolveCapabilities?: SnapshotCapabilityResolver
 ): Promise<number | null> {
-  if (
-    livePtyIds === lastSynchronizedLivePtyIds &&
-    earliestUnknownCapabilityRetryAtMs === Number.POSITIVE_INFINITY
-  ) {
-    return null
-  }
-  const nowMs = observedAtMs ?? Date.now()
+  const nowMs = Date.now()
   if (livePtyIds === lastSynchronizedLivePtyIds && nowMs < earliestUnknownCapabilityRetryAtMs) {
     return unknownCapabilityRetryDelayMs(nowMs)
   }
@@ -94,95 +148,45 @@ async function synchronizeTerminalProviderSnapshotCapabilities(
   lastSynchronizedLivePtyIds = livePtyIds
   const live = new Set(livePtyIds.filter((id) => id.length > 0))
   lastSynchronizedLivePtyIdSet = live
-  let capabilityChanged = false
-  const changedPtyIds = new Set<string>()
-  for (const cachedId of authoritativeSnapshotByPtyId.keys()) {
-    if (!live.has(cachedId)) {
-      if (authoritativeSnapshotByPtyId.get(cachedId) === true) {
-        changedPtyIds.add(cachedId)
-      }
-      capabilityChanged ||= authoritativeSnapshotByPtyId.get(cachedId) === true
-      authoritativeSnapshotByPtyId.delete(cachedId)
-    }
-  }
-  pruneTerminalProviderGoneSessions(live)
-  for (const pendingId of unknownCapabilityRetryAtByPtyId.keys()) {
-    if (!live.has(pendingId) || authoritativeSnapshotByPtyId.has(pendingId)) {
-      unknownCapabilityRetryAtByPtyId.delete(pendingId)
-      unknownCapabilityAttemptsByPtyId.delete(pendingId)
-    }
-  }
+  const changedPtyIds = forgetClosedPtys(live)
 
-  const missing = [...live].filter(
-    (id) =>
-      !authoritativeSnapshotByPtyId.has(id) &&
-      (unknownCapabilityRetryAtByPtyId.get(id) ?? 0) <= nowMs
-  )
+  const due = [...live].filter((id) => capabilityIsDue(id, nowMs))
   const resolve = resolveCapabilities ?? window.api.pty.getAuthoritativeBufferSnapshotCapabilities
   if (!resolve) {
-    for (const id of missing) {
-      backOffUnknownCapability(id, nowMs)
-    }
+    due.forEach((id) => backOffUnknownCapability(id, nowMs))
     refreshEarliestUnknownCapabilityRetry()
-    if (capabilityChanged) {
-      publishTerminalProviderCapabilityChange(changedPtyIds)
-    }
+    publishChangedCapabilities(changedPtyIds)
     return unknownCapabilityRetryDelayMs(nowMs)
   }
-  for (let offset = 0; offset < missing.length; offset += 512) {
-    const batch = missing.slice(offset, offset + 512)
-    let resolved: SnapshotCapability[] | null
+  for (let offset = 0; offset < due.length; offset += CAPABILITY_BATCH_SIZE) {
+    const batch = due.slice(offset, offset + CAPABILITY_BATCH_SIZE)
+    let answers: SnapshotCapability[] | null = null
+    let requestFailed = false
     try {
-      resolved = await resolveSnapshotCapabilityBatch(resolve, batch)
+      answers = await resolveSnapshotCapabilityBatch(resolve, batch)
     } catch {
-      if (generation !== synchronizationGeneration) {
-        // Return zero to preserve a superseded caller’s retry chain; the winning startup pass ignores its return value.
-        if (capabilityChanged) {
-          publishTerminalProviderCapabilityChange(changedPtyIds)
-        }
-        return 0
-      }
-      // Unknown capability retains panes; back off startup failures instead of caching false support.
-      for (const id of batch) {
-        backOffUnknownCapability(id, nowMs)
-      }
-      continue
+      requestFailed = true
     }
     if (generation !== synchronizationGeneration) {
-      // Supersession must preserve the caller’s timer chain for later slow re-asks.
-      if (capabilityChanged) {
-        publishTerminalProviderCapabilityChange(changedPtyIds)
-      }
+      publishChangedCapabilities(changedPtyIds)
+      // Zero keeps a superseded caller's retry chain alive; the winning startup pass ignores it.
       return 0
     }
-    if (!resolved) {
-      for (const id of missing.slice(offset)) {
-        backOffUnknownCapability(id, nowMs)
-      }
-      break
+    if (answers) {
+      recordCapabilityAnswers(batch, answers, nowMs, changedPtyIds)
+      continue
     }
-    const resolvedById = new Map(resolved.map((entry) => [entry.id, entry.authoritative]))
-    for (const id of batch) {
-      const authoritative = resolvedById.get(id)
-      if (typeof authoritative === 'boolean') {
-        if ((authoritativeSnapshotByPtyId.get(id) === true) !== (authoritative === true)) {
-          changedPtyIds.add(id)
-        }
-        capabilityChanged ||=
-          (authoritativeSnapshotByPtyId.get(id) === true) !== (authoritative === true)
-        authoritativeSnapshotByPtyId.set(id, authoritative)
-        unknownCapabilityRetryAtByPtyId.delete(id)
-        unknownCapabilityAttemptsByPtyId.delete(id)
-      } else {
-        backOffUnknownCapability(id, nowMs)
-      }
+    // Unknown support keeps panes mounted, so back off instead of caching "no".
+    const unanswered = requestFailed ? batch : due.slice(offset)
+    unanswered.forEach((id) => backOffUnknownCapability(id, nowMs))
+    // A timed-out provider would time out on every further batch too.
+    if (!requestFailed) {
+      break
     }
   }
   refreshEarliestUnknownCapabilityRetry()
-  if (capabilityChanged) {
-    publishTerminalProviderCapabilityChange(changedPtyIds)
-  }
-  return unknownCapabilityRetryDelayMs(observedAtMs === undefined ? Date.now() : nowMs)
+  publishChangedCapabilities(changedPtyIds)
+  return unknownCapabilityRetryDelayMs(Date.now())
 }
 
 export async function refreshTerminalProviderSnapshotCapabilities(
@@ -190,21 +194,16 @@ export async function refreshTerminalProviderSnapshotCapabilities(
   resolveCapabilities?: SnapshotCapabilityResolver
 ): Promise<number | null> {
   lastSynchronizedLivePtyIds = null
-  let capabilityChanged = false
   const changedPtyIds = new Set<string>()
   for (const id of livePtyIds) {
-    if (authoritativeSnapshotByPtyId.get(id) === true) {
+    if (terminalProviderHasAuthoritativeSnapshot(id)) {
       changedPtyIds.add(id)
     }
-    capabilityChanged ||= authoritativeSnapshotByPtyId.get(id) === true
     authoritativeSnapshotByPtyId.delete(id)
-    unknownCapabilityRetryAtByPtyId.delete(id)
-    unknownCapabilityAttemptsByPtyId.delete(id)
+    forgetUnknownCapabilityRetry(id)
   }
   refreshEarliestUnknownCapabilityRetry()
-  if (capabilityChanged) {
-    publishTerminalProviderCapabilityChange(changedPtyIds)
-  }
+  publishChangedCapabilities(changedPtyIds)
   return synchronizeTerminalProviderSnapshotCapabilities(livePtyIds, resolveCapabilities)
 }
 
@@ -251,8 +250,7 @@ export function settleUnansweredRevivedCapability(ptyIds: Iterable<string>): voi
 // An answer ends any unknown retry for the id; a stale deadline would keep the inventory loop waking for nothing.
 function settleCapabilityAnswer(ptyId: string, authoritative: boolean): void {
   authoritativeSnapshotByPtyId.set(ptyId, authoritative)
-  unknownCapabilityRetryAtByPtyId.delete(ptyId)
-  unknownCapabilityAttemptsByPtyId.delete(ptyId)
+  forgetUnknownCapabilityRetry(ptyId)
 }
 
 export function capabilityStillAwaited(ptyId: string): boolean {

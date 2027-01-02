@@ -559,7 +559,9 @@
       "title": "Browserseite wurde beendet",
       "failed": "Die Browserseite wurde unerwartet beendet. Erneut versuchen, um sie wiederherzustellen.",
       "keyringUnavailable": "Den Schlüsselbund entsperren und Orca mit --password-store=gnome-libsecret für GNOME Keyring oder --password-store=kwallet6 für KWallet neu starten.",
-      "keychainUnavailable": "Den Systemschlüsselbund einrichten und entsperren, dann Orca aus einer angemeldeten Desktopsitzung neu starten."
+      "keychainUnavailable": "Den Systemschlüsselbund einrichten und entsperren, dann Orca aus einer angemeldeten Desktopsitzung neu starten.",
+      "pinnedWebsiteProfileRemoved": "Das Browserprofil für diese Website wurde entfernt. Öffne „Website bearbeiten…“, um ein anderes Profil auszuwählen.",
+      "profileRemoved": "Das Browserprofil für diese Seite wurde entfernt. Wähle im Menü der Browser-Symbolleiste ein anderes Profil aus."
     },
     "claimedDownload": {
       "saved": "Gespeichert in {{place}}"
@@ -1248,6 +1250,11 @@
     },
     "popup": {
       "unknownOrigin": "unbekannt"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "Profil „{{profile}}“ entfernen?",
+      "pinnedWebsitesDescriptionOne": "Die angeheftete Website {{websites}} verwendet dieses Profil. Öffne nach dem Entfernen „Website bearbeiten…“, um ein anderes Profil auszuwählen.",
+      "pinnedWebsitesDescriptionMany": "Die angehefteten Websites ({{websites}}) verwenden dieses Profil. Öffne nach dem Entfernen bei jeder Website „Website bearbeiten…“, um ein anderes Profil auszuwählen."
     }
   },
   "editor": {
@@ -38486,6 +38493,8 @@
     "unpinned": "Anheftung von {{name}} aufgehoben",
     "undo": "Rückgängig machen",
     "openedInTab": "{{host}} in einem Browser-Tab geöffnet",
-    "rename": "Umbenennen"
+    "openInOrcaNeedsLocalWorkspace": "Wähle einen lokalen Arbeitsbereich aus, um dies in einem Browser-Tab zu öffnen.",
+    "rename": "Umbenennen",
+    "removedProfileHint": "Das Browserprofil dieser Website wurde entfernt. Wähle ein anderes Profil aus und speichere, um sie wieder zu öffnen."
   }
 }

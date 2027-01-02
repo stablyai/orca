@@ -2,7 +2,11 @@ import { useCallback } from 'react'
 import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
-import { moveProjectPin, toggleProjectPin } from '@/lib/workspace/creation/pinned-projects'
+import {
+  moveProjectPin,
+  placeProjectPin,
+  toggleProjectPin
+} from '@/lib/workspace/creation/pinned-projects'
 import { appStoreActions } from '@/store/actions'
 
 export const PROJECT_PIN_KEYBINDING = 'Alt+P'
@@ -82,6 +86,10 @@ export function pinsAfterRowKey(
     return null
   }
   const shownPins = shownIds.filter((shown) => pinnedIds.includes(shown))
-  const over = shownPins.includes(id) ? shownPins[shownPins.indexOf(id) + step] : undefined
-  return over ? moveProjectPin(pinnedIds, (pin) => shownPins.includes(pin), id, over) : null
+  const to = shownPins.indexOf(id) + step
+  if (!shownPins.includes(id) || to < 0 || to >= shownPins.length) {
+    return null
+  }
+  const otherPins = shownPins.filter((shown) => shown !== id)
+  return placeProjectPin(pinnedIds, otherPins, id, to)
 }
