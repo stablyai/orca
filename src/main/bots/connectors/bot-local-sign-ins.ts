@@ -103,7 +103,7 @@ export function hasGitLogin(): Promise<boolean> {
 
 async function askGitLogin(): Promise<boolean> {
   const request = 'protocol=https\nhost=github.com\n\n'
-  if (await personsGit('fill', request, GIT_LOGIN_TIMEOUT_MS)) {
+  if (await personsGit('fill', request, { anywhere: true, timeoutMs: GIT_LOGIN_TIMEOUT_MS })) {
     return true
   }
   // Its known hosts name GitHub once SSH has been there; the keys themselves may sit in any agent.
