@@ -1,11 +1,9 @@
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
-import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
+import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { canAutoSaveOpenFile, requestEditorFileClose } from '@/lib/editor/autosave/editor-autosave'
 import {
   flushEditorViewsForSave,
   flushPendingEditorBuffer,
@@ -150,20 +148,13 @@ export function createEditorRestartSaveHandlers({
   }
 
   const handleCheckRestartLoss = (event: Event): void => {
-    // The saved session holds the text of edit tabs only.
-    const lost = filesWithUnsavedEdits(store.getState()).find((file) => file.mode !== 'edit')
-    if (!lost) {
-      return
+    // The saved session holds the text of edit tabs only, so ask about the others as closing them does.
+    for (const file of filesWithUnsavedEdits(store.getState())) {
+      if (file.mode !== 'edit') {
+        event.preventDefault()
+        requestEditorFileClose(file.id)
+      }
     }
-    event.preventDefault()
-    toast.error(
-      translate(
-        'components.editor.restartBlocked.unsavedDiff',
-        'The diff tab for {{file}} has unsaved changes that would be lost. Save or discard them, then restart or reload again.',
-        { file: lost.relativePath }
-      ),
-      { id: 'editor-restart-blocked' }
-    )
   }
 
   return { handleSaveDirtyFiles, handlePrepareHotExit, handleCheckRestartLoss }

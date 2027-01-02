@@ -26645,9 +26645,6 @@
     "editor": {
       "formatOnSave": {
         "failed": "No se pudo formatear {{file}}. Se guardará sin formatear: {{reason}}"
-      },
-      "restartBlocked": {
-        "unsavedDiff": "La pestaña de diferencias de {{file}} tiene cambios sin guardar que se perderían. Guárdalos o descártalos y vuelve a reiniciar o recargar."
       }
     },
     "tabGroup": {

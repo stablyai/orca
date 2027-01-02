@@ -26193,9 +26193,6 @@
     "editor": {
       "formatOnSave": {
         "failed": "无法格式化 {{file}}。将不经格式化直接保存：{{reason}}"
-      },
-      "restartBlocked": {
-        "unsavedDiff": "{{file}} 的差异标签页中有未保存的更改，继续会丢失。请先保存或放弃这些更改，然后再次重启或重新加载。"
       }
     },
     "tabGroup": {

@@ -28916,9 +28916,6 @@
     "editor": {
       "formatOnSave": {
         "failed": "Não foi possível formatar {{file}}. Salvando sem formatação: {{reason}}"
-      },
-      "restartBlocked": {
-        "unsavedDiff": "A aba de diff de {{file}} tem alterações não salvas que seriam perdidas. Salve ou descarte essas alterações e reinicie ou recarregue novamente."
       }
     },
     "tabGroup": {

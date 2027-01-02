@@ -7,8 +7,7 @@ import {
 } from './restart/renderer-restart-wiring'
 import {
   createUpdaterQuitAbortRelay,
-  renewRendererRestartCheckpoint,
-  UnsavedDiffRestartError
+  renewRendererRestartCheckpoint
 } from '#shared/app-lifecycle/shutdown/renderer-restart-preparation'
 import {
   formatShutdownCheckpointFailureReason,
@@ -198,7 +197,7 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
       return
     }
     // Preparation consumed the staging reason; republish so the toast names why the reload stopped.
-    if (!automatic && !(error instanceof UnsavedDiffRestartError)) {
+    if (!automatic) {
       publishShutdownCheckpointFailureReason(formatShutdownCheckpointFailureReason(error))
       window.dispatchEvent(new Event(ORCA_NATIVE_UNLOAD_FAILED_EVENT))
     }

@@ -3,6 +3,7 @@ import { requestLazyChunkRecoveryReload } from '@/app-shell/startup/lazy-chunk-r
 import { __clearSelfWriteRegistryForTests } from '@/lib/editor/external-changes/editor-self-write-registry'
 import type * as MutationClient from '@/runtime/files/mutations/runtime-file-mutation-client'
 import { createRuntimeEnvironmentSshSlice } from '@/store/slices/ssh/runtime-environment-ssh'
+import { ORCA_EDITOR_REQUEST_FILE_CLOSE_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { prepareAndInvokeAppRestart } from '../../../../../preload/renderer/restart/renderer-restart-wiring'
 import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '#shared/app-lifecycle/shutdown/renderer-shutdown-events'
@@ -64,7 +65,7 @@ it('autosaves an unstaged diff after it blocks a recovery reload', async () => {
   }
 })
 
-it('refuses a restart that would lose an unstaged diff until it is discarded', async () => {
+it('asks about an unstaged diff a restart would lose, and restarts once it is discarded', async () => {
   const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ '/repo/file.ts': 'before' }))
   const store = createEditorStore()
   store.setState({
@@ -80,13 +81,20 @@ it('refuses a restart that would lose an unstaged diff until it is discarded', a
   preload.dispatchEvent = (event) =>
     window.dispatchEvent(event instanceof CustomEvent ? new CustomEvent(event.type) : event)
   const restarted = vi.fn(async () => {})
+  const asked: string[] = []
+  window.addEventListener(ORCA_EDITOR_REQUEST_FILE_CLOSE_EVENT, (event) => {
+    if (event instanceof CustomEvent) {
+      asked.push(event.detail.fileId)
+    }
+  })
   const restart = (): Promise<void> =>
     prepareAndInvokeAppRestart(preload, restarted, async () => {})
   try {
     store.getState().setEditorDraft(file.id, 'edited')
     store.getState().markFileDirty(file.id, true)
 
-    await expect(restart()).rejects.toThrow('unsaved changes')
+    await expect(restart()).rejects.toThrow('unsaved editor changes')
+    expect(asked).toEqual([file.id])
     expect(restarted).not.toHaveBeenCalled()
     expect(store.getState().editorDrafts[file.id]).toBe('edited')
 

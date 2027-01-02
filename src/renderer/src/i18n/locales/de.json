@@ -27538,9 +27538,6 @@
     "editor": {
       "formatOnSave": {
         "failed": "{{file}} konnte nicht formatiert werden. Wird ohne Formatierung gespeichert: {{reason}}"
-      },
-      "restartBlocked": {
-        "unsavedDiff": "Der Diff-Tab für {{file}} enthält nicht gespeicherte Änderungen, die verloren gehen würden. Speichere oder verwirf sie und starte Orca dann erneut neu oder lade es neu."
       }
     },
     "tabGroup": {
