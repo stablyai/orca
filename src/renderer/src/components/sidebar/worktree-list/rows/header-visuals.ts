@@ -1,4 +1,4 @@
-import { AppWindow, CircleX, FolderTree, List, Pin } from 'lucide-react'
+import { AppWindow, CircleDot, CircleX, FolderTree, List, Pin } from 'lucide-react'
 import type React from 'react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -72,6 +72,11 @@ const ALL_GROUP_META = {
   icon: List
 } as const
 
+const ISSUE_GROUP_META = {
+  tone: 'text-foreground',
+  icon: CircleDot
+} as const
+
 const OTHER_WINDOWS_GROUP_META = {
   get label() {
     return translate('sidebar.windowMarker.inOtherWindows', 'In other windows')
@@ -104,6 +109,8 @@ export function getSidebarHeaderVisual(
       return PROJECT_GROUP_META
     case 'pr-status':
       return PR_GROUP_META[icon.prGroup]
+    case 'issue':
+      return ISSUE_GROUP_META
     case 'workspace-status': {
       const { icon: statusIcon, tone } = getWorkspaceStatusVisualMeta(
         workspaceStatuses.find((status) => status.id === icon.status) ?? icon.status,

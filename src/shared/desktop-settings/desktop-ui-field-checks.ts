@@ -302,7 +302,7 @@ export const SHARED_UI_OVERRIDES: Partial<Record<keyof PersistedUIState, UiCheck
   ),
   customPets: customPetsCheck,
   customSidekicks: customPetsCheck,
-  groupBy: withSalvage(oneOf('none', 'workspace-status', 'repo', 'pr-status'), (v) =>
+  groupBy: withSalvage(oneOf('none', 'workspace-status', 'repo', 'pr-status', 'issue'), (v) =>
     v === 'flat'
       ? { value: 'none', repaired: true }
       : v === 'parent'

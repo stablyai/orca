@@ -20,7 +20,8 @@ export const WORKSPACE_GROUP_BY_CHOICES = [
   { id: 'none', label: 'None' },
   { id: 'repo', label: 'Project' },
   { id: 'workspace-status', label: 'Status' },
-  { id: 'pr-status', label: 'PR' }
+  { id: 'pr-status', label: 'PR' },
+  { id: 'issue', label: 'Issue' }
 ] as const satisfies readonly WorkspaceViewChoice<PersistedUIState['groupBy']>[]
 
 export const WORKSPACE_SORT_BY_CHOICES = [

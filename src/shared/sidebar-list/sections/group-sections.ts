@@ -6,6 +6,7 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import { getWorkspaceStatusFromGroupKey } from '../../workspace/status/workspace-statuses'
 import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
+import { NO_ISSUE_GROUP_KEY } from './issue-group-key'
 import type { NoticeHostContext } from '../hosts/host-labels'
 import {
   getHostWorktreeIds,
@@ -150,6 +151,16 @@ export function appendOrderedGroups(
         label: definition?.label ?? workspaceStatus,
         count: group.items.length + folderPairs.length,
         icon: { kind: 'workspace-status', status: workspaceStatus },
+        ...getLaneHostWorktreeScope(group.items, folderPairs, repoOf, defaultHostId),
+        worktreeIds: group.items.map((worktree) => worktree.id)
+      }
+    } else if (groupBy === 'issue') {
+      header = {
+        type: 'header',
+        key,
+        label: group.label || (key === NO_ISSUE_GROUP_KEY ? 'No issue' : key),
+        count: group.items.length + folderPairs.length,
+        icon: { kind: 'issue', isNone: key === NO_ISSUE_GROUP_KEY },
         ...getLaneHostWorktreeScope(group.items, folderPairs, repoOf, defaultHostId),
         worktreeIds: group.items.map((worktree) => worktree.id)
       }

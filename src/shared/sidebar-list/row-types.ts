@@ -10,7 +10,7 @@ import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
 /** A child workspace on its own host: worktree IDs can repeat across paired hosts. */
 export type LineageChildRef = { readonly id: string; readonly hostId: ExecutionHostId }
 
-export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status'
+export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status' | 'issue'
 /** A row's own registration of its repo; the same repo id can be registered on several hosts. */
 export type RepoOfWorktree = (worktree: Worktree) => Repo | undefined
 export type PinnedWorktreeDisplayPolicy = 'single-location' | 'duplicate-in-groups'
@@ -27,6 +27,7 @@ export type SidebarHeaderIcon =
   | { kind: 'all' }
   | { kind: 'project' }
   | { kind: 'pr-status'; prGroup: PRGroupKey }
+  | { kind: 'issue'; isNone?: boolean }
   | { kind: 'workspace-status'; status: WorkspaceStatus }
   | { kind: 'other-windows' }
 
