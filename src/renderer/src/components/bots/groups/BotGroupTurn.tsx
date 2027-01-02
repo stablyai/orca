@@ -315,6 +315,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
           completedByTurn: working || subagentOpen ? {} : { [turn.operationId]: status }
         },
         expandedTurnKeys: expandedKeys,
+        foldResolvedApprovals: true,
         turnDiffs: new Map(),
         isWorking: scope.working,
         lifecycleWorking: scope.working,
