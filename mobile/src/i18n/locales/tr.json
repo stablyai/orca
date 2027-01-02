@@ -1896,6 +1896,7 @@
       "downloadShort": "{{size}} MB indirme"
     },
     "stateCard": {
+      "paused": "{{bot}}, siz devam ettirene kadar mesaj almaz.",
       "unpaired": "{{host}} artık bu telefonu kabul etmiyor.",
       "savedAt": "Sohbet {{time}} itibarıyla",
       "sentence": "{{text}}. "
@@ -4662,7 +4663,8 @@
       "items": "Öğeler",
       "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
       "tabsAndFiles": "Sekmeler ve dosyalar",
-      "notPaired": "Eşleştirilmedi"
+      "notPaired": "Eşleştirilmedi",
+      "limitReached": "Sınıra ulaşıldı"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",

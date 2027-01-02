@@ -2008,6 +2008,7 @@
       "downloadShort": "Загрузка {{size}} МБ"
     },
     "stateCard": {
+      "paused": "{{bot}} не принимает сообщения, пока вы не возобновите его работу.",
       "unpaired": "{{host}} больше не принимает этот телефон.",
       "savedAt": "Данные чата: {{time}}",
       "sentence": "{{text}}. "
@@ -4922,7 +4923,8 @@
       "items": "Элементы",
       "itemsNeedYou": "Элементы, вас ждут: {{count}}",
       "tabsAndFiles": "Вкладки и файлы",
-      "notPaired": "Нет сопряжения"
+      "notPaired": "Нет сопряжения",
+      "limitReached": "Лимит исчерпан"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "История агентов",

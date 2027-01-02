@@ -1968,6 +1968,7 @@
       "downloadShort": "Download von {{size}} MB"
     },
     "stateCard": {
+      "paused": "{{bot}} nimmt erst wieder Nachrichten an, wenn du den Bot fortsetzt.",
       "unpaired": "{{host}} akzeptiert dieses Telefon nicht mehr.",
       "savedAt": "Chat-Stand: {{time}}",
       "sentence": "{{text}}. "
@@ -4742,7 +4743,8 @@
       "quickCommands": "Schnellbefehle",
       "items": "Einträge",
       "tabsAndFiles": "Tabs und Dateien",
-      "notPaired": "Nicht gekoppelt"
+      "notPaired": "Nicht gekoppelt",
+      "limitReached": "Limit erreicht"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Agentenverlauf",

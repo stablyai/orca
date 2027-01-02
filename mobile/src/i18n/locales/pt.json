@@ -2024,6 +2024,7 @@
       "downloadShort": "Download de {{size}} MB"
     },
     "stateCard": {
+      "paused": "{{bot}} não recebe mensagens até você retomá-lo.",
       "unpaired": "{{host}} não aceita mais este telefone.",
       "savedAt": "Chat atualizado: {{time}}",
       "sentence": "{{text}}. "
@@ -4868,7 +4869,8 @@
       "quickCommands": "Comandos rápidos",
       "items": "Itens",
       "tabsAndFiles": "Abas e arquivos",
-      "notPaired": "Não pareado"
+      "notPaired": "Não pareado",
+      "limitReached": "Limite atingido"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Histórico de Agentes",

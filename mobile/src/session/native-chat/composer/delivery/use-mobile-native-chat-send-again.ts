@@ -87,7 +87,9 @@ export function useMobileNativeChatSendAgain(
   return {
     sendRef,
     send: async (text, intent) => {
-      const own = key !== null && (readMobileNativeChatDraft(key)?.text ?? '') === text
+      // A queued send brings its own content, so it is never the box's, even with the same words.
+      const own =
+        key !== null && !intent?.queued && (readMobileNativeChatDraft(key)?.text ?? '') === text
       const box = own ? readBox(key) : null
       const accepted = await send(text, intent)
       // A goal stays with Send, which knows whether the box is still setting one.

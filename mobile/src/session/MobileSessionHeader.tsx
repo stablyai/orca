@@ -10,6 +10,8 @@ import { useRefreshHint } from '../query/refresh-hint'
 import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useRedial } from '../components/host-connection/use-redial'
 import { sessionChatStatusWord } from './session-connection-verdict'
+import { pickMobileNativeChatState } from './native-chat/status/mobile-native-chat-state'
+import { useMobileNativeChatLimitReached } from './native-chat/status/use-mobile-native-chat-usage-limit'
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import {
   MobileSessionHeaderMoreMenu,
@@ -140,18 +142,31 @@ function useOpeningTab(
 
 /** What is wrong with the open chat, in a word and as the header's line; null while nothing is. */
 function useChatState(
-  { bot, presentation, workspace }: MobileSessionHeaderController,
+  { bot, nativeChat, presentation, workspace }: MobileSessionHeaderController,
   inChat: boolean,
-  connectionIssue: boolean
+  { connectionIssue, paused }: { connectionIssue: boolean; paused: boolean }
 ): { word: string; line: string } | null {
   const t = useMobileTranslation()
-  const { routeBot } = bot
-  if (!inChat || !connectionIssue) {
+  const { nativeChatUsageLimit, nativeChatStartFailureId } = nativeChat.nativeChatController
+  const state = pickMobileNativeChatState({
+    outage: connectionIssue,
+    paused,
+    startFailed: nativeChatStartFailureId !== null,
+    limit: useMobileNativeChatLimitReached(nativeChatUsageLimit)
+  })
+  // A failed start or send changes nothing about the chat itself.
+  const word =
+    state === 'outage'
+      ? sessionChatStatusWord(presentation.connectionVerdict, presentation.presentedConnState, t)
+      : state === 'paused'
+        ? bot.botStatus?.line
+        : state === 'limit'
+          ? t('session.header.limitReached', 'Limit reached')
+          : undefined
+  if (!inChat || !word) {
     return null
   }
-  const { connectionVerdict, presentedConnState } = presentation
-  const word = sessionChatStatusWord(connectionVerdict, presentedConnState, t)
-  const place = routeBot?.bot.name ?? workspace.worktreeName
+  const place = bot.routeBot?.bot.name ?? workspace.worktreeName
   return { word, line: place ? `${place} · ${word}` : word }
 }
 
@@ -161,7 +176,8 @@ export function MobileSessionHeader({
   summaries,
   sidebar,
   motion,
-  connectionIssue
+  connectionIssue,
+  paused
 }: {
   controller: MobileSessionHeaderController
   summaries: MobileSessionTabSummaryChannel
@@ -169,6 +185,8 @@ export function MobileSessionHeader({
   motion: SessionPageMotion
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
   connectionIssue: boolean
+  /** The open chat is one of a paused bot's own. */
+  paused: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -183,7 +201,7 @@ export function MobileSessionHeader({
   const answering = presentation.showConnectionRetry && redialing
   // A chat has the state in a word here and the way on above its message box.
   const inChat = controller.nativeChat.showNativeChat && !pendingTab
-  const chat = useChatState(controller, inChat, connectionIssue)
+  const chat = useChatState(controller, inChat, { connectionIssue, paused })
   const showConnectionRetry = presentation.showConnectionRetry && !answering && !inChat
   const terminalSummary = answering
     ? mobileSessionStatusLabel('reconnecting', t)

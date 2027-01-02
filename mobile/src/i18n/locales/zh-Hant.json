@@ -1892,6 +1892,7 @@
       "downloadShort": "下載 {{size}} MB"
     },
     "stateCard": {
+      "paused": "繼續 {{bot}} 之前，它不會接收訊息。",
       "unpaired": "{{host}} 不再接受這支手機。",
       "savedAt": "聊天內容截至 {{time}}",
       "sentence": "{{text}}。"
@@ -4666,7 +4667,8 @@
       "quickCommands": "快速命令",
       "items": "項目",
       "tabsAndFiles": "分頁與檔案",
-      "notPaired": "未配對"
+      "notPaired": "未配對",
+      "limitReached": "已達上限"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "代理程式歷史記錄",
