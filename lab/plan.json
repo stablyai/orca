@@ -1,4 +1,5 @@
 {
+  "run": 2,
   "version": "1.4.330",
   "jobs": [
     { "arch": "x64", "round": 1, "arms": "node bun node2 bun2" },

@@ -84,9 +84,9 @@ await step(
     await k.five()
     n.daemon = await d.until('daemon', () => k.right(), 8000)
     n.sha = d.sh(`sha256sum ${process.env.APPFILE}`).slice(0, 64)
-    n.agent = await at().evaluate(() => navigator.userAgent)
+    n.version = await d.api('window.api.updater.getVersion()')
     d.must(n.sha === process.env.APPSHA, `another app file: ${n.sha}`)
-    d.must(n.agent.includes(`/${process.env.V} `), `another app version: ${n.agent}`)
+    d.must(n.version === process.env.V, `another app version: ${n.version}`)
     cdp = await at().context().newCDPSession(at())
   },
   F
