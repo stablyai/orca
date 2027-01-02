@@ -16,6 +16,7 @@ import {
   slackOffersOnly
 } from '#shared/bots/slack-orca-setup'
 import { TextField } from '../../components/composer-input/TextField'
+import { failToast } from '../../components/feedback/fail-toast'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -99,6 +100,18 @@ export function MobileBotSlackSetup(props: {
     } else {
       setAccessPasted(false)
       setToken(text)
+    }
+  }
+  // Empty also covers a refused iOS paste.
+  const paste = async () => {
+    const text = await clipboard.readText().catch(() => '')
+    if (text.trim()) {
+      take(text)
+    } else {
+      failToast(
+        props.showToast,
+        t('session.useTerminalPaste.clipboardReadFailed', "Couldn't read the clipboard")
+      )
     }
   }
   // Only text that lands at once is a paste; typed text waits for Create.
@@ -301,12 +314,7 @@ export function MobileBotSlackSetup(props: {
                   <MobileBotTextButton
                     label={t('bots.slack.token.paste', 'Paste')}
                     disabled={!props.online}
-                    onPress={() =>
-                      void clipboard
-                        .readText()
-                        .then(take)
-                        .catch(() => {})
-                    }
+                    onPress={() => void paste()}
                   />
                 }
               />

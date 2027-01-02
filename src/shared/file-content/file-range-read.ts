@@ -2,7 +2,7 @@
 export const MAX_FILE_RANGE_READ_BYTES = 256 * 1024
 
 /** Distinguish invalid range requests from unreadable-file failures. */
-export class FileRangeReadRequestError extends Error {
+class FileRangeReadRequestError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'FileRangeReadRequestError'

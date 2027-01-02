@@ -48,7 +48,7 @@ function useInstalledPluginContributionSource(
         failed: Boolean(failures[pluginSyntaxRevisionKey(syntax)])
       })),
       languagePacks: ours(languagePacks),
-      panels: plugin.panels.map((panel) => panel.title),
+      panels: plugin.panels,
       customEditors: plugin.customEditors ?? [],
       vmRecipes: plugin.vmRecipes?.map((recipe) => recipe.name) ?? [],
       newFiles: plugin.newFiles ?? [],

@@ -31,7 +31,7 @@ export function runBootstrapSplitInMain(args: {
       tabId: args.tabId,
       sourceLeafId: targetPane.leafId,
       direction: 'vertical',
-      initialSize: splitPaneFirstSize(targetPane.terminal, 'vertical'),
+      initialSize: splitPaneFirstSize(targetPane, 'vertical'),
       keepSourceFocused: true,
       command: issueCommandSplit.command,
       ...(issueCommandSplit.env ? { env: issueCommandSplit.env } : {})

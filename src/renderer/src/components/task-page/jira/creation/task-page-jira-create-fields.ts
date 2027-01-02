@@ -34,6 +34,18 @@ export function isJiraScalarUserCreateField(field: JiraCreateField): boolean {
   return field.schema?.type === 'user'
 }
 
+export function isJiraMultilineCreateField(field: JiraCreateField): boolean {
+  const type = field.schema?.type
+  return (
+    !field.allowedValues?.length &&
+    type !== 'user' &&
+    type !== 'issuelink' &&
+    type !== 'array' &&
+    type !== 'number' &&
+    (field.schema?.custom?.includes(':textarea') || type === 'textarea')
+  )
+}
+
 /** Send user-field keys because the host cannot infer user IDs from string values. */
 function getJiraUserCreateFieldKeys(fields: readonly JiraCreateField[]): string[] {
   return fields.filter(isJiraUserCreateField).map((field) => field.key)
@@ -127,13 +139,13 @@ function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: string): 
     const numberValue = Number(trimmed)
     return Number.isFinite(numberValue) ? numberValue : trimmed
   }
-  if (field.schema?.custom?.includes(':textarea') || field.schema?.type === 'textarea') {
+  if (isJiraMultilineCreateField(field)) {
     return buildJiraCreateTextAdf(trimmed)
   }
   return trimmed
 }
 
-export function buildJiraCreateCustomFields(
+function buildJiraCreateCustomFields(
   fields: readonly JiraCreateField[],
   values: Record<string, string>
 ): Record<string, unknown> | undefined {

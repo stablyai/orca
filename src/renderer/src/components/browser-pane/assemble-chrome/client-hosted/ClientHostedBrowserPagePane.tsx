@@ -268,6 +268,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
         loading,
         canGoBack,
         canGoForward,
+        replacedEntry: state.kind === 'in-page' ? state.replacedEntry : undefined,
         loadError: activeLoadFailure
       })
       const current = readCurrentPage()

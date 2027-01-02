@@ -287,7 +287,10 @@ export async function installOnJournal(
     get: store.getRecord,
     list: store.listRecords,
     endPooledRunPart: (sessionId, workload) =>
-      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload }),
+    noteRunIdleStopped: (sessionId, instance, relayId) =>
+      store.updateRecord(sessionId, { kind: 'run-idle-stopped', instance, relayId }),
+    holdsUnreadablePlacement: store.holdsUnreadablePlacement
   })
   const stopTabs = watchEmptyChatRows(host, deps)
   const stopCodexProofPruning = store.onRecordsChanged(pruneSharedCodexProofs)

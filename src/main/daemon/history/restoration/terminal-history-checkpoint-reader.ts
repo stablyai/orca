@@ -12,7 +12,7 @@ import type { TerminalModes } from '../../protocol/terminal-modes'
 import { parseTerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
 import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
-export type TerminalHistoryCheckpointRead =
+type TerminalHistoryCheckpointRead =
   | { status: 'missing'; couldNotRead?: true }
   | { status: 'readable'; checkpoint: TerminalCheckpointFile }
   | { status: 'unreadable'; couldNotRead?: true }

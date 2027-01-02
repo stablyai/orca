@@ -99,6 +99,11 @@ export function parseUnmetGlibcVersion(loaderError: string): string | null {
   return match ? match[1] : null
 }
 
+export function parseUnmetCxxVersion(loaderError: string): string | null {
+  const match = loaderError.match(/((?:GLIBCXX_|CXXABI_)[0-9][0-9.]*)'? not found/)
+  return match ? match[1] : null
+}
+
 export function parseNodeAbiMismatch(loaderError: string): { built: string; host: string } | null {
   const match = loaderError.match(/NODE_MODULE_VERSION\s+(\d+)\D+NODE_MODULE_VERSION\s+(\d+)/)
   return match ? { built: match[1], host: match[2] } : null
@@ -114,7 +119,9 @@ export function parseIncompatibleArchitecture(
   if (machO) {
     return { built: machO[1], host: machO[2] }
   }
-  if (/invalid ELF header|wrong ELF class|Exec format error|ELFCLASS(?:32|64)/.test(loaderError)) {
+  if (
+    /invalid ELF header|wrong ELF class|[Ee]xec format error|ELFCLASS(?:32|64)/.test(loaderError)
+  ) {
     return { built: null, host: null }
   }
   return null

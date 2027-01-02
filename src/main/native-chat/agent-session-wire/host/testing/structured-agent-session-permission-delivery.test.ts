@@ -1,3 +1,4 @@
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import { expect, it } from 'vitest'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -399,6 +400,29 @@ it('still publishes the applied model when the next idle option write fails', as
     expect(publications).toBe(1)
   } finally {
     releaseModelWrite()
+    await rig.dispose()
+  }
+})
+
+it('uses Ask when a team rule blocks Full access while the handover is saved', async () => {
+  const rig = await createQueuedMessageTestRig({
+    wrapAdapter: (base) => ({ ...base, permissionModeRequiresAcquisition: () => false })
+  })
+  try {
+    await setPermission(rig, 'full-access', HOST_TEST_NOW + 1)
+    const writes: AgentChatPermissionChoice[] = []
+    rig.dispatch.mockImplementationOnce(async ({ admitFreshInput }) => {
+      await admitFreshInput!((mode) => {
+        queueMicrotask(() => setAgentFullAccessPolicy(() => true))
+        return { kind: 'write', send: async () => writes.push(mode) }
+      })
+      return { state: 'admitted' }
+    })
+    const id = await rig.workingSend()
+    await eventually(async () => expect(writes).toEqual(['ask']))
+    await rig.settleAccepted(id, 'safe')
+  } finally {
+    setAgentFullAccessPolicy(() => false)
     await rig.dispose()
   }
 })

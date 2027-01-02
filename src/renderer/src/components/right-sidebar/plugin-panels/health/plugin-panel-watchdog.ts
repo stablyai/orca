@@ -19,7 +19,7 @@ const UNANSWERED_PING_LIMIT = 3
 const monotonicNow = (): number =>
   typeof globalThis.performance?.now === 'function' ? globalThis.performance.now() : Date.now()
 
-export type PanelWatchdogOptions = {
+type PanelWatchdogOptions = {
   /** A guest's promise settles once main has relayed the ping, so a stalled main leaves it pending. */
   sendPing: (pingId: number) => Promise<void> | void
   onUnresponsive: () => void
@@ -27,7 +27,7 @@ export type PanelWatchdogOptions = {
   pongTimeoutMs?: number
 }
 
-export type PanelWatchdog = {
+type PanelWatchdog = {
   start(): void
   stop(): void
   handlePong(pingId: number): void

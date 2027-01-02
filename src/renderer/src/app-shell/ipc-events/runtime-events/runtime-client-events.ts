@@ -1,3 +1,4 @@
+import { forgetSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import type {
   RuntimeClientEvent,
   RuntimeClientEventStreamMessage
@@ -11,7 +12,7 @@ import { subscribeRuntimeEnvironment } from '../../../runtime/rpc/environment-re
 import { answerBrowserClientHostRequest } from '../../../runtime/browser/client-hosting/browser-client-host-request-answer'
 import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host-pr-auto-refresh-cadence-sync'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
-import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { emitProviderAccountOrderChanged } from '@/lib/provider-accounts/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -131,6 +132,9 @@ function handleRuntimeClientEventResponse(
   if (message.type === 'settingsChanged') {
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
+    }
+    if (Array.isArray(message.keys) && message.keys.includes('aiVaultSearch')) {
+      forgetSessionSearchConsent(environmentId)
     }
     if (
       Array.isArray(message.keys) &&

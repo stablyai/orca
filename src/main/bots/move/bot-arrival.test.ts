@@ -40,6 +40,8 @@ const chatOf = (sessionId: string, file = sessionId, copy = 1): ArrivedChat => (
   worktree: 'id:none',
   agent: 'codex'
 })
+// Windows makes links only for some users.
+const canLink = process.platform !== 'win32'
 const input = { name: 'Scout', agent: 'codex' } as const
 
 let root: string
@@ -178,6 +180,7 @@ describe('a bot that moves here', () => {
       expect(await first.arrivals.open(move)).toBe('absent')
       expect(await first.arrivals.cancel(move)).toBe('absent')
       expect(first.live()).toEqual([])
+      await first.store.flushPendingOrThrowAsync()
       await first.stop()
 
       const second = start()
@@ -188,10 +191,31 @@ describe('a bot that moves here', () => {
       expect(second.live()).toContainEqual([BOT_ID, 'Scout 2'])
       expect([second.store.getFolderWorkspaces().length, homes().length]).toEqual([2, 2])
       const bot = second.bots.list().find(({ id }) => id === BOT_ID)
+      const home = second.store
+        .getFolderWorkspaces()
+        .find(({ id }) => id === bot!.folderWorkspaceId)
+      expect(home?.name).toBe('Scout 2')
       expect(textOf('bots', bot!.folder, 'SOUL.md')).toBe('I am Scout')
       expect(waiting()).toEqual([])
     }
   )
+
+  it('leaves the folder alone that another bot has made in its place after a stop', async () => {
+    const first = start()
+    await arrive(first)
+    first.deps.filesystem.writeText = async () => {
+      throw new Error('stopped')
+    }
+    await first.arrivals.open(move)
+    await first.stop()
+    rmSync(join(root, 'bots', 'scout'), { recursive: true })
+
+    const second = start()
+    const other = await second.bots.create({ name: 'Scout', agent: 'codex' })
+    await second.arrivals.resume()
+    expect(JSON.parse(textOf('bots', 'scout', 'bot.json')).id).toBe(other.id)
+    expect(second.live()).toEqual([[other.id, 'Scout']])
+  })
 
   it('does not go live on a decision that did not reach the disk', async () => {
     const first = start()
@@ -239,7 +263,7 @@ describe('a bot that moves here', () => {
     expect(existsSync(join(root, 'arriving-bots'))).toBe(false)
   })
 
-  it.each(['open', 'cancel'] as const)(
+  it.skipIf(!canLink).each(['open', 'cancel'] as const)(
     'writes and deletes nothing through a link or in a folder that was there on %s',
     async (act) => {
       const outside = join(root, 'outside')
@@ -300,7 +324,7 @@ describe('a bot that moves here', () => {
     expect(store.getBotsIncludingPending().map(({ name }) => name)).toEqual(['Other', 'Offered'])
   })
 
-  it.each(['a link', 'a file'])(
+  it.each(canLink ? ['a link', 'a file'] : ['a file'])(
     'refuses a memory that is %s while the move can still be called off',
     async (kind) => {
       const first = start()
@@ -339,7 +363,7 @@ describe('a bot that moves here', () => {
     expect(store.parts.bots.getBotArrivals()).toEqual([])
   })
 
-  it('goes live when the bots folder is a link to another place', async () => {
+  it.skipIf(!canLink)('goes live when the bots folder is a link to another place', async () => {
     mkdirSync(join(root, 'elsewhere', 'real'), { recursive: true })
     symlinkSync(join(root, 'elsewhere', 'real'), join(root, 'bots'))
     const first = start()

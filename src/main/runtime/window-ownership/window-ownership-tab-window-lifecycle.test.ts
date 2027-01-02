@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
@@ -14,6 +14,7 @@ import {
 import { applyLayoutCommand } from '#shared/workspace-layout/workspace-layout-commands'
 import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
 import '#shared/workspace-layout/persistence/workspace-layout-save'
+import { noteWorkspaceRemovedInOrca } from '../../workspaces/removal/workspaces-removed-in-orca'
 import { WindowOwnershipService } from './window-ownership'
 import type { MainOwnershipReleaseResponse, WindowOwnershipPorts } from './window-ownership-ports'
 
@@ -63,7 +64,7 @@ function harness(
   let releaseOverride:
     | ((
         windowKey: string,
-        request: { transferId: string; tabIds?: readonly string[] }
+        request: { transferId: string; tabIds?: readonly string[]; unsavedTextTo?: string }
       ) => Promise<MainOwnershipReleaseResponse | null>)
     | null = null
 
@@ -292,4 +293,28 @@ describe('tab window transfer failure and crash recovery lifecycle', () => {
     expect(h.service.groups.ownerOfTab(WS_ID, h.b)).toBe(tabWindow)
     expect(h.holders.get('pty-b')).toBe(tabWindow)
   })
+
+  it.each([
+    { removedBy: 'the command line', unsavedTextUnasked: true, offeredIn: [MAIN_WINDOW_KEY] },
+    { removedBy: 'the dialog that asked', unsavedTextUnasked: false, offeredIn: [] }
+  ])(
+    'hands over unsaved text before closing the window of a workspace removed by $removedBy',
+    async ({ unsavedTextUnasked, offeredIn }) => {
+      const h = harness()
+      const tabWindow = await h.popOut(h.b)
+      const offers: { to: string; stillOpen: boolean }[] = []
+      h.setReleaseOverride(async (windowKey, request) => {
+        if (request.unsavedTextTo !== undefined) {
+          offers.push({ to: request.unsavedTextTo, stillOpen: h.live.has(windowKey) })
+        }
+        return { transferId: request.transferId, heldInput: {} }
+      })
+
+      noteWorkspaceRemovedInOrca(WS, HOST, { unsavedTextUnasked })
+      h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS })
+      await vi.waitFor(() => expect(h.live.has(tabWindow)).toBe(false))
+
+      expect(offers).toEqual(offeredIn.map((to) => ({ to, stillOpen: true })))
+    }
+  )
 })
