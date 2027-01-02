@@ -21,7 +21,7 @@ import {
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
-import { getRepositoryLocalCommandsSectionId } from '../../settings/repository/repository-settings-targets'
+import { getRepositoryLocalCommandsSectionId } from '@/lib/settings/repository-settings-targets'
 import { prepareSetupGuideWorkspaceTour } from '../../contextual-tours/workspace-creation-tour-handoff'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'

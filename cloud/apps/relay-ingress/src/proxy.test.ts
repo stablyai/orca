@@ -134,10 +134,13 @@ describe('ingress proxy', () => {
       'x-forwarded-for': '1.2.3.4',
       'x-edge-origin': 'https://evil.example'
     }
-    const response = await call('GET', '/health', forged)
+    // The edge can refuse phones that added this address themselves only if their marker arrives.
+    const marker = { 'x-orca-relay-fallback': '1' }
+    const response = await call('GET', '/health', { ...forged, ...marker })
     expect(response).toEqual({ status: 200, body: 'edge says hi' })
     const headers = seen.headers.at(-1)!
     expect(headers.host).toMatch(/^127\.0\.0\.1:\d+$/)
+    expect(headers).toMatchObject(marker)
     expect(headers['x-orca-client-ip']).toBeUndefined()
     expect(headers['x-orca-client-country']).toBeUndefined()
     expect(headers['cf-connecting-ip']).toBeUndefined()
