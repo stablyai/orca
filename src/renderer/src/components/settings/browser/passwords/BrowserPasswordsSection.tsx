@@ -111,12 +111,10 @@ function BrowserPasswordsProfile({
 
   const visibleEntries = useMemo(() => {
     const searchWords = toSearchWords(query)
-    return searchWords.length > 0
-      ? view.entries.filter((item) => {
-          const text = foldSearchText(`${item.origin}\n${item.username}`)
-          return searchWords.every((word) => includesComposedSearchText(text, word))
-        })
-      : view.entries
+    return view.entries.filter((item) => {
+      const text = foldSearchText(`${item.origin}\n${item.username}`)
+      return searchWords.every((word) => includesComposedSearchText(text, word))
+    })
   }, [view.entries, query])
 
   const runImport = async (run: () => Promise<BrowserPasswordImportResult>): Promise<void> => {
