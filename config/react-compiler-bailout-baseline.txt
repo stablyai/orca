@@ -6,7 +6,6 @@
 1 src/renderer/src/components/agent-session-continuation/AgentSessionContinuationDialog.tsx
 1 src/renderer/src/components/agent/AgentLaunchPickerMenuRow.tsx
 2 src/renderer/src/components/agent/agent-launch-picker-drafts.ts
-1 src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts
 1 src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx
 1 src/renderer/src/components/agent/launch-settings/AgentLaunchChoiceEditor.tsx
 1 src/renderer/src/components/agent/settings-dialog/AgentSettingsDialog.tsx
