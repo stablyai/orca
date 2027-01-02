@@ -33,6 +33,7 @@ import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { BotChatShareMark } from './BotChatShareMark'
+import { botItemStatusName } from '#shared/bots/items/bot-item-status-name'
 import { openWorkspaceChatRow } from '../chats/bot-session-open'
 
 function replyStatus(t: ReturnType<typeof useTranslate>, chat: BotChatTreeChat): string {
@@ -119,15 +120,21 @@ function BotChatPreview({
           : null)
   // A teammate's Home is titled by their name already.
   const person = hidePerson || chat.homeOf ? null : (chat.person?.name ?? null)
+  // A search that found the chat by one of its items says which, in place of where and what was said.
+  const item = chat.matchedItem
   const parts: { key: string; node: React.ReactNode }[] = [
     { key: 'status', node: status },
-    { key: 'place', node: botChatPlace(chat) },
+    {
+      key: 'item',
+      node: item ? `#${item.number} ${botItemStatusName(item.status, t)} · ${item.title}` : null
+    },
+    { key: 'place', node: item ? null : botChatPlace(chat) },
     {
       key: 'person',
       node: person ? <span className="text-foreground/80">{person}</span> : null
     },
     { key: 'closed', node: closed },
-    { key: 'preview', node: preview }
+    { key: 'preview', node: item ? null : preview }
   ].filter((part) => part.node)
   return (
     <>

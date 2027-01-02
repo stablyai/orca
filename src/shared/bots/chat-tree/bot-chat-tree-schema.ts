@@ -15,6 +15,7 @@ import type {
   BotChatTreeWorker
 } from './bot-chat-tree'
 import type { BotChatSearchResult } from '../chats/bot-chat-search'
+import { BOT_ITEM_STATUSES } from '../items/bot-items'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 const WORKER_STATES = hostUnionArms<BotChatTreeWorker['state']>({
@@ -106,6 +107,10 @@ const chatSchema = lazyZodSchema(() =>
     ),
     foldableRunOf: salvagedOptional('foldableRunOf', z.string()),
     preview: salvagedOptional('preview', z.string()),
+    matchedItem: salvagedOptional(
+      'matchedItem',
+      z.looseObject({ number: z.number(), title: z.string(), status: z.enum(BOT_ITEM_STATUSES) })
+    ),
     person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() })),
     sharedWith: salvagedOptional(
       'sharedWith',

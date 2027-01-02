@@ -1,6 +1,6 @@
 // A bot's chat search over everything its host holds: every chat by title, place and last message,
 // and every worker by title. The host runs it.
-import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
+import type { BotChatTreeChat, BotChatTreeItem } from '../chat-tree/bot-chat-tree'
 import { isBotGroupMemberSession } from '../groups/bot-group'
 import {
   botSearchPhraseMatcher,
@@ -16,6 +16,9 @@ export const BOT_CHAT_SEARCH_WORKERS_PER_CHAT = 8
 /** Matching gives the event loop a turn this often. */
 const MATCH_SLICE_MS = 8
 
+/** An item and the chat that owns it, as a search matches it. */
+export type BotChatItem = BotChatTreeItem & { chatId: string }
+
 export type BotChatSearchChat = {
   chatId: string
   title: string
@@ -23,6 +26,8 @@ export type BotChatSearchChat = {
   preview?: string
   origin?: BotChatTreeChat['origin']
   closed?: boolean
+  /** The items it owns, newest activity first. */
+  items?: readonly BotChatTreeItem[]
 }
 
 export type BotChatSearchWorker = {
@@ -57,8 +62,36 @@ function addWorkerKey(keys: Map<string, string[]>, worker: BotChatSearchWorker):
   }
 }
 
+/** The number a query of the form `370` or `#370` asks for. */
+function queriedItemNumber(needle: string): string | undefined {
+  return /^#?(\d+)$/.exec(needle)?.[1]
+}
+
+/** Finds the item a query names in a chat's items: `370` or `#370` is that number exactly (else a
+ *  title holding the text); other text is part of a title, the whole phrase before the words in any
+ *  order. Built once per search. */
+export function botChatItemMatcher(
+  query: string,
+  folds: BotSearchFolds = new Map()
+): (items: readonly BotChatTreeItem[] | undefined) => BotChatTreeItem | undefined {
+  const number = queriedItemNumber(query.trim())
+  const hasPhrase = botSearchPhraseMatcher(query, folds)
+  const hasWords = botSearchTextMatcher(query, folds)
+  return (items) => {
+    if (!hasPhrase || !items) {
+      return undefined
+    }
+    return (
+      (number === undefined ? undefined : items.find((item) => String(item.number) === number)) ??
+      items.find((item) => hasPhrase(item.title)) ??
+      items.find((item) => hasWords(item.title))
+    )
+  }
+}
+
 /** The first `limit` chats that match, and how many more do: whole-phrase matches, then those with
- *  only the query's words, each in the order given (the list's). */
+ *  only the query's words, each in the order given (the list's). The owner of an item asked for by
+ *  number is always among them. */
 export async function matchBotChats(
   chats: readonly BotChatSearchChat[],
   workers: readonly BotChatSearchWorker[],
@@ -80,10 +113,12 @@ export async function matchBotChats(
   if (!hasPhrase) {
     return { matches: [], more: 0 }
   }
+  const number = queriedItemNumber(query.trim())
   // A group room session is its room's, not one of the bot's chats: only its workers match.
   const chatHit = (chat: BotChatSearchChat, hit: TextHit): boolean =>
     !isBotGroupMemberSession(chat.chatId) &&
-    (hit(chat.title) ||
+    (chat.items?.some((item) => String(item.number) === number || hit(item.title)) ||
+      hit(chat.title) ||
       (chat.originLabel !== undefined && hit(chat.originLabel)) ||
       (chat.preview !== undefined && hit(chat.preview)) ||
       (contentChatIds?.has(chat.chatId) ?? false))
@@ -163,5 +198,19 @@ export async function matchBotChats(
     }
   }
   const matches = [...phraseMatches, ...wordMatches]
-  return { matches: matches.slice(0, limit), more: Math.max(0, matches.length - limit) }
+  const kept = matches.slice(0, limit)
+  const owner =
+    number === undefined
+      ? undefined
+      : chats.find(
+          (chat) =>
+            !isBotGroupMemberSession(chat.chatId) &&
+            chat.items?.some((item) => String(item.number) === number)
+        )
+  // Newer matches must not push the queried item's owner past the limit.
+  const ownerAt = owner ? matches.findIndex((match) => match.chatId === owner.chatId) : -1
+  if (ownerAt >= limit) {
+    kept[limit - 1] = matches[ownerAt]!
+  }
+  return { matches: kept, more: Math.max(0, matches.length - limit) }
 }

@@ -11,6 +11,7 @@ import {
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { botChatTreeForViewer } from './bot-chat-tree-viewer'
 import { runtimeBotChatSearchHost, searchBotChats } from '../chats/bot-chat-search-host'
+import { matchBotChats } from '#shared/bots/chats/bot-chat-search'
 import { rig, settleTeammateRig, TEAMMATE } from '../team-share/teammate-tabs.test-support'
 import { sessionCreator, stampedDispatch } from '../team-share/home-worker-start.test-support'
 import { readSharedBotChatTreeParts } from './bot-chat-tree-host'
@@ -169,7 +170,10 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
     bots: () => [makeTestBot({ id: 'bot-1' })],
     treeParts: async () => parts,
     contentMatches: async () => [],
-    dispatchWorkers: async () => []
+    dispatchWorkers: async () => [],
+    chatItems: async () => [
+      { chatId: 'release', number: 370, title: 'Secret rollout', status: 'needs_you' as const }
+    ]
   }
   const params = { botId: 'bot-1', query: 'release' }
   const mine = await searchBotChats(host, params)
@@ -177,6 +181,12 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
   expect(mine.chats[0]).toMatchObject({ unread: true, tab: true })
   expect(shared.chats[0]?.unread).toBe(false)
   expect(shared.chats[0]?.tab).toBeUndefined()
+  const byItem = { botId: 'bot-1', query: '#370' }
+  expect((await searchBotChats(host, byItem)).chats[0]?.matchedItem?.title).toBe('Secret rollout')
+  expect(
+    (await searchBotChats(host, byItem, { person: 'owner', teammateReads: true })).chats
+  ).toEqual([])
+  expect((await searchBotChats(host, { botId: 'bot-1', query: '37' })).chats).toEqual([])
 })
 
 it('lists to a team’s Member, and finds, only their own workers, whoever’s chat those stand under', async () => {
@@ -221,4 +231,20 @@ it('lists to a team’s Member, and finds, only their own workers, whoever’s c
   ]
   expect(await seen()).toEqual({ own: [yes, yes], others: [yes, yes, yes, yes] })
   expect(await seen({ accountId })).toEqual({ own: [yes, yes], others: [no, no, no, no] })
+})
+
+it('keeps the chat owning a queried item number within the search limit', async () => {
+  const owning = (chatId: string, number: number, title: string) => ({
+    chatId,
+    title: chatId,
+    items: [{ number, title, status: 'done' as const }]
+  })
+  const chats = [
+    owning('newer-100', 100, 'Review PR #100'),
+    owning('newer-101', 101, 'Review PR #101'),
+    owning('oldest', 1, 'Audit payouts')
+  ]
+  const { matches, more } = await matchBotChats(chats, [], '#1', { limit: 2 })
+  expect(matches.map((match) => match.chatId)).toEqual(['newer-100', 'oldest'])
+  expect(more).toBe(1)
 })
