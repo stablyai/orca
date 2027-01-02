@@ -493,6 +493,11 @@
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
         "failed": "Could not save the new sidebar. Try again."
+      },
+      "statusTip": {
+        "title": "Group threads by status",
+        "body": "See at a glance what needs you and what’s done. Change it anytime in Thread options.",
+        "accept": "Group by status"
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -2183,6 +2188,10 @@
       "approveForMe": "approve for me",
       "agentStatusHooks": {
         "wslDescription": "Show when agents are working, waiting or done. Turning this off stops Orca’s status hooks on this WSL host; hook entries shared with the Windows bridge stay in place."
+      },
+      "codexAppVisibility": {
+        "title": "Hide Codex chats from the ChatGPT app",
+        "description": "Keep new Codex chats out of the Codex and ChatGPT apps' chat lists, as bot and worker chats already are. Needs Codex 0.169 or later."
       },
       "codexHistorySharing": {
         "title": "Share Codex history across accounts",
@@ -25267,7 +25276,11 @@
         "titleLimitHit": "Account limit hit",
         "titleModelLimitHit": "{{model}} limit hit",
         "titleUnnamedModelLimitHit": "Model limit hit",
-        "titleIsBack": "{{agent}} is back",
+        "titleSessionReset": "{{agent}}'s session limit has reset",
+        "titleWeeklyReset": "{{agent}}'s weekly limit has reset",
+        "titleWeeklyModelReset": "{{agent}}'s weekly model limit has reset",
+        "titleCreditsReset": "{{agent}}'s extra usage limit has reset",
+        "titleLimitReset": "{{agent}}'s limit has reset",
         "backAt": "Back at {{time}}",
         "backOn": "Back {{time}}",
         "autoAt": "Auto at {{time}}",
@@ -26715,7 +26728,11 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "promptHistoryTitle": "Prompt history",
+        "promptHistoryCopy": "Keep your last 50 new-chat prompts on this device. Turning it off deletes them.",
+        "promptHistorySearchRecent": "recent prompts",
+        "promptHistorySearchPrivacy": "privacy"
       },
       "voice": {
         "setupFailed": "Could not set up dictation.",
@@ -38257,7 +38274,23 @@
       "notSent": "Orca on {{host}} is updated, but your task wasn't sent. Check the choices under it, then send it."
     },
     "alwaysStartNew": "Always start in a new workspace?",
-    "alwaysStartLast": "Always start in your last workspace?"
+    "alwaysStartLast": "Always start in your last workspace?",
+    "promptHistory": {
+      "clear": "Clear prompt history",
+      "turnOff": "Turn off prompt history",
+      "label": "Recent prompts",
+      "search": "Search recent prompts",
+      "noMatches": "No matching prompts",
+      "copy": "Copy prompt",
+      "remove": "Remove from history",
+      "cleared": "Prompt history cleared",
+      "undo": "Undo",
+      "turnedOff": "Prompt history is off",
+      "turnedOffDetail": "Saved prompts were deleted. Turn it back on in Settings > Chat & voice > Chat UI.",
+      "options": "Prompt history options",
+      "changeFailed": "Couldn't change your prompt history",
+      "removed": "Prompt removed from history"
+    }
   },
   "tabMove": {
     "busy": "This tab is still starting. Try again in a moment.",

@@ -42,7 +42,7 @@ export function resolveUsageLimitReadState(args: {
     hold: holds.verdict(id, { ...cut, chain: Math.max(cut.chain, 1) }, now),
     cancel: record?.usageLimitContinueCancel,
     attempt: attempts.get(id),
-    isEligible: () => deps.host.chatPaused?.(id) !== true && eligible(id, cut),
+    isEligible: () => !deps.host.chatPaused?.(id) && eligible(id, cut),
     record,
     auto: deps.host.usageLimitAutoContinue,
     now
@@ -295,7 +295,7 @@ export async function runUsageLimitContinueSweep(args: {
     })
     const retryAt =
       attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
-    const paused = read !== null && deps.host.chatPaused?.(id) === true
+    const paused = read !== null && Boolean(deps.host.chatPaused?.(id))
     const selected = !paused && args.selected?.take(id, cut, (g) => resetContinue?.report(id, g))
     if (selected) {
       if (deps.now() >= retryAt) {

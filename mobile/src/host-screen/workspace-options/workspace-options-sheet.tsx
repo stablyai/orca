@@ -187,11 +187,7 @@ function WorkspaceOptionsContent({
     }
   }, [activePage, pageControl, forget])
   const title = t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')
-  const done = {
-    label: t('hostScreen.workspaceOptionsSheet.done', 'Done'),
-    symbol: 'check' as const,
-    onPress: onDone
-  }
+  const done = { label: t('hostScreen.workspaceOptionsSheet.done', 'Done'), onPress: onDone }
   const page =
     pageOption && pageControl?.kind === 'page' ? (
       <>
@@ -214,7 +210,6 @@ function WorkspaceOptionsContent({
         subtitle={model.pendingLine ?? undefined}
         leading={{
           label: t('hostScreen.workspaceOptionsSheet.reset', 'Reset'),
-          symbol: 'reset',
           onPress: settings.clearFilters,
           disabled: model.activeFilterCount === 0
         }}
