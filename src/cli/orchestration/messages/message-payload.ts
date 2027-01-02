@@ -1,5 +1,6 @@
 import { getOptionalJsonFlag, getOptionalStringFlag } from '../../arguments/flags'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
+import { toWslCallerPath } from '../../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../../runtime/connection/types'
 
 export function getOptionalStructuredMessagePayload(
@@ -53,8 +54,8 @@ export function getOptionalStructuredMessagePayload(
       .filter(Boolean)
   }
   if (reportPath) {
-    // The reader works in another folder, where a relative path names another file.
-    payload.reportPath = resolveCallerFilePath(reportPath, cwd)
+    // The reader works in another folder, where a relative path names another file. In WSL it stays a Linux path.
+    payload.reportPath = toWslCallerPath(resolveCallerFilePath(reportPath, cwd))
   }
   if (phase) {
     payload.phase = phase
