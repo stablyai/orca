@@ -230,7 +230,7 @@ export function createTabsGroupActions(
       }
     },
 
-    closeEmptyGroup: (worktreeId, groupId) => {
+    closeEmptyGroup: (worktreeId, groupId, options) => {
       const state = get()
       const group = (state.groupsByWorktree[worktreeId] ?? []).find(
         (candidate) => candidate.id === groupId
@@ -280,7 +280,9 @@ export function createTabsGroupActions(
             : {})
         }
       })
-      sendEmptyGroupClosed(get(), worktreeId, groupId)
+      if (!options?.localOnly) {
+        sendEmptyGroupClosed(get(), worktreeId, groupId)
+      }
       return true
     },
 

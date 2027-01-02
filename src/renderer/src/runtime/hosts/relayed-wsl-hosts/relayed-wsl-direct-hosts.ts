@@ -1,5 +1,4 @@
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
-import type { AppState } from '@/store/types'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { relayedWslDirectCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
@@ -14,7 +13,7 @@ let latest: { inputs: readonly unknown[]; hosts: DirectHosts } | null = null
 /** Relayed WSL hosts whose workspaces the direct pairing lists. Stricter than the host fold: both
  *  routes must name the serving process, since a cloned distro shares its installation id. */
 export function directHostByRelayedWslHost(
-  state: Pick<AppState, 'runtimeEnvironments'>,
+  state: { runtimeEnvironments?: readonly { id: string }[] },
   statuses: RuntimeStatuses
 ): DirectHosts {
   const views = relayedWslHostsSnapshot()

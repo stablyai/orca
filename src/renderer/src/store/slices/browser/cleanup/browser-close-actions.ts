@@ -214,14 +214,11 @@ export function createBrowserCloseActions(
             (entry) => entry.contentType === 'browser' && entry.entityId === tabId
           )
           if (workspaceItem) {
-            get().closeUnifiedTab(
-              workspaceItem.id,
-              isCleanup
-                ? { preserveWorktreeSelection: true, recordInteraction: false }
-                : options?.preserveWorktreeSelection
-                  ? { preserveWorktreeSelection: true }
-                  : undefined
-            )
+            get().closeUnifiedTab(workspaceItem.id, {
+              ...(options?.preserveWorktreeSelection ? { preserveWorktreeSelection: true } : {}),
+              ...(isCleanup ? { preserveWorktreeSelection: true, recordInteraction: false } : {}),
+              ...(options?.localOnly ? { localOnly: true as const } : {})
+            })
           }
         }
 
@@ -258,6 +255,7 @@ export function createBrowserCloseActions(
       // Main closes the tab first; today's close then runs over the tab as drawn.
       const owningWorktreeId = findWorkspace(get().browserTabsByWorktree, tabId)?.worktreeId
       if (
+        !options?.localOnly &&
         closeBrowserTabThroughLayoutOwner(
           get,
           tabId,

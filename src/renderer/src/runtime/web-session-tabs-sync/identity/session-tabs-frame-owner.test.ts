@@ -4,8 +4,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { setRelayedWslHosts } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  assertRuntimeManagedBrowserCreationAvailable,
+  getWorkspaceClientCreationActionPolicy,
+  resolveClientCreationActionPolicy
+} from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { applyFreshWebSessionTabsSnapshots } from '../snapshots/snapshot-api'
 import { hasMaterializedWebRuntimeBrowserPage } from '../../browser/creation/web-runtime-browser-materialization'
 import {
@@ -15,7 +24,11 @@ import {
   makeState,
   resetWebSessionTabsSyncTestState
 } from '../testing/web-session-tabs-sync.test-fixture'
-import { resetSessionTabsFrameOwnerLogForTests } from './session-tabs-frame-owner'
+import {
+  resetSessionTabsFrameOwnerLogForTests,
+  resolveSessionTabsFrameOwnerConflict
+} from './session-tabs-frame-owner'
+import { environment } from '@/components/sidebar/worktree-list/listing/host-status-test-fixtures'
 import type { WebSessionTabsSyncState } from '../state'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
@@ -81,9 +94,11 @@ describe('session tab frames from a workspace’s non-owner', () => {
   })
   afterEach(() => {
     vi.restoreAllMocks()
+    setRelayedWslHosts([])
     useAppStore.setState({
       repos: [],
       worktreesByRepo: {},
+      runtimeEnvironments: [],
       activeWorktreeId: null,
       activeWorkspaceExecutionHostId: null
     })
@@ -256,5 +271,234 @@ describe('session tab frames from a workspace’s non-owner', () => {
         WSL_WT
       )
     ).toEqual(['unknown-owner'])
+  })
+
+  it('keeps local workspace tabs when a paired server publishes the same worktree id', () => {
+    const localRepo = 'shared-repo'
+    const localWt = `${localRepo}::/Users/alice/repo`
+    // Seed a real row before local ownership is known, then mark the workspace local.
+    useAppStore.setState({ repos: [], worktreesByRepo: {} })
+    const localState = {
+      ...makeState(),
+      ...applyFreshWebSessionTabsSnapshots(
+        makeState(),
+        [frame(localWt, [browserTab('local-page')], 1)],
+        MACHINE,
+        NOW
+      )
+    }
+    expect(pagesOf(localState, localWt)).toEqual(['local-page'])
+    resetWebSessionTabsSyncTestState()
+    useAppStore.setState({
+      repos: [],
+      worktreesByRepo: {
+        [localRepo]: [makeWorktree({ id: localWt, repoId: localRepo, hostId: 'local' })]
+      }
+    })
+
+    for (const copy of [
+      frame(localWt, [browserTab('remote-copy')], 1),
+      Object.assign(frame(localWt, [], 2), { removed: true })
+    ]) {
+      expect(applyFreshWebSessionTabsSnapshots(localState, [copy], MACHINE, NOW)).toBe(localState)
+    }
+    expect(pagesOf(localState, localWt)).toEqual(['local-page'])
+  })
+
+  it('blocks paired server frames for a local/remote host twin regardless of active host selection', () => {
+    const twinRepo = 'twin-repo'
+    const twinWt = `${twinRepo}::/Users/alice/repo`
+    const twinWorktrees = [
+      makeWorktree({ id: twinWt, repoId: twinRepo, hostId: 'local' }),
+      makeWorktree({
+        id: twinWt,
+        repoId: twinRepo,
+        hostId: toRuntimeExecutionHostId(MACHINE)
+      })
+    ]
+    const baseState = makeState()
+    for (const selection of [
+      { activeWorktreeId: null, activeWorkspaceExecutionHostId: null },
+      { activeWorktreeId: twinWt, activeWorkspaceExecutionHostId: 'local' as const },
+      {
+        activeWorktreeId: twinWt,
+        activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(MACHINE)
+      }
+    ]) {
+      useAppStore.setState({
+        repos: [],
+        worktreesByRepo: { [twinRepo]: twinWorktrees },
+        ...selection
+      })
+      expect(
+        applyFreshWebSessionTabsSnapshots(
+          baseState,
+          [frame(twinWt, [browserTab('remote-twin-tab')], 1)],
+          MACHINE,
+          NOW
+        )
+      ).toBe(baseState)
+    }
+  })
+
+  it('refuses paired-runtime managed-browser creation for a selected host twin before any RPC', () => {
+    const twinRepo = 'twin-repo'
+    const twinWt = `${twinRepo}::/Users/alice/repo`
+    const status = {
+      ...createCompatibleRuntimeStatusResponse(MACHINE).result,
+      capabilities: [BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
+    }
+    const statuses = new Map<string, RuntimeEnvironmentStatus>([
+      [MACHINE, { status, checkedAt: NOW }]
+    ])
+    useAppStore.setState({
+      repos: [],
+      worktreesByRepo: {
+        [MACHINE_REPO]: [ownedBy(MACHINE_REPO, MACHINE_WT, MACHINE)],
+        [twinRepo]: [
+          makeWorktree({ id: twinWt, repoId: twinRepo, hostId: 'local' }),
+          makeWorktree({
+            id: twinWt,
+            repoId: twinRepo,
+            hostId: toRuntimeExecutionHostId(MACHINE)
+          })
+        ]
+      },
+      activeWorktreeId: twinWt,
+      activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(MACHINE)
+    })
+
+    const state = useAppStore.getState()
+    expect(
+      getWorkspaceClientCreationActionPolicy(state, MACHINE_WT, statuses)['managed-browser']
+    ).toEqual({
+      state: 'enabled',
+      provider: 'paired-runtime'
+    })
+    expect(
+      getWorkspaceClientCreationActionPolicy(state, twinWt, statuses)['managed-browser']
+    ).toEqual({
+      state: 'enabled',
+      provider: 'local-client'
+    })
+    expect(() => assertRuntimeManagedBrowserCreationAvailable(state, MACHINE, twinWt)).toThrow(
+      expect.objectContaining({
+        code: 'browser_owner_unavailable',
+        message: expect.stringMatching(/owned by another runtime/i)
+      })
+    )
+    expect(
+      resolveClientCreationActionPolicy({
+        surface: 'paired-web',
+        runtimeStatus: status,
+        canProjectPairedRuntimeBrowser: false
+      })['managed-browser']
+    ).toEqual({
+      state: 'hidden',
+      reason: expect.stringMatching(/owned by another runtime/i)
+    })
+  })
+
+  it('allows verified same-process direct/relayed WSL pairs while still blocking extra or mismatched hosts', () => {
+    const INSTALLATION = '11111111-2222-4333-8444-555555555555'
+    const DIRECT = 'direct-wsl'
+    const OTHER = 'other-host'
+    const dualWt = `${WSL_REPO}::/home/qa/src/dual`
+    const baseDirectStatus = createCompatibleRuntimeStatusResponse(DIRECT).result
+    const makeStatuses = (installationId: string, runtimeId: string) => {
+      const nextStatus = {
+        ...baseDirectStatus,
+        runtimeId,
+        hostDescriptor: { ...baseDirectStatus.hostDescriptor!, installationId }
+      }
+      return new Map<string, RuntimeEnvironmentStatus>([
+        [
+          DIRECT,
+          {
+            checkedAt: NOW,
+            status: nextStatus,
+            snapshot: {
+              environmentId: DIRECT,
+              pairingRevision: 1,
+              sequence: 1,
+              checkedAt: NOW,
+              status: nextStatus,
+              verification: 'verified',
+              transport: 'ready'
+            }
+          }
+        ]
+      ])
+    }
+    const setDualOwners = (extraRows: ReturnType<typeof makeWorktree>[] = []) => {
+      useAppStore.setState({
+        repos: [],
+        runtimeEnvironments: [environment(MACHINE), environment(DIRECT)],
+        worktreesByRepo: {
+          [WSL_REPO]: [
+            ownedBy(WSL_REPO, dualWt, RELAYED),
+            ownedBy(WSL_REPO, dualWt, DIRECT),
+            ...extraRows
+          ]
+        }
+      })
+    }
+
+    setRelayedWslHosts([
+      {
+        environmentId: RELAYED,
+        pairedEnvironmentId: MACHINE,
+        pairedName: 'Windows PC',
+        label: 'Ubuntu',
+        distro: 'Ubuntu',
+        relay: 'ready',
+        installationId: INSTALLATION,
+        runtimeId: 'rt-wsl'
+      }
+    ])
+    const matchedStatuses = makeStatuses(INSTALLATION, 'rt-wsl')
+
+    // Verified same-process direct + relayed pair: both routes pass, unrelated host still blocked.
+    setDualOwners()
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), DIRECT, dualWt, matchedStatuses)
+    ).toBeNull()
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), RELAYED, dualWt, matchedStatuses)
+    ).toBeNull()
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), OTHER, dualWt, matchedStatuses)
+    ).toEqual({ kind: 'ambiguous' })
+
+    // Same-process WSL pair + extra distinct runtime host: still blocked.
+    setDualOwners([ownedBy(WSL_REPO, dualWt, OTHER)])
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), DIRECT, dualWt, matchedStatuses)
+    ).toEqual({ kind: 'ambiguous' })
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), RELAYED, dualWt, matchedStatuses)
+    ).toEqual({ kind: 'ambiguous' })
+
+    // Same-process WSL pair + local claim: still blocked.
+    setDualOwners([makeWorktree({ id: dualWt, repoId: WSL_REPO, hostId: 'local' })])
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), DIRECT, dualWt, matchedStatuses)
+    ).toEqual({ kind: 'ambiguous' })
+    expect(
+      resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), RELAYED, dualWt, matchedStatuses)
+    ).toEqual({ kind: 'ambiguous' })
+
+    // Mismatched installationId or runtimeId twin pair: still blocked.
+    setDualOwners()
+    const wrongInstallation = makeStatuses('99999999-2222-4333-8444-555555555555', 'rt-wsl')
+    const wrongRuntime = makeStatuses(INSTALLATION, 'rt-other')
+    for (const badStatuses of [wrongInstallation, wrongRuntime]) {
+      expect(
+        resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), DIRECT, dualWt, badStatuses)
+      ).toEqual({ kind: 'ambiguous' })
+      expect(
+        resolveSessionTabsFrameOwnerConflict(useAppStore.getState(), RELAYED, dualWt, badStatuses)
+      ).toEqual({ kind: 'ambiguous' })
+    }
   })
 })

@@ -74,7 +74,9 @@ export function decideWebSessionTabsSnapshot(
     snapshot.worktree
   )
   if (otherOwner) {
-    takePairedMachineBrowserAudio(snapshot, environmentId, otherOwner)
+    if (otherOwner.kind === 'runtime') {
+      takePairedMachineBrowserAudio(snapshot, environmentId, otherOwner.environmentId)
+    }
     return WEB_SESSION_TABS_FRAME_OUTRANKED
   }
   const key = sessionTabsFreshnessKey(environmentId, snapshot.worktree)
