@@ -161,6 +161,35 @@ export type SwitchSource = {
   agent: string
 }
 
+function promptEndpoint(
+  agent: string,
+  message: NativeChatMessage,
+  key: string | undefined,
+  send: AgentJournalSubmission | undefined
+): Endpoint | undefined {
+  const options = send?.options
+  if (
+    !send ||
+    key === undefined ||
+    send.dispatchState !== 'accepted' ||
+    send.origin === 'host' ||
+    send.continuesTurnItemId ||
+    send.usageLimitContinuation ||
+    send.source?.kind === 'agent' ||
+    !options?.model ||
+    message.queued ||
+    message.deliveryState
+  ) {
+    return undefined
+  }
+  const current = endpoint(agent, options.model)
+  const effort = agent === 'claude' ? displayedEffortLevel([], options.effort) : options.effort
+  if (effort && effortRanks.has(effort)) {
+    current.effort = effort
+  }
+  return current
+}
+
 export function modelSwitches(
   messages: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
@@ -189,132 +218,125 @@ export function modelSwitches(
       }
     }
   }
+
+  function recordNotices(message: NativeChatMessage, key: string | undefined) {
+    for (const block of message.blocks) {
+      if (block.type !== 'text') {
+        continue
+      }
+      if (block.presentation === 'context-cleared' || block.presentation === 'forked-from') {
+        active = previous = divider = turn = undefined
+        gap = true
+      }
+      if (!block.harnessSwitch && !block.providerFrame) {
+        continue
+      }
+      const look = nativeChatNoticeLook(block, message.id)
+      if (look.kind !== 'harness-switched' && look.kind !== 'model-fallback') {
+        continue
+      }
+      active = divider = undefined
+      const auto = look.kind === 'model-fallback'
+      if (!auto) {
+        agent = look.toAgent
+      }
+      const from = auto ? look.from : look.fromModel
+      const to = auto ? look.to : look.toModel
+      if (!from || !to || (from === to && (auto || look.sameAgent))) {
+        previous = undefined
+        gap = true
+        continue
+      }
+      const row: ModelSwitch = {
+        id: message.id,
+        automatic: auto,
+        at: auto ? message.timestamp : (look.changedBy?.at ?? message.timestamp),
+        from: auto
+          ? endpoint(look.provider, from)
+          : endpoint(look.fromAgent, from, look.fromModelLabel),
+        to: auto ? endpoint(look.provider, to) : endpoint(look.toAgent, to, look.toModelLabel),
+        ...(gap ? { gap: true } : {}),
+        checks: []
+      }
+      if (previous?.id === row.from.id && previous.effort) {
+        row.from.effort = previous.effort
+      }
+      previous = undefined
+      gap = false
+      history.push(row)
+      turn = auto || message.turnItemId ? key : undefined
+      if (!auto) {
+        divider = row
+      }
+      if (!auto || turn !== undefined) {
+        active = row
+      }
+    }
+  }
+
+  function recordPrompt(message: NativeChatMessage, key: string | undefined) {
+    const send = sends.get(message.id)
+    if (send?.answeredInTurn?.via === 'steer' || message.steers) {
+      return
+    }
+    if (key === undefined || (turn !== undefined && turn !== key)) {
+      active = undefined
+    }
+    if (key !== undefined && key === turn && !divider) {
+      return
+    }
+    turn = key
+    const current = promptEndpoint(agent, message, key, send)
+    if (!current) {
+      previous = divider = undefined
+      gap = true
+      return
+    }
+    if (divider) {
+      if (divider.to.id === current.id) {
+        if (current.effort) {
+          divider.to.effort = current.effort
+        }
+        previous = current
+      } else {
+        previous = undefined
+        active = undefined
+        gap = true
+      }
+      divider = undefined
+      return
+    }
+    if (
+      previous &&
+      (previous.id !== current.id ||
+        (previous.effort && current.effort && previous.effort !== current.effort))
+    ) {
+      active = {
+        id: message.id,
+        automatic: false,
+        at: message.timestamp,
+        from: previous,
+        to: current,
+        checks: [],
+        ...(gap ? { gap: true } : {})
+      }
+      history.push(active)
+      gap = false
+    } else if (previous?.effort !== current.effort) {
+      gap = true
+    }
+    previous = current
+  }
+
   for (const [index, message] of messages.entries()) {
     if (!isRootAgentJournalItem(message)) {
       continue
     }
     const key = turnKeys[index]
     if (message.role === 'system') {
-      for (const block of message.blocks) {
-        if (block.type !== 'text') {
-          continue
-        }
-        if (block.presentation === 'context-cleared' || block.presentation === 'forked-from') {
-          active = previous = divider = turn = undefined
-          gap = true
-        }
-        if (!block.harnessSwitch && !block.providerFrame) {
-          continue
-        }
-        const look = nativeChatNoticeLook(block, message.id)
-        if (look.kind !== 'harness-switched' && look.kind !== 'model-fallback') {
-          continue
-        }
-        active = divider = undefined
-        const auto = look.kind === 'model-fallback'
-        if (!auto) {
-          agent = look.toAgent
-        }
-        const from = auto ? look.from : look.fromModel
-        const to = auto ? look.to : look.toModel
-        if (!from || !to || (from === to && (auto || look.sameAgent))) {
-          previous = undefined
-          gap = true
-          continue
-        }
-        const row: ModelSwitch = {
-          id: message.id,
-          automatic: auto,
-          at: auto ? message.timestamp : (look.changedBy?.at ?? message.timestamp),
-          from: auto
-            ? endpoint(look.provider, from)
-            : endpoint(look.fromAgent, from, look.fromModelLabel),
-          to: auto ? endpoint(look.provider, to) : endpoint(look.toAgent, to, look.toModelLabel),
-          ...(gap ? { gap: true } : {}),
-          checks: []
-        }
-        if (previous?.id === row.from.id && previous.effort) {
-          row.from.effort = previous.effort
-        }
-        previous = undefined
-        gap = false
-        history.push(row)
-        turn = auto || message.turnItemId ? key : undefined
-        if (!auto) {
-          divider = row
-        }
-        if (!auto || turn !== undefined) {
-          active = row
-        }
-      }
+      recordNotices(message, key)
     } else if (message.role === 'user' && !message.unsent && !message.stoppedBeforeStart) {
-      const send = sends.get(message.id)
-      if (send?.answeredInTurn?.via === 'steer' || message.steers) {
-        continue
-      }
-      if (key === undefined || (turn !== undefined && turn !== key)) {
-        active = undefined
-      }
-      if (key !== undefined && key === turn && !divider) {
-        continue
-      }
-      turn = key
-      const options = send?.options
-      if (
-        !send ||
-        key === undefined ||
-        send.dispatchState !== 'accepted' ||
-        send.origin === 'host' ||
-        send.continuesTurnItemId ||
-        send.usageLimitContinuation ||
-        send.source?.kind === 'agent' ||
-        !options?.model ||
-        message.queued ||
-        message.deliveryState
-      ) {
-        previous = divider = undefined
-        gap = true
-        continue
-      }
-      const current = endpoint(agent, options.model)
-      const effort = agent === 'claude' ? displayedEffortLevel([], options.effort) : options.effort
-      if (effort && effortRanks.has(effort)) {
-        current.effort = effort
-      }
-      if (divider) {
-        if (divider.to.id === current.id) {
-          if (current.effort) {
-            divider.to.effort = current.effort
-          }
-          previous = current
-        } else {
-          previous = undefined
-          active = undefined
-          gap = true
-        }
-        divider = undefined
-        continue
-      }
-      if (
-        previous &&
-        (previous.id !== current.id ||
-          (previous.effort && current.effort && previous.effort !== current.effort))
-      ) {
-        active = {
-          id: message.id,
-          automatic: false,
-          at: message.timestamp,
-          from: previous,
-          to: current,
-          checks: [],
-          ...(gap ? { gap: true } : {})
-        }
-        history.push(active)
-        gap = false
-      } else if (previous?.effort !== current.effort) {
-        gap = true
-      }
-      previous = current
+      recordPrompt(message, key)
     } else if (active && turn !== undefined && message.role === 'assistant' && key === turn) {
       collectTests(active, message)
     }
