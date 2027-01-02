@@ -61,6 +61,7 @@ export function runtimeBotItems(runtime: {
     workRuntime: runtime.workRuntime,
     db: runtime.db,
     bots: runtime.bots,
+    goneBots: () => runtime.store()?.parts.bots.getGoneBots() ?? new Set(),
     githubCache: () => runtime.store()?.getGitHubCache() ?? { pr: {}, issue: {} },
     automations: () => runtime.store()?.listAutomations() ?? [],
     chatTitle: (chatId) =>

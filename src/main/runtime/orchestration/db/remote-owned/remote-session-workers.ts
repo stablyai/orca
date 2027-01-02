@@ -7,7 +7,11 @@ import { epoch } from '../utc-timestamp'
 import { dispatchWorkerResult } from '../dispatch-context/dispatch-worker-result'
 import type { SqliteRow } from '../../../../sqlite/sqlite-statement'
 import { remoteWorkerPendingSql } from './remote-worker-dock-candidate'
-import { isRemoteDispatchTerminal, type RemoteDispatchRow } from './remote-dispatch-records'
+import {
+  isRemoteDispatchActive,
+  isRemoteDispatchTerminal,
+  type RemoteDispatchRow
+} from './remote-dispatch-records'
 
 type RemoteSessionRow = Pick<
   RemoteDispatchRow,
@@ -109,6 +113,30 @@ export function projectSessionDispatches(rows: Iterable<SqliteRow>): SessionDisp
   }
 }
 
+function remoteSessionWorkerPhase(
+  row: Pick<RemoteSessionRow, 'status' | 'worker_state' | 'link_state' | 'task_settled_here'>,
+  state: OrchestrationSessionWorker['state']
+): OrchestrationSessionWorker['phase'] {
+  if (
+    state !== 'unverifiable' ||
+    !isRemoteDispatchActive(row) ||
+    row.task_settled_here ||
+    row.link_state !== 'open'
+  ) {
+    return undefined
+  }
+  if (row.worker_state === 'stopping') {
+    return 'stopping'
+  }
+  if (row.worker_state === 'start_unknown' || row.worker_state === 'stop_unknown') {
+    return undefined
+  }
+  if (row.worker_state === 'starting' || row.status === 'pending') {
+    return 'starting'
+  }
+  return undefined
+}
+
 function projectRemoteSessionWorker(row: RemoteSessionRow): OrchestrationSessionWorker {
   const terminal = isRemoteDispatchTerminal(row)
   const closed = row.link_state === 'closed'
@@ -122,6 +150,7 @@ function projectRemoteSessionWorker(row: RemoteSessionRow): OrchestrationSession
       : row.worker_state === 'stopped'
         ? 'stopped'
         : 'failed'
+  const phase = remoteSessionWorkerPhase(row, state)
   const display = buildOrchestrationTaskDisplayMetadata({
     spec: row.spec ?? '',
     taskTitle: row.task_title,
@@ -140,6 +169,7 @@ function projectRemoteSessionWorker(row: RemoteSessionRow): OrchestrationSession
     title: display.taskTitle || display.displayName || row.task_id,
     agent: row.agent,
     state,
+    ...(phase ? { phase } : {}),
     activity: 'unknown',
     pendingQuestion: !closed && !terminal && row.pending_question === 1,
     liveness: terminal && row.worker_state !== 'abandoned' ? 'exited' : 'unverifiable',

@@ -86,12 +86,13 @@ function host(member: boolean, onTeam = false) {
     parts: {
       bots: {
         records: {
+          departures: { leaving: () => new Set() },
           list: () => bots,
           enabled: () => true,
           shareRoles: {
             accessOf: () => access,
             roleOf: () => undefined,
-            teamOf: () => (onTeam ? {} : undefined),
+            hasMembers: () => onTeam,
             adminNames: () => []
           }
         },
