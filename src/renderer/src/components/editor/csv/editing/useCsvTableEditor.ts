@@ -173,6 +173,9 @@ export function useCsvTableEditor({
     )
     if (moved) {
       editedDocument.current = document
+      // The grid brings the open cell into view only when the focus version changes after the cell moved.
+      setSelected({ anchor: moved.position, focus: moved.position })
+      setFocusVersion((version) => version + 1)
     }
     const next = moved ?? { ...draft, wasDirty }
     editingRef.current = next
