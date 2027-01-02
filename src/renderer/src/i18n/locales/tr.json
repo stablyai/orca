@@ -26697,7 +26697,11 @@
         "bareGitHubReferencesCopy": "Projenin sorunlarını ve pull request'lerini açar. owner/repo#123 ve tam URL'ler her zaman bağlantılı kalır.",
         "bareGitHubReferencesSearchNumber": "sorun numarası",
         "bareGitHubReferencesSearchAutolink": "otomatik bağlantı",
-        "bareGitHubReferencesSearchPreview": "önizleme"
+        "bareGitHubReferencesSearchPreview": "önizleme",
+        "promptHistoryTitle": "İstem geçmişi",
+        "promptHistoryCopy": "Yeni sohbetlerdeki son 50 isteminizi bu cihazda saklar. Kapatıldığında silinirler.",
+        "promptHistorySearchRecent": "son istemler",
+        "promptHistorySearchPrivacy": "gizlilik"
       },
       "voice": {
         "setupFailed": "Dikte ayarlanamadı.",
@@ -38255,7 +38259,23 @@
     "chooseDraftHost": "Bu taslağı göndermeden önce bir sunucu seçin.",
     "hostChanged": "Bu sunucu değişti. Göndermeden önce yeniden bir sunucu seçin.",
     "hostNeedsProject": "Proje gerekli",
-    "hostUnavailable": "Bu sunucu kullanılamıyor. Başka bir sunucu seçin."
+    "hostUnavailable": "Bu sunucu kullanılamıyor. Başka bir sunucu seçin.",
+    "promptHistory": {
+      "clear": "İstem geçmişini temizle",
+      "turnOff": "İstem geçmişini kapat",
+      "label": "Son istemler",
+      "search": "Son istemlerde ara",
+      "noMatches": "Eşleşen istem yok",
+      "copy": "İstemi kopyala",
+      "remove": "Geçmişten kaldır",
+      "cleared": "İstem geçmişi temizlendi",
+      "undo": "Geri al",
+      "turnedOff": "İstem geçmişi kapalı",
+      "turnedOffDetail": "Kayıtlı istemler silindi. Ayarlar > Sohbet ve ses > Sohbet arayüzü bölümünden yeniden açabilirsiniz.",
+      "options": "İstem geçmişi seçenekleri",
+      "changeFailed": "İstem geçmişi değiştirilemedi",
+      "removed": "İstem geçmişten kaldırıldı"
+    }
   },
   "tabMove": {
     "busy": "Bu sekme hâlâ başlatılıyor. Birazdan yeniden deneyin.",

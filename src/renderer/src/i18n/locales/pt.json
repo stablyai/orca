@@ -28069,7 +28069,11 @@
         "bareGitHubReferencesCopy": "Abre as issues e pull requests do projeto. owner/repo#123 e URLs completas continuam sempre vinculados.",
         "bareGitHubReferencesSearchNumber": "número da issue",
         "bareGitHubReferencesSearchAutolink": "link automático",
-        "bareGitHubReferencesSearchPreview": "pré-visualização"
+        "bareGitHubReferencesSearchPreview": "pré-visualização",
+        "promptHistoryTitle": "Histórico de prompts",
+        "promptHistoryCopy": "Mantém neste dispositivo seus últimos 50 prompts de novos chats. Ao desativar, eles são excluídos.",
+        "promptHistorySearchRecent": "prompts recentes",
+        "promptHistorySearchPrivacy": "privacidade"
       },
       "voice": {
         "setupFailed": "Não foi possível configurar o ditado.",
@@ -38970,7 +38974,23 @@
       "notSent": "O Orca em {{host}} foi atualizado, mas sua tarefa não foi enviada. Verifique as opções abaixo da tarefa e envie-a."
     },
     "alwaysStartNew": "Sempre começar em um novo espaço de trabalho?",
-    "alwaysStartLast": "Sempre começar no último espaço de trabalho?"
+    "alwaysStartLast": "Sempre começar no último espaço de trabalho?",
+    "promptHistory": {
+      "clear": "Limpar histórico de prompts",
+      "turnOff": "Desativar histórico de prompts",
+      "label": "Prompts recentes",
+      "search": "Buscar prompts recentes",
+      "noMatches": "Nenhum prompt correspondente",
+      "copy": "Copiar prompt",
+      "remove": "Remover do histórico",
+      "cleared": "Histórico de prompts limpo",
+      "undo": "Desfazer",
+      "turnedOff": "O histórico de prompts está desativado",
+      "turnedOffDetail": "Os prompts salvos foram excluídos. Ative novamente em Configurações > Chat e voz > Interface de chat.",
+      "options": "Opções do histórico de prompts",
+      "changeFailed": "Não foi possível alterar o histórico de prompts",
+      "removed": "Prompt removido do histórico"
+    }
   },
   "tabMove": {
     "busy": "Esta aba ainda está iniciando. Tente novamente em instantes.",
