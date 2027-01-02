@@ -1,91 +1,97 @@
-import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { pickApprovedSetupHashes } from '#shared/worktree/creation/approved-setup-hashes'
+import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
-import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
+import { getSetupConfig } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import { useAppStore } from '@/store/index'
 import type { QuickSubmitOptions } from './quick-creation-request'
-import type { ComposerModel } from '../composer-model'
-
-type FolderSubmitOrchestrationInput = Pick<
-  ComposerModel,
-  | 'groupSetup'
-  | 'revealSetupChoice'
-  | 'clearNewWorkspaceDraft'
-  | 'createFolderWorkspace'
-  | 'decisions'
-  | 'disabledTuiAgents'
-  | 'folderCreateDisabled'
-  | 'folderSourceRepos'
-  | 'folderTargetIsRemote'
-  | 'folderTargetRuntimeEnvironmentId'
-  | 'isSubmissionCancelled'
-  | 'lastAutoNameRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'note'
-  | 'onCreated'
-  | 'persistDraft'
-  | 'resolvePendingSmartGitHubSubmit'
-  | 'selectedProjectGroup'
-  | 'setCreateError'
-  | 'setCreating'
-  | 'settings'
-  | 'taskSourceContext'
-  | 'telemetrySource'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
-import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { submitFolderWorkspaceCreate } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
+import { canResolveFolderSmartGitHubSubmit } from '../composer-decisions'
+import { GitHubNumberChoiceNeeded } from '@/lib/work-items/github/group-github-number-lookup'
 
-export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInput) {
+// Setup trust and the folder create pipeline load on submit; a failed load reports like any create error.
+const loadWorkspaceSetupTrust = () =>
+  loadChunkWithRetry(() => import('@/lib/workspace/creation/setup/workspace-setup-trust'), {
+    reloadKey: 'workspace-setup-trust',
+    canRecover: () => false
+  })
+const loadFolderWorkspaceComposerSubmit = () =>
+  loadChunkWithRetry(
+    () => import('@/lib/workspace/creation/folder/folder-workspace-composer-submit'),
+    { reloadKey: 'folder-workspace-composer-submit', canRecover: () => false }
+  )
+
+/** Project groups send the Note as the first message; beside a typed prompt it stays the workspace's note. */
+function folderPrompt(
+  linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0],
+  note: string,
+  typedPrompt: string
+): { note: string; noteIsPrompt?: true; comment?: string } {
+  return typedPrompt.trim()
+    ? {
+        note: resolveQuickCreateLinkedWorkItemPrompt(linkedWorkItem, '', typedPrompt).prompt,
+        noteIsPrompt: true,
+        comment: note.trim()
+      }
+    : { note }
+}
+
+export function useFolderSubmitOrchestration(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'initialTargetState'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'disabledTuiAgents'
+    | 'asyncComposerState'
+    | 'groupSetup'
+    | 'githubSubmitResolution'
+    | 'composerNavigationActions'
+  >
+) {
   const {
-    groupSetup,
-    revealSetupChoice,
-    clearNewWorkspaceDraft,
     createFolderWorkspace,
-    decisions,
-    disabledTuiAgents,
-    folderCreateDisabled,
-    folderSourceRepos,
-    folderTargetIsRemote,
-    folderTargetRuntimeEnvironmentId,
+    isInFront,
     isSubmissionCancelled,
-    lastAutoNameRef,
-    linkedWorkItem,
-    name,
-    note,
     onCreated,
-    persistDraft,
-    resolvePendingSmartGitHubSubmit,
-    selectedProjectGroup,
-    setCreateError,
-    setCreating,
     settings,
-    taskSourceContext,
     telemetrySource
-  } = input
-  const { canResolveFolderSmartGitHubSubmit } = decisions
+  } = groups.composerTargetStore
+  const { selectedProjectGroup } = groups.initialTargetState
+  const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
+    groups.runtimeTargetSelection
+  const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
+  const { disabledTuiAgents, groupSetup } = groups
+  const { stopForSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
+    groups.asyncComposerState
+  const { pickedNumberItem, resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
+  const { folderCreateDisabled } = groups.composerNavigationActions
 
+  // oxlint-disable-next-line complexity -- the submit steps run in one order and share its cancellation.
   const submitFolderTarget = useCallback(
-    async (requestedAgent: TuiAgent | null, options?: QuickSubmitOptions): Promise<void> => {
+    async (requestedAgent: string | null, options?: QuickSubmitOptions): Promise<void> => {
       if (!selectedProjectGroup?.parentPath || folderCreateDisabled) {
         return
       }
       setCreateError(null)
       setCreating(true)
+      let folderWorkspaceCreated = false
       try {
         const shouldResolveSmartGitHubSubmit = canResolveFolderSmartGitHubSubmit({
           hasFolderSourceRepos: folderSourceRepos.length > 0
@@ -102,9 +108,11 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
         const smartGitHubResolution = smartGitHubSettlement.value
         const smartGitHubMetadata =
           smartGitHubResolution.kind === 'none' ? null : smartGitHubResolution
-        const submitLinkedWorkItem = smartGitHubMetadata?.linkedWorkItem ?? linkedWorkItem
+        const submitLinkedWorkItem =
+          smartGitHubMetadata?.linkedWorkItem ?? pickedNumberItem ?? linkedWorkItem
         const agent =
-          requestedAgent && isTuiAgentEnabled(requestedAgent, disabledTuiAgents)
+          requestedAgent &&
+          (!isTuiAgent(requestedAgent) || isTuiAgentEnabled(requestedAgent, disabledTuiAgents))
             ? requestedAgent
             : null
         if (isSubmissionCancelled()) {
@@ -139,34 +147,54 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
             groupSetup.decision
           )
           if (setup.requiresExplicitSetupChoice && !groupSetup.decision) {
-            revealSetupChoice()
+            stopForSetupChoice()
+            groupSetup.assertSetupUnchanged(inspected.hookSettings, true)
             return
           }
+          groupSetup.assertSetupUnchanged(inspected.hookSettings)
+          const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
           const confirmed = await confirmWorkspaceSetupDecision(
             useAppStore.getState,
             owner.id,
             setup.resolvedSetupDecision ?? 'inherit',
             getRepoExecutionHostId(selectedProjectGroup),
-            isSubmissionCancelled
+            isSubmissionCancelled,
+            undefined,
+            undefined,
+            'workspace',
+            inspected.hooks ?? null
           )
           if (confirmed === 'cancelled') {
             return
           }
-          setupApproval = confirmed
+          setupApproval = {
+            setupDecision: confirmed.setupDecision,
+            ...pickApprovedSetupHashes(confirmed)
+          }
         }
+        const { submitFolderWorkspaceCreate } = await loadFolderWorkspaceComposerSubmit()
         if (isSubmissionCancelled()) {
           return
         }
-        const folderWorkspaceCreated = await submitFolderWorkspaceCreate({
+        folderWorkspaceCreated = await submitFolderWorkspaceCreate({
           projectGroup: selectedProjectGroup,
           setupSupported,
           setupApproval,
           isCancelled: isSubmissionCancelled,
+          isInFront,
+          ...(isInFront
+            ? {
+                onSending: () => onCreated?.('sending'),
+                onUnsent: () => onCreated?.('unsent')
+              }
+            : {}),
           name: smartGitHubMetadata?.workspaceName ?? name,
           lastAutoName: lastAutoNameRef.current,
           linkedWorkItem: submitLinkedWorkItem,
-          linkedTaskSourceContext: taskSourceContext,
-          note,
+          // The selected repo need not be the one the picked number belongs to.
+          linkedTaskSourceContext: pickedNumberItem ? null : taskSourceContext,
+          ...folderPrompt(submitLinkedWorkItem, note, agentPrompt),
+          promptImages: options?.promptImages,
           quickAgent: agent,
           launchChoice: options?.launchChoice,
           launchInputs: options?.launchInputs,
@@ -184,10 +212,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
             }),
           onOpenChange: (open) => {
             if (!open) {
-              if (persistDraft) {
-                clearNewWorkspaceDraft()
-              }
-              onCreated?.()
+              onCreated?.('created')
             }
           }
         })
@@ -204,7 +229,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           })
         }
       } catch (error) {
-        if (isSubmissionCancelled()) {
+        if (isSubmissionCancelled() || error instanceof GitHubNumberChoiceNeeded) {
           return
         }
         const formattedError = formatWorkspaceCreateError(error)
@@ -212,25 +237,29 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
         toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
       } finally {
         setCreating(false)
+        // The form that would say why, or ask what it still needs, is out of sight.
+        if (!folderWorkspaceCreated && isInFront?.() === false) {
+          onCreated?.('unsent')
+        }
       }
     },
     [
+      agentPrompt,
       groupSetup,
-      revealSetupChoice,
-      clearNewWorkspaceDraft,
+      stopForSetupChoice,
       createFolderWorkspace,
-      canResolveFolderSmartGitHubSubmit,
       disabledTuiAgents,
       folderCreateDisabled,
       folderTargetIsRemote,
       folderTargetRuntimeEnvironmentId,
       folderSourceRepos.length,
+      isInFront,
       isSubmissionCancelled,
       linkedWorkItem,
       name,
       note,
       onCreated,
-      persistDraft,
+      pickedNumberItem,
       resolvePendingSmartGitHubSubmit,
       selectedProjectGroup,
       settings,

@@ -5,12 +5,12 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { MINUTE, makeWorktree, seedWorkspaces } from '../../worktree-card-slot-fixture-seeds'
 import WorktreeCard from './WorktreeCard'
 import { WorktreeCardDisplayMenuItem } from './worktree-card-display-menu'
 import { setRendererUiLanguage } from '@/i18n/i18n'
-import type { UiLanguage } from '../../../../../../shared/i18n/ui-language'
+import type { UiLanguage } from '#shared/i18n/ui-language'
 
 const NOW = 1_796_900_000_000
 const ZH_REPOS: Repo[] = [
@@ -38,7 +38,7 @@ const EN_REPOS: Repo[] = [
     path: '/p/en2',
     displayName: 'enterprise-billing-reconciliation-service',
     badgeColor: '#737373',
-    connectionId: 'ssh-devbox',
+    executionHostId: 'runtime:devbox',
     addedAt: 2
   },
   {
@@ -157,13 +157,12 @@ function cardListFixture({
               worktreeCardProjectName: true
             }
           : null,
-        workspacePortScan: dense
-          ? {
-              key: 'tight',
-              result: {
-                platform: 'unknown',
-                scannedAt: NOW - MINUTE,
-                ports: [
+        workspacePortScansByKey: {
+          'environment:devbox:all': {
+            platform: 'unknown',
+            scannedAt: NOW - MINUTE,
+            ports: dense
+              ? [
                   {
                     kind: 'workspace',
                     id: 'p1',
@@ -180,9 +179,9 @@ function cardListFixture({
                     }
                   }
                 ]
-              }
-            }
-          : null
+              : []
+          }
+        }
       }))
     },
     render: () => (

@@ -4,7 +4,7 @@ import {
   parseConnectorLinkUrl,
   type ConnectorLinkDeepLink,
   type ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 
 // Held outside React: the link arrives through the app's link router, not the trip's screen.
 const waiting = new Map<ConnectorLinkSource, (token: string) => void>()
@@ -90,16 +90,6 @@ export function deliverConnectorReturn(link: ConnectorLinkDeepLink): boolean {
     return false
   }
   take(link.token)
-  return true
-}
-
-/** True for a connector link, which is then handed on (or dropped) and never routed. */
-export function takeConnectorReturn(url: string): boolean {
-  const link = parseConnectorLinkUrl(url)
-  if (!link) {
-    return false
-  }
-  deliverConnectorReturn(link)
   return true
 }
 

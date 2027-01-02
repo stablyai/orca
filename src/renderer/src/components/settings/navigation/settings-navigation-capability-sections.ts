@@ -37,7 +37,8 @@ export function buildCapabilitySettingsSections(
     isLinearConnected,
     mcpServersAvailable = false,
     promptCacheTimerEnabled = false,
-    showZcodeCliSetup = !isWebClient
+    showZcodeCliSetup = !isWebClient,
+    showAutomaticAccountSwitching
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -82,10 +83,13 @@ export function buildCapabilitySettingsSections(
       title: t('auto.hooks.useSettingsNavigationMetadata.f70ac54d38', 'AI Provider Accounts'),
       description: t(
         'settings.navigation.accounts.description',
-        'Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok.'
+        'Switch AI accounts and track provider usage.'
       ),
       icon: UserCog,
-      searchEntries: getAccountsPaneSearchEntries({ includeZcodeCliSetup: showZcodeCliSetup }),
+      searchEntries: getAccountsPaneSearchEntries({
+        includeZcodeCliSetup: showZcodeCliSetup,
+        includeAutomaticSwitching: showAutomaticAccountSwitching
+      }),
       group: 'capabilities'
     },
     {
@@ -152,7 +156,10 @@ export function buildSetupSettingsSections(
     isWebClient,
     defaultWorktreeHostAvailable = false,
     showUpdateDelay = true,
-    showRemoteServerUpdates = false
+    showSettingsFile = false,
+    showRemoteServerUpdates = false,
+    showUpdatesHeading = true,
+    selfUpdatingServerLabel
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -208,9 +215,12 @@ export function buildSetupSettingsSections(
       searchEntries: getGeneralPaneSearchEntries({
         includeProjectRuntime: isLocalWindowsHost,
         includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
-        includeAutomaticUpdates: showDesktopOnlySettings,
+        includeAppUpdates: showDesktopOnlySettings,
         includeUpdateDelay: showUpdateDelay,
-        includeRemoteServerUpdates: showRemoteServerUpdates
+        includeSettingsFile: showSettingsFile,
+        includeRemoteServerUpdates: showRemoteServerUpdates,
+        includeUpdatesHeading: showUpdatesHeading,
+        selfUpdatingServerLabel
       }),
       group: 'interface'
     },
@@ -221,7 +231,7 @@ export function buildSetupSettingsSections(
             title: t('components.settings.workspaceCleanup.title', 'Workspace Cleanup'),
             description: t(
               'components.settings.workspaceCleanup.description',
-              "Remove workspaces you're done with. Before removing anything, Orca checks again for unsaved work."
+              'Orca rechecks for unsaved work before removing workspaces.'
             ),
             icon: BrushCleaning,
             searchEntries: getWorkspaceCleanupSettingsSearchEntries(),

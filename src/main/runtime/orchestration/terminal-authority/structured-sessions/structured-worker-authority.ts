@@ -10,8 +10,10 @@ import {
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import type { RuntimeTerminalState } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { keptAgentMayStillRun } from '../../../../native-chat/agent-session-wire/termination/structured-agent-session-kept-agent-stop'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { WorkerTerminalStore } from '../../db/worker-terminal/worker-terminal-resource-store'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   readAgentSessionRecordStore,
@@ -30,8 +32,6 @@ import {
   type StructuredWorkerAuthority,
   type StructuredWorkerReadContext
 } from './structured-worker-read-context'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import {
   structuredWorkerIdentities,
@@ -71,7 +71,10 @@ export function readStructuredAgentSessionRecord(
 /** Registry entry for a handle, rehydrated from the durable row when this process restarted. */
 export function resolveStructuredWorkerIdentity(
   handle: string,
-  db: OrchestrationDb | null | undefined
+  db:
+    | { workerTerminals: Pick<WorkerTerminalStore, 'getWorkerTerminalResourceByHandle'> }
+    | null
+    | undefined
 ): StructuredWorkerIdentity | null {
   if (!isStructuredWorkerHandle(handle)) {
     return null
@@ -80,7 +83,7 @@ export function resolveStructuredWorkerIdentity(
   if (known) {
     return known
   }
-  const row = db?.getWorkerTerminalResourceByHandle?.(handle)
+  const row = db?.workerTerminals.getWorkerTerminalResourceByHandle(handle)
   return row ? structuredWorkerIdentities.rehydrate(row) : null
 }
 
@@ -105,7 +108,7 @@ export function resolveStructuredWorkerIdentityForRoot(
   if (known) {
     return known
   }
-  const row = db?.getWorkerTerminalResourceByProcessIncarnation?.(
+  const row = db?.workerTerminals.getWorkerTerminalResourceByProcessIncarnation(
     structuredWorkerProcessIncarnation(rootSessionId)
   )
   return row ? structuredWorkerIdentities.rehydrate(row) : null
@@ -116,7 +119,7 @@ export function isRecordedStructuredWorkerSession(
   sessionId: OrcaSessionId,
   db: SessionPartyReader
 ): boolean {
-  return db.hasRecordedStructuredWorkerSession(
+  return db.dispatchLookup.hasRecordedStructuredWorkerSession(
     sessionId,
     structuredWorkerProcessIncarnation(sessionId)
   )
@@ -177,7 +180,7 @@ export function requireRunningStructuredWorker(
 export function holdStructuredWorker(
   identity: StructuredWorkerIdentity,
   db: OrchestrationDb | null | undefined,
-  row = db?.getWorkerTerminalResourceByHandle?.(identity.handle),
+  row = db?.workerTerminals.getWorkerTerminalResourceByHandle(identity.handle),
   context?: StructuredWorkerReadContext
 ): StructuredWorkerHold {
   const located = locateStructuredWorker(identity, context)
@@ -225,7 +228,7 @@ export function resolveStructuredWorkerAuthority(
   }
   const compute = (): StructuredWorkerAuthority | null => {
     const known = structuredWorkerIdentities.get(handle)
-    const row = known ? undefined : db?.getWorkerTerminalResourceByHandle?.(handle)
+    const row = known ? undefined : db?.workerTerminals.getWorkerTerminalResourceByHandle(handle)
     const identity = known ?? (row ? structuredWorkerIdentities.rehydrate(row) : null)
     const hold = identity ? holdStructuredWorker(identity, db, row, context) : null
     return hold?.kind === 'held' ? { identity: hold.identity, running: hold.running } : null
@@ -234,14 +237,13 @@ export function resolveStructuredWorkerAuthority(
 }
 
 /** Rehydrated rows omit provider; read the durable session record so restart archives cannot silently relabel Codex as Claude. */
-export function structuredWorkerAgent(identity: StructuredWorkerIdentity): TuiAgent {
+export function structuredWorkerAgent(identity: StructuredWorkerIdentity): string {
   if (identity.agent) {
     return identity.agent
   }
   const running = structuredWorkerSession(identity)
   const provider = running.kind === 'unverifiable' ? undefined : running.record.provider
-  // An unreadable record or a provider this build doesn't know falls back to Claude.
-  return isTuiAgent(provider) ? provider : 'claude'
+  return provider ?? 'claude'
 }
 
 export type StructuredWorkerObservation = {
@@ -255,7 +257,10 @@ export function structuredSessionCloseSettled(sessionId: string): boolean {
   return (
     status === 'exited' ||
     (status === 'unverifiable' &&
-      readStructuredAgentSessionRecord(sessionId)?.ownerObservation.claimStatus === 'released')
+      readStructuredAgentSessionRecord(sessionId)?.ownerObservation.claimStatus === 'released' &&
+      !keptAgentMayStillRun(
+        getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
+      ))
   )
 }
 

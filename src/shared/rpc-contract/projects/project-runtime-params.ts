@@ -9,7 +9,7 @@ import {
   parseExecutionHostId
 } from '../../execution-host/execution-host'
 
-export const ProjectProviderIdentity = lazyZodSchema(() =>
+const ProjectProviderIdentity = lazyZodSchema(() =>
   z.object({
     provider: z.literal('github'),
     owner: requiredString('Missing project owner'),
@@ -54,7 +54,7 @@ export const ProjectHostSetupClone = lazyZodSchema(() =>
   })
 )
 
-export const LocalWindowsRuntimePreference = lazyZodSchema(() =>
+const LocalWindowsRuntimePreference = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('inherit-global') }),
     z.object({ kind: z.literal('windows-host') }),
@@ -184,6 +184,7 @@ export const ProjectHostSetupUpdate = lazyZodSchema(() =>
     setupId: requiredString('Missing setup ID'),
     hostId: RequestedHostId.optional(),
     updates: z.object({
+      pinFolderProjectId: z.string().trim().min(1).optional(),
       displayName: OptionalString,
       path: OptionalString,
       worktreeBasePath: OptionalPlainString,

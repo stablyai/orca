@@ -1,5 +1,9 @@
 import { getGoverningTeamCapabilities } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import {
+  awaitNewProfileSession,
+  usesDesktopSessionPort
+} from '../cloud-session/profile-cloud-session-store'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import type {
@@ -83,16 +87,25 @@ function reconcileCurrentArtifactCloudCleanup(
   completeArtifactCloudCleanupIfCommitted(profileId, userDataPath, currentCloud)
 }
 
-export function createCloudLinkedOrcaProfileRecord(
+export async function createCloudLinkedOrcaProfileRecord(
   cloud: OrcaProfileCloudSummary,
   args: { name?: string; capabilities?: OrcaCloudCapabilities },
-  userDataPath: string
-): CreateCloudLinkedOrcaProfileRecordResult {
+  userDataPath: string,
+  saveSession: (profileId: string) => void,
+  initialize?: (profileId: string) => void | Promise<void>
+): Promise<CreateCloudLinkedOrcaProfileRecordResult> {
+  const id = `cloud-${randomUUID()}`
+  // The cloud already issued this profile, so a local setup failure must not discard it.
+  let initializationFailure: { error: unknown } | undefined
+  try {
+    await initialize?.(id)
+  } catch (error) {
+    initializationFailure = { error }
+  }
   const index = loadOrCreateProfileIndex(userDataPath)
   const now = Date.now()
   const fallbackName = cloud.activeOrgName ?? cloud.displayName ?? cloud.email
   const name = sanitizeProfileName(args.name, fallbackName)
-  const id = `cloud-${randomUUID()}`
   const profile: OrcaProfileSummary = {
     id,
     name,
@@ -113,6 +126,13 @@ export function createCloudLinkedOrcaProfileRecord(
   }
   mkdirSync(getOrcaProfileDirectory(profile.id, userDataPath), { recursive: true })
   writeProfileIndex(getOrcaProfileIndexPath(userDataPath), nextIndex)
+  saveSession(id)
+  if (usesDesktopSessionPort()) {
+    await awaitNewProfileSession(id, userDataPath)
+  }
+  if (initializationFailure) {
+    throw initializationFailure.error
+  }
   return {
     activeProfileId: nextIndex.activeProfileId,
     profiles: nextIndex.profiles,

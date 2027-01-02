@@ -1,13 +1,14 @@
-import { ipcMain } from 'electron'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
+import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
-  'browser:session:listProfiles',
   'browser:session:createProfile',
   'browser:session:ensureManagedProfile',
   'browser:identity:get',
   'browser:identity:set',
   'browser:session:deleteProfile',
+  'browser:session:setDefaultProfile',
   'browser:session:importCookies',
   'browser:session:resolvePartition',
   'browser:sitePermissions:list',
@@ -16,7 +17,6 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
   'browser:session:clearGoogleCookies',
   'browser:session:importFromBrowserForClientHost',
   'browser:session:importCookiesForClientHost',
-  'browser:session:clientRouteImportSources',
   'browser:session:clearCookies',
   'browser:session:clearCookiesForClientHost',
   'browser:session:clearCookiesForSshHost',
@@ -26,15 +26,30 @@ const BROWSER_SESSION_PROFILE_IPC_CHANNELS = [
   'browser:session:listSourceSites',
   'browser:session:cookieRefreshSource',
   'browser:session:refreshCookies',
+  'browser:session:chooseImportFolder',
+  'browser:session:previewImportFolder',
+  'browser:session:previewImportBrowser',
+  'browser:session:canOfferPasswordFile',
+  'browser:session:chooseImportFile',
+  'browser:session:releaseImportSource',
+  'browser:session:stopImport',
   'browser:session:importDataFromBrowser'
 ] as const
 
-export function registerLazyBrowserSessionProfileHandlers(): void {
-  for (const channel of BROWSER_SESSION_PROFILE_IPC_CHANNELS) {
-    ipcMain.removeHandler(channel)
-  }
-  registerLazyIpcHandleGroup(BROWSER_SESSION_PROFILE_IPC_CHANNELS, async (ipc) => {
-    const { registerBrowserSessionProfileHandlers } = await import('./browser-session-profile-ipc')
-    registerBrowserSessionProfileHandlers(ipc)
-  })
+export function registerLazyBrowserSessionProfileHandlers(registrar: IpcHandleRegistrar): void {
+  registrar.handle('browser:session:listProfiles', (event) =>
+    isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.listProfiles() : []
+  )
+  registrar.handle('browser:session:getDefaultProfile', (event) =>
+    isTrustedBrowserRenderer(event.sender) ? browserSessionRegistry.getDefaultProfileId() : null
+  )
+  registerLazyIpcHandleGroup(
+    BROWSER_SESSION_PROFILE_IPC_CHANNELS,
+    async (ipc) => {
+      const { registerBrowserSessionProfileHandlers } =
+        await import('./browser-session-profile-ipc')
+      registerBrowserSessionProfileHandlers(ipc)
+    },
+    registrar
+  )
 }

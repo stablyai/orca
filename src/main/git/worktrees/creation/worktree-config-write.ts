@@ -1,4 +1,4 @@
-import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
+import { retryOnGitLockContention } from '#shared/git/commands/git-lock-contention'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { gitExecOptions } from '../worktree-operation-options'

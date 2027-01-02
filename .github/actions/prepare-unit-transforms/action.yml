@@ -1,0 +1,63 @@
+name: Prepare common Vitest transforms
+description: Verify a shared set of common imports or prepare it once on the ARM warmer.
+
+inputs:
+  seed:
+    description: Build the archive on a miss or rejected restore.
+    default: 'false'
+
+outputs:
+  path:
+    description: Local module cache directory after validation.
+    value: ${{ steps.verify.outputs.path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve transform identity
+      id: identity
+      shell: bash
+      run: PATH="$GITHUB_WORKSPACE/node_modules/.bin:$PATH" node config/scripts/ci/unit-cache/ci-unit-module-cache.mjs shared-identity
+
+    - uses: actions/cache/restore@v5
+      id: restore
+      if: steps.identity.outputs.key != ''
+      with:
+        key: ${{ steps.identity.outputs.key }}
+        restore-keys: ${{ steps.identity.outputs.key }}-
+        path: ${{ steps.identity.outputs.path }}
+
+    - name: Verify restored modules
+      id: verify
+      if: steps.restore.outputs.cache-matched-key != ''
+      shell: bash
+      env:
+        ORCA_UNIT_CACHE_RESTORE_HIT: 'true'
+      run: node config/scripts/ci/unit-cache/ci-unit-module-cache.mjs prepare
+
+    - name: Build common runtime and renderer transforms
+      id: seed
+      if: inputs.seed == 'true' && steps.identity.outputs.key != '' && steps.verify.outputs.path == ''
+      shell: bash
+      env:
+        ORCA_UNIT_MODULE_CACHE_PATH: ${{ steps.identity.outputs.path }}
+        ORCA_UNIT_CACHE_MAX_BYTES: '192000000'
+        ORCA_BACKGROUND_LAUNCH: '1'
+      run: |
+        set -euo pipefail
+        node config/scripts/ci/unit-cache/ci-unit-module-cache.mjs prepare
+        node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts \
+          src/main/runtime/workspaces/folder-session-identity-selector.test.ts \
+          src/renderer/src/store/workspace-layout/frames/workspace-layout-frame-store-patch.test.ts \
+          --maxWorkers=2
+        # Leave Vitest's per-project indexes on this runner. Each consumer discovers its own modules.
+        mv "$ORCA_UNIT_MODULE_CACHE_PATH"/_manifest-*.json "$RUNNER_TEMP/"
+        node config/scripts/ci/unit-cache/ci-unit-module-cache.mjs seal
+
+    - name: Save common transforms
+      if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.seed.outputs.ready == 'true'
+      uses: actions/cache/save@v5
+      with:
+        # Concurrent misses share one key. A repair supersedes the rejected archive for the normal sweep.
+        key: ${{ steps.identity.outputs.key }}-${{ steps.restore.outputs.cache-matched-key != '' && github.run_id || 'seed' }}
+        path: ${{ steps.identity.outputs.path }}

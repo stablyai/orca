@@ -1,19 +1,20 @@
-import type { AgentSessionTurnRetryActivity } from '../../../../shared/agent-session/agent-session-wire'
-import { normalizeOptionalField } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
+import { normalizeOptionalField } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import {
   NATIVE_CHAT_COMPACTING_ACTIVITY,
   formatNativeChatDuration
-} from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-import { CodexActivityReplayGuard } from '../../../codex/structured/journal/codex-activity-replay-guard'
-import { CodexActivityItems, type CodexActivityItem } from './codex-activity-items'
+} from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
-  mapProviderRetryTurnActivity,
-  codexRetryActivity,
-  isCodexModelActivity,
-  type ProviderRetryActivityResult
-} from './provider-retry-activity'
+  readCodexErrorAdditionalDetails,
+  readCodexErrorInfo,
+  readCodexErrorMessage,
+  readCodexErrorWillRetry
+} from '../../../codex/app-server/codex-structured-thread-facts'
+import { isCodexConnectionFailure, isCodexServerOverloaded } from './codex-retry-details'
+import { mapProviderRetryTurnActivity, parseRetryAttemptRatio } from './provider-retry-activity'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
-export const MAX_PROVIDER_ACTIVITY_LENGTH = 160
+const MAX_PROVIDER_ACTIVITY_LENGTH = 160
 
 type ActivityText = string | null | undefined
 
@@ -29,18 +30,22 @@ function textActivity(text: ActivityText): ProviderFrameActivityUpdate {
   return { text }
 }
 
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
-
 function stringField(source: Record<string, unknown> | null, key: string): string | null {
   const value = source?.[key]
   return typeof value === 'string' && value.trim() ? value : null
 }
 
-export function providerActivityText(value: unknown): string | null {
+/** Use reasoning headlines for activity, excluding the summary body. */
+function reasoningHeadline(text: string | null | undefined): ActivityText {
+  const line = text?.split(/\r?\n/).find((candidate) => candidate.trim())
+  if (!line) {
+    return null
+  }
+  // Partial bold headlines flicker; retain previous activity until their closing marker.
+  return /^\s*\*\*/.test(line) && !/\*\*.+\*\*/.test(line) ? undefined : line
+}
+
+function providerActivityText(value: unknown): string | null {
   const normalized = normalizeOptionalField(value, MAX_PROVIDER_ACTIVITY_LENGTH + 1)
   if (!normalized) {
     return null
@@ -70,20 +75,88 @@ export function providerActivityText(value: unknown): string | null {
 }
 
 const CODEX_ITEM_ACTIVITY: Readonly<Record<string, string>> = {
+  agentMessage: 'Drafting a response',
+  plan: 'Updating the plan',
+  reasoning: 'Thinking through the request',
+  commandExecution: 'Running a command',
+  fileChange: 'Editing files',
+  mcpToolCall: 'Using an external tool',
+  dynamicToolCall: 'Using an external tool',
   functionCallOutput: 'Reviewing tool results',
+  collabAgentToolCall: 'Coordinating with another agent',
+  subAgentActivity: 'Coordinating with another agent',
+  webSearch: 'Searching the web',
+  imageView: 'Inspecting an image',
+  imageGeneration: 'Generating an image',
   enteredReviewMode: 'Reviewing changes',
   exitedReviewMode: 'Reviewing changes',
   contextCompaction: NATIVE_CHAT_COMPACTING_ACTIVITY,
   hookPrompt: 'Processing workspace guidance'
 }
 
-function codexStartText(type: string | null, durationMs: unknown): ActivityText {
-  if (type === 'sleep') {
-    return typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs > 0
-      ? `Waiting for ${formatNativeChatDuration(Math.ceil(durationMs / 1000))}`
-      : 'Waiting'
+function codexProviderFrameActivity(
+  method: string,
+  payload: unknown,
+  reasoningText?: string | null,
+  observedAt?: number
+): ProviderFrameActivityUpdate {
+  const source = asPlainRecord(payload)
+  if (method === 'error') {
+    if (!readCodexErrorWillRetry(payload)) {
+      return null
+    }
+    const message = readCodexErrorMessage(payload)
+    const additionalDetails = readCodexErrorAdditionalDetails(payload)
+    const info = readCodexErrorInfo(payload)
+    const hasStatus =
+      typeof info?.status === 'number' && Number.isInteger(info.status) && info.status > 0
+    const attempts = parseRetryAttemptRatio(message)
+    return mapProviderRetryTurnActivity({
+      status: info?.status,
+      error: info?.error,
+      attempt: attempts?.attempt,
+      maxAttempts: attempts?.maxAttempts,
+      serverOverloaded: additionalDetails !== null && isCodexServerOverloaded(additionalDetails),
+      connectionError: additionalDetails !== null && isCodexConnectionFailure(additionalDetails),
+      observedAt,
+      rawMessage: additionalDetails ?? (hasStatus ? undefined : message)
+    })
   }
-  return type && Object.hasOwn(CODEX_ITEM_ACTIVITY, type) ? CODEX_ITEM_ACTIVITY[type] : undefined
+  if (method === 'item/mcpToolCall/progress') {
+    return textActivity(providerActivityText(stringField(source, 'message')))
+  }
+  if (method === 'item/reasoning/summaryTextDelta') {
+    const headline = reasoningHeadline(reasoningText)
+    return textActivity(headline === undefined ? undefined : providerActivityText(headline))
+  }
+  if (method === 'item/reasoning/summaryPartAdded') {
+    return null
+  }
+  const item = asPlainRecord(source?.item)
+  const itemType = stringField(item, 'type')
+  if (itemType === 'sleep') {
+    if (method === 'item/completed') {
+      return null
+    }
+    if (method === 'item/started') {
+      const durationMs = item?.durationMs
+      return textActivity(
+        typeof durationMs === 'number' && Number.isFinite(durationMs) && durationMs > 0
+          ? `Waiting for ${formatNativeChatDuration(Math.ceil(durationMs / 1000))}`
+          : 'Waiting'
+      )
+    }
+  }
+  if (
+    method === 'thread/compacted' ||
+    (method === 'item/completed' && itemType === 'contextCompaction')
+  ) {
+    return null
+  }
+  if (method !== 'item/started') {
+    return undefined
+  }
+  return textActivity(itemType ? (CODEX_ITEM_ACTIVITY[itemType] ?? null) : null)
 }
 
 function isClaudeRetryClearingFrameKind(kind: string): boolean {
@@ -97,12 +170,12 @@ function isClaudeRetryClearingFrameKind(kind: string): boolean {
 }
 
 /** Claude status tokens add no useful narration; task prose belongs to spawned work. Compaction and provider retries explain a wait. */
-export function claudeProviderFrameActivity(
+function claudeProviderFrameActivity(
   kind: string,
   payload: unknown,
   observedAt?: number
 ): ProviderFrameActivityUpdate {
-  const source = record(payload)
+  const source = asPlainRecord(payload)
   if (kind === 'message:system:api_retry') {
     return mapProviderRetryTurnActivity({
       status: source?.error_status,
@@ -110,22 +183,20 @@ export function claudeProviderFrameActivity(
       attempt: source?.attempt,
       maxAttempts: source?.max_retries,
       delayMs: source?.retry_delay_ms,
+      connectionError: source?.error_status === null,
       observedAt,
       rawMessage: stringField(source, 'error_message') ?? stringField(source, 'message')
     })
+  }
+  if (kind === 'message:system:compact_boundary') {
+    return null
   }
   if (kind === 'message:system:status') {
     return textActivity(
       stringField(source, 'status') === 'compacting' ? NATIVE_CHAT_COMPACTING_ACTIVITY : null
     )
   }
-  if (
-    kind === 'message:system:task_started' ||
-    kind === 'message:system:task_progress' ||
-    kind === 'message:system:task_updated' ||
-    kind === 'message:system:control_request_progress' ||
-    kind === 'message:tool_progress'
-  ) {
+  if (kind === 'message:system:control_request_progress' || kind === 'message:tool_progress') {
     return null
   }
   return undefined
@@ -138,8 +209,23 @@ export function createClaudeProviderActivityReader(): (
   observedAt?: number
 ) => ProviderFrameActivityUpdate {
   let retrying = false
+  let compacted = false
   return (kind, payload, observedAt) => {
+    // Claude reports success seconds before the boundary whose row takes the line's place.
+    if (
+      kind === 'message:system:status' &&
+      stringField(asPlainRecord(payload), 'compact_result') === 'success'
+    ) {
+      compacted = true
+      return undefined
+    }
     const update = claudeProviderFrameActivity(kind, payload, observedAt)
+    // Work going on clears the line too, in case no boundary comes.
+    if (compacted && (update !== undefined || isClaudeRetryClearingFrameKind(kind))) {
+      compacted = false
+      retrying = Boolean(update?.retry)
+      return update ?? null
+    }
     if (retrying) {
       if (update) {
         retrying = Boolean(update.retry)
@@ -159,127 +245,63 @@ export function createClaudeProviderActivityReader(): (
   }
 }
 
-function updateSummary(
-  entry: CodexActivityItem,
+/** Retain the current headline without materializing the full transcript. */
+export function createCodexProviderActivityReader(): (
   method: string,
-  source: Record<string, unknown>,
-  index: number
-): ActivityText {
-  if (index !== entry.summary?.index) {
-    entry.summary = { index, headline: '', complete: false }
-    if (method === 'item/reasoning/summaryPartAdded') {
+  payload: unknown,
+  observedAt?: number
+) => ProviderFrameActivityUpdate {
+  let itemId: unknown
+  let summaryIndex: unknown
+  let headline = ''
+  let complete = false
+  let retrying = false
+  const limit = MAX_PROVIDER_ACTIVITY_LENGTH * 2 + 16
+  const settle = (method: string, update: ProviderFrameActivityUpdate) => {
+    if (update !== undefined) {
+      retrying = Boolean(update?.retry)
+      return update
+    }
+    if (retrying && method.startsWith('item/')) {
+      retrying = false
       return null
     }
-  }
-  const summary = entry.summary
-  if (summary.complete || typeof source.delta !== 'string') {
     return undefined
   }
-  const limit = MAX_PROVIDER_ACTIVITY_LENGTH * 2 + 16
-  summary.headline += source.delta.slice(0, limit - summary.headline.length)
-  const trimmed = summary.headline.trimStart()
-  const line = trimmed.split(/\r?\n/, 1)[0]
-  summary.complete =
-    summary.headline.length === limit || /\r?\n/.test(trimmed) || /^\*\*.+\*\*/.test(line)
-  if (line.startsWith('**') && !/\*\*.+\*\*/.test(line)) {
-    return summary.complete ? providerActivityText(line.slice(2)) : undefined
+  return (method, payload, observedAt) => {
+    if (
+      method !== 'item/reasoning/summaryTextDelta' &&
+      method !== 'item/reasoning/summaryPartAdded'
+    ) {
+      return settle(method, codexProviderFrameActivity(method, payload, undefined, observedAt))
+    }
+    const source = asPlainRecord(payload)
+    if (!stringField(source, 'itemId')) {
+      return settle(method, undefined)
+    }
+    if (
+      source?.itemId !== itemId ||
+      source?.summaryIndex !== summaryIndex ||
+      method === 'item/reasoning/summaryPartAdded'
+    ) {
+      itemId = source?.itemId
+      summaryIndex = source?.summaryIndex
+      headline = ''
+      complete = false
+    }
+    if (method === 'item/reasoning/summaryPartAdded') {
+      return settle(method, null)
+    }
+    if (complete || typeof source?.delta !== 'string') {
+      return settle(method, undefined)
+    }
+    headline += source.delta.slice(0, limit - headline.length)
+    const line = headline.trimStart().split(/\r?\n/, 1)[0]
+    complete =
+      headline.length === limit || /\r?\n/.test(headline.trimStart()) || /^\*\*.+\*\*/.test(line)
+    if (complete && line.startsWith('**') && !/\*\*.+\*\*/.test(line)) {
+      return settle(method, textActivity(providerActivityText(line.slice(2))))
+    }
+    return settle(method, codexProviderFrameActivity(method, payload, line, observedAt))
   }
-  return providerActivityText(line)
-}
-
-export function createCodexProviderActivityReader() {
-  let items: CodexActivityItems | null = new CodexActivityItems()
-  const finished = new CodexActivityReplayGuard()
-  let visible: string | null = null
-  let retry: ProviderRetryActivityResult | null = null
-
-  function project(recovered = false): ProviderFrameActivityUpdate {
-    if (retry && !recovered) {
-      return undefined
-    }
-    const text = items?.text ?? null
-    if (!retry && visible === text) {
-      return undefined
-    }
-    retry = null
-    visible = text
-    return textActivity(text)
-  }
-
-  function read(
-    method: string,
-    payload: unknown,
-    observedAt?: number
-  ): ProviderFrameActivityUpdate {
-    if (!items) {
-      return undefined
-    }
-    if (method === 'error') {
-      const update = codexRetryActivity(payload, observedAt)
-      if (update) {
-        retry = update
-        return update
-      }
-      items = null
-      return project(true)
-    }
-    if (method === 'thread/compacted') {
-      for (const id of items.compactions()) {
-        items.delete(id)
-        finished.add(id)
-      }
-      return project()
-    }
-    if (!method.startsWith('item/')) {
-      return undefined
-    }
-    const source = record(payload)
-    const item = record(source?.item)
-    const start = method === 'item/started'
-    const id =
-      start || method === 'item/completed' ? stringField(item, 'id') : stringField(source, 'itemId')
-    if (!source || !id) {
-      return undefined
-    }
-    if (method === 'item/completed') {
-      finished.add(id)
-      return items.delete(id) ? project() : undefined
-    }
-    const type = stringField(item, 'type')
-    const recovered = retry !== null && isCodexModelActivity(method, type, source.delta)
-    const summary =
-      method === 'item/reasoning/summaryTextDelta' || method === 'item/reasoning/summaryPartAdded'
-    let text = start ? codexStartText(type, item?.durationMs) : undefined
-    if (!text && !summary && method !== 'item/mcpToolCall/progress' && !recovered) {
-      return undefined
-    }
-    const previous = items.get(id)
-    if ((previous && start) || (!previous && finished.has(id))) {
-      return undefined
-    }
-    const entry: CodexActivityItem = previous ?? {}
-    if (summary) {
-      const index = source.summaryIndex ?? 0
-      if (
-        typeof index !== 'number' ||
-        !Number.isSafeInteger(index) ||
-        index < (entry.summary?.index ?? 0)
-      ) {
-        return undefined
-      }
-      text = updateSummary(entry, method, source, index)
-    } else if (start) {
-      entry.compaction = type === 'contextCompaction'
-    } else if (method === 'item/mcpToolCall/progress') {
-      text = providerActivityText(source.message)
-    }
-    if ((previous || !entry.summary) && (text === undefined || text === (entry.text ?? null))) {
-      return recovered ? project(true) : undefined
-    }
-    items.update(id, entry, text)
-    return project(recovered)
-  }
-  read.failed = () => items === null
-  read.retry = () => retry
-  return read
 }

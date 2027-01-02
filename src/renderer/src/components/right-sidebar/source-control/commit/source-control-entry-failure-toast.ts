@@ -1,5 +1,7 @@
 import { toast } from 'sonner'
+import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import { translate } from '@/i18n/i18n'
+import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { readGitCommandFailureMessage } from './git-command-failure-message'
 import { useAppStore } from '@/store/index'
 import { isSourceControlScopeMounted } from '../panel/worktree-scope'
@@ -16,15 +18,21 @@ function entryRowsVisible(worktreeId: string | null): boolean {
   )
 }
 
-// Wrap nullable ownership to distinguish an empty slot from a null-owned one.
-let entryFailureSlotOwner: { worktreeId: string | null } | null = null
+type EntryFailure = { worktreeId: string | null }
 
-/** Dismiss only the completing attempt's workspace slot so slow old retries cannot erase another workspace's failure. */
-export function dismissSourceControlEntryFailureToast(worktreeId: string | null): void {
-  if (!entryFailureSlotOwner || entryFailureSlotOwner.worktreeId !== worktreeId) {
+let shownEntryFailure: EntryFailure | null = null
+
+/** Read when an attempt starts: its success may clear only the failure already shown for its worktree. */
+export function getShownSourceControlEntryFailure(worktreeId: string | null): EntryFailure | null {
+  return shownEntryFailure?.worktreeId === worktreeId ? shownEntryFailure : null
+}
+
+/** Dismiss this exact failure; one raised since then keeps the shared slot. */
+export function dismissSourceControlEntryFailureToast(failure: EntryFailure | null): void {
+  if (!failure || shownEntryFailure !== failure) {
     return
   }
-  entryFailureSlotOwner = null
+  shownEntryFailure = null
   toast.dismiss(ENTRY_FAILURE_TOAST_ID)
 }
 
@@ -83,37 +91,38 @@ export function showSourceControlEntryFailureToast({
   onRetry?: () => void
 }): void {
   const isActiveWorktree = useAppStore.getState().activeWorktreeId === worktreeId
-  const title = entryFailureTitle(operation, filePath, deletesFile)
-  const offerRetry = Boolean(onRetry) && entryRowsVisible(worktreeId)
-  entryFailureSlotOwner = { worktreeId }
-  toast.error(
+  const mayBeDone = isBackendOutcomeUnknown(error)
+  const subject = mayBeDone ? filePath : entryFailureTitle(operation, filePath, deletesFile)
+  const shownSubject =
     isActiveWorktree || !worktreeName
-      ? title
+      ? subject
       : translate(
           'auto.components.right.sidebar.SourceControl.entryFailedInWorkspace',
           '{{value0}} in {{value1}}',
-          { value0: title, value1: worktreeName }
-        ),
-    {
-      id: ENTRY_FAILURE_TOAST_ID,
-      description: readGitCommandFailureMessage(error),
-      // Allow time to read the path and reach Retry before Sonner dismisses the toast.
-      duration: offerRetry ? 10000 : undefined,
-      action:
-        offerRetry && onRetry
-          ? {
-              label: translate('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry'),
-              onClick: (event) => {
-                // Own dismissal instead of Sonner's delayed ID removal, which could erase a fast retry failure in the same slot.
-                event.preventDefault()
-                if (!entryRowsVisible(worktreeId)) {
-                  dismissSourceControlEntryFailureToast(worktreeId)
-                  return
-                }
-                onRetry()
+          { value0: subject, value1: worktreeName }
+        )
+  const offerRetry = Boolean(onRetry) && entryRowsVisible(worktreeId) && !mayBeDone
+  const failure: EntryFailure = { worktreeId }
+  shownEntryFailure = failure
+  toast.error(mayBeDone ? outcomeUnknownText() : shownSubject, {
+    id: ENTRY_FAILURE_TOAST_ID,
+    description: mayBeDone ? shownSubject : readGitCommandFailureMessage(error),
+    // Allow time to read the path and reach Retry before Sonner dismisses the toast.
+    duration: offerRetry ? 10000 : undefined,
+    action:
+      offerRetry && onRetry
+        ? {
+            label: translate('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry'),
+            onClick: (event) => {
+              // Own dismissal instead of Sonner's delayed ID removal, which could erase a fast retry failure in the same slot.
+              event.preventDefault()
+              if (!entryRowsVisible(worktreeId)) {
+                dismissSourceControlEntryFailureToast(failure)
+                return
               }
+              onRetry()
             }
-          : undefined
-    }
-  )
+          }
+        : undefined
+  })
 }

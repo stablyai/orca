@@ -90,195 +90,6 @@ enum ProviderError: Error {
     static let screenLocked = ProviderError.coded("screen_locked", SessionLockProbe.lockedMessage)
 }
 
-struct AppDescriptor {
-    let name: String
-    let bundleId: String?
-    let pid: pid_t
-    let app: NSRunningApplication
-
-    var needsManualAccessibilityMode: Bool {
-        // Chromium/Electron apps often need this private AX mode, but applying it
-        // broadly can corrupt native Cocoa app trees into app-root-only nodes. Not every
-        // Electron app either: it turns on screen-reader mode, which VS Code and its forks react to.
-        if let bundleId, TrustedOrcaApplication.isTrusted(bundleId: bundleId) {
-            return true
-        }
-        // Why: Gecko ships its engine as Contents/MacOS/XUL, which covers Firefox, its forks, Thunderbird and Zotero.
-        if let bundleURL = app.bundleURL,
-           FileManager.default.fileExists(atPath: bundleURL.appendingPathComponent("Contents/MacOS/XUL").path) {
-            return true
-        }
-        guard let bundleId = bundleId?.lowercased() else {
-            return false
-        }
-        return bundleId.hasPrefix("com.google.chrome") ||
-            bundleId.hasPrefix("com.microsoft.edgemac") ||
-            bundleId.hasPrefix("com.brave.browser") ||
-            bundleId.hasPrefix("com.operasoftware.opera") ||
-            bundleId.hasPrefix("com.vivaldi.vivaldi") ||
-            bundleId == "com.github.electron" ||
-            bundleId == "com.tinyspeck.slackmacgap" ||
-            bundleId == "com.spotify.client" ||
-            bundleId == "com.hnc.discord" ||
-            bundleId == "com.microsoft.teams2" ||
-            bundleId == "notion.id"
-    }
-
-    var isKnownBrowser: Bool {
-        let bundle = bundleId?.lowercased() ?? ""
-        let appName = name.lowercased()
-        return bundle == "com.apple.safari" ||
-            bundle == "org.mozilla.firefox" ||
-            bundle == "company.thebrowser.browser" ||
-            bundle == "app.zen-browser.zen" ||
-            bundle.hasPrefix("com.google.chrome") ||
-            bundle.hasPrefix("com.microsoft.edgemac") ||
-            bundle.hasPrefix("com.brave.browser") ||
-            bundle.hasPrefix("com.operasoftware.opera") ||
-            bundle.hasPrefix("com.vivaldi.vivaldi") ||
-            appName == "safari" ||
-            appName == "firefox" ||
-            appName == "arc" ||
-            appName == "zen" ||
-            appName.contains("chrome") ||
-            appName.contains("chromium") ||
-            appName.contains("edge") ||
-            appName.contains("brave") ||
-            appName.contains("opera") ||
-            appName.contains("vivaldi")
-    }
-}
-
-final class ElementRecord {
-    let index: Int
-    let element: AXUIElement
-    let localFrame: CGRect?
-    let actions: [String]
-    let signature: String
-    let disabled: Bool
-
-    init(index: Int, element: AXUIElement, localFrame: CGRect?, actions: [String], signature: String, disabled: Bool) {
-        self.index = index
-        self.element = element
-        self.localFrame = localFrame
-        self.actions = actions
-        self.signature = signature
-        self.disabled = disabled
-    }
-}
-
-/// A snapshot that read one element's subtree; its elements also keep the window's earlier ones.
-struct SnapshotScope {
-    let rootIndex: Int
-    let walkedIndexes: Set<Int>
-}
-
-struct Snapshot {
-    let id: String
-    let app: AppDescriptor
-    let windowTitle: String
-    let windowBounds: CGRect
-    let windowId: CGWindowID
-    let windowLayer: Int
-    let windowVisibility: WindowVisibility
-    let treeText: String
-    let focusedElementId: Int?
-    let screenshot: ScreenshotPayload?
-    let screenshotStatus: ScreenshotStatus
-    let screenshotScale: CGSize
-    let screenshotEngine: String?
-    let elements: [Int: ElementRecord]
-    let elementOrder: [Int]
-    let nextFreshElementIndex: Int
-    let truncated: Bool
-    let maxDepthReached: Bool
-    let scope: SnapshotScope?
-    /// On-screen windows of the app (menus and sheets included), so a new or closed window counts as a change.
-    let appWindowIds: [CGWindowID]
-
-    func showsSameState(as other: Snapshot) -> Bool {
-        treeText == other.treeText && windowBounds == other.windowBounds && appWindowIds == other.appWindowIds
-            && windowVisibility == other.windowVisibility
-    }
-
-    func withoutScreenshotPayload() -> Snapshot {
-        Snapshot(
-            id: id,
-            app: app,
-            windowTitle: windowTitle,
-            windowBounds: windowBounds,
-            windowId: windowId,
-            windowLayer: windowLayer,
-            windowVisibility: windowVisibility,
-            treeText: treeText,
-            focusedElementId: focusedElementId,
-            screenshot: nil,
-            screenshotStatus: .skipped,
-            screenshotScale: CGSize(width: 1, height: 1),
-            screenshotEngine: nil,
-            elements: elements,
-            elementOrder: elementOrder,
-            nextFreshElementIndex: nextFreshElementIndex,
-            truncated: truncated,
-            maxDepthReached: maxDepthReached,
-            scope: scope,
-            appWindowIds: appWindowIds
-        )
-    }
-}
-
-struct ScreenshotPayload {
-    let data: String
-    let format: ScreenshotFormat
-    let width: Int
-    let height: Int
-    let scale: Double
-}
-
-struct CapturedImage {
-    let image: CGImage
-    let engine: String
-}
-
-/// A window an agent can observe: on screen, or off screen with an accessibility element it can still read.
-private struct ObservableWindow {
-    let candidate: WindowCandidate
-    /// Set for on-screen windows only when the app's window list was read; buildSnapshot matches the rest later.
-    let element: AXUIElement?
-    let visibility: WindowVisibility
-}
-
-enum ScreenshotStatus {
-    case captured
-    case skipped
-    case failed(String)
-}
-
-private struct CachedSnapshotEntry {
-    let snapshotId: String
-    let keys: [String]
-    let createdAt: Date
-}
-
-private struct OtherSpaceLookups {
-    var elements: [CGWindowID: AXUIElement] = [:]
-    var misses: [CGWindowID: Date] = [:]
-}
-
-/// The app's observable windows, plus other-Space windows that exist but accessibility can't read yet.
-private struct WindowInventory {
-    let windows: [ObservableWindow]
-    let unreadableOtherSpace: Set<CGWindowID>
-    /// Every window the app has, closed-but-kept ones included.
-    let windowIds: Set<CGWindowID>
-}
-
-private struct ScrollDirectionCacheKey: Hashable {
-    let pid: pid_t
-    let windowId: CGWindowID
-    let axis: ScrollDirection.Axis
-}
-
 final class Provider {
     private var snapshots: [String: Snapshot] = [:]
     private var snapshotEntries: [CachedSnapshotEntry] = []
@@ -858,7 +669,7 @@ final class Provider {
                 "observation": [
                     "screenshot": true,
                     "annotatedScreenshot": false,
-                    "elementFrames": true,
+                    "elementFrames": false,
                     "ocr": false,
                     "disabledState": true,
                 ],
@@ -1717,293 +1528,6 @@ private let blockedBundleIds: Set<String> = [
     "me.proton.pass.catalyst",
 ]
 
-private func requiredString(_ params: [String: JSONValue], _ key: String) throws -> String {
-    guard let value = params[key]?.string, !value.isEmpty else {
-        throw ProviderError.coded("invalid_argument", "missing \(key)")
-    }
-    return value
-}
-
-private func requiredStringAllowingEmpty(_ params: [String: JSONValue], _ key: String) throws -> String {
-    guard let value = params[key]?.string else {
-        throw ProviderError.coded("invalid_argument", "missing \(key)")
-    }
-    return value
-}
-
-private func requiredNumber(_ params: [String: JSONValue], _ key: String) throws -> Double {
-    guard let value = params[key]?.number, value.isFinite else {
-        throw ProviderError.coded("invalid_argument", "missing \(key)")
-    }
-    return value
-}
-
-private func requiredInteger(_ params: [String: JSONValue], _ key: String) throws -> Int {
-    guard let value = boundedInteger(try requiredNumber(params, key), as: Int.self) else {
-        throw ProviderError.coded("invalid_argument", "\(key) is out of range")
-    }
-    return value
-}
-
-private func optionalInteger(_ params: [String: JSONValue], _ key: String) throws -> Int? {
-    guard let raw = params[key]?.number else { return nil }
-    guard let value = boundedInteger(raw, as: Int.self) else {
-        throw ProviderError.coded("invalid_argument", "\(key) is out of range")
-    }
-    return value
-}
-
-private func positiveInteger(_ value: Double?, defaultValue: Int, name: String) throws -> Int {
-    switch ActionArgumentValidation.positiveInteger(value, defaultValue: defaultValue, name: name) {
-    case let .success(value):
-        return value
-    case let .failure(error):
-        throw ProviderError.coded("invalid_argument", error.message)
-    }
-}
-
-private func positiveNumber(_ value: Double?, defaultValue: Double, name: String) throws -> Double {
-    switch ActionArgumentValidation.positiveNumber(value, defaultValue: defaultValue, name: name) {
-    case let .success(value):
-        return value
-    case let .failure(error):
-        throw ProviderError.coded("invalid_argument", error.message)
-    }
-}
-
-private func scrollDirection(_ value: String) throws -> ScrollDirection {
-    switch ActionArgumentValidation.scrollDirection(value) {
-    case let .success(value):
-        return value
-    case let .failure(error):
-        throw ProviderError.coded("invalid_argument", error.message)
-    }
-}
-
-private struct ScrollTarget {
-    let scrollArea: AXUIElement
-    let crossedWebArea: Bool
-    let isDirectElement: Bool
-}
-
-private func enclosingScrollTarget(
-    from start: AXUIElement,
-    direction: ScrollDirection,
-    allowDirectUnverified: Bool = false,
-    ax: AccessibilityScrollDelivery
-) -> ScrollTarget? {
-    var current: AXUIElement? = start
-    var crossedWebArea = false
-    var selected: (scrollArea: AXUIElement, isDirectElement: Bool)?
-    var fallbackScrollArea: (scrollArea: AXUIElement, isDirectElement: Bool)?
-    for depth in 0..<64 {
-        guard !ax.unanswered, let node = current else { break }
-        let role = ax.stringAttribute(node, kAXRoleAttribute as String)
-        if role == "AXWebArea" {
-            crossedWebArea = true
-            if selected != nil { break }
-        }
-        if selected == nil {
-            let isDirectElement = depth == 0
-            let nodeActions = ax.availableActions(of: node)
-            let hasDirectPageAction = allowDirectUnverified && isDirectElement && nodeActions.contains(direction.pageAction)
-            let hasPageAction = nodeActions.contains(direction.pageAction) || nodeActions.contains(direction.opposite.pageAction)
-            if role == "AXScrollArea" {
-                if hasDirectPageAction || ax.scrollBarElement(of: node, axis: direction.axis) != nil {
-                    selected = (scrollArea: node, isDirectElement: isDirectElement)
-                    if crossedWebArea { break }
-                } else if fallbackScrollArea == nil {
-                    fallbackScrollArea = (scrollArea: node, isDirectElement: isDirectElement)
-                }
-            } else if hasDirectPageAction || (hasPageAction && ax.scrollBarElement(of: node, axis: direction.axis) != nil) {
-                selected = (scrollArea: node, isDirectElement: isDirectElement)
-                if crossedWebArea { break }
-            }
-        }
-        if role == kAXWindowRole as String || role == "AXApplication" {
-            break
-        }
-        current = ax.copyElement(node, kAXParentAttribute as String)
-    }
-    guard let chosen = selected ?? fallbackScrollArea else { return nil }
-    return ScrollTarget(scrollArea: chosen.scrollArea, crossedWebArea: crossedWebArea, isDirectElement: chosen.isDirectElement)
-}
-
-/// Once the app stops answering, later reads return nothing at once so a hung app costs one timeout, not dozens.
-private final class AccessibilityScrollDelivery: ScrollDeliveryAccessibility {
-    private(set) var unanswered = false
-
-    func availableActions(of element: AXUIElement) -> [String] {
-        guard !unanswered else { return [] }
-        var value: CFArray?
-        let start = CFAbsoluteTimeGetCurrent()
-        let result = AXUIElementCopyActionNames(element, &value)
-        unanswered = AccessibilityMessaging.timedOut(result, since: start)
-        guard result == .success, let value else { return [] }
-        return value as? [String] ?? []
-    }
-
-    func scrollBarElement(of scrollArea: AXUIElement, axis: ScrollDirection.Axis) -> AXUIElement? {
-        let attribute = axis == .vertical ? "AXVerticalScrollBar" : "AXHorizontalScrollBar"
-        if let bar = copyElement(scrollArea, attribute) {
-            return bar
-        }
-        guard !unanswered, let children = copyArray(scrollArea, kAXChildrenAttribute as String) else {
-            return nil
-        }
-        let expectedOrientation = axis == .vertical ? "AXVerticalOrientation" : "AXHorizontalOrientation"
-        for child in children {
-            guard !unanswered else { return nil }
-            guard stringAttribute(child, kAXRoleAttribute as String) == "AXScrollBar" else { continue }
-            if let orientation = stringAttribute(child, "AXOrientation") {
-                if orientation == expectedOrientation {
-                    return child
-                }
-                continue
-            }
-            if let frame = absoluteFrame(child), !frame.isEmpty, (frame.height >= frame.width) == (axis == .vertical) {
-                return child
-            }
-        }
-        return nil
-    }
-
-    func scrollBarReading(of element: AXUIElement, axis: ScrollDirection.Axis) -> ScrollBarReading? {
-        guard let bar = scrollBarElement(of: element, axis: axis),
-              let value = numberAttribute(bar, kAXValueAttribute as String)?.doubleValue,
-              value.isFinite
-        else {
-            return nil
-        }
-        let minValue = numberAttribute(bar, "AXMinValue")?.doubleValue
-        let maxValue = numberAttribute(bar, "AXMaxValue")?.doubleValue
-        guard !unanswered else { return nil }
-        let resolvedMin = (minValue?.isFinite == true) ? minValue! : 0
-        let resolvedMax = (maxValue?.isFinite == true) ? maxValue! : 1
-        guard resolvedMax > resolvedMin, (resolvedMin...resolvedMax).contains(value) else { return nil }
-        return ScrollBarReading(value: value, minValue: resolvedMin, maxValue: resolvedMax)
-    }
-
-    func runAction(_ action: String, on element: AXUIElement) throws -> Bool {
-        guard !unanswered else { return false }
-        return try performAction(element, action)
-    }
-
-    func waitForScrollBarChange(
-        of element: AXUIElement,
-        axis: ScrollDirection.Axis,
-        from previous: Double,
-        tolerance: Double
-    ) -> ScrollBarReading? {
-        var latest: ScrollBarReading?
-        var lastChanged: Double?
-        let deadline = CFAbsoluteTimeGetCurrent() + 0.25
-        _ = PermissionTrustSettling.settle(timeoutMs: 200, intervalMs: 25) {
-            guard !unanswered, CFAbsoluteTimeGetCurrent() < deadline else { return true }
-            guard let reading = scrollBarReading(of: element, axis: axis) else {
-                latest = nil
-                return true
-            }
-            latest = reading
-            if abs(reading.value - previous) > tolerance {
-                if let settled = lastChanged, abs(reading.value - settled) <= tolerance {
-                    return true
-                }
-                lastChanged = reading.value
-            }
-            return false
-        }
-        return latest
-    }
-
-    func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
-        guard let value = read(element, attribute),
-              CFGetTypeID(value) == CFStringGetTypeID(),
-              let string = value as? String
-        else {
-            return nil
-        }
-        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
-        guard let value = read(element, attribute), CFGetTypeID(value) == AXUIElementGetTypeID() else {
-            return nil
-        }
-        return (value as! AXUIElement)
-    }
-
-    private func copyArray(_ element: AXUIElement, _ attribute: String) -> [AXUIElement]? {
-        read(element, attribute) as? [AXUIElement]
-    }
-
-    private func numberAttribute(_ element: AXUIElement, _ attribute: String) -> NSNumber? {
-        read(element, attribute) as? NSNumber
-    }
-
-    private func absoluteFrame(_ element: AXUIElement) -> CGRect? {
-        var point = CGPoint.zero
-        var size = CGSize.zero
-        guard let position = read(element, kAXPositionAttribute as String),
-              let extent = read(element, kAXSizeAttribute as String),
-              CFGetTypeID(position) == AXValueGetTypeID(),
-              CFGetTypeID(extent) == AXValueGetTypeID(),
-              AXValueGetValue(position as! AXValue, .cgPoint, &point),
-              AXValueGetValue(extent as! AXValue, .cgSize, &size)
-        else {
-            return nil
-        }
-        return CGRect(origin: point, size: size)
-    }
-
-    private func read(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
-        guard !unanswered else { return nil }
-        var value: CFTypeRef?
-        let start = CFAbsoluteTimeGetCurrent()
-        let result = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
-        unanswered = AccessibilityMessaging.timedOut(result, since: start)
-        return result == .success ? value : nil
-    }
-}
-
-private func parsePid(_ query: String) -> pid_t? {
-    guard query.hasPrefix("pid:") else { return nil }
-    guard let pid = Int32(query.dropFirst(4)), pid > 0 else { return nil }
-    return pid
-}
-
-/// An app that isn't running, by absolute path, bundle ID or bundle name in the usual install folders.
-private func installedApplicationURL(_ query: String) -> URL? {
-    let path = (query as NSString).expandingTildeInPath
-    if path.hasPrefix("/") {
-        return FileManager.default.fileExists(atPath: path) ? URL(fileURLWithPath: path) : nil
-    }
-    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: query) {
-        return url
-    }
-    let bundleName = query.lowercased().hasSuffix(".app") ? query : "\(query).app"
-    let folders = [
-        "/Applications",
-        "/Applications/Utilities",
-        "/System/Applications",
-        "/System/Applications/Utilities",
-        NSHomeDirectory() + "/Applications",
-    ]
-    return folders
-        .map { URL(fileURLWithPath: $0).appendingPathComponent(bundleName) }
-        .first { FileManager.default.fileExists(atPath: $0.path) }
-}
-
-private func matches(_ app: AppDescriptor, query: String) -> Bool {
-    app.name.caseInsensitiveCompare(query) == .orderedSame ||
-        app.bundleId?.caseInsensitiveCompare(query) == .orderedSame
-}
-
-private func pidIsLive(_ pid: pid_t) -> Bool {
-    kill(pid, 0) == 0
-}
-
 private func accessibilityTrusted() -> Bool {
     AXIsProcessTrusted()
 }
@@ -2057,324 +1581,6 @@ private func enableManualAccessibility(_ appElement: AXUIElement) -> Bool {
     // Why: Chromium applies it but answers kAXErrorNotImplemented, so the result says nothing.
     _ = AXUIElementSetAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
     return true
-}
-
-private func focusedWindow(appElement: AXUIElement, app: AppDescriptor, inventory: WindowInventory) throws -> AXUIElement {
-    let observable = inventory.windows
-    let systemWide = AXUIElementCreateSystemWide()
-    if let window = lookupUsableWindow(systemWide: systemWide, appElement: appElement, app: app) {
-        return window
-    }
-    if observable.contains(where: { $0.visibility == .onScreen }) {
-        var settledWindow: AXUIElement?
-        let outcome = PermissionTrustSettling.settle {
-            settledWindow = lookupUsableWindow(
-                systemWide: systemWide,
-                appElement: appElement,
-                app: app
-            )
-            return settledWindow != nil
-        }
-        if let window = settledWindow, outcome.settled {
-            return window
-        }
-        if SessionLockProbe.isLocked() {
-            throw ProviderError.screenLocked
-        }
-        var windows: CFTypeRef?
-        if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows) == .apiDisabled {
-            throw ProviderError.coded("permission_denied", "app '\(app.name)' has visible windows but macOS refuses accessibility reads (AX reads stayed blocked for \(outcome.waitedMs)ms after retries). macOS Accessibility may need Orca Computer Use toggled off and on again in System Settings.")
-        }
-    }
-    let offScreen = observable.filter { $0.visibility != .onScreen && $0.element != nil }
-    if let window = (offScreen.first { $0.visibility != .minimized } ?? offScreen.first)?.element {
-        return window
-    }
-    if observable.contains(where: { $0.visibility == .onScreen }) {
-        throw ProviderError.coded("window_not_found", "app '\(app.name)' has visible windows but exposes no accessibility window; it may still be starting up. Run get-app-state again shortly.")
-    }
-    if !inventory.unreadableOtherSpace.isEmpty {
-        throw unreadableOtherSpaceError(app)
-    }
-    throw ProviderError.coded("window_not_found", "app '\(app.name)' has no open window, counting minimized, hidden and other-Space windows; open one in the app first.")
-}
-
-private func unreadableOtherSpaceError(_ app: AppDescriptor) -> ProviderError {
-    .coded("window_not_found", "app '\(app.name)' has a window on another Space that accessibility cannot read yet: macOS leaves other-Space windows (full-screen ones included) out of accessibility until something has read them once. Ask the user to show that window (switch to its Space) and run get-app-state while it is showing, or ask the user before retrying with --restore-window.")
-}
-
-private func lookupUsableWindow(
-    systemWide: AXUIElement,
-    appElement: AXUIElement,
-    app: AppDescriptor
-) -> AXUIElement? {
-    if let window = focusedSystemWindow(systemWide: systemWide, app: app) {
-        return window
-    }
-    if let window = copyElement(appElement, kAXFocusedWindowAttribute as String), usableWindow(window) {
-        return window
-    }
-    if let windows = copyArray(appElement, kAXWindowsAttribute as String) {
-        return windows.first(where: usableWindow)
-    }
-    return nil
-}
-
-private func focusedSystemWindow(systemWide: AXUIElement, app: AppDescriptor) -> AXUIElement? {
-    guard let focusedApp = copyElement(systemWide, kAXFocusedApplicationAttribute as String),
-          pidAttribute(focusedApp) == app.pid
-    else {
-        return nil
-    }
-    if let window = copyElement(systemWide, kAXFocusedWindowAttribute as String), usableWindow(window) {
-        return window
-    }
-    if let window = copyElement(focusedApp, kAXFocusedWindowAttribute as String), usableWindow(window) {
-        return window
-    }
-    if let windows = copyArray(focusedApp, kAXWindowsAttribute as String) {
-        return windows.first(where: usableWindow)
-    }
-    return nil
-}
-
-private func isTargetWindowFocused(_ snapshot: Snapshot) -> Bool {
-    focusedSyntheticClickRecipient(
-        targetPID: snapshot.app.pid,
-        targetCandidates: { WindowCapture.candidates(pid: snapshot.app.pid) }
-    ) == .focused(syntheticClickRecipient(pid: snapshot.app.pid, windowId: snapshot.windowId))
-}
-
-private enum AXElementProbe {
-    case value(AXUIElement)
-    case absent
-    case unavailable
-}
-
-private func copyElementProbe(_ element: AXUIElement, _ attribute: String) -> AXElementProbe {
-    var value: CFTypeRef?
-    switch AXUIElementCopyAttributeValue(element, attribute as CFString, &value) {
-    case .success:
-        guard let value else { return .unavailable }
-        return .value(value as! AXUIElement)
-    case .noValue:
-        return .absent
-    default:
-        return .unavailable
-    }
-}
-
-private func currentSyntheticClickRecipient(
-    snapshot: Snapshot,
-    point: CGPoint
-) -> SyntheticMouseClickDelivery.RecipientObservation {
-    let target = syntheticClickRecipient(pid: snapshot.app.pid, windowId: snapshot.windowId)
-    var cachedTargetCandidates: [WindowCandidate]?
-    func targetCandidates() -> [WindowCandidate] {
-        if let cachedTargetCandidates { return cachedTargetCandidates }
-        let candidates = WindowCapture.candidates(pid: snapshot.app.pid)
-        cachedTargetCandidates = candidates
-        return candidates
-    }
-    switch focusedSyntheticClickRecipient(
-        targetPID: snapshot.app.pid,
-        targetCandidates: targetCandidates
-    ) {
-    case let .focused(focused):
-        guard focused == target else { return .focused(focused) }
-        switch hitTestSyntheticClickRecipient(
-            at: point,
-            targetPID: snapshot.app.pid,
-            targetCandidates: targetCandidates
-        ) {
-        case let .focused(recipient):
-            return .focused(recipient)
-        case .dismissed, .unavailable:
-            return .unavailable
-        }
-    case .dismissed:
-        return .dismissed
-    case .unavailable:
-        return .unavailable
-    }
-}
-
-/// The window that receives a click at the point, for a target that stayed unfocused: a click goes to the topmost window, focused or not.
-private func topmostSyntheticClickRecipient(
-    snapshot: Snapshot,
-    point: CGPoint
-) -> SyntheticMouseClickDelivery.RecipientObservation {
-    let target = syntheticClickRecipient(pid: snapshot.app.pid, windowId: snapshot.windowId)
-    let hit = hitTestSyntheticClickRecipient(at: point, targetPID: snapshot.app.pid) {
-        WindowCapture.candidates(pid: snapshot.app.pid)
-    }
-    // Why: read after the hit test, so a target that closed meanwhile isn't taken as still covered by the window beneath.
-    let targetOnScreen = hit == .focused(target)
-        || WindowCapture.candidates(pid: snapshot.app.pid).contains { $0.windowId == snapshot.windowId }
-    return SyntheticMouseClickDelivery.topmostObservation(hit: hit, target: target, targetOnScreen: targetOnScreen)
-}
-
-private func focusedSyntheticClickRecipient(
-    targetPID: pid_t,
-    targetCandidates: () -> [WindowCandidate]
-) -> SyntheticMouseClickDelivery.RecipientObservation {
-    let systemWide = AXUIElementCreateSystemWide()
-    let focusedApp: AXUIElement
-    switch copyElementProbe(systemWide, kAXFocusedApplicationAttribute as String) {
-    case let .value(value):
-        focusedApp = value
-    case .absent:
-        return .dismissed
-    case .unavailable:
-        return .unavailable
-    }
-    guard let ownerPID = pidAttribute(focusedApp) else { return .unavailable }
-
-    let focusedWindow: AXUIElement
-    switch copyElementProbe(focusedApp, kAXFocusedWindowAttribute as String) {
-    case let .value(value):
-        focusedWindow = value
-    case .absent:
-        guard ownerPID == targetPID else { return .unavailable }
-        return .dismissed
-    case .unavailable:
-        return .unavailable
-    }
-
-    guard pidAttribute(focusedWindow) == ownerPID else { return .unavailable }
-    return pointerRecipient(of: focusedWindow, targetPID: targetPID, targetCandidates: targetCandidates)
-}
-
-private func hitTestSyntheticClickRecipient(
-    at point: CGPoint,
-    targetPID: pid_t,
-    targetCandidates: () -> [WindowCandidate]
-) -> SyntheticMouseClickDelivery.RecipientObservation {
-    guard Float(point.x).isFinite, Float(point.y).isFinite else { return .unavailable }
-    let systemWide = AXUIElementCreateSystemWide()
-    var hitElement: AXUIElement?
-    switch AXUIElementCopyElementAtPosition(
-        systemWide,
-        Float(point.x),
-        Float(point.y),
-        &hitElement
-    ) {
-    case .success:
-        break
-    case .noValue:
-        return .dismissed
-    default:
-        return .unavailable
-    }
-    guard let hitElement else { return .unavailable }
-    return pointerRecipient(of: hitElement, targetPID: targetPID, targetCandidates: targetCandidates)
-}
-
-private func pointerRecipient(
-    of element: AXUIElement,
-    targetPID: pid_t,
-    targetCandidates: () -> [WindowCandidate]
-) -> SyntheticMouseClickDelivery.RecipientObservation {
-    guard let ownerPID = pidAttribute(element), let window = containingWindow(element) else {
-        return .unavailable
-    }
-    do {
-        if let windowID = try AccessibilityWindowIdentity.windowID(of: window) {
-            return .focused(syntheticClickRecipient(pid: ownerPID, windowId: windowID))
-        }
-    } catch {
-        return .unavailable
-    }
-    guard ownerPID == targetPID, let frame = absoluteFrame(window),
-          let windows = copyArray(AXUIElementCreateApplication(ownerPID), kAXWindowsAttribute as String)
-    else { return .unavailable }
-    var matches: [AXUIElement] = []
-    for candidate in windows {
-        guard let candidateFrame = absoluteFrame(candidate) else { return .unavailable }
-        if windowFramesMatch(candidateFrame, frame) { matches.append(candidate) }
-    }
-    guard matches.count == 1, CFEqual(matches[0], window),
-          let candidate = SyntheticMouseClickDelivery.uniqueWindowCandidate(
-            from: targetCandidates(),
-            matching: { windowFramesMatch($0.bounds, frame) }
-          )
-    else { return .unavailable }
-    return .focused(syntheticClickRecipient(pid: ownerPID, windowId: candidate.windowId))
-}
-
-/// The element's parents from `window` down, or nil when it is no longer inside `window`.
-private func ancestorChain(of element: AXUIElement, in window: AXUIElement) -> [AXUIElement]? {
-    var chain: [AXUIElement] = []
-    var current = element
-    while !CFEqual(current, window) {
-        guard chain.count < 256, let parent = copyElement(current, kAXParentAttribute as String) else { return nil }
-        chain.append(parent)
-        current = parent
-    }
-    return chain.reversed()
-}
-
-private func containingWindow(_ element: AXUIElement) -> AXUIElement? {
-    var current = element
-    for _ in 0..<64 {
-        if stringAttribute(current, kAXRoleAttribute as String) == kAXWindowRole as String {
-            return current
-        }
-        if let window = copyElement(current, kAXWindowAttribute as String) {
-            return window
-        }
-        guard let parent = copyElement(current, kAXParentAttribute as String) else {
-            return nil
-        }
-        current = parent
-    }
-    return nil
-}
-
-private func syntheticClickRecipient(
-    pid: pid_t,
-    windowId: CGWindowID
-) -> SyntheticMouseClickDelivery.Recipient {
-    SyntheticMouseClickDelivery.Recipient(ownerPID: pid, windowID: windowId)
-}
-
-private func requireTargetWindowFocused(_ snapshot: Snapshot, restoreWindowRequested: Bool) throws {
-    guard let failure = KeyboardInputSafety.syntheticInputFocusFailure(
-        targetWindowFocused: isTargetWindowFocused(snapshot),
-        restoreWindowRequested: restoreWindowRequested
-    ) else {
-        return
-    }
-    switch failure {
-    case .targetNotFocused:
-        throw ProviderError.coded("window_not_focused", "keyboard input requires the target \(snapshot.app.name) window to be focused; nothing was sent. Use set-value for editable elements, or ask the user before retrying with --restore-window.")
-    case .targetNotFocusedAfterRestore:
-        throw ProviderError.coded("window_not_focused", "keyboard input requires the target \(snapshot.app.name) window to be focused; --restore-window was requested but the target is still not focused, so nothing was sent; ask the user to bring it forward or check Accessibility permissions")
-    }
-}
-
-private func isForegroundRequest(_ params: [String: JSONValue]) -> Bool {
-    params["restoreWindow"]?.bool == true
-}
-
-/// Refuses, before anything is sent, background pointer or key input the window cannot receive where it is.
-private func requireBackgroundInputReachable(_ snapshot: Snapshot, input: String, isKeyInput: Bool = false) throws {
-    let visibility = snapshot.windowVisibility
-    guard !(isKeyInput ? visibility.takesBackgroundKeys : visibility.takesBackgroundPointer) else { return }
-    throw ProviderError.coded("background_unavailable", "window \(Int(snapshot.windowId)) of \(snapshot.app.name) \(snapshot.windowVisibility.reason), so background \(input) cannot reach it without bringing it forward; nothing was sent. Use its elements instead (click --element-index, set-value, type-text --element-index). Ask the user before retrying with --restore-window.")
-}
-
-private func frontmostObservation(of app: AppDescriptor) -> ForegroundDelivery.Observation {
-    let frontmost = boolAttribute(AXUIElementCreateApplication(app.pid), kAXFrontmostAttribute as String) == true
-    return ForegroundDelivery.Observation(frontmost: frontmost, focusedWindowID: frontmost ? focusedWindowId(of: app) : nil)
-}
-
-private func focusedWindowId(of app: AppDescriptor) -> CGWindowID? {
-    copyElement(AXUIElementCreateApplication(app.pid), kAXFocusedWindowAttribute as String).flatMap(windowNumber)
-}
-
-private func backgroundTarget(_ snapshot: Snapshot) -> BackgroundInputTransport.Target {
-    BackgroundInputTransport.Target(pid: snapshot.app.pid, windowID: snapshot.windowId, windowFrame: snapshot.windowBounds)
 }
 
 private func withTransportErrors<T>(_ body: () throws -> T) throws -> T {
@@ -2508,172 +1714,11 @@ private func eventFlags(_ modifiers: [KeyModifier]) -> CGEventFlags {
     }
 }
 
-private func matchingWindow(appElement: AXUIElement, capture: WindowCapture, focused: AXUIElement, explicitTarget: Bool) -> AXUIElement? {
-    guard let windows = copyArray(appElement, kAXWindowsAttribute as String) else {
-        return nil
-    }
-    if let byNumber = windows.first(where: { windowNumber($0) == capture.windowId }) {
-        return byNumber
-    }
-    if let byBounds = windows.first(where: { window in
-        guard usableWindow(window), let frame = absoluteFrame(window) else { return false }
-        let intersection = frame.intersection(capture.bounds)
-        return !intersection.isNull && intersection.area >= min(frame.area, capture.bounds.area) * 0.75
-    }) {
-        return byBounds
-    }
-    if explicitTarget {
-        return nil
-    }
-    guard let titleHint = capture.title, !titleHint.isEmpty else {
-        return focused
-    }
-    return windows.first {
-        usableWindow($0) && stringAttribute($0, kAXTitleAttribute as String) == titleHint
-    } ?? focused
-}
-
-/// A --restore-window click on a target window its app never focused, with the app's focused and on-screen windows just before it.
-struct UnfocusedTargetClick {
-    let focusedWindowID: CGWindowID?
-    let windowIDs: Set<CGWindowID>
-}
-
-/// After a click on a target window that refused focus (#32040), puts back the app the user had in front if the target's
-/// app is now in front but the click opened and focused nothing (a new window, menu or popover needs its app in front).
-private func restoreUserFrontApp(_ previous: NSRunningApplication, target app: AppDescriptor, before click: UnfocusedTargetClick) {
-    guard previous.processIdentifier != app.pid, !previous.isTerminated,
-          focusedWindowId(of: app) == click.focusedWindowID,
-          WindowCapture.onScreenWindowIDs(pid: app.pid).isSubset(of: click.windowIDs),
-          // Why: last, after the reads above can wait on the app, so a switch the user made meanwhile is never undone.
-          NSWorkspace.shared.frontmostApplication?.processIdentifier == app.pid
-    else { return }
-    _ = previous.activate(options: [])
-    _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(previous.processIdentifier), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-}
-
-/// Brings only the target window forward: no other window of the app, and no LaunchServices reopen that can open a new one.
-private func recoverWindow(
-    _ app: AppDescriptor,
-    windowId: CGWindowID?,
-    windowBounds: CGRect?,
-    fallback: AXUIElement?
-) {
-    _ = app.app.unhide()
-    let appElement = AXUIElementCreateApplication(app.pid)
-    let focusedWindow = copyElement(appElement, kAXFocusedWindowAttribute as String)
-    var cachedWindows: [AXUIElement]?
-    func windows() -> [AXUIElement] {
-        if let cachedWindows { return cachedWindows }
-        let value = copyArray(appElement, kAXWindowsAttribute as String) ?? []
-        cachedWindows = value
-        return value
-    }
-    // Why: an exact id wins over a frame match, since full-screen and minimized windows can share the focused window's frame.
-    let exactWindow = windowId.flatMap { targetId in
-        windows().first { windowNumber($0) == targetId }
-    } ?? fallback
-    let sameFrameWindow = windowBounds.flatMap { targetBounds in
-        windows().first { window in
-            absoluteFrame(window).map { windowFramesMatch($0, targetBounds) } == true
-        }
-    }
-    let window = exactWindow ?? sameFrameWindow ?? focusedWindow ?? windows().first
-    if let window {
-        // Why: un-minimize first, so activating the app has the target to bring forward.
-        _ = AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-    }
-    _ = app.app.activate(options: [])
-    _ = AXUIElementSetAttributeValue(appElement, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-    if let window {
-        _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-        _ = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
-        _ = AXUIElementSetAttributeValue(window, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-    }
-    Thread.sleep(forTimeInterval: 0.4)
-}
-
-private func windowFramesMatch(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
-    let tolerance: CGFloat = 2
-    return abs(lhs.minX - rhs.minX) <= tolerance &&
-        abs(lhs.minY - rhs.minY) <= tolerance &&
-        abs(lhs.width - rhs.width) <= tolerance &&
-        abs(lhs.height - rhs.height) <= tolerance
-}
-
-private func hasRequestedWindowSelector(_ params: [String: JSONValue]) -> Bool {
-    params["windowId"] != nil || params["windowIndex"] != nil
-}
-
-private func requestedWindowId(_ params: [String: JSONValue]) throws -> CGWindowID? {
-    guard let raw = params["windowId"] else { return nil }
-    guard let value = raw.number, value >= 0, let id = boundedInteger(value, as: UInt32.self) else {
-        throw ProviderError.coded("invalid_argument", "windowId is out of range")
-    }
-    return CGWindowID(id)
-}
-
-private func snapshotWindowKey(_ query: String, _ windowId: CGWindowID) -> String {
-    "\(query.lowercased())#window:\(Int(windowId))"
-}
-
-private func snapshotCanonicalWindowIdKey(_ windowId: CGWindowID) -> String {
-    "window-id:\(Int(windowId))"
-}
-
-private func snapshotWindowIndexKey(_ query: String, _ windowIndex: Int) -> String {
-    "\(query.lowercased())#windowIndex:\(windowIndex)"
-}
-
-private func snapshotCanonicalWindowIndexKey(_ windowIndex: Int) -> String {
-    "window-index:\(windowIndex)"
-}
-
-private func snapshotNamespace(_ params: [String: JSONValue]) -> String {
-    if let session = params["session"]?.string, !session.isEmpty {
-        return "session:\(session)"
-    }
-    if let worktree = params["worktree"]?.string, !worktree.isEmpty {
-        return "worktree:\(worktree)"
-    }
-    return "default"
-}
-
-private func namespacedSnapshotKey(_ namespace: String, _ key: String) -> String {
-    "\(namespace):\(key.lowercased())"
-}
-
-private func isExplicitSnapshotNamespace(_ namespace: String) -> Bool {
-    namespace != "default"
-}
-
-private func requestedWindowIndex(_ params: [String: JSONValue]) throws -> Int? {
-    guard let raw = params["windowIndex"] else { return nil }
-    guard let value = raw.number, value >= 0, let index = boundedInteger(value, as: Int.self) else {
-        throw ProviderError.coded("invalid_argument", "windowIndex is out of range")
-    }
-    return index
-}
-
-/// The RPC layer validates these, so a value it would refuse is ignored here rather than failing the observe.
-private func screenshotOptions(_ params: [String: JSONValue]) -> ScreenshotOptions {
-    ScreenshotOptions(
-        format: params["screenshotFormat"]?.string.flatMap(ScreenshotFormat.init(rawValue:)) ?? .png,
-        maxScale: params["screenshotScale"]?.number.flatMap { $0.isFinite && $0 > 0 ? $0 : nil },
-        maxEdge: params["screenshotMaxEdge"]?.number.flatMap { $0 >= 1 ? boundedInteger($0, as: Int.self) : nil }
-    )
-}
-
-private func usableWindow(_ element: AXUIElement) -> Bool {
-    stringAttribute(element, kAXRoleAttribute as String) == kAXWindowRole as String &&
-        boolAttribute(element, kAXMinimizedAttribute as String) != true
-}
-
 private func focusedElement(appElement: AXUIElement) -> AXUIElement? {
     copyElement(appElement, kAXFocusedUIElementAttribute as String)
 }
 
-private func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
+func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success, let value else {
         return nil
@@ -2681,7 +1726,7 @@ private func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIEle
     return (value as! AXUIElement)
 }
 
-private func copyArray(_ element: AXUIElement, _ attribute: String) -> [AXUIElement]? {
+func copyArray(_ element: AXUIElement, _ attribute: String) -> [AXUIElement]? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success, let value else {
         return nil
@@ -2689,7 +1734,7 @@ private func copyArray(_ element: AXUIElement, _ attribute: String) -> [AXUIElem
     return value as? [AXUIElement]
 }
 
-private func pidAttribute(_ element: AXUIElement) -> pid_t? {
+func pidAttribute(_ element: AXUIElement) -> pid_t? {
     var pid: pid_t = 0
     guard AXUIElementGetPid(element, &pid) == .success else {
         return nil
@@ -2697,7 +1742,7 @@ private func pidAttribute(_ element: AXUIElement) -> pid_t? {
     return pid
 }
 
-private func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
+func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success, let value else {
         return nil
@@ -2741,7 +1786,7 @@ private func rawAttributeValue(_ element: AXUIElement, _ attribute: String) -> C
     return value
 }
 
-private func boolAttribute(_ element: AXUIElement, _ attribute: String) -> Bool? {
+func boolAttribute(_ element: AXUIElement, _ attribute: String) -> Bool? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else {
         return nil
@@ -2757,11 +1802,11 @@ private func numberAttribute(_ element: AXUIElement, _ attribute: String) -> NSN
     return value as? NSNumber
 }
 
-private func windowNumber(_ element: AXUIElement) -> CGWindowID? {
+func windowNumber(_ element: AXUIElement) -> CGWindowID? {
     try? AccessibilityWindowIdentity.windowID(of: element)
 }
 
-private func absoluteFrame(_ element: AXUIElement) -> CGRect? {
+func absoluteFrame(_ element: AXUIElement) -> CGRect? {
     var positionValue: CFTypeRef?
     var sizeValue: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionValue) == .success,
@@ -2781,7 +1826,7 @@ private func absoluteFrame(_ element: AXUIElement) -> CGRect? {
     return CGRect(origin: point, size: size)
 }
 
-private extension CGRect {
+extension CGRect {
     var area: CGFloat {
         max(width, 0) * max(height, 0)
     }
@@ -2795,7 +1840,7 @@ private func actions(_ element: AXUIElement) -> [String] {
     return value as? [String] ?? []
 }
 
-private enum AccessibilityMessaging {
+enum AccessibilityMessaging {
     static let timeoutSeconds: Float = 3
 
     /// Why: AX also returns cannotComplete at once for some attributes; only a call that waited out the timeout means the app is not answering.
@@ -2813,7 +1858,7 @@ private enum AccessibilityMessaging {
     }
 }
 
-private func performAction(_ element: AXUIElement, _ action: String) throws -> Bool {
+func performAction(_ element: AXUIElement, _ action: String) throws -> Bool {
     if case .performed = try sendAction(element, action) { return true }
     return false
 }
@@ -2933,198 +1978,6 @@ private final class AccessibilityClickReadback: RowSelectionAccessibility, Toggl
             throw AccessibilityMessaging.unanswered("the \(attribute) write")
         }
         return result == .success
-    }
-}
-
-/// Once the app stops answering, later reads return nothing at once so a hung app costs one timeout, not dozens.
-private final class AccessibilityActionability: ElementActionabilityAccessibility {
-    private let appElement: AXUIElement
-    // Why: wall time, since one slow AX read can take the full 3 s messaging timeout.
-    private let deadline = CFAbsoluteTimeGetCurrent() + 0.5
-    private(set) var unanswered = false
-
-    init(pid: pid_t) {
-        appElement = AXUIElementCreateApplication(pid)
-    }
-
-    func isEnabled(_ element: AXUIElement) -> Bool? {
-        read(element, kAXEnabledAttribute as String) as? Bool
-    }
-
-    func frame(of element: AXUIElement) -> CGRect? {
-        var point = CGPoint.zero
-        var size = CGSize.zero
-        guard let position = read(element, kAXPositionAttribute as String),
-              let extent = read(element, kAXSizeAttribute as String),
-              CFGetTypeID(position) == AXValueGetTypeID(),
-              CFGetTypeID(extent) == AXValueGetTypeID(),
-              AXValueGetValue(position as! AXValue, .cgPoint, &point),
-              AXValueGetValue(extent as! AXValue, .cgSize, &size)
-        else {
-            return nil
-        }
-        return CGRect(origin: point, size: size)
-    }
-
-    func role(of element: AXUIElement) -> String? {
-        read(element, kAXRoleAttribute as String) as? String
-    }
-
-    func parent(of element: AXUIElement) -> AXUIElement? {
-        guard let value = read(element, kAXParentAttribute as String), CFGetTypeID(value) == AXUIElementGetTypeID() else {
-            return nil
-        }
-        return (value as! AXUIElement)
-    }
-
-    func isSame(_ lhs: AXUIElement, _ rhs: AXUIElement) -> Bool {
-        CFEqual(lhs, rhs)
-    }
-
-    func isModal(_ window: AXUIElement) -> Bool {
-        read(window, kAXModalAttribute as String) as? Bool == true
-    }
-
-    /// Asks the target app itself: background input reaches it whatever other apps' windows are on top.
-    func element(at point: CGPoint) -> AXUIElement? {
-        guard !unanswered, Float(point.x).isFinite, Float(point.y).isFinite else { return nil }
-        var found: AXUIElement?
-        let start = CFAbsoluteTimeGetCurrent()
-        let result = AXUIElementCopyElementAtPosition(appElement, Float(point.x), Float(point.y), &found)
-        unanswered = AccessibilityMessaging.timedOut(result, since: start)
-        return result == .success ? found : nil
-    }
-
-    func scrollToVisible(_ element: AXUIElement) throws -> Bool {
-        try performAction(element, "AXScrollToVisible")
-    }
-
-    func waitBeforeRetry() -> Bool {
-        let interval = 0.05
-        guard !unanswered, CFAbsoluteTimeGetCurrent() + interval < deadline else { return false }
-        Thread.sleep(forTimeInterval: interval)
-        return true
-    }
-
-    private func read(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
-        guard !unanswered else { return nil }
-        var value: CFTypeRef?
-        let start = CFAbsoluteTimeGetCurrent()
-        let result = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
-        unanswered = AccessibilityMessaging.timedOut(result, since: start)
-        return result == .success ? value : nil
-    }
-}
-
-private func describeElement(_ element: AXUIElement) -> String {
-    let role = stringAttribute(element, kAXRoleAttribute as String) ?? "an element"
-    guard let label = stringAttribute(element, kAXTitleAttribute as String) ?? stringAttribute(element, kAXDescriptionAttribute as String) else {
-        return role
-    }
-    return "\(role) \"\(preview(label, maxLength: 60))\""
-}
-
-private func frame(_ element: AXUIElement, windowBounds: CGRect) -> CGRect? {
-    var positionValue: CFTypeRef?
-    var sizeValue: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionValue) == .success,
-          AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeValue) == .success,
-          let positionValue,
-          let sizeValue
-    else {
-        return nil
-    }
-    var point = CGPoint.zero
-    var size = CGSize.zero
-    guard AXValueGetValue(positionValue as! AXValue, .cgPoint, &point),
-          AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
-    else {
-        return nil
-    }
-    return CGRect(x: point.x - windowBounds.minX, y: point.y - windowBounds.minY, width: size.width, height: size.height)
-}
-
-private func elementSignature(_ node: SnapshotRenderNode) -> String {
-    // Why: cached element validation should prove identity, not reject text
-    // controls because their value/placeholder/summary changed after focus.
-    [
-        node.role,
-        node.roleDescription ?? "",
-        node.title ?? "",
-        node.label ?? "",
-        node.linkText ?? "",
-        node.url ?? "",
-        SnapshotRenderHeuristics.meaningfulActions(node.rawActions, role: node.role).joined(separator: ","),
-    ].joined(separator: "\u{1f}")
-}
-
-private func center(_ localFrame: CGRect?, in windowBounds: CGRect) -> CGPoint? {
-    guard let localFrame else { return nil }
-    return CGPoint(x: windowBounds.minX + localFrame.midX, y: windowBounds.minY + localFrame.midY)
-}
-
-private func screenIndex(for bounds: CGRect) -> Int? {
-    guard let index = NSScreen.screens.firstIndex(where: { $0.frame.intersects(bounds) }) else {
-        return nil
-    }
-    return index
-}
-
-private func coordinatePoint(params: [String: JSONValue], xKey: String, yKey: String, snapshot: Snapshot) throws -> CGPoint {
-    let x = try requiredNumber(params, xKey)
-    let y = try requiredNumber(params, yKey)
-    return CGPoint(
-        x: snapshot.windowBounds.minX + x,
-        y: snapshot.windowBounds.minY + y
-    )
-}
-
-private func screenshotScale(screenshot: ScreenshotPayload?, bounds: CGRect) -> CGSize {
-    guard let screenshot, bounds.width > 0, bounds.height > 0 else {
-        return CGSize(width: 1, height: 1)
-    }
-    return CGSize(
-        width: CGFloat(screenshot.width) / bounds.width,
-        height: CGFloat(screenshot.height) / bounds.height
-    )
-}
-
-private func mouseButton(_ raw: String?) throws -> MouseButtonSelection {
-    switch ActionArgumentValidation.mouseButton(raw) {
-    case let .success(button):
-        return button
-    case let .failure(error):
-        throw ProviderError.coded("invalid_argument", error.message)
-    }
-}
-
-private func renderTreeText(app: AppDescriptor, title: String, rootIndex: Int?, lines: [String], focused: String?) -> String {
-    var output = [
-        "App=\(app.bundleId ?? app.name.replacingOccurrences(of: " ", with: "_")) (pid \(app.pid))",
-        "Window: \"\(sanitize(title))\", App: \(sanitize(app.name)).",
-    ]
-    if let rootIndex {
-        output.append("Showing element \(rootIndex) and its descendants.")
-    }
-    output.append("")
-    output.append(contentsOf: lines)
-    output.append("")
-    output.append(focused.map { "The focused UI element is \($0)." } ?? (rootIndex == nil ? "No UI element is currently focused." : "No UI element inside this one is focused."))
-    return output.joined(separator: "\n")
-}
-
-private func renderScreenshotStatus(_ status: ScreenshotStatus, snapshot: Snapshot) -> [String: Any] {
-    let metadata: [String: Any] = [
-        "engine": snapshot.screenshotEngine ?? "unknown",
-        "windowId": Int(snapshot.windowId),
-    ]
-    switch status {
-    case .captured:
-        return ["state": "captured", "metadata": metadata]
-    case .skipped:
-        return ["state": "skipped", "reason": "no_screenshot_flag"]
-    case let .failed(message):
-        return ["state": "failed", "code": "screenshot_failed", "message": message, "metadata": metadata]
     }
 }
 
@@ -3696,11 +2549,11 @@ private func renderedElementIndex(_ line: String, indent: String) -> Int? {
     return Int(digits)
 }
 
-private func sanitize(_ value: String) -> String {
+func sanitize(_ value: String) -> String {
     value.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
 }
 
-private func preview(_ value: String, maxLength: Int = 120) -> String {
+func preview(_ value: String, maxLength: Int = 120) -> String {
     let clean = sanitize(value)
     if clean.count <= maxLength {
         return clean
@@ -3708,49 +2561,7 @@ private func preview(_ value: String, maxLength: Int = 120) -> String {
     return String(clean.prefix(maxLength)) + "..."
 }
 
-private func actionMetadata(
-    path: String,
-    actionName: String? = nil,
-    fallbackReason: String? = nil,
-    verification: [String: Any]? = nil,
-    scrollPosition: ScrollPositionReport? = nil
-) -> [String: Any] {
-    var metadata: [String: Any] = [
-        "path": path,
-        "actionName": jsonNullable(actionName),
-        "fallbackReason": jsonNullable(fallbackReason),
-    ]
-    if let verification {
-        metadata["verification"] = verification
-    }
-    if let scrollPosition {
-        metadata["scrollPosition"] = [
-            "axis": scrollPosition.axis.rawValue,
-            "before": scrollPosition.before,
-            "after": scrollPosition.after,
-        ]
-    }
-    return metadata
-}
-
-// Why: results never repeat the written text or field contents, so --value-stdin / --text-stdin secrets stay out of transcripts.
-private func verifiedAction(property: String) -> [String: Any] {
-    ["state": "verified", "property": property]
-}
-
-private func unverifiedAction(reason: String, actualPreview: String? = nil) -> [String: Any] {
-    [
-        "state": "unverified",
-        "reason": reason,
-        "actualPreview": jsonNullable(actualPreview),
-    ]
-}
-
-private func jsonNullable<T>(_ value: T?) -> Any {
-    value ?? NSNull()
-}
-
-private struct WindowCandidate {
+struct WindowCandidate {
     let windowId: CGWindowID
     let layer: Int
     var bounds: CGRect
@@ -3768,7 +2579,7 @@ private struct WindowCandidate {
     }
 }
 
-private struct WindowCapture {
+struct WindowCapture {
     let windowId: CGWindowID
     let layer: Int
     let bounds: CGRect
@@ -4308,22 +3119,6 @@ private enum TextInput {
             return false
         }
         return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
-    }
-}
-
-private func parseKey(_ spec: String) throws -> ParsedKey {
-    do {
-        return try KeyMap.parse(spec)
-    } catch let error as ActionArgumentValidationError {
-        throw ProviderError.coded("invalid_argument", error.message)
-    }
-}
-
-private func parseClickModifiers(_ spec: String?) throws -> [KeyModifier] {
-    do {
-        return try KeyMap.parseModifiers(spec)
-    } catch let error as ActionArgumentValidationError {
-        throw ProviderError.coded("invalid_argument", error.message)
     }
 }
 
@@ -5575,6 +4370,7 @@ private func peerAuditToken(_ fd: Int32) -> audit_token_t? {
 }
 
 private struct CodeSigningIdentity {
+    let identifier: String?
     let teamIdentifier: String?
     let hardenedRuntime: Bool
 }
@@ -5599,6 +4395,7 @@ private func codeSigningIdentity(_ code: SecCode) -> CodeSigningIdentity? {
     let teamId = dict[kSecCodeInfoTeamIdentifier as String] as? String
     let flags = (dict[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
     return CodeSigningIdentity(
+        identifier: dict[kSecCodeInfoIdentifier as String] as? String,
         teamIdentifier: teamId?.isEmpty == false ? teamId : nil,
         hardenedRuntime: flags & SecCodeSignatureFlags.runtime.rawValue != 0
     )
@@ -5620,7 +4417,11 @@ private let requiredPeerTeamIdentifier: String? = {
     )
 }()
 
-private func isSignedBySameTeam(auditToken: audit_token_t, expectedTeamId: String) -> Bool {
+private func isSignedBySameTeam(
+    auditToken: audit_token_t,
+    expectedTeamId: String,
+    expectedIdentifier: String?
+) -> Bool {
     var token = auditToken
     let tokenData = Data(bytes: &token, count: MemoryLayout<audit_token_t>.size)
     let attributes = [kSecGuestAttributeAudit as String: tokenData] as CFDictionary
@@ -5628,19 +4429,21 @@ private func isSignedBySameTeam(auditToken: audit_token_t, expectedTeamId: Strin
     guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guestCode) == errSecSuccess,
           let guestCode,
           SecCodeCheckValidity(guestCode, [], nil) == errSecSuccess,
-          let peerTeamId = codeSigningIdentity(guestCode)?.teamIdentifier
+          let identity = codeSigningIdentity(guestCode),
+          let peerTeamId = identity.teamIdentifier
     else {
         return false
     }
     return peerTeamId == expectedTeamId
+        && (expectedIdentifier == nil || identity.identifier == expectedIdentifier)
 }
 
 private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
-    guard let pid = peerProcessId(fd),
-          let command = processCommand(pid),
-          command.contains("/out/main/computer-sidecar.js")
-              || command.contains("/Contents/Resources/app.asar.unpacked/out/main/computer-sidecar.js")
-    else {
+    guard let pid = peerProcessId(fd) else {
+        return false
+    }
+    let isBunSidecar = isBunSidecarProcess(pid)
+    guard isBunSidecar || processCommand(pid).map(AgentPeerCommandPolicy.isElectronSidecar) == true else {
         return false
     }
     // Release-signed helpers require cryptographic SecCode verification via LOCAL_PEERTOKEN.
@@ -5648,7 +4451,11 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
         guard let auditToken = peerAuditToken(fd) else {
             return false
         }
-        return isSignedBySameTeam(auditToken: auditToken, expectedTeamId: expectedTeamId)
+        return isSignedBySameTeam(
+            auditToken: auditToken,
+            expectedTeamId: expectedTeamId,
+            expectedIdentifier: isBunSidecar ? AgentPeerCommandPolicy.bunRuntimeSigningIdentifier : nil
+        )
     }
     // Dev helpers (ad-hoc or locally signed) are driven by an ad-hoc Electron, so they match bundle ids.
     if isTrustedOrcaApplication(pid) {
@@ -5656,6 +4463,35 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
     }
     guard let parentPid = parentProcessId(pid) else { return false }
     return isTrustedOrcaApplication(parentPid)
+}
+
+private func isBunSidecarProcess(_ pid: pid_t) -> Bool {
+    guard let executablePath = processExecutablePath(pid),
+          let procArgs = processArgumentBytes(pid),
+          let arguments = AgentPeerCommandPolicy.arguments(procArgs: procArgs)
+    else {
+        return false
+    }
+    return AgentPeerCommandPolicy.isBunSidecar(executablePath: executablePath, arguments: arguments)
+}
+
+private func processExecutablePath(_ pid: pid_t) -> String? {
+    var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+    return length > 0 ? String(bytes: buffer.prefix(Int(length)), encoding: .utf8) : nil
+}
+
+private func processArgumentBytes(_ pid: pid_t) -> [UInt8]? {
+    var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+    var size = 0
+    guard sysctl(&mib, UInt32(mib.count), nil, &size, nil, 0) == 0, size > 0 else {
+        return nil
+    }
+    var buffer = [UInt8](repeating: 0, count: size)
+    guard sysctl(&mib, UInt32(mib.count), &buffer, &size, nil, 0) == 0 else {
+        return nil
+    }
+    return Array(buffer.prefix(size))
 }
 
 private func isTrustedOrcaApplication(_ pid: pid_t) -> Bool {

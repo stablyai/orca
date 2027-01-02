@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 import {
   type GlobalWindowsRuntimeDefault,
   normalizeGlobalWindowsRuntimeDefault
-} from '../../../../../../shared/execution-host/project-runtime-preference'
+} from '#shared/execution-host/project-runtime-preference'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { useState } from 'react'
@@ -122,7 +122,11 @@ export function AgentRuntimeSetting({
                 }}
                 disabled={wslCapabilitiesLoading || !wslAvailable}
               >
-                <SelectTrigger size="sm" className="w-full min-w-52">
+                <SelectTrigger
+                  size="sm"
+                  aria-label={t('auto.components.RunTargetCombobox.wslDistro', 'WSL distro')}
+                  className="w-full min-w-52"
+                >
                   <SelectValue
                     placeholder={
                       wslCapabilitiesLoading
@@ -206,7 +210,7 @@ function getDescription(
   if (runtimeDefault.kind === 'windows-host') {
     const windows = t(
       'auto.components.settings.AgentRuntimeSetting.windowsDescription',
-      'Detect and launch agents on Windows for projects that do not override their runtime.'
+      'Use Windows unless a project specifies another runtime.'
     )
     return retired ? `${windows} ${wslRuntimeRetiredHint(t)}` : windows
   }
@@ -224,7 +228,7 @@ function getDescription(
   }
   return t(
     'auto.components.settings.AgentRuntimeSetting.wslDescription',
-    'Detect and launch agents in {{value0}} via WSL for projects that do not override their runtime.',
+    'Use {{value0}} in WSL unless a project specifies another runtime.',
     { value0: runtimeDefault.distro }
   )
 }

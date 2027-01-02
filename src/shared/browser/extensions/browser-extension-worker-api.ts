@@ -12,6 +12,8 @@ export const BROWSER_EXTENSION_API_SCHEME = 'orca-extension-api'
 export const BROWSER_EXTENSION_API_CALL_URL = `${BROWSER_EXTENSION_API_SCHEME}://api/call`
 /** Long-lived NDJSON response carrying the worker's events; one per running worker. */
 export const BROWSER_EXTENSION_API_EVENTS_URL = `${BROWSER_EXTENSION_API_SCHEME}://api/events`
+/** Subscribes an open worker event stream to active live tab ids and returns the current ids. */
+export const BROWSER_EXTENSION_API_ACTIVE_TABS_URL = `${BROWSER_EXTENSION_API_SCHEME}://api/active-tabs`
 
 // Files Orca writes into its own copy of an extension. Chromium reserves names starting with "_".
 export const BROWSER_EXTENSION_WORKER_SHIM_FILE = 'orca-extension-api.js'
@@ -24,9 +26,6 @@ export const BROWSER_EXTENSION_WORKER_TOKEN_FILE = 'orca-extension-api-token.jso
 export const BROWSER_EXTENSION_CONTENT_SCRIPT_FILE = 'orca-content-script-api.js'
 /** The extension's own manifest, kept so a later shim or Orca update can rewrite from it. */
 export const BROWSER_EXTENSION_ORIGINAL_MANIFEST_FILE = 'orca-original-manifest.json'
-
-/** Body of every POST; `request` is a BrowserExtensionInvokeRequest for calls, absent for events. */
-export type BrowserExtensionWorkerRequestBody = { token: string; request?: unknown }
 
 // Why an escape: undefined is the lone ESCAPE, and a real string starting with it gains one more,
 // so no extension string can decode as undefined.

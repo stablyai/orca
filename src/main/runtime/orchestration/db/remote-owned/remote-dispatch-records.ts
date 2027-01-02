@@ -6,6 +6,8 @@ import {
 } from '../remote-row-column-lists'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { RemoteRunLinkRow } from './remote-run-links'
+import { REMOTE_DISPATCH_SETTLED_SQL } from '../questions/question-states-read'
+import { currentRunCoordinatorAddressesSql } from '../runs/run-coordinator-orca-session'
 import { writtenRow } from './written-row'
 import type { RemoteCreatorColumns } from './remote-placement-hold'
 
@@ -20,6 +22,8 @@ export type RemoteDispatchRow = {
   last_failure: string | null
   agent: string | null
   last_report: string | null
+  dispatched_at: string | null
+  completed_at: string | null
   progress_note: string | null
   progress_updated_at: string | null
   stop_owed: number
@@ -49,16 +53,16 @@ export function isRemoteDispatchTerminal(
     : SETTLED_WORKER_STATES.includes(record.worker_state)
 }
 
-/** Counted as a local Dispatch would be: active while its Dispatch is pending or dispatched there. */
-/** A prior a retry may follow, by the local rule: its worker settled there, or it was abandoned here. */
+/** A retryable prior: settled there or abandoned here, never circuit_broken. */
 export function isRemoteAttemptSettledForRetry(
   record: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'task_settled_here'>
 ): boolean {
   return (
-    record.task_settled_here === ABANDONED_HERE ||
-    (record.worker_state === null
-      ? record.status === 'failed'
-      : ['failed', 'stopped', 'abandoned'].includes(record.worker_state))
+    record.status !== 'circuit_broken' &&
+    (record.task_settled_here === ABANDONED_HERE ||
+      (record.worker_state === null
+        ? record.status === 'failed'
+        : ['failed', 'stopped', 'abandoned'].includes(record.worker_state)))
   )
 }
 
@@ -136,7 +140,8 @@ export function markRemoteAskerProven(
 export function recordRemoteDispatchState(
   db: OrchestrationDb,
   dispatchId: string,
-  state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'>
+  state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'> &
+    Partial<Pick<RemoteDispatchRow, 'dispatched_at' | 'completed_at'>>
 ): RemoteDispatchRow {
   const terminal = isRemoteDispatchTerminal(state)
   db.db
@@ -146,6 +151,8 @@ export function recordRemoteDispatchState(
          stop_retry_at = CASE WHEN ?5 THEN NULL ELSE stop_retry_at END,
          progress_note = CASE WHEN ?5 THEN NULL ELSE progress_note END,
          progress_updated_at = CASE WHEN ?5 THEN NULL ELSE progress_updated_at END,
+         dispatched_at = COALESCE(?, dispatched_at),
+         completed_at = COALESCE(?, completed_at),
          updated_at = datetime('now')
        WHERE dispatch_id = ?`
     )
@@ -155,6 +162,8 @@ export function recordRemoteDispatchState(
       state.last_failure,
       state.agent,
       terminal ? 1 : 0,
+      state.dispatched_at ?? null,
+      state.completed_at ?? null,
       dispatchId
     )
   return writtenRow(getRemoteDispatch(db, dispatchId), `Dispatch ${dispatchId}`)
@@ -312,24 +321,38 @@ export type RemoteOwnedQuestionRow = {
   ended: 'answered' | 'unanswered' | 'dropped' | null
 }
 
-/** A question a remote worker asked here, which its server answers. */
+/** A question a remote worker asked here, which its server answers. `held`: 1 while its worker still
+ *  runs and who held it still coordinates the Run, as QUESTION_HOLDS reads a local worker's. */
 export function getRemoteOwnedQuestion(
   db: OrchestrationDb,
   messageId: string
-): RemoteOwnedQuestionRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteOwnedQuestionRow.
+): (RemoteOwnedQuestionRow & { held: 0 | 1 }) | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteOwnedQuestionRow, and EXISTS is 0 or 1.
   return db.db
     .prepare(
-      `SELECT ${REMOTE_OWNED_QUESTION_COLUMNS} FROM remote_owned_questions WHERE message_id = ?`
+      `SELECT ${REMOTE_OWNED_QUESTION_COLUMNS}, EXISTS (SELECT 1 FROM runs r
+         WHERE r.id = asked.run_id AND asked.held_by IN ${currentRunCoordinatorAddressesSql('r')}
+           AND NOT EXISTS (SELECT 1 FROM remote_dispatches rd
+             WHERE rd.dispatch_id = asked.dispatch_id AND ${REMOTE_DISPATCH_SETTLED_SQL})) AS held
+       FROM remote_owned_questions asked WHERE message_id = ?`
     )
-    .get(messageId) as RemoteOwnedQuestionRow | undefined
+    .get(messageId) as (RemoteOwnedQuestionRow & { held: 0 | 1 }) | undefined
 }
 
-/** Its answer reached the worker's computer: no notice is owed, even after one went. */
-export function recordRemoteAskAnswered(db: OrchestrationDb, messageId: string): void {
+const ANSWERED_SQL = `UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL
+  WHERE message_id = ?1`
+const HELD_SQL = `UPDATE remote_owned_questions SET held_by = ?3
+  WHERE message_id = ?1 AND dispatch_id = ?2 AND EXISTS (SELECT 1 FROM runs r
+    WHERE r.id = run_id AND ?3 IN ${currentRunCoordinatorAddressesSql('r')})`
+
+/** Mail about it reached the worker's computer. Its answer: no notice is owed, even after one went.
+ *  Other mail (`sent`) holds it, when the Run's current coordinator sent it to the asker. */
+export function recordRemoteAskMail(
+  db: OrchestrationDb,
+  messageId: string,
+  sent?: { dispatchId: string | undefined; from: string | undefined }
+): void {
   db.db
-    .prepare(
-      `UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL WHERE message_id = ?`
-    )
-    .run(messageId)
+    .prepare(sent ? HELD_SQL : ANSWERED_SQL)
+    .run(...(sent ? [messageId, sent.dispatchId ?? null, sent.from ?? null] : [messageId]))
 }

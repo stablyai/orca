@@ -8,7 +8,10 @@ import {
   type CodexHistoryTranslator,
   type CodexJournalTranslatorDeps
 } from './codex-structured-journal-contracts'
-import { settleCodexJournalSession } from './codex-structured-journal-settlement'
+import {
+  settleCodexGoneCommands,
+  settleCodexJournalSession
+} from './codex-structured-journal-settlement'
 import {
   restoreCodexHistoryItem,
   restoreCodexJournalThread
@@ -31,20 +34,11 @@ export function createCodexJournalTranslator(
   return live
 }
 
-export function createCodexHistoryTranslator(
-  deps: CodexJournalTranslatorDeps
-): CodexHistoryTranslator {
-  const { restoreThread, dispose } = createCodexTranslation(deps)
-  return { restoreThread, dispose }
-}
-
 function createCodexTranslation(
   deps: CodexJournalTranslatorDeps
 ): CodexJournalTranslator & CodexHistoryTranslator {
   const {
     activeTurns,
-    kept,
-    recentTurns,
     commands,
     executions,
     attributionFor,
@@ -53,7 +47,7 @@ function createCodexTranslation(
     contextUsage,
     resetActivity,
     publishActivity,
-    activity,
+    resetActivityReader,
     clearActivity,
     compactions,
     goals,
@@ -67,13 +61,11 @@ function createCodexTranslation(
     sink: deps.sink,
     primaryThreadId: () => deps.primaryThreadId?.() ?? null,
     activeTurns,
-    kept,
-    recentTurns,
     items,
     pendingPrompts: prompts.pending,
     ...(deps.clearPromptTurn ? { clearPromptTurn: deps.clearPromptTurn } : {}),
     flushSuppression: () => genericFrames.flush(),
-    activity,
+    resetActivity,
     attributionFor,
     commands,
     contextUsage,
@@ -88,20 +80,22 @@ function createCodexTranslation(
   })
 
   return {
-    seedTurnOrdinals: (threadId, turnId, ids) =>
-      ids.forEach((id) => items.ordinals.ordinalFor(threadId, turnId, id)),
+    seedTurnOrdinals: (threadId, turnId, ids, restored) =>
+      items.ordinals.seed(threadId, turnId, ids, restored),
     seedSavedRows: (rows) => rows?.forEach((identity, key) => items.identities.set(key, identity)),
     seedRunningItems: (threadId, turnId, running, identities) =>
       running.map((item, i) => items.seedRunning(threadId, turnId, item, identities?.[i])),
     seedRunningOutput: (threadId, itemId, output) =>
       items.streams.seedText(threadId, itemId, output),
-    seedKeptTurns: activity.seed,
+    seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
+    settleGoneCommands: (owner, threadId, itemIds) =>
+      settleCodexGoneCommands({ owner, threadId, itemIds, sink: deps.sink, items, attributionFor }),
     restoreThread: (threadId, thread) => {
-      resetActivity(threadId)
+      resetActivityReader(threadId)
       return restoreCodexJournalThread({
         threadId,
         thread,
-        activeTurns,
+        currentTurnIds: activeTurns.byThread,
         ordinals: items.ordinals,
         handleItem: (event) =>
           restoreCodexHistoryItem(event, {
@@ -174,6 +168,7 @@ function createCodexTranslation(
         contextUsage.sessionSettled(event.sessionId, settledTurnIds)
         clearActivity()
         items.activeItems.clear()
+        items.openText.clear()
         prompts.pending.clear()
         turnBoundaries.clear()
         compactions.clear()
@@ -181,7 +176,7 @@ function createCodexTranslation(
         return CODEX_JOURNAL_ADMITTED
       }
       if (event.type === 'notification') {
-        const streamResult = items.streams.handle(event.threadId, event.method, event.params)
+        const streamResult = items.openText.handleStream(event)
         if (streamResult.handled) {
           return publishActivity(event, streamResult.admission)
         }
@@ -198,6 +193,10 @@ function createCodexTranslation(
           })
           return publishActivity(event, CODEX_JOURNAL_ADMITTED)
         }
+        const discarded = items.openText.discardBeforeFlush(event)
+        if (!discarded.accepted) {
+          return discarded
+        }
       }
       const streamAdmission = flushStreams('threadId' in event ? event.threadId : undefined)
       if (!streamAdmission.accepted) {
@@ -212,7 +211,12 @@ function createCodexTranslation(
         return genericFrames.appendUnhandled(requestKey, event.params, event.threadId)
       }
       if (event.type === 'provider-frame') {
-        return genericFrames.appendUnhandled(event.kind, event.payload, event.threadId)
+        return genericFrames.appendUnhandled(
+          event.kind,
+          event.payload,
+          event.threadId,
+          turnBoundaries
+        )
       }
       if (event.type !== 'notification') {
         return CODEX_JOURNAL_ADMITTED
@@ -231,9 +235,11 @@ function createCodexTranslation(
         if (!failure.accepted) {
           return failure
         }
+        compactions.turnEnded(event.threadId, event.params)
         const admission = turnBoundaries.complete(event)
         if (admission.accepted && turnId) {
           genericFrames.forgetTurnFailure(event.threadId, turnId)
+          items.openText.forgetTurn(event.threadId, turnId)
         }
         return admission
       }
@@ -246,29 +252,34 @@ function createCodexTranslation(
         return publishActivity(event, goal)
       }
       if (event.method === 'item/started' || event.method === 'item/completed') {
-        const replayed = activity.replayedStart(event)
         const routed = routeThreadItem(event)
         // Claimed items still need to publish turn activity.
         if (routed) {
-          return replayed ? routed : publishActivity(event, routed)
+          return publishActivity(event, routed)
         }
       }
       if (isCodexProviderRetryFrame(event)) {
-        const turnId = activity.retryTurn(event)
-        const admission = genericFrames.appendFrameRow(event.threadId, event.params, {
-          body: codexProviderRetryRowBody(
-            event.params,
-            turnId ? { liveRetryShown: true } : undefined
-          ),
-          classification: 'error-surface'
-        })
-        return publishActivity(event, admission, turnId)
+        const liveRetryShown =
+          event.threadId === primaryThreadId &&
+          Boolean(readCodexTurnId(event.params) ?? activeTurns.current(event.threadId))
+        // Persist each retry as evidence and publish activity for the idle sweep.
+        return publishActivity(
+          event,
+          genericFrames.appendFrameRow(event.threadId, event.params, {
+            body: codexProviderRetryRowBody(
+              event.params,
+              liveRetryShown ? { liveRetryShown: true } : undefined
+            ),
+            classification: 'error-surface'
+          })
+        )
       }
       // An error adds a row; the subsequent turn/completed ends the turn.
       const unhandled = genericFrames.appendUnhandled(
         `notification:${event.method}`,
         event.params,
-        event.threadId
+        event.threadId,
+        turnBoundaries
       )
       if (unhandled.accepted && event.method === 'error') {
         commands.errorShown(event.threadId, event.params, activeTurns.current(event.threadId))
@@ -286,7 +297,6 @@ function createCodexTranslation(
       genericFrames.flush()
     },
     dispose: () => {
-      activity.dispose()
       contextUsage.dispose()
       items.dispose()
       prompts.dispose()

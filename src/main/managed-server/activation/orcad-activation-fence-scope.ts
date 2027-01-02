@@ -1,14 +1,15 @@
 // Resumed stale holders must prove their generation on-host before every step, preventing writes or release under a successor's fence.
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import { installLockFenceStatement } from '../install/install-lock/remote-install-lock-holder-commands'
 
 export const ORCAD_FENCE_OWNER_FILENAME = '.orca-fence-owner'
 export const ORCAD_FENCE_LOST_MARKER = '__ORCAD_FENCE_LOST__'
 /** EX_TEMPFAIL: this superseded generation cannot retry its step. */
 export const ORCAD_FENCE_LOST_EXIT = 75
 
-export type OrcadFence = { lockDir: string; token: string }
+export type OrcadFence = { lockDir: string; token: string; flockBacked?: boolean }
 
 const scope = new AsyncLocalStorage<OrcadFence>()
 
@@ -36,8 +37,15 @@ export function posixOrcadFenceOwnedTest(fence: OrcadFence): string {
   return `[ "$(cat ${owner} 2>/dev/null)" = ${quotePosixShell(fence.token)} ]`
 }
 
-export function posixOrcadFenceGuard(fence: OrcadFence): string {
-  return `${posixOrcadFenceOwnedTest(fence)} || { echo ${ORCAD_FENCE_LOST_MARKER}; exit ${ORCAD_FENCE_LOST_EXIT}; };`
+export function posixOrcadFenceGuard(fence: OrcadFence, options?: { lock?: boolean }): string {
+  const displaced = `{ echo ${ORCAD_FENCE_LOST_MARKER}; exit ${ORCAD_FENCE_LOST_EXIT}; }`
+  return fence.flockBacked && options?.lock !== false
+    ? installLockFenceStatement(
+        fence.lockDir,
+        { fileName: ORCAD_FENCE_OWNER_FILENAME, token: fence.token },
+        displaced
+      )
+    : `${posixOrcadFenceOwnedTest(fence)} || ${displaced};`
 }
 
 /** Use exit status and stdout; error messages quote commands containing the marker even when no guard failed. */

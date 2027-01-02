@@ -1,13 +1,13 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { composeWorktreeId } from '../../../shared/worktree/id'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { composeWorktreeId } from '#shared/worktree/id'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { encodeClaudeProjectPath } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import {
   closeTestAgentSessionDatabase,
@@ -104,6 +104,7 @@ export async function setupClaudeAtRestHarness(
     launchDirectory?: string
     unpinned?: boolean
     withRunningTurn?: boolean
+    initialReplyUuid?: string
     rewind?: AgentSessionRecord['rewind']
   } = {}
 ) {
@@ -152,7 +153,7 @@ export async function setupClaudeAtRestHarness(
   const opts = { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   for (const [uuid, role, text] of [
     ['u0', 'user', 'Initial prompt'],
-    ['a0', 'assistant', 'Initial reply']
+    [options.initialReplyUuid ?? 'a0', 'assistant', 'Initial reply']
   ] as const) {
     await journal.appendItem(
       { provider: 'claude', sessionId: TEST_PROVIDER, uuid },

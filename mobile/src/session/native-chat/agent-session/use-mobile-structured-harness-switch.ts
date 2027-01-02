@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
-import type { AgentSessionTargetSelectionResult } from '../../../../../src/shared/agent-session/agent-session-wire'
-import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { structuredTargetSelectionsEqual } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { StructuredAgentSessionTargetSelection as TargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import { chosenModelOptionPicks } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import {
+  harnessSwitchModelLabel,
+  structuredTargetSelectionsEqual,
+  type StructuredAgentSessionStagedTargetSelection as StagedTarget
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection as TargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
@@ -11,6 +15,7 @@ import {
   useMobileNativeChatDraftInputs
 } from '../composer/drafts/mobile-native-chat-draft-inputs'
 import type { MobileNativeChatSavedTargetSelection as SavedTarget } from '../composer/drafts/mobile-native-chat-saved-drafts'
+import { persistMobileStructuredOptionPicks } from '../input/session-options/mobile-native-chat-session-option-persistence'
 import { mobileHarnessSwitchUnavailableReason } from './mobile-structured-agent-session-host-support'
 import type {
   MobileStructuredAgentSessionArgs,
@@ -51,6 +56,7 @@ const sameModel = (a?: TargetSelection, b?: TargetSelection) =>
 export function useMobileStructuredHarnessSwitch(
   args: Pick<
     MobileStructuredAgentSessionArgs,
+    | 'client'
     | 'sessionId'
     | 'composerScopeKey'
     | 'enabled'
@@ -58,10 +64,11 @@ export function useMobileStructuredHarnessSwitch(
     | 'hostSupport'
     | 'hostAppVersion'
     | 'clientAppVersion'
+    | 'onSendError'
   > & {
     sessionKey: string
     activeAgent: string | null
-    stagedTargetSelection: TargetSelection | null | undefined
+    stagedTargetSelection: StagedTarget | null | undefined
     mutate: MobileStructuredAgentMutate
   }
 ): MobileStructuredHarnessSwitch {
@@ -84,9 +91,10 @@ export function useMobileStructuredHarnessSwitch(
   const savedHost = recomputeOn([hostRev], () =>
     lastHostRef.current?.scope === sessionKey ? lastHostRef.current.target : undefined
   )
-  const hostLabel = sameModel(savedHost, hostStaged ?? undefined)
-    ? savedHost?.modelLabel
-    : undefined
+  // The host's label names what it staged; a matching local pick's label fills in for older hosts.
+  const hostLabel =
+    hostStaged?.modelLabel ??
+    (sameModel(savedHost, hostStaged ?? undefined) ? savedHost?.modelLabel : undefined)
   const hostDraft =
     hostStaged && activeAgent ? toDraft(hostStaged, activeAgent, hostLabel) : undefined
   const saveHost = (s: string, t?: SavedTarget) => {
@@ -159,13 +167,33 @@ export function useMobileStructuredHarnessSwitch(
         ...(permissionMode && { permissionMode })
       }
       const next = toDraft(req, from, modelLabel)
+      const remember = () => {
+        if (next) {
+          const picks = [...chosenModelOptionPicks(options)]
+          void persistMobileStructuredOptionPicks({
+            client: cur.args.client,
+            agent,
+            picks,
+            sessionId: sid,
+            onFailed: (message) => {
+              if (liveRef.current.args.sessionKey === scope) {
+                cur.args.onSendError(message)
+              }
+            }
+          })
+        }
+      }
       if (!cur.stagedSupported) {
-        return cur.draftKey ? setDraftTarget(cur.draftKey, next) : false
+        const saved = cur.draftKey ? setDraftTarget(cur.draftKey, next) : false
+        if (saved) {
+          remember()
+        }
+        return saved
       }
       const seq = ++seqRef.current
       setOptimistic({ scopeKey: scope, fromAgent: from, target: next ?? null, pending: true })
       const m = 'agentSession.setTargetSelection'
-      const res = await mutate<AgentSessionTargetSelectionResult>(
+      const res = await mutate(
         m,
         m,
         { targetSelection: next ? toWire(next) : null },
@@ -178,6 +206,7 @@ export function useMobileStructuredHarnessSwitch(
         setOptimistic(null)
         return false
       }
+      remember()
       const acc = res.value?.stagedTargetSelection ?? null
       const accDraft = acc
         ? (toDraft(acc, from, sameModel(acc, req) ? modelLabel : undefined) ?? null)
@@ -223,6 +252,9 @@ export function useMobileStructuredHarnessSwitch(
         : undefined
   const hostKnown = !stagedSupported || hostStaged !== undefined || activeOpt !== null
   const o = cur?.options
+  const changedVia = cur && cur === hostDraft ? hostStaged?.changedBy?.via : undefined
+  const targetModelLabel =
+    cur?.modelLabel ?? (cur && o?.model ? harnessSwitchModelLabel(cur.agent, o.model) : undefined)
   return {
     activeAgent,
     pendingSwitch: cur
@@ -230,9 +262,11 @@ export function useMobileStructuredHarnessSwitch(
           agent: cur.agent,
           ...(o?.model && { model: o.model }),
           ...(o?.effort && { effort: o.effort }),
+          ...(o?.ultracode && { ultracode: o.ultracode }),
           ...(o?.fastMode && { fastMode: o.fastMode }),
           ...(o?.serviceTier && { serviceTier: o.serviceTier }),
-          ...(cur.modelLabel && { modelLabel: cur.modelLabel })
+          ...(targetModelLabel && { modelLabel: targetModelLabel }),
+          ...(changedVia && { changedVia })
         }
       : null,
     queuedSwitchAgent: null,
@@ -243,7 +277,8 @@ export function useMobileStructuredHarnessSwitch(
       hostKnown && { targetSelection: cur ? toWire(cur) : { agent: activeAgent } }),
     ...(cur && {
       pickedTargetSelection: toWire(cur),
-      ...(cur.modelLabel && { targetModelLabel: cur.modelLabel })
+      ...(targetModelLabel && { targetModelLabel }),
+      ...(cur.modelLabel && { pickedModelLabel: cur.modelLabel })
     }),
     unavailableReason: switchProvider && activeAgent ? null : unavailableReason,
     switchTo,

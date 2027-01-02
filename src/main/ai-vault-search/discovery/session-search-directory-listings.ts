@@ -1,19 +1,24 @@
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   wslGatedLstat,
   wslGatedReaddir
 } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 
-export type SessionSearchDirectoryListing =
+type SessionSearchDirectoryListing =
   | { listed: true; names: ReadonlySet<string> }
   | { listed: false; missing: boolean; message: string }
 
 /** Whether one exact spelling resolves; null when the lookup failed for another reason. */
-export type SessionSearchEntryLookup = { found: boolean } | { found: null; message: string }
+type SessionSearchEntryLookup = { found: boolean } | { found: null; message: string }
 
 export type SessionSearchDirectoryReader = {
   namesIn(directory: string, signal?: AbortSignal): Promise<SessionSearchDirectoryListing>
+  /** Re-read a seeded directory via the base reader before proving absence; undefined if live. */
+  refreshNamesIn?(
+    directory: string,
+    signal?: AbortSignal
+  ): Promise<SessionSearchDirectoryListing | undefined>
   /** Listed spellings equal to `name` ignoring case; empty until namesIn has listed `directory`. */
   caseVariantsIn(directory: string, name: string): readonly string[]
   entryExists(path: string, signal?: AbortSignal): Promise<SessionSearchEntryLookup>
@@ -61,6 +66,43 @@ export class SessionSearchDirectoryListings implements SessionSearchDirectoryRea
 
   get size(): number {
     return this.listings.size
+  }
+}
+
+/** Reuse directory listings already verified during this pass before issuing another readdir. */
+export function withVerifiedDirectoryListings(
+  base: SessionSearchDirectoryReader,
+  verifiedNames: (directory: string) => ReadonlySet<string> | undefined
+): SessionSearchDirectoryReader {
+  const seeded = new Map<string, ReadonlySet<string>>()
+  const refreshed = new Set<string>()
+  return {
+    namesIn(directory, signal) {
+      if (!refreshed.has(directory)) {
+        const names = seeded.get(directory) ?? verifiedNames(directory)
+        if (names) {
+          seeded.set(directory, names)
+          return Promise.resolve({ listed: true, names })
+        }
+      }
+      return base.namesIn(directory, signal)
+    },
+    refreshNamesIn(directory, signal) {
+      if (seeded.delete(directory)) {
+        refreshed.add(directory)
+        return base.namesIn(directory, signal)
+      }
+      return base.refreshNamesIn?.(directory, signal) ?? Promise.resolve(undefined)
+    },
+    caseVariantsIn(directory, name) {
+      const names = seeded.get(directory)
+      if (!names) {
+        return base.caseVariantsIn(directory, name)
+      }
+      const lower = name.toLowerCase()
+      return [...names].filter((entry) => entry.toLowerCase() === lower)
+    },
+    entryExists: (path, signal) => base.entryExists(path, signal)
   }
 }
 

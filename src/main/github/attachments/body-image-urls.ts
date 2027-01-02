@@ -1,17 +1,11 @@
 import type { Root, RootContent } from 'hast'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type FromHtmlIsomorphic = (value: string, options?: { fragment?: boolean }) => Root
-let fromHtmlLoader: Promise<FromHtmlIsomorphic> | null = null
 
-function loadFromHtmlIsomorphic(): Promise<FromHtmlIsomorphic> {
-  fromHtmlLoader ??= import('hast-util-from-html-isomorphic')
-    .then((mod) => mod.fromHtmlIsomorphic)
-    .catch((error: unknown) => {
-      fromHtmlLoader = null
-      throw error
-    })
-  return fromHtmlLoader
-}
+const loadFromHtmlIsomorphic = memoizeSuccessfulLoad((): Promise<FromHtmlIsomorphic> =>
+  import('hast-util-from-html-isomorphic').then((mod) => mod.fromHtmlIsomorphic)
+)
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const githubBodyAssetPath = new RegExp(`/assets/(?:\\d+/)?(${UUID})$`, 'i')

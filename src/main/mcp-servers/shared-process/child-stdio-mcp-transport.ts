@@ -84,8 +84,9 @@ export class ChildStdioMcpTransport implements Transport {
     this.child.stdout.off('end', this.onCloseSignal)
     this.child.stdin.off('error', this.onStreamError)
     this.child.off('close', this.onCloseSignal)
-    // Absorb late EPIPE from a backpressured write after close without retaining `this`.
+    // Absorb late EPIPE/pipe errors on a still-live child after close without retaining `this`.
     this.child.stdin.on('error', ignoreStreamError)
+    this.child.stdout.on('error', ignoreStreamError)
     this.buffer.clear()
     this.child.stdin.end()
     this.onclose?.()

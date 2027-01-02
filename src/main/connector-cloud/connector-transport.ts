@@ -1,9 +1,10 @@
 import type { z } from 'zod'
-import { CONNECT_ACCOUNT_CHANGED } from '../../shared/connectors/connector-cloud-contract'
-import { RemoteRuntimeClientError } from '../../shared/remote-runtime/remote-runtime-client-error'
-import type { RuntimeRequestGuard } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type { RuntimeRequestGuard } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { mainSessionFetch } from '../network/main-session-fetch'
 import { getActiveOrcaSessionAccount } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { isBackgroundRefreshSuspended } from '../power/system-power-lifecycle'
 import {
   requestConnector,
   UNREADABLE_ANSWER,
@@ -14,6 +15,9 @@ import {
 
 // Renew early so a token cannot lapse between the check and the request.
 const TOKEN_RENEWAL_MARGIN_MS = 60_000
+
+// On an answer whose call moved a bot to this computer from one that is away.
+const BOT_MOVED_HEADER = 'x-orca-bot-moved'
 
 export type ConnectorToken = {
   connectorToken: string
@@ -26,7 +30,11 @@ export type ConnectorToken = {
 /** A wake token; `none` when the auth service issues none, `failed` when no mint succeeded just now. */
 export type ConnectorWakeTokenResult = { token: string } | 'none' | 'failed'
 
-export type ConnectorTokenMint = () => Promise<ConnectorResult<ConnectorToken>>
+type ConnectorTokenMintOptions = { background?: boolean }
+
+export type ConnectorTokenMint = (
+  options?: ConnectorTokenMintOptions
+) => Promise<ConnectorResult<ConnectorToken>>
 
 /**
  * Watches one call for diagnostics: the call's own lifetime (it can wait on a token mint or renewal
@@ -46,6 +54,10 @@ export type ConnectorCallOptions = Pick<ConnectorRequest, 'method' | 'timeoutMs'
   requests?: ConnectorCallObserver | undefined
   /** The caller's authority to send, checked again after each token wait. */
   beforeSend?: () => ConnectorFailure | undefined
+  /** This call moved a bot to this computer. A hello never listens, so it can't bring on another. */
+  onBotMoved?: (() => void) | undefined
+  /** Proactive background poll/hello calls defer token renewal while the system is suspended. */
+  background?: boolean
 }
 
 /** The connector's linked account and the live session must both authorize setup. */
@@ -101,7 +113,8 @@ export class ConnectorAccountTransport {
       if (options.signal?.aborted) {
         return UNREADABLE_ANSWER
       }
-      const token = await this.ensure()
+      const mintOptions: ConnectorTokenMintOptions = { background: Boolean(options.background) }
+      const token = await this.ensure(mintOptions)
       if (!token.ok) {
         requests?.noRequest('token')
         return token
@@ -118,7 +131,7 @@ export class ConnectorAccountTransport {
       if (this.token === token.value) {
         this.token = null
       }
-      const renewed = await this.ensure()
+      const renewed = await this.ensure(mintOptions)
       if (!renewed.ok) {
         requests?.noRequest('token')
         return renewed
@@ -134,7 +147,7 @@ export class ConnectorAccountTransport {
     path: string,
     body: unknown,
     schema: TSchema,
-    { requests, beforeSend, ...options }: ConnectorCallOptions,
+    { requests, beforeSend, onBotMoved, ...options }: ConnectorCallOptions,
     renewal: boolean
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const revoked = options.signal?.aborted ? UNREADABLE_ANSWER : beforeSend?.()
@@ -145,11 +158,15 @@ export class ConnectorAccountTransport {
     // Counted here: requestConnector makes exactly one fetch.
     requests?.requestStarted(renewal)
     let settled: number | 'network' | 'aborted' = 'network'
-    const fetchImpl: typeof globalThis.fetch = requests
+    const watched = requests ?? onBotMoved
+    const fetchImpl: typeof globalThis.fetch = watched
       ? async (input, init) => {
           try {
             const response = await this.fetchImpl(input, init)
             settled = response.status
+            if (response.headers.get(BOT_MOVED_HEADER) === '1') {
+              onBotMoved?.()
+            }
             return response
           } catch (error) {
             settled = init?.signal?.aborted ? 'aborted' : 'network'
@@ -178,7 +195,7 @@ export class ConnectorAccountTransport {
     if (stale(this.token)) {
       this.token = null
     }
-    const token = await this.ensure()
+    const token = await this.ensure({ background: true })
     if (!token.ok) {
       return 'failed'
     }
@@ -186,13 +203,18 @@ export class ConnectorAccountTransport {
     return wakeToken ? { token: wakeToken.token } : 'none'
   }
 
-  private async ensure(): Promise<ConnectorResult<ConnectorToken>> {
+  private async ensure(
+    options: ConnectorTokenMintOptions = { background: false }
+  ): Promise<ConnectorResult<ConnectorToken>> {
     const cached = this.token
     if (cached && cached.expiresAt - TOKEN_RENEWAL_MARGIN_MS > this.now()) {
       return { ok: true, value: cached }
     }
+    if (options.background && isBackgroundRefreshSuspended()) {
+      return UNREADABLE_ANSWER
+    }
     // Concurrent calls share one mint.
-    this.pending ??= this.mint()
+    this.pending ??= this.mint(options)
       .then((minted) => {
         if (minted.ok) {
           this.token = minted.value

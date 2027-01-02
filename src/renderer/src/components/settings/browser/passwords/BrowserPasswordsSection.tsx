@@ -4,14 +4,21 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordImportResult,
   BrowserPasswordsStatus
-} from '../../../../../../shared/browser/passwords/browser-passwords-types'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/browser/passwords/browser-passwords-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { BrowserPasswordPreferences } from './BrowserPasswordPreferences'
@@ -93,6 +100,9 @@ function BrowserPasswordsProfile({
       neverOrigins: neverOrigins ?? [],
       loadedAt: Date.now()
     })
+    if (entries?.length === 0) {
+      setQuery('')
+    }
   }, [api, browserProfileId])
 
   useEffect(() => {
@@ -100,14 +110,11 @@ function BrowserPasswordsProfile({
   }, [refresh])
 
   const visibleEntries = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return needle
-      ? view.entries.filter(
-          (item) =>
-            item.origin.toLowerCase().includes(needle) ||
-            item.username.toLowerCase().includes(needle)
-        )
-      : view.entries
+    const searchWords = toSearchWords(query)
+    return view.entries.filter((item) => {
+      const text = foldSearchText(`${item.origin}\n${item.username}`)
+      return searchWords.every((word) => includesComposedSearchText(text, word))
+    })
   }, [view.entries, query])
 
   const runImport = async (run: () => Promise<BrowserPasswordImportResult>): Promise<void> => {
@@ -135,6 +142,9 @@ function BrowserPasswordsProfile({
     if (!details.ok) {
       if (details.reason === 'auth-failed') {
         authFailed()
+      } else {
+        // The row may be stale: another window can have changed the saved logins.
+        await refresh()
       }
       return
     }
@@ -159,6 +169,9 @@ function BrowserPasswordsProfile({
       )
     } else if (result.reason === 'auth-failed') {
       authFailed()
+    } else {
+      toast.error(t('browser.grabToast.copyFailed', "Couldn't copy"))
+      await refresh()
     }
   }
 
@@ -176,15 +189,20 @@ function BrowserPasswordsProfile({
       confirmLabel: t('settings.browser.passwords.deleteConfirm', 'Delete'),
       confirmVariant: 'destructive'
     })
-    if (confirmed && (await api.deleteEntry({ browserProfileId, entryId: item.id }))) {
-      await refresh()
+    if (!confirmed) {
+      return
     }
+    if (!(await api.deleteEntry({ browserProfileId, entryId: item.id }))) {
+      toast.error(t('settings.browser.passwords.deleteAllFailed', 'Could not delete password data'))
+    }
+    await refresh()
   }
 
   const removeNever = async (origin: string): Promise<void> => {
-    if (await api.removeNever({ browserProfileId, origin })) {
-      await refresh()
+    if (!(await api.removeNever({ browserProfileId, origin }))) {
+      toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
     }
+    await refresh()
   }
 
   const deleteAll = async (): Promise<void> => {
@@ -212,6 +230,9 @@ function BrowserPasswordsProfile({
     }
   }
 
+  const passwordImportBlocked = useOrcaTeamFeatureBlocked(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.browserPasswordImport
+  )
   const unavailableReason =
     view.status && !view.status.availability.available ? view.status.availability.reason : null
   const ready = view.loadedAt !== null && !unavailableReason
@@ -225,18 +246,20 @@ function BrowserPasswordsProfile({
           <p className="text-xs text-muted-foreground">
             {t(
               'settings.browser.passwords.profileDescription',
-              'Saved logins for the {{profile}} profile. Orca fills one only when you pick it under a sign-in field.',
+              'Orca fills a {{profile}} login only when you select it under a sign-in field.',
               { profile: profileLabel }
             )}
           </p>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
-          <BrowserPasswordImportMenu
-            browserProfileId={browserProfileId}
-            disabled={actionsDisabled}
-            onImportCsv={importCsv}
-            onImported={() => void refresh()}
-          />
+          {!passwordImportBlocked && (
+            <BrowserPasswordImportMenu
+              browserProfileId={browserProfileId}
+              disabled={actionsDisabled}
+              onImportCsv={importCsv}
+              onImported={() => void refresh()}
+            />
+          )}
           <Button
             type="button"
             variant="outline"
@@ -270,7 +293,7 @@ function BrowserPasswordsProfile({
 
       {ready && view.entries.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-6 text-center">
-          <KeyRound className="size-5 text-muted-foreground/60" />
+          <KeyRound className="size-5 text-muted-foreground opacity-60 forced-colors:opacity-100" />
           <div className="space-y-1">
             <p className="text-sm">
               {t('settings.browser.passwords.emptyTitle', 'No saved passwords yet')}
@@ -278,7 +301,7 @@ function BrowserPasswordsProfile({
             <p className="text-xs text-muted-foreground">
               {t(
                 'settings.browser.passwords.empty',
-                'Orca offers to save a login after you sign in. You can also bring them from another browser or a CSV file.'
+                'Save logins after signing in or import them from a browser or CSV file.'
               )}
             </p>
           </div>
@@ -287,7 +310,7 @@ function BrowserPasswordsProfile({
 
       {ready && view.entries.length > 0 ? (
         <div className="space-y-2">
-          {view.entries.length > SEARCH_THRESHOLD ? (
+          {view.entries.length > SEARCH_THRESHOLD || query.length > 0 ? (
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}

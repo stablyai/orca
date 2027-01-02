@@ -1,8 +1,5 @@
 import { useId } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { Button } from '../../ui/button'
 
 // Why CSS, not a JS card count: the column count comes from container queries, so the hidden cards
 // track the grid's own breakpoints below (1 column, then 2 from 460px, 3 from 720px, 4 from 1056px).
@@ -13,73 +10,65 @@ const GRID_ONE_ROW = [
   '@max-[460px]/plugin-catalog:[&>li:nth-child(n+2)]:hidden'
 ]
 
-// Per column count c: hide cards past two rows (n+2c+1), and a partial last row after the first.
-// `nth-child(cn+c+1):nth-last-child(-n+c-1)` is the first card of a partial row past row one; it
-// and the cards after it (`~li`) hide.
-const GRID_TWO_FULL_ROWS = [
-  '@max-[460px]/plugin-catalog:[&>li:nth-child(n+3)]:hidden',
-  '@min-[460px]/plugin-catalog:@max-[720px]/plugin-catalog:[&>li:nth-child(n+5)]:hidden',
-  '@min-[460px]/plugin-catalog:@max-[720px]/plugin-catalog:[&>li:nth-child(2n+3):last-child]:hidden',
-  '@min-[720px]/plugin-catalog:@max-[1056px]/plugin-catalog:[&>li:nth-child(n+7)]:hidden',
-  '@min-[720px]/plugin-catalog:@max-[1056px]/plugin-catalog:[&>li:nth-child(3n+4):nth-last-child(-n+2)]:hidden',
-  '@min-[720px]/plugin-catalog:@max-[1056px]/plugin-catalog:[&>li:nth-child(3n+4):nth-last-child(-n+2)~li]:hidden',
-  '@min-[1056px]/plugin-catalog:[&>li:nth-child(n+9)]:hidden',
-  '@min-[1056px]/plugin-catalog:[&>li:nth-child(4n+5):nth-last-child(-n+3)]:hidden',
-  '@min-[1056px]/plugin-catalog:[&>li:nth-child(4n+5):nth-last-child(-n+3)~li]:hidden'
-]
+// Compact rows: 1 column, 2 from 600px, 3 from 1400px. The cap applies to the one-column stack only,
+// where a chart of twelve would push everything below it off screen.
+const COMPACT_ONE_COLUMN_CAP = {
+  3: '@max-[600px]/plugin-catalog:[&>li:nth-child(n+4)]:hidden',
+  6: '@max-[600px]/plugin-catalog:[&>li:nth-child(n+7)]:hidden'
+} as const
 
 type PluginListGroupProps = {
   title: string
+  /** Before the title, e.g. a way back out of a narrowed view. */
+  leading?: React.ReactNode
+  group?: 'popular' | 'themes' | 'newest' | 'browse'
   /** Trust and origin after the title, e.g. "verified · stablyai". */
   detail?: React.ReactNode
-  /** Right-aligned summary, e.g. "6 of 48". */
+  /** Right-aligned control, e.g. See all or a sort. */
   aside?: React.ReactNode
   /** Notice between the heading and the rows (a stale-catalog warning, a load error). */
   notice?: React.ReactNode
-  hiddenCount?: number
-  /** Every row the group holds, shown and hidden, for the Show all label. */
-  totalCount?: number
-  onShowAll?: () => void
   showHeading?: boolean
-  /** `grid` lays its children out as catalog cards. */
-  layout?: 'list' | 'grid'
-  /**
-   * Grid only: show at most this many rows at the current column count. Two rows show only full
-   * rows, so no card sits alone on the last one; a lone partial first row still shows.
-   */
-  maxRows?: 1 | 2
+  /** `grid` lays its children out as catalog cards; `compact` as dense row cards. */
+  layout?: 'list' | 'grid' | 'compact'
+  /** Compact only: at one column, show at most this many. */
+  compactMobileCap?: 3 | 6
+  /** Grid only: show one row at the current column count. */
+  oneRow?: boolean
   children?: React.ReactNode
 }
 
-/** A titled run of plugin rows: Installed, or one catalog. */
+/** A titled run of plugin cards: a storefront row, All plugins, or Installed. */
 export function PluginListGroup({
   title,
+  leading,
+  group,
   detail,
   aside,
   notice,
-  hiddenCount = 0,
-  totalCount = 0,
-  onShowAll,
   showHeading = true,
   layout = 'list',
-  maxRows,
+  oneRow = false,
+  compactMobileCap,
   children
 }: PluginListGroupProps): React.JSX.Element {
-  const t = useTranslate()
   const headingId = useId()
   return (
     <section
+      data-plugin-group={group}
       aria-labelledby={showHeading ? headingId : undefined}
       aria-label={showHeading ? undefined : title}
     >
       {showHeading ? (
         <div
           data-layout={layout}
-          className="@container/plugin-heading flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 pt-3.5 pb-1.5 data-[layout=grid]:px-0.5 data-[layout=grid]:pt-0 data-[layout=grid]:pb-2.5"
+          className="@container/plugin-heading flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 pt-3.5 pb-1.5 data-[layout=compact]:px-0.5 data-[layout=compact]:pt-0 data-[layout=compact]:pb-2.5 data-[layout=grid]:px-0.5 data-[layout=grid]:pt-0 data-[layout=grid]:pb-2.5"
         >
+          {leading ? <span className="-my-1 flex shrink-0 self-center">{leading}</span> : null}
           <h3
             id={headingId}
-            className="min-w-0 wrap-anywhere text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase"
+            data-layout={layout}
+            className="min-w-0 wrap-anywhere text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase data-[layout=compact]:text-sm data-[layout=compact]:tracking-normal data-[layout=compact]:text-foreground data-[layout=compact]:normal-case data-[layout=grid]:text-sm data-[layout=grid]:tracking-normal data-[layout=grid]:text-foreground data-[layout=grid]:normal-case"
           >
             {title}
           </h3>
@@ -92,7 +81,9 @@ export function PluginListGroup({
             </span>
           ) : null}
           {aside ? (
-            <span className="ml-auto shrink-0 text-xs text-muted-foreground">{aside}</span>
+            <span className="ml-auto flex shrink-0 items-center gap-1 self-center text-xs text-muted-foreground">
+              {aside}
+            </span>
           ) : null}
         </div>
       ) : null}
@@ -103,34 +94,14 @@ export function PluginListGroup({
           data-layout={layout}
           className={cn(
             'list-none data-[layout=grid]:grid data-[layout=grid]:grid-cols-1 data-[layout=grid]:gap-4 data-[layout=grid]:@min-[460px]/plugin-catalog:grid-cols-2 data-[layout=grid]:@min-[720px]/plugin-catalog:grid-cols-3 data-[layout=grid]:@min-[1056px]/plugin-catalog:grid-cols-4',
-            maxRows === 1 && GRID_ONE_ROW,
-            maxRows === 2 && GRID_TWO_FULL_ROWS
+            layout === 'compact' &&
+              'grid grid-cols-1 gap-2 @min-[600px]/plugin-catalog:grid-cols-2 @min-[1400px]/plugin-catalog:grid-cols-3',
+            oneRow && GRID_ONE_ROW,
+            layout === 'compact' && compactMobileCap && COMPACT_ONE_COLUMN_CAP[compactMobileCap]
           )}
         >
           {children}
         </ul>
-      ) : null}
-      {hiddenCount > 0 && onShowAll ? (
-        layout === 'grid' ? (
-          // Why full width: a small trailing link under a card grid read as the end of the list.
-          <Button variant="outline" size="sm" className="mt-4 w-full" onClick={onShowAll}>
-            {t(
-              'auto.components.pluginCatalog.PluginListGroup.showAllTotal',
-              'Show all {{value0}} plugins',
-              { value0: totalCount }
-            )}
-            <ChevronDown />
-          </Button>
-        ) : (
-          <div className="border-t border-border px-2 py-1.5">
-            <Button variant="ghost" size="xs" onClick={onShowAll}>
-              {t('auto.components.pluginCatalog.PluginListGroup.showAll', 'Show {{value0}} more', {
-                value0: hiddenCount
-              })}
-              <ChevronDown />
-            </Button>
-          </div>
-        )
       ) : null}
     </section>
   )

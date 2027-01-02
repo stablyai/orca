@@ -1,9 +1,10 @@
-import type { BrowserClientProfileMetadata } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
+import type { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserRoutePartitionIdentity } from '../partitions/browser-route-identity'
 import type { BrowserRoutePreparedPageLedger } from './browser-route-prepared-page-ledger'
 import type { BrowserRoutePageAuthority } from '../guest-authority/browser-route-page-authority'
 import type {
   BrowserRouteElectronSession,
+  BrowserRouteProxy,
   BrowserRouteProxyEndpoint,
   BrowserRouteViewer
 } from './browser-route-session-policy'
@@ -23,7 +24,7 @@ export type BrowserRoutePreparePageInput = Readonly<{
   browserPageId: string
   pageHostGeneration: number
   rendererWebContentsId: number
-  proxyEndpoint: BrowserRouteProxyEndpoint
+  proxy: BrowserRouteProxy
   /** Whose computer the page browses for; absent, one of this user's own. */
   viewer?: BrowserRouteViewer
 }>
@@ -37,8 +38,10 @@ export type PreparedBrowserRoutePartition = {
   partition: string
   bindingFingerprint: string
   browserProfileId: string
-  proxyEndpoint: BrowserRouteProxyEndpoint
+  proxy: BrowserRouteProxy
   viewer: BrowserRouteViewer
+  applied?: BrowserRouteProxyEndpoint
+  applying?: Promise<void>
   session: BrowserRouteElectronSession
   pages: BrowserRoutePreparedPageLedger
 }
@@ -46,7 +49,7 @@ export type PreparedBrowserRoutePartition = {
 export type PendingBrowserRoutePartition = {
   partition: string
   bindingFingerprint: string
-  proxyEndpoint: BrowserRouteProxyEndpoint
+  proxy: BrowserRouteProxy
   viewer: BrowserRouteViewer
   promise: Promise<PreparedBrowserRoutePartition>
   state: PreparedBrowserRoutePartition | null

@@ -2,21 +2,21 @@ import {
   PLUGIN_BLOCKED_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PluginCliError
-} from '../../../shared/plugins/approval/plugin-cli-approval'
-import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalog/plugin-install-link'
+} from '#shared/plugins/approval/plugin-cli-approval'
+import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '#shared/plugins/catalog/plugin-install-link'
 import {
   isSameGitRepository,
   splitQualifiedPluginKey
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { pluginRepositoryOrigin } from '../../../shared/plugins/catalog/plugin-repository-link'
-import { parsePluginGitInstallInput } from '../../../shared/plugins/installation/plugin-git-install-input'
-import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { pluginRepositoryOrigin } from '#shared/plugins/catalog/plugin-repository-link'
+import { parsePluginGitInstallInput } from '#shared/plugins/installation/plugin-git-install-input'
+import type { PluginLockEntry } from '#shared/plugins/installation/plugin-install-lockfile'
 import type {
   PluginMarketplaceInstaller,
   PluginMarketplaceInstallPreview
 } from '../catalog/plugin-marketplace-installer'
 import { marketplaceInstallOf } from '../catalog/plugin-marketplace-install-origin'
-import { installedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
+import { installedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
 import type { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
 import type {
   PluginMarketplaceListing,
@@ -233,9 +233,13 @@ export async function catalogUpdateCandidate(
       { pluginKey: entry.pluginKey }
     )
   }
-  await catalogs.marketplace.refreshSource(state.id).catch((error: unknown) => {
+  // A failed refresh is returned, not thrown, when an older copy of the catalog exists.
+  const refreshed = await catalogs.marketplace.refreshSource(state.id).catch((error: unknown) => {
     throw gitFailure(host, state.source.url, error)
   })
+  if (refreshed.error) {
+    throw gitFailure(host, state.source.url, new Error(refreshed.error))
+  }
   if (settleDropped && !(await catalogs.marketplace.findPlugin(state.id, entry.pluginKey))) {
     return {
       status: 'pinned',

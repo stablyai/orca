@@ -16,15 +16,18 @@ import {
 import { RustPtyRpcChannel } from './rust-pty-rpc-channel'
 import { spawnRustPtyOverRpc } from './rust-pty-spawn-rpc'
 import {
-  isRecord,
   parseHostEventMessage,
   resolveBundledConptyDllPath,
   RustPtyFrameDecoder,
   type BufferedPtyEvent,
   type RustPtySpawnOptions
 } from './rust-pty-wire'
+import { isRecord } from '#shared/validation/record'
 
 export type { RustPtySpawnOptions }
+
+// Keep claim-retry worst case (2 attempts) under the 15s rpcTimeoutMs in daemon-live-handover.ts; cold-start connect passes 8s explicitly.
+const DEFAULT_DETACHED_HELLO_TIMEOUT_MS = 5_000
 
 export class RustPtyHostClient {
   readonly endpoint: RustPtyHostEndpoint | null
@@ -107,6 +110,7 @@ export class RustPtyHostClient {
     claimController?: boolean
     handoverId?: string
     startBuffered?: boolean
+    retainReplayBuffers?: boolean
     timeoutMs?: number
     onClosed: () => void
   }): Promise<RustPtyHostClient> {
@@ -122,9 +126,12 @@ export class RustPtyHostClient {
           token,
           claimController: params.claimController === true,
           handoverId: params.handoverId,
-          startBuffered: params.startBuffered === true
+          startBuffered: params.startBuffered === true,
+          ...(params.retainReplayBuffers === undefined
+            ? {}
+            : { retainReplayBuffers: params.retainReplayBuffers })
         },
-        params.timeoutMs ?? 3_000
+        params.timeoutMs ?? DEFAULT_DETACHED_HELLO_TIMEOUT_MS
       )
       const hello = parseDetachedHelloResult(raw)
       if (!hello) {

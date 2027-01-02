@@ -1,3 +1,4 @@
+import type { AgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -10,6 +11,7 @@ import {
   namesAgentJournalProducer
 } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { withSavedToolCallEnd } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { JournalReducerState } from './journal-reducer'
 import { getJournalInputOrder } from '../input-order/journal-input-order-registry'
 
@@ -25,8 +27,13 @@ export function upsertJournalItem(
   itemId: string,
   revision: number,
   next: AgentJournalRenderItem,
-  /** Creation fixes ownerFence; revisions retain it, while explicit executionOwner may change. */
-  fences: { fence: number; ownerFence?: number; executionOwner?: number }
+  /** Creation fixes ownerFence and launchAccount; revisions retain them, while executionOwner may change. */
+  fences: {
+    fence: number
+    ownerFence?: number
+    executionOwner?: number
+    launchAccount?: AgentSessionLaunchedAccount
+  }
 ): void {
   const tombstoned = state.tombstones.get(itemId)
   if (tombstoned !== undefined && revision <= tombstoned) {
@@ -43,6 +50,9 @@ export function upsertJournalItem(
   if (!existing) {
     state.items.set(itemId, next)
     state.itemFences.set(itemId, fences.ownerFence ?? fences.fence)
+    if (fences.launchAccount) {
+      state.itemLaunchAccounts.set(itemId, fences.launchAccount)
+    }
     state.tombstones.delete(itemId)
   } else {
     state.items.set(itemId, journalItemRevisionValue(existing, next))
@@ -51,10 +61,28 @@ export function upsertJournalItem(
   getJournalInputOrder(state)?.noteItem(state, itemId)
 }
 
+/** A revision that ends a running call carries the host's time for that end; observedAt stays its start. */
+function revisedBody(
+  existing: AgentJournalItemBody,
+  next: AgentJournalItemBody,
+  endedAt: number | null
+): AgentJournalItemBody {
+  const ends =
+    existing.kind === 'tool-call' &&
+    existing.state === 'running' &&
+    next.kind === 'tool-call' &&
+    next.state !== 'running'
+  return ends && next.completedAt === undefined && endedAt !== null
+    ? { ...next, completedAt: endedAt }
+    : withSavedToolCallEnd(existing, next)
+}
+
 /** Revisions preserve the current placement, including a handover or rejection's later move. */
 export function journalItemRevisionValue(
   existing: AgentJournalRenderItem,
-  next: AgentJournalRenderItem
+  next: AgentJournalRenderItem,
+  /** Host time of a live or history catch-up write; null (replay, fork, context replacement, recovery) stamps nothing. */
+  endedAt: number | null = null
 ): AgentJournalRenderItem {
   const submitted =
     existing.body.kind === 'message' &&
@@ -64,7 +92,7 @@ export function journalItemRevisionValue(
   return {
     ...revised,
     ...(namesAgentJournalProducer(next) ? {} : agentJournalLinkageFields(existing)),
-    body: submitted ? existing.body : next.body,
+    body: submitted ? existing.body : revisedBody(existing.body, next.body, endedAt),
     sequence: existing.sequence,
     ...(existing.sequenceIndex !== undefined ? { sequenceIndex: existing.sequenceIndex } : {}),
     observedAt: existing.observedAt,
@@ -101,5 +129,6 @@ export function removeJournalItem(
   state.items.delete(itemId)
   state.itemFences.delete(itemId)
   state.itemExecutionOwners.delete(itemId)
+  state.itemLaunchAccounts.delete(itemId)
   getJournalInputOrder(state)?.noteItem(state, itemId)
 }

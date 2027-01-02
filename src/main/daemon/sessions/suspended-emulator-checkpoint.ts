@@ -1,6 +1,8 @@
+import { mayBeCappedPartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
 import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-suspend-state'
 import { projectTerminalVisibleLines } from '../emulation/terminal-screen-projection'
+import { resumeParserTail } from '../protocol/terminal-snapshot'
 import type {
   TerminalSnapshot,
   TerminalVisibleProjectionSnapshot
@@ -85,10 +87,29 @@ export function projectResidentVisibleProjection(
   }
 }
 
+function canResumeParserTail(tail: string | undefined): boolean {
+  if (!tail?.startsWith('\x1b') || mayBeCappedPartialEscapeTail(tail)) {
+    return false
+  }
+  // Joining writes can change how xterm parses a leading CSI control or DEL inside a DCS.
+  return (
+    !tail.includes('\x7f') &&
+    !tail.includes('\ufeff') &&
+    !(tail[1] === '[' && tail.charCodeAt(2) < 32)
+  )
+}
+
 export function captureSuspendedEmulatorCheckpoint(
   emulator: HeadlessEmulator
-): SuspendedEmulatorCheckpoint {
+): SuspendedEmulatorCheckpoint | null {
+  if (emulator.hasWriteGap) {
+    return null
+  }
   const snapshot = emulator.getSnapshot()
+  const extraState = emulator.captureExtraSuspendState()
+  if (extraState.parserPending && !canResumeParserTail(snapshot.pendingEscapeTailAnsi)) {
+    return null
+  }
   const visibleProjection: BaseVisibleProjectionSnapshot = {
     cols: snapshot.cols,
     rows: snapshot.rows,
@@ -97,10 +118,7 @@ export function captureSuspendedEmulatorCheckpoint(
     lastTitle: snapshot.lastTitle,
     visibleProjection: projectTerminalVisibleLines(emulator, { clipToGrid: true })
   }
-  const payload: CompressedCheckpointPayload = {
-    snapshot,
-    extraState: emulator.captureExtraSuspendState()
-  }
+  const payload: CompressedCheckpointPayload = { snapshot, extraState }
   const rawBytes = Buffer.from(JSON.stringify(payload), 'utf8')
   const compressed = lz4CompressBlock(rawBytes)
   return {
@@ -204,18 +222,22 @@ export function disposeEmulatorSafely(emulator: HeadlessEmulator): void {
 
 export function rehydrateOrFallbackEmulator(
   checkpoint: SuspendedEmulatorCheckpoint,
-  recreateOptions: EmulatorRecreateOptions
+  recreateOptions: EmulatorRecreateOptions,
+  onTextRestored: (emulator: HeadlessEmulator) => void
 ): { emulator: HeadlessEmulator; recoveredFromFailure: boolean } {
   try {
     return {
-      emulator: rehydrateHeadlessEmulatorFromCheckpoint(checkpoint, recreateOptions),
+      emulator: rehydrateHeadlessEmulatorFromCheckpoint(
+        checkpoint,
+        recreateOptions,
+        onTextRestored
+      ),
       recoveredFromFailure: false
     }
   } catch {
-    return {
-      emulator: createFallbackEmulatorFromCheckpoint(checkpoint, recreateOptions),
-      recoveredFromFailure: true
-    }
+    const emulator = createFallbackEmulatorFromCheckpoint(checkpoint, recreateOptions)
+    onTextRestored(emulator)
+    return { emulator, recoveredFromFailure: true }
   }
 }
 
@@ -240,7 +262,8 @@ export function createFallbackEmulatorFromCheckpoint(
 
 export function rehydrateHeadlessEmulatorFromCheckpoint(
   checkpoint: SuspendedEmulatorCheckpoint,
-  recreateOptions: EmulatorRecreateOptions
+  recreateOptions: EmulatorRecreateOptions,
+  onTextRestored?: (emulator: HeadlessEmulator) => void
 ): HeadlessEmulator {
   const { snapshot, extraState } = decompressCheckpointPayload(checkpoint)
   const emulator = new HeadlessEmulator({
@@ -270,6 +293,12 @@ export function rehydrateHeadlessEmulatorFromCheckpoint(
     }
     // Replaying scrollbackAnsi + snapshotAnsi already re-registers live OSC 8 links in xterm;
     // avoid setRestoredOscLinks() so links shift and clear naturally on subsequent scroll/clear/alt-screen.
+    // Before the split sequence, whose handlers the parser picks at its start.
+    onTextRestored?.(emulator)
+    // Live handover can split a sequence. A malformed tail might already have printed as text.
+    if (extraState?.parserPending && snapshot.pendingEscapeTailAnsi?.startsWith('\x1b')) {
+      writeRequired(resumeParserTail(snapshot.pendingEscapeTailAnsi))
+    }
     emulator.restoreExtraSuspendState(extraState)
     return emulator
   } catch (error) {

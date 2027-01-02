@@ -4,6 +4,7 @@ import { SettingsBackButton, SettingsSubpageHeading } from '../navigation/Settin
 import React, { useEffect, useRef, useState } from 'react'
 import { Ellipsis, Loader2, LogOut, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -12,12 +13,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
-import type { BotToolProblem } from '../../../../../shared/bot-tools'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
+import { sameBotToolSettings, type BotToolProblem } from '#shared/bot-tools'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   removeMcpServer,
   signOutMcpServer,
@@ -199,9 +200,13 @@ export function McpServerPage({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const target = useStableMcpTarget(given)
-  const { list, problems, error, checkingProblems, reload, checkProblems } = useMcpServers(target)
+  const { list, problems, error, checkingProblems, reload, checkProblems, forgetProblem } =
+    useMcpServers(target)
   const agents = useMcpServerAgents(target)
-  const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
+  const { workspaces, closedThreadKeys } = useMcpHostWorkspaces(
+    target,
+    list?.projectBoundBotHomeKeys
+  )
   const workspacesCatalog = useMcpHostWorkspacesCatalog(target)
   const retryPage = (): void => {
     reload()
@@ -209,9 +214,10 @@ export function McpServerPage({
   }
   const platform = useMcpHostPlatform(target)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
-  const [checkedConnection, setCheckedConnection] = useState(false)
+  const [checkedServer, setCheckedServer] = useState<McpServerView | null>(null)
   const [headerPromptCount, setHeaderPromptCount] = useState(0)
   const [removing, setRemoving] = useState(false)
+  const mounted = useMountedRef()
   const removingRef = useRef(false)
   const server = list?.servers.find((entry) => entry.id === serverId)
   const title = server ? mcpServerTitle(server.name) : null
@@ -231,14 +237,11 @@ export function McpServerPage({
     }
   }, [gone, onBack])
 
+  const backLabel = t('settings.mcpServers.backToList', 'Back to MCP servers')
   if (!server || !list) {
     return (
       <div className="space-y-3 px-1" role="status">
-        <SettingsSubpageHeading
-          title={fallbackTitle}
-          label={t('settings.mcpServers.backToList', 'Back to MCP servers')}
-          onBack={onBack}
-        />
+        <SettingsSubpageHeading title={fallbackTitle} label={backLabel} onBack={onBack} />
         {error ? (
           <>
             <p className="text-sm text-destructive">{error}</p>
@@ -281,7 +284,9 @@ export function McpServerPage({
           return
         }
         await removeMcpServer(target, server.id)
-        onBack()
+        if (mounted.current) {
+          onBack()
+        }
         void showMcpServerChangeToast(
           target,
           t('settings.mcpServers.toast.removed', '{{name}} removed', { name })
@@ -313,10 +318,7 @@ export function McpServerPage({
         </div>
       ) : null}
       <div className="flex items-center gap-4 pb-2">
-        <SettingsBackButton
-          label={t('settings.mcpServers.backToList', 'Back to MCP servers')}
-          onBack={onBack}
-        />
+        <SettingsBackButton label={backLabel} onBack={onBack} />
         <BotToolLogo name={server.name} detail={server.detail} size="lg" />
         <div className="min-w-0 space-y-1">
           <h2 className="truncate text-2xl leading-tight font-semibold" title={title ?? undefined}>
@@ -346,12 +348,12 @@ export function McpServerPage({
           server={server}
           hostName={hostName}
           problem={problems[server.id]}
-          checked={checkedConnection}
+          checked={checkedServer !== null && sameBotToolSettings(checkedServer, server)}
           checking={checkingProblems}
           onCheck={() => {
             void checkProblems([server.id]).then((result) => {
               if (result !== null) {
-                setCheckedConnection(true)
+                setCheckedServer(server)
               }
             })
           }}
@@ -363,7 +365,11 @@ export function McpServerPage({
         platform={platform}
         readOnly={plugin}
         promptHeaderCount={headerPromptCount}
-        onSaved={(updated) => onTitle(mcpServerTitle(updated.name))}
+        onSaved={(updated) => {
+          onTitle(mcpServerTitle(updated.name))
+          forgetProblem(updated.id)
+          setCheckedServer(null)
+        }}
       />
       {agents && agents.length > 0 ? (
         <McpServerAgentsGroup
@@ -378,6 +384,7 @@ export function McpServerPage({
         target={target}
         server={server}
         workspaces={workspaces}
+        closedThreadKeys={closedThreadKeys}
         loading={workspacesCatalog.loading}
         retrying={workspacesCatalog.retrying}
         onRetry={workspacesCatalog.canRetry ? workspacesCatalog.retry : undefined}

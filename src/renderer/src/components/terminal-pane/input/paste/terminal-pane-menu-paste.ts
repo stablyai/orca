@@ -16,16 +16,16 @@ import {
   resolveTerminalPasteRuntimeEnvironmentId
 } from './terminal-paste-runtime'
 import { isTerminalPanePasteTargetCurrent } from './terminal-paste-target-state'
-import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
+import {
+  pasteTextIntoTerminalPane,
+  protectedPanePasteOptions
+} from './terminal-pane-paste-dispatch'
 import { useAppStore } from '@/store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
-import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
 import { recordRecentTerminalImage } from '../recent-terminal-images'
 import { requestNativePasteForUnreadWindowsClipboard } from './terminal-unread-clipboard-native-paste'
 
-export type TerminalPaneMenuPasteContext = {
+type TerminalPaneMenuPasteContext = {
   managerRef: React.RefObject<PaneManager | null>
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   tabId: string
@@ -39,7 +39,8 @@ const isPanePasteTargetMounted = (
   context: TerminalPaneMenuPasteContext,
   pane: ManagedPane,
   transport: PtyTransport | undefined,
-  ptyId: string | null
+  ptyId: string | null,
+  mayBeUnconnected?: boolean
 ): boolean => {
   return isTerminalPanePasteTargetCurrent({
     manager: context.managerRef.current,
@@ -47,11 +48,12 @@ const isPanePasteTargetMounted = (
     paneId: pane.id,
     leafId: pane.leafId,
     transport,
+    mayBeUnconnected,
     ptyId
   })
 }
 
-export const executeTerminalPaneMenuPasteText = async (
+const executeTerminalPaneMenuPasteText = async (
   context: TerminalPaneMenuPasteContext,
   pane: ManagedPane,
   source: TerminalPasteSource,
@@ -60,7 +62,8 @@ export const executeTerminalPaneMenuPasteText = async (
 ): Promise<boolean> => {
   const transport = context.paneTransportsRef.current.get(pane.id)
   const ptyId = transport?.getPtyId() ?? null
-  const isTargetMounted = (): boolean => isPanePasteTargetMounted(context, pane, transport, ptyId)
+  const isTargetMounted = (mayBeUnconnected?: boolean): boolean =>
+    isPanePasteTargetMounted(context, pane, transport, ptyId, mayBeUnconnected)
   const execution = await pasteTextIntoTerminalPane({
     pane,
     text,
@@ -99,6 +102,8 @@ export const pasteTerminalPaneMenuClipboard = async (
   if (requestNativeChatCoverPaste(pane)) {
     return
   }
+  // Focus before the upload: the user may work elsewhere by the time it ends.
+  pane.terminal.focus()
   const { tabId, worktreeId, forceBracketedMultilineTextPaste, onPasteError } = context
   const connectionId = getConnectionId(worktreeId) ?? null
   const state = useAppStore.getState()
@@ -122,19 +127,13 @@ export const pasteTerminalPaneMenuClipboard = async (
     connectionId,
     runtimeEnvironmentId,
     onLocalImagePasted: (path) => recordRecentTerminalImage(pane.terminal, path, true),
-    protectedMultilineTextPasteOptions: resolveProtectedMultilinePasteOptionsForPane({
+    protectedMultilineTextPasteOptions: protectedPanePasteOptions({
+      platform: getShortcutPlatform(),
       isWindowsClient: forceBracketedMultilineTextPaste,
-      hostPlatform: resolveTerminalInputHostPlatform({
-        clientPlatform: getShortcutPlatform(),
-        state,
-        statuses: readRuntimeStatuses(),
-        worktreeId,
-        transport
-      }),
-      agentStatusByPaneKey: state.agentStatusByPaneKey,
-      paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
+      worktreeId,
       tabId,
-      leafId: pane.leafId
+      leafId: pane.leafId,
+      transport: transport ?? undefined
     }),
     pasteText: (text, options) =>
       executeTerminalPaneMenuPasteText(context, pane, source, text, options),
@@ -143,8 +142,5 @@ export const pasteTerminalPaneMenuClipboard = async (
   })
   if (result.status !== 'pasted') {
     requestNativePasteForUnreadWindowsClipboard(result, pane)
-    return
   }
-  // Refocus after completed paste only; a rejected async target must not steal focus from a newer control.
-  pane.terminal.focus()
 }

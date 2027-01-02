@@ -1,30 +1,37 @@
-import type { OrchestrationAgentReference } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import { spacedMention } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
+import { botMentionSpec } from '#shared/native-chat/input/composer/dom/bot-mention'
+import { createPromptTextMapping } from '#shared/native-chat/input/composer/dom/prompt-text'
+import type { OrchestrationAgentReference } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { NativeChatFileReferencePill } from './NativeChatFileReferencePill'
 import { NativeChatSkillPill, skillLabel } from './NativeChatSkillPill'
 import { NativeChatImageReferencePill } from './NativeChatImageReferencePill'
+import { attachmentGaps } from './native-chat-attachment-removal'
 import { NativeChatBotMentionPill } from './NativeChatBotMentionPill'
 import { NativeChatPromptPillKeys } from './native-chat-prompt-pill-keys'
-import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
-import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import {
-  BOT_MENTION_NODE,
+  formatNativeChatFileReference,
+  quoteNativeChatFileReference
+} from '#shared/native-chat/input/composer/agent-image-paste'
+import { imageReferenceToken } from '#shared/native-chat/attachments/native-chat-image-reference'
+import {
   FILE_REFERENCE_NODE,
   IMAGE_REFERENCE_NODE,
+  SKILL_NODE,
   promptLeafString,
   promptTextContent
-} from './native-chat-prompt-document-text'
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { ReactNodeViewRenderer, Node, type Editor, type JSONContent } from '@tiptap/react'
 import { closeHistory } from '@tiptap/pm/history'
 import { Slice } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
-import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
+import type { MarkdownTextEdit } from '#shared/native-chat/input/composer/native-chat-markdown-line-edits'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
+import { parseAgentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 
 export const NativeChatSkill = Node.create({
-  name: 'nativeChatSkill',
+  name: SKILL_NODE,
   group: 'inline',
   inline: true,
   atom: true,
@@ -66,6 +73,7 @@ export const NativeChatImageReference = Node.create({
   atom: true,
   selectable: true,
   addNodeView: () => ReactNodeViewRenderer(NativeChatImageReferencePill),
+  addProseMirrorPlugins: () => [attachmentGaps],
   addAttributes: () => ({ attachmentId: { default: '' } }),
   renderText: ({ node }) => imageReferenceToken(node.attrs.attachmentId),
   renderHTML: ({ node }) => [
@@ -74,30 +82,13 @@ export const NativeChatImageReference = Node.create({
   ]
 })
 
-/** A bot picked under `@`: the pill shows it; the text stays its `[Bot: <name>](bot:<id>)` token. */
 export const NativeChatBotMention = Node.create({
-  name: BOT_MENTION_NODE,
-  group: 'inline',
-  inline: true,
-  atom: true,
-  selectable: true,
-  addNodeView: () => ReactNodeViewRenderer(NativeChatBotMentionPill),
-  // `chatId`: one of the bot's chats, picked in its list; empty for the bot alone (its Home Chat).
-  // `server`: the paired server a bot on another computer runs on; empty for the chat's own host.
-  // `client`: the installation id of a computer paired to the chat's server that the bot runs on.
+  ...botMentionSpec,
   addAttributes: () => ({
-    id: { default: '' },
-    name: { default: '' },
-    chatId: { default: '' },
-    server: { default: '' },
-    client: { default: '' }
+    ...botMentionSpec.addAttributes(),
+    pickedOnHost: { default: null, rendered: false }
   }),
-  renderText: ({ node }) => promptLeafString(BOT_MENTION_NODE, node.attrs),
-  renderHTML: ({ node }) => [
-    'span',
-    { 'data-native-chat-bot-mention': node.attrs.id },
-    promptLeafString(BOT_MENTION_NODE, node.attrs)
-  ]
+  addNodeView: () => ReactNodeViewRenderer(NativeChatBotMentionPill)
 })
 
 /** The composer's pill nodes, with the keys that delete and step over them in one press. */
@@ -109,7 +100,22 @@ export const nativeChatPromptPills = [
   NativeChatPromptPillKeys
 ]
 
-/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and a space; a bot's
+// Keep the launch host with picked and pasted pills through undo and draft restore, off the wire.
+export function promptMentionContent(text: string, pickedOnHost?: string | null): JSONContent {
+  const doc = promptTextContent(text)
+  if (pickedOnHost && text.includes('[Bot: ')) {
+    for (const block of doc.content ?? []) {
+      for (const part of block.content ?? []) {
+        if (part.type === botMentionSpec.name) {
+          part.attrs = { ...part.attrs, pickedOnHost }
+        }
+      }
+    }
+  }
+  return doc
+}
+
+/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and whitespace. A bot's
  *  token becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
 export function insertPromptMention(
   editor: Editor,
@@ -117,7 +123,8 @@ export function insertPromptMention(
   to: number,
   token: string,
   agent?: OrchestrationAgentReference,
-  lead = ''
+  lead = '',
+  pickedOnHost?: string | null
 ): void {
   // Mid-IME the composition owns the field: editing under it garbles the composed text. The
   // composer drops a pick made then, as it always has (its own write also defers to the IME).
@@ -126,7 +133,7 @@ export function insertPromptMention(
   }
   const { doc } = editor.state
   const range = { from: promptTextPosition(doc, from), to: promptTextPosition(doc, to) }
-  const [line] = promptTextContent(`${lead}${token} `).content ?? []
+  const [line] = promptMentionContent(lead + spacedMention(token), pickedOnHost).content ?? []
   const content = agent
     ? [
         ...(lead ? [{ type: 'text', text: lead }] : []),
@@ -195,10 +202,13 @@ export function promptHasInteractionModeSkill(
   )
 }
 
-export function fileReferenceContent(path: string): JSONContent {
+export function fileReferenceContent(path: string, staged = false): JSONContent {
   return {
     type: NativeChatFileReference.name,
-    attrs: { token: formatNativeChatFileReference(path), path }
+    attrs: {
+      token: staged ? quoteNativeChatFileReference(path) : formatNativeChatFileReference(path),
+      path
+    }
   }
 }
 
@@ -207,93 +217,8 @@ export function promptLeafText(node: ProseMirrorNode): string {
   return promptLeafString(node.type.name, node.attrs, node.text)
 }
 
-export function promptText(doc: ProseMirrorNode, from = 0, to = doc.content.size): string {
-  return doc.textBetween(from, to, '\n', promptLeafText)
-}
-
-export function promptTextOffset(doc: ProseMirrorNode, position: number): number {
-  const resolved = doc.resolve(position)
-  // Paragraph node selections start outside the block; include its preceding newline.
-  const to = resolved.parent === doc && resolved.nodeAfter?.isTextblock ? position + 1 : position
-  return promptText(doc, 0, to).length
-}
-
-/** Map carets inside pill tokens to the chosen edge; clamp offsets beyond the document end. */
-export function promptTextPosition(
-  doc: ProseMirrorNode,
-  offset: number,
-  side: 'before' | 'after' = 'before'
-): number {
-  let remaining = offset
-  let blockStart = 0
-  let end = 1
-  for (let index = 0; index < doc.childCount; index++) {
-    const block = doc.child(index)
-    if (index > 0) {
-      if (remaining === 0) {
-        return end
-      }
-      remaining--
-    }
-    let start = blockStart + 1
-    for (let child = 0; child < block.childCount; child++) {
-      if (remaining === 0) {
-        return start
-      }
-      const node = block.child(child)
-      const length = (node.text ?? promptLeafText(node)).length
-      if (remaining < length) {
-        return node.isText ? start + remaining : side === 'before' ? start : start + node.nodeSize
-      }
-      remaining -= length
-      start += node.nodeSize
-    }
-    end = start
-    blockStart += block.nodeSize
-  }
-  return end
-}
-
-/** promptTextPosition for ascending offsets, in one walk of the document. */
-function promptTextPositions(
-  doc: ProseMirrorNode,
-  offsets: readonly number[],
-  side: 'before' | 'after'
-): number[] {
-  const positions: number[] = []
-  let next = 0
-  let base = 0
-  let end = 1
-  const take = (position: (remaining: number) => number, below: number): void => {
-    while (next < offsets.length && offsets[next] < below) {
-      positions.push(position(offsets[next++] - base))
-    }
-  }
-  for (let index = 0, blockStart = 0; index < doc.childCount && next < offsets.length; index++) {
-    const block = doc.child(index)
-    if (index > 0) {
-      take(() => end, base + 1)
-      base++
-    }
-    let start = blockStart + 1
-    for (let child = 0; child < block.childCount; child++) {
-      const node = block.child(child)
-      const length = (node.text ?? promptLeafText(node)).length
-      take(() => start, base + 1)
-      take(
-        (remaining) =>
-          node.isText ? start + remaining : side === 'before' ? start : start + node.nodeSize,
-        base + length
-      )
-      base += length
-      start += node.nodeSize
-    }
-    end = start
-    blockStart += block.nodeSize
-  }
-  take(() => end, Infinity)
-  return positions
-}
+export const { promptText, promptTextOffset, promptTextPosition, promptTextPositions } =
+  createPromptTextMapping(promptLeafText)
 
 /** Puts prompt content in place of the selection as a paste, which undoes on its own. */
 export function pastePromptContent(view: EditorView, content: ProseMirrorNode): void {

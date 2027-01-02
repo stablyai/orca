@@ -1,3 +1,4 @@
+import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import {
@@ -6,6 +7,7 @@ import {
   shouldShowMobileButton,
   shouldShowSkillsButton
 } from '@/components/sidebar/chrome/SidebarNav'
+import { selectOpenPluginPage } from '@/store/open-plugin-page'
 import { navigateFromRail } from './app-rail-navigation'
 import { shouldShowPluginsRailPage } from './plugins-rail-page-visibility'
 import { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
@@ -45,7 +47,7 @@ const DESTINATION_SETTING: Record<
 
 /** Show or hide a rail page. Like Settings' switch, hiding the current page leaves it open; only the button goes. */
 export function setRailDestinationShown(id: AppRailDestinationId, shown: boolean): void {
-  void useAppStore.getState().updateSettings({ [DESTINATION_SETTING[id]]: shown })
+  appStoreActions.updateAppRailPreferences({ [DESTINATION_SETTING[id]]: shown })
 }
 
 const DESTINATION_OPEN: Record<AppRailDestinationId, (state: AppState) => void> = {
@@ -61,9 +63,24 @@ function isRailDestinationId(value: string): value is AppRailDestinationId {
   return APP_RAIL_DESTINATION_IDS.some((id) => id === value)
 }
 
+export function isRailDestinationShown(
+  s: Pick<AppState, 'settings'> & Partial<Pick<AppState, 'appRailPreview'>>,
+  id: AppRailDestinationId
+): boolean {
+  if (id === 'skills' && !s.settings?.skillsPageAvailable) {
+    return false
+  }
+  return (
+    s.appRailPreview?.preferences[DESTINATION_SETTING[id]] ?? DESTINATION_VISIBLE[id](s.settings)
+  )
+}
+
 /** Shown destinations in rail order, joined into one string so the subscription compares a primitive. */
-export const selectShownRailDestinationsKey = (s: Pick<AppState, 'settings'>): string =>
-  APP_RAIL_DESTINATION_IDS.filter((id) => DESTINATION_VISIBLE[id](s.settings)).join(',')
+export function selectShownRailDestinationsKey(
+  s: Pick<AppState, 'settings'> & Partial<Pick<AppState, 'appRailPreview'>>
+): string {
+  return APP_RAIL_DESTINATION_IDS.filter((id) => isRailDestinationShown(s, id)).join(',')
+}
 
 export function shownRailDestinationsFromKey(key: string): AppRailDestinationId[] {
   const shown = key.split(',')
@@ -84,7 +101,7 @@ export function activateRailDestination(id: AppRailDestinationId): void {
       useAppStore.getState().closeSettingsPage()
     }
     const state = useAppStore.getState()
-    if (state.activeView === id) {
+    if (state.activeView === id && !selectOpenPluginPage(state)) {
       return
     }
     DESTINATION_OPEN[id](state)

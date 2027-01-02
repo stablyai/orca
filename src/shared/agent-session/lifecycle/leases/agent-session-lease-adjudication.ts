@@ -1,4 +1,7 @@
-import type { AgentSessionOwnerObservation } from './agent-session-conversation-view'
+import type {
+  AgentSessionObservedLease,
+  AgentSessionOwnerObservation
+} from './agent-session-conversation-view'
 /**
  * Single-writer lease adjudication.
  *
@@ -21,10 +24,10 @@ export type AgentSessionProcessIdentityField = 'process-start-time' | 'spawn-tok
 
 /** `held-child`: this runtime still holds the child at the record's fence and has not seen it exit.
  *  Only lease renewal in that runtime asserts it; restart and recovery probes never can. */
-export type AgentSessionIdentityMatchField = AgentSessionProcessIdentityField | 'held-child'
+type AgentSessionIdentityMatchField = AgentSessionProcessIdentityField | 'held-child'
 
 export type AgentSessionOwnerProbe =
-  /** Orca watched this exact process exit. */
+  /** The recorded process has exited, though the kernel may still list its pid. */
   | { outcome: 'exit-observed' }
   /** The recorded pid is not present on the host. */
   | { outcome: 'pid-absent' }
@@ -37,14 +40,14 @@ export type AgentSessionOwnerProbe =
   /** The host could not answer — restricted container, no start time, no token echo. */
   | { outcome: 'indeterminate'; reason: string }
 
-export type AgentSessionLeaseRefusalCode =
+type AgentSessionLeaseRefusalCode =
   | 'agent_session_checkpoint_stale'
   | 'agent_session_conflict'
   | 'agent_session_ownership_unknown'
   | 'agent_session_operation_conflict'
   | 'execution_owner_reconciling'
 
-export type AgentSessionAcquisitionDecision =
+type AgentSessionAcquisitionDecision =
   | { decision: 'granted'; nextFence: number }
   /** The same acquisition operation re-entering its own reservation; no new fence, no new spawn. */
   | { decision: 'retry-reservation'; fence: number }
@@ -56,7 +59,7 @@ export type AgentSessionAcquisitionDecision =
       }
     }[AgentSessionLeaseRefusalCode]
 
-export type AgentSessionRestartAdjudication =
+type AgentSessionRestartAdjudication =
   /** Nothing is outstanding — no owner, no reservation. Clear any latched stage; the fence stays. */
   | { disposition: 'free'; reason: string }
   /** `evidence` is null when nothing proved the owner gone: it was never recorded. */
@@ -88,7 +91,8 @@ function deathEvidenceFor(
     lastProvenAliveAt: Math.min(lease.lastRenewedAt, observedAt)
   }
   if (probe.outcome === 'exit-observed') {
-    return { kind: 'exit-observed', detail: 'observed process exit', ...interval }
+    // Stored `exit-observed` means a watched exit, whose `observedAt` is the time of death.
+    return { kind: 'pid-absent', detail: 'recorded process exiting or unreaped', ...interval }
   }
   if (probe.outcome === 'pid-absent') {
     return { kind: 'pid-absent', detail: 'recorded pid absent on host', ...interval }
@@ -121,7 +125,7 @@ export function agentSessionOwnerObservationVerdict(
 }
 
 /** Founding is not an observed death; every reservation/recovery leaves a different tuple. */
-export function agentSessionLeaseNeverAcquired(lease: AgentSessionLease): boolean {
+export function agentSessionLeaseNeverAcquired(lease: AgentSessionObservedLease): boolean {
   return (
     lease.runtimeKind === 'native' &&
     lease.runtimeFence === 1 &&
@@ -149,6 +153,14 @@ export function agentSessionLeasePossiblyWriting(
 /** Nothing holds this lease: released, no handoff in flight, and reconciled since the last restart. */
 export function agentSessionLeaseIsReleased(lease: AgentSessionLease): boolean {
   return !lease.unreconciled && lease.claimStatus === 'released' && lease.handoffStage === null
+}
+
+export function agentSessionLeaseReleasedFrom(lease: AgentSessionLease, fence: number): boolean {
+  return (
+    agentSessionLeaseIsReleased(lease) &&
+    lease.ownerProcess === null &&
+    lease.runtimeFence === nextAgentSessionFence({ ...lease, runtimeFence: fence })
+  )
 }
 
 /** False only for a lease restart adjudication would free unchanged: no owner, reservation or handoff. */

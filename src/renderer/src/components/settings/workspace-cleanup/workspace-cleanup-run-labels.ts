@@ -3,12 +3,12 @@ import type { Translate } from '@/i18n/use-translate'
 import type {
   WorkspaceCleanupKeepCause,
   WorkspaceCleanupRuleReason
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import type { WorkspaceCleanupRunTrigger } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { WorkspaceCleanupRunTrigger } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import {
   formatWorkspaceCleanupKeepCause,
   formatWorkspaceCleanupRuleReason
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-verdict-labels'
+} from '#shared/workspace-cleanup/workspace-cleanup-verdict-labels'
 
 // Localized counterparts of the CLI's verdict labels; a value from a newer host falls back to the CLI's words.
 
@@ -44,6 +44,8 @@ export function formatCleanupKeepCause(
   switch (cause) {
     case 'pinned':
       return t('components.settings.workspaceCleanup.keep.pinned', 'Pinned')
+    case 'locked-by-git':
+      return t('workspaceCleanup.removal.toast.reason.lockedByGit', 'Locked by Git')
     case 'no-rule-matched':
       return t('components.settings.workspaceCleanup.keep.noRuleMatched', 'No rule matched')
     case 'recently-active':
@@ -92,13 +94,18 @@ export function formatCleanupKeepCause(
       return t('components.settings.workspaceCleanup.keep.ignoredFiles', 'Ignored files')
     case 'git-unknown':
       return t('components.settings.workspaceCleanup.keep.gitUnknown', "Couldn't read Git status")
+    case 'wsl-stopped':
+      return t('components.settings.workspaceCleanup.keep.wslStopped', "WSL distro isn't running")
     case 'archive-unavailable':
       return t(
         'components.settings.workspaceCleanup.keep.archiveUnavailable',
         'Archive not available'
       )
     case 'archive-script':
-      return t('components.settings.workspaceCleanup.keep.archiveScript', 'Has an archive script')
+      return t(
+        'components.settings.workspaceCleanup.keep.archiveScript',
+        'May have an archive script'
+      )
     case 'removing':
       return t('components.settings.workspaceCleanup.keep.removing', 'Already being removed')
     case 'folder-workspace-sibling':

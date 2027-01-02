@@ -10,16 +10,16 @@ import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import type { AppState } from '@/store/types'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
-import { getGitHubPRCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
+import { getGitHubPRCacheKey } from '#shared/github/cache/github-cache-key'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   selectReviewCacheData,
   selectReviewCacheEntry
@@ -75,14 +75,16 @@ export function useSourceControlWorktreeContext() {
   const worktreeMap = useSourceControlState((s) =>
     scopeWorktreeId ? scopedWorktrees : getIndexedWorktreeMap(selectWorktreesByRepo(s))
   )
-  const rightSidebarTab = useSourceControlState((s) => s.rightSidebarTab)
+  const rightSidebarTab = useSourceControlState(
+    (s) => s.rightSidebarEffectiveTab ?? s.rightSidebarTab
+  )
   const selectedRepo = useSourceControlState((s) =>
     scope ? null : selectRepoByIdForActiveWorkspace(s, activeWorktree?.repoId ?? null)
   )
   const activeRepo = scopeOwner?.repo ?? selectedRepo
   const activeRepoId = activeRepo?.id ?? null
   const activeRepoPath = activeRepo?.path ?? null
-  const activeRepoConnectionId = activeRepo?.connectionId ?? null
+  const activeRepoConnectionId = scope ? scope.connectionId : (activeRepo?.connectionId ?? null)
   const activeRepoExecutionHostId = activeRepo?.executionHostId ?? null
   const gitIdentityDisplay = activeWorktree ? getWorktreeGitIdentityDisplay(activeWorktree) : null
   const branchName = gitIdentityDisplay?.kind === 'branch' ? gitIdentityDisplay.branchName : ''

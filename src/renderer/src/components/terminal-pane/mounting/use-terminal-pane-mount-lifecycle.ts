@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { getCachedTerminalTabForWorktree } from '../controller/tab-state/terminal-tab-lookup'
-import { sanitizeTerminalLayoutPaneTitles } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
+import { sanitizeTerminalLayoutPaneTitles } from '#shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 import { EMPTY_LAYOUT } from '../layout/empty-terminal-layout'
 import {
   startHostTerminalScrollbackHydration,
@@ -60,7 +60,23 @@ export function useTerminalPaneMountLifecycle(
       Boolean(
         getCachedTerminalTabForWorktree(useAppStore.getState().tabsByWorktree, worktreeId, tabId)
       )
+    // Why: tabs mount from staggered microtasks; a pending Default-lane update makes every
+    // store-driven SyncLane commit count toward React's nested-update limit (#185).
+    // startTransition reports and swallows sync throws; rethrow so failures reach the boundary.
     const commit = (snapshots: LocalScrollbackSnapshots): void => {
+      let failure: { error: unknown } | undefined
+      startTransition(() => {
+        try {
+          mountNow(snapshots)
+        } catch (error) {
+          failure = { error }
+        }
+      })
+      if (failure) {
+        throw failure.error
+      }
+    }
+    const mountNow = (snapshots: LocalScrollbackSnapshots): void => {
       const current = latest.current
       const state = useAppStore.getState()
       if (!isCurrent()) {
@@ -92,7 +108,7 @@ export function useTerminalPaneMountLifecycle(
     )
     const retire = pending?.retire
     if (pending) {
-      setMount({ tabId, worktreeId, cwd, manager: null, phase: 'local' })
+      startTransition(() => setMount({ tabId, worktreeId, cwd, manager: null, phase: 'local' }))
       void pending.ready.catch((error) => {
         if (isCurrent()) {
           setMount({ tabId, worktreeId, cwd, manager: null, phase: 'local', failure: { error } })
@@ -101,7 +117,9 @@ export function useTerminalPaneMountLifecycle(
       void pending.local.then(
         (needsHost) => {
           if (isCurrent() && needsHost) {
-            setMount({ tabId, worktreeId, cwd, manager: null, phase: 'host' })
+            startTransition(() =>
+              setMount({ tabId, worktreeId, cwd, manager: null, phase: 'host' })
+            )
           }
         },
         () => {}
@@ -165,9 +183,7 @@ function mountTerminalPane(
     terminalHomePath: preparation.terminalHomePath,
     wslDistro: preparation.wslDistro,
     linkDeps: preparation.linkDeps,
-    fileOpenLinkHint: preparation.fileOpenLinkHint,
     getPaneLinkCwd: preparation.getPaneLinkCwd,
-    getUrlOpenLinkHint: preparation.getUrlOpenLinkHint,
     getHttpLinkSourceOwnerForPane: preparation.getHttpLinkSourceOwnerForPane,
     getHttpLinkActionDestinations: preparation.getHttpLinkActionDestinations,
     getLinkActionContext: preparation.getLinkActionContext,
@@ -179,7 +195,7 @@ function mountTerminalPane(
     applyAppearance: preparation.applyAppearance,
     requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
     onShowSessionRestoredBanner: deps.onShowSessionRestoredBanner,
-    releaseWebviewDragPassthrough: releaseWebviewDragPassthrough,
+    releaseWebviewDragPassthrough,
     shouldPersistLayout: () => shouldPersistLayout && !deps.suppressLayoutPersistRef?.current,
     osc7UncHost: preparation.osc7UncHost
   }
@@ -211,7 +227,7 @@ function mountTerminalPane(
   preparation.syncCanExpandState()
   preparation.syncPaneCount()
   preparation.applyAppearance(manager)
-  queueResizeAll(deps.isActive)
+  queueResizeAll()
   deps.persistLayoutSnapshot()
   scheduleRuntimeGraphSync()
   const removeMountEvents = installTerminalPaneMountEvents({
@@ -219,7 +235,6 @@ function mountTerminalPane(
     deps: {
       tabId: deps.tabId,
       worktreeId: deps.worktreeId,
-      isActive: deps.isActive,
       managerRef: deps.managerRef,
       showPaneTitle: deps.showPaneTitle,
       persistLayoutSnapshot: deps.persistLayoutSnapshot,

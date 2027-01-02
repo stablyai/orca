@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -46,11 +46,6 @@ export function useTriggerMenuItem(setOpen: (open: boolean) => void) {
       pressed.current = false
     }
   }
-}
-
-/** Portaled usage header popovers (options and machine picker) sit outside the usage menu's DOM. */
-export function isUsageOptionsMenuTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest('[data-usage-options-menu]') !== null
 }
 
 /** Right-rail header refresh button paired beside UsageOptionsMenu. */

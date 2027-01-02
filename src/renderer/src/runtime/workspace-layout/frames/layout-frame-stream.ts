@@ -2,15 +2,16 @@
 
 import type { AppState } from '@/store/types'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   beginLayoutFramePositions,
   clearLayoutFrameResync,
   endLayoutFramePositions,
   layoutFramePositionKey,
   noteLayoutFrameEpoch,
-  noteLayoutFramePosition
+  noteLayoutFramePosition,
+  setLayoutFrameRedraw
 } from './layout-frame-position'
 import { subscribeRuntimeLayout, type RuntimeLayoutStreamStatus } from './runtime-layout-client'
 import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
@@ -29,6 +30,9 @@ export type LayoutFrameSource = {
   heldTabs?: HeldDrawnTabs
   /** Frames under this window's ids; the local stream's already are. */
   translate?: (frame: WorkspaceLayoutChangeFrame) => WorkspaceLayoutChangeFrame
+  onFlushed?: (keys: readonly string[]) => void
+  /** The files of tabs a workspace's frames brought since its last flush; null before its first. */
+  arrivingFiles?: (key: string) => readonly string[] | null
   onStatus?: (status: RuntimeLayoutStreamStatus) => void
 }
 
@@ -57,7 +61,8 @@ export function openLayoutFrameStream(
     (frame) => {
       noteLayoutFrameEpoch(
         frame.type === 'snapshot' || frame.type === 'records' ? frame.epoch : undefined,
-        key
+        key,
+        frame.type === 'snapshot' ? frame.sourceRuntimeId : undefined
       )
       receive(source.translate ? source.translate(frame) : frame)
     },
@@ -89,6 +94,7 @@ export function openLayoutFrameStream(
   if (!resyncStream) {
     clearLayoutFrameResync(key, onStall)
   }
+  setLayoutFrameRedraw(key, stream.redraw)
   return {
     close: () => {
       clearLayoutFrameResync(key, onStall)

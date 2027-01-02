@@ -1,7 +1,7 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralEditorSettingKeywords } from './general-editor-search'
 import type React from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { FontAutocomplete } from '../appearance/fonts/FontAutocomplete'
@@ -27,7 +27,7 @@ export function EditorFontFamilySetting({
       title={t('auto.components.settings.EditorFontFamilySetting.458ec82128', 'Editor font family')}
       description={t(
         'auto.components.settings.EditorFontFamilySetting.description',
-        'Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font.'
+        'Applies to editors, diffs and Markdown code. Leave blank to use the terminal font.'
       )}
       keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.fontFamily)}
     >
@@ -38,10 +38,14 @@ export function EditorFontFamilySetting({
         )}
         description={t(
           'auto.components.settings.EditorFontFamilySetting.description',
-          'Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font.'
+          'Applies to editors, diffs and Markdown code. Leave blank to use the terminal font.'
         )}
         control={
           <FontAutocomplete
+            ariaLabel={t(
+              'auto.components.settings.EditorFontFamilySetting.458ec82128',
+              'Editor font family'
+            )}
             value={settings.editorFontFamily ?? ''}
             suggestions={fontSuggestions}
             onRequestSuggestions={onRequestFontSuggestions}

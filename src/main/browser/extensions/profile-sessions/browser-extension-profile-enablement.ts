@@ -1,5 +1,5 @@
 /** Pure edits of the per-profile enabled sets kept in browser-session-meta.json. */
-export type EnabledExtensionIdsByProfileId = Record<string, string[]>
+type EnabledExtensionIdsByProfileId = Record<string, string[]>
 
 export function withExtensionEnabled(
   byProfile: EnabledExtensionIdsByProfileId,

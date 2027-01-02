@@ -1,18 +1,20 @@
 // Revalidate every mount against the owner host; cache revisions to spare bytes, never failures.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   AGENT_SESSION_VISUAL_READ_ERRORS,
-  type AgentSessionReadVisualImageResult,
   type AgentSessionReadVisualResult,
   type AgentSessionVisualReadError
 } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-visual-params'
-import type { NativeChatVisualImageCall } from '../../../../../../shared/native-chat/visuals/native-chat-visual-image-loading'
+import {
+  visualImageLabels,
+  type NativeChatVisualImageCall
+} from '../../../../../../shared/native-chat/visuals/native-chat-visual-image-loading'
 import { createNativeChatVisualShownPages } from '../../../../../../shared/native-chat/visuals/native-chat-visual-shown-pages'
-import type { NativeChatVisualImageLabels } from '../../../../../../shared/native-chat/visuals/native-chat-visual-images'
 
 export type NativeChatVisualIdentity = {
   target: RuntimeClientTarget
@@ -43,15 +45,7 @@ const MAX_SHOWN_CHARS = 64 * 1024 * 1024
 
 // Raw pages as the host sent them, for revalidation; `shown` adds the image reads each last showed.
 const cache = new Map<string, NativeChatVisualDocument>()
-/** What a placeholder says for each image that can't be shown. */
-export function nativeChatVisualImageLabels(): NativeChatVisualImageLabels {
-  return {
-    not_found: translate('components.native-chat.visualImageNotFound', 'Image not found'),
-    not_an_image: translate('components.native-chat.visualImageNotAnImage', 'Not an image file'),
-    too_large: translate('components.native-chat.visualImageTooLarge', 'Image too large'),
-    unavailable: translate('components.native-chat.visualImageUnavailable', 'Image unavailable')
-  }
-}
+export const nativeChatVisualImageLabels = () => visualImageLabels(translate)
 
 const shown = createNativeChatVisualShownPages<NativeChatVisualDocument>(
   MAX_SHOWN_CHARS,
@@ -80,14 +74,18 @@ export function nativeChatVisualImageCall(
 ): NativeChatVisualImageCall {
   return async (params) => {
     try {
-      return await callRuntimeRpc<AgentSessionReadVisualImageResult>(
+      return await callRuntimeRpc(
         target,
         'agentSession.readVisualImage',
         { ...scope, ...params },
         { timeoutMs: READ_TIMEOUT_MS }
       )
     } catch (error) {
-      return hasRuntimeRpcErrorCode(error, 'method_not_found') ? 'unsupported' : 'unreachable'
+      const code = 'invalid_argument'
+      if (params.literalAmpersands && hasRuntimeRpcErrorCode(error, code)) {
+        return { ok: false, error: code }
+      }
+      return isMethodMissing(error, HOSTS_BEFORE.v1_4_292) ? 'unsupported' : 'unreachable'
     }
   }
 }
@@ -144,8 +142,13 @@ function interpret(
     if ('unchanged' in result) {
       const cached = cache.get(key)
       if (cached?.revision === result.revision) {
-        remember(key, cached)
-        return { ok: true, document: cached }
+        // A fork can acquire its own copy while the page bytes stay identical.
+        const document =
+          typeof result.path === 'string' && result.path !== cached.path
+            ? { ...cached, path: result.path }
+            : cached
+        remember(key, document)
+        return { ok: true, document }
       }
       return { ok: false, reason: 'unavailable' }
     }
@@ -172,7 +175,7 @@ async function readOnce(
 ): Promise<NativeChatVisualReadOutcome> {
   const known = cache.get(key)?.revision
   try {
-    const result = await callRuntimeRpc<AgentSessionReadVisualResult>(
+    const result = await callRuntimeRpc(
       identity.target,
       'agentSession.readVisual',
       {
@@ -188,7 +191,7 @@ async function readOnce(
       cache.delete(key)
       return interpret(
         key,
-        await callRuntimeRpc<AgentSessionReadVisualResult>(
+        await callRuntimeRpc(
           identity.target,
           'agentSession.readVisual',
           { sessionId: identity.sessionId, file: identity.file },

@@ -1,11 +1,21 @@
 /** Chromium's zoom-level base: one level step multiplies rendered size by this. */
-export const UI_ZOOM_BASE = 1.2
+const UI_ZOOM_BASE = 1.2
 
 export const UI_ZOOM_STEP = 0.5
 export const UI_ZOOM_MIN = -3
 export const UI_ZOOM_MAX = 5
 
 export type UIZoomDirection = 'in' | 'out' | 'reset'
+
+export function setUIZoomLevelIfChanged(
+  target: { getZoomLevel(): number; setZoomLevel(level: number): void },
+  level: number
+): void {
+  // Chromium can round-trip a level through its zoom factor with a small error.
+  if (Math.abs(target.getZoomLevel() - level) > 1e-6) {
+    target.setZoomLevel(level)
+  }
+}
 
 export function clampUIZoomLevel(level: number): number {
   if (!Number.isFinite(level)) {

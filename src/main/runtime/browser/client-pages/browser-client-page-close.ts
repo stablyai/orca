@@ -3,7 +3,7 @@ import { BrowserError } from '../../../browser/browser-error'
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import { closeRuntimeBrowserClientPage } from './runtime-browser-client-page-creation'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
@@ -20,7 +20,12 @@ export type BrowserClientPageCloseHost = Pick<
   | 'resolveBrowserWorkspace'
   | 'readBrowserTabBar'
 > &
-  Partial<Pick<RuntimeBrowserCommandHost, 'getAgentBrowserBridge' | 'resolveWorkspaceSelector'>>
+  Partial<
+    Pick<
+      RuntimeBrowserCommandHost,
+      'getAgentBrowserBridge' | 'resolveWorkspaceSelector' | 'serveBrowserTabs'
+    >
+  >
 
 type PageCloseParams = { page?: string; worktree?: string }
 
@@ -45,7 +50,11 @@ export async function retireRuntimeBrowserClientPage(
     clientPage.placement
   )
   // Retained tabs outlive placements; requiring an absent host would make them impossible to dismiss.
-  if (!initializing && authority.getPlacement(clientPage.browserPageId)) {
+  if (
+    !initializing &&
+    authority.getPlacement(clientPage.browserPageId) &&
+    !authority.queueAwayPageClose(clientPage.browserPageId, clientPage.placement)
+  ) {
     await closeRuntimeBrowserClientPage(authority, {
       browserPageId: clientPage.browserPageId,
       placement: clientPage.placement
@@ -122,7 +131,7 @@ export async function resolveClientPageToClose(
   return tab ? pages.getPage(tab.browserPageId) : undefined
 }
 
-export async function closeRegisteredBrowserClientPage(
+async function closeRegisteredBrowserClientPage(
   host: BrowserClientPageCloseHost,
   params: PageCloseParams
 ): Promise<{ closed: true } | null> {
@@ -167,15 +176,16 @@ export async function closeBrowserPageWithoutEngine(
   if (closed) {
     return closed
   }
-  if (
-    params.page &&
-    params.worktree &&
-    host.retireRuntimeOwnedBrowserSessionTab?.(
-      (await host.resolveBrowserWorkspace(params.worktree)).id,
-      params.page
-    ) === true
-  ) {
-    return { closed: true }
+  if (params.page) {
+    const worktreeId = params.worktree
+      ? (await host.resolveBrowserWorkspace(params.worktree)).id
+      : host.serveBrowserTabs?.savedWorktreeOf(params.page)
+    if (
+      worktreeId &&
+      host.retireRuntimeOwnedBrowserSessionTab?.(worktreeId, params.page) === true
+    ) {
+      return { closed: true }
+    }
   }
   throw unavailable()
 }

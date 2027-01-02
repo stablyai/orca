@@ -1,5 +1,6 @@
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
+import { sqliteErrcode } from '../../../sqlite/sqlite-read-failure'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import {
   ProfileStateDocumentCorruptionError,
   ProfileStateRevisionConflictError
@@ -17,7 +18,8 @@ export class ProfileStateWriterError extends Error {
     readonly code: string,
     message: string,
     readonly outcome: ProfileStateWriterFailureOutcome,
-    options?: ErrorOptions
+    options?: ErrorOptions,
+    readonly sqliteCode?: number | null
   ) {
     super(message, options)
     this.name = 'ProfileStateWriterError'
@@ -30,6 +32,39 @@ export function closedProfileStateWriterError(): ProfileStateWriterError {
     'Profile state writer is closing',
     'known-failure'
   )
+}
+
+const MISSING_WORKER_BUNDLE_CODES = new Set([
+  'ENOENT',
+  'ENOTDIR',
+  'MODULE_NOT_FOUND',
+  'ERR_MODULE_NOT_FOUND',
+  'ERR_WORKER_PATH'
+])
+
+/** True only when spawning the writer worker failed during init because its script disappeared on disk (e.g. app.asar replaced). */
+export function isMissingWorkerBundleError(error: unknown): boolean {
+  if (
+    !(error instanceof ProfileStateWriterError) ||
+    error.outcome !== 'known-failure' ||
+    (error.code !== 'profile-state-writer-exit' &&
+      error.code !== 'profile-state-writer-unavailable')
+  ) {
+    return false
+  }
+  let current: unknown = error.cause
+  for (let depth = 0; depth < 6 && current !== undefined && current !== null; depth += 1) {
+    if (
+      typeof current === 'object' &&
+      'code' in current &&
+      typeof current.code === 'string' &&
+      MISSING_WORKER_BUNDLE_CODES.has(current.code)
+    ) {
+      return true
+    }
+    current = current instanceof Error ? current.cause : undefined
+  }
+  return false
 }
 
 export function profileStateWriterFailureOutcome(error: unknown): ProfileStateWriterFailureOutcome {
@@ -63,7 +98,8 @@ export function encodeProfileStateWriterError(
     }
   }
   if (error instanceof ProfileStateDocumentCorruptionError) {
-    return { code: error.code, message: error.message, outcome, domain: error.domain }
+    const { code, message, domain, rowRevision, actualRevision } = error
+    return { code, message, outcome, domain, rowRevision, actualRevision }
   }
   if (error instanceof ProfileStateDatabaseOpenError) {
     const cause = encodeOpenErrorCause(error.cause)
@@ -74,9 +110,12 @@ export function encodeProfileStateWriterError(
     error instanceof ProfileStateIndeterminateWriteError ||
     error instanceof ProfileStateReadRollbackError
   ) {
-    return { code: error.code, message: error.message, outcome }
+    const sqliteCode =
+      error instanceof ProfileStateWriterError ? error.sqliteCode : sqliteErrcode(error.cause)
+    return { code: error.code, message: error.message, outcome, sqliteCode }
   }
   return {
+    sqliteCode: sqliteErrcode(error),
     code: storageCapacityErrorCode(error) ?? 'profile-state-write-failed',
     message: 'Profile state persistence failed',
     outcome
@@ -93,7 +132,8 @@ export function decodeProfileStateWriterError(data: ProfileStateWriterErrorData)
       return new ProfileStateRevisionConflictError(data.expectedRevision, data.actualRevision)
     }
     if (data.code === 'corrupt-document') {
-      return new ProfileStateDocumentCorruptionError(data.message, data.domain ?? null)
+      const { message, domain, rowRevision, actualRevision } = data
+      return new ProfileStateDocumentCorruptionError(message, domain, rowRevision, actualRevision)
     }
     if (
       data.code === 'unreadable' ||
@@ -108,7 +148,8 @@ export function decodeProfileStateWriterError(data: ProfileStateWriterErrorData)
       )
     }
   }
-  return new ProfileStateWriterError(data.code, data.message, data.outcome)
+  const { code, message, outcome, sqliteCode } = data
+  return new ProfileStateWriterError(code, message, outcome, undefined, sqliteCode)
 }
 
 // Preserve SQLite causes to distinguish lock races from damage (#27333); these messages exclude user data.
@@ -118,8 +159,7 @@ function encodeOpenErrorCause(cause: unknown): ProfileStateWriterErrorData['caus
   }
   const code = 'code' in cause && typeof cause.code === 'string' ? cause.code : undefined
   // Extended SQLite codes distinguish causes such as SQLITE_BUSY_RECOVERY.
-  const errcode =
-    'errcode' in cause && typeof cause.errcode === 'number' ? cause.errcode : undefined
+  const errcode = sqliteErrcode(cause) ?? undefined
   return {
     message: sliceAtCodeUnitLimit(cause.message, 500),
     ...(code ? { code } : {}),

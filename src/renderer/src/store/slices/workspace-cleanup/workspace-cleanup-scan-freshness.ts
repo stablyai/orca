@@ -5,7 +5,7 @@ import {
   normalizeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -13,7 +13,7 @@ import {
 } from '../../workspaces/catalog/workspace-record-fields'
 
 /** Reopening Browse workspaces within this window reuses the last host-qualified fleet scan. */
-export const WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS = 2 * 60 * 1000
+const WORKSPACE_CLEANUP_SCAN_FRESHNESS_MS = 2 * 60 * 1000
 
 export type WorkspaceCleanupFreshnessState = Pick<
   AppState,
@@ -34,6 +34,7 @@ export type WorkspaceCleanupFreshnessState = Pick<
         path: string
         hostId?: ExecutionHostId
         isPinned?: boolean
+        locked?: boolean
         branch?: string
         head?: string
       }[]
@@ -46,6 +47,7 @@ export type WorkspaceCleanupFreshnessState = Pick<
           path: string
           hostId?: ExecutionHostId
           isPinned?: boolean
+          locked?: boolean
           branch?: string
           head?: string
         }[]
@@ -90,7 +92,7 @@ export function getWorkspaceCleanupFleetSignature(state: WorkspaceCleanupFreshne
     for (const worktree of worktrees ?? []) {
       const hostId = normalizeExecutionHostId(worktree.hostId) ?? fallbackHost
       worktreeKeySet.add(
-        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}\0${worktree.branch ?? ''}\0${worktree.head ?? ''}`
+        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}\0${worktree.locked === true ? '1' : '0'}\0${worktree.branch ?? ''}\0${worktree.head ?? ''}`
       )
     }
   }
@@ -100,7 +102,7 @@ export function getWorkspaceCleanupFleetSignature(state: WorkspaceCleanupFreshne
     for (const worktree of entry?.worktrees ?? []) {
       const hostId = normalizeExecutionHostId(worktree.hostId) ?? fallbackHost
       worktreeKeySet.add(
-        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}\0${worktree.branch ?? ''}\0${worktree.head ?? ''}`
+        `${hostId}\0${repoId}\0${worktree.id}\0${worktree.path}\0${worktree.isPinned === true ? '1' : '0'}\0${worktree.locked === true ? '1' : '0'}\0${worktree.branch ?? ''}\0${worktree.head ?? ''}`
       )
     }
   }

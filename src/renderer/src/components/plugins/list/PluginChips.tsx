@@ -6,7 +6,7 @@ import { Badge } from '../../ui/badge'
 import type { PluginListEntry, PluginVerifiedSource } from './plugin-list-entries'
 
 /** Where a plugin's trust comes from; null when the Official mark or Bundled chip already says it. */
-export function pluginVerifiedSourceLabel(
+function pluginVerifiedSourceLabel(
   source: PluginVerifiedSource,
   t: Translate = translate
 ): string | null {
@@ -27,10 +27,16 @@ export function pluginVerifiedSourceLabel(
 }
 
 /** Source, Bundled and auto-update facts beside a plugin's name. */
-export function PluginChips({ entry }: { entry: PluginListEntry }): React.JSX.Element {
+export function PluginChips({
+  entry,
+  hideSource = false
+}: {
+  entry: PluginListEntry
+  hideSource?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const installed = entry.installed
-  const source = pluginVerifiedSourceLabel(entry.verifiedSource, t)
+  const source = hideSource ? null : pluginVerifiedSourceLabel(entry.verifiedSource, t)
   return (
     <>
       {source ? (

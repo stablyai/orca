@@ -6,6 +6,7 @@ import type {
   AgentJournalPromptOption
 } from '../../../agent-session/journal/agent-session-journal-types'
 import { isPlanApprovalSubject } from '../../../agent-session/requests/prompts/agent-session-approval-subject'
+import { isCommandApprovalTool } from '../native-chat-approval-change'
 
 export type NativeChatApprovalJournalSay = (
   id:
@@ -29,11 +30,17 @@ export type NativeChatApprovalJournalSay = (
 
 type JournalCopyId = Parameters<NativeChatApprovalJournalSay>[0]
 
+/** An option Orca itself worded. */
+export type NativeChatApprovalOwnOption = Extract<
+  JournalCopyId,
+  'allow' | 'deny' | 'allowForSession' | 'stop' | 'approvePlan' | 'keepPlanning' | 'yes' | 'no'
+>
+
 const optionKey = (id: string, intent: string | undefined, label: string): string =>
   `${id}\u0000${intent ?? ''}\u0000${label}`
 
 // Claude's prompt and plan review, Codex's (an MCP cancel reads as Deny), and Pi's confirm.
-const OPTION_COPY = new Map<string, JournalCopyId>([
+const OPTION_COPY = new Map<string, NativeChatApprovalOwnOption>([
   [optionKey('allow', 'allow_once', 'Allow'), 'allow'],
   [optionKey('allowForSession', 'allow_always', 'Allow for this session'), 'allowForSession'],
   [optionKey('deny', 'reject_once', 'Deny'), 'deny'],
@@ -58,11 +65,14 @@ const TITLE_COPY = new Map<string, JournalCopyId>([
 
 const WRITE_ACCESS = 'Write access: '
 
+export const approvalJournalOwnOption = (option: AgentJournalPromptOption) =>
+  OPTION_COPY.get(optionKey(option.id, option.intent, option.label))
+
 export function approvalJournalOptionLabel(
   option: AgentJournalPromptOption,
   say: NativeChatApprovalJournalSay
 ): string {
-  const id = OPTION_COPY.get(optionKey(option.id, option.intent, option.label))
+  const id = approvalJournalOwnOption(option)
   return id ? say(id) : option.label
 }
 
@@ -75,6 +85,9 @@ export function approvalJournalTitle(
     return say('title', { value0: toolName })
   }
   const id = TITLE_COPY.get(title)
+  if (id === 'runCommandTitle' && !isCommandApproval(body)) {
+    return title
+  }
   return id && (id !== 'planReviewTitle' || isPlanApprovalSubject(body.subject)) ? say(id) : title
 }
 
@@ -86,4 +99,18 @@ export function approvalJournalDescription(
   return body.title === 'Apply file changes?' && description?.startsWith(WRITE_ACCESS)
     ? say('writeAccess', { value0: description.slice(WRITE_ACCESS.length) })
     : description
+}
+
+export function isCommandApproval(
+  body: Pick<AgentJournalApprovalItem, 'title' | 'toolName' | 'subject' | 'isCommand'>
+): boolean {
+  if (isPlanApprovalSubject(body.subject)) {
+    return false
+  }
+  return (
+    body.isCommand ??
+    (body.toolName === undefined
+      ? TITLE_COPY.get(body.title) === 'runCommandTitle'
+      : isCommandApprovalTool(body.toolName))
+  )
 }

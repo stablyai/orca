@@ -13,11 +13,9 @@ import {
   terminateRustPtyOwnedTree
 } from './rust-pty-handle-inspection'
 
-export type { RustPtyInspectResult }
-
 export type RustPtyBridgeTransport = {
   isClosed: () => boolean
-  writePty: (ptyId: number, data: string) => void
+  writePty: (ptyId: number, data: string) => void | false
   fencedWritePty: (ptyId: number, expectedFgPgid: number, data: string) => void
   sendControl: (command: Record<string, unknown>) => void
   callControl: (command: Record<string, unknown>, timeoutMs?: number) => Promise<unknown>
@@ -133,10 +131,11 @@ export class RustPtyHandle implements pty.IPty {
     }
   }
 
-  write(data: string): void {
+  write(data: string): void | false {
     if (this._writable && !this.exited && !this.disposed && data.length > 0) {
-      this.transport.writePty(this.handleId, data)
+      return this.transport.writePty(this.handleId, data)
     }
+    return false
   }
 
   fencedWrite(expectedFgPgid: number, data: string): void {
@@ -145,7 +144,7 @@ export class RustPtyHandle implements pty.IPty {
     }
   }
 
-  resize(cols: number, rows: number): void {
+  resize(cols: number, rows: number, pixels?: [number, number]): void {
     if (this.exited || this.disposed) {
       return
     }
@@ -155,7 +154,8 @@ export class RustPtyHandle implements pty.IPty {
       op: 'resize',
       ptyId: this.handleId,
       cols: this.cols,
-      rows: this.rows
+      rows: this.rows,
+      pixels
     })
   }
 

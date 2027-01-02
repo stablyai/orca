@@ -2,16 +2,16 @@ import { createHash, randomUUID } from 'node:crypto'
 import { lstat, mkdir, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   isConfiguredTerminalLimit,
   MAX_CONFIGURED_TERMINALS,
   terminalLimitInputMaximum,
   type TerminalLimitStatus
-} from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
+} from '#shared/terminal/runtime-policy/terminal-limit-policy'
 import { profileStateAccessMachineIdentity } from '../../persistence/profile-state/access/profile-state-access-identity'
-import { isSafeOwnedDirectory } from '../../../shared/secure-storage/owned-private-directory'
+import { isSafeOwnedDirectory } from '#shared/secure-storage/owned-private-directory'
 import { awaitDaemonValueWithinCallerDeadline } from '../launch/daemon-request-deadline'
 import { DEFAULT_MAX_HOST_TERMINALS, resolveMaxHostTerminals } from './host-terminal-ledger'
 import {
@@ -124,16 +124,20 @@ export class HostTerminalPolicy {
         : null
   }
 
+  private setDefaultMaximum(systemPtyLimit: number | null): void {
+    this.defaultMaximum =
+      systemPtyLimit === null
+        ? DEFAULT_MAX_HOST_TERMINALS
+        : Math.min(Math.ceil(systemPtyLimit / 2), MAX_CONFIGURED_TERMINALS)
+  }
+
   start(log = this.log): Promise<void> {
     this.log = log
     return (this.initialization ??= this.system.read().then(async (systemPtyLimit) => {
       if (this.disposed) {
         return
       }
-      this.defaultMaximum =
-        systemPtyLimit === null
-          ? DEFAULT_MAX_HOST_TERMINALS
-          : Math.min(Math.ceil(systemPtyLimit / 2), MAX_CONFIGURED_TERMINALS)
+      this.setDefaultMaximum(systemPtyLimit)
       await awaitDaemonValueWithinCallerDeadline(this.refresh(), Date.now() + 250)
       if (!this.disposed && this.path && this.environment === null) {
         this.watcher = watchHostTerminalPolicy(this.path, () => void this.refresh())
@@ -231,6 +235,9 @@ export class HostTerminalPolicy {
         operation.wait(() => this.system.read()),
         operation.wait(() => this.refresh())
       ])
+      if (!this.initialization) {
+        this.setDefaultMaximum(systemPtyLimit)
+      }
       return this.observedStatus(systemPtyLimit, daemonNonce)
     })
   }

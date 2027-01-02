@@ -1,3 +1,4 @@
+import { useRequiredField } from '@/components/ui/field-error'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,6 +17,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
   const [draft, setDraft] = useState('')
   const [credentialStatus, setCredentialStatus] = useState<CredentialStatus>('loading')
   const [busy, setBusy] = useState(false)
+  const draftField = useRequiredField(draft)
   const statusReadGeneration = useRef(0)
   const configured = credentialStatus === true
   useEffect(() => {
@@ -64,7 +66,7 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
       )}
       description={t(
         'auto.components.settings.AccountsPane.opencodeGo.apiKey.description',
-        'Optional override. Orca otherwise uses the key OpenCode saved when you ran /connect, then OPENCODE_API_KEY.'
+        'Optional override. Orca checks the key saved by /connect first, then OPENCODE_API_KEY.'
       )}
       keywords={getAccountsOpencodeSearchEntries()[2]?.keywords}
       className="space-y-2 py-3"
@@ -89,10 +91,19 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
                 : t('auto.components.settings.AccountsPane.23afe8f226', 'Not saved')}
         </Badge>
       </div>
-      <div className="flex gap-2">
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (draftField.validate()) {
+            void updateCredential(false)
+          }
+        }}
+      >
         <Input
           id="opencode-go-api-key"
           type="password"
+          {...draftField.props}
           value={draft}
           disabled={busy}
           onChange={(event) => setDraft(event.target.value)}
@@ -101,19 +112,17 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
             'Leave blank to use the key saved by /connect or OPENCODE_API_KEY'
           )}
           spellCheck={false}
+          autoComplete="off"
           className="flex-1"
         />
-        <Button
-          size="xs"
-          disabled={busy || !draft.trim()}
-          onClick={() => void updateCredential(false)}
-        >
+        <Button type="submit" size="xs" disabled={busy}>
           {configured
             ? t('auto.components.settings.AccountsPane.f38b9cc4bd', 'Replace')
             : t('auto.components.settings.AccountsPane.590a3130f9', 'Save')}
         </Button>
         {configured && (
           <Button
+            type="button"
             variant="ghost"
             size="xs"
             disabled={busy}
@@ -122,11 +131,12 @@ export function OpenCodeGoCredentials({ onSaved }: { onSaved: () => void }): Rea
             {t('auto.components.settings.AccountsPane.b398b834c9', 'Clear')}
           </Button>
         )}
-      </div>
+      </form>
+      {draftField.hint}
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.AccountsPane.opencodeGo.apiKey.help',
-          'Used for OpenCode Go usage in the status bar. The session cookie below is only needed for legacy console (OpenCode Black) accounts.'
+          'Show OpenCode Go usage in the status bar. Only legacy OpenCode Black accounts need a session cookie.'
         )}
       </p>
     </SearchableSetting>

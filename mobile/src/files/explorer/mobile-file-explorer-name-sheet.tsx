@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { renamedFileName } from '#shared/file-names/renamed-file-name'
 import { useDraftRenameSheet } from '../../components/rename/use-draft-rename-sheet'
 import { TextInputSheetContent } from '../../components/sheets/TextInputModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -24,7 +25,8 @@ export function NameSheet({
   create,
   rename,
   pin,
-  onClose
+  onClose,
+  onUnsavedChange
 }: {
   view: NameSheetView
   writes: ExplorerWrites
@@ -32,6 +34,7 @@ export function NameSheet({
   rename: HostMutationHandle<RenameVars, void>
   pin: () => WritePin
   onClose: () => void
+  onUnsavedChange: (unsaved: boolean) => void
 }) {
   const t = useMobileTranslation()
   const { hostId, target, onCreated, onMoved } = writes
@@ -100,7 +103,8 @@ export function NameSheet({
         onCreated(relativePath, type, mounted.current)
       }
     },
-    onRenamed: onClose
+    onRenamed: onClose,
+    onUnsavedChange
   })
 
   const title = renaming
@@ -130,7 +134,9 @@ export function NameSheet({
       }
       onSubmit={(name) =>
         // An unchanged name is no rename, as on desktop.
-        renaming && name === renaming.name ? onClose() : void sheet.submit(name)
+        renaming && renamedFileName(sheet.value, renaming.name) === null
+          ? onClose()
+          : void sheet.submit(name)
       }
       onCancel={onClose}
     />

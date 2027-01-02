@@ -1,13 +1,13 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import {
   collectOwnedTabAndLeafIds,
   isOwnedBySender,
   type WorkspaceOwnerLookup
-} from './window-view-record-fence'
-import type { WorkspaceShareLookup } from './window-view-split-fence'
+} from './window-view/window-view-record-fence'
+import type { WorkspaceShareLookup } from './window-view/window-view-split-fence'
 
 const UNHYDRATED_DROP_SENTINEL = '__orca_unhydrated_workspace__'
 

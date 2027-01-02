@@ -1,6 +1,5 @@
 import type { Session, WebContents } from 'electron'
-import '../../../../shared/orca-profiles/constants'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
 import {
   isBlankBrowserPopupUrl,
   normalizeBrowserPopupUrl,
@@ -31,12 +30,13 @@ import {
   resolveGuestNoOpenerPopup
 } from '../../guest-lifecycle/popups/browser-guest-noopener-popup'
 
-export const MAX_BROWSER_ROUTE_GUEST_POPUPS = 4
+const MAX_BROWSER_ROUTE_GUEST_POPUPS = 4
 
 export type BrowserRouteGuestPopupDependencies = {
   getPartitionForSession: (session: Session) => string | null
   /** Route guests replace the manager's popup handler, so a denial is otherwise entirely silent. */
   reportBlockedPopup?: (input: { openerWebContentsId: number; url: string }) => void
+  recordOpenedPopup?: (input: { openerWebContentsId: number; url: string }) => void
   popupReleased?: (opener: WebContents) => void
   /** The manager's new-tab policy; true when it answered the request. */
   openNewTabPopup?: (
@@ -200,7 +200,16 @@ export function createBrowserRouteGuestPopupController(input: {
     if (!options.webContents && !options.nativeWindow && !options.loadInitialUrl) {
       reportBlockedPopup(targetUrl)
     }
-    const popup = openPopupWindow(options, targetUrl, preparePopupContents)
+    const popup = openPopupWindow(options, targetUrl, (contents) => {
+      const prepared = preparePopupContents(contents)
+      if (prepared) {
+        input.dependencies.recordOpenedPopup?.({
+          openerWebContentsId: input.opener.id,
+          url: targetUrl
+        })
+      }
+      return prepared
+    })
     popups.add(popup)
     popup.onClosed(() => popups.delete(popup))
     if (disposed) {
@@ -228,7 +237,8 @@ export function createBrowserRouteGuestPopupController(input: {
         source,
         gesture,
         ...request,
-        features: details?.features
+        features: details?.features,
+        referrer: details?.referrer
       })
       const allowTab = !noOpener.preserveSandbox
       const openTab = (opener?: Electron.WebFrameMain | null) =>

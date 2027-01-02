@@ -2,17 +2,27 @@ import React from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
+import {
+  SETTINGS_GROUP_BLOCK_CLASS,
+  SettingsGroupInsetList
+} from '@/components/settings/section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useHostBots } from '@/lib/bot-catalog'
-import { useBotHostPagesOpen } from '@/lib/bot-host-page'
+import { useBotHostPagesOpen } from '@/lib/bots/hosts/bot-host-page'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-connect-state'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { refreshBotLinear, useBotLinear } from '@/lib/bot-linear-state'
-import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
-import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
+import {
+  connectAnotherAccount,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { refreshBotLinear, useBotLinear } from '@/lib/bots/connectors/bot-linear-state'
+import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
+import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
+import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { botLinearErrorMessage, linearWorkspaceLabel } from './bot-linear-copy'
 
 function DefaultBotPicker({
@@ -62,6 +72,7 @@ export function LinearAccountSettings({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const view = useBotLinear(hostId)
+  const signedOut = useOrcaCloudSignedOut(hostId)
   const connect = useConnectorConnect(hostId, 'linear')
   const pagesOpen = useBotHostPagesOpen(hostId)
 
@@ -99,12 +110,20 @@ export function LinearAccountSettings({
       }
     />
   )
+  if (signedOut && view.status === 'failed' && view.error === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
+    return (
+      <section className={SETTINGS_GROUP_BLOCK_CLASS}>
+        {header}
+        <OrcaCloudSignInLine text={botLinearErrorMessage(view.error, hostName)} />
+      </section>
+    )
+  }
   if (view.status === 'failed') {
     return (
-      <section className="space-y-3">
+      <section className={SETTINGS_GROUP_BLOCK_CLASS}>
         {header}
         <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
             {botLinearErrorMessage(view.error, hostName)}
           </p>
           <Button size="sm" variant="outline" onClick={() => void refreshBotLinear(hostId)}>
@@ -116,13 +135,19 @@ export function LinearAccountSettings({
   }
   const { workspaces } = view.linear
   return (
-    <section className="space-y-3">
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       {header}
       {workspaces.length > 0 ? (
-        <div className="divide-y divide-border rounded-md border border-border">
+        <SettingsGroupInsetList
+          rowCount={workspaces.length}
+          label={t('bots.linear.account.title', 'Linear')}
+        >
           {workspaces.map((workspace) => (
-            <div key={workspace.workspaceId} className="flex items-center gap-3 px-3 py-2">
-              <div className="min-w-0 flex-1">
+            <div
+              key={workspace.workspaceId}
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2"
+            >
+              <div className="min-w-0 grow basis-40">
                 <p className="truncate text-sm font-medium">
                   {linearWorkspaceLabel(workspace.name, workspace.urlKey)}
                 </p>
@@ -148,14 +173,14 @@ export function LinearAccountSettings({
               </Button>
             </div>
           ))}
-        </div>
+        </SettingsGroupInsetList>
       ) : null}
       {connect.status === 'failed' ? (
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {botLinearErrorMessage(connect.error, hostName)}
         </p>
       ) : null}
-      <p className="text-sm text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {isPairedWebClientWindow()
           ? t(
               'bots.linear.account.linkFromApp',

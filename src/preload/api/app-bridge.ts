@@ -5,19 +5,28 @@ import type { MacosUpgradeSupport } from '../../shared/updater/requirements/maco
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
 import type { MacCapturedDigitRowChord } from '../../shared/keybindings/macos-symbolic-hotkeys'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
-import type { WriteTerminalRenderDesyncEvidenceArgs } from '../../shared/terminal/diagnostics/terminal-render-desync-evidence'
 import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
   type KeyboardLayoutChangeEvent
 } from '../../shared/keybindings/keyboard-layout-events'
 import {
+  DESKTOP_CORE_OWNER_GET_STATUS_CHANNEL,
+  DESKTOP_CORE_OWNER_SET_ENABLED_CHANNEL,
+  type DesktopCoreOwnerStatus
+} from '../../shared/backend/desktop-core-owner-contract'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
+import {
+  BUN_AOT_RUNTIME_ACTIVE_ARGUMENT,
   BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
   type BunAotRuntimeStatus
 } from '../../shared/runtime/bun-aot-runtime-contract'
+import type { MacShortcutLayout } from '#shared/keybindings/mac-shortcut-layout'
+import { subscribeToMacShortcutLayout } from '../keyboard/mac-shortcut-layout-subscription'
 import { prepareAndInvokeAppRestart } from '../renderer/restart/renderer-restart-wiring'
 import {
   awaitBeforeUnloadCheckpoint,
   invokeRendererRequestedReload,
+  onAutomaticUnload,
   startupDiagnosticsEnabled
 } from '../renderer/renderer-runtime'
 import type { PreloadApi } from '../api-types'
@@ -43,8 +52,6 @@ export const appApi = {
       () => ipcRenderer.invoke('app:restartAsAdministrator'),
       awaitBeforeUnloadCheckpoint
     ),
-  getFeatureWallAssetBaseUrl: (): Promise<string> =>
-    ipcRenderer.invoke('app:getFeatureWallAssetBaseUrl'),
   getLocalHostname: (): Promise<string> => ipcRenderer.invoke('app:getLocalHostname'),
   setWindowMaterialSuppressed: (suppressed: boolean): Promise<void> =>
     ipcRenderer.invoke('app:setWindowMaterialSuppressed', suppressed),
@@ -60,7 +67,15 @@ export const appApi = {
       () => ipcRenderer.invoke('app:restart'),
       awaitBeforeUnloadCheckpoint
     ),
+  desktopCoreOwner: {
+    activeInSession: ORCA_DESKTOP_CORE_OWNER_IS_BACKEND,
+    getStatus: (): Promise<DesktopCoreOwnerStatus> =>
+      ipcRenderer.invoke(DESKTOP_CORE_OWNER_GET_STATUS_CHANNEL),
+    setEnabled: (enabled: boolean): Promise<DesktopCoreOwnerStatus> =>
+      ipcRenderer.invoke(DESKTOP_CORE_OWNER_SET_ENABLED_CHANNEL, enabled)
+  },
   bunAotRuntime: {
+    activeInSession: process.argv.includes(BUN_AOT_RUNTIME_ACTIVE_ARGUMENT),
     getStatus: (): Promise<BunAotRuntimeStatus> =>
       ipcRenderer.invoke('app:bunAotRuntime:getStatus'),
     install: (): Promise<BunAotRuntimeStatus> => ipcRenderer.invoke('app:bunAotRuntime:install'),
@@ -91,6 +106,7 @@ export const appApi = {
     }
   },
   awaitBeforeUnloadCheckpoint: () => awaitBeforeUnloadCheckpoint(),
+  onAutomaticUnload,
   awaitFirstWindowStartupServices: (): Promise<void> =>
     ipcRenderer.invoke('app:awaitFirstWindowStartupServices'),
   awaitGitEnvironmentStartupBarrier: (): Promise<void> =>
@@ -117,6 +133,8 @@ export const appApi = {
   getMacCapturedDigitRowChords: (): Promise<MacCapturedDigitRowChord[]> =>
     ipcRenderer.invoke('app:getMacCapturedDigitRowChords'),
   getKeyboardLayoutSnapshot: () => ipcRenderer.invoke('app:getKeyboardLayoutSnapshot'),
+  onMacShortcutLayout: (callback: (layout: MacShortcutLayout) => void) =>
+    subscribeToMacShortcutLayout(ipcRenderer, callback),
   onKeyboardLayoutChanged: (callback: (event: KeyboardLayoutChangeEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, event: KeyboardLayoutChangeEvent): void =>
       callback(event)
@@ -131,7 +149,5 @@ export const appApi = {
   pickFloatingMarkdownDocument: (): Promise<MarkdownDocument | null> =>
     ipcRenderer.invoke('app:pickFloatingMarkdownDocument'),
   pickFloatingWorkspaceDirectory: (): Promise<string | null> =>
-    ipcRenderer.invoke('app:pickFloatingWorkspaceDirectory'),
-  writeTerminalRenderDesyncEvidence: (args: WriteTerminalRenderDesyncEvidenceArgs) =>
-    ipcRenderer.invoke('terminal:writeRenderDesyncEvidence', args)
+    ipcRenderer.invoke('app:pickFloatingWorkspaceDirectory')
 } satisfies PreloadApi['app']

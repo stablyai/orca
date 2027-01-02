@@ -2,6 +2,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { optionalConnectorAvatarUrl } from './connector-message-asker'
+import type { ConnectorWorksAs } from './connectors/connector-works-as'
 
 // GET `${linear}/state`: the Linear workspaces this Orca account is linked in, as which Linear user,
 // and whether Orca's Linear app is installed there.
@@ -23,7 +24,11 @@ export const ConnectorLinearState = lazyZodSchema(() =>
     )
   })
 )
-export type ConnectorLinearState = z.infer<typeof ConnectorLinearState>
+export type ConnectorLinearState = z.infer<typeof ConnectorLinearState> & {
+  /** Added by the host: whose name each bot works under. Absent while the account isn't on for it;
+   *  a bot is left out while the computer's sign-in can't be read. */
+  worksAs?: readonly { botId: string; workspaceId: string; as: ConnectorWorksAs }[]
+}
 export type ConnectorLinearWorkspace = ConnectorLinearState['workspaces'][number]
 
 // GET `${linear}/workspaces/<id>/members?q=`: active people, a guest's name labelled so; complete as

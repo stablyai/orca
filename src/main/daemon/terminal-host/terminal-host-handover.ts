@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { chmod, open, rm } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { HostTerminalLedger } from '../admission/host-terminal-ledger'
+import { open, rm } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import {
   adoptSharedRustPtyHostClient,
   commitDetachedRustPtyHostOwnership,
@@ -26,13 +27,15 @@ import {
   isHandoverPathInsideDir,
   isValidHandoverRecord,
   validateHandoverBundle,
-  writeAllHandoverText,
   type TerminalHostHandoverBundle
 } from './terminal-host-handover-bundle'
+import { removeLeftoverHandoverBundles } from './leftover-handover-bundles'
+import { writeHandoverBundle } from './terminal-host-handover-bundle-writer'
 
 export type { TerminalHostHandoverBundle }
 
 export type TerminalHostHandoverAccess = {
+  ledgerDir?: string | undefined
   sessions: Map<string, Session>
   pendingCreations: Map<string, unknown>
   getKilledTombstoneIds: () => string[]
@@ -62,8 +65,9 @@ export function canImportTerminalHostHandover(
 
 export async function exportTerminalHostHandover(
   access: TerminalHostHandoverAccess,
-  bundleDir: string
-): Promise<ExportHandoverStateResult> {
+  bundleDir: string,
+  requireFence: boolean
+): Promise<ExportHandoverStateResult & { handoverId?: string }> {
   if (process.platform === 'win32' && !canReleaseHostProcessKillOnCloseJob()) {
     return { ok: false, reason: 'windows_host_job_unreleasable' }
   }
@@ -87,50 +91,35 @@ export async function exportTerminalHostHandover(
     }
   }
 
+  void removeLeftoverHandoverBundles(bundleDir, false)
   const handoverId = randomBytes(16).toString('hex')
   const fenced = await rustClient.prepareHandover(handoverId)
+  if (requireFence && !fenced) {
+    await rustClient.abortHandover()
+    return { ok: false, reason: 'provider_relays_active' }
+  }
   if (access.pendingCreations.size > 0) {
     await rustClient.abortHandover()
     return { ok: false, reason: 'spawns_in_flight' }
   }
-  const bundlePath = join(bundleDir, `.ho-bundle-${randomBytes(8).toString('hex')}.json`)
   const header: TerminalHostHandoverBundle = {
     version: 2,
-    ...(fenced ? { handoverId } : {}),
+    ...(fenced ? { handoverId, sourcePid: process.pid } : {}),
     killedTombstones: access.getKilledTombstoneIds(),
     automaticSessionIds: liveSessions
       .filter((s) => access.isAutomaticSession?.(s.sessionId) === true)
       .map((s) => s.sessionId)
   }
-  const handle = await open(bundlePath, 'w', 0o600)
-  let exportedCount = 0
-  try {
-    await writeAllHandoverText(handle, `${JSON.stringify(header)}\n`)
-    for (const session of liveSessions) {
-      const record = await session.exportHandoverRecord()
-      if (!record) {
-        await handle.close().catch(() => {})
-        await removeExportedBundle(bundlePath)
-        await rustClient.abortHandover()
-        return { ok: false, reason: 'session_export_incomplete' }
-      }
-      await writeAllHandoverText(handle, `${JSON.stringify(record)}\n`)
-      exportedCount += 1
-    }
-  } catch (error) {
-    await handle.close().catch(() => {})
-    await removeExportedBundle(bundlePath)
-    throw error
-  } finally {
-    await handle.close().catch(() => {})
-  }
-  if (process.platform !== 'win32') {
-    await chmod(bundlePath, 0o600).catch(() => {})
+  const bundlePath = await writeHandoverBundle(bundleDir, header, liveSessions)
+  if (!bundlePath) {
+    await rustClient.abortHandover()
+    return { ok: false, reason: 'session_export_incomplete' }
   }
   return {
     ok: true,
+    ...(fenced ? { handoverId } : {}),
     bundlePath,
-    exportedCount,
+    exportedCount: liveSessions.length,
     rustHostEndpoint: rustClient.endpoint
   }
 }
@@ -252,6 +241,9 @@ export async function importTerminalHostHandover(
   }
   try {
     access.onAdoptedSessionsAdded?.(adoptedForGate.filter((e) => access.sessions.has(e.sessionId)))
+    if (bundle.version === 2 && bundle.handoverId && 'sourcePid' in bundle) {
+      HostTerminalLedger.consume(access.ledgerDir, bundle.sourcePid, bundle.handoverId)
+    }
   } catch (error) {
     console.warn('[daemon] Failed to notify adopted handover sessions:', error)
   }
@@ -267,12 +259,15 @@ export async function importTerminalHostHandover(
     console.warn('[daemon] Failed to commit detached terminal host ownership after claim:', error)
   })
   // Enroll after ownership commits (still before retiring daemon releases its job) so rollback never kills the host.
-  if (process.platform === 'win32' && rustClient.hostPid !== null && rustClient.hostPid > 0) {
-    if (!assignProcessToHostKillOnCloseJob(rustClient.hostPid)) {
-      access.reportReadinessEvent?.('handover-windows-job-enroll-failed', {
-        hostPid: rustClient.hostPid
-      })
-    }
+  if (
+    process.platform === 'win32' &&
+    rustClient.hostPid !== null &&
+    rustClient.hostPid > 0 &&
+    !assignProcessToHostKillOnCloseJob(rustClient.hostPid)
+  ) {
+    access.reportReadinessEvent?.('handover-windows-job-enroll-failed', {
+      hostPid: rustClient.hostPid
+    })
   }
   await removeExportedBundle(bundlePath)
   return { importedCount, failedCount }

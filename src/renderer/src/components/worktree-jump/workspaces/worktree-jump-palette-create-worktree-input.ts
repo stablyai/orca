@@ -1,3 +1,4 @@
+import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type { WorktreeJumpPaletteFilter } from '../results/use-worktree-jump-palette-filter'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteQuickActions } from './use-worktree-jump-palette-quick-actions'
@@ -7,17 +8,17 @@ import type { WorktreeJumpPaletteTaskUrl } from '../tasks/use-worktree-jump-pale
 
 export type WorktreeJumpPaletteCreateWorktreeInput = Pick<
   WorktreeJumpPaletteStoreState,
-  'workspaces' | 'closeModal' | 'openModal' | 'recordFeatureInteraction'
+  'workspaces' | 'openModal' | 'recordFeatureInteraction'
 > &
   Pick<WorktreeJumpPaletteFilter, 'repoMap'> &
   Pick<
     WorktreeJumpPaletteLocalState,
+    | 'openSession'
     | 'createLookupGuard'
     | 'createWorktreeName'
     | 'liveQueryRef'
     | 'preserveCreateLookupOnCloseRef'
-    | 'selectionMovedByUserRef'
-    | 'skipRestoreFocusRef'
+    | 'explicitSelectionRef'
     | 'taskSourceUrl'
   > &
   Pick<WorktreeJumpPaletteQuickActions, 'prefetchCreateWorkspaceBaseForComposer'> &
@@ -29,4 +30,7 @@ export type WorktreeJumpPaletteCreateWorktreeInput = Pick<
     | 'linearIssueUrlIntent'
     | 'linearLookupRef'
     | 'taskUrlCreatePreview'
-  >
+  > & {
+    dismissForSelection: () => void
+    pendingShortcodes: PendingWorkspaceEmojiShortcodes
+  }

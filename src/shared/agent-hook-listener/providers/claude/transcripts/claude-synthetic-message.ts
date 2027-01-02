@@ -1,4 +1,4 @@
-import { isRecord } from '../../../../agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../../validation/plain-record'
 
 export const CLAUDE_SYNTHETIC_MODEL = '<synthetic>'
 
@@ -51,7 +51,7 @@ function hasZeroOrAbsentUsage(usage: unknown): boolean {
   if (usage === undefined || usage === null) {
     return true
   }
-  if (!isRecord(usage)) {
+  if (!isPlainRecord(usage)) {
     return false
   }
   return USAGE_TOKEN_KEYS.every((key) => {
@@ -94,7 +94,7 @@ export function claudeMessageWithoutSyntheticText(
   if (frame.type !== 'assistant') {
     return frame
   }
-  const message = isRecord(frame.message) ? frame.message : null
+  const message = isPlainRecord(frame.message) ? frame.message : null
   if (
     !message ||
     message.role !== 'assistant' ||
@@ -116,7 +116,7 @@ export function claudeMessageWithoutSyntheticText(
   let text = ''
   let hasTextBlock = false
   for (const part of content) {
-    if (isRecord(part) && part.type === 'text' && typeof part.text === 'string') {
+    if (isPlainRecord(part) && part.type === 'text' && typeof part.text === 'string') {
       text = hasTextBlock ? `${text}\n${part.text}` : part.text
       hasTextBlock = true
     }
@@ -124,6 +124,6 @@ export function claudeMessageWithoutSyntheticText(
   if (!hasTextBlock || !isSyntheticRepairText(frame, text.trim())) {
     return frame
   }
-  const remaining = content.filter((part) => !(isRecord(part) && part.type === 'text'))
+  const remaining = content.filter((part) => !(isPlainRecord(part) && part.type === 'text'))
   return remaining.length ? { ...frame, message: { ...message, content: remaining } } : null
 }

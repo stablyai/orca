@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpBackgroundTaskUpdate } from './acp-dialect'
 
@@ -11,6 +11,7 @@ const backgroundShellSchema = lazyZodSchema(() =>
       .looseObject({
         status: z.string().optional().catch(undefined),
         shellID: z.string().trim().min(1).optional().catch(undefined),
+        pid: z.number().int().positive().optional().catch(undefined),
         exit: z.number().int().nullable().optional().catch(undefined),
         killed: z.boolean().optional().catch(undefined)
       })
@@ -87,14 +88,20 @@ function quietlyCancelledShells(
   )
 }
 
-export function opencodeToolReceiptRunning(update: ToolCallUpdate): string | false {
+export function opencodeToolReceiptRunning(
+  update: ToolCallUpdate
+): { taskId: string; pid?: number } | false {
   if (update.status !== 'completed') {
     return false
   }
   const metadata = parseShellMetadata(update.rawOutput)
-  return metadata?.status?.toLowerCase() === 'running' && metadata.shellID
-    ? metadata.shellID
-    : false
+  if (metadata?.status?.toLowerCase() !== 'running' || !metadata.shellID) {
+    return false
+  }
+  return {
+    taskId: metadata.shellID,
+    ...(metadata.pid === undefined ? {} : { pid: metadata.pid })
+  }
 }
 
 export function opencodeToolBackgroundTasks(
@@ -122,6 +129,7 @@ export function opencodeToolBackgroundTasks(
         kind: 'command',
         parentToolUseId: update.toolCallId,
         wakePinned: true,
+        ...(metadata.pid === undefined ? {} : { pid: metadata.pid }),
         ...(label ? { fallbackLabel: label } : {}),
         ...(at === undefined ? {} : { startedAt: at })
       }

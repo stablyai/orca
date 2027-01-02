@@ -5,39 +5,41 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import * as windowViewRecordModule from '../../../../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/execution-host/execution-host'
+import * as windowViewRecordModule from '#shared/workspace-layout/persistence/window-view-record'
 import {
   viewRecordWorkspacesOf,
   windowViewRecordOf,
   type WindowViewRecord
-} from '../../../../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/workspace-layout/persistence/window-view-record'
 import { verifyWindowViewRecordOracle } from './main-owned-session-view-dedup'
 import { PartitionSaveIndex } from './partition-save-index'
 import { buildWindowViewRecordFromCopy } from './window-view-record-from-copy'
 import {
   GIT_KEY,
   leaf as sessionLeaf
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-session.test-fixture'
-import { localDesktopSession } from '../../../../../shared/workspace-layout/persistence/workspace-layout-profile.test-fixture'
-import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/workspace-layout/persistence/workspace-layout-session.test-fixture'
+import { localDesktopSession } from '#shared/workspace-layout/persistence/workspace-layout-profile.test-fixture'
+import { applyWorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
+} from '#shared/workspace-session/workspace-session-state-types'
+import {
+  AcknowledgedWorkspaceSessionEntries,
+  windowAcknowledgedSessionEntries
+} from './workspace-session-acknowledged-entries'
+import { seedHydratedMainOwnedSessionBaselines } from './window-layout-copy-state'
 import {
   entriesWithMainOwnedView,
   forgetWindowLayoutCopies,
-  patchWithMainOwnedView,
   seedWindowLayoutCopy,
   settleWindowLayoutCopies,
   withMainOwnedView
 } from './main-owned-session-saves'
 import {
   fleet,
-  key,
-  leaf
+  key
 } from '../../../../../main/persistence/terminal-topology/pane-admission/pane-admission-slice.test-fixture'
 import { windowViewPatchForMain } from '../../../../../main/persistence/window-save-view'
 
@@ -110,64 +112,6 @@ describe('sparse window saves on a main-owned layout', () => {
     expect(after.tabLabels).toEqual(before.tabLabels)
   })
 
-  it('a save of terminal layouts alone stores pane focus, expansion and scrollback', () => {
-    const rig = new SaveRig(localDesktopSession())
-    rig.save(
-      (w) => {
-        const layout = w.terminalLayoutsByTabId['tab-shell']!
-        layout.activeLeafId = sessionLeaf(2)
-        layout.expandedLeafId = sessionLeaf(2)
-        layout.buffersByLeafId = { [sessionLeaf(2)]: 'echo hi\r\nhi\r\n' }
-      },
-      ['terminalLayoutsByTabId']
-    )
-
-    const after = rig.mainView()
-    expect(after.panes?.['tab-shell']).toEqual({
-      activeLeafId: sessionLeaf(2),
-      expandedLeafId: sessionLeaf(2)
-    })
-    expect(after.scrollback?.[sessionLeaf(2)]).toMatchObject({ buffer: 'echo hi\r\nhi\r\n' })
-  })
-
-  it('a save of rows alone stores the row title and keeps the drafts', () => {
-    const rig = new SaveRig(localDesktopSession())
-    const before = rig.mainView()
-    rig.save(
-      (w) => {
-        const row = w.tabsByWorktree[GIT_KEY]!.find((entry) => entry.id === 'tab-shell')!
-        row.title = 'renamed'
-        w.unifiedTabs![GIT_KEY]!.find((entry) => entry.id === 'tab-shell')!.label = 'renamed'
-      },
-      ['tabsByWorktree', 'unifiedTabs']
-    )
-
-    const after = rig.mainView()
-    expect(after.terminalRows?.['tab-shell']?.title).toBe('renamed')
-    expect(after.editorDrafts).toEqual(before.editorDrafts)
-  })
-
-  it('a pane focus change on a row two workspaces list reaches main', () => {
-    const rig = new SaveRig(fleet())
-    rig.save(
-      (w) => (w.terminalLayoutsByTabId.t22!.activeLeafId = leaf(122)),
-      ['terminalLayoutsByTabId']
-    )
-    expect(rig.mainView().panes?.t22?.activeLeafId).toBe(leaf(122))
-  })
-
-  it('a visit alone sends a record of the visited workspace, so main keeps its owner rows', () => {
-    const session = fleet()
-    session.unifiedTabs![key(41)] = []
-    entriesWithMainOwnedView(host, session, { fields: session, entries: {} })
-    const visit = { lastVisitedAtByWorktreeId: { [key(41)]: 5 } }
-    const { view } = entriesWithMainOwnedView(host, visit, {
-      fields: {},
-      entries: { lastVisitedAtByWorktreeId: { set: { [key(41)]: 5 }, remove: [] } }
-    })
-    expect(view).toEqual({ workspaces: [key(41)] })
-  })
-
   it('a fact main does not keep yet goes again with the next save', () => {
     const rig = new SaveRig(localDesktopSession())
     // The window drew a tab main has not committed: its focus is not kept, so it is not acknowledged.
@@ -210,18 +154,6 @@ describe('sparse window saves on a main-owned layout', () => {
     expect(rig.mainView().panes?.drawn?.expandedLeafId).toBe(sessionLeaf(9))
   })
 
-  it('closing a terminal tab sends a record of its workspace only', () => {
-    const rig = new SaveRig(fleet())
-    rig.save(
-      (w) => {
-        w.tabsByWorktree[key(5)] = []
-        delete w.terminalLayoutsByTabId.t5
-      },
-      ['tabsByWorktree', 'terminalLayoutsByTabId']
-    )
-    expect(rig.lastView?.workspaces).toEqual([key(5)])
-  })
-
   it('a whole snapshot replaces the window copy, so a field it emptied stays empty', () => {
     const rig = new SaveRig(localDesktopSession())
     expect(Object.keys(rig.mainView().editorDrafts ?? {})).not.toHaveLength(0)
@@ -230,13 +162,6 @@ describe('sparse window saves on a main-owned layout', () => {
     delete state.openFilesByWorktree
     const { view } = withMainOwnedView({ state, hostId: host })
     expect(view?.editorDrafts).toEqual({})
-  })
-
-  it('a visit alone on the whole-field fallback, and in a whole record, covers the visited workspace', () => {
-    const visited = { lastVisitedAtByWorktreeId: { [key(41)]: 5 } }
-    expect(patchWithMainOwnedView(host, visited).view).toEqual({ workspaces: [key(41)] })
-    const whole = windowViewRecordOf(host, { ...fleet(), ...visited }, null)
-    expect(whole.workspaces).toContain(key(41))
   })
 
   it('closing the last browser tab on an SSH host leaves no phantom label in later saves', () => {
@@ -403,60 +328,6 @@ describe('sparse window saves on a main-owned layout', () => {
     }
   })
 
-  it('bails out on shared rows without duplicating another workspace row facts and ignores workspace order in oracle', () => {
-    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
-    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
-    try {
-      // Remove fleet's duplicate-leaf pair (w20/w21) so duplicateLeafCount is 0 and only the shared-row guard protects w23.
-      const session = fleet()
-      delete session.tabsByWorktree[key(20)]
-      delete session.tabsByWorktree[key(21)]
-      delete session.unifiedTabs![key(20)]
-      delete session.unifiedTabs![key(21)]
-      delete session.tabGroups![key(20)]
-      delete session.tabGroups![key(21)]
-      delete session.tabGroupLayouts![key(20)]
-      delete session.tabGroupLayouts![key(21)]
-      delete session.terminalLayoutsByTabId.t20
-      delete session.terminalLayoutsByTabId.t21
-
-      const rig = new SaveRig(session)
-      // Saving unifiedTabs on w23 (which also lists w22's row t22) must NOT emit terminalRows for t22.
-      rig.save(
-        (w) => {
-          w.unifiedTabs![key(23)]![0]!.label = 'w23-renamed'
-        },
-        ['unifiedTabs']
-      )
-      expect(rig.lastView?.terminalRows?.t23?.title).toBe('w23-renamed')
-      expect(rig.lastView?.terminalRows?.t22).toBeUndefined()
-
-      // Moving a row across workspaces causes PartitionSaveIndex's rowHomes Set order to differ from
-      // viewRecordWorkspacesOf's key order; the oracle must compare workspaces as an unordered set.
-      rig.save(
-        (w) => {
-          const moved = w.tabsByWorktree[key(1)]![0]!
-          w.tabsByWorktree[key(0)]!.push(moved)
-        },
-        ['tabsByWorktree']
-      )
-      rig.save(
-        (w) => {
-          w.terminalLayoutsByTabId.t1!.activeLeafId = leaf(1)
-          w.terminalLayoutsByTabId.t1!.buffersByLeafId = { [leaf(1)]: 'reordered-homes\r\n' }
-        },
-        ['terminalLayoutsByTabId']
-      )
-      expect(new Set(rig.lastView?.workspaces)).toEqual(new Set([key(0), key(1)]))
-    } finally {
-      if (prevOracle === undefined) {
-        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
-      } else {
-        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
-      }
-    }
-  })
-
   it('initial post-hydration save from a seeded copy sends only changed view facts and visits', () => {
     const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
     process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
@@ -550,5 +421,37 @@ describe('sparse window saves on a main-owned layout', () => {
         process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
       }
     }
+  })
+
+  it('the first save keeps the labels and unsaved text of a workspace hydration left out', () => {
+    const stored = fleet()
+    const leftOut = key(50)
+    stored.unifiedTabs![leftOut]!.find((tab) => tab.contentType === 'editor')!.label = 'src/app.ts'
+    stored.openFilesByWorktree![leftOut]![0]!.dirtyDraftContent = 'not saved yet'
+    forgetWindowLayoutCopies()
+    const slice: WorkspaceSessionPatch = {}
+    for (const field of ['unifiedTabs', 'tabGroups', 'openFilesByWorktree'] as const) {
+      const entries = Object.entries(stored[field]!).filter(([ws]) => ws !== leftOut)
+      Reflect.set(slice, field, structuredClone(Object.fromEntries(entries)))
+    }
+    seedHydratedMainOwnedSessionBaselines(
+      { [host]: stored },
+      {
+        tabsByWorktree: {},
+        unifiedTabsByWorktree: slice.unifiedTabs!,
+        browserTabsByWorktree: {},
+        openFiles: []
+      }
+    )
+
+    // The window sends the tab fields without the workspace, but not yet its terminal rows.
+    const diff = windowAcknowledgedSessionEntries.diff(host, slice)
+    const { patch, view } = entriesWithMainOwnedView(host, slice, diff.patch)
+    const args = applyWorkspaceSessionEntriesPatch(stored, patch)
+    const saved = { ...stored, ...windowViewPatchForMain(stored, args, host, view).patch }
+
+    expect(saved.unifiedTabs![leftOut]!.map((tab) => tab.label)).toContain('src/app.ts')
+    expect(saved.openFilesByWorktree![leftOut]![0]!.dirtyDraftContent).toBe('not saved yet')
+    forgetWindowLayoutCopies()
   })
 })

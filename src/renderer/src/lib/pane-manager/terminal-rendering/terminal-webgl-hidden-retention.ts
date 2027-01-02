@@ -1,12 +1,16 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
-import { disposeWebgl } from './pane-webgl-renderer'
 import {
-  createSyncFramePredicate,
-  isPaneHoldingSynchronizedFrame,
-  type SyncFramePredicate
-} from './terminal-webgl-sync-frame-scan'
+  disposePaneContext,
+  liveContextCount,
+  reclaimRetentionTier,
+  reclaimHoverSlot,
+  trimIncomingEntryToLimit,
+  type HiddenWebglRetentionOwner,
+  type RetainedHiddenEntry
+} from './terminal-webgl-hidden-retention-ops'
+import { createFrameStateReader } from './terminal-webgl-sync-frame-scan'
 
-export { createSyncFramePredicate, isPaneHoldingSynchronizedFrame, type SyncFramePredicate }
+export type { HiddenWebglRetentionOwner }
 
 // Hidden panes drop their ~15 MiB drawing buffers after 30s (#52650), leaving ~3.5 MiB/context
 // and +0 MiB Metal graphics on macOS; Mesa/ANGLE retain ~8-15 MiB driver heap per live context,
@@ -29,102 +33,162 @@ export function maxRetainedHiddenWebglContexts(mode: 'full' | 'tab'): number {
   return MAX_RETAINED_HIDDEN_WEBGL_CONTEXTS_NON_MACOS
 }
 
-/** Identity of the surface whose hidden panes are retained; compared by reference only. */
-export type HiddenWebglRetentionOwner = WeakKey
-
-type RetainedHiddenEntry = {
-  owner: HiddenWebglRetentionOwner
-  livePanes: () => Iterable<ManagedPaneInternal>
-  // Full worktree suspension detaches DOM siblings on eviction; tab switches keep DOM panes intact.
-  detachDomOnEvict: boolean
-}
-
 // LRU: oldest suspend first.
 const retainedEntries: RetainedHiddenEntry[] = []
 
-function liveContextCount(entry: RetainedHiddenEntry): number {
-  let count = 0
-  for (const pane of entry.livePanes()) {
-    if (pane.webglAddon) {
-      count += 1
-    }
-  }
-  return count
+export type PrewarmManager = {
+  forEachInternalPane: (visit: (pane: ManagedPaneInternal) => void) => boolean
+  getActivePane: () => { id: number } | null
 }
 
-function hasAnyProtectedSyncPane(entry: RetainedHiddenEntry, isSync: SyncFramePredicate): boolean {
-  for (const pane of entry.livePanes()) {
-    if (isSync(pane)) {
-      return true
+function liveSubset(
+  manager: PrewarmManager,
+  panes: Iterable<ManagedPaneInternal>
+): RetainedHiddenEntry['livePanes'] {
+  const members = new WeakSet(panes)
+  return () => {
+    const live: ManagedPaneInternal[] = []
+    manager.forEachInternalPane((pane) => {
+      if (members.has(pane)) {
+        live.push(pane)
+      }
+    })
+    return live
+  }
+}
+
+export type PrewarmFocus = PrewarmManager | 'pending' | null
+export type PrewarmCandidate = { owner: PrewarmManager; pane: ManagedPaneInternal }
+
+// A late focused manager needs a slot even if another worktree warms in the meantime.
+const pendingFocus = new Set<symbol>()
+
+export function releasePendingWebglPrewarm(lease: symbol): void {
+  pendingFocus.delete(lease)
+}
+
+export function reserveHiddenWebglPrewarm(
+  candidates: PrewarmCandidate[],
+  tryAttach: (pane: ManagedPaneInternal, transferSlot?: () => boolean) => boolean,
+  lease: symbol,
+  focus: PrewarmFocus,
+  orderedManagers: PrewarmManager[],
+  hovered: boolean
+): void {
+  const limit = maxRetainedHiddenWebglContexts('tab')
+  const prioritizeHover = hovered && limit === MAX_RETAINED_DESKTOP_TAB_CONTEXTS
+  let spare = limit - retainedEntries.reduce((sum, entry) => sum + liveContextCount(entry), 0)
+  if (focus !== 'pending') {
+    pendingFocus.delete(lease)
+  } else if (spare > pendingFocus.size) {
+    pendingFocus.add(lease)
+  }
+  const frameState = createFrameStateReader()
+  const excluded = new Set(orderedManagers)
+  for (const { owner, pane } of candidates) {
+    const full = spare <= pendingFocus.size
+    const focused = owner === focus && pane.id === owner.getActivePane()?.id
+    if (full && !prioritizeHover && (!focused || orderedManagers.length < 2)) {
+      break
     }
+    const transferSlot = (): boolean => {
+      // A hover restart can lose the reservation but still owns its speculative siblings.
+      if (
+        focused &&
+        orderedManagers.length > 1 &&
+        reclaimRetentionTier(retainedEntries, 1, frameState, {
+          speculative: true,
+          speculativeOwners: new Set(orderedManagers.slice(1))
+        }) === 0
+      ) {
+        spare += 1
+        return true
+      }
+      if (prioritizeHover && reclaimHoverSlot(retainedEntries, excluded, frameState, focused)) {
+        spare += 1
+        return true
+      }
+      return false
+    }
+    if (tryAttach(pane, full ? transferSlot : undefined)) {
+      recordPrewarmedPane(owner, pane, prioritizeHover)
+      spare -= 1
+    }
+  }
+}
+
+// A partially retained split can own both real and speculative contexts without moving its real LRU entry.
+function recordPrewarmedPane(
+  owner: PrewarmManager,
+  pane: ManagedPaneInternal,
+  hovered: boolean
+): void {
+  const real = retainedEntries.find((entry) => entry.owner === owner && !entry.speculative)
+  if (real) {
+    const retained = Array.from(real.livePanes()).filter(
+      (other) => other !== pane && other.webglAddon
+    )
+    real.livePanes = liveSubset(owner, retained)
+  }
+  const preferredPaneId = owner.getActivePane()?.id
+  const existing = retainedEntries.find((entry) => entry.owner === owner && entry.speculative)
+  if (existing) {
+    existing.livePanes = liveSubset(owner, [...existing.livePanes(), pane])
+    existing.preferredPaneId = preferredPaneId
+    existing.hovered ||= hovered
+  } else {
+    retainedEntries.push({
+      owner,
+      livePanes: liveSubset(owner, [pane]),
+      preferredPaneId,
+      detachDomOnEvict: true,
+      speculative: true,
+      hovered
+    })
+  }
+}
+
+export function expireHiddenWebglPrewarm(owner: PrewarmManager): void {
+  const index = retainedEntries.findIndex((entry) => entry.owner === owner && entry.speculative)
+  // Reuse a completed hover until pressure, without promoting it ahead of real tabs.
+  const cached = retainedEntries[index]
+  if (cached && (!cached.hovered || !liveContextCount(cached))) {
+    retainedEntries.splice(index, 1)
+  }
+  const real = retainedEntries.find((entry) => entry.owner === owner && !entry.speculative)
+  const retained = new Set(real?.livePanes())
+  if (cached?.hovered) {
+    for (const pane of cached.livePanes()) {
+      retained.add(pane)
+    }
+  }
+  owner.forEachInternalPane((pane) => {
+    if (!retained.has(pane) && pane.webglAddon) {
+      disposePaneContext(pane)
+    }
+  })
+}
+
+function rejectOwner(existingIndex: number): false {
+  if (existingIndex !== -1) {
+    retainedEntries.splice(existingIndex, 1)
   }
   return false
 }
 
-function disposeEntryContexts(entry: RetainedHiddenEntry): void {
-  for (const pane of entry.livePanes()) {
-    pane.webglAttachmentDeferred = true
-    if (pane.webglAddon || entry.detachDomOnEvict) {
-      pane.ligaturesAddon?.clearCache?.()
-      disposeWebgl(pane, { detachDomRenderer: true })
-    }
-  }
-}
-
-function stripOrdinaryPanesFromEntry(
+function upsertEntry(
   entry: RetainedHiddenEntry,
-  needed: number,
-  isSync: SyncFramePredicate
-): number {
-  let freed = 0
-  for (const pane of entry.livePanes()) {
-    if (freed >= needed) {
-      break
-    }
-    if (pane.webglAddon && !isSync(pane)) {
-      pane.webglAttachmentDeferred = true
-      pane.ligaturesAddon?.clearCache?.()
-      disposeWebgl(pane, { detachDomRenderer: true })
-      freed += 1
-    }
+  existingIndex: number,
+  preservePosition: boolean
+): void {
+  if (preservePosition && existingIndex !== -1) {
+    retainedEntries[existingIndex] = entry
+    return
   }
-  return freed
-}
-
-function stripAnyPanesFromEntry(entry: RetainedHiddenEntry, needed: number): number {
-  let freed = 0
-  for (const pane of entry.livePanes()) {
-    if (freed >= needed) {
-      break
-    }
-    if (pane.webglAddon) {
-      pane.webglAttachmentDeferred = true
-      pane.ligaturesAddon?.clearCache?.()
-      disposeWebgl(pane, { detachDomRenderer: true })
-      freed += 1
-    }
+  if (existingIndex !== -1) {
+    retainedEntries.splice(existingIndex, 1)
   }
-  return freed
-}
-
-function findOldestNonSyncEntryIndex(
-  skipOwner: HiddenWebglRetentionOwner | undefined,
-  isSync: SyncFramePredicate
-): number {
-  for (let i = 0; i < retainedEntries.length; i++) {
-    const entry = retainedEntries[i]
-    if (entry.owner !== skipOwner && !hasAnyProtectedSyncPane(entry, isSync)) {
-      return i
-    }
-  }
-  return -1
-}
-
-function removeEntry(owner: HiddenWebglRetentionOwner): void {
-  const index = retainedEntries.findIndex((entry) => entry.owner === owner)
-  if (index !== -1) {
-    retainedEntries.splice(index, 1)
-  }
+  retainedEntries.push(entry)
 }
 
 /** Retain live addons on hide, evicting least-recently-hidden owners under the cap. True tells callers to skip disposal. */
@@ -135,7 +199,8 @@ export function tryRetainHiddenPanesWebgl(
     maxContexts: number
     preserveOrderIfRetained?: boolean
     detachDomOnEvict?: boolean
-    isSync?: SyncFramePredicate
+    preferredPaneId?: number | null
+    spareOnly?: boolean
   }
 ): boolean {
   // Prune zero-context entries so disposed/minimized owners cannot accumulate unbounded bookkeeping.
@@ -144,6 +209,10 @@ export function tryRetainHiddenPanesWebgl(
   for (let i = retainedEntries.length - 1; i >= 0; i--) {
     const other = retainedEntries[i]
     if (other.owner === owner) {
+      if (other.speculative && !options.spareOnly) {
+        retainedEntries.splice(i, 1)
+        continue
+      }
       existingIndex = i
       continue
     }
@@ -159,142 +228,62 @@ export function tryRetainHiddenPanesWebgl(
   }
 
   const preservePosition = existingIndex !== -1 && options.preserveOrderIfRetained === true
-  const { maxContexts } = options
-  const detachDomOnEvict =
-    options.detachDomOnEvict ??
-    (existingIndex !== -1 ? retainedEntries[existingIndex].detachDomOnEvict : false)
-  const entry: RetainedHiddenEntry = { owner, livePanes, detachDomOnEvict }
-  const ownCount = liveContextCount(entry)
-  // Dispose empty/oversized owners normally so one tab cannot thrash all retained siblings.
-  if (ownCount === 0 || ownCount > maxContexts) {
-    if (existingIndex !== -1) {
-      retainedEntries.splice(existingIndex, 1)
-    }
-    return false
+  const maxContexts = Math.max(0, options.maxContexts)
+  const existingEntry = existingIndex !== -1 ? retainedEntries[existingIndex] : undefined
+  const entry: RetainedHiddenEntry = {
+    owner,
+    livePanes,
+    detachDomOnEvict: options.detachDomOnEvict ?? existingEntry?.detachDomOnEvict ?? false,
+    preferredPaneId: options.preferredPaneId ?? existingEntry?.preferredPaneId,
+    speculative: options.spareOnly === true
   }
 
-  // Fast path: skip DEC-2026 backlog scans whenever everything fits the cap.
-  if (otherTotal + ownCount <= maxContexts) {
-    if (preservePosition) {
-      retainedEntries[existingIndex] = entry
-    } else {
-      if (existingIndex !== -1) {
-        retainedEntries.splice(existingIndex, 1)
-      }
-      retainedEntries.push(entry)
+  let ownCount = liveContextCount(entry)
+  if (entry.speculative) {
+    const spare = maxContexts - otherTotal
+    if (ownCount === 0 || spare <= 0) {
+      return rejectOwner(existingIndex)
     }
+    if (ownCount > spare) {
+      trimIncomingEntryToLimit(entry, ownCount, spare, createFrameStateReader())
+    }
+    upsertEntry(entry, existingIndex, preservePosition)
     return true
   }
 
-  const isSync = options.isSync ?? createSyncFramePredicate()
-
-  // Preflight: scan existing retained owners first and stop as soon as enough ordinary panes cover overflow;
-  // only scan incoming panes if existing protected DEC-2026 panes would force rejecting an ordinary incoming owner.
-  const overflow = otherTotal + ownCount - maxContexts
-  let evictableOrdinary = 0
-  let protectedSyncCount = 0
-  for (const other of retainedEntries) {
-    if (other.owner === owner) {
-      continue
-    }
-    for (const pane of other.livePanes()) {
-      if (!pane.webglAddon) {
-        continue
-      }
-      if (isSync(pane)) {
-        protectedSyncCount += 1
-        if (protectedSyncCount + ownCount > maxContexts) {
-          if (!hasAnyProtectedSyncPane(entry, isSync)) {
-            if (existingIndex !== -1) {
-              retainedEntries.splice(existingIndex, 1)
-            }
-            return false
-          }
-          // Incoming owner holds at least one synchronized pane; proceed to eviction/stripping.
-          evictableOrdinary = overflow
-          break
-        }
-      } else {
-        evictableOrdinary += 1
-        if (evictableOrdinary >= overflow) {
-          break
-        }
-      }
-    }
-    if (evictableOrdinary >= overflow) {
-      break
-    }
+  // Trim oversized splits in place before ordinary LRU eviction, including on a reduced worktree cap.
+  const frameState = createFrameStateReader()
+  if (ownCount > maxContexts) {
+    trimIncomingEntryToLimit(entry, ownCount, maxContexts, frameState)
+    ownCount = liveContextCount(entry)
   }
 
-  if (preservePosition) {
-    retainedEntries[existingIndex] = entry
+  // Real hides enforce reduced caps even when this owner cannot be admitted.
+  if (ownCount > 0) {
+    upsertEntry(entry, existingIndex, preservePosition)
   } else {
-    if (existingIndex !== -1) {
-      retainedEntries.splice(existingIndex, 1)
-    }
-    retainedEntries.push(entry)
+    rejectOwner(existingIndex)
   }
-
-  let total = otherTotal + ownCount
-  let evictedSelf = false
-  // 1. Evict oldest purely ordinary owners first.
-  while (total > maxContexts) {
-    const idx = findOldestNonSyncEntryIndex(preservePosition ? undefined : owner, isSync)
-    if (idx === -1) {
-      break
-    }
-    const [evicted] = retainedEntries.splice(idx, 1)
-    total -= liveContextCount(evicted)
-    if (evicted === entry) {
-      evictedSelf = true
-    } else {
-      disposeEntryContexts(evicted)
-    }
+  let excess = otherTotal + ownCount - maxContexts
+  if (excess <= 0) {
+    return ownCount > 0
   }
-  // 2. Strip ordinary panes from mixed owners (oldest existing first, then incoming) before sacrificing any DEC-2026 frame.
-  if (total > maxContexts) {
-    for (let i = 0; i < retainedEntries.length && total > maxContexts; i++) {
-      const candidate = retainedEntries[i]
-      if (candidate.owner === owner) {
-        continue
-      }
-      total -= stripOrdinaryPanesFromEntry(candidate, total - maxContexts, isSync)
-    }
+  excess = reclaimRetentionTier(retainedEntries, excess, frameState, { speculative: true })
+  if (excess > 0) {
+    reclaimRetentionTier(retainedEntries, excess, frameState, {
+      speculative: false,
+      incoming: entry,
+      preservePosition
+    })
   }
-  if (!evictedSelf && total > maxContexts) {
-    total -= stripOrdinaryPanesFromEntry(entry, total - maxContexts, isSync)
-  }
-  // 3. Only if synchronized frames themselves exceed the cap, strip just enough oldest individual contexts instead of evicting whole split tabs.
-  if (total > maxContexts) {
-    for (let i = 0; i < retainedEntries.length && total > maxContexts;) {
-      const candidate = retainedEntries[i]
-      if (candidate.owner === owner) {
-        i += 1
-        continue
-      }
-      total -= stripAnyPanesFromEntry(candidate, total - maxContexts)
-      if (liveContextCount(candidate) === 0) {
-        retainedEntries.splice(i, 1)
-        if (candidate.detachDomOnEvict) {
-          disposeEntryContexts(candidate)
-        }
-      } else {
-        i += 1
-      }
-    }
-  }
-  if (evictedSelf) {
-    return false
-  }
-  const retainedCount = liveContextCount(entry)
-  if (retainedCount === 0) {
-    removeEntry(owner)
-    return false
-  }
-  return true
+  return retainedEntries.includes(entry)
 }
 
 /** Drop retention bookkeeping on reveal/destroy; never disposes live addons. */
 export function releaseHiddenWebglRetention(owner: HiddenWebglRetentionOwner): void {
-  removeEntry(owner)
+  for (let i = retainedEntries.length - 1; i >= 0; i--) {
+    if (retainedEntries[i].owner === owner) {
+      retainedEntries.splice(i, 1)
+    }
+  }
 }

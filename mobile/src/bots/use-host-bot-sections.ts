@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import type { LastVisitedWorktreeOnHost } from '../worktree/row-presentation/host-list-highlight'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -14,11 +15,17 @@ import {
   type HostBotSections
 } from './host-bot-sections'
 import { drawBotRow } from './host-bot-row-draw'
-import { useBotPurposes } from './use-bot-purposes'
-import { useHostBotChatListInputs } from './use-host-bot-chat-trees'
+import { useBotPurposes } from './create/use-bot-purposes'
+import { keptBotRowsFamily, keptBots, useKeepBots } from './hosts/kept-bot-lists'
+import { useHostBotChatListInputs } from './chat-tree/use-host-bot-chat-trees'
 import { usePublishedBotStatuses } from './use-published-bot-statuses'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { HOST_BOTS_PAUSED_OPEN_KEY, useHostBotListOpens } from './host-bot-list-opens-store'
+import { hasWorktreeAgentState } from '../worktree/workspace-list/workspace-list-ordering'
+import { useSlowPendingKeys } from '../host-screen/workspace-list/use-slow-pending-keys'
+
+const BOTS_LOADING_DELAY_MS = 200
+const NO_PENDING_KEYS: ReadonlySet<string> = new Set()
 
 /** The host list's Bots section, drawn from every host's bots, their chats and the list's search. */
 export function useHostBotSections(args: {
@@ -28,6 +35,12 @@ export function useHostBotSections(args: {
   hostId: string | undefined
   hostCapabilities: readonly string[]
   listings: readonly HostBotListing[]
+  /** A computer has answered on this visit; until then the listings are what the last one kept. */
+  listingsLive: boolean
+  /** First bot reads or relay discovery are still in flight for this screen. */
+  loading?: boolean
+  /** Relay discovery completed with no fresh snapshot for this connection. */
+  discoveryFailed?: boolean
   rows: readonly Worktree[]
   collapsedGroups: ReadonlySet<string>
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
@@ -39,6 +52,8 @@ export function useHostBotSections(args: {
 }): HostBotSections {
   const {
     listings,
+    loading = false,
+    discoveryFailed = false,
     rows,
     collapsedGroups,
     repoHostIdByRepoId,
@@ -47,6 +62,12 @@ export function useHostBotSections(args: {
     lastVisited,
     paused = false
   } = args
+  const loadingKey = `bots:loading:${args.hostId ?? ''}`
+  const pendingLoadingKeys = useMemo(
+    () => (loading && !paused ? new Set([loadingKey]) : NO_PENDING_KEYS),
+    [loading, paused, loadingKey]
+  )
+  const showLoading = useSlowPendingKeys(pendingLoadingKeys, BOTS_LOADING_DELAY_MS).has(loadingKey)
   const opens = useHostBotListOpens(args.hostId)
   const pausedOpen = opens.has(HOST_BOTS_PAUSED_OPEN_KEY)
   const searching = search.trim() !== ''
@@ -64,7 +85,6 @@ export function useHostBotSections(args: {
     paused
   })
   const t = useMobileTranslation()
-  // Read again each time a search over this computer's bots starts, as the desktop's does, so an edited purpose matches.
   const searchesOwnBots =
     searching &&
     listings.some(
@@ -73,17 +93,35 @@ export function useHostBotSections(args: {
         listing.hostId === LOCAL_EXECUTION_HOST_ID &&
         listing.bots.length > 0
     )
-  const purposes = useBotPurposes(searchesOwnBots && args.connected && !paused ? args.client : null)
+  const purposes = useBotPurposes(
+    args.client,
+    args.hostId,
+    LOCAL_EXECUTION_HOST_ID,
+    searchesOwnBots && args.connected && !paused
+  )
+  const queryClient = useQueryClient()
+  const rowsLive = useMemo(() => rows.some(hasWorktreeAgentState), [rows])
+  const live = rowsLive && args.listingsLive
+  const heldRows = useMemo(() => {
+    const kept = live ? null : keptBots(queryClient, keptBotRowsFamily, args.hostId)
+    return kept
+      ? { places: new Map(kept.order.map((key, at) => [key, at])), capped: new Set(kept.capped) }
+      : undefined
+  }, [live, queryClient, args.hostId])
   const sections = useMemo(
     () =>
       buildHostBotSections({
         rows,
         listings,
+        loading: loading && !paused,
+        showLoading,
+        discoveryFailed: discoveryFailed && !paused,
         collapsedGroups: folds,
         repoHostIdByRepoId,
         search,
         showPaused,
         pausedOpen,
+        heldRows,
         purposes,
         drawRow: drawBotRow(lastVisited),
         lineageStores: args.lineageStores,
@@ -93,11 +131,16 @@ export function useHostBotSections(args: {
     [
       rows,
       listings,
+      loading,
+      paused,
+      showLoading,
+      discoveryFailed,
       folds,
       repoHostIdByRepoId,
       search,
       showPaused,
       pausedOpen,
+      heldRows,
       purposes,
       lastVisited,
       args.lineageStores,
@@ -105,8 +148,21 @@ export function useHostBotSections(args: {
       t
     ]
   )
+  const drawnRows = useMemo(() => {
+    const all = sections.sections[0]?.data
+    return live && !searching && all
+      ? { order: botRowKeys(all), capped: botRowKeys(sections.capped?.data ?? all) }
+      : null
+  }, [sections, live, searching])
+  useKeepBots(keptBotRowsFamily, args.hostId, drawnRows)
   usePublishedBotStatuses(args.hostId, listings, sections.sections, paused)
   return sections
+}
+
+function botRowKeys(items: readonly WorkspaceListItem[]): string[] {
+  return items.flatMap(({ view }) =>
+    (view.botFacts || view.botGroupFacts) && view.sectionListKey ? [view.sectionListKey] : []
+  )
 }
 
 /** The list's folds with each bot's the phone's own: folded until opened here, open while searching. */

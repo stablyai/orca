@@ -8,11 +8,15 @@ import {
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
-const uploadSlotSchema = z.looseObject({ uploadId: z.string() })
 const storedAttachmentSchema = z.looseObject({
   path: z.string(),
   name: z.string(),
   byteLength: z.number()
+})
+
+const uploadSlotSchema = z.looseObject({
+  uploadId: z.string(),
+  committed: storedAttachmentSchema.optional()
 })
 
 const attachmentUploadStart = bindDeferredRpcOperation(
@@ -60,26 +64,38 @@ type MobileAgentSessionAttachmentRpcSender = Parameters<typeof attachmentUploadS
 
 export async function uploadMobileAgentSessionAttachment(
   client: MobileAgentSessionAttachmentRpcSender,
-  args: { sessionId: string; name: string; base64: string }
+  args: { sessionId: string; name: string; base64: string; pasteId?: string },
+  onAbortFailure?: (abort: () => Promise<unknown>) => void
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
-  const { uploadId } = attachmentUploadStart.interpret(
-    await attachmentUploadStart.request(client, {
-      ...agentSessionAttachmentUploadDestination(args.sessionId),
-      name: args.name,
-      byteLength: base64DecodedByteLength(args.base64)
-    })
+  // Phone pastes share a reconnect budget outside the individual requests.
+  const options = args.pasteId ? { failWhenDisconnected: true } : undefined
+  const { uploadId, committed } = attachmentUploadStart.interpret(
+    await attachmentUploadStart.request(
+      client,
+      {
+        ...agentSessionAttachmentUploadDestination(args.sessionId),
+        ...(args.pasteId ? { pasteId: args.pasteId } : {}),
+        name: args.name,
+        byteLength: base64DecodedByteLength(args.base64)
+      },
+      options
+    )
   )
+  if (args.pasteId && committed) {
+    return committed
+  }
   try {
     for (const chunk of agentSessionAttachmentAppends(args.base64)) {
       attachmentUploadAppend.interpret(
-        await attachmentUploadAppend.request(client, { uploadId, ...chunk })
+        await attachmentUploadAppend.request(client, { uploadId, ...chunk }, options)
       )
     }
     return attachmentUploadCommit.interpret(
-      await attachmentUploadCommit.request(client, { uploadId })
+      await attachmentUploadCommit.request(client, { uploadId }, options)
     )
   } catch (error) {
-    await attachmentUploadAbort.request(client, { uploadId }).catch(() => {})
+    const abort = () => attachmentUploadAbort.request(client, { uploadId }, options)
+    await abort().catch(() => onAbortFailure?.(abort))
     throw error
   }
 }

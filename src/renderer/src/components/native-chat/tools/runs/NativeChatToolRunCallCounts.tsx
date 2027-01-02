@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
+import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '#shared/native-chat/tools/native-chat-tool-activity'
 
 /** Count failures separately from calls interrupted by Stop. */
 export function NativeChatToolRunCallCounts({
@@ -45,14 +45,12 @@ export function NativeChatToolRunCallCounts({
   }
   return (
     /* Keep counts outside truncation and on the first summary line so narrow panes cannot hide outcomes. */
-    <span className="flex h-[1lh] shrink-0 items-center">
-      <span
-        aria-label={marks.map((mark) => mark.label).join(', ')}
-        className="shrink-0 font-sans text-xs tabular-nums text-chat-foreground-faint transition-colors group-hover/tool-run:text-chat-foreground"
-      >
-        <span aria-hidden> · </span>
-        {marks.map((mark) => mark.text).join(', ')}
-      </span>
+    <span
+      aria-label={marks.map((mark) => mark.label).join(', ')}
+      className="shrink-0 font-sans text-sm tabular-nums text-chat-foreground-faint transition-colors group-hover/tool-run:text-chat-foreground"
+    >
+      <span aria-hidden> · </span>
+      {marks.map((mark) => mark.text).join(', ')}
     </span>
   )
 }

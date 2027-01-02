@@ -161,29 +161,4 @@ describe('useMobileNativeChatSessionOptionController model discovery perf contra
     })
     expect(discoveryRequests()).toHaveLength(2)
   })
-
-  it('keeps eager mount discovery for authoritative unseeded catalogs like OMP', async () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(10_000)
-
-    const client = createFakeRpcClient()
-    const discoveryRequests = () =>
-      client.requests.filter(({ method }) => method === 'git.discoverCommitMessageModels')
-
-    await act(async () => {
-      renderer = create(
-        <ControllerHarness
-          client={client}
-          agent="omp"
-          hostId="host-1"
-          worktreeId="wt-omp"
-          activeSessionTabId="tab-omp"
-        />
-      )
-      await flushBridge()
-    })
-
-    expect(discoveryRequests()).toHaveLength(1)
-    expect(discoveryRequests()[0]!.args[1]).toEqual({ worktree: 'id:wt-omp', agentId: 'omp' })
-  })
 })

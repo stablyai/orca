@@ -8,14 +8,15 @@ import {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { HostOwnedIntegration } from '../../../../../shared/settings/host-owned-integrations'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
-import { useServerSettingValue } from '../../settings/host-scope/use-host-setting'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { HostOwnedIntegration } from '#shared/settings/host-owned-integrations'
+import { errorMessage } from '#shared/errors/error-message'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import {
+  useServerSettingValue,
+  useSettingsHostLabel
+} from '../../settings/host-scope/use-host-setting'
 import { integrationWriteCapability } from './integration-card-connection'
 
 const LOCAL_HOST_KEY = 'local'
@@ -31,8 +32,6 @@ export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg
   /** Changes when the picked host does; state made for one host must not outlive it. */
   hostKey: string
   hostLabel: string
-  /** The saved server's name, for the scope row; null for this computer. */
-  serverName: string | null
   remote: boolean
   status: Status
   checking: boolean
@@ -75,6 +74,7 @@ export type HostIntegrationAdapter<
   afterConnect: (result: ConnectResult, status: Status) => Status
   rereadAfterConnect?: (result: ConnectResult) => boolean
   afterTest: (result: ConnectResult, arg: TestArg, status: Status) => Status
+  rereadAfterTest?: (result: ConnectResult) => boolean
   afterDisconnect: (arg: DisconnectArg, status: Status) => Status
   rereadAfterDisconnect?: (arg: DisconnectArg, status: Status) => boolean
   failedResult: (error: string) => ConnectResult
@@ -114,8 +114,7 @@ export function useHostIntegrationConnection<
   const hostKey = environmentId
     ? `${environmentId}@${pairingRevision ?? ''}${connectionEpoch ? `/${connectionEpoch}` : ''}`
     : LOCAL_HOST_KEY
-  const serverName = useScopeServerName(target)
-  const hostLabel = serverName ?? getLocalExecutionHostLabel()
+  const hostLabel = useSettingsHostLabel(target)
   const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId ? isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry)) : true
   )
@@ -266,7 +265,6 @@ export function useHostIntegrationConnection<
   return {
     hostKey,
     hostLabel,
-    serverName,
     remote: environmentId !== null,
     // Nothing of the host is shown, or testable, until it has said whether it takes changes.
     status:
@@ -306,8 +304,10 @@ export function useHostIntegrationConnection<
       if (typeof admission === 'string') {
         return adapter.failedResult(admission)
       }
-      return applyChange(adapter.test(target, arg, admission.pin), (result, status) =>
-        adapter.afterTest(result, arg, status)
+      return applyChange(
+        adapter.test(target, arg, admission.pin),
+        (result, status) => adapter.afterTest(result, arg, status),
+        { shouldReread: adapter.rereadAfterTest }
       ).catch((error) => adapter.failedResult(errorMessage(error)))
     },
     disconnect: async (arg) => {

@@ -11,7 +11,7 @@ import {
   isConnectorSource,
   type AutomationEventSource
 } from '../automation-event-triggers'
-import { sameBotAgentSetup } from '../bots/bot-agent-setup'
+import { sameBotAgentSetup } from '../bots/settings/bot-agent-setup'
 import { botResultsPlace } from '../automation-bot-target'
 
 type PostedResultsTo = Extract<AutomationBotResultsTo, object>
@@ -24,7 +24,7 @@ export function withBotResultsPlace(resultsTo: PostedResultsTo, place: string): 
   return 'channel' in resultsTo ? { channel: place } : { linearIssue: place }
 }
 
-export type BotResultsToChoice = 'chat' | 'thread' | 'channel' | 'linear' | 'none'
+export type BotResultsToChoice = 'chat' | 'thread' | 'owner' | 'channel' | 'linear' | 'none'
 
 export function botResultsToChoice(resultsTo: AutomationBotResultsTo): BotResultsToChoice {
   if (typeof resultsTo !== 'object') {
@@ -41,6 +41,7 @@ export function botResultsToOf(choice: BotResultsToChoice): AutomationBotResults
       return { linearIssue: '' }
     case 'chat':
     case 'thread':
+    case 'owner':
     case 'none':
       return choice
   }
@@ -84,12 +85,31 @@ export function trimmedBotTarget(target: AutomationBotTarget): AutomationBotTarg
     : target
 }
 
-function resultsKey(target: AutomationBotTarget): string {
-  const { resultsTo } = target
-  if (typeof resultsTo !== 'object') {
-    return resultsTo
+export function isSameBotResultsTarget(
+  left: AutomationBotTarget,
+  right: AutomationBotTarget
+): boolean {
+  const a = left.resultsTo
+  const b = right.resultsTo
+  if (typeof a !== 'object' || typeof b !== 'object') {
+    return a === b
   }
-  return 'channel' in resultsTo ? `channel:${resultsTo.channel}` : `linear:${resultsTo.linearIssue}`
+  if (a.ref !== undefined && b.ref !== undefined) {
+    return a.ref === b.ref
+  }
+  return 'channel' in a
+    ? 'channel' in b && a.channel === b.channel
+    : 'linearIssue' in b && a.linearIssue === b.linearIssue
+}
+
+/** A chat belongs to its bot and supplies its own agent. */
+export function isSameBotRun(left: AutomationBotTarget, right: AutomationBotTarget): boolean {
+  return (
+    left.botId === right.botId &&
+    left.runsIn === right.runsIn &&
+    left.chat?.sessionId === right.chat?.sessionId &&
+    sameBotAgentSetup(left.agentSetup, right.agentSetup)
+  )
 }
 
 /** Unchanged targets are left out of an edit. */
@@ -99,12 +119,9 @@ export function isSameBotTarget(
 ): boolean {
   return (
     left !== undefined &&
-    left.botId === right.botId &&
-    left.runsIn === right.runsIn &&
-    left.chat?.sessionId === right.chat?.sessionId &&
-    resultsKey(left) === resultsKey(right) &&
+    isSameBotResultsTarget(left, right) &&
     Boolean(left.letBotReact) === Boolean(right.letBotReact) &&
-    sameBotAgentSetup(left.agentSetup, right.agentSetup)
+    isSameBotRun(left, right)
   )
 }
 

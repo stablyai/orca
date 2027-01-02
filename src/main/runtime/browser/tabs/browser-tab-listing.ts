@@ -1,6 +1,6 @@
-import { browserMemoryGeneration } from '../../../browser/guest-lifecycle/browser-page-memory'
-import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { browserMemoryGeneration } from '../../../browser/guest-lifecycle/browser-page-memory-state'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 /** A browser tab as the tab bar shows it, whether or not its page has loaded. */
 export type BrowserTabBarEntry = {
@@ -214,6 +214,11 @@ export function mergeBrowserTabListing(input: {
     generation: browserMemoryGeneration(tab.browserPageId),
     active: tab.active || (noneActive && tab.browserPageId === fallbackId)
   }))
+}
+
+/** The pages open in the front tab of their workspace's tab bar. */
+export function shownPageIds(tabBar: readonly BrowserTabBarEntry[]): Set<string> {
+  return new Set(tabBar.filter((entry) => entry.active).map((entry) => entry.browserPageId))
 }
 
 /** Map a copied workspace tab id (or browser workspace id) to its `browserPageId`; direct page ids win. */

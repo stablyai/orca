@@ -1,5 +1,5 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { BrowserLinkOpenAs } from '../../../../../../shared/browser/navigation/browser-link-opening-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { BrowserLinkOpenAs } from '#shared/browser/navigation/browser-link-opening-settings'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { getLinkPlacementSearchEntry } from './browser-link-routing-copy'
@@ -23,30 +23,28 @@ export function BrowserLinkPlacementSetting({
       description={entry.description}
       keywords={entry.keywords}
     >
-      <div className="ml-4 border-l border-border pl-4">
-        <SettingsRow
-          label={entry.title}
-          description={entry.description}
-          control={
-            <SettingsSegmentedControl<BrowserLinkOpenAs>
-              value={settings.openLinksInAppPlacement ?? 'split'}
-              onChange={(value) => updateSettings({ openLinksInAppPlacement: value })}
-              ariaLabel={entry.title}
-              size="sm"
-              options={[
-                {
-                  value: 'split',
-                  label: t('auto.components.settings.BrowserLinkPlacementSetting.split', 'Split')
-                },
-                {
-                  value: 'tab',
-                  label: t('auto.components.settings.BrowserLinkPlacementSetting.tab', 'Tab')
-                }
-              ]}
-            />
-          }
-        />
-      </div>
+      <SettingsRow
+        label={entry.title}
+        description={entry.description}
+        control={
+          <SettingsSegmentedControl<BrowserLinkOpenAs>
+            value={settings.openLinksInAppPlacement ?? 'split'}
+            onChange={(value) => updateSettings({ openLinksInAppPlacement: value })}
+            ariaLabel={entry.title}
+            size="sm"
+            options={[
+              {
+                value: 'split',
+                label: t('auto.components.settings.BrowserLinkPlacementSetting.split', 'Split')
+              },
+              {
+                value: 'tab',
+                label: t('auto.components.settings.BrowserLinkPlacementSetting.tab', 'Tab')
+              }
+            ]}
+          />
+        }
+      />
     </SearchableSetting>
   )
 }

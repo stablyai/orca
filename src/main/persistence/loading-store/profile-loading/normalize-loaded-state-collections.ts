@@ -2,23 +2,23 @@ import {
   decodeSavedLocalTerminalIds,
   decodeSavedLocalAutomationRun
 } from '../../restoring-sessions/saved-local-terminal-ids'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   normalizeProjectHostSetupRows,
   normalizeProjectRows
-} from '../../../../shared/project/catalog/project-catalog-row-normalization'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { parseWorkspaceSessionSalvaging } from '../../../../shared/workspace-session/workspace-session-salvage'
-import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../shared/workspace-session/workspace-session-browser-dedupe'
+} from '#shared/project/catalog/project-catalog-row-normalization'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { parseWorkspaceSessionSalvaging } from '#shared/workspace-session/workspace-session-salvage'
+import { dedupeWorkspaceSessionBrowserWorkspaces } from '#shared/workspace-session/workspace-session-browser-dedupe'
 import {
   backfillAutomationRunNumbers,
   pruneAutomationRuns
-} from '../../../../shared/automations/history/automation-run-retention'
+} from '#shared/automations/history/automation-run-retention'
 import {
   markLoadedAutomationRunsMalformed,
   markLoadedAutomationRunsUnchanged
 } from '../automation-state/automation-runs-change-tracker'
-import { repairAnsweredTogetherRun } from '../../../../shared/automations/history/automation-run-answered-together'
+import { repairAnsweredTogetherRun } from '#shared/automations/history/automation-run-answered-together'
 import { withoutTeammateWorkspaces } from '../../window-session-write'
 import {
   parseWorkspaceSessionsByHostId,

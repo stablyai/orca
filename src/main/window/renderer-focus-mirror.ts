@@ -1,4 +1,10 @@
 import { ipcMain, type IpcMainEvent, type WebContents } from 'electron'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import {
+  agentShortcutOverrides,
+  type AgentShortcutContext
+} from '#shared/keybindings/keybinding-feature-gates'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 
 type RendererFocusState = {
   markdownEditorFocused: boolean
@@ -7,10 +13,12 @@ type RendererFocusState = {
   floatingPanelFocused: boolean
   shortcutRecorderFocused: boolean
   sandboxedFrameFocused: boolean
+  hasActiveWorkspace: boolean
   onSandboxedFrameFocusChange?: (focused: boolean) => void
 }
 
-export type RendererFocusMirror = {
+type RendererFocusMirror = {
+  hasActiveWorkspace: () => boolean
   isFloatingPanelFocused: () => boolean
   isFloatingTerminalInputFocused: () => boolean
   isMarkdownEditorFocused: () => boolean
@@ -24,11 +32,21 @@ export type RendererFocusMirror = {
 const MARKDOWN_FOCUS_CHANNEL = 'ui:setMarkdownEditorFocused'
 const TERMINAL_INPUT_FOCUS_CHANNEL = 'ui:setTerminalInputFocused'
 const FLOATING_FOCUS_CHANNEL = 'ui:setFloatingFocus'
+const AGENT_SHORTCUT_CHANNEL = 'ui:setAgentShortcutContext'
 const SHORTCUT_RECORDER_FOCUS_CHANNEL = 'ui:setShortcutRecorderFocused'
 const SANDBOXED_FRAME_FOCUS_CHANNEL = 'ui:setSandboxedFrameFocused'
+const ACTIVE_WORKSPACE_CHANNEL = 'ui:setHasActiveWorkspace'
 
 const stateBySender = new Map<WebContents, RendererFocusState>()
 let sharedListenersInstalled = false
+
+export function isRendererShortcutRecorderFocused(webContents: WebContents): boolean {
+  return stateBySender.get(webContents)?.shortcutRecorderFocused === true
+}
+
+export function rendererHasActiveWorkspace(webContents: WebContents | null | undefined): boolean {
+  return webContents ? stateBySender.get(webContents)?.hasActiveWorkspace === true : false
+}
 
 function onMarkdownEditorFocused(event: IpcMainEvent, focused: unknown): void {
   const state = stateBySender.get(event.sender)
@@ -57,6 +75,58 @@ function onFloatingFocus(event: IpcMainEvent, rawState: unknown): void {
   state.floatingPanelFocused = panel || terminal
 }
 
+const shortcutsBySender = new Map<
+  WebContents,
+  {
+    context: AgentShortcutContext
+    cached?: { source: KeybindingOverrides } & ReturnType<typeof agentShortcutOverrides>
+  }
+>()
+
+export function hasAgentShortcutContexts(): boolean {
+  return shortcutsBySender.size > 0
+}
+
+function onAgentShortcutContext(event: IpcMainEvent, context: AgentShortcutContext | null): void {
+  if (!stateBySender.has(event.sender)) {
+    return
+  }
+  if (
+    context &&
+    (context.worktreeId === null || typeof context.worktreeId === 'string') &&
+    Array.isArray(context.disabled) &&
+    Array.isArray(context.floating) &&
+    context.disabled.every((id) => typeof id === 'string') &&
+    context.floating.every((id) => typeof id === 'string')
+  ) {
+    shortcutsBySender.set(event.sender, { context })
+  } else {
+    shortcutsBySender.delete(event.sender)
+  }
+}
+
+/** Apply only this window's agent preferences on top of main's feature gates. */
+export function rendererKeybindings(
+  renderer: WebContents | null | undefined,
+  overrides: KeybindingOverrides | undefined,
+  worktreeId?: string | null
+): KeybindingOverrides | undefined {
+  const scope = renderer && shortcutsBySender.get(renderer)
+  if (!scope || !overrides) {
+    return overrides
+  }
+  const floating = worktreeId
+    ? worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+    : stateBySender.get(renderer)?.floatingPanelFocused
+  if (worktreeId && !floating && worktreeId !== scope.context.worktreeId) {
+    return overrides
+  }
+  if (scope.cached?.source !== overrides) {
+    scope.cached = { source: overrides, ...agentShortcutOverrides(overrides, scope.context) }
+  }
+  return floating ? scope.cached.floating : scope.cached.active
+}
+
 function onShortcutRecorderFocused(event: IpcMainEvent, focused: unknown): void {
   const state = stateBySender.get(event.sender)
   if (state) {
@@ -79,6 +149,13 @@ function onSandboxedFrameFocused(event: IpcMainEvent, focused: unknown): void {
   }
 }
 
+function onHasActiveWorkspace(event: IpcMainEvent, active: unknown): void {
+  const state = stateBySender.get(event.sender)
+  if (state) {
+    state.hasActiveWorkspace = active === true
+  }
+}
+
 function ensureSharedListenersInstalled(): void {
   if (sharedListenersInstalled || typeof ipcMain?.on !== 'function') {
     return
@@ -88,8 +165,10 @@ function ensureSharedListenersInstalled(): void {
   ipcMain.on(MARKDOWN_FOCUS_CHANNEL, onMarkdownEditorFocused)
   ipcMain.on(TERMINAL_INPUT_FOCUS_CHANNEL, onTerminalInputFocused)
   ipcMain.on(FLOATING_FOCUS_CHANNEL, onFloatingFocus)
+  ipcMain.on(AGENT_SHORTCUT_CHANNEL, onAgentShortcutContext)
   ipcMain.on(SHORTCUT_RECORDER_FOCUS_CHANNEL, onShortcutRecorderFocused)
   ipcMain.on(SANDBOXED_FRAME_FOCUS_CHANNEL, onSandboxedFrameFocused)
+  ipcMain.on(ACTIVE_WORKSPACE_CHANNEL, onHasActiveWorkspace)
 }
 
 function uninstallSharedListenersIfEmpty(): void {
@@ -101,8 +180,10 @@ function uninstallSharedListenersIfEmpty(): void {
     ipcMain.removeListener(MARKDOWN_FOCUS_CHANNEL, onMarkdownEditorFocused)
     ipcMain.removeListener(TERMINAL_INPUT_FOCUS_CHANNEL, onTerminalInputFocused)
     ipcMain.removeListener(FLOATING_FOCUS_CHANNEL, onFloatingFocus)
+    ipcMain.removeListener(AGENT_SHORTCUT_CHANNEL, onAgentShortcutContext)
     ipcMain.removeListener(SHORTCUT_RECORDER_FOCUS_CHANNEL, onShortcutRecorderFocused)
     ipcMain.removeListener(SANDBOXED_FRAME_FOCUS_CHANNEL, onSandboxedFrameFocused)
+    ipcMain.removeListener(ACTIVE_WORKSPACE_CHANNEL, onHasActiveWorkspace)
   }
 }
 
@@ -118,6 +199,7 @@ export function installRendererFocusMirror(
     floatingPanelFocused: false,
     shortcutRecorderFocused: false,
     sandboxedFrameFocused: false,
+    hasActiveWorkspace: false,
     onSandboxedFrameFocusChange: options?.onSandboxedFrameFocusChange
   }
   stateBySender.set(contents, state)
@@ -128,6 +210,7 @@ export function installRendererFocusMirror(
     state.terminalInputFocused = false
     state.floatingTerminalInputFocused = false
     state.floatingPanelFocused = false
+    shortcutsBySender.delete(contents)
     state.shortcutRecorderFocused = false
     updateSandboxedFrameFocused(state, false)
   }
@@ -139,6 +222,7 @@ export function installRendererFocusMirror(
     }
     disposed = true
     reset()
+    state.hasActiveWorkspace = false
     if (stateBySender.get(contents) === state) {
       stateBySender.delete(contents)
     }
@@ -146,6 +230,7 @@ export function installRendererFocusMirror(
   }
 
   return {
+    hasActiveWorkspace: () => state.hasActiveWorkspace,
     isFloatingPanelFocused: () => state.floatingPanelFocused,
     isFloatingTerminalInputFocused: () => state.floatingTerminalInputFocused,
     isMarkdownEditorFocused: () => state.markdownEditorFocused,

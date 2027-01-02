@@ -1,11 +1,11 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralEditorSettingKeywords } from './general-editor-search'
 import type React from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   normalizeMarkdownDefaultViewMode,
   type MarkdownDefaultViewMode
-} from '../../../../../shared/editor/markdown/markdown-default-view-mode'
+} from '#shared/editor/markdown/markdown-default-view-mode'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -28,7 +28,7 @@ export function MarkdownDefaultViewSetting({
   )
   const description = t(
     'auto.components.settings.GeneralEditorSettingsSection.markdownDefaultViewDesc',
-    'The view Markdown files open in. Right-click the view switcher in a Markdown tab to change it there.'
+    'Right-click a Markdown tab’s view switcher to change its opening view.'
   )
 
   return (

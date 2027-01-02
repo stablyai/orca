@@ -4,7 +4,7 @@ import type { AppState } from '../../../types'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
 
 /** 'launch-record': the daemon's launch identity on reattach, which can outlive the process. */
-export type PaneForegroundAgentEvidence = 'process-read' | 'launch-record'
+type PaneForegroundAgentEvidence = 'process-read' | 'launch-record'
 
 export type PaneForegroundAgentEntry = {
   /** Recognized agent process in the pane's foreground; null when unknown. */
@@ -92,6 +92,20 @@ export const createPaneForegroundAgentSlice: StateCreator<
     })
   }
 })
+
+/** Foreground identity for tab precedence; launch records are excluded because they can outlive their process. */
+export function foregroundProcessAgent(
+  entry: PaneForegroundAgentEntry | undefined
+): TerminalAgent | null {
+  return entry?.agentEvidence === 'launch-record' ? null : (entry?.agent ?? null)
+}
+
+/** Daemon reattach launch identity; tab precedence ranks it below completed hooks and launch intent. */
+export function reattachLaunchRecordAgent(
+  entry: PaneForegroundAgentEntry | undefined
+): TerminalAgent | null {
+  return entry?.agentEvidence === 'launch-record' ? entry.agent : null
+}
 
 export function buildPaneForegroundAgentTabPrefixClearPatch(
   entries: Record<string, PaneForegroundAgentEntry>,

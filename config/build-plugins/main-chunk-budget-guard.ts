@@ -1,4 +1,10 @@
 import type { Plugin, Rollup } from 'vite'
+import { assertIntegrationsChunkIsolated } from './main-chunk-integrations-guard'
+import {
+  assertBrowserHubInLazyBrowserChunk,
+  assertBrowserHubOutOfPreWhenReady
+} from './main-chunk-browser-startup-guard'
+import { assertIsolatedLazyChunks } from './main-chunk-lazy-root-guard'
 import {
   assertDeferredPluginAndBackendReadyIsolation,
   collectChunkClosure
@@ -8,6 +14,7 @@ import {
   MAX_PRE_WHEN_READY_CHUNKS,
   MAX_TOTAL_MAIN_CHUNKS,
   MAX_UNPACKED_MAIN_CHUNKS,
+  PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
@@ -30,8 +37,15 @@ function isUnpackedMainChunkFile(fileName: string): boolean {
   return fileName.startsWith(`chunks/${UNPACKED_CHUNK_PREFIX}`) && fileName.endsWith('.js')
 }
 
-function isPackedLazyMainChunkFile(fileName: string): boolean {
+function isMainLazyChunkFile(fileName: string): boolean {
   return fileName.startsWith(`chunks/${PACKED_LAZY_CHUNK_PREFIX}`) && fileName.endsWith('.js')
+}
+
+function isAnyPackedLazyChunkFile(fileName: string): boolean {
+  return (
+    isMainLazyChunkFile(fileName) ||
+    (fileName.startsWith(`chunks/${PACKED_BACKEND_LAZY_CHUNK_PREFIX}`) && fileName.endsWith('.js'))
+  )
 }
 
 function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']): void {
@@ -69,8 +83,10 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'utility-worker-host-entry': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
   'workspace-space-scan-worker-entry': 264 * 1024,
-  'worktree-stat-worker-entry': 256 * 1024,
+  // Main had 1.5 KB free before the Windows helper's log redirect and pipe messages added 1.4 KB to shared worker code.
+  'page-metadata-worker-entry': 264 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
+  'browser-extension-manifest-worker-entry': 256 * 1024,
   'cdp-screenshot-stitch-worker-entry': 256 * 1024
 }
 
@@ -97,8 +113,8 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   // (#60825: 2.86 s of sync SQLite off main), then past 1040 KB with multi-window ownership code;
   // splitting that bucket per consumer is the real lever.
   'profile-state-writer-worker-entry': 1048 * 1024,
-  // Shares the packed-worker-zodfree bucket that multi-window ownership code grew by ~1 KB.
-  'codex-project-trust-worker-entry': 1032 * 1024,
+  // Shares packed-worker-zodfree, which grew ~1 KB for multi-window ownership and ~1.4 KB for the Windows helper.
+  'codex-project-trust-worker-entry': 1040 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
   'computer-sidecar': 1024 * 1024,
@@ -107,6 +123,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'wsl-transcript-fs-process-entry': 1024 * 1024,
   // Own packed-worker-stt bucket (~38 KB closure); keep it off the shared zod-free bucket.
   'stt-worker': 128 * 1024,
+  'speech-migration-worker-entry': 128 * 1024,
   'warp-theme-parser-worker': 512 * 1024
 }
 
@@ -118,10 +135,11 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
     number
   >
 > = {
-  'runtime-environment-store-worker-entry': 1650 * 1024,
-  'bots-db-worker-entry': 1700 * 1024,
-  'foreign-sqlite-reader-entry': 1800 * 1024,
-  'journal-sql-worker-entry': 2850 * 1024,
+  // About 180 KB of room each: less than node-worker-zodfree, so an import that brings that chunk back fails.
+  'runtime-environment-store-worker-entry': 1250 * 1024,
+  'bots-db-worker-entry': 1350 * 1024,
+  'foreign-sqlite-reader-entry': 1600 * 1024,
+  'journal-sql-worker-entry': 2650 * 1024,
   'journal-sql-reader-entry': 2600 * 1024,
   // Own node-cli-profile-startup chunk keeps unrelated CLI startup code out (~2,170 KiB closure).
   'orca-profiles/profile-index-store': 2400 * 1024
@@ -199,9 +217,31 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         )
       }
 
-      assertDeferredPluginAndBackendReadyIsolation(allMainChunks, byFileName, (id) =>
-        this.getModuleInfo(id)
+      const guardedEntries = ['index', 'backend-entry']
+        .map((name) => entryByName.get(name))
+        .filter((entry): entry is OutputChunk => entry !== undefined)
+      assertDeferredPluginAndBackendReadyIsolation(
+        allMainChunks,
+        byFileName,
+        (id) => this.getModuleInfo(id),
+        guardedEntries
       )
+      assertIsolatedLazyChunks(allMainChunks, byFileName)
+      assertIntegrationsChunkIsolated(allMainChunks, byFileName)
+      assertBrowserHubInLazyBrowserChunk(byFileName)
+
+      const backendEntry = entryByName.get('backend-entry')
+      if (backendEntry) {
+        const leakedBackendLazy = collectChunkClosure(backendEntry, byFileName, false).filter(
+          (chunk) => isAnyPackedLazyChunkFile(chunk.fileName)
+        )
+        if (leakedBackendLazy.length > 0) {
+          throw new Error(
+            `[main-chunk-budget-guard] lazy chunk(s) entered backend-entry synchronous startup closure: ` +
+              `${leakedBackendLazy.map((c) => c.fileName).join(', ')}`
+          )
+        }
+      }
 
       const indexEntry = entryByName.get('index')
       let preWhenReadyChunks: OutputChunk[] = []
@@ -219,7 +259,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         }
 
         const leakedLazy = preWhenReadyChunks.filter((chunk) =>
-          isPackedLazyMainChunkFile(chunk.fileName)
+          isAnyPackedLazyChunkFile(chunk.fileName)
         )
         if (leakedLazy.length > 0) {
           throw new Error(
@@ -228,10 +268,12 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
           )
         }
 
+        assertBrowserHubOutOfPreWhenReady(preWhenReadyChunks)
+
         const allIndexChunks = collectChunkClosure(indexEntry, byFileName, true).filter((chunk) =>
           isMainChunkFile(chunk.fileName)
         )
-        lazyChunks = allIndexChunks.filter((chunk) => isPackedLazyMainChunkFile(chunk.fileName))
+        lazyChunks = allIndexChunks.filter((chunk) => isMainLazyChunkFile(chunk.fileName))
         if (lazyChunks.length === 0) {
           throw new Error(
             `[main-chunk-budget-guard] expected deferred ${PACKED_LAZY_CHUNK_PREFIX}* chunks in ` +

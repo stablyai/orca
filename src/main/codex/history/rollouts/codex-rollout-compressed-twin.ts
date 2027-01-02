@@ -1,11 +1,12 @@
 import type { BigIntStats, Dirent, Stats } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { parseCodexRolloutThreadId } from './codex-rollout-thread-id'
 
 export const COMPRESSED_ROLLOUT_SUFFIX = '.zst'
+export const CODEX_ROLLOUT_FILE_NAME_PATTERN = /^rollout-.+\.jsonl(?:\.zst)?$/
 
 /** The rollout's other form: `X.jsonl` for `X.jsonl.zst` and the reverse. */
 export function rolloutTwinPath(path: string): string {
@@ -14,7 +15,7 @@ export function rolloutTwinPath(path: string): string {
     : `${path}${COMPRESSED_ROLLOUT_SUFFIX}`
 }
 
-export type RolloutTwinStats =
+type RolloutTwinStats =
   | Pick<BigIntStats, 'size' | 'mtimeNs' | 'isFile'>
   | Pick<Stats, 'size' | 'mtimeMs' | 'isFile'>
 
@@ -108,7 +109,7 @@ export async function isRolloutTwinKeptFromStore(from: string, to: string): Prom
 }
 
 /** Plain-form paths of the rollouts under `folder` present in both forms, at most `limit`. */
-export async function listRolloutTwinPairs(folder: string, limit = Infinity): Promise<string[]> {
+async function listRolloutTwinPairs(folder: string, limit = Infinity): Promise<string[]> {
   let entries: Dirent[]
   try {
     entries = await readdir(folder, { withFileTypes: true })

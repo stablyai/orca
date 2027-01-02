@@ -4,7 +4,7 @@ import {
   isPerfNoticeOff,
   type PerfNoticeId
 } from '../../../../../shared/perf-notices/perf-notice-settings'
-import { setPerfNoticeOff } from '@/components/perf-notices/perf-notice-opt-out'
+import { setPerfNoticeOff } from '@/components/settings/notifications/perf-notice-opt-out'
 import { useTranslate } from '@/i18n/use-translate'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 
@@ -39,7 +39,7 @@ export function PerfNoticeToggles({ settings }: { settings: GlobalSettings }): R
         label={t('settings.notifications.perfNotices.orcaChatHistory.label', 'Large chat history')}
         description={t(
           'settings.notifications.perfNotices.orcaChatHistory.description',
-          'Suggest deleting Orca chats with their workspace when chat history grows large.'
+          'Suggest deleting chats with their workspace when history takes up too much space.'
         )}
         checked={!isPerfNoticeOff(settings, 'orca-chat-history')}
         onToggle={() => toggle('orca-chat-history')}

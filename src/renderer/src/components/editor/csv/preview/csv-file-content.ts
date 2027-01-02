@@ -1,12 +1,12 @@
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
   statRuntimeReadTarget,
   type RuntimeFileSnapshot
 } from '@/runtime/files/reads/runtime-file-range-client'
 import type { FileContent } from '../../loading/editor-panel-content-types'
 
-import { CSV_PAGED_PREVIEW_BYTES } from '../csv-file-limits'
+import { CSV_PAGED_PREVIEW_BYTES } from '@/lib/editor/csv/csv-file-limits'
 
 export type CsvFilePreview = { readArgs: RuntimeFileReadArgs; snapshot: RuntimeFileSnapshot }
 
@@ -55,5 +55,5 @@ export async function readEditorCsvFileContent(
       return { content: '', isBinary: false, csvPreview: { readArgs: args, snapshot } }
     }
   }
-  return readRuntimeFileContent(args)
+  return readEditorRuntimeFileContent(args)
 }

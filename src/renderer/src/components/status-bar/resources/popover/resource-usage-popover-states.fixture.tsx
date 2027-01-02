@@ -4,13 +4,13 @@ import type {
   ChatAgentMemory,
   MemorySnapshot,
   WorktreeMemory
-} from '../../../../../../shared/diagnostics/process-stats-types'
-import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import type { WorkspaceSpaceAnalysis } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/diagnostics/process-stats-types'
+import type { PtyListedSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
+import type { WorkspaceSpaceAnalysis } from '#shared/workspace-disk-space/workspace-space-types'
 import type { AppState } from '../../../../store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { makeWorktree } from '../../../../store/slices/worktrees/worktree.test-fixture'
 
 const GiB = 1024 * 1024 * 1024
@@ -276,11 +276,13 @@ function selectResourceTab(index: 1 | 2 | 3): void {
 }
 
 async function openResourcePopover(frame: HTMLElement, width: number): Promise<HTMLElement | null> {
-  frame.querySelector<HTMLButtonElement>('button[data-resource-manager-trigger]')?.click()
-  for (let i = 0; i < 20; i++) {
+  const trigger = frame.querySelector<HTMLButtonElement>('button[data-resource-manager-trigger]')
+  trigger?.dispatchEvent(new PointerEvent('pointerenter', { bubbles: true }))
+  trigger?.click()
+  for (let i = 0; i < 60; i++) {
     await new Promise(requestAnimationFrame)
     const popover = document.querySelector<HTMLElement>('[data-slot="popover-content"]')
-    if (popover) {
+    if (popover && popover.querySelector('[role="tab"]')) {
       popover.style.width = `${width}px`
       popover.style.maxHeight = '560px'
       return popover

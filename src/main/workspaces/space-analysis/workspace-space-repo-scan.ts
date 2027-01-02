@@ -1,19 +1,20 @@
-import type { Store } from '../../persistence/loading-store/store'
+import { composeWorktreeId } from '#shared/worktree/id'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { platform } from 'node:process'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
 import type {
   WorkspaceSpaceRepoSummary,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceScanStatus,
   WorkspaceSpaceWorktree
-} from '../../../shared/workspace-disk-space/workspace-space-types'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import { getRepoOwnedWorktreeMeta } from '../catalog/worktree-metadata-ownership'
 import {
@@ -21,7 +22,7 @@ import {
   resolveGitRouteForHost
 } from '../../providers/execution-host-provider-dispatch'
 import { createFolderWorktree, listRepoWorktrees } from '../catalog/repo-worktrees'
-import { mergeWorktree } from '../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../catalog/worktree-metadata-merge'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import {
   WorkspaceSpaceScanCancelledError,
@@ -42,6 +43,7 @@ type WorktreeListResult =
 export type WorkspaceSpaceAnalyzeOptions = {
   signal?: AbortSignal
   scanId?: string
+  hostOwnedOnly?: boolean
   onProgress?: (progress: WorkspaceSpaceScanProgress) => void
 }
 
@@ -49,7 +51,7 @@ export type WorkspaceSpaceScanLimiters = {
   localWorktree: AsyncLimiter
 }
 
-export type WorkspaceSpaceRepoScanResult = {
+type WorkspaceSpaceRepoScanResult = {
   summary: WorkspaceSpaceRepoSummary
   worktrees: WorkspaceSpaceWorktree[]
 }
@@ -82,7 +84,7 @@ export function summarizeWorkspaceSpaceRows(
 }
 
 async function listWorktreesForSpaceScan(
-  store: Store,
+  store: RuntimeStore,
   repo: Repo,
   signal?: AbortSignal
 ): Promise<WorktreeListResult> {
@@ -136,13 +138,15 @@ function reportProgress(
   })
 }
 
-function mergeForSpaceScan(repo: Repo, gitWorktree: GitWorktreeInfo, store: Store): Worktree {
-  const worktreeId = `${repo.id}::${gitWorktree.path}`
+function mergeForSpaceScan(
+  repo: Repo,
+  gitWorktree: GitWorktreeInfo,
+  store: RuntimeStore
+): Worktree {
+  const worktreeId = composeWorktreeId(repo.id, gitWorktree.path)
   const executionHostId = getRepoExecutionHostId(repo)
   const repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
-  const allMeta = store.getAllWorktreeMeta?.()
-  const legacyMeta = store.getWorktreeMeta?.(worktreeId)
-  const metaById = allMeta ?? (legacyMeta ? { [worktreeId]: legacyMeta } : {})
+  const metaById = store.getAllWorktreeMeta()
   const meta =
     readWorktreeMetaForHost(store, worktreeId, executionHostId) ??
     getRepoOwnedWorktreeMeta(repo, worktreeId, metaById, repoOwnerCount)
@@ -152,7 +156,7 @@ function mergeForSpaceScan(repo: Repo, gitWorktree: GitWorktreeInfo, store: Stor
 export async function scanWorkspaceSpaceRepo(args: {
   repo: Repo
   scannedAt: number
-  store: Store
+  store: RuntimeStore
   limiters: WorkspaceSpaceScanLimiters
   progress: WorkspaceSpaceScanProgress
   options: WorkspaceSpaceAnalyzeOptions
@@ -221,7 +225,8 @@ export async function scanWorkspaceSpaceRepo(args: {
           )
         : await limiters.localWorktree(async () => {
             // A host paused mid-scan refuses every remaining worktree; don't `du` each one first.
-            const paused = heavyWorkersPauseMessage()
+            const state = heavyWorkersPauseMessage()
+            const paused = state instanceof Promise ? await state : state
             if (paused) {
               return createUnavailableWorkspaceSpaceRow(repo, worktree, scannedAt, 'error', paused)
             }

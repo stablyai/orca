@@ -1,4 +1,11 @@
 import * as z from 'zod'
+import type {
+  BotArrivalState,
+  BotDeparture,
+  BotHandOver,
+  BotMark,
+  BotOldOwner
+} from '../bots/move/bot-move'
 import { RuntimeHostDescriptorSchema } from '../remote-runtime/host-status/runtime-host-descriptor'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BotCreate } from './bots-lifecycle-params'
@@ -10,6 +17,7 @@ export type BotOfferKey = z.infer<typeof BotOfferKey>
 
 export const BotRemoteOfferCreateParams = lazyZodSchema(() =>
   BotCreate.omit({
+    clientWriteId: true,
     fromOffer: true,
     fromShare: true,
     handOff: true,
@@ -68,6 +76,11 @@ export type BotOfferDestinationState = {
 export type BotOfferRows = {
   botOfferSource: BotOfferSourceState
   botOfferDestination: BotOfferDestinationState
+  botArrival: BotArrivalState
+  botMark: BotMark
+  botDeparture: BotDeparture
+  botOldOwner: BotOldOwner
+  botHandOver: BotHandOver
 }
 
 export function botOfferSourceKey({ botId, offerId }: BotOfferKey): string {

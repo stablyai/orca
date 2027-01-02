@@ -1,16 +1,19 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { formatClipboardImagePasteError } from '@/components/terminal-pane/input/paste/terminal-paste-errors'
 import { resolveTerminalPasteRuntimeEnvironmentId } from '@/components/terminal-pane/input/paste/terminal-paste-runtime'
-import { clipboardEventImageFile } from '../../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
+import { clipboardEventImageFile } from '#shared/native-chat/input/composer/native-chat-clipboard-event'
 import { useNativeChatComposerAttachmentPreviews } from '@/components/native-chat/attachments/chips/use-native-chat-composer-attachment-previews'
-import type { NativeChatComposerImageAttachment } from '@/components/native-chat/attachments/chips/native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 
 const NO_PENDING: readonly NativeChatComposerImageAttachment[] = []
+
+const savedImages = (paths: readonly string[]): NativeChatComposerImageAttachment[] =>
+  paths.map((path) => ({ id: path, path }))
 
 /** Save where a terminal paste in this worktree would, so the agent can open the path. */
 function saveAnnotationClipboardImage(worktreeId: string): Promise<string | null> {
@@ -24,7 +27,10 @@ function saveAnnotationClipboardImage(worktreeId: string): Promise<string | null
   })
 }
 
-export function useBrowserAnnotationImages(worktreeId: string): {
+export function useBrowserAnnotationImages(
+  worktreeId: string,
+  initialPaths: readonly string[] = []
+): {
   images: NativeChatComposerImageAttachment[]
   imagePaths: string[]
   saving: boolean
@@ -33,7 +39,7 @@ export function useBrowserAnnotationImages(worktreeId: string): {
   resetImages: (paths?: readonly string[]) => void
 } {
   const mountedRef = useMountedRef()
-  const [images, setImages] = useState<NativeChatComposerImageAttachment[]>([])
+  const [images, setImages] = useState(() => savedImages(initialPaths))
   // Releases each clipboard preview once its image leaves the list or the field unmounts.
   const { previews, setPreview } = useNativeChatComposerAttachmentPreviews(images, NO_PENDING)
 
@@ -73,14 +79,19 @@ export function useBrowserAnnotationImages(worktreeId: string): {
   )
 
   const resetImages = useCallback((paths: readonly string[] = []): void => {
-    setImages(paths.map((path) => ({ id: path, path })))
+    setImages(savedImages(paths))
   }, [])
+
+  const imagePaths = useMemo(
+    () => images.flatMap((image) => (image.pending ? [] : [image.path])),
+    [images]
+  )
 
   return {
     images: images.map((image) =>
       previews.has(image.id) ? { ...image, previewUrl: previews.get(image.id) } : image
     ),
-    imagePaths: images.flatMap((image) => (image.pending ? [] : [image.path])),
+    imagePaths,
     saving: images.some((image) => image.pending),
     handlePaste,
     removeImage,

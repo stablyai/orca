@@ -1,20 +1,21 @@
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
-import type { RuntimeCreateAgentSessionResult } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   createAgentSessionCreateOperation,
   type AgentSessionCreateOperation
 } from '../../../../runtime/hosted-terminals/creation/agent-launch/agent-session-create-operation'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeTerminalWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
-import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
+import type { PaneAttachReply } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
 
 type PtyConnectOptions = Parameters<PtyTransport['connect']>[0]
 const modelLaunchOperations = new WeakMap<IpcPtyTransportOptions, AgentSessionCreateOperation>()
 
 /** Fence buffered state by PTY lifetime during connect; older hosts omit incarnationId, and later PtyConnectResult consumers do not need it. */
-export type IpcPtySpawnResponse = PtyConnectResult & {
+type IpcPtySpawnResponse = PtyConnectResult & {
   isReattach?: boolean
   incarnationId?: string
+  appliedCell?: PtyCellSize
   effectiveShellOverride?: string
   wslDistro?: string | null
 }
@@ -75,28 +76,24 @@ export async function spawnIpcPty(
       modelLaunchOperations.set(transportOptions, operation)
     }
     const created = await operation.run((clientOperationId) =>
-      callRuntimeRpc<RuntimeCreateAgentSessionResult>(
-        { kind: 'local' },
-        'terminal.createAgentSession',
-        {
-          clientOperationId,
-          worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
-          agent: 'opencode',
-          prompt: transportOptions.agentPrompt,
-          promptDelivery: transportOptions.agentPromptDelivery,
-          agentArgs: transportOptions.agentArgsOverride,
-          launchPreferences: transportOptions.agentLaunchPreferences,
-          startupCwd: transportOptions.cwd,
-          ...(transportOptions.trustWorktreeId
-            ? { trustWorktreeId: transportOptions.trustWorktreeId }
-            : {}),
-          placement: { tabId, leafId },
-          presentation: 'background',
-          ...(transportOptions.terminalKittyKeyboardProtocol === true
-            ? { terminalKittyKeyboardProtocol: true }
-            : {})
-        }
-      )
+      callRuntimeRpc({ kind: 'local' }, 'terminal.createAgentSession', {
+        clientOperationId,
+        worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
+        agent: 'opencode',
+        prompt: transportOptions.agentPrompt,
+        promptDelivery: transportOptions.agentPromptDelivery,
+        agentArgs: transportOptions.agentArgsOverride,
+        launchPreferences: transportOptions.agentLaunchPreferences,
+        startupCwd: transportOptions.cwd,
+        ...(transportOptions.trustWorktreeId
+          ? { trustWorktreeId: transportOptions.trustWorktreeId }
+          : {}),
+        placement: { tabId, leafId },
+        presentation: 'background',
+        ...(transportOptions.terminalKittyKeyboardProtocol === true
+          ? { terminalKittyKeyboardProtocol: true }
+          : {})
+      })
     )
     if (!created.terminal.ptyId) {
       throw new Error('agent_session_operation_unknown')
@@ -137,7 +134,16 @@ export async function spawnIpcPty(
   const spawnIntent = resumesAgent ? connectOptions.resumeSpawnIntent : undefined
   // Why: a reattach under an admitted session id must never stop the PTY it is reattaching.
   const replacesPtyId = admittedSessionId ? null : (connectOptions.claimReplacedPtyId?.() ?? null)
+  const cell =
+    !connectionId &&
+    !admittedSessionId &&
+    connectOptions.cols &&
+    connectOptions.rows &&
+    !(typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows'))
+      ? transportOptions.getCellSize?.('peek')
+      : undefined
   return window.api.pty.spawn({
+    ...(cell ? { cell } : {}),
     cols: connectOptions.cols ?? 80,
     rows: connectOptions.rows ?? 24,
     cwd,

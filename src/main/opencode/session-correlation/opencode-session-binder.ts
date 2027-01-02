@@ -2,22 +2,22 @@ import { resolveOpenCodeDataDirectory } from '../accounts/opencode-data-director
 import {
   bindOpenCodeSession,
   type OpenCodeSessionBinding
-} from '../../../shared/agent-hook-listener/opencode-session-registry'
+} from '#shared/agent-hook-listener/opencode-session-registry'
 import {
   correlateOpenCodeSessionOwners,
   type CorrelatedClient,
   type CorrelatedPane,
   type CorrelatedSession,
   type SessionOwnership
-} from '../../../shared/agent-hook-listener/opencode-session-correlation'
+} from '#shared/agent-hook-listener/providers/opencode-family/opencode-session-correlation'
 import type {
   BinderSessionRow,
   OpenCodeSessionCursor
 } from '../../foreign-sqlite-readers/opencode-binder-sessions-result'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { listRegisteredPtys } from '../../memory/pty-registry'
 import { isOpenCodeClientProcess, type ProcessIdentityRow } from './opencode-client-sweep'
-import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 
 // Bind shared OpenCode 1 serve/attach sessions to panes; database reads run in a foreign-SQLite worker.
 
@@ -29,7 +29,7 @@ export type BinderPaneSnapshot = {
   shellPid: number | null
 }
 
-export type BinderRoundDeps = {
+type BinderRoundDeps = {
   nowMs: number
   sessions: readonly BinderSessionRow[]
   panes: readonly BinderPaneSnapshot[]
@@ -38,7 +38,7 @@ export type BinderRoundDeps = {
   parentBySessionId: ReadonlyMap<string, string | null>
 }
 
-export type BinderRoundResult = {
+type BinderRoundResult = {
   ownerships: SessionOwnership[]
 }
 

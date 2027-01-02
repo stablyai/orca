@@ -1,26 +1,19 @@
-import {
-  appendChunkedAntigravityTranscripts,
-  completeAntigravityTranscriptPairs,
-  recordChunkOnlyAntigravityLogsDir
-} from './antigravity-transcript-candidates'
-import { recordAntigravityArtifactPath } from './antigravity-session-artifacts'
-import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { ANTIGRAVITY_HISTORY_ROOTS } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { homedir } from 'node:os'
-import { join, relative } from 'node:path'
-import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { join } from 'node:path'
+import type { AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   isAntigravityTranscriptPath,
   shouldDescendAntigravityBrainDirectory,
-  shouldDescendAntigravityLogsDirectory,
-  shouldDescendAntigravitySessionSlotDirectory,
-  shouldDescendAntigravitySessionSlotLogsDirectory
+  shouldDescendAntigravitySessionSlotDirectory
 } from './session-scanner-antigravity-paths'
-import { discoverFiles } from '../../discovery/session-scanner-discovery'
-import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
+import type { AiVaultAgentSource } from '../../discovery/ai-vault-agent-source'
 import type { AiVaultScanOptions, SessionFileDiscovery } from '../../session-scanner-types'
 import { scopeWalksAgentFiles } from '../../scope/session-scope-cwd'
+import type { PreparedOrcaJournalDiscovery } from '../orca-journal/session-scanner-orca-journal-sources'
+import { discoverAntigravitySessionSlotRoot } from './antigravity-slot-discovery'
 
-export function antigravityBrainRootDirs(
+function antigravityBrainRootDirs(
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[]
 ): string[] {
@@ -65,59 +58,30 @@ export function antigravityDiscoveries(
   options: AiVaultScanOptions,
   wslHomeDirs: readonly string[],
   limit: number,
-  issues: AiVaultScanIssue[]
+  issues: AiVaultScanIssue[],
+  preparedJournal?: Promise<PreparedOrcaJournalDiscovery | null>
 ): Promise<SessionFileDiscovery>[] {
   const keepScopeFiles = scopeWalksAgentFiles('antigravity', options.scopePaths)
-  const scanRoot = (rootDir: string, slotRoot: boolean): Promise<SessionFileDiscovery> => {
-    const antigravityArtifactPaths = new Map<string, string>()
-    const antigravityConversationIds = new Set<string>()
-    const chunkOnlyLogsDirs: string[] = []
-    return discoverFiles({
-      rootDir,
-      limit,
-      agent: 'antigravity',
-      issues,
-      extensions: [...ANTIGRAVITY_SESSION_SOURCE.extensions],
-      filePredicate: ANTIGRAVITY_SESSION_SOURCE.filePredicate,
-      directoryPredicate: slotRoot
-        ? shouldDescendAntigravitySessionSlotLogsDirectory
-        : shouldDescendAntigravityLogsDirectory,
-      onDirectoryEntries: (dirPath, entries) => {
-        const rel = slotRoot ? relative(rootDir, dirPath).split(/[\\/]/g) : null
-        const brainRoot = rel
-          ? rel.length >= 2 && rel[1] === 'brain'
-            ? join(rootDir, rel[0], 'brain')
-            : null
-          : rootDir
-        if (!brainRoot) {
-          return
-        }
-        if (dirPath === brainRoot) {
-          entries.forEach((e) => antigravityConversationIds.add(e.name))
-        }
-        recordAntigravityArtifactPath(antigravityArtifactPaths, brainRoot, dirPath, entries)
-        recordChunkOnlyAntigravityLogsDir(chunkOnlyLogsDirs, brainRoot, dirPath, entries)
-      },
-      keepScopeFiles,
-      statCache: options.statCache,
-      signal: options.signal
-    })
-      .then((discovery) =>
-        appendChunkedAntigravityTranscripts(
-          discovery,
-          chunkOnlyLogsDirs,
-          limit,
-          keepScopeFiles,
-          issues,
-          options.signal,
-          options.statCache
-        )
-      )
-      .then((discovery) => completeAntigravityTranscriptPairs(discovery, issues))
-      .then((discovery) => ({ ...discovery, antigravityArtifactPaths, antigravityConversationIds }))
-  }
   return [
-    ...antigravityBrainRootDirs(options, wslHomeDirs).map((rootDir) => scanRoot(rootDir, false)),
-    ...(options.antigravitySessionSlotsDirs ?? []).map((slotsRoot) => scanRoot(slotsRoot, true))
+    ...antigravityBrainRootDirs(options, wslHomeDirs).map((rootDir) =>
+      discoverAntigravitySessionSlotRoot({
+        slotsRoot: rootDir,
+        limit,
+        keepScopeFiles,
+        issues,
+        options,
+        standaloneBrain: true
+      })
+    ),
+    ...(options.antigravitySessionSlotsDirs ?? []).map((slotsRoot) =>
+      discoverAntigravitySessionSlotRoot({
+        slotsRoot,
+        limit,
+        keepScopeFiles,
+        issues,
+        options,
+        preparedJournal
+      })
+    )
   ]
 }

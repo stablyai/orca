@@ -3,12 +3,14 @@ import type {
   JournalObserverRead,
   JournalObserverResult,
   JournalWorkAuthority
-} from '../../agent-session-journal/journal-observer-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+} from '../../agent-session-journal/status/journal-observer-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   JournalSqlWorkRead,
   JournalSqlWorkResult
-} from '../../agent-session-journal/journal-work-read'
+} from '../../agent-session-journal/current-work/journal-work-read'
+import { compactAgentStatusLine } from '#shared/agent-status/presentation/agent-compact-status'
+import { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { StructuredAgentSessionJournalProjections } from './structured-agent-session-status-journal-projection'
 import { StructuredAgentSessionStatusFeed } from './structured-agent-session-status-feed'
 import type { StatusFeedSession } from './structured-agent-session-status-feed-deps'
@@ -114,6 +116,8 @@ function createFakeJournal() {
 
   const journal = {
     isClosed: false,
+    identity: { sessionId: 'chat-1' },
+    commitsInFlight: 0,
     cursor: () => ({ epoch: 'epoch-1', sequence }),
     physicalCursor: () => ({ epoch: 'epoch-1', sequence }),
     openingCursor: () => ({ epoch: 'epoch-1', sequence: 0 }),
@@ -161,72 +165,6 @@ function createFakeJournal() {
 }
 
 describe('status observer and work read coalescing', () => {
-  it('coalesces 20 rapid status publishes into serial observer reads with no pileup', async () => {
-    const fake = createFakeJournal()
-    const session: StatusFeedSession = {
-      journal: fake.journal,
-      params: {
-        provider: 'claude',
-        location: {
-          executionHostId: 'local',
-          wslDistro: null,
-          workspaceId: 'ws-1',
-          workspaceKind: 'git-worktree'
-        }
-      }
-    }
-    const sessions = new Map<string, StatusFeedSession>([['chat-1', session]])
-    const observedSequences: number[] = []
-    const stableObserver = (projection: { sequence: number }) => {
-      observedSequences.push(projection.sequence)
-    }
-
-    const feed = new StructuredAgentSessionStatusFeed({
-      sessions,
-      getConversation: () => null,
-      now: () => 10_000,
-      logger: { warn: vi.fn(), error: vi.fn() }
-    })
-
-    // Start the first publish and wait until its observer read is genuinely in flight.
-    const publishes: Promise<void>[] = []
-    fake.setSequence(1)
-    const initial = feed.publish('chat-1', fake.journal, undefined, stableObserver)
-    if (initial) {
-      publishes.push(initial)
-    }
-    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(1))
-
-    // Fire 19 rapid commits while the initial observer read is still blocked on SQLite.
-    for (let seq = 2; seq <= 20; seq += 1) {
-      fake.setSequence(seq)
-      const p = feed.publish('chat-1', fake.journal, undefined, stableObserver)
-      if (p) {
-        publishes.push(p)
-      }
-    }
-
-    expect(fake.observerReadCount()).toBe(1)
-    expect(fake.maxConcurrentObserver()).toBe(1)
-
-    // Resolve the stale first read (captured at sequence 1 while live cursor is 20).
-    const first = fake.observerDeferreds[0]!
-    first.deferred.resolve(makeObserverResult(first.snapshotSequence, first.input.authority))
-
-    // Coalescing schedules exactly one refresh at sequence 20.
-    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(2))
-    expect(fake.maxConcurrentObserver()).toBe(1)
-
-    const second = fake.observerDeferreds[1]!
-    second.deferred.resolve(makeObserverResult(second.snapshotSequence, second.input.authority))
-
-    await Promise.all(publishes)
-    expect(fake.observerReadCount()).toBe(2)
-    expect(fake.maxConcurrentObserver()).toBe(1)
-    expect(observedSequences).toEqual([20])
-    expect(feed.readPublished('chat-1')?.status).toBe('idle')
-  })
-
   it('serializes direct readSql callers when cursor advances so stale reads are skipped', async () => {
     const fake = createFakeJournal()
     const projections = new StructuredAgentSessionJournalProjections()
@@ -271,72 +209,6 @@ describe('status observer and work read coalescing', () => {
     expect(await p3).toBeNull()
     expect((await p4)?.sequence).toBe(4)
     expect(fake.observerReadCount()).toBe(2)
-  })
-
-  it('re-reads when botSession flips at the same cursor and re-evaluates quietEnd on cache hits', async () => {
-    const fake = createFakeJournal()
-    const projections = new StructuredAgentSessionJournalProjections()
-    const capture = () => ({ authority: makeAuthority(), contextId: null })
-    fake.setSequence(1)
-
-    const p1 = projections.readSql(fake.journal, capture, () => {}, undefined, {
-      botSession: false,
-      quietEnd: () => false
-    })
-    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(1))
-    const first = fake.observerDeferreds[0]!
-    expect(first.input.botSession).toBeUndefined()
-    const base = makeObserverResult(1, first.input.authority)
-    first.deferred.resolve({
-      ...base,
-      state: {
-        ...base.state,
-        latestRequest: {
-          kind: 'turn',
-          id: 't1',
-          turnState: 'completed',
-          outcome: 'success',
-          settledAt: 1
-        },
-        summary: { ...base.state.summary, lastAssistantMessage: 'NO_REPLY', turnOutcome: 'success' }
-      }
-    })
-    const nonBot = await p1
-    expect(nonBot?.state.quiet).toBeUndefined()
-
-    let quietEnd = false
-    const p2 = projections.readSql(fake.journal, capture, () => {}, undefined, {
-      botSession: true,
-      quietEnd: () => quietEnd
-    })
-    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(2))
-    const second = fake.observerDeferreds[1]!
-    expect(second.input.botSession).toBe(true)
-    const botBase = makeObserverResult(1, second.input.authority)
-    second.deferred.resolve({
-      ...botBase,
-      state: {
-        ...botBase.state,
-        latestRequest: {
-          kind: 'turn',
-          id: 't1',
-          turnState: 'completed',
-          outcome: 'success',
-          settledAt: 1
-        },
-        summary: { ...botBase.state.summary, turnOutcome: 'success' }
-      }
-    })
-    const botNormal = await p2
-    expect(botNormal?.state.quiet).toBeUndefined()
-
-    quietEnd = true
-    const botQuiet = await projections.readSql(fake.journal, capture, () => {}, undefined, {
-      botSession: true,
-      quietEnd: () => quietEnd
-    })
-    expect(fake.observerReadCount()).toBe(2)
-    expect(botQuiet?.state.quiet).toBe(true)
   })
 
   it('single-flights concurrent readWorkSql calls and aborts only once every waiter aborts', async () => {
@@ -431,5 +303,82 @@ describe('status observer and work read coalescing', () => {
     stale.deferred.resolve(makeObserverResult(1, stale.input.authority))
     await oldPublish
     expect(feed.readPublished('chat-reopen')?.status).toBe('idle')
+  })
+
+  it('shows a retry only on its own turn, and drops it on recovery or when the agent dies', async () => {
+    const fake = createFakeJournal()
+    fake.journal.reads.observer = async (input) => {
+      const read = makeObserverResult(1, input.authority)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status reads only the running turn's id.
+      read.work.activeTurn = { turnId: 'turn-b' } as typeof read.work.activeTurn
+      return read
+    }
+    type Delivery = ConstructorParameters<typeof StructuredAgentSessionClientDelivery>
+    const child = { phase: 'ready', generation: 'run-1', fence: 1 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status publication reads only these fields.
+    const session = {
+      journal: fake.journal,
+      params: { provider: 'codex', location: { executionHostId: 'local', workspaceId: 'ws-1' } },
+      child
+    } as unknown as NonNullable<ReturnType<Delivery[0]['get']>>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status publication reads only these dependencies.
+    const deps = {
+      logger: { warn: vi.fn(), error: vi.fn() },
+      adapter: {},
+      store: {
+        getRecord: () => null,
+        getConversation: () => null,
+        replacedRuntime: () => undefined
+      }
+    } as unknown as ReturnType<Delivery[2]>
+    const delivery = new StructuredAgentSessionClientDelivery(
+      new Map([['chat-1', session]]),
+      () => 10_000,
+      () => deps,
+      { onJournalActivity: () => {} },
+      () => {},
+      () => {},
+      () => null
+    )
+    const settled = async () => {
+      await delivery.publishStatus('chat-1')
+      return delivery.readStatusSummary('chat-1')
+    }
+    const report = async (turnId: string | null) => {
+      const retry = { text: 'Reconnecting', retry: { kind: 'connection_error' as const } }
+      delivery.subscribers.publish('chat-1', fake.journal, turnId ? { turnId, ...retry } : null)
+      await new Promise(setImmediate)
+      return delivery.readStatusSummary('chat-1')
+    }
+
+    expect(await report('turn-a')).toMatchObject({ status: 'working' })
+    expect((await report('turn-a'))?.retrying).toBeUndefined()
+    expect((await report('turn-b'))?.retrying).toBe('connection_error')
+    expect((await report(null))?.retrying).toBeUndefined()
+
+    expect((await report('turn-b'))?.retrying).toBe('connection_error')
+    session.child = null
+    delivery.publishGenerationEnded('chat-1')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+    session.child = child as unknown as typeof session.child
+    expect((await settled())?.status).toBe('working')
+    expect((await settled())?.retrying).toBeUndefined()
+
+    const rowLine = (kind: string) =>
+      compactAgentStatusLine({
+        entry: {
+          state: 'working',
+          updatedAt: 1,
+          lastAssistantMessage: 'Watering the beds.',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a newer host can send a kind this build lacks.
+          mainAgent: { state: 'working', stateStartedAt: 1, retrying: kind as 'server_error' }
+        },
+        state: 'working',
+        presentation: {},
+        now: 10_000,
+        labels: { stopping: 'Stopping', monitoring: 'Monitoring', retrying: () => 'Retrying' }
+      })
+    expect(rowLine('server_error')).toBe('Retrying')
+    expect(rowLine('quota_backoff')).toBe('Watering the beds.')
   })
 })

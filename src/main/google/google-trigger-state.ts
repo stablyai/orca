@@ -3,11 +3,11 @@
 // not with the shared sign-ins: another Orca on this machine (orca serve, a dev build) has its own
 // rules and must not prune these.
 import { mkdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
-import { getDataFile } from '../persistence/loading-store/user-data-path'
+import { googleTriggerStatePath } from './google-trigger-state-path'
 
 const StateSchema = lazyZodSchema(() =>
   z.object({
@@ -27,10 +27,8 @@ const StateSchema = lazyZodSchema(() =>
 
 export type GoogleTriggerState = z.infer<typeof StateSchema>
 
-export const googleTriggerStatePath = () =>
-  join(dirname(getDataFile()), 'orca-google-triggers.json')
-
 export const listenerKey = (botId: string, account: string) => `${botId} ${account}`
+export const listenerAccount = (key: string) => key.slice(key.lastIndexOf(' ') + 1)
 
 export function readGoogleTriggerState(path = googleTriggerStatePath()): GoogleTriggerState {
   try {

@@ -207,10 +207,10 @@ function getTomlMultilineCloserLength(
   quote: '"' | "'"
 ): number | null {
   let run = 0
-  while (line[index + run] === quote) {
+  while (run < 5 && line[index + run] === quote) {
     run += 1
   }
-  return run < 3 ? null : Math.min(run, 5)
+  return run < 3 ? null : run
 }
 
 function skipTomlBasicString(line: string, startIndex: number): number {

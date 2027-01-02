@@ -1,17 +1,9 @@
-import { buildZshStartupHook } from '../../pty/shell-startup/zsh-startup-wrapper-builder'
 import { writeShellWrapperFiles } from '../../pty/shell-startup/shell-wrapper-file-writer'
-import {
-  buildLocalShellReadyWrapperFiles,
-  getLocalZshWrapperSpec
-} from './local-pty-shell-ready-wrapper-fileset'
+import { buildLocalShellReadyWrapperFiles } from './local-pty-shell-ready-wrapper-fileset'
 import {
   getShellReadyWrapperRoot,
   shellReadyWrappersExist
 } from './local-pty-shell-ready-wrapper-root'
-
-export function getZshShellReadyWrapperFile(): string {
-  return buildZshStartupHook(getLocalZshWrapperSpec())
-}
 
 /** True when every wrapper file is present and non-empty afterwards. */
 export function ensureShellReadyWrappersAt(root = getShellReadyWrapperRoot()): boolean {

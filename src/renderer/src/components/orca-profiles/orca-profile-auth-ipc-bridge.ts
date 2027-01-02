@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { useAppStore } from '../../store'
-import { SIGN_IN_FAILED_TOAST_ID } from '../../store/slices/orca-profiles/orca-profiles-auth-actions'
+import { SIGN_IN_FAILED_TOAST_ID } from '../../store/slices/orca-profiles/orca-sign-in-failed-toast-id'
 import { subscribeAppStoreKeys } from '../../store/use-app-store-keys'
 
 export function registerOrcaProfileAuthIpcBridge(unsubs: (() => void)[]): void {

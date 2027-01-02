@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
-import { getAutomationRunRepoId } from '../../../src/shared/automations/history/automation-run-identity'
-import { getRepoExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import {
   HOST_LIST_TARGET,
   hostRepoCatalogQuery,

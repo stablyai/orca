@@ -4,7 +4,7 @@ type RpcRequestBudgetOptions = {
   budgetSpansConnect?: boolean
 }
 
-export type RpcRequestBudget = {
+type RpcRequestBudget = {
   startedAt: number
   timeoutMs?: number
   responseTimeoutMs?: number

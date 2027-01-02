@@ -29,7 +29,7 @@ function getWebglRendererForAtlasShrink(
     : undefined
 }
 
-/** Suppress WebGL draw/atlas-upload calls while canvas backing is collapsed; PTY parsing continues normally. */
+/** Suppress WebGL draw/atlas-upload calls while the canvas or its atlas is released; PTY parsing continues normally. */
 export function suppressWebglRendererWhileReleased(webglAddon: unknown): void {
   const renderer = getWebglRendererForAtlasShrink(webglAddon)
   if (
@@ -77,7 +77,7 @@ export function shrinkHiddenWebglAtlasTextures(webglAddon: unknown): void {
     return
   }
   const uploadedCount = glyphRenderer?._uploadedTextureCount
-  // Only shrink slots that received GPU uploads; unused handles remain at xterm's initial 1x1 allocation.
+  // Bound the shrink loop by the renderer's high-water uploaded slot count; slots at or above it remain at xterm's initial 1x1 allocation.
   const limit =
     typeof uploadedCount === 'number'
       ? Math.min(textures.length, Math.max(0, uploadedCount))
@@ -103,7 +103,7 @@ export function shrinkHiddenWebglAtlasTextures(webglAddon: unknown): void {
   }
 }
 
-/** Suppress WebGL draws and shrink uploaded glyph atlas textures while the canvas backing is collapsed. */
+/** Suppress WebGL draws and shrink uploaded glyph atlas textures without touching the canvas pixels. */
 export function releaseHiddenWebglResources(webglAddon: unknown): void {
   suppressWebglRendererWhileReleased(webglAddon)
   shrinkHiddenWebglAtlasTextures(webglAddon)
@@ -135,11 +135,16 @@ export function releaseXtermWebglContext(
 }
 
 export function createHiddenWebglReleaseHooks(webglAddon: unknown): {
+  onSyncHold: () => void
   onRelease: () => void
   onBeforeRestore: () => void
+  getWebglContext: () => WebGL2RenderingContext | undefined
 } {
+  const release = (): void => releaseHiddenWebglResources(webglAddon)
   return {
-    onRelease: () => releaseHiddenWebglResources(webglAddon),
-    onBeforeRestore: () => restoreWebglRendererAfterRelease(webglAddon)
+    onSyncHold: release,
+    onRelease: release,
+    onBeforeRestore: () => restoreWebglRendererAfterRelease(webglAddon),
+    getWebglContext: () => getWebglRendererForAtlasShrink(webglAddon)?._gl
   }
 }

@@ -4,7 +4,11 @@ import {
   PAIRED_REQUEST_PARAMS_MAX_BYTES,
   pairedRequestFileBudget
 } from '../remote-runtime/paired-request-budget'
-import { GoogleCallParams as Call, GoogleRef as Ref } from './google-call-params'
+import {
+  GoogleCallParams as Call,
+  GoogleDownloadInParts,
+  GoogleRef as Ref
+} from './google-call-params'
 
 const PageToken = lazyZodSchema(() => z.string().min(1).max(2_048).optional())
 const Offset = lazyZodSchema(() => z.number().int().nonnegative().optional())
@@ -47,7 +51,9 @@ export const DriveListParams = lazyZodSchema(() =>
   })
 )
 export const DriveReadParams = lazyZodSchema(() => z.object({ ...Call, ref: Ref, offset: Offset }))
-export const DriveDownloadParams = lazyZodSchema(() => z.object({ ...Call, ref: Ref }))
+export const DriveDownloadParams = lazyZodSchema(() =>
+  z.object({ ...Call, ref: Ref, inParts: GoogleDownloadInParts })
+)
 export const DriveUploadParams = lazyZodSchema(() =>
   z.object({
     ...Call,

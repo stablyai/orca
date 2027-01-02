@@ -1,8 +1,19 @@
-import { createTimedLruCache, mapWithBoundedConcurrency } from './definition-candidate-ranking'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { PATH_EXISTENCE_BATCH_MAX } from '#shared/file-access/path-existence-batch'
+import {
+  createTimedLruCache,
+  foldNameSeparators,
+  mapWithBoundedConcurrency
+} from './definition-candidate-ranking'
+import { matchesGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
 import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
 import { listGoPackageSiblingFiles } from './language-import-resolvers'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
-import type { DefinitionSearchHost, SymbolDefinitionTarget } from './symbol-definition-resolver'
+import type {
+  DefinitionSearchHost,
+  ResolveDefinitionRequest,
+  SymbolDefinitionTarget
+} from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 const MAX_JAVA_SIBLINGS = 16
@@ -51,18 +62,100 @@ function packageDeclarationWindow(sourceText: string): string {
     .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
 }
 
-export function extractGoPackageName(sourceText: string): string | null {
+/** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */
+export function canDeclareInGoPackage(
+  qualifier: GoPackageQualifier | null,
+  request: ResolveDefinitionRequest,
+  relativePath: string,
+  content: string
+): boolean {
+  if (!qualifier) {
+    return true
+  }
+  const packageName = extractGoPackageName(content)
+  const directory = directoryOf(relativePath)
+  // An external test (`package store_test`) shares its directory with the package it imports.
+  const isOwnPackage =
+    directory === directoryOf(normalizeRelativePath(request.relativePath, request.worktreePath)) &&
+    packageName === extractGoPackageName(request.sourceText)
+  return !isOwnPackage && matchesGoPackageQualifier(qualifier, packageName, directory)
+}
+
+export function directoryOf(relativePath: string): string {
+  return relativePath.slice(0, Math.max(relativePath.lastIndexOf('/'), 0))
+}
+
+/** Use a root module only if no workspace or nested module can change what the import means. */
+export async function narrowGoPackageDefinitions(
+  request: ResolveDefinitionRequest,
+  host: DefinitionSearchHost,
+  importPath: string,
+  targets: SymbolDefinitionTarget[]
+): Promise<SymbolDefinitionTarget[]> {
+  const directories = new Set(targets.map((target) => directoryOf(target.relativePath)))
+  if (directories.size < 2) {
+    return targets
+  }
+  directories.add(directoryOf(normalizeRelativePath(request.relativePath, request.worktreePath)))
+  const markers = new Set(['go.mod', 'go.work'])
+  for (let directory of directories) {
+    if (directory && normalizePosixUnderRoot(directory) !== directory) {
+      return targets
+    }
+    while (directory && !markers.has(`${directory}/go.mod`)) {
+      markers.add(`${directory}/go.mod`)
+      markers.add(`${directory}/go.work`)
+      if (markers.size > PATH_EXISTENCE_BATCH_MAX) {
+        return targets
+      }
+      directory = directoryOf(directory)
+    }
+  }
+  const paths = Array.from(markers, (path) => joinWorktreePath(request.worktreePath, path))
+  const found = await host.pathsExist(paths, { codedAbsenceOnly: true })
+  if (
+    request.signal?.aborted ||
+    found.length !== paths.length ||
+    !found[0] ||
+    found.slice(1).some(Boolean)
+  ) {
+    return targets
+  }
+  const file = await host.readFile(paths[0])
+  if (!file || file.isBinary || file.content.length > MAX_PARSE_BYTES) {
+    return targets
+  }
+  const modulePath = /^[ \t]*module[ \t]+("?)([^\s"\\]+?)\1[ \t]*(?:\/\/.*)?$/m.exec(
+    file.content
+  )?.[2]
+  if (!modulePath) {
+    return targets
+  }
+  const local = targets.filter((target) => {
+    const dir = directoryOf(target.relativePath)
+    return importPath === (dir ? `${modulePath}/${dir}` : modulePath)
+  })
+  return local.length ? local : targets
+}
+
+function extractGoPackageName(sourceText: string): string | null {
   const match = /^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)\b/m.exec(
     packageDeclarationWindow(sourceText)
   )
   return match ? match[1] : null
 }
 
+/** Java identifiers allow Unicode letters plus `$` and `_`. */
+export const JAVA_IDENTIFIER_PATTERN = String.raw`[$_\p{XID_Start}][$\p{XID_Continue}]*`
+
+const JAVA_PACKAGE_DECLARATION = new RegExp(
+  String.raw`^\s*package\s+(${JAVA_IDENTIFIER_PATTERN}(?:\.${JAVA_IDENTIFIER_PATTERN})*)\s*;`,
+  'mu'
+)
+
 /** Extracts the `package com.acme.app;` declaration from a Java source file (comment-safe). */
 export function extractJavaPackageName(sourceText: string): string | null {
-  const match = /^\s*package\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*;/m.exec(
-    packageDeclarationWindow(sourceText)
-  )
+  const match = JAVA_PACKAGE_DECLARATION.exec(packageDeclarationWindow(sourceText))
   return match ? match[1] : null
 }
 
@@ -101,7 +194,7 @@ async function readCachedJavaNames(
 }
 
 /** Lists same-package sibling `.java` files (cached, prioritizing `<SymbolName>.java` and impl before tests). */
-export async function listJavaPackageSiblingFiles(
+async function listJavaPackageSiblingFiles(
   worktreePath: string,
   currentRelativePath: string,
   symbolName: string,
@@ -146,7 +239,7 @@ export async function listJavaPackageSiblingFiles(
  * Finds `<symbolName>.java` in the `src/main/java` twin of a test file's package directory.
  * Java keeps a top-level type in `<Type>.java`, so only that one file is a candidate.
  */
-export async function findJavaMainSourceTypeFile(
+async function findJavaMainSourceTypeFile(
   worktreePath: string,
   currentRelativePath: string,
   symbolName: string,
@@ -212,7 +305,7 @@ export async function resolvePackageSiblingDefinitions(params: {
   }
   const extractPkg = family === 'go' ? extractGoPackageName : extractJavaPackageName
   const callerPackage = extractPkg(sourceText)
-  // On hover, only try a likely filename. Explicit navigation can scan the package.
+  // On hover, only try the likeliest filenames. Explicit navigation can scan the package.
   const findInSiblings = async (
     candidates: readonly PackageSiblingFile[]
   ): Promise<SymbolDefinitionTarget[]> => {
@@ -220,20 +313,27 @@ export async function resolvePackageSiblingDefinitions(params: {
       ? candidates
           .filter(({ relativePath: path }) => {
             const stem = path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'))
-            return family === 'java'
-              ? stem === symbolName
-              : stem.length > 0 && symbolName.toLowerCase().includes(stem.toLowerCase())
+            if (family === 'java') {
+              return stem === symbolName
+            }
+            return (
+              stem.length > 0 &&
+              (symbolName.toLowerCase().includes(stem.toLowerCase()) ||
+                foldNameSeparators(stem) === foldNameSeparators(symbolName))
+            )
           })
-          .slice(0, 1)
+          .slice(0, family === 'go' ? 2 : 1)
       : candidates
     if (signal?.aborted || siblings.length === 0) {
       return []
     }
-    for (let offset = 0; offset < siblings.length; offset += SIBLING_READ_CONCURRENCY) {
+    // Hover reads its second candidate only when the first does not declare the symbol.
+    const batchSize = params.passive ? 1 : SIBLING_READ_CONCURRENCY
+    for (let offset = 0; offset < siblings.length; offset += batchSize) {
       if (signal?.aborted) {
         return []
       }
-      const batch = siblings.slice(offset, offset + SIBLING_READ_CONCURRENCY)
+      const batch = siblings.slice(offset, offset + batchSize)
       const perSibling = await mapWithBoundedConcurrency(
         batch,
         SIBLING_READ_CONCURRENCY,

@@ -1,13 +1,14 @@
-import type { PtyIpcSession, PtyRendererDelivery } from '../session'
+import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host-bindings'
+import type { PtyIpcSession } from '../session'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
-import { tryGetProviderForPty } from '../provider/registry'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { clearDeliveryResyncProbeForSlot } from './accounting'
 import {
   clearDispatcherReadyWatchdogForSlot,
   clearFlushTimerIfIdle,
   invalidatePendingPtyDrainClassification
 } from './flush'
-import { detachPtyHiddenGateStateForWindowMove } from './pty-hidden-delivery-gate'
+import { detachPtyHiddenGateStateForWindowMove } from '../../../pty/delivery/pty-hidden-delivery-gate'
 import { writeHeldInputAfterMove } from './pty-held-input-drain'
 import {
   isPtyRendererWindowLive,
@@ -18,8 +19,9 @@ import {
 import {
   activeRendererPtys,
   rendererVisibilityKnownPtys,
-  visibleRendererPtys
-} from './visibility-state'
+  visibleRendererPtys,
+  visibleRendererPtySince
+} from '../../../pty/delivery/visibility-state'
 import {
   collectPtysHeldBySlot,
   notifyCreditReleased,
@@ -27,7 +29,7 @@ import {
 } from './lifecycle-reset'
 
 /** Releases the outgoing slot's credit, accounting, and view marks for one detached PTY. */
-export function detachPtyFromSlot(
+function detachPtyFromSlot(
   session: PtyIpcSession,
   id: string,
   previousSlot: PtyWindowDeliverySlot | null,
@@ -63,6 +65,7 @@ export function detachPtyFromSlot(
   }
   activeRendererPtys.delete(id)
   visibleRendererPtys.delete(id)
+  visibleRendererPtySince.delete(id)
   rendererVisibilityKnownPtys.delete(id)
   detachPtyHiddenGateStateForWindowMove(id)
   // Without a live receiver, skip foreground resync so hidden daemon PTYs stay backgrounded on close.
@@ -155,18 +158,18 @@ export function movePtyToWindow(
   ) {
     detachedFromSlot = session.ptyWindowHolders.resolveSlot(ptyId)
     session.ptyWindowHolders.clearHolder(ptyId)
+    let releasedInFlight = 0
     if (detachedFromSlot) {
-      const releasedInFlight = detachPtyFromSlot(
-        session,
-        ptyId,
-        detachedFromSlot,
-        'window-move',
-        true
-      )
-      if (releasedInFlight > 0) {
-        notifyCreditReleased(session)
-      }
+      releasedInFlight = detachPtyFromSlot(session, ptyId, detachedFromSlot, 'window-move', false)
     }
+    session.producerFlowControl.release(ptyId)
+    session.deletePendingPtyData(ptyId)
+    session.pendingOverflowMarkedPtys.delete(ptyId)
+    session.rendererDeliveryRestoreNeededPtys.delete(ptyId)
+    if (releasedInFlight > 0) {
+      notifyCreditReleased(session)
+    }
+    clearFlushTimerIfIdle(session)
     moved = true
   }
   if (moved && options?.heldInput && options.heldInput.length > 0) {

@@ -1,5 +1,5 @@
 import type * as pty from 'node-pty'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
 import { registerWslConsolePtyBackend } from '../../wsl/discovery/wsl-console-running-distros'
 import {
   adoptDetachedRustPtyHost,
@@ -12,16 +12,11 @@ import {
   resolveRustPtyHostBinaryCandidates,
   rustPtyHostCandidates
 } from './rust-pty-binary-path'
+import { copyRustPtyHostOffMount } from './rust-pty-host-off-mount'
 import type { DetachedRustPtyHostOptions, RustPtyHostEndpoint } from './rust-pty-host-endpoint'
 import type { RustPtyHostClient, RustPtySpawnOptions } from './rust-pty-host-client'
-import {
-  classifyRustPtyHostLaunchError,
-  getLastRustPtyHostLaunchStatus,
-  isRustPtyHostStartupTimeoutError,
-  recordRustPtyHostLaunchStatus,
-  resetRustPtyHostLaunchStatus
-} from './rust-pty-launch-status'
-import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import * as launchStatus from './rust-pty-launch-status'
+import type { RustNativeDaemonLaunchDetail } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 
 export type { DetachedRustPtyHostOptions }
 export type { RustPtyHostLaunchReason, RustPtyHostLaunchStatus } from './rust-pty-launch-status'
@@ -34,7 +29,8 @@ export type UnifiedPtySpawnOptions = RustPtySpawnOptions & {
   preparedRustHost?: RustPtyHostClient | null
 }
 
-const FAILED_BINARY_CACHE_MS = 60_000
+// Allow cold macOS Gatekeeper / Windows Defender scans on newly-updated binaries to complete before falling back.
+const INITIAL_HOST_PING_TIMEOUT_MS = 10_000
 
 let sharedClient: RustPtyHostClient | null = null
 let sharedClientInit: Promise<{
@@ -46,7 +42,6 @@ let detachedRuntimeDir: string | null = null
 let detachedHostOptions: DetachedRustPtyHostOptions = {}
 let reportedHostPid: number | null = null
 let shutdownEpoch = 0
-let failedBinaryUntil = 0
 
 function notifyHostControllerChange(
   hostPid: number | null,
@@ -92,7 +87,7 @@ export async function getSharedRustPtyHostClient(options?: {
 }): Promise<RustPtyHostClient | null> {
   if (!isRustPtyHostEnabled()) {
     if (!options?.skipPrivateFallback) {
-      recordRustPtyHostLaunchStatus('fallback_node', 'disabled_env')
+      launchStatus.recordRustPtyHostLaunchStatus('fallback_node', 'disabled_env')
     }
     return null
   }
@@ -110,9 +105,9 @@ export async function getSharedRustPtyHostClient(options?: {
     // Re-enter so concurrent non-warm waiters share one private-host init instead of returning null.
     return getSharedRustPtyHostClient(options)
   }
-  if (Date.now() < failedBinaryUntil) {
+  if (launchStatus.isRustPtyHostFailureCached()) {
     if (!options?.skipPrivateFallback) {
-      recordRustPtyHostLaunchStatus('fallback_node', 'disabled_after_failure')
+      launchStatus.recordRustPtyHostLaunchStatus('fallback_node', 'disabled_after_failure')
     }
     return null
   }
@@ -121,9 +116,13 @@ export async function getSharedRustPtyHostClient(options?: {
   sharedClientInitCanFallbackPrivate = !options?.skipPrivateFallback
   sharedClientInit = (async () => {
     const candidates = await resolveRustPtyHostBinaryCandidates()
+    if (candidates.length === 0 && detachedRuntimeDir) {
+      const copy = await copyRustPtyHostOffMount(detachedRuntimeDir)
+      candidates.push(...(copy ? [copy] : []))
+    }
     if (candidates.length === 0) {
       if (epoch === shutdownEpoch && !options?.skipPrivateFallback) {
-        recordRustPtyHostLaunchStatus('fallback_node', 'binary_missing')
+        launchStatus.recordRustPtyHostLaunchStatus('fallback_node', 'binary_missing')
       }
       return noClient(options?.skipPrivateFallback === true)
     }
@@ -146,7 +145,7 @@ export async function getSharedRustPtyHostClient(options?: {
         if (!client) {
           return noClient(true)
         }
-        const ok = await client.ping(5_000)
+        const ok = await client.ping(INITIAL_HOST_PING_TIMEOUT_MS)
         if (!ok || epoch !== shutdownEpoch) {
           if (!ok) {
             spawnDetail = 'ping_failed'
@@ -165,13 +164,13 @@ export async function getSharedRustPtyHostClient(options?: {
           await notifyHostControllerChange(null)
           return noClient()
         }
-        failedBinaryUntil = 0
+        launchStatus.resetRustPtyHostFailureCache()
         sharedClient = client
-        recordRustPtyHostLaunchStatus('launched', 'ok', true)
+        launchStatus.recordRustPtyHostLaunchStatus('launched', 'ok', true)
         return { client, skippedPrivate: false }
       } catch (error) {
-        const detail = classifyRustPtyHostLaunchError(error)
-        if (isRustPtyHostStartupTimeoutError(error)) {
+        const detail = launchStatus.classifyRustPtyHostLaunchError(error)
+        if (launchStatus.isRustPtyHostStartupTimeoutError(error)) {
           timeoutDetail = detail
         } else {
           spawnDetail = detail
@@ -185,10 +184,15 @@ export async function getSharedRustPtyHostClient(options?: {
     }
     if (epoch === shutdownEpoch && !options?.skipPrivateFallback) {
       if (!isBunStandaloneRuntime()) {
-        failedBinaryUntil = Date.now() + FAILED_BINARY_CACHE_MS
+        launchStatus.recordRustPtyHostFailureBackoff(Boolean(timeoutDetail))
       }
       const reason = timeoutDetail ? 'startup_timeout' : 'spawn_error'
-      recordRustPtyHostLaunchStatus('fallback_node', reason, true, timeoutDetail ?? spawnDetail)
+      launchStatus.recordRustPtyHostLaunchStatus(
+        'fallback_node',
+        reason,
+        true,
+        timeoutDetail ?? spawnDetail
+      )
     }
     return noClient(options?.skipPrivateFallback === true)
   })().finally(() => {
@@ -242,7 +246,7 @@ export async function adoptSharedRustPtyHostClient(
     }
   })
   sharedClient = client
-  failedBinaryUntil = 0
+  launchStatus.resetRustPtyHostFailureCache()
   return client
 }
 
@@ -271,8 +275,8 @@ export async function shutdownSharedRustPtyHostClient(options?: {
   forceKill?: boolean
 }): Promise<void> {
   shutdownEpoch += 1
-  failedBinaryUntil = 0
-  resetRustPtyHostLaunchStatus()
+  launchStatus.resetRustPtyHostFailureCache()
+  launchStatus.resetRustPtyHostLaunchStatus()
   await teardownSharedClient(async (target) => {
     if (!target.isDetachedHost || options?.forceKill) {
       await target.shutdown()
@@ -304,7 +308,7 @@ export async function spawnUnifiedPty(
     return rustHost.spawnPty(file, args, options)
   }
   if (isBunStandaloneRuntime()) {
-    const status = getLastRustPtyHostLaunchStatus()
+    const status = launchStatus.getLastRustPtyHostLaunchStatus()
     const detail = status
       ? `reason=${status.reason}${status.detail ? `, detail=${status.detail}` : ''}`
       : 'reason=unknown'

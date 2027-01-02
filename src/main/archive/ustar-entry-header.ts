@@ -4,7 +4,7 @@ export type UstarEntry = {
   path: string
   size: number
   mode: number
-  type: 'file' | 'directory'
+  type: 'file' | 'directory' | 'pax'
 }
 
 function writeField(
@@ -35,7 +35,7 @@ function writeOctal(
   writeField(header, offset, length, `${encoded}\0`, errorPrefix)
 }
 
-function splitTarPath(path: string, errorPrefix: string): { name: string; prefix: string } {
+function splitTarPath(path: string): { name: string; prefix: string } | null {
   if (Buffer.byteLength(path, 'utf8') <= 100) {
     return { name: path, prefix: '' }
   }
@@ -46,13 +46,25 @@ function splitTarPath(path: string, errorPrefix: string): { name: string; prefix
       return { name, prefix }
     }
   }
-  throw new Error(`${errorPrefix}-tar-path-limit`)
+  return null
+}
+
+export function buildUstarEntryHeader(entry: UstarEntry, errorPrefix: string): Buffer {
+  const header = tryBuildUstarEntryHeader(entry, errorPrefix)
+  if (!header) {
+    throw new Error(`${errorPrefix}-tar-path-limit`)
+  }
+  return header
 }
 
 // Fixed ownership and mtime make archives reproducible.
-export function buildUstarEntryHeader(entry: UstarEntry, errorPrefix: string): Buffer {
+export function tryBuildUstarEntryHeader(entry: UstarEntry, errorPrefix: string): Buffer | null {
+  const fields = splitTarPath(entry.path)
+  if (!fields) {
+    return null
+  }
+  const { name, prefix } = fields
   const header = Buffer.alloc(USTAR_BLOCK_BYTES)
-  const { name, prefix } = splitTarPath(entry.path, errorPrefix)
   writeField(header, 0, 100, name, errorPrefix)
   writeOctal(header, 100, 8, entry.mode & 0o7777, errorPrefix)
   writeOctal(header, 108, 8, 0, errorPrefix)
@@ -60,7 +72,8 @@ export function buildUstarEntryHeader(entry: UstarEntry, errorPrefix: string): B
   writeOctal(header, 124, 12, entry.type === 'directory' ? 0 : entry.size, errorPrefix)
   writeOctal(header, 136, 12, 0, errorPrefix)
   header.fill(0x20, 148, 156)
-  header[156] = (entry.type === 'directory' ? '5' : '0').charCodeAt(0)
+  const typeFlag = { file: '0', directory: '5', pax: 'x' }[entry.type]
+  header[156] = typeFlag.charCodeAt(0)
   writeField(header, 257, 6, 'ustar', errorPrefix)
   writeField(header, 263, 2, '00', errorPrefix)
   writeField(header, 345, 155, prefix, errorPrefix)

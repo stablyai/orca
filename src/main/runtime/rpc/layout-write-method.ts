@@ -1,4 +1,4 @@
-// A method answering a client's layout-changing request; with the switch on its reply waits for main's commit and names the frame that shows it.
+// A method answering a client's layout-changing request; its reply waits for main's commit and names the frame that shows it.
 import type { ZodType } from 'zod'
 import { startSpan } from '../../observability/tracer'
 import { isAgentRpcCaller } from './callers/rpc-caller-identity'
@@ -38,7 +38,7 @@ export function defineLayoutWriteMethod<
               attributes: { kind: 'persistence', 'layout.command': layoutApplyCommandType(params) }
             })
           : null
-      const reply = ctx.runtime
+      const reply = ctx.runtime.parts.layout
         .answerLayoutWrite(() => handler(params, ctx), ctx.windowKey)
         .then((answer) => (isAgentRpcCaller(ctx.caller) ? withoutFrameSeq(answer) : answer))
         .finally(() => span?.end())

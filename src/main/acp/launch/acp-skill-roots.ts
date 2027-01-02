@@ -1,10 +1,11 @@
 // ACP has no standard skill delivery; use each agent's per-process configuration.
 
-import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { readOpenCodeInlineConfig } from '../../opencode/opencode-inline-config'
 import type { NativeChatSkillRoot } from '../../native-chat/native-chat-skill-roots'
 
-export type AcpSkillRootsInput = {
+type AcpSkillRootsInput = {
   roots: readonly NativeChatSkillRoot[]
   version: string | null
   env: Readonly<Record<string, string>>
@@ -38,7 +39,7 @@ export const loadGrokSkillRoots: AcpSkillRootsLoader = async ({ roots, version }
     : null
 
 /** Extend inline skill paths only when the existing configuration can be preserved. */
-export function withOpenCodeSkillsPaths(
+function withOpenCodeSkillsPaths(
   content: string | undefined,
   skillsRoots: readonly string[]
 ): string | null {
@@ -75,7 +76,7 @@ export const loadOpenCodeSkillRoots: AcpSkillRootsLoader = async ({ roots, env, 
     return null
   }
   const content = withOpenCodeSkillsPaths(
-    env.OPENCODE_CONFIG_CONTENT,
+    readEnvironmentVariable(env, 'OPENCODE_CONFIG_CONTENT'),
     roots.map((root) => root.skillsRoot)
   )
   return content === null
@@ -100,7 +101,7 @@ export const loadCopilotSkillRoots: AcpSkillRootsLoader = async ({ roots, env })
     return null
   }
   const dirs = loaded.map((root) => root.skillsRoot).join(',')
-  const inherited = env.COPILOT_SKILLS_DIRS?.trim()
+  const inherited = readEnvironmentVariable(env, 'COPILOT_SKILLS_DIRS')?.trim()
   return {
     loaded,
     pluginDirs: [],

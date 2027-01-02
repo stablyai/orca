@@ -232,7 +232,7 @@ function ChevronLeftIcon(): React.JSX.Element {
 function FilterIcon(): React.JSX.Element {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor">
-      <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+      <path d="M2 5h20M6 12h12M9 19h6" />
     </svg>
   )
 }

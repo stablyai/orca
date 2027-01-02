@@ -2,13 +2,13 @@ import { ipcMain, webContents } from 'electron'
 import type { HeapProfiler } from 'node:inspector'
 import { Session } from 'node:inspector/promises'
 import { types } from 'node:util'
-import type { CrashReportDetailValue } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 
 // Names what main allocates in a spike, for one bounded window; records hold names only, never arguments or paths.
 
 /** Opt-in: stopping the sampler forces a full GC (~100 ms at 400 MB of heap, ~270 ms at 1.2 GB). */
 export const MAIN_ALLOCATION_SAMPLING_ENV = 'ORCA_MAIN_ALLOCATION_SAMPLING'
-export const MAIN_ALLOCATION_WINDOW_MS = 15_000
+const MAIN_ALLOCATION_WINDOW_MS = 15_000
 /** Mean bytes between samples; coarse enough that ~250 MB of churn yields ~500 samples. */
 const SAMPLING_INTERVAL_BYTES = 512 * 1024
 const TOP_STACKS = 20
@@ -267,7 +267,7 @@ function safeChannel(channel: unknown): string {
 }
 
 /** Skips objects: listing a large object's keys costs O(keys) before any budget applies. */
-export function approxBytes(value: unknown): number {
+function approxBytes(value: unknown): number {
   let budget = SIZE_WALK_BUDGET
   let bytes = 0
   const pending: unknown[] = [value]

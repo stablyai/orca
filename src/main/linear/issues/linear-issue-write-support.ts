@@ -1,7 +1,9 @@
 import { createLinearClient, type LinearClient } from '../requests/linear-sdk'
-import { ResponseUnreadableLinearError } from '../requests/linear-graphql-errors'
+import {
+  RateLimitedLinearError,
+  ResponseUnreadableLinearError
+} from '../requests/linear-graphql-errors'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import { isAuthError, type LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { chromiumNetError } from '../../network/chromium-net-error'
 import type {
@@ -9,8 +11,9 @@ import type {
   LinearCommentByUuidResponse,
   LinearIssueByUuidResponse
 } from './linear-issue-query-documents'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type LinearWriteFailureKind = 'duplicate_id' | 'failed' | 'network' | 'unconfirmed'
+type LinearWriteFailureKind = 'duplicate_id' | 'failed' | 'network' | 'rate_limited' | 'unconfirmed'
 
 export class LinearWriteFailure extends Error {
   readonly kind: LinearWriteFailureKind
@@ -57,12 +60,8 @@ export type LinearAttachmentWriteRecord = {
   url: string
   issue: { id: string; identifier: string; url: string }
 }
-export function linearWriteMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function isDuplicateIdError(error: unknown): boolean {
-  const message = linearWriteMessage(error).toLowerCase()
+  const message = errorMessage(error).toLowerCase()
   return (
     message.includes('duplicate') ||
     message.includes('already exists') ||
@@ -88,12 +87,20 @@ export function classifyLinearWriteFailure(error: unknown): LinearWriteFailure {
     return error
   }
   if (error instanceof ResponseUnreadableLinearError) {
-    return new LinearWriteFailure('unconfirmed', linearWriteMessage(error), error)
+    return new LinearWriteFailure('unconfirmed', errorMessage(error), error)
+  }
+  if (error instanceof RateLimitedLinearError) {
+    // A partial GraphQL response can include a successful mutation.
+    return new LinearWriteFailure(
+      error.data != null ? 'unconfirmed' : 'rate_limited',
+      error.message,
+      error
+    )
   }
   if (isDuplicateIdError(error)) {
-    return new LinearWriteFailure('duplicate_id', linearWriteMessage(error), error)
+    return new LinearWriteFailure('duplicate_id', errorMessage(error), error)
   }
-  const message = linearWriteMessage(error)
+  const message = errorMessage(error)
   const lower = message.toLowerCase()
   const code = errorCauseCode(error)
   const netError = chromiumNetError(error)
@@ -139,7 +146,6 @@ export async function runLinearWrite<T>(
       throw error
     }
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     throw classifyLinearWriteFailure(error)
@@ -149,7 +155,6 @@ export async function runLinearWrite<T>(
 }
 
 export async function runLinearLookup<T>(
-  entry: LinearClientForWorkspace,
   lookup: () => Promise<T>,
   signal?: AbortSignal
 ): Promise<T | null> {
@@ -159,7 +164,6 @@ export async function runLinearLookup<T>(
     return await lookup()
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     if (isLinearLookupMiss(error)) {
@@ -172,9 +176,8 @@ export async function runLinearLookup<T>(
 }
 
 export function isLinearLookupMiss(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
   // Normalize SDK missing-entity throws to nullable lookup results, avoiding false write failures.
-  return message.includes('Entity not found:') && message.includes('Could not find referenced')
+  return errorMessage(error).includes('Entity not found:')
 }
 
 export async function confirmLinearWrite<T>(

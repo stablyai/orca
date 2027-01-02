@@ -7,9 +7,6 @@ import {
 import { runPaneResumeAttempt } from './in-place-resume-hold'
 
 vi.mock('@xterm/addon-webgl', () => ({ WebglAddon: class {} }))
-vi.mock('@/lib/pane-manager/terminal-rendering/pane-webgl-renderer', () => ({
-  isPaneAwaitingWebglAddon: () => true
-}))
 
 it('starts a resume during WebGL loading without reading layout again', async () => {
   const loading = primeTerminalWebglAddon()

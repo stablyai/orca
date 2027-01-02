@@ -1,7 +1,7 @@
 import type {
   PersistedMobileClientTabSelection,
   PersistedMobileClientTabSelections
-} from '../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/orca-profiles/persisted-state-types'
 import { isTeammateViewDevice } from '../../../bots/team-share/teammate-view-caller'
 import type { StoredClientSessionTabSelection } from './client-session-tab-closed-selection'
 import type { ClientSessionTabSelection } from './client-session-tab-selection-projection'

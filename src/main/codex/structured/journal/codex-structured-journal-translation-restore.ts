@@ -1,7 +1,5 @@
-import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import '../items/codex-structured-item-translation'
+import type { AgentJournalTurnLifecycle } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
-import type { CodexJournalActiveTurns } from './codex-structured-journal-translation-turn-state'
 import type { CodexTurnOrdinals } from './codex-turn-ordinals'
 import type { CodexJournalCompactions } from './codex-structured-journal-compactions'
 import type { CodexJournalItems } from './codex-structured-journal-items'
@@ -57,7 +55,7 @@ export const CODEX_RESTORE_MAX_BYTES = 16 * 1024 * 1024
 export function restoreCodexJournalThread(input: {
   threadId: string
   thread: Record<string, unknown>
-  activeTurns: Pick<CodexJournalActiveTurns, 'remember' | 'forget'>
+  currentTurnIds: Map<string, Set<string>>
   ordinals: CodexTurnOrdinals
   handleItem: (event: CodexHistoryItemEvent) => CodexJournalTranslationAdmission
   /** Requires a session identity to key lifecycle rows. */
@@ -95,12 +93,12 @@ export function restoreCodexJournalThread(input: {
 function restoreTurnItems(
   input: Pick<
     Parameters<typeof restoreCodexJournalThread>[0],
-    'threadId' | 'activeTurns' | 'ordinals' | 'handleItem'
+    'threadId' | 'currentTurnIds' | 'ordinals' | 'handleItem'
   >,
   turnId: string,
   turn: Record<string, unknown>
 ): CodexJournalTranslationAdmission {
-  input.activeTurns.remember(input.threadId, turnId)
+  input.currentTurnIds.set(input.threadId, new Set([turnId]))
   try {
     for (const item of Array.isArray(turn.items) ? turn.items : []) {
       const admission = input.handleItem({
@@ -115,7 +113,7 @@ function restoreTurnItems(
     return { accepted: true }
   } finally {
     // A refused row must not leave this turn current for the live turns that follow.
-    input.activeTurns.forget(input.threadId, turnId)
+    input.currentTurnIds.delete(input.threadId)
     input.ordinals.forgetTurn(input.threadId, turnId)
   }
 }

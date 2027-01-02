@@ -1,17 +1,17 @@
-import { getEffectiveKeybindingsForDefinition } from '../../../../../shared/keybindings/effective'
-import { getKeybindingResetBindings } from '../../../../../shared/keybindings/profile-defaults'
+import { getEffectiveKeybindingsForDefinition } from '#shared/keybindings/effective'
+import { getKeybindingResetBindings } from '#shared/keybindings/profile-defaults'
 import type {
   KeybindingActionId,
   KeybindingOverrides,
   TerminalShortcutPolicy
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import { sameBindings } from './keybinding-override-edits'
 import type { ShortcutGroup } from './shortcut-groups'
 import { getShortcutTerminalStatus } from './shortcut-terminal-status'
 import {
   buildShortcutGlobalSearchMatcher,
+  buildShortcutLocalSearchMatcher,
   matchesShortcutFilter,
-  matchesShortcutLocalSearch,
   normalizeShortcutLocalSearchQuery,
   type ShortcutFilter,
   type ShortcutRowsByGroup
@@ -36,8 +36,6 @@ export function buildShortcutRowVisibility(
   t?: Translate
 ): {
   filterCounts: Record<ShortcutFilter, number>
-  shortcutRows: ShortcutRowsByGroup['rows']
-  visibleShortcutCount: number
   visibleShortcutGroups: ShortcutRowsByGroup[]
 } {
   const shortcutGroups = options.groups.map((group) => ({
@@ -76,7 +74,7 @@ export function buildShortcutRowVisibility(
           warnings: options.conflictByAction.get(item.id) ?? [],
           terminalStatus: getShortcutTerminalStatus(
             item,
-            options.terminalShortcutPolicy,
+            options,
             effective.length > 0 && !clearOnly,
             t
           )
@@ -89,10 +87,16 @@ export function buildShortcutRowVisibility(
     shortcutRows,
     options.settingsSearchQuery
   )
+  const matchesLocalSearch =
+    localQuery === null
+      ? () => false
+      : buildShortcutLocalSearchMatcher(
+          shortcutRows.filter(matchesGlobalSearch),
+          localQuery,
+          options.platform
+        )
   const matchesSearch = (row: ShortcutRowsByGroup['rows'][number]): boolean =>
-    localQuery !== null &&
-    matchesGlobalSearch(row) &&
-    matchesShortcutLocalSearch(row, localQuery, options.platform)
+    matchesGlobalSearch(row) && matchesLocalSearch(row)
   const baseVisibleRows = shortcutRows.filter(matchesSearch)
   const filterCounts: Record<ShortcutFilter, number> = {
     all: baseVisibleRows.length,
@@ -111,8 +115,6 @@ export function buildShortcutRowVisibility(
 
   return {
     filterCounts,
-    shortcutRows,
-    visibleShortcutCount: visibleShortcutGroups.reduce((sum, group) => sum + group.rows.length, 0),
     visibleShortcutGroups
   }
 }

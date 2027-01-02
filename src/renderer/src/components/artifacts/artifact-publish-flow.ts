@@ -3,22 +3,34 @@ import type {
   ArtifactCloudOperation,
   ArtifactPublishResult,
   ArtifactWriteRequest
-} from '../../../../shared/artifacts/artifacts'
+} from '#shared/artifacts/artifacts'
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
   ARTIFACT_MAX_REQUEST_BYTES,
   ARTIFACT_RATE_LIMITED_CODE,
   artifactContentByteLength,
   artifactWriteRequestByteLength
-} from '../../../../shared/artifacts/artifacts'
+} from '#shared/artifacts/artifacts'
+import {
+  isOrcaCloudTeamFeatureBlocked,
+  ORCA_CLOUD_TEAM_POLICY_FLAGS
+} from '#shared/orca-profiles/orca-cloud-team-policy'
 import { translate } from '@/i18n/i18n'
+import { beginAsyncClipboardCopy } from '@/lib/clipboard/copy-clipboard-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
+import { copyArtifactLink } from './artifact-link-actions'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 
-export type ArtifactPublishPreparationErrorCode =
+let sharingHolders = 0
+let sharingTurnedOnForShare = false
+let pendingSharingRollback: Promise<void> | null = null
+/** Shared, so reopening the popover joins the sign-in already waiting in the browser. */
+let pendingSignIn: Promise<boolean> | null = null
+
+type ArtifactPublishPreparationErrorCode =
   | 'empty'
   | 'too-large'
   | 'unreadable'
@@ -27,14 +39,32 @@ export type ArtifactPublishPreparationErrorCode =
   | 'binary'
 
 export class ArtifactPublishPreparationError extends Error {
-  constructor(readonly code: ArtifactPublishPreparationErrorCode) {
-    super(code)
+  constructor(
+    readonly code: ArtifactPublishPreparationErrorCode,
+    options?: ErrorOptions
+  ) {
+    super(code, options)
+    this.name = 'ArtifactPublishPreparationError'
   }
 }
 
-export function validateArtifactPublishRequest(
-  request: ArtifactWriteRequest
-): ArtifactWriteRequest {
+const POSIX_ERRNO_RE =
+  /\b(ENOENT|EACCES|EPERM|EISDIR|ENOTDIR|ELOOP|ENAMETOOLONG|EIO|EBUSY|ETIMEDOUT|ECONNREFUSED|ECONNRESET|EHOSTUNREACH)\b/
+
+function describeErrorCause(cause: unknown): { name?: string; code?: string } | undefined {
+  if (cause === undefined) {
+    return undefined
+  }
+  if (cause instanceof Error) {
+    const explicitCode =
+      'code' in cause && typeof cause.code === 'string' && cause.code ? cause.code : undefined
+    const code = explicitCode ?? cause.message.match(POSIX_ERRNO_RE)?.[1]
+    return { name: cause.name, ...(code ? { code } : {}) }
+  }
+  return { name: typeof cause }
+}
+
+function validateArtifactPublishRequest(request: ArtifactWriteRequest): ArtifactWriteRequest {
   if (!request.content) {
     throw new ArtifactPublishPreparationError('empty')
   }
@@ -52,31 +82,94 @@ export type PreparedArtifactRequest = { request: ArtifactWriteRequest; notice: s
 
 export type ArtifactRequestSource = () => Promise<ArtifactWriteRequest | PreparedArtifactRequest>
 
-/** With `hold`, a request that carries a notice goes to it instead of publishing, for the sharer to confirm. */
+export type PublishedArtifact = {
+  shareUrl: string
+  change: ArtifactPublishResult['change']
+  copied: boolean
+}
+
+/** Signs in, turns sharing on, uploads and copies the link, as far as each is still needed. */
 export async function publishArtifactFromSurface(
   createRequest: ArtifactRequestSource,
-  hold?: (prepared: PreparedArtifactRequest) => void
-): Promise<ArtifactPublishResult | null> {
+  {
+    hold,
+    turnOnSharing,
+    isAbandoned,
+    onUploadingChange
+  }: {
+    /** Takes a request that carries a notice instead of publishing it, for the sharer to confirm. */
+    hold?: (prepared: PreparedArtifactRequest) => void
+    turnOnSharing: boolean
+    /** Asked before each public step: a share dismissed during sign-in must not go out later. */
+    isAbandoned: () => boolean
+    onUploadingChange: (uploading: boolean) => void
+  }
+): Promise<PublishedArtifact | null> {
+  let uploadStarted = false
+  const shouldTurnOnSharing =
+    turnOnSharing || sharingTurnedOnForShare || pendingSharingRollback !== null
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
     const request = validateArtifactPublishRequest('notice' in created ? created.request : created)
+    if (isAbandoned()) {
+      return null
+    }
     if ('notice' in created && hold) {
       hold({ request, notice: created.notice })
       return null
     }
-    if (!(await ensureArtifactAccountConnected())) {
+    if (!(await ensureArtifactAccountConnected()) || isAbandoned() || teamBlocksSharing()) {
       return null
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const result = await callRuntimeRpc<ArtifactCloudOperation<ArtifactPublishResult>>(
-        LOCAL_RUNTIME,
-        'artifacts.publish',
-        request
-      )
+      while (pendingSharingRollback) {
+        await pendingSharingRollback
+      }
+      if (isAbandoned() || teamBlocksSharing()) {
+        return null
+      }
+      let clipboardIsOurs: () => boolean
+      let result: ArtifactCloudOperation<ArtifactPublishResult>
+      sharingHolders += 1
+      try {
+        if (
+          shouldTurnOnSharing &&
+          useAppStore.getState().settings?.artifactSharingEnabled !== true
+        ) {
+          sharingTurnedOnForShare = true
+          await useAppStore.getState().updateSettingsOrThrow({ artifactSharingEnabled: true })
+          if (isAbandoned() || teamBlocksSharing()) {
+            return null
+          }
+        }
+        uploadStarted = true
+        onUploadingChange(true)
+        // Reserved after sign-in, whose own link may be copied; a copy made during the upload wins.
+        clipboardIsOurs = beginAsyncClipboardCopy()
+        result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
+        if (result.status === 'ok') {
+          sharingTurnedOnForShare = false
+        } else {
+          uploadStarted = false
+          onUploadingChange(false)
+        }
+      } finally {
+        sharingHolders -= 1
+        if (sharingHolders === 0) {
+          await turnSharingBackOff()
+        }
+      }
       if (result.status === 'ok') {
-        showArtifactPublishedToast(result.value)
-        return result.value
+        const { change, item } = result.value
+        const { shareUrl } = item
+        const copied =
+          clipboardIsOurs() && (await copyArtifactLink(shareUrl, { showSuccessToast: false }))
+        // The popover already says so while it is still there to say it.
+        if (isAbandoned()) {
+          showArtifactPublishedToast(result.value, request.fileName, copied)
+        }
+        return { shareUrl, change, copied }
       }
       if (result.status === 'unconfigured') {
         toast.error(
@@ -88,19 +181,39 @@ export async function publishArtifactFromSurface(
         )
         return null
       }
-      if (attempt === 0 && (await reconnectArtifactAccount())) {
-        continue
+      // A share left behind mid-upload must not open a browser sign-in on its own.
+      const leftBehind = isAbandoned()
+      if (attempt === 0 && !leftBehind) {
+        const reconnected = await connectArtifactAccount()
+        if (isAbandoned() || (reconnected && teamBlocksSharing())) {
+          return null
+        }
+        if (reconnected) {
+          continue
+        }
       }
       toast.error(
         translate(
           'auto.components.artifacts.artifact-publish-flow.bba20daa6d',
           'Sign in to Orca and try again.'
-        )
+        ),
+        leftBehind ? { description: request.fileName } : undefined
       )
       return null
     }
   } catch (error) {
-    console.error('Failed to publish artifact:', error)
+    if (error instanceof ArtifactPublishPreparationError) {
+      const cause = describeErrorCause(error.cause)
+      console.error('Failed to publish artifact:', {
+        code: error.code,
+        ...(cause ? { cause } : {})
+      })
+    } else {
+      console.error('Failed to publish artifact:', error)
+    }
+    if (isAbandoned() && !uploadStarted) {
+      return null
+    }
     toast.error(
       translate(
         'auto.components.artifacts.artifact-publish-flow.54b1805328',
@@ -117,23 +230,64 @@ export async function publishArtifactFromSurface(
   return null
 }
 
-async function ensureArtifactAccountConnected(): Promise<boolean> {
-  const state = useAppStore.getState()
-  if (state.orcaProfileAuthStatus?.state === 'connected') {
-    return true
+/** Sharing also lets agents publish, so it stays on only if the sharer got their link. */
+async function turnSharingBackOff(): Promise<void> {
+  if (!sharingTurnedOnForShare) {
+    return
   }
-  return (await state.connectCurrentOrcaProfile())?.status === 'connected'
+  sharingTurnedOnForShare = false
+  pendingSharingRollback = useAppStore
+    .getState()
+    .updateSettingsOrThrow({ artifactSharingEnabled: false })
+    .catch((error) => {
+      console.error('Failed to turn artifact sharing back off:', error)
+    })
+    .finally(() => {
+      pendingSharingRollback = null
+    })
+  await pendingSharingRollback
 }
 
-async function reconnectArtifactAccount(): Promise<boolean> {
-  return (await useAppStore.getState().connectCurrentOrcaProfile())?.status === 'connected'
+/** The team is only known once signed in; the popover then shows its notice. */
+function teamBlocksSharing(): boolean {
+  return isOrcaCloudTeamFeatureBlocked(
+    useAppStore.getState().orcaProfileAuthStatus,
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
+  )
 }
 
-function showArtifactPublishedToast(result: ArtifactPublishResult): void {
+async function ensureArtifactAccountConnected(): Promise<boolean> {
+  return (
+    useAppStore.getState().orcaProfileAuthStatus?.state === 'connected' || connectArtifactAccount()
+  )
+}
+
+function connectArtifactAccount(): Promise<boolean> {
+  pendingSignIn ??= useAppStore
+    .getState()
+    .connectCurrentOrcaProfile()
+    .then((result) => result?.status === 'connected')
+    .finally(() => {
+      pendingSignIn = null
+    })
+  return pendingSignIn
+}
+
+function showArtifactPublishedToast(
+  result: ArtifactPublishResult,
+  fileName: string,
+  copied: boolean
+): void {
   toast.success(
     result.change === 'created'
       ? translate('auto.components.artifacts.artifact-publish-flow.430019efd0', 'Artifact shared')
-      : translate('auto.components.artifacts.artifact-publish-flow.2fc727c831', 'Artifact updated')
+      : translate('auto.components.artifacts.artifact-publish-flow.2fc727c831', 'Artifact updated'),
+    {
+      // Names the file: by now the sharer may be looking at another one.
+      description: copied
+        ? `${fileName} · ${translate('auto.components.artifacts.copySuccess', 'Artifact link copied')}`
+        : fileName
+    }
   )
 }
 
@@ -152,7 +306,7 @@ function artifactPreparationErrorDescription(code: ArtifactPublishPreparationErr
     case 'unreadable':
       return translate(
         'auto.components.artifacts.artifact-publish-flow.e2ed5acd8c',
-        "Orca couldn't read this file. Open it from a workspace and try again."
+        "Orca couldn't read this file. Check that it still exists and you can open it, then try again."
       )
     case 'visual-unreadable':
       return translate(

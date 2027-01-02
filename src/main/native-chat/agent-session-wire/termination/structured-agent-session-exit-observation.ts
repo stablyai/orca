@@ -3,6 +3,8 @@ import type { StructuredAgentSessionEndedEvent } from '../providers/structured-a
 export class StructuredAgentSessionExitObservation {
   heldSends?: ReadonlySet<string>
   observedAt?: number
+  /** The root process is gone, though its output may still be draining. */
+  rootExited?: true
   close?: Pick<StructuredAgentSessionEndedEvent, 'processExit' | 'deathEvidenceKind'>
 
   record = (

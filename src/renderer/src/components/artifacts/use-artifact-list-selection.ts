@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
-import { areSelectionsEqual, pruneSelection } from '@/lib/list-interaction/list-multi-selection'
+import { pruneSelection } from '@/lib/list-interaction/list-multi-selection'
+import { setsEqual } from '#shared/collections/sets-equal'
 
 const NO_SLUGS: ReadonlySet<string> = new Set()
 
-export type ArtifactListSelection = {
+type ArtifactListSelection = {
   checkedSlugs: ReadonlySet<string>
   /** Toggles one row; with `range`, sets every row from the anchor to it to that row's new state. */
   toggle: (slug: string, range: boolean) => void
@@ -16,7 +17,7 @@ export type ArtifactListSelection = {
   announcement: SelectionAnnouncement
 }
 
-export type SelectionAnnouncement = { count: number; seq: number }
+type SelectionAnnouncement = { count: number; seq: number }
 
 const SILENT: SelectionAnnouncement = { count: 0, seq: 0 }
 
@@ -61,14 +62,15 @@ export function useArtifactListSelection(visibleSlugs: readonly string[]): Artif
 
   // Why: filters, search and deletes hide rows; acting on rows the user cannot see would surprise them.
   const pruned = pruneSelection(checkedSlugs, anchorSlug, visibleSet)
-  if (!areSelectionsEqual(checkedSlugs, pruned.selectedIds)) {
+  if (!setsEqual(checkedSlugs, pruned.selectedIds)) {
     setCheckedSlugs(pruned.selectedIds.size === 0 ? NO_SLUGS : pruned.selectedIds)
     if (pruned.selectedIds.size === 0 && announcement.count !== 0) {
       // Emptying the live region is silent; it keeps a stale count from swallowing the next check.
       setAnnouncement((current) => ({ count: 0, seq: current.seq }))
     }
   }
-  if (anchorSlug !== pruned.anchorId) {
+  // Why: Select all clears the anchor on purpose; only a lost anchor falls back.
+  if (anchorSlug !== null && anchorSlug !== pruned.anchorId) {
     setAnchorSlug(pruned.anchorId)
   }
 

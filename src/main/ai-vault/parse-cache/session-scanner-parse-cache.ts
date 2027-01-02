@@ -1,9 +1,9 @@
-import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { inSessionParseFileLane } from './session-parse-file-lane'
 import {
   activeAntigravityScanTitle,
@@ -33,6 +33,7 @@ import {
   sidecarEnrichesWithoutReparse,
   type SidecarEnrichment
 } from './session-scanner-sidecar-enrichment'
+import { hasTranscriptConsumers } from '../transcripts/session-transcript-consumers'
 import {
   readResumableTranscript,
   readWholeTranscript,
@@ -168,7 +169,7 @@ async function parseCachedInLane(
   ): Promise<AiVaultSession | null> => {
     enriched = await enrichSessionFromSidecar(candidate, session, platform, signal)
     const resolver =
-      enriched.session && candidate.antigravityHistoryPath
+      hasTranscriptConsumers() && enriched.session && candidate.antigravityHistoryPath
         ? activeAntigravityWorkspaceResolver()
         : undefined
     if (!resolver || !enriched.session || !candidate.antigravityHistoryPath) {

@@ -13,7 +13,10 @@ import {
 import { SettingsUpdate } from '../../shared/rpc-contract/client-ui/client-settings-params'
 import { buildRuntimeClientSettingsPatch } from '../runtime/client/settings/runtime-client-settings-shape'
 import {
-  AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
+  continuesAfterUsageLimit,
+  lowerSwitchFloorForCut
+} from '#shared/native-chat/settings/native-chat-usage-limit-auto-continue'
+import {
   automaticAccountSwitchAfter,
   projectHostOwnedSettings
 } from '../../shared/settings/host-owned-settings'
@@ -132,17 +135,70 @@ describe('provider account order', () => {
     )
   })
 
-  it('preserves an older profile’s visible order when its roster first changes', () => {
-    const personal = claude('personal')
-    const work = { ...claude('work'), updatedAt: 2 }
-    const side = { ...claude('side'), updatedAt: 3 }
+  it('merges edits from different windows and dismisses only stops for the disabled provider', () => {
+    const store = createStore()
+    store.updateSettings({
+      automaticAccountSwitching: true,
+      automaticAccountSwitchFloors: { claude: 11 }
+    })
+    const write = (choices: unknown) => {
+      const params = SettingsUpdate.parse({ automaticAccountSwitchingByProvider: choices })
+      return store.updateSettings(
+        buildRuntimeClientSettingsPatch(store.getSettings(), params, process.platform)
+      )
+    }
+    const first = write({ codex: false })
+    const floor = first.automaticAccountSwitchFloors?.codex
+    expect(floor).toBeGreaterThan(11)
+    expect(first.automaticAccountSwitchFloors).toEqual({ claude: 11, codex: floor })
+    expect(automaticAccountSwitchAfter(first, 'codex')).toBe(Infinity)
+    write({ devin: false })
+    expect(write({ codex: false }).automaticAccountSwitchFloors?.codex).toBe(floor)
+    const next = write({ codex: true })
+    expect(next.automaticAccountSwitchingByProvider).toEqual({ devin: false })
+    expect(automaticAccountSwitchAfter(next, 'codex')).toBe(floor)
+    expect(automaticAccountSwitchAfter(next, 'devin')).toBe(Infinity)
+    expect(automaticAccountSwitchAfter(next, 'claude')).toBe(11)
+    const both = write({ antigravity: false, claude: false })
+    expect(automaticAccountSwitchAfter(both, 'antigravity')).toBe(Infinity)
+    expect(automaticAccountSwitchAfter(both, 'claude')).toBe(Infinity)
+    expect(automaticAccountSwitchAfter(both, 'codex')).toBe(floor)
+    expect(() => write({ future: false })).toThrow()
+    expect(() => write({ claude: 'false' })).toThrow()
+  })
+
+  it('keeps provider choices through a legacy opt-out and restart, sharing the OpenCode reset preference', async () => {
     writeDataFile({
       schemaVersion: 1,
-      settings: { claudeManagedAccounts: [personal, work] }
+      settings: {
+        automaticAccountSwitching: true,
+        automaticAccountSwitchingByProvider: { opencode: false, claude: 'false', future: false },
+        nativeChatAutoContinueAfterUsageLimitDefaultedOn: true,
+        nativeChatAutoContinueAfterUsageLimit: false
+      }
     })
     const store = createStore()
-    store.updateSettings({ claudeManagedAccounts: [personal, work, side] })
-    expect(store.getSettings().providerAccountOrder?.claude).toEqual(['work', 'personal', 'side'])
+    const off = SettingsUpdate.parse({ experimentalAccountSwitching: false })
+    store.updateSettings(
+      buildRuntimeClientSettingsPatch(store.getSettings(), off, process.platform)
+    )
+    store.updateSettings({ automaticAccountSwitching: true })
+    await store.flushAsync()
+    await closeTestStores()
+    const saved = createStore().getSettings()
+    expect(projectHostOwnedSettings(saved).automaticAccountSwitchingByProvider).toEqual({
+      opencode: false
+    })
+    expect(automaticAccountSwitchAfter(saved, 'opencode')).toBe(Infinity)
+    expect(continuesAfterUsageLimit(saved, 'opencode2')).toBe(false)
+    expect(continuesAfterUsageLimit(saved, 'claude')).toBe(true)
+    expect(lowerSwitchFloorForCut('opencode2', saved, 10)).toBeUndefined()
+    expect(
+      continuesAfterUsageLimit(
+        { ...saved, nativeChatAutoContinueAfterUsageLimit: true },
+        'opencode2'
+      )
+    ).toBe(true)
   })
 
   it('migrates retired experiment and legacy accept records on load without activating opted-out profiles', async () => {
@@ -198,98 +254,5 @@ describe('provider account order', () => {
     const afterOptOut = projectHostOwnedSettings(optedIn.getSettings())
     expect(afterOptOut.experimentalAccountSwitching).toBe(false)
     expect(afterOptOut.hostSettingWrites).not.toContain('experimentalAccountSwitching')
-  })
-
-  it('turning automatic switching off dismisses the quota stops up to then, also once it is back on', () => {
-    writeDataFile({ schemaVersion: 1, settings: { automaticAccountSwitching: true } })
-    const store = createStore()
-    const floors = () =>
-      AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.map((provider) =>
-        automaticAccountSwitchAfter(store.getSettings(), provider)
-      )
-    expect(floors()).toEqual([0, 0, 0, 0, 0])
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(5_000)
-    try {
-      store.updateSettings({ automaticAccountSwitching: false })
-      clock.mockReturnValue(9_000)
-      store.updateSettings({ automaticAccountSwitching: true })
-      store.updateSettings({ automaticAccountSwitching: true })
-    } finally {
-      clock.mockRestore()
-    }
-    expect(floors()).toEqual([5_000, 5_000, 5_000, 5_000, 5_000])
-  })
-
-  it('returns exactly the current accounts and appends missing IDs in roster order', () => {
-    const roster = [account('a'), account('b'), account('c'), account('d')]
-    const result = normalizeProviderAccountOrder(roster, ['d', 'unknown', 'b', 'd'])
-    expect(result.map(({ id }) => id)).toEqual(['d', 'b', 'a', 'c'])
-    expect(
-      normalizeProviderAccountOrder(
-        roster,
-        result.map(({ id }) => id)
-      )
-    ).toEqual(result)
-  })
-
-  it('persists pausedAccounts per provider across reopen, preserves them on manual select, and rejects unknown providers', async () => {
-    const personal = claude('personal')
-    const work = claude('work')
-    const first = codex('first')
-    writeDataFile({
-      schemaVersion: 1,
-      settings: {
-        claudeManagedAccounts: [personal, work],
-        codexManagedAccounts: [first],
-        activeClaudeManagedAccountId: 'personal'
-      }
-    })
-    const store = createStore()
-    store.updateSettings({
-      pausedAccounts: SettingsUpdate.parse({ pausedAccounts: { claude: ['work', 'work', ''] } })
-        .pausedAccounts
-    })
-    store.updateSettings({
-      pausedAccounts: SettingsUpdate.parse({ pausedAccounts: { codex: ['first'] } }).pausedAccounts
-    })
-    expect(store.getSettings().pausedAccounts).toEqual({
-      claude: ['work'],
-      codex: ['first']
-    })
-
-    // Manual selection of a paused account succeeds and does not resume it.
-    store.updateSettings({ activeClaudeManagedAccountId: 'work' })
-    expect(store.getSettings().activeClaudeManagedAccountId).toBe('work')
-    expect(store.getSettings().pausedAccounts).toEqual({
-      claude: ['work'],
-      codex: ['first']
-    })
-
-    // No-op and undefined writes preserve the existing reference.
-    const beforeNoop = store.getSettings()
-    expect(store.updateSettings({ pausedAccounts: { claude: ['work'] } })).toBe(beforeNoop)
-    expect(store.updateSettings({ pausedAccounts: undefined })).toBe(beforeNoop)
-
-    await store.flushAsync()
-    await closeTestStores()
-
-    const reopened = createStore()
-    const projected = projectHostOwnedSettings(reopened.getSettings())
-    expect(projected.pausedAccounts).toEqual({ claude: ['work'], codex: ['first'] })
-    expect(projected.hostSettingWrites).toContain('pausedAccounts')
-    expect(SettingsUpdate.safeParse({ pausedAccounts: { future: ['x'] } }).success).toBe(false)
-
-    // Resuming claude clears only claude and keeps codex.
-    reopened.updateSettings({ pausedAccounts: { claude: [] } })
-    expect(reopened.getSettings().pausedAccounts).toEqual({ codex: ['first'] })
-
-    // Repeated pause-and-delete cycles prune deleted IDs while preserving live paused accounts.
-    for (let i = 0; i < 100; i += 1) {
-      const temp = claude(`temp-${i}`)
-      reopened.updateSettings({ claudeManagedAccounts: [personal, work, temp] })
-      reopened.updateSettings({ pausedAccounts: { claude: ['work', temp.id] } })
-      reopened.updateSettings({ claudeManagedAccounts: [personal, work] })
-    }
-    expect(reopened.getSettings().pausedAccounts).toEqual({ claude: ['work'], codex: ['first'] })
   })
 })

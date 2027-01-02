@@ -38,14 +38,8 @@ function leadingElement(selector: string): string {
 }
 
 // Document-wide rules would change the app’s background, overflow and box model beyond this page.
-export function isDocumentLevelSelector(selectors: string): boolean {
+function isDocumentLevelSelector(selectors: string): boolean {
   return selectors.split(',').some((one) => ['*', 'html', 'body'].includes(leadingElement(one)))
-}
-
-export function documentLevelRules(css: string): string[] {
-  return parseStyleRules(css)
-    .filter((rule) => isDocumentLevelSelector(rule.selectors))
-    .map((rule) => rule.selectors)
 }
 
 // Drop document rules rather than prefixing them; the terminal host gets its surface through the platform seam.

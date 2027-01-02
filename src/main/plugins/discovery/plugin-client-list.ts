@@ -1,10 +1,10 @@
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import {
   normalizePluginConsents,
   normalizePluginIdList
-} from '../../../shared/plugins/approval/plugin-consent-state'
-import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/plugins/approval/plugin-consent-state'
+import { pluginHostVersion } from '#shared/plugins/installation/plugin-host-version'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { PluginKillListStore } from '../catalog/plugin-kill-list-store'
 import { getCatalogManagingTeams } from '../catalog/plugin-marketplace-team-policy'
@@ -19,7 +19,7 @@ import {
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 import { buildPluginList } from './plugin-list-projection'
 import type { PluginListProjectionContext } from './plugin-list-projection-context'
-import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type { PluginService } from '../plugin-service'
 
 /** Installed plugins as clients see them. With the plugin system off the service discovers
@@ -34,20 +34,19 @@ async function discoveredForClients(
   return discoverPlugins({
     pluginsDir: getUserPluginsDir(pluginService.options.userDataPath),
     devPluginPaths: pluginService.options.getDevPluginPaths(),
-    hostVersion: pluginService.options.hostVersion
+    hostVersion: pluginService.options.hostVersion,
+    persistLockfileRecovery: false
   })
 }
 
-/**
- * The plugin list paired clients see. Split out of `ipc/plugins.ts` so the runtime's
- * `plugins.list` RPC can reach it without dragging `ipcMain` into its module graph —
- * the same reason preflight and the SSH registry moved.
- */
+/** The plugin list paired clients see; kept out of `ipc/plugins/`, so the runtime can use it without `ipcMain`. */
 export async function listPluginsForClients(
   pluginService: PluginService
 ): Promise<PluginHostListEntry[]> {
   await pluginService.whenReady()
-  const lock = await readPluginLockfile(getUserPluginsDir(pluginService.options.userDataPath))
+  const lock = await readPluginLockfile(getUserPluginsDir(pluginService.options.userDataPath), {
+    persistRecovery: pluginService.options.isPluginSystemEnabled()
+  })
   return buildPluginList(pluginService, lock, await discoveredForClients(pluginService))
 }
 
@@ -73,11 +72,12 @@ export async function listInstalledPluginsWhileDisabled(input: {
   const pluginsDir = getUserPluginsDir(input.userDataPath)
   const killListStore = new PluginKillListStore(getPluginsDataDir(input.userDataPath))
   const [lock, discovered, cachedKillList] = await Promise.all([
-    readPluginLockfile(pluginsDir),
+    readPluginLockfile(pluginsDir, { persistRecovery: false }),
     discoverPlugins({
       pluginsDir,
       devPluginPaths: normalizePluginIdList(input.settings.devPluginPaths),
-      hostVersion: pluginHostVersion(input.appVersion)
+      hostVersion: pluginHostVersion(input.appVersion),
+      persistLockfileRecovery: false
     }),
     killListStore.read().catch(() => null)
   ])
@@ -119,7 +119,8 @@ export async function readInstalledPluginManifestWhileDisabled(input: {
   const discovered = await discoverPlugins({
     pluginsDir: getUserPluginsDir(input.userDataPath),
     devPluginPaths: normalizePluginIdList(input.settings.devPluginPaths),
-    hostVersion: pluginHostVersion(input.appVersion)
+    hostVersion: pluginHostVersion(input.appVersion),
+    persistLockfileRecovery: false
   })
   const plugin = discovered.find((candidate) => candidate.pluginKey === input.pluginKey)
   return plugin && !isInvalidDiscoveredPlugin(plugin) ? plugin.manifest : null

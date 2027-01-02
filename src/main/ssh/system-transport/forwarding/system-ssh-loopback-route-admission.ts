@@ -1,7 +1,7 @@
 /** Loopback is optional: any uncertainty retains the direct proxy route. */
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { parseSshGOutput, SSH_G_STDIO } from '../../config/ssh-g-config-resolution'
 import { requiresSystemSshForSecurityKey } from '../ssh-transport-selection'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
@@ -22,15 +22,16 @@ const IDENTITY_SSH_G_KEYS = ['identityfile', 'certificatefile']
 // Why bounded: a hop's own ProxyJump is followed, and ssh_config can loop.
 const MAX_JUMP_HOPS = 8
 
-export type LoopbackRouteAdmission =
+type LoopbackRouteAdmission =
   | { admitted: true; sshdPort: number; hostKeyAlias: string }
   | { admitted: false; reason: string }
 
 export async function admitSystemSshLoopbackRoute(
   target: SshTarget,
-  options: SystemSshBuildArgsOptions
+  options: SystemSshBuildArgsOptions,
+  signal?: AbortSignal
 ): Promise<LoopbackRouteAdmission> {
-  const sshPath = findSystemSsh()
+  const sshPath = options.sshPath ?? findSystemSsh()
   if (!sshPath) {
     return refuse('no system ssh binary')
   }
@@ -58,10 +59,10 @@ export async function admitSystemSshLoopbackRoute(
     return refuse(`route changes ${drifted.join(', ')}`)
   }
   // Why: every security-key login asks for a touch, so the forward and probe would add unprompted ones.
-  if (await mayAskForSecurityKey(sshPath, direct)) {
+  if (await mayAskForSecurityKey(sshPath, direct, signal)) {
     return refuse('may use a security key')
   }
-  const hopRefusal = await checkJumpHops(sshPath, direct, options)
+  const hopRefusal = await checkJumpHops(sshPath, direct, options, signal)
   return hopRefusal ? refuse(hopRefusal) : { admitted: true, ...endpoint }
 }
 
@@ -70,7 +71,7 @@ function refuse(reason: string): LoopbackRouteAdmission {
 }
 
 /** The forward must reach the same sshd OpenSSH resolves for direct login. */
-export function readDialledEndpoint(
+function readDialledEndpoint(
   direct: Map<string, string[]>
 ): { sshdPort: number; hostKeyAlias: string } | null {
   const hostname = direct.get('hostname')?.[0]
@@ -101,7 +102,8 @@ function isRewrittenToLoopback(routed: Map<string, string[]>): boolean {
 /** Identity files (with `%` tokens unresolvable here) or agent keys that could need a touch. */
 async function mayAskForSecurityKey(
   sshPath: string,
-  config: Map<string, string[]>
+  config: Map<string, string[]>,
+  signal?: AbortSignal
 ): Promise<boolean> {
   const identityValues = IDENTITY_SSH_G_KEYS.flatMap((key) => config.get(key) ?? [])
   if (identityValues.some(hasUnexpandedToken)) {
@@ -119,7 +121,7 @@ async function mayAskForSecurityKey(
     source: 'ssh-config'
   }
   return (
-    (await requiresSystemSshForSecurityKey(configBacked, resolved)) ||
+    (await requiresSystemSshForSecurityKey(configBacked, resolved, signal)) ||
     (await agentMayHoldSecurityKey(sshPath, config))
   )
 }
@@ -128,7 +130,8 @@ async function mayAskForSecurityKey(
 async function checkJumpHops(
   sshPath: string,
   direct: Map<string, string[]>,
-  options: SystemSshBuildArgsOptions
+  options: SystemSshBuildArgsOptions,
+  signal?: AbortSignal
 ): Promise<string | null> {
   const pending = listJumpHosts(direct)
   const seen = new Set<string>()
@@ -144,7 +147,7 @@ async function checkJumpHops(
     if (!hop) {
       return `ssh -G failed for jump host ${jump}`
     }
-    if (await mayAskForSecurityKey(sshPath, hop)) {
+    if (await mayAskForSecurityKey(sshPath, hop, signal)) {
       return `jump host ${jump} may use a security key`
     }
     pending.push(...listJumpHosts(hop))
@@ -152,7 +155,7 @@ async function checkJumpHops(
   return null
 }
 
-export function listJumpHosts(config: Map<string, string[]>): string[] {
+function listJumpHosts(config: Map<string, string[]>): string[] {
   const configured = config.get('proxyjump')?.[0]
   if (!configured || configured.toLowerCase() === 'none') {
     return []
@@ -164,7 +167,7 @@ export function listJumpHosts(config: Map<string, string[]>): string[] {
 }
 
 /** `[user@]host[:port]` or `ssh://[user@]host[:port]` as `ssh -G` destination args. */
-export function buildJumpHostSshGArgs(jump: string, options: SystemSshBuildArgsOptions): string[] {
+function buildJumpHostSshGArgs(jump: string, options: SystemSshBuildArgsOptions): string[] {
   const spec = jump.replace(/^ssh:\/\//i, '')
   const at = spec.lastIndexOf('@')
   const user = at === -1 ? '' : spec.slice(0, at)
@@ -199,10 +202,7 @@ function parseSshGLines(stdout: string): Map<string, string[]> {
 }
 
 /** Unexpanded % tokens count as drift even if ssh -G outputs match: routed login expands %h to 127.0.0.1. */
-export function findConfigDrift(
-  direct: Map<string, string[]>,
-  routed: Map<string, string[]>
-): string[] {
+function findConfigDrift(direct: Map<string, string[]>, routed: Map<string, string[]>): string[] {
   const keys = new Set([...direct.keys(), ...routed.keys()])
   return [...keys]
     .filter((key) => !ROUTE_REWRITTEN_SSH_G_KEYS.has(key))
@@ -220,7 +220,7 @@ function hasUnexpandedToken(value: string): boolean {
 }
 
 /** An unreachable default agent can sign nothing; a configured IdentityAgent may resolve differently in ssh-add, so fail closed. */
-export function agentListingMayHoldSecurityKey(
+function agentListingMayHoldSecurityKey(
   result: { code: number | null; stdout: string; timedOut: boolean },
   agentConfigured: boolean
 ): boolean {

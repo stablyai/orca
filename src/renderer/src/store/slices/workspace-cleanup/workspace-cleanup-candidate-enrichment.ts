@@ -1,17 +1,16 @@
 import type { AppState } from '../../types'
-import {
-  shouldHideWorkspaceCleanupCandidate,
-  type WorkspaceCleanupBlocker,
-  type WorkspaceCleanupCandidate,
-  type WorkspaceCleanupDismissal
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type {
+  WorkspaceCleanupBlocker,
+  WorkspaceCleanupCandidate
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateHostId,
-  getWorkspaceCleanupCandidateIdentity
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+  getWorkspaceCleanupCandidateIdentity,
+  getWorkspaceCleanupHostIdentity
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
-import { withCleanupVisitEvidence } from '../../../../../shared/workspace-cleanup/workspace-last-active'
+import { withCleanupVisitEvidence } from '#shared/workspace-cleanup/workspace-last-active'
 import {
   probeTerminalLiveness,
   shouldPreserveCleanupInspection
@@ -23,8 +22,12 @@ import {
   type WorkspaceCleanupLocalContextIndex
 } from './workspace-cleanup-host-local-context'
 import { getWorkspaceCleanupAgentEvidence } from './workspace-cleanup-agent-evidence'
+import {
+  applyWorkspaceCleanupDismissal,
+  getWorkspaceCleanupDismissal
+} from './workspace-cleanup-dismissal'
 
-export type WorkspaceCleanupEnrichOptions = {
+type WorkspaceCleanupEnrichOptions = {
   applyDismissals?: boolean
 }
 
@@ -32,15 +35,17 @@ export type WorkspaceCleanupEnrichmentCacheEntry = {
   candidateRef: WorkspaceCleanupCandidate
   inputSignature: string
   localSignature: string
+  hasOtherWindowDirtyEditor: boolean
   candidate: WorkspaceCleanupCandidate
 }
 
 type WorkspaceCleanupEnrichmentProjection = {
   localContextIndex: WorkspaceCleanupLocalContextIndex
   agentEvidence: ReturnType<typeof getWorkspaceCleanupAgentEvidence>
+  otherWindowDirtyEditorIdentities: ReadonlySet<string>
 }
 
-export const WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY = 8
+const WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY = 8
 const RECENT_VISIBLE_CONTEXT_MS = 24 * 60 * 60 * 1000
 const LOCAL_ENRICHMENT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'dismissed',
@@ -57,7 +62,7 @@ export async function enrichWorkspaceCleanupCandidates(
   state: AppState,
   options: WorkspaceCleanupEnrichOptions = {}
 ): Promise<WorkspaceCleanupCandidate[]> {
-  const projection = buildWorkspaceCleanupEnrichmentProjection(candidates, state)
+  const projection = await buildWorkspaceCleanupEnrichmentProjection(candidates, state)
   return mapWithConcurrency(candidates, WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY, (candidate) =>
     enrichWorkspaceCleanupCandidate(candidate, state, projection, options)
   )
@@ -69,14 +74,19 @@ export async function enrichWorkspaceCleanupCandidatesWithCache(
   cache: Map<string, WorkspaceCleanupEnrichmentCacheEntry>,
   options: WorkspaceCleanupEnrichOptions & { localStateUnchanged?: boolean } = {}
 ): Promise<WorkspaceCleanupCandidate[]> {
-  const projection = buildWorkspaceCleanupEnrichmentProjection(candidates, state)
+  const projection = await buildWorkspaceCleanupEnrichmentProjection(candidates, state)
   return mapWithConcurrency(
     candidates,
     WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY,
     async (candidate) => {
       const identity = getWorkspaceCleanupCandidateIdentity(candidate)
       const cached = cache.get(identity)
-      if (options.localStateUnchanged === true && cached?.candidateRef === candidate) {
+      const hasOtherWindowDirtyEditor = projection.otherWindowDirtyEditorIdentities.has(identity)
+      if (
+        options.localStateUnchanged === true &&
+        cached?.candidateRef === candidate &&
+        cached.hasOtherWindowDirtyEditor === hasOtherWindowDirtyEditor
+      ) {
         return cached.candidate
       }
       const inputSignature = getWorkspaceCleanupCandidateInputSignature(candidate)
@@ -108,6 +118,7 @@ export async function enrichWorkspaceCleanupCandidatesWithCache(
         candidateRef: candidate,
         inputSignature,
         localSignature,
+        hasOtherWindowDirtyEditor,
         candidate: enriched
       })
       return enriched
@@ -115,13 +126,33 @@ export async function enrichWorkspaceCleanupCandidatesWithCache(
   )
 }
 
-function buildWorkspaceCleanupEnrichmentProjection(
+async function buildWorkspaceCleanupEnrichmentProjection(
   candidates: readonly WorkspaceCleanupCandidate[],
   state: AppState
-): WorkspaceCleanupEnrichmentProjection {
+): Promise<WorkspaceCleanupEnrichmentProjection> {
+  const otherWindowDirtyEditorIdentities = new Set<string>()
+  if (candidates.length > 0 && typeof window !== 'undefined') {
+    const tabs = await window.api?.ownership?.listOtherWindowTabs?.(
+      candidates.map((candidate) => ({
+        hostId: getWorkspaceCleanupCandidateHostId(candidate),
+        workspaceKey: candidate.worktreeId
+      }))
+    )
+    for (const tab of tabs ?? []) {
+      if (tab.isDirty) {
+        // One window can hold files of two hosts under one workspace id.
+        for (const hostId of [tab.hostId, tab.fileHostId ?? tab.hostId]) {
+          otherWindowDirtyEditorIdentities.add(
+            getWorkspaceCleanupHostIdentity(hostId, tab.workspaceKey)
+          )
+        }
+      }
+    }
+  }
   return {
     localContextIndex: buildWorkspaceCleanupLocalContextIndex(candidates, state),
-    agentEvidence: getWorkspaceCleanupAgentEvidence(state, candidates)
+    agentEvidence: getWorkspaceCleanupAgentEvidence(state, candidates),
+    otherWindowDirtyEditorIdentities
   }
 }
 
@@ -132,6 +163,7 @@ function getWorkspaceCleanupCandidateInputSignature(candidate: WorkspaceCleanupC
     reasons: candidate.reasons,
     git: candidate.git,
     lastActivityAt: candidate.lastActivityAt,
+    activityUnreadable: candidate.activityUnreadable,
     createdAt: candidate.createdAt,
     path: candidate.path,
     branch: candidate.branch
@@ -146,6 +178,7 @@ function getWorkspaceCleanupLocalStateSignature(
   options: WorkspaceCleanupEnrichOptions
 ): string {
   const { worktreeId } = candidate
+  const identity = getWorkspaceCleanupCandidateIdentity(candidate)
   const tabIds = localContext.tabs.map((tab) => tab.id)
   const openFiles = localContext.openFiles.map((file) => ({
     id: file.id,
@@ -176,9 +209,10 @@ function getWorkspaceCleanupLocalStateSignature(
     runtimePaneTitlesByTabId,
     terminalLayoutsByTabId,
     openFiles,
+    hasOtherWindowDirtyEditor: projection.otherWindowDirtyEditorIdentities.has(identity),
     browserTabCount: localContext.browserTabs.length,
     // Attributed like the sidebar, so a structured chat with no tab here still re-keys the row.
-    agentEvidence: projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate)),
+    agentEvidence: projection.agentEvidence.get(identity),
     lastVisitedAt:
       getWorktreeVisitTimestamp(state.lastVisitedAtByWorktreeId, {
         id: worktreeId,
@@ -205,9 +239,9 @@ async function enrichWorkspaceCleanupCandidate(
   )
   const cleanEditorTabCount = openFiles.length - dirtyEditorBuffers.length
   const browserTabCount = localContext.browserTabs.length
-  const finishedAgentCount =
-    projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))
-      ?.finishedAgentCount ?? null
+  const identity = getWorkspaceCleanupCandidateIdentity(candidate)
+  const evidence = projection.agentEvidence.get(identity)
+  const finishedAgentCount = evidence?.finishedAgentCount ?? null
   const blockers: WorkspaceCleanupBlocker[] = candidate.blockers.filter(
     (blocker) => !LOCAL_ENRICHMENT_BLOCKERS.has(blocker)
   )
@@ -216,19 +250,18 @@ async function enrichWorkspaceCleanupCandidate(
   if (localContext.isActive) {
     blockers.push('active-workspace')
   }
-  if (dirtyEditorBuffers.length > 0) {
+  if (dirtyEditorBuffers.length > 0 || projection.otherWindowDirtyEditorIdentities.has(identity)) {
     blockers.push('dirty-editor-buffer')
   }
-  if (
-    projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))?.status === 'live'
-  ) {
+  if (evidence?.status === 'live') {
     blockers.push('live-agent')
   }
 
   const terminalProbe = await probeTerminalLiveness(state, tabs, localContext.hostId)
   if (terminalProbe === 'running') {
     blockers.push('running-terminal')
-  } else if (terminalProbe === 'unknown') {
+  }
+  if (terminalProbe === 'unknown' || evidence?.unresolvedDispatch) {
     blockers.push('terminal-liveness-unknown')
   }
 
@@ -263,33 +296,4 @@ async function enrichWorkspaceCleanupCandidate(
   return options.applyDismissals === false
     ? enriched
     : applyWorkspaceCleanupDismissal(enriched, state.workspaceCleanupDismissals)
-}
-
-/** Adds or drops the `dismissed` blocker so it matches `dismissals`. */
-export function applyWorkspaceCleanupDismissal(
-  candidate: WorkspaceCleanupCandidate,
-  dismissals: Record<string, WorkspaceCleanupDismissal>
-): WorkspaceCleanupCandidate {
-  const dismissed = shouldHideWorkspaceCleanupCandidate(
-    candidate,
-    getWorkspaceCleanupDismissal(candidate, dismissals)
-  )
-  if (dismissed === candidate.blockers.includes('dismissed')) {
-    return candidate
-  }
-  return {
-    ...candidate,
-    blockers: dismissed
-      ? [...candidate.blockers, 'dismissed']
-      : candidate.blockers.filter((blocker) => blocker !== 'dismissed')
-  }
-}
-
-function getWorkspaceCleanupDismissal(
-  candidate: WorkspaceCleanupCandidate,
-  dismissals: Record<string, WorkspaceCleanupDismissal>
-): WorkspaceCleanupDismissal | undefined {
-  return (
-    dismissals[getWorkspaceCleanupCandidateIdentity(candidate)] ?? dismissals[candidate.worktreeId]
-  )
 }

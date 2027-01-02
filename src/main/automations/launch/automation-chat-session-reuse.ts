@@ -1,36 +1,40 @@
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRunCompletionObservation } from '../observation/run-completion-watcher'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
   AutomationChatLaunchRequest,
   AutomationChatAgentLaunch
 } from './automation-chat-agent-launch'
-import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
-import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { automationRunRecency } from '#shared/automations/history/automation-session-reuse'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AUTOMATION_AGENT_CALLER, automationRunOperationId } from './automation-run-operation'
 import { rpcCallerOperationKey } from '../../runtime/rpc/callers/rpc-caller-identity'
 import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
-} from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { AutomationRunLaunchError } from './automation-launch'
 import { automationRunAcceptedTarget } from './automation-agent-run-result'
-import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
+import {
+  publishChatTabInBackground,
+  type ChatTabPublishing
+} from '../../runtime/session-tabs/chat/background-chat-tab-publication'
 
 export async function reuseAutomationChat(
   runtime: OrcaRuntimeService,
   { automation, run, runs, gate }: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch | null> {
   let preparationError: { error: unknown } | undefined
-  const store = await runtime.openAgentSessionRecordStore().catch((error: unknown) => {
+  const store = await runtime.parts.host.openAgentSessionRecordStore().catch((error: unknown) => {
     preparationError = { error }
     return null
   })
   try {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   } catch (error) {
     preparationError = { error }
   }
@@ -60,7 +64,11 @@ export async function reuseAutomationChat(
         throw preparationError?.error
       }
       const selected = store.selectWritableRecord(id)
-      if (selected.kind === 'missing' && !store.readOnly) {
+      const move = selected.kind === 'unreadable' ? store.chatMove(id) : undefined
+      if (move?.state === 'locked') {
+        throw new AutomationRunLaunchError(automationRunFailure('chatMoveInProgress'))
+      }
+      if ((selected.kind === 'missing' || move?.state === 'moved') && !store.readOnly) {
         continue
       }
       if (selected.kind !== 'writable' || store.isSessionUnreadable(id)) {
@@ -103,7 +111,7 @@ export async function reuseAutomationChat(
       )
       if (sent.ok) {
         gate.accept({ ...target })
-        await openReusedAutomationChat(runtime, host, id)
+        await openReusedAutomationChat(runtime.parts.chats, host, id)
         return target
       }
       if (
@@ -120,6 +128,9 @@ export async function reuseAutomationChat(
       throw new Error('send refused')
     } catch (error) {
       gate.check()
+      if (error instanceof AutomationRunLaunchError) {
+        throw error
+      }
       const accepted = await automationRunAcceptedTarget(
         runtime,
         run,
@@ -129,7 +140,7 @@ export async function reuseAutomationChat(
       )
       gate.accept({ ...accepted })
       if (host && accepted.chatSessionId) {
-        await openReusedAutomationChat(runtime, host, accepted.chatSessionId)
+        await openReusedAutomationChat(runtime.parts.chats, host, accepted.chatSessionId)
       }
       return accepted
     }
@@ -139,12 +150,12 @@ export async function reuseAutomationChat(
 
 /** A closed chat still receives the queued prompt, so publish that tab without taking focus. */
 async function openReusedAutomationChat(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
+  chats: ChatTabPublishing,
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string
 ): Promise<void> {
   try {
-    await publishChatTabInBackground(runtime, host, sessionId)
+    await publishChatTabInBackground(chats, host, sessionId)
   } catch (error) {
     console.error('[automations] reused chat tab was not opened:', error)
   }
@@ -164,6 +175,13 @@ export async function observeRuntimeAutomationChatRun(
     if (sentByRun) {
       const recovery = await import('../observation/self-sent-run-restart-recovery')
       await recovery.sendRunPromptKeptAtRestart(runtime, run, signal)
+    }
+    if (automation?.bot && run.chatSessionId) {
+      const { observeBotAutomationRun } = await import('../observation/runtime-bot-run-observer')
+      const botObservation = await observeBotAutomationRun(runtime, run, automation, signal)
+      if (botObservation) {
+        return botObservation
+      }
     }
     observation = await observeAutomationChatRun(runtime, run, signal, sentByRun, {
       automation

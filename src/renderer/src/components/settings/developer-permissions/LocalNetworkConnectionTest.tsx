@@ -3,7 +3,7 @@ import { CheckCircle2, ChevronDown } from 'lucide-react'
 import type {
   LocalNetworkConnectionTestFailure,
   LocalNetworkConnectionTestResult
-} from '../../../../../shared/app-lifecycle/permissions/developer-permissions-types'
+} from '#shared/app-lifecycle/permissions/developer-permissions-types'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -150,7 +150,7 @@ export function LocalNetworkConnectionTest(): React.JSX.Element {
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.DeveloperPermissionsPane.connectionTestDescription',
-              'Enter a service on another device on your local network. Orca tests the same network path used by terminal tools.'
+              'Enter a service on another local device to test access from terminal tools.'
             )}
           </p>
           {failure && (

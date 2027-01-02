@@ -5,12 +5,10 @@ import {
   useAgentCliUpdate,
   type AgentCliUpdateView
 } from '@/components/agent-cli-update/use-agent-cli-update'
-import {
-  agentCliManualUpdate,
-  isAgentCliUpdateAgent
-} from '../../../../../shared/agent-launch/installation/agent-cli-update'
-import type { SessionOptionsCliUpdate } from '../../../../../shared/native-chat/input/native-chat-session-options'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isAgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
+import { modelCliUpdateFacts } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
+import type { SessionOptionsCliUpdate } from '#shared/native-chat/input/native-chat-session-options'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatHostSetup } from './native-chat-host-setup'
 import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
@@ -50,21 +48,10 @@ export function useNativeChatCliUpdate(
 export function sessionOptionsCliUpdateFromView(
   cliUpdate: AgentCliUpdateView | null
 ): SessionOptionsCliUpdate | undefined {
-  if (!cliUpdate) {
-    return undefined
-  }
-  const { update, run } = cliUpdate
-  const channelLag = cliUpdate.channelLag?.models.length ? cliUpdate.channelLag : null
-  const models = update?.models ?? []
-  const agent = (models.length ? update?.agent : undefined) ?? channelLag?.agent
-  return agent
+  const facts = cliUpdate ? modelCliUpdateFacts(cliUpdate) : undefined
+  return cliUpdate && facts
     ? {
-        agent,
-        models,
-        runnable: update?.runnable === true,
-        manual: update ? agentCliManualUpdate(update) : null,
-        ...(channelLag ? { channelLag } : {}),
-        phase: run?.phase === 'queued' ? 'running' : (run?.phase ?? 'idle'),
+        ...facts,
         start: () => void cliUpdate.start(),
         openFailure: () => cliUpdate.openFailure()
       }
@@ -78,7 +65,8 @@ export function nativeChatCliUpdateAction(
   t: Translate = translate
 ): NonNullable<NativeChatComposerNotice['action']> | undefined {
   const update = setup?.update
-  if (!tooOld || !update) {
+  // A row Orca can only explain has no update to start; the CLI updates list shows why.
+  if (!tooOld || !update || update.update?.message) {
     return undefined
   }
   const running = update.run?.phase === 'running'

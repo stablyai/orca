@@ -2,17 +2,14 @@ import { basename, win32 } from 'node:path'
 
 export function stripMatchingQuotes(value: string): string {
   const trimmed = value.trim()
-  const quote = trimmed[0]
-  if ((quote === '"' || quote === "'") && trimmed.endsWith(quote)) {
-    return trimmed.slice(1, -1)
-  }
-  return trimmed
+  return hasMatchingOuterQuotes(trimmed) ? trimmed.slice(1, -1) : trimmed
 }
 
+/** True only when one quoted string spans the whole value, unlike `"editor" --profile "Work"`. */
 export function hasMatchingOuterQuotes(value: string): boolean {
   const trimmed = value.trim()
   const quote = trimmed[0]
-  return (quote === '"' || quote === "'") && trimmed.endsWith(quote)
+  return (quote === '"' || quote === "'") && trimmed.indexOf(quote, 1) === trimmed.length - 1
 }
 
 function getLeadingShellCommandToken(command: string): string {

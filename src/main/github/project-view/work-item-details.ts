@@ -1,6 +1,9 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { githubBodyImageUrls } from '../attachments/body-image-urls'
-import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
+import { hiddenCommentFields } from '../comments/hidden-comment-fields'
+import { validateSlugItemArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
 import { runGraphql } from './project-graphql'
 import {
   readRemainingWorkItemComments,
@@ -8,12 +11,18 @@ import {
   WORK_ITEM_COMMENTS_CONNECTION,
   type WorkItemCommentConnection
 } from './work-item-comment-pages'
-import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
-import type { PRComment } from '../../../shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/work-item-types'
-import type { ProjectWorkItemDetailsBySlugResult } from '../../../shared/github/projects/project-result-types'
-import type { ProjectWorkItemDetailsBySlugArgs } from '../../../shared/github/projects/project-request-types'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
+import { detectRepositoryMergeMetadata } from '../client/detect/repository-merge-metadata'
+import { issueStateReasonFieldFromUnknown } from '../client/map/work-item-field-coercion'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type {
+  GitHubAssignableUser,
+  GitHubPRMergeMethodSettings
+} from '#shared/github/pull-requests/pull-request-types'
+import { extractGitHubLabelData } from '#shared/github/work-items/label-colors'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { ProjectWorkItemDetailsBySlugResult } from '#shared/github/projects/project-result-types'
+import type { ProjectWorkItemDetailsBySlugArgs } from '#shared/github/projects/project-request-types'
 
 type RawUser = { login?: string; name?: string | null; avatarUrl?: string | null }
 type RawLabel = { name?: string; color?: string }
@@ -25,6 +34,8 @@ type RawComment = {
   bodyHTML?: unknown
   createdAt?: string
   url?: string
+  isMinimized?: boolean
+  minimizedReason?: string | null
 }
 type RawWorkItemContent = {
   id?: string
@@ -57,13 +68,9 @@ type RawWorkItemDetailsResponse = {
 export async function getWorkItemDetailsBySlug(
   args: ProjectWorkItemDetailsBySlugArgs
 ): Promise<ProjectWorkItemDetailsBySlugResult> {
-  const validation = validateSlugArgs(args.owner, args.repo)
-  if (!validation.ok) {
-    return validation
-  }
-  const number = assertPositiveInt(args.number, 'number')
-  if (!number.ok) {
-    return { ok: false, error: number.error }
+  const valid = validateSlugItemArgs(args.owner, args.repo, args.number, 'number')
+  if (!valid.ok) {
+    return valid
   }
   if (args.type !== 'issue' && args.type !== 'pr') {
     return {
@@ -95,17 +102,26 @@ export async function getWorkItemDetailsBySlug(
       error: { type: 'not_found', message: 'Item not found.', reason: 'item_not_found' }
     }
   }
-  const commentsError = await readRemainingWorkItemComments(args, raw.comments, exec)
+  const [commentsError, mergeMetadata] = await Promise.all([
+    readRemainingWorkItemComments(args, raw.comments, exec),
+    args.withMergeMethods && args.type === 'pr' && raw.state === 'OPEN'
+      ? detectRepositoryMergeMetadata(
+          { owner: args.owner, repo: args.repo, host: githubProjectHost(args.host) },
+          raw.baseRefName,
+          exec
+        )
+      : null
+  ])
   if (commentsError) {
     return { ok: false, error: commentsError }
   }
-  const details = await mapWorkItemDetails(raw, args)
+  const details = await mapWorkItemDetails(raw, args, mergeMetadata?.mergeMethodSettings)
   return { ok: true, details }
 }
 
 const ISSUE_FRAGMENT = `issue(number:$num) {
   id number title url state stateReason updatedAt body bodyHTML author { login }
-  labels(first:50) { nodes { name } }
+  labels(first:50) { nodes { name color } }
   assignees(first:50) { nodes { login } }
   participants(first:50) { nodes { login name avatarUrl } }
   ${WORK_ITEM_COMMENTS_CONNECTION}
@@ -114,7 +130,7 @@ const ISSUE_FRAGMENT = `issue(number:$num) {
 const PULL_REQUEST_FRAGMENT = `pullRequest(number:$num) {
   id number title url state isDraft updatedAt headRefName baseRefName headRefOid body bodyHTML
   author { login }
-  labels(first:50) { nodes { name } }
+  labels(first:50) { nodes { name color } }
   assignees(first:50) { nodes { login } }
   participants(first:50) { nodes { login name avatarUrl } }
   ${WORK_ITEM_COMMENTS_CONNECTION}
@@ -122,11 +138,10 @@ const PULL_REQUEST_FRAGMENT = `pullRequest(number:$num) {
 
 async function mapWorkItemDetails(
   raw: RawWorkItemContent,
-  args: ProjectWorkItemDetailsBySlugArgs
+  args: ProjectWorkItemDetailsBySlugArgs,
+  mergeMethodSettings: GitHubPRMergeMethodSettings | undefined
 ): Promise<GitHubWorkItemDetails> {
-  const labels = (raw.labels?.nodes ?? [])
-    .map((label) => label?.name)
-    .filter((name): name is string => typeof name === 'string')
+  const labelData = extractGitHubLabelData(raw.labels?.nodes)
   const assignees = (raw.assignees?.nodes ?? [])
     .map((assignee) => assignee?.login)
     .filter((login): login is string => typeof login === 'string')
@@ -143,7 +158,8 @@ async function mapWorkItemDetails(
       bodyImageUrls: await githubBodyImageUrls(comment.body, comment.bodyHTML),
       createdAt: typeof comment.createdAt === 'string' ? comment.createdAt : '',
       url: typeof comment.url === 'string' ? comment.url : '',
-      isBot: comment.author?.__typename === 'Bot'
+      isBot: comment.author?.__typename === 'Bot',
+      ...hiddenCommentFields(comment)
     })
   }
   const participants: GitHubAssignableUser[] = []
@@ -176,20 +192,22 @@ async function mapWorkItemDetails(
       number: typeof raw.number === 'number' ? raw.number : args.number,
       title: typeof raw.title === 'string' ? raw.title : '',
       state,
+      ...(args.type === 'issue' ? issueStateReasonFieldFromUnknown(raw.stateReason) : {}),
       url: typeof raw.url === 'string' ? raw.url : '',
-      labels,
+      ...labelData,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
       author: typeof raw.author?.login === 'string' ? raw.author.login : null,
       branchName:
         args.type === 'pr' && typeof raw.headRefName === 'string' ? raw.headRefName : undefined,
       baseRefName:
-        args.type === 'pr' && typeof raw.baseRefName === 'string' ? raw.baseRefName : undefined
+        args.type === 'pr' && typeof raw.baseRefName === 'string' ? raw.baseRefName : undefined,
+      ...(mergeMethodSettings ? { mergeMethodSettings } : {})
     },
     body: typeof raw.body === 'string' ? raw.body : '',
     bodyImageUrls: await githubBodyImageUrls(raw.body, raw.bodyHTML),
     comments,
     participants,
     assignees,
-    ...(headSha ? { headSha } : {})
+    ...(headSha ? ({ headSha } satisfies AddedReplyField<GitHubWorkItemDetails, 'headSha'>) : {})
   }
 }

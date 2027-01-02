@@ -1,3 +1,10 @@
+export const ORCA_UNINSTALL_IPC_CHANNELS = [
+  'orcaUninstall:getPlan',
+  'orcaUninstall:commitPlan',
+  'orcaUninstall:runStep',
+  'orcaUninstall:finish'
+] as const
+
 /** How this copy of Orca was installed; decides the last step the user takes to delete the app. */
 export type OrcaUninstallInstallKind =
   | 'mac-app'
@@ -68,6 +75,8 @@ export type OrcaUninstallSimpleEntry = {
 
 /** What would change, and after a step runs, what did. Steps with nothing to do are null or empty. */
 export type OrcaUninstallPlan = {
+  /** The plan owner retains the approved daemon identities for this preview. */
+  readonly planId?: string
   installKind: OrcaUninstallInstallKind
   agents: OrcaUninstallAgentEntry[]
   cliCommand: (OrcaUninstallSimpleEntry & { commandName: string }) | null
@@ -83,6 +92,10 @@ export type OrcaUninstallPlan = {
   /** The command that deletes the app when the OS needs one (Homebrew, apt, dnf). */
   removeAppCommand: string | null
 }
+
+export type OrcaUninstallCommitPlanResult =
+  | { status: 'committed'; plan: OrcaUninstallPlan }
+  | { status: 'reconfirm'; plan: OrcaUninstallPlan }
 
 export type OrcaUninstallRunStepArgs = {
   step: OrcaUninstallStep
