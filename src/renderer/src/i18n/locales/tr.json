@@ -32909,6 +32909,7 @@
       "runsOn": "{{host}} üzerinde çalışıyor",
       "noLongerShared": "Artık paylaşılmıyor",
       "belongsTo": "Sahibi: {{name}}",
+      "notReady": "Henüz hazır değil",
       "disconnected": "Bağlantı kesildi",
       "hostFull": "Bağlantı sınırına ulaşıldı",
       "connecting": "Bağlanıyor…",

@@ -34023,6 +34023,7 @@
       "runsOn": "Em execução em {{host}}",
       "noLongerShared": "Não está mais compartilhado",
       "belongsTo": "Pertence a {{name}}",
+      "notReady": "Ainda não está pronto",
       "disconnected": "Desconectado",
       "hostFull": "Limite de conexões atingido",
       "idle": "Inativo",

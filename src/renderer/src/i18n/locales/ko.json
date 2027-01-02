@@ -33716,6 +33716,7 @@
       "runsOn": "{{host}}에서 실행 중",
       "noLongerShared": "더 이상 공유되지 않음",
       "belongsTo": "{{name}}님의 봇",
+      "notReady": "아직 준비되지 않음",
       "disconnected": "연결 끊김",
       "hostFull": "연결 한도 도달",
       "idle": "유휴 상태",

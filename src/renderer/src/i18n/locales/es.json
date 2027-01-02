@@ -34358,6 +34358,7 @@
       "runsOn": "Se ejecuta en {{host}}",
       "noLongerShared": "Ya no está compartido",
       "belongsTo": "Pertenece a {{name}}",
+      "notReady": "Aún no está listo",
       "disconnected": "Desconectado",
       "hostFull": "Límite de conexiones alcanzado",
       "idle": "Inactivo",

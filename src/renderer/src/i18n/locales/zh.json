@@ -33203,6 +33203,7 @@
       "runsOn": "在 {{host}} 上运行",
       "noLongerShared": "已停止共享",
       "belongsTo": "属于 {{name}}",
+      "notReady": "尚未就绪",
       "deleteTitle": "要删除 {{name}} 吗？",
       "deleteDescription": "它的文件夹会保留在 {{path}}，其中包含它的灵魂与记忆",
       "deleteConfirm": "删除 bot",

@@ -34272,6 +34272,7 @@
       "runsOn": "Работает на {{host}}",
       "noLongerShared": "Доступ закрыт",
       "belongsTo": "Владелец: {{name}}",
+      "notReady": "Ещё не готов",
       "disconnected": "Отключён",
       "hostFull": "Достигнут лимит подключений",
       "idle": "Бездействует",

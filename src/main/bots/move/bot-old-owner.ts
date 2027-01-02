@@ -223,10 +223,11 @@ export function botOldOwners(
   return {
     of: (botId: string): BotOldOwner | undefined =>
       deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId),
-    /** Whose it still is; nobody's once the new owner has it. */
+    /** While it rests: whose it still is, or '' once the new owner has it and it isn't ready yet. */
     nameOf: (botId: string): string | undefined => {
       const rows = deps().getStore()?.parts.bots.getBotOldOwners() ?? []
-      return rows.find(([id, { phase }]) => id === botId && phase !== 'given')?.[1].name
+      const row = rows.find(([id]) => id === botId)?.[1]
+      return row?.phase === 'given' ? '' : row?.name
     },
     /** Whether the bot keeps `next` not from signing in: it waits for an answer about its new owner or has one,
      *  or they are who takes it, also as they come back before that is over. */

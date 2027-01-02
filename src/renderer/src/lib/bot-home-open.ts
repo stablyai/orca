@@ -55,14 +55,16 @@ export async function openBotChat(bot: BotRef, rpc?: BotHomeOpenOptions['rpc']):
 }
 
 const activateBotHome = (bot: Bot): WorkspaceActivationOutcome =>
-  activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
-    executionHostId: bot.hostId,
-    // Bots are not rows of the workspace list, so there is nothing there to reveal.
-    revealInSidebar: false,
-    // Its surface is this account's Home chat, which BotHomeChat opens on the page: never a seeded terminal.
-    providesInitialSurface: true,
-    ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
-  })
+  isOthersBot(bot)
+    ? { refused: { reason: 'workspace-missing', failureNotified: false } }
+    : activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
+        executionHostId: bot.hostId,
+        // Bots are not rows of the workspace list, so there is nothing there to reveal.
+        revealInSidebar: false,
+        // Its surface is this account's Home chat, which BotHomeChat opens on the page: never a seeded terminal.
+        providesInitialSurface: true,
+        ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
+      })
 
 /** False when the home is not in the catalog (or not reachable) yet. `onNotified`: the activation has
  *  already told the person why. */

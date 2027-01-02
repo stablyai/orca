@@ -1,3 +1,4 @@
+import { BOT_IS_UNAVAILABLE } from '#shared/bots/move/bot-move'
 import { BotChat } from '../../../../../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botFirstKickoff } from '../../../../../../shared/bots/create/bot-import'
@@ -62,7 +63,7 @@ export const BOT_KICKOFF_METHODS = [
       const { runtime } = context
       runtime.parts.bots.records.assertEnabled()
       if (runtime.parts.bots.records.oldOwners.nameOf(params.botId) !== undefined) {
-        throw new Error('This bot belongs to somebody else who was signed in on this computer.')
+        throw new Error(BOT_IS_UNAVAILABLE)
       }
       const of = callerHomeOf(botShareScopeOf(context))
       const chats = runtimeBotChats(runtime)

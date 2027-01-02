@@ -17,7 +17,7 @@ import { useIsQuickCommandEditorOpen } from '../../tab-bar/quick-commands/quick-
 import { WorkspacePaneOverlayLayers } from './WorkspacePaneOverlayLayers'
 import type { TerminalPrewarmStage } from '../worktree-prewarm/terminal-worktree-prewarm'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWorkspaceAgent } from '@/lib/bots/workspaces/bot-workspace'
+import { useAgentOfHome } from '@/lib/bots/workspaces/bot-workspace'
 import { othersBotText } from '@/lib/bots/others-bot'
 
 export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
@@ -52,8 +52,8 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   activationDeferredMountTabIds: ReadonlySet<string> | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const workspaceAgent = useWorkspaceAgent(worktreeId)
-  const others = workspaceAgent && othersBotText(t, workspaceAgent.agent)
+  const bot = useAgentOfHome(worktreeId)
+  const others = bot && othersBotText(t, bot)
   const browserPageIds = useWorktreeBrowserPageIds(worktreeId)
   const needsBrowserGuestPaint = useBrowserGuestPaintRetention(browserPageIds)
   // Allowlist: only views drawn outside the layout (terminals restore from parking snapshots, chats stay mounted).
