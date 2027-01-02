@@ -4,6 +4,8 @@ import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
+import { runOpenCodeTextTask } from '../opencode/text-tasks/opencode-text-task'
+import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
 import { runAgentModelCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { AtRestCommandCatalog } from '../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import { PiAtRestCommandCatalog } from '../pi/rpc/options/rpc-at-rest-commands'
@@ -19,7 +21,8 @@ type DeferredChild = Omit<ChildProcessWithoutNullStreams, 'stdin' | 'stdout' | '
   stdin: PassThrough
   stdout: PassThrough
   stderr: PassThrough
-  ready: Promise<void>
+  ready?: Promise<void>
+  supervised?: boolean
   spawnNow: (pid?: number) => void
   finish: (code?: number | null) => void
 }
@@ -37,45 +40,43 @@ function createDeferredChild(
   let killed = false
   let closed = false
 
-  const raw: unknown = Object.assign(new EventEmitter(), {
-    stdin,
-    stdout,
-    stderr,
-    ready: ready.promise,
-    connected: false,
-    get killed() {
-      return killed
-    },
-    get pid() {
-      return pid
-    },
-    get exitCode() {
-      return exitCode
-    },
-    signalCode,
-    kill() {
-      killed = true
-      child.finish(null)
-      return true
-    },
-    spawnNow(nextPid = 4242) {
-      pid = nextPid
-      ready.resolve()
-      child.emit('spawn')
-    },
-    finish(code: number | null = 0) {
-      if (closed) {
-        return
+  const raw: unknown = Object.defineProperties(
+    Object.assign(new EventEmitter(), {
+      stdin,
+      stdout,
+      stderr,
+      ready: ready.promise,
+      connected: false,
+      signalCode,
+      kill() {
+        killed = true
+        child.finish(null)
+        return true
+      },
+      spawnNow(nextPid = 4242) {
+        pid = nextPid
+        ready.resolve()
+        child.emit('spawn')
+      },
+      finish(code: number | null = 0) {
+        if (closed) {
+          return
+        }
+        closed = true
+        exitCode = code
+        ready.resolve()
+        stdout.end()
+        stderr.end()
+        child.emit('exit', code, null)
+        child.emit('close', code, null)
       }
-      closed = true
-      exitCode = code
-      ready.resolve()
-      stdout.end()
-      stderr.end()
-      child.emit('exit', code, null)
-      child.emit('close', code, null)
+    }),
+    {
+      killed: { get: () => killed, enumerable: true },
+      pid: { get: () => pid, enumerable: true },
+      exitCode: { get: () => exitCode, enumerable: true }
     }
-  })
+  )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implementing only the ChildProcess members exercised by these callers.
   const child = raw as DeferredChild
 
@@ -271,5 +272,128 @@ describe('agent start deadlines wait for ready', () => {
     } finally {
       catalog.dispose()
     }
+  })
+
+  it('gives OpenCode text tasks full version-check and task limits after deferred or blocking starts', async () => {
+    vi.useFakeTimers()
+    // Route AbortSignal.timeout through fake timers so non-deferred timeouts fail on the test clock.
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), ms)
+      return controller.signal
+    })
+    const plan = {
+      binary: '/fake/opencode-start-deadline-test',
+      args: [],
+      stdinPayload: 'Summarize this diff.',
+      label: 'OpenCode',
+      openCodeTask: { prefixArgs: [], runArgs: [] }
+    }
+    const children: DeferredChild[] = []
+    const run = runOpenCodeTextTask({
+      plan,
+      target: { kind: 'local', cwd: process.cwd(), env: {} },
+      operation: 'commit-message',
+      timeoutMs: 30_000,
+      spawnAgent: () => {
+        const child = createDeferredChild()
+        child.supervised = true
+        children.push(child)
+        return child
+      }
+    })
+
+    // 1. Version probe (5 s limit) survives a 47 s deferred start, then answers.
+    expect(children).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(47_000)
+    expect(children[0].killed).toBe(false)
+    children[0].spawnNow(4101)
+    children[0].stdout.write('1.2.3\n')
+    children[0].finish(0)
+    await vi.waitFor(() => expect(children).toHaveLength(2))
+
+    // 2. Private server survives a 47 s deferred start without eating the 30 s task limit.
+    await vi.advanceTimersByTimeAsync(47_000)
+    expect(children[1].killed).toBe(false)
+    children[1].spawnNow(4102)
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(children[1].killed).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1_500)
+    await expect(run).resolves.toMatchObject({ success: false, errorCode: 'timedOut' })
+    expect(children[1].killed).toBe(true)
+
+    // 3. Blocking synchronous starts (Windows-style pid without ready) do not consume the 30 s limit.
+    const blockingChildren: DeferredChild[] = []
+    let nextPid = 4201
+    const blockingRun = runOpenCodeTextTask({
+      plan: { ...plan, binary: '/fake/opencode-blocking-start-test' },
+      target: { kind: 'local', cwd: process.cwd(), env: {} },
+      operation: 'commit-message',
+      timeoutMs: 30_000,
+      spawnAgent: () => {
+        vi.advanceTimersByTime(47_000)
+        const child = createDeferredChild()
+        child.spawnNow(nextPid++)
+        child.ready = undefined
+        child.supervised = true
+        blockingChildren.push(child)
+        return child
+      }
+    })
+    expect(blockingChildren).toHaveLength(1)
+    blockingChildren[0].stdout.write('1.2.3\n')
+    blockingChildren[0].finish(0)
+    await vi.waitFor(() => expect(blockingChildren).toHaveLength(2))
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(blockingChildren[1].killed).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1_500)
+    await expect(blockingRun).resolves.toMatchObject({ success: false, errorCode: 'timedOut' })
+    expect(blockingChildren[1].killed).toBe(true)
+
+    // 4. A retry joining a cached version check that is still starting pauses its task limit until spawn, then counts time after spawn.
+    const sharedPlan = { ...plan, binary: '/fake/opencode-shared-probe-start-test' }
+    const sharedChildren: DeferredChild[] = []
+    const spawnShared = () => {
+      const child = createDeferredChild()
+      child.supervised = true
+      sharedChildren.push(child)
+      return child
+    }
+    const canceledRun = runOpenCodeTextTask({
+      plan: sharedPlan,
+      target: { kind: 'local', cwd: process.cwd(), env: {} },
+      operation: 'commit-message',
+      timeoutMs: 30_000,
+      spawnAgent: spawnShared
+    })
+    expect(sharedChildren).toHaveLength(1)
+    cancelLocalGeneration('commit-message', process.cwd())
+    await expect(canceledRun).resolves.toMatchObject({ success: false, canceled: true })
+
+    const joinedRun = runOpenCodeTextTask({
+      plan: sharedPlan,
+      target: { kind: 'local', cwd: process.cwd(), env: {} },
+      operation: 'commit-message',
+      timeoutMs: 30_000,
+      spawnAgent: spawnShared
+    })
+    expect(sharedChildren).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(47_000)
+    expect(sharedChildren[0].killed).toBe(false)
+    sharedChildren[0].spawnNow(4301)
+    await vi.advanceTimersByTimeAsync(2_000)
+    sharedChildren[0].stdout.write('1.2.3\n')
+    sharedChildren[0].finish(0)
+    await vi.waitFor(() => expect(sharedChildren).toHaveLength(2))
+
+    sharedChildren[1].spawnNow(4302)
+    await vi.advanceTimersByTimeAsync(27_999)
+    expect(sharedChildren[1].killed).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(1_500)
+    await expect(joinedRun).resolves.toMatchObject({ success: false, errorCode: 'timedOut' })
+    expect(sharedChildren[1].killed).toBe(true)
   })
 })

@@ -48,7 +48,7 @@ export async function claudeBotToolProblems(
     cwd: cli.folder,
     env: cli.env,
     options: {
-      settingSources: ['user', 'project', 'local'],
+      settingSources: ['user'],
       settings: { disableAllHooks: true },
       mcpServers: await claudeServerConfigs(tools.servers),
       mcpServersDelivery

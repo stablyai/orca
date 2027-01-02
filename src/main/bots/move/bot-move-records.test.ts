@@ -22,6 +22,7 @@ import { BotLookAroundStore, lookAroundFileIo } from '../look-around/bot-look-ar
 import { botMemoryHistoryFiles, createBotMemoryHistory } from '../soul-memory/bot-memory-history'
 import { BotSalvageStore, salvageFileIo } from '../soul-memory/bot-memory-salvage-store'
 import { BotShareRoles } from '../team-share/bot-share-roles'
+import { filesHere } from './bot-moved-files'
 import type { Bot } from '#shared/bot-types'
 import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import { webhookRuleId } from '#shared/connector-webhook-contract'
@@ -565,6 +566,10 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   expect(await salvaged.get('scout')).toEqual(sent.files.salvage)
   expect(Object.keys(sent.files.salvage.sources)).toHaveLength(1)
   expect(here.stores.shareRoles.teamOf('scout')).toEqual(team)
+  // It comes back without a team, and this file still has the one of its last stay.
+  const alone = { ...sent.files, team: undefined, webhooks: undefined }
+  await filesHere(here.stores, 'scout', alone, root, 'later')
+  expect(here.stores.shareRoles.teamOf('scout')).toBeUndefined()
   const taken = ledgerOf(here)
   expect(taken.hooks()).toMatchObject([{ hookId, botId: 'scout' }])
   expect(taken.call(callId)?.file).toBe(join(root, 'webhook-calls', `${callId}.untrusted.json`))

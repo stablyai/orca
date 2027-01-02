@@ -7,7 +7,7 @@ export type LinkedPromptSource = {
   kind: SmartWorkspaceNameSelection['kind']
 }
 
-const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—]`
+const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60\u201C\u201D\u2018\u2019\u2026\u2014]`
 // CJK text has no space before the #, nor after its number: `修复#12的问题` is past it. After any
 // other word the # is part of it, as in `C#`.
 const TYPED_SOURCE = new RegExp(String.raw`(?:^|\s|${CJK}(?!#\d+${CJK}))#([^\s#]{0,80})$`, 'u')
