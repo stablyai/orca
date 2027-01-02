@@ -57,7 +57,7 @@ describe('answering a Codex request of two questions', () => {
 })
 
 describe('answering a Codex MCP form with no fields', () => {
-  function openEmptyForm(id: number) {
+  function openEmptyForm(id: number, meta: Record<string, unknown> | null = null) {
     const registry = new CodexPromptRegistry()
     const connection = { respond: vi.fn(() => true), respondWithError: vi.fn() }
     const disposition = disposeCodexServerRequest(registry, connection, {
@@ -69,7 +69,8 @@ describe('answering a Codex MCP form with no fields', () => {
         serverName: 'deploy',
         mode: 'form',
         message: 'Delete this release?',
-        requestedSchema: { type: 'object', properties: {} }
+        requestedSchema: { type: 'object', properties: {} },
+        _meta: meta
       }
     })
     return { registry, connection, disposition }
@@ -96,5 +97,17 @@ describe('answering a Codex MCP form with no fields', () => {
       expect(answerCodexPrompt(registry, connection, claim!, prepared)).toBe(true)
       expect(connection.respond).toHaveBeenCalledWith(disposition.prompt.requestId, expected)
     }
+  })
+
+  it('declines a plugin install request, whose accept would claim the install ran', () => {
+    const { connection, disposition } = openEmptyForm(13, {
+      codex_approval_kind: 'tool_suggestion'
+    })
+    expect(disposition.kind).toBe('responded')
+    expect(connection.respond).toHaveBeenCalledWith(13, {
+      action: 'decline',
+      content: null,
+      _meta: null
+    })
   })
 })
