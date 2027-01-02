@@ -23,6 +23,7 @@ import {
   nativeChatTextSizeLabel,
   StackedRow
 } from './native-chat-text-controls'
+import { HostChatSettingsSection } from './host-chat-settings-section'
 import { NativeChatTextPreview } from './NativeChatTextPreview'
 import { SettingsScreen, SettingsSection, settingsScreenStylesSheet } from './settings-screen-frame'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -134,6 +135,8 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
             />
           </StackedRow>
         </SettingsSection>
+
+        <HostChatSettingsSection />
 
         <Presence>
           {stored ? (
