@@ -2,6 +2,7 @@ import { useAppStore } from '@/store/index'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { expandMarkdownImageCarouselsForExport } from '../../document-images/markdown-image-carousel-export'
+import { finishMathDrawing } from '../../rich-markdown/schema/rich-markdown-math-drawing'
 import { buildMarkdownExportHtml } from './markdown-export-html'
 import { holdLocalImageUrl } from '../../document-images/local-image-cache-pinning'
 import { pinMermaidColors } from '../../../../../../shared/document-preview/mermaid-diagram'
@@ -61,6 +62,7 @@ export async function getActiveMarkdownExportPayload({
     return null
   }
 
+  finishMathDrawing(subtree)
   const clone = subtree.cloneNode(true) as Element
   // Diagrams take their colours from the app's stylesheet, which the export document doesn't have.
   const liveDiagrams = subtree.querySelectorAll<SVGSVGElement>('svg.pele')

@@ -1,6 +1,7 @@
 import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import type { JSONContent, MarkdownToken, NodeViewRenderer } from '@tiptap/core'
 import { InlineMath } from '@tiptap/extension-mathematics'
+import { drawMathInPieces } from './rich-markdown-math-drawing'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   MARKDOWN_MATH_KATEX_SETTINGS,
@@ -157,9 +158,10 @@ export const typesetMathOnceMounted = {
     if (!createView) {
       return null
     }
+    const drawView = drawMathInPieces(createView)
     return (props) => {
       if ('contentComponent' in props.editor && props.editor.contentComponent) {
-        return createView(props)
+        return drawView(props)
       }
       requestMathFonts()
       const dom = document.createElement('span')

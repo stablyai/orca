@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
+import { drawMathAbove } from '../schema/rich-markdown-math-drawing'
 import { scrollTopCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 
 export function useEditorScrollRestore(
@@ -40,8 +41,29 @@ export function useEditorScrollRestore(
 
   useLayoutEffect(() => {
     const container = scrollContainerRef.current
+    if (!container || !editor) {
+      return
+    }
+    const drawVisibleMath = (): void => {
+      if (!editor.isDestroyed) {
+        drawMathAbove(editor.view.dom, container, container.scrollTop + container.clientHeight)
+      }
+    }
+    container.addEventListener('scroll', drawVisibleMath, { passive: true })
+    return () => container.removeEventListener('scroll', drawVisibleMath)
+  }, [scrollContainerRef, editor])
+
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current
     const targetScrollTop = scrollTopCache.get(scrollCacheKey)
-    if (!container || targetScrollTop === undefined) {
+    if (!container) {
+      return
+    }
+    if (editor && !editor.isDestroyed) {
+      // Formulas drawn later above the restored position would move the text being read.
+      drawMathAbove(editor.view.dom, container, (targetScrollTop ?? 0) + container.clientHeight)
+    }
+    if (targetScrollTop === undefined) {
       return
     }
 
