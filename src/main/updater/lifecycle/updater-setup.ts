@@ -190,6 +190,7 @@ export class UpdaterSetup {
 
   dismissAvailableUpdate(): void {
     this.updater.chosenBuilds.dismiss()
+    this.updater.status.dismissError()
   }
 
   setupAutoUpdater(mainWindow: BrowserWindow | null, opts?: UpdaterSetupOptions): void {
