@@ -22,6 +22,8 @@ import {
 import { getExternalProviderLabel } from '../external/external-automation-display'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 /** Row identity is the authority-qualified row key / external key, so reorders invalidate the index. */
 export type AutomationListSearchRowSource = {
   key: string
@@ -132,10 +134,12 @@ export function matchAutomationListSearchRowKeys(
   activeQuery: string
 ): string[] {
   // Why: project paths and workspace names macOS stores decomposed (NFD) must match a composed query.
-  const query = toComposedSearchQuery(foldLatinAccents(foldSearchText(activeQuery)))
+  const words = activeQuery
+    .split(SEARCH_WORD_SEPARATOR)
+    .map((word) => toComposedSearchQuery(foldLatinAccents(foldSearchText(word))))
   const keys: string[] = []
   for (const row of rows) {
-    if (automationListSearchIndexMatches(row.index, query)) {
+    if (words.every((word) => automationListSearchIndexMatches(row.index, word))) {
       keys.push(row.key)
     }
   }
