@@ -5,6 +5,7 @@ import type { CliInstallMethod, CliInstallStatus } from '../../../shared/cli/cli
 import type { CliAppImage } from '../appimage/cli-appimage'
 import { DEV_COMMAND_NAME, DEV_LAUNCHER_DIR } from './cli-install-constants'
 import {
+  buildOlderWindowsForwarder,
   buildWindowsForwarder,
   extractManagedUnixLauncherTarget
 } from '../launchers/cli-dev-launcher'
@@ -213,18 +214,21 @@ export class CliCommandInspection {
         })
       }
 
-      const currentContent = await readFile(commandPath, 'utf8')
-      const expectedContent = buildWindowsForwarder(launcherPath)
+      const currentContent = await readFile(commandPath)
+      const isInstalled = currentContent.equals(
+        Buffer.from(buildWindowsForwarder(launcherPath), 'utf8')
+      )
       return this.buildStatus({
         commandPath,
         launcherPath,
         installMethod: 'wrapper',
         supported: true,
-        state: currentContent === expectedContent ? 'installed' : 'stale',
+        state: isInstalled ? 'installed' : 'stale',
         currentTarget: launcherPath,
-        detail:
-          currentContent === expectedContent
-            ? `Registered at ${commandPath}.`
+        detail: isInstalled
+          ? `Registered at ${commandPath}.`
+          : buildOlderWindowsForwarder(launcherPath)?.equals(currentContent)
+            ? `${commandPath} contains an older Orca launcher.`
             : `${commandPath} points to a different launcher.`
       })
     } catch (error) {

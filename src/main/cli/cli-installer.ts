@@ -1,7 +1,12 @@
-import { mkdir, unlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { lstat, mkdir, open, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { dirname, win32 } from 'node:path'
 import type { CliInstallStatus } from '#shared/cli/cli-install-types'
 import { errorMessage } from '#shared/errors/error-message'
+import {
+  renameFileWithWindowsRetryAsync,
+  retryWindowsFileOperationAsync
+} from '#shared/file-write/windows-retry-file-operations'
 import { isUninstallerStagingDirectory } from '../windows/windows-uninstaller-staging'
 import { CliAppImage } from './appimage/cli-appimage'
 import { CliPathRegistration } from './command-paths/cli-path-registration'
@@ -16,7 +21,7 @@ import type { CliInstallerOptions } from './installation/cli-installer-contracts
 import { runMacPrivilegedCommand } from './installation/cli-privileged-processes'
 import { CliSymlinkRegistration } from './installation/cli-symlink-registration'
 import { LegacyLinuxCommand } from './installation/legacy-linux-command'
-import { buildWindowsForwarder } from './launchers/cli-dev-launcher'
+import { buildOlderWindowsForwarder, buildWindowsForwarder } from './launchers/cli-dev-launcher'
 import { resolveCliLauncherPath } from './launchers/cli-launcher-path'
 import { removeLinuxBareOrcaDispatcher } from './launchers/linux-bare-orca-dispatcher'
 
@@ -194,6 +199,51 @@ export class CliInstaller {
       : this.getStatus()
   }
 
+  /** Rewrites only an unchanged command file from an older Orca; PATH stays as it is. */
+  async refreshOlderWindowsForwarder(status: CliInstallStatus): Promise<void> {
+    const { commandPath, launcherPath } = status
+    if (
+      !commandPath ||
+      !launcherPath ||
+      !(await this.isOlderWindowsForwarderFile(commandPath, launcherPath))
+    ) {
+      return
+    }
+    const temporaryPath = `${commandPath}.${process.pid}.${randomUUID()}.tmp`
+    const temporaryFile = await open(temporaryPath, 'wx')
+    try {
+      try {
+        await temporaryFile.writeFile(buildWindowsForwarder(launcherPath))
+      } finally {
+        await temporaryFile.close()
+      }
+      await renameFileWithWindowsRetryAsync(temporaryPath, commandPath, () =>
+        this.isOlderWindowsForwarderFile(commandPath, launcherPath)
+      )
+    } finally {
+      await retryWindowsFileOperationAsync(() => rm(temporaryPath, { force: true })).catch(
+        (error) =>
+          console.warn('[cli] Failed to remove a temporary command file:', errorMessage(error))
+      )
+    }
+  }
+
+  private async isOlderWindowsForwarderFile(
+    commandPath: string,
+    launcherPath: string
+  ): Promise<boolean> {
+    const olderForwarder = buildOlderWindowsForwarder(launcherPath)
+    if (!olderForwarder) {
+      return false
+    }
+    const stats = await lstat(commandPath)
+    return (
+      stats.isFile() &&
+      stats.size === olderForwarder.length &&
+      olderForwarder.equals(await readFile(commandPath))
+    )
+  }
+
   async remove(): Promise<CliInstallStatus> {
     return this.appImage.runExclusive(() => this.removeUnlocked())
   }
@@ -217,7 +267,11 @@ export class CliInstaller {
     if (status.state === 'conflict') {
       throw new Error(`Refusing to remove non-Orca command at ${status.commandPath}.`)
     }
-    if (status.state === 'stale' && status.installMethod !== 'symlink') {
+    if (
+      status.state === 'stale' &&
+      status.installMethod !== 'symlink' &&
+      !(await this.isOlderWindowsForwarderFile(status.commandPath, status.launcherPath))
+    ) {
       throw new Error(`Refusing to remove a command not owned by Orca at ${status.commandPath}.`)
     }
 

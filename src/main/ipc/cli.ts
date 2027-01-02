@@ -2,6 +2,7 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { CliInstallStatus } from '#shared/cli/cli-install-types'
 import { CliInstaller } from '../cli/cli-installer'
+import { buildOlderWindowsForwarder } from '../cli/launchers/cli-dev-launcher'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { errorMessage } from '#shared/errors/error-message'
 import {
@@ -248,6 +249,21 @@ export function registerCliHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
       const shellPath = await hydrateLocalShellPathForCli(args?.refreshShellPath === true)
       const installer = new CliInstaller({ shellPath })
       const status = await installer.getStatus()
+      // While PATH is unknown or lacks the folder, one Register writes both the file and PATH.
+      if (
+        process.platform === 'win32' &&
+        status.state === 'stale' &&
+        status.pathConfigured === true &&
+        status.launcherPath &&
+        buildOlderWindowsForwarder(status.launcherPath)
+      ) {
+        await runLocalCliRegistrationOperation(() =>
+          installer.refreshOlderWindowsForwarder(status)
+        ).catch((error) =>
+          console.warn('[cli] Failed to refresh the older Windows command:', errorMessage(error))
+        )
+        return installer.getStatus()
+      }
       // AppImage updates replace the outer file while managed links can retain the old extracted payload.
       const repairKey = resolveStaleAppImageRepairKey(status)
       if (!repairKey || installer.isAppImageRegistrationOwnedBySibling(status)) {
