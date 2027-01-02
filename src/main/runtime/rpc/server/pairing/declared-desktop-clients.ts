@@ -129,8 +129,8 @@ export class DeclaredDesktopClients {
   }
 }
 
-// Startup offers are named "CLI <date>", which says nothing to a person.
+// Pairing offers name desktops "CLI <date>" or "Runtime <date>", which say nothing to a person.
 function displayName(raw: string): string {
   const name = sanitizeDeviceLabel(raw, UNNAMED_DESKTOP)
-  return /^CLI \d/.test(name) ? UNNAMED_DESKTOP : name
+  return /^(Runtime|CLI) \d/.test(name) ? UNNAMED_DESKTOP : name
 }
