@@ -11,13 +11,17 @@ import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '#shared/plugins/contributions/p
 import type { ShortcutDispatchInput } from '@/lib/app-commands/app-command-input'
 
 export const DEFERRED_APP_ACTIONS_WITH_PLUGINS: readonly KeybindingActionId[] = [
+  'app.shortcuts',
   'sidebar.childWorkspaces.toggle',
+  'sidebar.sessionHistory.toggle',
   'view.plugins',
   ...PLUGIN_COMMAND_ALIAS_ACTION_IDS
 ]
 
 export const DEFERRED_APP_ACTIONS_NO_PLUGINS: readonly KeybindingActionId[] = [
+  'app.shortcuts',
   'sidebar.childWorkspaces.toggle',
+  'sidebar.sessionHistory.toggle',
   ...PLUGIN_COMMAND_ALIAS_ACTION_IDS
 ]
 

@@ -93,6 +93,7 @@ export function useRightSidebarActivityItems({
   const sourceControlShortcut = useOptionalShortcutLabel('sidebar.sourceControl.toggle') ?? ''
   const checksShortcut = useOptionalShortcutLabel('sidebar.checks.toggle') ?? ''
   const portsShortcut = useOptionalShortcutLabel('sidebar.ports.toggle') ?? ''
+  const sessionHistoryShortcut = useOptionalShortcutLabel('sidebar.sessionHistory.toggle') ?? ''
   // Same check as the keys, so a tab never names a shortcut that does nothing.
   const tabShortcutsWork = useAppStoreFields(OWNER_FIELDS, (s) =>
     canRevealRightSidebar({
@@ -174,6 +175,7 @@ export function useRightSidebarActivityItems({
       sourceControlShortcut: tabShortcutsWork ? sourceControlShortcut : '',
       checksShortcut: tabShortcutsWork ? checksShortcut : '',
       portsShortcut: tabShortcutsWork ? portsShortcut : '',
+      sessionHistoryShortcut: tabShortcutsWork ? sessionHistoryShortcut : '',
       isBot,
       showsHomeTab,
       needsYou,
@@ -200,6 +202,7 @@ export function useRightSidebarActivityItems({
     pluginPanelErrors,
     visiblePluginPanels,
     portsShortcut,
+    sessionHistoryShortcut,
     sourceControlShortcut,
     tabShortcutsWork,
     isBot,

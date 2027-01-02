@@ -66,7 +66,8 @@ const RIGHT_SIDEBAR_PANEL_ACTIONS: readonly KeybindingActionId[] = [
   'sidebar.search.toggle',
   'sidebar.sourceControl.toggle',
   'sidebar.checks.toggle',
-  'sidebar.ports.toggle'
+  'sidebar.ports.toggle',
+  'sidebar.sessionHistory.toggle'
 ]
 
 /** A guest without browser chrome has no panels of its own, so non-text chords open Orca's. */

@@ -24,6 +24,16 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     conflictGroup: 'menu'
   },
   {
+    id: 'app.shortcuts',
+    title: 'Open Keyboard Shortcuts',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'shortcuts', 'keybindings', 'hotkeys', 'settings', 'keymap'],
+    // macOS pairs ⌘⌥, with ⌘, (Open Settings); keep Linux/Windows unbound like app.settings.
+    defaultBindings: { darwin: ['Mod+Alt+Comma'], linux: [], win32: [] },
+    implicitDefaultYields: true
+  },
+  {
     id: 'app.forceReload',
     title: 'Force Reload',
     group: 'Global',
@@ -247,6 +257,20 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
       linux: [],
       win32: []
     }
+  },
+  {
+    id: 'sidebar.sessionHistory.toggle',
+    title: 'Show Agent Session History',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'sidebar', 'session', 'history', 'agent', 'vault', 'search'],
+    // macOS extends the right-sidebar panel family (E/F/G/I/H); Linux/Windows already use Mod+Shift+H for sidebar.projects.toggleCollapse.
+    defaultBindings: {
+      darwin: ['Mod+Shift+H'],
+      linux: [],
+      win32: []
+    },
+    implicitDefaultYields: true
   },
   {
     id: 'sidebar.sleepingWorkspaces.toggle',
