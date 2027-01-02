@@ -64,6 +64,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'native_chat_send_cut',
   'opencode_account_removed_continued',
   'claude_added_model_refused',
+  'claude_schedules_read',
   'managed_agent_update',
   'plugin_installed',
   'ssh_remote_runtime_resolved',

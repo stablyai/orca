@@ -267,7 +267,6 @@ function readSavedSingleCount(
   const entry = saved?.eventDeliverySingleCounts?.[name]
   return entry &&
     typeof entry === 'object' &&
-    Number.isInteger(entry.day) &&
     entry.day === today &&
     Number.isInteger(entry.count) &&
     entry.count > 0
@@ -344,7 +343,8 @@ export function telemetryEventSampleRate(
   }
   const deliveryRule = resolveEventDeliveryRule(name)
   if (deliveryRule?.mode === 'single') {
-    return singleDeliverySampleRate(name, deliveryRule.maxPerDay, now, savedTelemetry)
+    const rate = singleDeliverySampleRate(name, deliveryRule.maxPerDay, now, savedTelemetry)
+    return rate && name === 'claude_schedules_read' ? 0.01 : rate
   }
   if (name === 'agent_started') {
     return agentStartedSampleRate(props, now, savedTelemetry)
@@ -361,7 +361,8 @@ export function telemetryEventSampleRate(
   if (
     name === 'agent_prompt_sent' ||
     name === 'native_chat_prompt_submitted' ||
-    name === 'codex_server_started'
+    name === 'codex_server_started' ||
+    name === 'claude_schedules_read'
   ) {
     return 0.01
   }

@@ -98,6 +98,21 @@ const managedAgentUpdateSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+const claudeSchedulesReadSchema = lazyZodSchema(() =>
+  z
+    .object({
+      start: z.enum(['resumed', 'kept']),
+      result: z.enum([
+        'none',
+        'has_timers',
+        'saved_job',
+        'not_reported',
+        'ask_failed',
+        'file_unreadable'
+      ])
+    })
+    .strict()
+)
 const modelCatalogRelistSchema = lazyZodSchema(() =>
   z
     .object({
@@ -127,6 +142,7 @@ export const nativeChatEventSchemas = {
     z.object({ result: z.enum(['returned', 'in_doubt']) }).strict()
   ),
   claude_added_model_refused: claudeAddedModelRefusedSchema,
+  claude_schedules_read: claudeSchedulesReadSchema,
   managed_agent_update: managedAgentUpdateSchema,
   model_catalog_relist: modelCatalogRelistSchema
 } as const

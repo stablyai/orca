@@ -42,6 +42,8 @@ import {
   type ClaudeExternalAuthSettingsSnapshot
 } from './claude-external-auth'
 import { claudeAccountOverrideNotice } from './claude-account-override-notice'
+import { adoptClaudeStartupSchedules } from '../../child-work/claude-saved-schedules'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   readClaudeSettingsAutoDisabled,
@@ -256,6 +258,22 @@ export async function openClaudeSession(input: {
   initialized.initProof.onRefusal = (error) => {
     if (input.isCurrent()) {
       input.onLateRefusal(error)
+    }
+  }
+  if (!keptClaudeAgentRelay(session.connection)) {
+    await adoptClaudeStartupSchedules({
+      schedules: session.schedules,
+      cwd: session.initialization.cwd,
+      providerSessionId: session.providerSessionId,
+      start: 'resumed',
+      answer: initialized.initialization,
+      isCurrent: input.isCurrent
+    })
+    if (!input.isCurrent()) {
+      throw (
+        session.connection.startupFailure?.() ??
+        new Error('claude session closed before startup completed')
+      )
     }
   }
   applyClaudeInitializeFacts(session, initialized)

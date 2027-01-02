@@ -1,7 +1,19 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
+import * as telemetryClient from '../../telemetry/client'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
+import { openClaudeStructuredSession } from '../structured/startup/claude-structured-session-open'
+import { createClaudeStartupOutcome } from '../structured/startup/claude-structured-startup-outcome'
+import { createClaudeInitProof } from '../structured/startup/claude-structured-init-proof'
+import { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-command-catalog'
+import { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
+import { ClaudeChildWorkDecoder } from './claude-child-work-decoder'
 import { claudeBackgroundTaskStops } from '../structured/turns/claude-structured-control-actions'
 import { ClaudeLiveSchedules } from './claude-live-schedules'
+import { readSavedClaudeSchedules } from './claude-saved-schedules'
 
 // Frame shapes captured from Claude Code 2.1.358.
 const SESSION_ID = '69b0a05f-6fb2-403c-b6f9-d53567bbe16a'
@@ -192,5 +204,246 @@ describe('a schedule due soon, which holds off the idle stop', () => {
     result('toolu_list', 'No scheduled jobs.', { tool_use_result: { jobs: [] } })
     expect(schedules.mayStillFire(NOW)).toBe(true)
     expect(schedules.mayStillFire(NOW + 5 * MINUTE)).toBe(false)
+  })
+})
+
+describe('adopting Claude startup schedule lists', () => {
+  const NOW = 1_798_100_000_000
+  const MINUTE = 60_000
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('settles empty, recurring, loop, one-shot, and older-CLI replies and ignores already-known schedules', () => {
+    // Older Claude without session_cron_list keeps unknown state.
+    schedules = new ClaudeLiveSchedules(true)
+    expect(schedules.adopt({ claude_code_version: '2.1.332' })).toBe('not_reported')
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    expect(schedules.unknown).toBe(true)
+
+    // Empty list clears unknown and lets Stop spare background tasks.
+    expect(schedules.adopt({ work_in_flight: { session_cron_list: [] } })).toBe('none')
+    expect(schedules.unknown).toBe(false)
+    expect(schedules.mayStillFire(NOW)).toBe(false)
+    expect(schedules.any).toBe(false)
+    expect(stopSparesTasks()).toBe(true)
+
+    // Already known: a later adopt is ignored.
+    expect(
+      schedules.adopt({
+        work_in_flight: { session_cron_list: [{ id: 'late', recurring: true }] }
+      })
+    ).toBeNull()
+    expect(schedules.any).toBe(false)
+
+    // Recurring timer keeps worker alive and makes Stop end the whole agent.
+    schedules = new ClaudeLiveSchedules(true)
+    expect(
+      schedules.adopt({
+        work_in_flight: {
+          session_cron_list: [{ id: 'bafb000c', recurring: true, next_fire_at: NOW + 10 * MINUTE }]
+        }
+      })
+    ).toBe('has_timers')
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    expect(schedules.dueSoon(NOW)).toBe(false)
+    expect(schedules.any).toBe(true)
+    expect(stopSparesTasks()).toBe(false)
+
+    // Loop wake-up holds within the hour and lapses after fire grace.
+    schedules = new ClaudeLiveSchedules(true)
+    expect(
+      schedules.adopt({
+        work_in_flight: {
+          session_cron_list: [
+            { id: 'c0f2f16e', recurring: false, loop: true, next_fire_at: NOW + 20 * MINUTE }
+          ]
+        }
+      })
+    ).toBe('has_timers')
+    expect(schedules.dueSoon(NOW)).toBe(true)
+    expect(schedules.mayStillFire(NOW + 24 * MINUTE)).toBe(true)
+    expect(schedules.dueSoon(NOW + 25 * MINUTE)).toBe(false)
+    expect(schedules.mayStillFire(NOW + 25 * MINUTE)).toBe(false)
+
+    // One-time timer due within the hour holds dueSoon until overdue.
+    schedules = new ClaudeLiveSchedules(true)
+    expect(
+      schedules.adopt({
+        work_in_flight: {
+          session_cron_list: [{ id: 'c294487b', recurring: false, next_fire_at: NOW + 30 * MINUTE }]
+        }
+      })
+    ).toBe('has_timers')
+    expect(schedules.dueSoon(NOW - 31 * MINUTE)).toBe(false)
+    expect(schedules.dueSoon(NOW)).toBe(true)
+    expect(schedules.dueSoon(NOW + 34 * MINUTE)).toBe(true)
+    expect(schedules.dueSoon(NOW + 35 * MINUTE)).toBe(false)
+    expect(schedules.mayStillFire(NOW + 35 * MINUTE)).toBe(false)
+  })
+
+  it('reads .claude/scheduled_tasks.json for this chat, ignores another chat, and stays unknown if unreadable', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'claude-saved-schedules-'))
+    try {
+      expect(await readSavedClaudeSchedules(dir, SESSION_ID)).toEqual([])
+
+      await mkdir(join(dir, '.claude'), { recursive: true })
+      const file = join(dir, '.claude', 'scheduled_tasks.json')
+      await writeFile(
+        file,
+        JSON.stringify({
+          tasks: [
+            { id: '2ac0d4c9', cron: '17 3 5 1 *', prompt: 'ONCE', createdBySessionId: SESSION_ID },
+            { id: 'other-1', cron: '0 9 * * *', prompt: 'OTHER', createdBySessionId: 'other-chat' }
+          ]
+        })
+      )
+
+      const mine = await readSavedClaudeSchedules(dir, SESSION_ID)
+      expect(mine).toEqual(['2ac0d4c9'])
+      schedules = new ClaudeLiveSchedules(true)
+      expect(schedules.adopt({ work_in_flight: { session_cron_list: [] } }, mine)).toBe('saved_job')
+      expect(schedules.mayStillFire(NOW)).toBe(true)
+      expect(stopSparesTasks()).toBe(false)
+
+      const none = await readSavedClaudeSchedules(dir, 'unrelated-chat')
+      expect(none).toEqual([])
+      schedules = new ClaudeLiveSchedules(true)
+      expect(schedules.adopt({ work_in_flight: { session_cron_list: [] } }, none)).toBe('none')
+      expect(schedules.mayStillFire(NOW)).toBe(false)
+
+      await writeFile(file, '{not valid json')
+      const bad = await readSavedClaudeSchedules(dir, SESSION_ID)
+      expect(bad).toBeNull()
+      schedules = new ClaudeLiveSchedules(true)
+      expect(schedules.adopt({ work_in_flight: { session_cron_list: [] } }, bad)).toBe(
+        'file_unreadable'
+      )
+      expect(schedules.unknown).toBe(true)
+      expect(schedules.mayStillFire(NOW)).toBe(true)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('asks a kept agent before releasing output and keeps unknown if the ask fails', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'claude-kept-schedules-'))
+    const events: Record<string, unknown>[] = []
+    vi.spyOn(telemetryClient, 'track').mockImplementation((name, props) => {
+      if (name === 'claude_schedules_read') {
+        expect(eventSchemas.claude_schedules_read.safeParse(props).success).toBe(true)
+        events.push(props)
+      }
+      return true
+    })
+    try {
+      const openKept = async (reinitialize?: () => Promise<unknown>, initAnswer?: unknown) => {
+        const order: string[] = []
+        const sessionSchedules = new ClaudeLiveSchedules(true)
+        const connection = {
+          initializationResult: async () => initAnswer ?? { models: [], commands: [] },
+          getSettings: async () => ({}),
+          ...(reinitialize
+            ? {
+                kept: {
+                  releaseOutput: () => {
+                    order.push('release')
+                  },
+                  reinitialize: async () => {
+                    order.push('reinitialize')
+                    return await reinitialize()
+                  },
+                  pendingReplay: () => undefined,
+                  taskIds: [],
+                  endedTaskIds: [],
+                  workCarried: true,
+                  confirmedMode: undefined,
+                  ownSettings: false,
+                  sparesTasks: true,
+                  launchOutgrown: false
+                }
+              }
+            : {})
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow session double exercising openClaudeStructuredSession's kept schedule adoption.
+        const session = {
+          connection,
+          providerSessionId: SESSION_ID,
+          fence: 1,
+          acquisitionGeneration: 'gen-1',
+          options: new Map<string, string>(),
+          reportedOptions: {},
+          reportedModelMutation: 0,
+          confirmedOptions: new Set<string>(),
+          appliedInputOptions: new Map<string, string>(),
+          capabilities: [],
+          backgroundTasks: new ClaudeBackgroundTaskTracker(),
+          childWork: new ClaudeChildWorkDecoder(),
+          schedules: sessionSchedules,
+          commands: new ClaudeSlashCommandCatalog(),
+          dispatchSequence: 0,
+          latestReadDispatchSequence: 0,
+          optionMutationSequence: 0,
+          dispatchWaiters: [],
+          retiredDispatchWaiters: [],
+          replayContentFallbackBlocked: false,
+          link: { provider: 'claude', nativeId: SESSION_ID, origin: 'resumed' },
+          initialization: {
+            proof: createClaudeInitProof(),
+            account: 'system',
+            launchSendsCustomAuthHeader: false,
+            launchExternalAuth: { customAuthHeader: false },
+            resumesTranscript: true,
+            claudeConfigDir: dir,
+            cwd: dir,
+            env: {},
+            history: { leafUuid: null, covered: true, contextActivity: 0 },
+            onLateRefusal: () => {},
+            startup: createClaudeStartupOutcome()
+          }
+        } as unknown as ClaudeSession
+        const sessions = new Map([['chat-kept', session]])
+        await openClaudeStructuredSession({
+          request: {
+            sessionId: 'chat-kept',
+            fence: 1,
+            acquisitionGeneration: 'gen-1',
+            signal: new AbortController().signal
+          },
+          session,
+          sessions,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: open only reads requestTimeoutMs on deps here.
+          deps: { requestTimeoutMs: 1_000 } as never,
+          emit: () => {}
+        })
+        return { order, schedules: sessionSchedules }
+      }
+
+      const resumed = await openKept(undefined, {
+        models: [],
+        commands: [],
+        work_in_flight: { session_cron_list: [] }
+      })
+      expect(resumed.schedules.mayStillFire(NOW)).toBe(false)
+
+      const empty = await openKept(async () => ({ work_in_flight: { session_cron_list: [] } }))
+      expect(empty.order).toEqual(['reinitialize', 'release'])
+      expect(empty.schedules.mayStillFire(NOW)).toBe(false)
+
+      const failed = await openKept(async () => {
+        throw new Error('relay closed')
+      })
+      expect(failed.order).toEqual(['reinitialize', 'release'])
+      expect(failed.schedules.unknown).toBe(true)
+      expect(failed.schedules.mayStillFire(NOW)).toBe(true)
+      expect(events).toEqual([
+        { start: 'resumed', result: 'none' },
+        { start: 'kept', result: 'none' },
+        { start: 'kept', result: 'ask_failed' }
+      ])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
