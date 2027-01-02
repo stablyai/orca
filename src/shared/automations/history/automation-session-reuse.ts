@@ -6,8 +6,11 @@ import type {
 } from '../../agent-status/contracts/agent-status-types'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import { isLeadDoneUnderMonitoring } from '../../agent-status/lifecycle/agent-lead-status-fold'
-import { automationRunTurnEnded, type AutomationRun } from './automation-run'
-import { automationRunBlockedPrompt } from './automation-run-failure-copy'
+import {
+  AUTOMATION_RUN_SIGNED_OUT_CODE,
+  automationRunTurnEnded,
+  type AutomationRun
+} from './automation-run'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { WorkspaceRunContext } from '../../work-items/task-source-context'
 import { parseExecutionHostId } from '../../execution-host/execution-host'
@@ -110,22 +113,14 @@ export function findReusableAutomationRun<Session>(args: {
   return { kind: 'none' }
 }
 
-function isSignInBlockedRun(run: AutomationRun): boolean {
-  // Sign-in blocks persist no errorCode; allow reuse once the user signs back in.
-  return (
-    run.status === 'dispatch_failed' &&
-    !run.errorCode &&
-    typeof run.error === 'string' &&
-    automationRunBlockedPrompt(run.error) === 'sign-in-prompt'
-  )
-}
-
 function isReusableRun(run: AutomationRun, worktreeId: string): run is ReusableAutomationRun {
   return (
     // Why the key: a run saved under the other drive-separator spelling is still this workspace's.
     !!run.workspaceId &&
     windowsDriveSeparatorKey(run.workspaceId) === windowsDriveSeparatorKey(worktreeId) &&
-    (automationRunTurnEnded(run) || run.status === 'dispatched' || isSignInBlockedRun(run)) &&
+    (automationRunTurnEnded(run) ||
+      run.errorCode === AUTOMATION_RUN_SIGNED_OUT_CODE ||
+      run.status === 'dispatched') &&
     Boolean(run.terminalPaneKey) &&
     Boolean(run.terminalPtyId)
   )
