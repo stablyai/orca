@@ -8,8 +8,7 @@ const AREA_TEXT: Record<FirstLookArea, (t: BotChatTranslate) => string> = {
     t('bots.firstScreen.projectsReading', 'Projects: looking at what you have in Orca…'),
   github: (t) => t('bots.firstScreen.githubReading', 'GitHub: reading your open PRs…'),
   linear: (t) => t('bots.firstScreen.linearReading', 'Linear: reading your open issues…'),
-  workspaces: (t) =>
-    t('bots.firstScreen.workspacesReading', 'Workspaces: looking at what your agents are doing…'),
+  workspaces: (t) => t('bots.firstScreen.workspacesReading', 'Workspaces: looking at your agents…'),
   tools: (t) => t('bots.firstScreen.toolsReading', 'Your tools: MCP servers…')
 }
 

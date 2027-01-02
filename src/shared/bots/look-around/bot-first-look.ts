@@ -1,7 +1,6 @@
 // What a new bot's first turn reads now, as its first screen says it: from its own tool calls,
 // never from its words.
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
-import { pairToolBlocks } from '../../native-chat/tools/native-chat-tool-pairs'
 import { nativeChatFullCommand } from '../../native-chat/tools/native-chat-tool-input-text'
 
 export type FirstLookArea = 'projects' | 'github' | 'linear' | 'workspaces' | 'tools'
@@ -47,11 +46,13 @@ function areaOf(call: { name: string; input: unknown }): FirstLookArea | null {
   return typeof path === 'string' && MCP_CONFIG_FILE.test(path) ? 'tools' : null
 }
 
-/** The area a new bot's first turn reads right now; null between reads. */
+/** The area of the newest read in a new bot's first turn, until the next one; null before the first. */
 export function firstLookArea(messages: readonly NativeChatMessage[]): FirstLookArea | null {
-  const reading = pairToolBlocks(messages.flatMap((message) => message.blocks)).findLast(
-    ({ call, result }) =>
-      call && !result && call.state !== 'completed' && call.state !== 'failed' && areaOf(call)
-  )
-  return reading?.call ? areaOf(reading.call) : null
+  let area: FirstLookArea | null = null
+  for (const { blocks } of messages) {
+    for (const block of blocks) {
+      area = (block.type === 'tool-call' && areaOf(block)) || area
+    }
+  }
+  return area
 }

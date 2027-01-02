@@ -34611,7 +34611,7 @@
       "projectsReading": "專案：正在檢視你在 Orca 中有什麼…",
       "githubReading": "GitHub：正在讀取你未關閉的 PR…",
       "linearReading": "Linear：正在讀取你未關閉的議題…",
-      "workspacesReading": "工作區：正在檢視你的代理程式在做什麼…",
+      "workspacesReading": "工作區：正在檢視你的代理程式…",
       "toolsReading": "你的工具：MCP 伺服器…",
       "retryFailed": "無法重試。請稍後再試。",
       "starting": "正在啟動 {{agent}}…",

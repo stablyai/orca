@@ -34985,7 +34985,7 @@
       "projectsReading": "Projets : examen de ce que vous avez dans Orca…",
       "githubReading": "GitHub : lecture de vos PR ouvertes…",
       "linearReading": "Linear : lecture de vos issues ouvertes…",
-      "workspacesReading": "Espaces de travail : examen de ce que font vos agents…",
+      "workspacesReading": "Espaces de travail : vos agents…",
       "toolsReading": "Vos outils : serveurs MCP…",
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
       "starting": "Démarrage de {{agent}}…",

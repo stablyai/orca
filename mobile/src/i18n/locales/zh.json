@@ -9033,7 +9033,7 @@
       "projectsReading": "项目：正在查看你在 Orca 中的项目…",
       "githubReading": "GitHub：正在读取你未关闭的 PR…",
       "linearReading": "Linear：正在读取你未完成的议题…",
-      "workspacesReading": "工作区：正在查看你的智能体在做什么…",
+      "workspacesReading": "工作区：正在查看你的智能体…",
       "toolsReading": "你的工具：MCP 服务器…"
     },
     "accessRequest": {

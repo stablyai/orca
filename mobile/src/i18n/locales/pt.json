@@ -9315,7 +9315,7 @@
       "projectsReading": "Projetos: vendo o que você tem no Orca…",
       "githubReading": "GitHub: lendo seus PRs abertos…",
       "linearReading": "Linear: lendo suas issues abertas…",
-      "workspacesReading": "Espaços de trabalho: vendo o que seus agentes estão fazendo…",
+      "workspacesReading": "Espaços de trabalho: seus agentes…",
       "toolsReading": "Suas ferramentas: servidores MCP…"
     },
     "accessRequest": {

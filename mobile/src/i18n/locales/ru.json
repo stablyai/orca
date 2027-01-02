@@ -9188,7 +9188,7 @@
       "projectsReading": "Проекты: смотрю, что у вас есть в Orca…",
       "githubReading": "GitHub: читаю ваши открытые PR…",
       "linearReading": "Linear: читаю ваши открытые задачи…",
-      "workspacesReading": "Рабочие пространства: смотрю, чем заняты ваши агенты…",
+      "workspacesReading": "Рабочие пространства: ваши агенты…",
       "toolsReading": "Ваши инструменты: MCP-серверы…"
     },
     "accessRequest": {

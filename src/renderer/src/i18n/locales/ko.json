@@ -34852,7 +34852,7 @@
       "projectsReading": "프로젝트: Orca에 무엇이 있는지 확인 중…",
       "githubReading": "GitHub: 열린 PR 읽는 중…",
       "linearReading": "Linear: 열린 이슈 읽는 중…",
-      "workspacesReading": "워크스페이스: 에이전트가 무엇을 하는지 확인 중…",
+      "workspacesReading": "워크스페이스: 에이전트 확인 중…",
       "toolsReading": "내 도구: MCP 서버…",
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",
       "starting": "{{agent}} 시작 중…",

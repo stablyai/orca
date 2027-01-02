@@ -34893,7 +34893,7 @@
       "projectsReading": "プロジェクト: Orca にあるものを確認中…",
       "githubReading": "GitHub: オープンな PR を読み込み中…",
       "linearReading": "Linear: オープンな Issue を読み込み中…",
-      "workspacesReading": "ワークスペース: Agent の作業を確認中…",
+      "workspacesReading": "ワークスペース: Agent を確認中…",
       "toolsReading": "ツール: MCP サーバー…",
       "retryFailed": "再試行できませんでした。少し待ってからお試しください。",
       "starting": "{{agent}} を起動中…",
