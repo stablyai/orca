@@ -1,14 +1,16 @@
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import { BranchRecoveryError, type BranchRecoveryResult } from './branch-recovery-error'
+import { errorMessage } from '#shared/errors/error-message'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { localBranchHasNoUnmergedChanges } from '../../refs/resolution/local-branch-merge-proof'
-import { isAnyBranchReservedByWorktreeOperation } from '../../../../shared/git/worktrees/git-worktree-admin'
-import { probeBranchUsageFromWorktreeAdmin } from '../../../../shared/git/worktrees/git-worktree-branch-usage'
-import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
-import { isBranchCheckedOutInWorktreeError } from '../../../../shared/git/branches/git-branch-delete-refusal'
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { isAnyBranchReservedByWorktreeOperation } from '#shared/git/worktrees/git-worktree-admin'
+import { probeBranchUsageFromWorktreeAdmin } from '#shared/git/worktrees/git-worktree-branch-usage'
+import { parseWorktreeList } from '#shared/git/worktrees/git-worktree-porcelain-parser'
+import { isBranchCheckedOutInWorktreeError } from '#shared/git/branches/git-branch-delete-refusal'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import { distroWorktreeWorkMayStart } from '../catalog/worktree-list-from-records'
-import { buildWorktreeAdminOptions } from './missing-worktree-registration-removal'
+import { buildWorktreeAdminOptions } from '../catalog/worktree-admin-options'
 import {
   branchMovedMessage,
   checkedOutMessage,
@@ -16,7 +18,7 @@ import {
   PROTECTED_BRANCH_MESSAGE,
   INVALID_BRANCH_NAME_MESSAGE,
   missingSavedCommitMessage
-} from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+} from '#shared/git/branches/preserved-branch-force-delete-refusal'
 
 import {
   type GitWorktreeExecOptions,
@@ -40,6 +42,8 @@ class BranchCheckedOutError extends Error {
 
 class BranchMovedError extends Error {}
 
+export { BranchRecoveryError }
+
 export async function localBranchExists(
   repoPath: string,
   branchName: string,
@@ -57,6 +61,40 @@ export async function localBranchExists(
       throw error
     }
     return false
+  }
+}
+
+async function branchRecoveryResult(
+  repoPath: string,
+  branchName: string,
+  expectedHead: string,
+  restored: boolean,
+  cause: unknown,
+  options: GitWorktreeExecOptions
+): Promise<BranchRecoveryResult> {
+  const tip = { branchName, head: expectedHead }
+  const live = await readLiveLocalBranchHead(repoPath, branchName, options)
+  if (restored && live === expectedHead) {
+    return {
+      branchDeleted: false,
+      branchDeleteOutcome: cause instanceof BranchCheckedOutError ? 'checked-out' : 'preserved',
+      branchRecovery: { ...tip, status: 'restored' }
+    }
+  }
+  const unconfirmed: BranchRecoveryResult = {
+    branchRecovery: { ...tip, status: 'unconfirmed' }
+  }
+  if (live) {
+    return { ...unconfirmed, branchDeleted: false, branchDeleteOutcome: 'skipped' }
+  }
+  // An unreadable ref does not prove deletion.
+  if (await localBranchExists(repoPath, branchName, options).catch(() => true)) {
+    return unconfirmed
+  }
+  return {
+    branchDeleted: true,
+    branchDeleteOutcome: 'deleted',
+    branchRecovery: { ...tip, status: 'missing' }
   }
 }
 
@@ -135,6 +173,9 @@ export async function deleteBranchAfterWorktreeRemoval(
         : { branchDeleted: true, branchDeleteOutcome: 'deleted' }
     }
   } catch (error) {
+    if (error instanceof BranchRecoveryError) {
+      return error.result
+    }
     if (error instanceof BranchCheckedOutError || isBranchCheckedOutInWorktreeError(error)) {
       return { branchDeleted: false, branchDeleteOutcome: 'checked-out' }
     }
@@ -187,6 +228,26 @@ async function forceDeleteBranchViaGit(
     }
     throw error
   }
+}
+
+export function forceDeletePendingBranch(
+  repoPath: string,
+  target: { branchName: string; head: string },
+  options: GitWorktreeExecOptions,
+  isPending: () => boolean
+): Promise<void> {
+  return forceDeleteLocalBranch(
+    repoPath,
+    target.branchName,
+    target.head,
+    (argv, cwd) =>
+      gitExecFileAsync(argv, {
+        ...gitExecOptions(cwd, options),
+        terminationBarrier: true,
+        ...(argv[0] === 'update-ref' && argv.includes('-d') ? { canStart: isPending } : {})
+      }),
+    options
+  )
 }
 
 export async function forceDeleteLocalBranch(
@@ -253,22 +314,34 @@ async function deleteBranchUnlessProtected(
       throw new BranchCheckedOutError(branchName)
     }
   } catch (error) {
+    let cause = error
+    let message: string | undefined
+    let restored = false
     try {
       const restoreArgs = ['update-ref', '--no-deref', `refs/heads/${branchName}`, expectedHead, '']
       // Omit caller abort signal so a mid-flight cancellation cannot strand the deleted ref.
       await (options.signal
         ? gitExecFileAsync(
             restoreArgs,
-            gitExecOptions(repoPath, options.wslDistro ? { wslDistro: options.wslDistro } : {})
+            gitExecOptions(repoPath, {
+              wslDistro: options.wslDistro,
+              spawnOnWorkerThread: options.spawnOnWorkerThread
+            })
           )
         : runGit(restoreArgs, repoPath))
+      restored = true
     } catch (restoreError) {
-      console.warn(
-        `[git] Failed to restore local branch "${branchName}" after concurrent checkout`,
-        restoreError
-      )
+      cause = restoreError
+      message = `Could not restore local branch "${branchName}" at ${expectedHead} after deletion.`
+      console.warn(`[git] ${message}`, restoreError)
     }
-    throw error
+    const result = await branchRecoveryResult(repoPath, branchName, expectedHead, restored, cause, {
+      ...options,
+      // Bound the verification reads independently of the original removal.
+      admissionTier: 'interactive',
+      signal: AbortSignal.timeout(3000)
+    })
+    throw new BranchRecoveryError(message ?? errorMessage(error), cause, result)
   }
   try {
     await runGit(['config', '--remove-section', `branch.${branchName}`], repoPath)

@@ -58,7 +58,7 @@ export type BotWorkerRow = {
 export type BotWorkerTool = { name: string; input: string | null }
 
 /** Only what the row shows and opens; prompts, output and logs stay behind the run's own detail reads. */
-export type BotRunRow = {
+type BotRunRow = {
   kind: 'run'
   key: string
   automationId: string
@@ -73,7 +73,7 @@ export type BotRunRow = {
 }
 
 /** An outside thread's own chat; it has no tab until someone opens it from here. */
-export type BotThreadRow = {
+type BotThreadRow = {
   kind: 'thread'
   key: string
   title: string
@@ -106,7 +106,7 @@ export type BotRecordedWorker = {
 }
 
 /** One of the bot's sessions, open as a tab in its home. */
-export type BotSessionTab = { paneKey: string; sessionId: string; label: string }
+type BotSessionTab = { paneKey: string; sessionId: string; label: string }
 
 /** The parts of an agent's status row Activity reads. */
 export type BotActivityStatus = Pick<

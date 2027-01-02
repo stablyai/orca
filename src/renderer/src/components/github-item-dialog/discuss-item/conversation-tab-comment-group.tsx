@@ -12,7 +12,7 @@ import {
   getPRCommentGroupRoot,
   isResolvedPRCommentGroup,
   type PRCommentGroup
-} from '../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   ConversationTabCommentCard,

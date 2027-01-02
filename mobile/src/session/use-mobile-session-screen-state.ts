@@ -14,14 +14,15 @@ import type { CustomKey } from '../terminal/key-input/terminal-custom-keys'
 import type { AppliedSnapshotMarker } from './tabs/session-tab-snapshot-gate'
 import type { ClosingTerminalTab } from './tabs/closing-terminal-tab-handles'
 import type { TerminalRowHandles } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
+import type { PendingNewTab } from './tabs/pending-new-tab'
 import { useWorktreeSessionTabsLoaded } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { createMobileSessionCreateWarningState } from './tabs/mobile-session-create-warning-state'
-import type { DiffComment } from '../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from '../source-control/review/review-notes/mobile-review-comment-state'
 import type {
-  DirtyMarkdownDraft,
   FileDocState,
-  MarkdownDocState
+  MarkdownDocState,
+  UnsavedNotes
 } from '../files/session-documents/session-document-state'
 import type { MobileDisplayMode } from '../terminal/session/mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../terminal/session/inventory/mobile-terminal-records'
@@ -71,6 +72,7 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
     isLink: boolean
   } | null>(null)
   const [creatingMarkdown, setCreatingMarkdown] = useState(false)
+  const [pendingTab, setPendingTab] = useState<PendingNewTab | null>(null)
   const [createError, setCreateError] = useState('')
   const [createWarningState, setCreateWarningState] = useState(() =>
     createMobileSessionCreateWarningState(initialCreateWarning)
@@ -84,7 +86,7 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
     MobileSessionTab,
     { type: 'markdown' }
   > | null>(null)
-  const [leaveDrafts, setLeaveDrafts] = useState<DirtyMarkdownDraft[] | null>(null)
+  const [unsavedNotes, setUnsavedNotes] = useState<UnsavedNotes | null>(null)
   const [renameTarget, setRenameTarget] = useState<MobileSessionRenameTarget | null>(null)
   const [customKeys, setCustomKeys] = useState<CustomKey[]>([])
   const [directionPadEnabled, setDirectionPadEnabled] = useState(true)
@@ -181,8 +183,8 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
       setFileDocs,
       discardMarkdownTarget,
       setDiscardMarkdownTarget,
-      leaveDrafts,
-      setLeaveDrafts
+      unsavedNotes,
+      setUnsavedNotes
     },
     diffNotes: {
       diffComments,
@@ -202,6 +204,8 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
       setCreatingBrowser,
       creatingMarkdown,
       setCreatingMarkdown,
+      pendingTab,
+      setPendingTab,
       createError,
       setCreateError,
       createWarningState,

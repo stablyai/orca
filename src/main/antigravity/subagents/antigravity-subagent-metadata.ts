@@ -35,7 +35,7 @@ const subagentMetadataSchema = lazyZodSchema(() =>
 
 export type SubagentKilledStat = CachedFileStat & { killed: boolean }
 
-export type SubagentMetadataRead =
+type SubagentMetadataRead =
   | { kind: 'missing' | 'error' }
   | { kind: 'unchanged'; stat?: CachedFileStat }
   | { kind: 'invalid'; stat: CachedFileStat }
@@ -77,7 +77,7 @@ async function readBoundedUtf8(
   }
 }
 
-export async function readAntigravitySubagentMetadata(
+async function readAntigravitySubagentMetadata(
   brainDir: string,
   rootSessionId: string,
   childSessionId: string,
@@ -146,7 +146,7 @@ export async function readAntigravitySubagentKilled(
   rootSessionId: string,
   childSessionId: string,
   cached?: SubagentKilledStat
-): Promise<{ killed: boolean; stat?: SubagentKilledStat; retryable?: boolean }> {
+): Promise<{ killed: boolean; stat?: SubagentKilledStat }> {
   const meta = await readAntigravitySubagentMetadata(
     brainDir,
     rootSessionId,
@@ -160,7 +160,7 @@ export async function readAntigravitySubagentKilled(
     }
   }
   if (meta.kind === 'error') {
-    return { killed: false, stat: cached, retryable: true }
+    return { killed: false, stat: cached }
   }
   if (meta.kind === 'invalid') {
     return { killed: false, stat: { ...meta.stat, killed: false } }

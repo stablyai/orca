@@ -4,10 +4,10 @@ import {
 } from '../../../terminal/input/terminal-input-admission'
 import { isComposerOccupiedRefusal } from '../../../terminal/input/occupied-agent-composer'
 import { defineMethod } from '../../core'
-import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
+import { isUntypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
-import { TerminalSend } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import { TerminalSend } from '#shared/rpc-contract/terminal/terminal-unary-params'
+import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import {
   assertTerminalSendExactPtyBinding,
   canonicalMobileViewportClient,
@@ -26,6 +26,11 @@ import {
   ensureUnsupportedTerminalPromptReceipt,
   observeReplayedTerminalPrompt
 } from './terminal-prompt-receipt'
+import {
+  answeredPromptAssertion,
+  forgetUnlandedTerminalAnswer,
+  withAnsweredPromptAfterWrite
+} from './terminal-send-answered-prompt'
 import { observeQuestionAnswerSend } from './terminal-send-question-answered'
 import {
   TERMINAL_INPUT_SESSION_METHOD,
@@ -91,7 +96,7 @@ export const TERMINAL_SEND_METHODS = [
           await runtime.parts.resume.wakeSleptAgentHandle(params.terminal, { signal })
         }
         // Reject stale handles before evaluating driver/lock state on the wrong PTY (#7718).
-        const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+        const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
         const driver = leaf?.ptyId ? runtime.parts.views.getDriver(leaf.ptyId) : null
         if (
           queryReplyClientId &&
@@ -166,28 +171,19 @@ export const TERMINAL_SEND_METHODS = [
             return refusedSend(params.terminal, refusedReason)
           }
         }
-        const { requireStartupDialog } = params
-        // Checked right before the bytes go out: the card's keys are aimed from the screen it was read off.
-        const assertStartupDialogCurrent =
-          requireStartupDialog !== undefined
-            ? (ptyId?: string): void => {
-                if (!ptyId || !runtime.claimStartupDialogChoice(ptyId, requireStartupDialog)) {
-                  throw new Error('terminal_guard_not_writable')
-                }
-              }
-            : undefined
+        const promptGuard = answeredPromptAssertion(params, runtime)
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
           assertSequenceBinding ||
           assertSendPreconditions ||
-          assertStartupDialogCurrent ||
+          promptGuard?.beforeWrite ||
           (orchestrationMutation && params.agentPrompt === true)
             ? async (ptyId?: string): Promise<void> => {
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
+                await promptGuard?.beforeWrite?.(ptyId)
                 assertSequenceBinding?.(ptyId)
-                assertStartupDialogCurrent?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
                 }
@@ -200,24 +196,23 @@ export const TERMINAL_SEND_METHODS = [
           params.enter === true &&
           params.interrupt !== true &&
           params.client?.type === 'desktop' &&
-          (await runtime.isTerminalRunningSettledPromptAgent(params.terminal))
+          (await runtime.parts.mail.isTerminalRunningSettledPromptAgent(params.terminal))
         const reserveWrite =
           params.inputKind !== 'query-reply' && leaf?.ptyId && mobileFloorClientId
             ? (ptyId: string): void => {
                 const claim = runtime.parts.views.beginMobileInputFloor(ptyId, mobileFloorClientId)
-                // A send that names no client only borrowed the floor, so it finishes after that phone leaves.
-                if (!claim && canonicalClient) {
+                // A send that names no client only borrowed the floor, and one asked for whole
+                // outlives its page, so both finish after that phone leaves.
+                if (!claim && canonicalClient && !params.clearInput && !params.precedingWrites) {
                   throw new Error('mobile_input_floor_unavailable')
                 }
                 mobileFloorClaim.current = claim
               }
             : undefined
         const answered = observeQuestionAnswerSend(params, runtime)
-        const afterWrite = terminalSendAfterWrite(
-          runtime,
-          params,
-          mobileFloorClientId,
-          mobileFloorClaim
+        const afterWrite = withAnsweredPromptAfterWrite(
+          promptGuard,
+          terminalSendAfterWrite(runtime, params, mobileFloorClientId, mobileFloorClaim)
         )
         let result
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
@@ -272,6 +267,7 @@ export const TERMINAL_SEND_METHODS = [
           if (acceptedPromptCheckpoint) {
             return acceptedPromptCheckpoint
           }
+          promptGuard?.forget()
           const refusedReason = getTerminalSendGuardRefusedReason(error)
           if (refusedReason) {
             return refusedSend(params.terminal, refusedReason)
@@ -288,6 +284,7 @@ export const TERMINAL_SEND_METHODS = [
         if (result.accepted !== true) {
           mobileFloorClaim.current?.rollback()
         }
+        forgetUnlandedTerminalAnswer(promptGuard, result)
         if (
           result.accepted === true &&
           params.enter === true &&

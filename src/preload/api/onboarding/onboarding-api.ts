@@ -23,6 +23,8 @@ export type StarNagAgentValueMomentResult =
 export type StarNagApi = {
   onShow: (callback: (payload?: { mode?: 'gh' | 'web' }) => void) => () => void
   onHide: (callback: () => void) => () => void
+  /** The card got its turn on screen, which can be long after `onShow`. */
+  displayed: () => Promise<void>
   dismiss: () => Promise<void>
   later: () => Promise<void>
   complete: () => Promise<void>
@@ -32,5 +34,5 @@ export type StarNagApi = {
   forceShow: () => Promise<void>
   onRecorderChanged: (callback: (enabled: boolean) => void) => () => void
   agentValueMoment: (count: number) => Promise<StarNagAgentValueMomentResult>
-  showAgentValueMoment: () => Promise<void>
+  showAgentValueMoment: () => Promise<'prepare-again' | void>
 }

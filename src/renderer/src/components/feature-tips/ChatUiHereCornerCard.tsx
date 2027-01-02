@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX, type MouseEvent } from 'react'
-import { FEATURE_TIPS } from '../../../../shared/feature-education/feature-tips'
+import { FEATURE_TIPS } from '#shared/feature-education/feature-tips'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -21,7 +21,14 @@ type CornerCardState =
   | { stage: 'switched'; focusSettings: boolean }
 
 /** The nonblocking launch card for terminal-default profiles, sharing the tip's copy and a compact chat preview. */
-export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.Element | null {
+export function ChatUiHereCornerCard({
+  onAnsweringChange,
+  onClose
+}: {
+  /** Before the choice is saved, which itself ends the tip. */
+  onAnsweringChange: (answering: boolean) => void
+  onClose: () => void
+}): JSX.Element | null {
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const settings = useAppStoreKey('settings')
@@ -60,6 +67,7 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
     }
     focusSwitchedNote.current = event.detail === 0 && document.activeElement === event.currentTarget
     setState({ stage: 'saving' })
+    onAnsweringChange(true)
     const result = await setAgentDefaultSurfaceFromFeatureTip('chat', { confirmWithToast: false })
     if (!mountedRef.current) {
       return
@@ -68,6 +76,9 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
       // The notice already told the user what changed; a second confirmation would contradict it.
       onClose()
       return
+    }
+    if (result === 'failed') {
+      onAnsweringChange(false)
     }
     setState(
       result === 'saved'
@@ -119,7 +130,7 @@ export function ChatUiHereCornerCard({ onClose }: { onClose: () => void }): JSX.
               <FeatureTipSettingsLine
                 text={t(
                   'featureTips.chatUiHere.changeInSettings',
-                  'Change anytime in <link>Settings → Chat UI</link>.'
+                  'Change anytime in <link>Settings → Chat & voice → Chat UI</link>.'
                 )}
                 onClick={handleOpenSettings}
               />

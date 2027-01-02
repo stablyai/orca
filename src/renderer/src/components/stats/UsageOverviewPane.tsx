@@ -8,8 +8,8 @@ import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
 import { getRecentUsageDays } from './usage-overview-daily-series'
-import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
-import { formatTokens, formatUpdatedAt } from './usage-formatters'
+import { buildUsageOverview } from './usage-overview-model'
+import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
 import { DailyIntensityGrid, ProviderUsageRow, TokenMixBar } from './usage-overview-sections'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -153,10 +153,10 @@ export function UsageOverviewPane(): React.JSX.Element {
             <p className="mt-1 text-xs text-muted-foreground">
               {formatUpdatedAt(overview.lastUpdatedAt, t, intlLocale)}
               {overview.hasPartialCost
-                ? t(
+                ? ` ${t(
                     'auto.components.stats.UsageOverviewPane.55c910f4f1',
                     '- some model prices are unavailable'
-                  )
+                  )}`
                 : ''}
             </p>
             {[...failureGroups].map(([message, names]) => (
@@ -257,7 +257,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               />
               <StatCard
                 label={t('auto.components.stats.UsageOverviewPane.0eaf937335', 'Est. cost')}
-                value={formatUsageCost(overview.estimatedCostUsd)}
+                value={formatCost(overview.estimatedCostUsd, intlLocale)}
                 icon={<Coins className="size-4" />}
               />
               <StatCard

@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { WslHostSetAsideButton } from '@/components/wsl-host-set-aside/WslHostSetAsideButton'
-import { wslFailureWithoutCommand } from '@/components/wsl-move/wsl-failure-reason'
+import { wslFailureWithoutCommand } from '@/components/wsl-move/move-status/wsl-failure-reason'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { wslHostStatusDetailMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
@@ -19,9 +19,12 @@ import type { SkillInstallHostBlock } from './use-skill-install-host-block'
 /** The chosen WSL host can't take an install yet. Choosing it never boots the distro; a button does. */
 export function SkillInstallHostBlockNotice({
   block,
+  busy,
   onLeave
 }: {
   block: SkillInstallHostBlock
+  /** An install is running; leaving now would lose its progress and Cancel. */
+  busy: boolean
   /** Closes the dialog, which would cover Settings. */
   onLeave: () => void
 }): React.JSX.Element {
@@ -44,6 +47,7 @@ export function SkillInstallHostBlockNotice({
             type="button"
             variant="ghost"
             size="xs"
+            disabled={busy}
             onClick={() => {
               onLeave()
               openWslHostsSetting()

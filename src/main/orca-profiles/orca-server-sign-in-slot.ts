@@ -4,7 +4,7 @@ import {
 } from '#shared/orca-account-runtime-capabilities'
 import type { OrcaServerSignIn } from './orca-server-sign-in'
 
-export type OrcaServerSignInSource = OrcaServerSignIn | (() => Promise<OrcaServerSignIn>)
+type OrcaServerSignInSource = OrcaServerSignIn | (() => Promise<OrcaServerSignIn>)
 
 let installedSource: OrcaServerSignInSource | null = null
 let resolvedInstance: OrcaServerSignIn | null = null

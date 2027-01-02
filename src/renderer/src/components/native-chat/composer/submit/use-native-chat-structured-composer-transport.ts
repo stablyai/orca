@@ -1,3 +1,4 @@
+import { clearEndedChatSharesOnceSent } from '@/components/bots/chat-tree/ended-chat-shares'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -34,17 +35,17 @@ function nativeChatSessionAttachmentNotReadyNotice(
   return starting
     ? t(
         'components.native-chat.composer.sessionAttachmentsStarting',
-        '{{agent}} chat is still opening. Wait for it to open, then attach the files again.',
+        '{{agent}} chat is still opening. Send again once it opens.',
         { agent: label }
       )
     : t(
         'components.native-chat.composer.sessionAttachmentsFailed',
-        '{{agent}} chat could not open. Use Retry in the chat, then attach the files again.',
+        '{{agent}} chat could not open. Use Retry in the chat, then send again.',
         { agent: label }
       )
 }
 
-export function nativeChatForkCommand(
+function nativeChatForkCommand(
   { fork, sideChat }: NativeChatPaneForks,
   isWorking: boolean,
   agent: AgentType
@@ -198,6 +199,7 @@ export function useNativeChatStructuredComposerTransport(args: {
             ...request
           )
         })
+        clearEndedChatSharesOnceSent(props.sessionId, admission)
         // Until launch hands the message to the sender, no send slot can recover it on reload.
         const handBack = request[0]?.onLaunchAbandoned
         if (!(admission instanceof Promise) || !handBack) {
@@ -275,7 +277,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       sessionId: props.sessionId,
       runtimeEnvironmentId:
         props.target.kind === 'local' ? null : (props.target.environmentId ?? null),
-      ...(starting && props.target.kind === 'environment'
+      ...((starting || !transportEnabled) && props.target.kind === 'environment'
         ? { attachmentStagingScope: structuredAgentSessionDraftScopeKey(props.sessionId) }
         : {}),
       ...(!transportEnabled

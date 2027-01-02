@@ -14,6 +14,7 @@ export function createBotRecords(
     written: BotControllerDependencies['notifyBotsWritten']
     leaveGroups: (botId: string) => Promise<void>
     forget: (botId: string) => Promise<void>
+    forgetLogins: (botId: string) => Promise<void>
     servedProfileId: () => string | null
   }
 ): BotController {
@@ -29,18 +30,22 @@ export function createBotRecords(
         allowBotHome: true
       }),
     deleteBotAutomations: (botId) =>
-      deleteAutomationsOfBot(listAutomations(), botId, (id) =>
-        commands().automations.deleteAutomation(id)
-      ),
+      deleteAutomationsOfBot(listAutomations(), botId, (id) => commands().automations.delete(id)),
     botAgentChanged: (bot) =>
       void syncBotAutomationAgents(listAutomations(), bot, (entries) =>
-        commands().automations.updateAutomations(entries)
+        commands().automations.updateMany(entries)
       ).catch((error: unknown) => {
         console.warn("[bots] could not move the bot's automations to its new agent", error)
       }),
+    installArrivedChat: async (...args) => {
+      const { installBotChat } = await import('../../rpc/methods/chat-move-install')
+      await installBotChat({ runtime: host.service }, ...args)
+    },
+    forgetLogins: parts.forgetLogins,
     leaveBotGroups: parts.leaveGroups,
     botsRoot: () => botsRootFolder(),
     slackIconsRoot: () => join(getProfileUserDataPath(), 'bot-slack-icons'),
+    shareRolesFile: () => join(getProfileUserDataPath(), 'bot-share-roles.json'),
     filesystem: localBotHomeFilesystem,
     accountUserId: () => {
       const profileId = parts.servedProfileId()

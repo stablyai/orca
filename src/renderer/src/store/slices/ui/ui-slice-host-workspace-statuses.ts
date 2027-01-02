@@ -1,7 +1,8 @@
+import { isSharedBotEnvironment } from '@/runtime/hosts/shared-bot-hosts/shared-bot-environment'
 import type { UISlice } from './ui-slice-contract'
-import { normalizeWorkspaceStatuses } from '../../../../../shared/workspace/status/workspace-statuses'
+import { normalizeWorkspaceStatuses } from '#shared/workspace/status/workspace-statuses'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
-import type { WorkspaceStatusDefinition } from '../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 function sameWorkspaceStatuses(
@@ -32,10 +33,14 @@ export function createHostWorkspaceStatusActions(
   return {
     hostWorkspaceStatuses: {},
     fetchHostWorkspaceStatuses: async (environmentId) => {
+      // A shared assistant's host keeps its columns for its owner.
+      if (isSharedBotEnvironment(environmentId)) {
+        return
+      }
       const request = (hostStatusRequests.get(environmentId) ?? 0) + 1
       hostStatusRequests.set(environmentId, request)
       try {
-        const { ui } = await callRuntimeRpc<{ ui: { workspaceStatuses?: unknown } }>(
+        const { ui } = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'ui.get',
           undefined,

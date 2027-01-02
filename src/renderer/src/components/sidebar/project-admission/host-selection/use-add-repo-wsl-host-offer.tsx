@@ -4,8 +4,8 @@ import { useAppStore } from '@/store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+} from '#shared/execution-host/execution-host'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { AddRepoWslHostOffer } from './AddRepoWslHostOffer'
 import { AddRepoExistingWslHostOffer } from './AddRepoExistingWslHostOffer'
 import type { DroppedHostPath } from '@/runtime/hosts/wsl/add-repo-wsl-host-folder-picker'
@@ -20,7 +20,7 @@ import {
 import type { WslHostOffer } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { isSavedLocalProject } from './offline-wsl-folders'
 import { resolveWslMappedDrivePath } from './wsl-mapped-drive-path'
-import { wslHostOfferProjectRef } from '../../../wsl-move/wsl-host-offer-move'
+import { wslHostOfferProjectRef } from '../../../wsl-move/start-move/wsl-host-offer-move'
 
 /** `hostOnly`: the WSL bridge is offline, so only the distro's host can take the folder. */
 type PendingOffer = { hostOnly: boolean; request: number } & (

@@ -6,7 +6,7 @@ import {
 } from '../../protocol/daemon-rpc-contract'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
-// Relay-only legacy daemons emit no PTY exit when their last chat relay ends; recheck, backing off.
+// Recheck drained legacy targets with backoff after live relays, busy refusals, or transient errors.
 export const LEGACY_RELAY_RECHECK_MS = 60_000
 export const LEGACY_RELAY_RECHECK_MAX_MS = 30 * 60_000
 
@@ -48,7 +48,7 @@ export type DrainedLegacyRetirementHooks<T> = {
   canMonitorRecheck?: (target: T) => boolean
   isEligible: (target: T) => boolean
   shouldDefer?: () => boolean
-  /** Keep backoff rechecking after busy refusals or transient errors (relay-only hosts emit no PTY exits). */
+  /** Keep backoff rechecking across active sessions and initial probes (relay-only hosts emit no PTY exits). */
   alwaysMonitorRecheck?: boolean
   listSessionsAndRelays: (target: T) => Promise<DrainedLegacyInventory>
   requestIdleRetirement: (
@@ -141,12 +141,12 @@ export class DrainedLegacyRetirementMonitor<T> {
       if (inventory.sessions.length > 0) {
         if (this.hooks.alwaysMonitorRecheck !== true) {
           this.relayMonitored.delete(target)
+          this.relayRecheckDelays.delete(target)
         }
         return
       }
       if (inventory.liveRelays > 0) {
-        this.relayMonitored.add(target)
-        this.scheduleRelayRecheck(target)
+        this.monitorRecheck(target)
         return
       }
       if (!this.hooks.isEligible(target)) {
@@ -161,6 +161,9 @@ export class DrainedLegacyRetirementMonitor<T> {
       if (result.state !== 'retiring') {
         if (result.state === 'unsupported') {
           this.relayMonitored.delete(target)
+          this.relayRecheckDelays.delete(target)
+        } else {
+          this.monitorRecheck(target)
         }
         return
       }
@@ -169,6 +172,7 @@ export class DrainedLegacyRetirementMonitor<T> {
       this.hooks.onRetired(target, this.disposed)
     } catch {
       // Transient IPC/probe errors must never break routing or disconnect a potentially live daemon.
+      this.monitorRecheck(target)
     } finally {
       this.inFlight.delete(target)
       if (!retired) {
@@ -202,13 +206,22 @@ export class DrainedLegacyRetirementMonitor<T> {
     this.relayRecheckTimers.set(target, timer)
   }
 
-  private maybeRescheduleRelayRecheck(target: T): void {
-    if (
+  private canMonitor(target: T): boolean {
+    return (
       !this.disposed &&
-      this.relayMonitored.has(target) &&
       this.hooks.isActive(target) &&
       (this.hooks.canMonitorRecheck?.(target) ?? true)
-    ) {
+    )
+  }
+
+  private monitorRecheck(target: T): void {
+    if (this.canMonitor(target)) {
+      this.relayMonitored.add(target)
+    }
+  }
+
+  private maybeRescheduleRelayRecheck(target: T): void {
+    if (this.relayMonitored.has(target) && this.canMonitor(target)) {
       this.scheduleRelayRecheck(target)
     }
   }

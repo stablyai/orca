@@ -1,12 +1,12 @@
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
-import { GIT_READ_TIMEOUT_MS } from '../../../shared/git/commands/git-command-timeout'
+import { GIT_READ_TIMEOUT_MS } from '#shared/git/commands/git-command-timeout'
 import type {
   LocalBaseRefRefreshResult,
   LocalBaseRefUpdateSuggestion
-} from '../../../shared/worktree/base-refs/base-ref-drift-types'
-import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { WorktreeCheckoutProgressListener } from './creation/worktree-checkout-progress'
 
 export type AddWorktreeResult = {
@@ -38,6 +38,10 @@ export type GitWorktreeExecOptions = {
 export type WorktreeRemovalPreflightOptions = GitWorktreeExecOptions & {
   ignoredUntrackedPaths?: readonly string[]
   discardSubmoduleWork?: boolean
+  /** Refuse only over what the delete confirm counts: Git's submodule ignore settings apply. */
+  onlyShownChanges?: boolean
+  /** With `onlyShownChanges`: status rows that do not refuse. */
+  toleratedRows?: ReadonlySet<string>
 }
 
 /** Exact base ref and commit the create's availability probe verified for `baseBranch`. */
@@ -49,6 +53,10 @@ export type VerifiedWorktreeBase = {
 
 export type AddWorktreeOptions = GitWorktreeExecOptions & {
   checkoutExistingBranch?: boolean
+  /** Isolate hooks for an incoming no-checkout workspace. */
+  noCheckoutGitConfig?: readonly string[]
+  /** Recheck the directory reserved by an archive restore before Git writes or rolls it back. */
+  verifyCheckoutRoot?: () => Promise<void>
   /** The caller saw the target path absent and claimed it, so a failed `-b` add may remove its checkout. */
   pathProvenAbsent?: boolean
   /** Require a remote-tracking start point; set its upstream after creation when Git permits it. */
@@ -84,14 +92,15 @@ export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
   onDetachedCleanupError?: (result: RemoveWorktreeResult) => Promise<void>
   /** Runs inside the acquired deletion slot, immediately before the checkout is deleted. */
   beforeCheckoutDelete?: () => Promise<void>
+  emptyCheckoutBranch?: string
   expectedMarker?: string
   forbidAnyMarker?: boolean
 }
 
 // Bound stalled checkouts; this default also sets the floor for ORCA_WORKTREE_ADD_TIMEOUT_MS.
-export const WORKTREE_ADD_TIMEOUT_MS = 180_000
+const WORKTREE_ADD_TIMEOUT_MS = 180_000
 // Allow slow content filters while bounding overrides to 30 minutes.
-export const WORKTREE_ADD_TIMEOUT_MAX_MS = 30 * 60_000
+const WORKTREE_ADD_TIMEOUT_MAX_MS = 30 * 60_000
 export const WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS = 30_000
 export const WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS = 30_000
 // A wedged shared scan would otherwise stall every later listing.

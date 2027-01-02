@@ -133,6 +133,45 @@ describe('plugin catalog re-registered under another URL spelling', () => {
     expect(marketplaceInstallMoved(lockEntry, { url: 'alice@GIT.CORP.EXAMPLE:team/demo' })).toBe(
       false
     )
+
+    const gitLockEntry = pluginLockfileSchema.parse({
+      version: 1,
+      plugins: {
+        [pluginKey]: {
+          pluginKey,
+          version: '1.0.0',
+          source: { kind: 'git', url: 'https://github.com/acme/demo.git', ref: 'main' },
+          resolvedCommit: 'e'.repeat(40),
+          contentHash: 'f'.repeat(64),
+          consentFingerprint: '0'.repeat(64),
+          installedAt: 1
+        }
+      }
+    }).plugins[pluginKey]
+    expect(marketplaceInstallMoved(gitLockEntry, { url: 'https://github.com/acme/demo.git' })).toBe(
+      false
+    )
+    expect(
+      marketplaceInstallMoved(gitLockEntry, { url: 'https://github.com/other/demo.git' })
+    ).toBe(true)
+
+    const localLockEntry = pluginLockfileSchema.parse({
+      version: 1,
+      plugins: {
+        [pluginKey]: {
+          pluginKey,
+          version: '1.0.0',
+          source: { kind: 'local-path', path: '/tmp/acme-demo' },
+          resolvedCommit: 'e'.repeat(40),
+          contentHash: 'f'.repeat(64),
+          consentFingerprint: '0'.repeat(64),
+          installedAt: 1
+        }
+      }
+    }).plugins[pluginKey]
+    expect(
+      marketplaceInstallMoved(localLockEntry, { url: 'https://github.com/acme/demo.git' })
+    ).toBe(true)
   })
 
   it('does not revoke consent when a moved self-hosted Git replacement is rejected by guards or checkout', async () => {

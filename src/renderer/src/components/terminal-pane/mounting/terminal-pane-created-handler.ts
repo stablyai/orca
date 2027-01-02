@@ -2,8 +2,8 @@ import { syncPaneOutputCadences } from '../pty-transport/renderer-active-pty'
 import type { ManagedPane, PaneSpawnHints } from '@/lib/pane-manager/pane-manager-types'
 import { useAppStore } from '@/store/index'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { createOsc52OscHandler } from '../../../../../shared/terminal/clipboard/osc52-clipboard'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { createOsc52OscHandler } from '#shared/terminal/clipboard/osc52-clipboard'
 import {
   showOsc52ClipboardBlockedToast,
   showOsc52ClipboardCopyRetryToast
@@ -155,13 +155,11 @@ export function createTerminalPaneCreatedHandler(
       settingsRef,
       refs,
       linkDeps: context.linkDeps,
-      fileOpenLinkHint: context.fileOpenLinkHint,
       requestOpenLinksInAppPreference: context.requestOpenLinksInAppPreference,
       getHttpLinkSourceOwnerForPane: context.getHttpLinkSourceOwnerForPane,
       getHttpLinkActionDestinations: context.getHttpLinkActionDestinations,
       getLinkActionContext: context.getLinkActionContext,
       getPaneLinkCwd: context.getPaneLinkCwd,
-      getUrlOpenLinkHint: context.getUrlOpenLinkHint,
       onShowSessionRestoredBanner: context.onShowSessionRestoredBanner,
       ptyStartup: ptyDeps.startup
     })

@@ -12,18 +12,20 @@ const POPUP_SIZE_WORLD_ID = 1_999
  * the root box, without touching the DOM the page observes. A page without a doctype (quirks mode)
  * stretches html and body to the window, so the sheet also sizes them to their content there.
  * Mutations (which still fire in a hidden window) and resizes re-measure, debounced, so
- * late-rendering popups grow and shrink.
+ * late-rendering popups grow and shrink. Sizes are unrounded CSS pixels, for the caller to scale by
+ * the page zoom; a zoom change (seen in devicePixelRatio) reports an unchanged size again.
  */
 const WATCH_SIZE_SCRIPT = `(() => {
   const MAX_WIDTH = ${BROWSER_EXTENSION_POPUP_MAX.width}
   let state = window.__orcaPopupSize
+  const keyOf = (size) => size.width + 'x' + size.height + '@' + devicePixelRatio
   const deliver = () => {
     if (!state.resolve || !state.pending) return
     const resolve = state.resolve
     const size = state.pending
     state.resolve = null
     state.pending = null
-    state.reported = size.width + 'x' + size.height
+    state.reported = keyOf(size)
     resolve(size)
   }
   if (!state) {
@@ -45,10 +47,9 @@ const WATCH_SIZE_SCRIPT = `(() => {
       state.timer = 0
       if (!document.documentElement) return
       const fit = measureAt('min-content')
-      const width = Math.ceil(fit.width)
-      const rect = width > MAX_WIDTH ? measureAt(MAX_WIDTH + 'px') : fit
-      const size = { width, height: Math.ceil(rect.height) }
-      state.pending = size.width + 'x' + size.height === state.reported ? null : size
+      const rect = fit.width > MAX_WIDTH ? measureAt(MAX_WIDTH + 'px') : fit
+      const size = { width: fit.width, height: rect.height }
+      state.pending = keyOf(size) === state.reported ? null : size
       deliver()
     }
     const schedule = () => {
@@ -61,6 +62,7 @@ const WATCH_SIZE_SCRIPT = `(() => {
     resizes.observe(document.documentElement)
     if (document.body) resizes.observe(document.body)
     window.addEventListener('load', schedule)
+    window.addEventListener('resize', schedule)
     if (document.fonts) document.fonts.ready.then(schedule)
     update()
   }
@@ -70,7 +72,7 @@ const WATCH_SIZE_SCRIPT = `(() => {
   })
 })()`
 
-export function parseBrowserExtensionPopupSize(value: unknown): Size | null {
+function parseBrowserExtensionPopupSize(value: unknown): Size | null {
   if (typeof value !== 'object' || value === null || !('width' in value) || !('height' in value)) {
     return null
   }

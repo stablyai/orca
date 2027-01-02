@@ -1,15 +1,15 @@
 # React Compiler diagnostics (functions it skips) per renderer file. Generated; never hand-edit.
 # Lower after a fix: pnpm check:react-compiler-compat-ratchet --prune. Regenerate (compiler bump, reviewed exception): --update
-3 src/renderer/src/app-shell/startup/use-app-startup-hydration.ts
+3 src/renderer/src/app-shell/session-restore/use-app-startup-hydration.ts
 1 src/renderer/src/components/activity/thread-list/activity-thread-list-pane.tsx
 1 src/renderer/src/components/activity/thread-list/use-activity-thread-action-bindings.ts
 1 src/renderer/src/components/agent-session-continuation/AgentSessionContinuationDialog.tsx
 1 src/renderer/src/components/agent/AgentLaunchPickerMenuRow.tsx
-1 src/renderer/src/components/agent/AgentSettingsDialog.tsx
 2 src/renderer/src/components/agent/agent-launch-picker-drafts.ts
 1 src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts
 1 src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx
 1 src/renderer/src/components/agent/launch-settings/AgentLaunchChoiceEditor.tsx
+1 src/renderer/src/components/agent/settings-dialog/AgentSettingsDialog.tsx
 2 src/renderer/src/components/agent/use-agent-launch-picker-inventory.ts
 1 src/renderer/src/components/artifacts/ArtifactPublishButton.tsx
 2 src/renderer/src/components/artifacts/useArtifactPagination.ts
@@ -54,7 +54,6 @@
 4 src/renderer/src/components/browser-pane/assemble-chrome/address-bar/BrowserAddressBar.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/browser-chrome-toolbar.tsx
 1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/browser-toolbar-menu-dropdown.tsx
-1 src/renderer/src/components/browser-pane/assemble-chrome/toolbar/use-browser-chrome-tool-fold.ts
 1 src/renderer/src/components/browser-pane/devtools-dock/BrowserDevToolsDock.tsx
 1 src/renderer/src/components/browser-pane/host-guest/use-browser-page-webview-lifecycle.ts
 2 src/renderer/src/components/browser-pane/passwords/BrowserPasswordFillDropdown.tsx
@@ -64,7 +63,6 @@
 1 src/renderer/src/components/cmd-j/PaletteFilterFieldOptions.tsx
 1 src/renderer/src/components/cmd-j/PaletteFilterMenu.tsx
 1 src/renderer/src/components/comment-markdown/chat-markdown-math-rendering.ts
-2 src/renderer/src/components/comment-markdown/comment-markdown-block-pipeline.tsx
 1 src/renderer/src/components/crash-report/CrashReportDialog.tsx
 1 src/renderer/src/components/crash-report/CrashReportDialogSurface.tsx
 3 src/renderer/src/components/crash-report/use-crash-report-copy.ts
@@ -75,9 +73,9 @@
 5 src/renderer/src/components/diff-comments/DiffCommentPopover.tsx
 1 src/renderer/src/components/diff-comments/diff-comment-draft-zone.ts
 1 src/renderer/src/components/diff-comments/useDiffCommentDecorator.tsx
-3 src/renderer/src/components/editor/check-details/actions/check-run-details-fix-with-ai.ts
+2 src/renderer/src/components/editor/check-details/actions/check-run-details-fix-with-ai.ts
 1 src/renderer/src/components/editor/check-details/reading/use-check-details-reading-position.ts
-3 src/renderer/src/components/editor/combined-diff/CombinedDiffViewer.tsx
+1 src/renderer/src/components/editor/combined-diff/CombinedDiffViewer.tsx
 23 src/renderer/src/components/editor/combined-diff/browse-files/use-combined-diff-tree-navigation.ts
 2 src/renderer/src/components/editor/combined-diff/load-sections/combined-diff-section-load-registry.ts
 1 src/renderer/src/components/editor/combined-diff/load-sections/use-combined-diff-section-loader.ts
@@ -147,7 +145,6 @@
 1 src/renderer/src/components/github-item-dialog/open-dialog/github-item-dialog.tsx
 2 src/renderer/src/components/github-project/picker/ProjectPicker.tsx
 1 src/renderer/src/components/github-project/picker/useProjectPickerBrowse.ts
-1 src/renderer/src/components/github-project/slug-dialog/Comments.tsx
 3 src/renderer/src/components/github-project/view/useProjectViewTable.ts
 1 src/renderer/src/components/github/CommentReactions.tsx
 2 src/renderer/src/components/github/GitHubMarkdownComposer.tsx
@@ -157,7 +154,7 @@
 2 src/renderer/src/components/github/use-github-textarea-images.ts
 2 src/renderer/src/components/gitlab-item-dialog/use-gitlab-details-editing.ts
 3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-pipeline-actions.ts
-3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-primary-actions.ts
+1 src/renderer/src/components/gitlab-item-dialog/use-gitlab-primary-actions.ts
 3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-review-actions.ts
 1 src/renderer/src/components/gitlab/gitlab-rate-limit-display.tsx
 1 src/renderer/src/components/integrations/source-control/bitbucket-credentials-dialog.tsx
@@ -208,7 +205,6 @@
 1 src/renderer/src/components/native-chat/viewport/virtualization/use-native-chat-transcript-window.ts
 1 src/renderer/src/components/network/CustomAddressDialog.tsx
 1 src/renderer/src/components/new-workspace/branch-selection/ComposerParentWorktreePicker.tsx
-1 src/renderer/src/components/new-workspace/composer/NewWorkspaceComposerModal.tsx
 2 src/renderer/src/components/new-workspace/name-field/use-smart-workspace-name-field-actions.ts
 1 src/renderer/src/components/new-workspace/name-field/use-smart-workspace-name-field-controller.ts
 3 src/renderer/src/components/new-workspace/project-location/SetProjectLocationDialog.tsx
@@ -274,7 +270,7 @@
 2 src/renderer/src/components/right-sidebar/hosted-review/creation/use-create-pull-request-field-generation.ts
 2 src/renderer/src/components/right-sidebar/hosted-review/creation/useCreatePullRequestDialogFields.ts
 1 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/HostedReviewActions.tsx
-6 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/use-hosted-review-actions.ts
+5 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/use-hosted-review-actions.ts
 2 src/renderer/src/components/right-sidebar/hosted-review/provider-actions/use-ready-hosted-review-action.ts
 1 src/renderer/src/components/right-sidebar/source-control/ai/text-generation-dialog.tsx
 2 src/renderer/src/components/right-sidebar/source-control/commit/recovery-notice.tsx
@@ -291,7 +287,7 @@
 7 src/renderer/src/components/settings/accounts/AccountsPane.tsx
 1 src/renderer/src/components/settings/accounts/providers/CursorAccountsSection.tsx
 2 src/renderer/src/components/settings/accounts/providers/GrokAccountsSection.tsx
-2 src/renderer/src/components/settings/accounts/providers/ManagedDataAccountsSection.tsx
+1 src/renderer/src/components/settings/accounts/providers/ManagedDataAccountsSection.tsx
 1 src/renderer/src/components/settings/accounts/usage/ZcodePlanAccountsSection.tsx
 1 src/renderer/src/components/settings/accounts/usage/accounts-pane-opencode-credentials.tsx
 1 src/renderer/src/components/settings/accounts/usage/use-zcode-plan-credentials.ts
@@ -306,7 +302,6 @@
 1 src/renderer/src/components/settings/browser/profiles/BrowserNewProfileDialog.tsx
 2 src/renderer/src/components/settings/browser/profiles/use-google-cookie-clear.ts
 1 src/renderer/src/components/settings/cli/install/CliSection.tsx
-3 src/renderer/src/components/settings/cli/install/WslCliRegistration.tsx
 2 src/renderer/src/components/settings/cli/install/use-cli-registration-actions.ts
 3 src/renderer/src/components/settings/computer-use/ComputerUsePane.tsx
 2 src/renderer/src/components/settings/developer-permissions/DeveloperPermissionsPane.tsx
@@ -322,7 +317,6 @@
 1 src/renderer/src/components/settings/page/use-settings-interaction-controller.ts
 5 src/renderer/src/components/settings/privacy/PrivacyDiagnosticsSection.tsx
 1 src/renderer/src/components/settings/privacy/PrivacyPane.tsx
-1 src/renderer/src/components/settings/quick-commands/QuickCommandsPane.tsx
 1 src/renderer/src/components/settings/repository/RepositoryFormatterSection.tsx
 3 src/renderer/src/components/settings/repository/RepositoryJiraProjectSection.tsx
 2 src/renderer/src/components/settings/repository/source-control/RepositoryForkSyncSection.tsx
@@ -360,8 +354,7 @@
 1 src/renderer/src/components/settings/terminal/themes/useWarpThemeImport.ts
 1 src/renderer/src/components/settings/updates/ReleaseBuildPicker.tsx
 1 src/renderer/src/components/settings/updates/ReleaseChannelSection.tsx
-1 src/renderer/src/components/settings/virtual-machines/recipes/EphemeralVmsPane.tsx
-4 src/renderer/src/components/settings/virtual-machines/runtimes/EphemeralVmRuntimesSection.tsx
+1 src/renderer/src/components/settings/virtual-machines/recipes/EphemeralVmRecipesSection.tsx
 1 src/renderer/src/components/settings/voice/VoiceMicrophoneSetting.tsx
 2 src/renderer/src/components/settings/voice/VoicePane.tsx
 1 src/renderer/src/components/settings/wsl/hosts/WslHostsSection.tsx
@@ -405,7 +398,6 @@
 1 src/renderer/src/components/skills/installation/SkillBundleInstallFlow.tsx
 2 src/renderer/src/components/skills/installation/SkillInstallDialog.tsx
 4 src/renderer/src/components/skills/installation/SkillInstallManagementDialog.tsx
-1 src/renderer/src/components/skills/setup/WslAgentSkillSetupPanel.tsx
 1 src/renderer/src/components/skills/sharing/SkillShareDialog.tsx
 1 src/renderer/src/components/skills/sharing/SkillSharedLinkRow.tsx
 2 src/renderer/src/components/skills/sharing/use-owned-skill-shares.ts
@@ -450,7 +442,6 @@
 2 src/renderer/src/components/task-page/linear/issue-workspace/LinearIssueTextEditor.tsx
 1 src/renderer/src/components/task-page/linear/issue-workspace/linear-issue-project-selector.tsx
 1 src/renderer/src/components/task-page/linear/issue-workspace/linear-issue-workspace-detail-state.ts
-1 src/renderer/src/components/task-page/linear/issues/IssueTable.tsx
 1 src/renderer/src/components/task-page/linear/issues/use-task-page-linear-board.ts
 1 src/renderer/src/components/task-page/linear/item-drawer/LinearItemDrawer.tsx
 1 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer.tsx
@@ -499,11 +490,9 @@
 2 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-search.ts
 2 src/renderer/src/components/worktree-jump/tasks/use-worktree-jump-palette-task-url.ts
 1 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-quick-actions.ts
-1 src/renderer/src/hooks/composer-state/async-composer-state.ts
 1 src/renderer/src/hooks/composer-state/linked-work-items/github-submit-resolution.ts
 1 src/renderer/src/hooks/composer-state/submission/folder-submit-orchestration.ts
 1 src/renderer/src/hooks/composer-state/submission/quick-submit-action.ts
-1 src/renderer/src/hooks/composer-state/workspace-identity/workspace-identity-state.ts
 6 src/renderer/src/hooks/skills/discovery/useInstalledAgentSkills.ts
 4 src/renderer/src/hooks/skills/freshness/useSkillFreshness.ts
 1 src/renderer/src/hooks/skills/installation/use-bundled-skill-install.ts

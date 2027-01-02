@@ -1,11 +1,18 @@
-import { createNativeChatFileHref, routeNativeChatHref } from './native-chat-href-routing'
-import { formatFileLinkLocation, parseFileLinkLocation } from '../../file-links/file-link-location'
+import { nativeChatLocationHref, routeNativeChatHref } from './native-chat-href-routing'
+import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
+import { parseFileLinkLocation, parseLineColumn } from '../../file-links/file-link-location'
 import {
   extractTerminalFileLinkReadings,
   type ParsedTerminalFileLink
 } from '../../terminal/links/terminal-links'
+import { createTerminalLineSuffixReader } from '../../terminal/links/terminal-file-link-line-suffix'
 import { ROOTED_PATH_START_PATTERN } from '../../terminal/links/terminal-file-link-detection-ranges'
 import { preferLongestNonOverlappingMatches } from '../../text/longest-non-overlapping-matches'
+import {
+  endsInsideRawAnchor,
+  INLINE_CONTAINERS,
+  INLINE_PHRASING_WRAPPERS
+} from '../../github/markdown/github-reference-links'
 import { stripNativeChatRootName } from './native-chat-root-name'
 
 /**
@@ -50,7 +57,12 @@ function looksLikeFilePath(link: ParsedTerminalFileLink, isProse: boolean): bool
   const hasLineSuffix = link.line !== null || link.column !== null
   const hasAlphabeticExtension = /\.[\p{L}][\p{L}\p{N}\p{M}_+-]*$/u.test(link.pathText)
   const hasPathExtension = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*$/u.test(link.pathText)
-  return hasRootedPrefix || hasLineSuffix || (isProse ? hasPathExtension : hasAlphabeticExtension)
+  return (
+    hasRootedPrefix ||
+    hasLineSuffix ||
+    (isProse ? hasPathExtension : hasAlphabeticExtension) ||
+    isKnownExtensionlessFilename(link.pathText.replace(/^.*[\\/]/s, ''))
+  )
 }
 
 // Require separators in prose; exact bare inline-code tokens are checked separately.
@@ -78,8 +90,13 @@ function selectExistingLinks(
   )
 }
 
-const SAFE_LEADING_BOUNDARY_PATTERN = /[\s([{'",;=]/
-const SAFE_TRAILING_BOUNDARY_PATTERN = /[\s)\]}>'",;.:。！？，、；：]/
+// Why quotes on both sides: which one opens differs by language (`“a”`, `„a“`, `»a«`).
+const SAFE_LEADING_BOUNDARY_PATTERN = /[\s\p{Ps}\p{Pi}\p{Pf}'",;=。！？，、；：｡､＂＇＜]/u
+const SAFE_TRAILING_BOUNDARY_PATTERN =
+  /[\s)\]}>'",;.:。！？，、；：｡､＂＇＞…]|(?![([{])[\p{Ps}\p{Pe}\p{Pi}\p{Pf}]/u
+// `src/a.ts（旧）.md` and `v1.0（旧）/a.md` name another file, which the detector cuts at the bracket.
+const LONGER_NAME_PATTERN =
+  /(?:…|[\p{Ps}\p{Pi}][^\r\n]{0,64}?[\p{Pe}\p{Pf}])(?:[\\/]|\.[\p{L}\p{N}])/uy
 const SENTENCE_PATH_PUNCTUATION_PATTERN =
   /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*([!?—。！？，、；：])/gu
 const QUOTED_TEXT_PATTERN = /"([^"\r\n]+)"|'([^"'\r\n]+)'/gu
@@ -101,6 +118,10 @@ function hasBoundedProseAfterDash(value: string, startIndex: number): boolean {
 
 function isSafeTrailingBoundary(value: string, endIndex: number): boolean {
   const boundary = value[endIndex]
+  LONGER_NAME_PATTERN.lastIndex = endIndex
+  if (LONGER_NAME_PATTERN.test(value)) {
+    return false
+  }
   if (boundary === undefined || SAFE_TRAILING_BOUNDARY_PATTERN.test(boundary)) {
     return true
   }
@@ -114,19 +135,41 @@ function isSafeTrailingBoundary(value: string, endIndex: number): boolean {
   return false
 }
 
+// Why: tsc and MSBuild write `src/app.ts(12,5): error`. Same number forms as the terminal's reader.
+const PAREN_LOCATION_PATTERN = /\((\d+)(?:-\d+)?(?:, ?(\d+)(?:-\d+|,\d+,\d+)?)?\)/y
+
+/** Where the location stops: after the `(line,col)` it was read from, else at the path's end. */
+function locationEnd(value: string, link: ParsedTerminalFileLink): number {
+  PAREN_LOCATION_PATTERN.lastIndex = link.endIndex
+  const match = PAREN_LOCATION_PATTERN.exec(value)
+  if (!match) {
+    return link.endIndex
+  }
+  const { line, column } = parseLineColumn(match[1], match[2])
+  return line !== null && line === link.line && column === link.column
+    ? PAREN_LOCATION_PATTERN.lastIndex
+    : link.endIndex
+}
+
 function hasPartialPathBoundary(value: string, link: ParsedTerminalFileLink): boolean {
   const before = value[link.startIndex - 1]
   return (
     (before !== undefined && !SAFE_LEADING_BOUNDARY_PATTERN.test(before)) ||
-    !isSafeTrailingBoundary(value, link.endIndex)
+    (locationEnd(value, link) === link.endIndex && !isSafeTrailingBoundary(value, link.endIndex))
   )
 }
 
 // Wrap parsed locations rather than raw file-URI display text so navigation receives the literal path.
 function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): MarkdownNode {
+  const route =
+    link.displayText.includes('#') && /^file:/i.test(link.displayText)
+      ? routeNativeChatHref(link.displayText)
+      : null
+  const anchor =
+    route?.kind === 'file' && route.pathText === link.pathText ? route.anchor : undefined
   return {
     type: 'link',
-    url: createNativeChatFileHref(formatFileLinkLocation(link)),
+    url: nativeChatLocationHref(anchor ? { ...link, anchor } : link),
     data: { nativeChatDetectedPath: true },
     children: [child]
   }
@@ -242,6 +285,7 @@ function appendTextNode(
     return
   }
   let cursor = 0
+  let readLineSuffix: ReturnType<typeof createTerminalLineSuffixReader> | undefined
   for (const match of value.matchAll(QUOTED_TEXT_PATTERN)) {
     const content = match[1] ?? match[2]
     const link = content ? exactFileLink(content, find, windowsHost) : null
@@ -252,7 +296,12 @@ function appendTextNode(
     const quote = match[0][0]
     appendUnquotedText(value.slice(cursor, matchIndex), find, windowsHost, out)
     out.push({ type: 'text', value: quote })
-    out.push(createFileLinkNode(link, { type: 'text', value: content }))
+    // Why: `File "a.py", line 12` names the line after the closing quote, as the terminal reads it.
+    const startIndex = matchIndex + 1
+    const endIndex = startIndex + content.length
+    readLineSuffix ??= createTerminalLineSuffixReader(value)
+    const { line, column } = readLineSuffix({ ...link, startIndex, endIndex })
+    out.push(createFileLinkNode({ ...link, line, column }, { type: 'text', value: content }))
     out.push({ type: 'text', value: quote })
     cursor = matchIndex + match[0].length
   }
@@ -282,10 +331,31 @@ function inlineCodeFileLink(
       (!candidate.pathText.includes('.') || looksLikeFilePath(candidate, false))
   )
   const link = bare ? find(bare) : exactFileLink(value, find, windowsHost, readings)
-  return link ? createFileLinkNode(link, node) : null
+  if (link) {
+    return createFileLinkNode(link, node)
+  }
+  // Why last: a spaced name such as `my app.ts(12,5)` links as written above. A bare `log(1)`
+  // is a call and stays code.
+  const positioned = [...readings.links, ...readings.guesses].find(
+    (candidate) =>
+      candidate.startIndex === 0 &&
+      candidate.endIndex < value.length &&
+      locationEnd(value, candidate) === value.length &&
+      isLinkifiableFile(candidate, false)
+  )
+  const found = positioned ? find(positioned) : null
+  return found ? createFileLinkNode(found, node) : null
 }
 
-function transformFileLinks(node: MarkdownNode, find: FindFileLink, windowsHost: boolean): void {
+type GroupProse = (children: MarkdownNode[]) => MarkdownNode
+
+function transformFileLinks(
+  node: MarkdownNode,
+  find: FindFileLink,
+  windowsHost: boolean,
+  groupProse?: GroupProse,
+  insideAnchor = false
+): boolean {
   if (node.type === 'link') {
     const route = routeNativeChatHref(node.url)
     if (route.kind === 'file' && route.pathKind !== 'literal') {
@@ -295,28 +365,48 @@ function transformFileLinks(node: MarkdownNode, find: FindFileLink, windowsHost:
         nativeChatAuthoredUrl: authoredNativeChatLinkUrl(node) ?? node.url
       }
       // Resolve URL syntax once before wrapping literal location text.
-      node.url = createNativeChatFileHref(formatFileLinkLocation(route))
+      node.url = nativeChatLocationHref(route)
     }
-    return
+    return false
+  }
+  if (node.type === 'linkReference' || node.type === 'footnoteReference') {
+    return false
   }
   if (!node.children || node.type === 'image') {
-    return
+    return insideAnchor
   }
 
   const children: MarkdownNode[] = []
-  for (const child of node.children) {
-    if (child.type === 'text' && child.value !== undefined) {
+  let runStart = 0
+  let split = false
+  for (let index = 0; index < node.children.length; index++) {
+    const child = node.children[index]
+    if (!insideAnchor && child.type === 'text' && child.value !== undefined) {
+      const start = children.length
       appendTextNode(child.value, find, windowsHost, children)
+      // Literal tags are separate text siblings, but the host joins them into the same Find run.
+      split ||= children.length > start + 1 || children[start]?.type === 'link'
+      if (groupProse && split && node.children[index + 1]?.type !== 'text') {
+        if (children.length > runStart + 1) {
+          children.push(groupProse(children.splice(runStart)))
+        }
+        split = false
+      }
       continue
     }
-    if (child.type === 'inlineCode') {
+    if (!insideAnchor && child.type === 'inlineCode') {
       children.push(inlineCodeFileLink(child, find, windowsHost) ?? child)
-      continue
+    } else {
+      insideAnchor =
+        child.type === 'html' && child.value && INLINE_CONTAINERS.has(node.type)
+          ? endsInsideRawAnchor(child.value, insideAnchor)
+          : transformFileLinks(child, find, windowsHost, groupProse, insideAnchor)
+      children.push(child)
     }
-    transformFileLinks(child, find, windowsHost)
-    children.push(child)
+    runStart = children.length
   }
   node.children = children
+  return insideAnchor && INLINE_PHRASING_WRAPPERS.has(node.type)
 }
 
 /** Explicit markdown links stay links; detected paths in an mdast tree link only once `exists` confirms them, in place. */
@@ -324,7 +414,8 @@ export function linkNativeChatFilePaths(
   tree: MarkdownNode,
   exists: FileLinkExists,
   windowsHost = false,
-  rootName?: string
+  rootName?: string,
+  groupProse?: GroupProse
 ): void {
   const find: FindFileLink = (link) => {
     if (exists(link)) {
@@ -334,5 +425,5 @@ export function linkNativeChatFilePaths(
     const stripped = pathText === null ? null : { ...link, pathText }
     return stripped && exists(stripped) ? stripped : null
   }
-  transformFileLinks(tree, find, windowsHost)
+  transformFileLinks(tree, find, windowsHost, groupProse)
 }

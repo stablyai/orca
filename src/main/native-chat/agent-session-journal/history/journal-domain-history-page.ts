@@ -10,11 +10,11 @@ import {
   type AgentSessionHistoryPage,
   type AgentSessionHistoryRequest,
   type AgentSessionHistoryResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type {
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
   resolveHistoryLimit,
@@ -39,6 +39,7 @@ import {
   readJournalDomainForwardHistory,
   readJournalDomainHistorySnapshot
 } from './journal-domain-history-after'
+import { readJournalDomainHistoryAskers } from './journal-domain-history-askers'
 import { readJournalDomainHistoryRoster } from './journal-domain-history-roster'
 import { materializeJournalDomainHistoryGroups } from './journal-domain-history-groups'
 import {
@@ -68,6 +69,7 @@ export type JournalDomainHistoryHead = {
   /** Public context identity of the physical epoch. */
   cursor: AgentJournalSnapshot['cursor']
   retainedSequence: number
+  bounded?: boolean
 }
 
 type HistoryReaderForm = Pick<HistoryReader, 'form' | 'budgetBytes'> & {
@@ -111,7 +113,7 @@ export function readJournalDomainHistoryFrame(
 ): JournalDomainHistoryFrame {
   db.exec('BEGIN')
   try {
-    const head = readHead(db, request.sessionId)
+    const head = readHead(db, request)
     const result = readHistory(db, head, request, {
       ...reader,
       ...(request.reader?.queuedImages
@@ -158,7 +160,10 @@ export function readJournalDomainHistoryFrame(
   }
 }
 
-function readHead(db: Database.Database, sessionId: string): JournalDomainHistoryHead {
+function readHead(
+  db: Database.Database,
+  { sessionId, reader }: JournalDomainHistoryRequest
+): JournalDomainHistoryHead {
   const row = db
     .prepare(`SELECT epoch, last_sequence, retained_sequence, context_boundary FROM journal_chat_state
     WHERE session_id=? AND epoch IS NOT NULL`)
@@ -170,6 +175,7 @@ function readHead(db: Database.Database, sessionId: string): JournalDomainHistor
   return {
     sessionId,
     epoch,
+    bounded: reader?.form === 'bounded',
     cursor: {
       epoch: journalContextEpoch(epoch, Number(row.context_boundary)),
       sequence: Number(row.last_sequence)
@@ -203,18 +209,18 @@ function readHistory(
       resolveHistoryLimit(request.limit),
       reader,
       (ids, forms, states, ordinals, orderedIds) =>
-        readJournalDomainHistorySnapshot(
+        readJournalDomainHistorySnapshot({
           db,
           head,
           ids,
-          queuedImageSourceIds(request),
-          reader.presentSubmission,
+          sourceIds: queuedImageSourceIds(request),
+          present: reader.presentSubmission,
           forms,
           states,
           ordinals,
           orderedIds,
           ownAgent
-        ),
+        }),
       reset,
       request.reader?.queuedImages,
       reader.form === CLIENT_HISTORY_READER.form &&
@@ -246,9 +252,17 @@ function historyPage(
   const from = cursor ? request.fromSequence : undefined
   const where = `session_id=? AND epoch=? AND hidden=0${request.scope === 'own-agent' ? ' AND root=1' : ''}`
   const isHydrate = request.direction === 'hydrate'
+  const isInitialClientTail =
+    request.direction === 'tail' &&
+    request.reader?.form !== 'bounded' &&
+    request.scope !== 'own-agent' &&
+    request.rowReplay !== true &&
+    request.limit === AGENT_SESSION_INITIAL_HISTORY_LIMIT
   const limit = isHydrate ? AGENT_SESSION_INITIAL_HISTORY_LIMIT : resolveHistoryLimit(request.limit)
   const turnTarget =
-    isHydrate && request.reader?.form !== 'bounded' ? HYDRATE_HISTORY_TURN_TARGET : undefined
+    (isHydrate && request.reader?.form !== 'bounded') || isInitialClientTail
+      ? HYDRATE_HISTORY_TURN_TARGET
+      : undefined
   const sourceLimit = 2 * (turnTarget?.maxOwnRows ?? limit)
   const sourceWindow = (window: Parameters<typeof readJournalDomainSourceHeaders>[2]) =>
     readJournalDomainSourceHeaders(
@@ -309,7 +323,9 @@ function historyPage(
     fallbackCursor: cursor ?? { epoch: head.cursor.epoch, sequence: 0 },
     nextCursor: items[0] ? { epoch: head.cursor.epoch, sequence: items[0].sequence } : undefined,
     fence: request.fence,
-    subagentRoster: readJournalDomainHistoryRoster(db, prefix, items)
+    subagentRoster: readJournalDomainHistoryRoster(db, prefix, items),
+    // An older page keeps the names its first page brought.
+    askers: cursor ? undefined : readJournalDomainHistoryAskers(db, where, prefix)
   })
 }
 

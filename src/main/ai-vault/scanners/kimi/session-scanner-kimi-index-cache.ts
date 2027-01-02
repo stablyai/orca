@@ -1,4 +1,4 @@
-export type KimiSessionIndexIdentity = {
+type KimiSessionIndexIdentity = {
   changeTimeMs: number
   mtimeMs: number
   sizeBytes: number
@@ -12,9 +12,9 @@ type KimiSessionIndexCacheEntry<T> = {
   value: Promise<T>
 }
 
-export const KIMI_WORK_DIR_CACHE_MAX_INDEX_PATHS = 64
+const KIMI_WORK_DIR_CACHE_MAX_INDEX_PATHS = 64
 // Active scans refresh expiry; idle surfaces release parsed index maps.
-export const KIMI_WORK_DIR_CACHE_TTL_MS = 5 * 60_000
+const KIMI_WORK_DIR_CACHE_TTL_MS = 5 * 60_000
 
 export class KimiSessionIndexCache<T> {
   private readonly entries = new Map<string, KimiSessionIndexCacheEntry<T>>()

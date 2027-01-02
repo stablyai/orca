@@ -55,10 +55,7 @@ function formatDaemonLiveness(daemon: DaemonLiveness | undefined): string[] {
   return lines
 }
 
-export function formatSeveredDaemonStatus(
-  result: SeveredStatusResult,
-  serverFlag?: string
-): string {
+function formatSeveredDaemonStatus(result: SeveredStatusResult, serverFlag?: string): string {
   const severed = result.severed
   const liveness = formatDaemonLiveness(result.daemon)
   // An exited daemon hosts nothing; do not print stale severed-state details.
@@ -76,13 +73,13 @@ export function formatSeveredDaemonStatus(
 
 export const TERMINAL_DAEMON_HANDLERS: Record<string, CommandHandler> = {
   'terminal-daemon status': async ({ flags, client, json }) => {
-    const result = await client.call<SeveredStatusResult>('terminalDaemon.severedStatus')
+    const result = await client.call('terminalDaemon.severedStatus')
     printResult(result, json, (value) =>
       formatSeveredDaemonStatus(value, followUpServerFlag(flags))
     )
   },
   'terminal-daemon restart': async ({ client, json, flags }) => {
-    const status = await client.call<SeveredStatusResult>('terminalDaemon.severedStatus')
+    const status = await client.call('terminalDaemon.severedStatus')
     const severed = status.result.severed
     if (!severed) {
       printResult(status, json, () => REFUSAL_MESSAGES['not-severed'])
@@ -94,7 +91,7 @@ export const TERMINAL_DAEMON_HANDLERS: Record<string, CommandHandler> = {
         `Restarting the terminal daemon ends ${describeSessions(severed.liveSessionCount)}. Re-run with --yes to confirm.`
       )
     }
-    const result = await client.call<RestartResult>('terminalDaemon.restartSevered', {
+    const result = await client.call('terminalDaemon.restartSevered', {
       pid: severed.pid,
       linuxStartTicks: severed.linuxStartTicks,
       bootId: severed.bootId

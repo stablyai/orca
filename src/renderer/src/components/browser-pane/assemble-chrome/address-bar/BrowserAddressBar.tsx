@@ -6,10 +6,16 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
-import { DEFAULT_SEARCH_ENGINE } from '../../../../../../shared/browser/navigation/browser-url'
-import type { SearchEngine } from '../../../../../../shared/browser/navigation/browser-url'
-import type { BrowserPageDocLocation } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { buildBrowserAddressBarSuggestions } from './browser-address-bar-suggestions'
+import { DEFAULT_SEARCH_ENGINE } from '#shared/browser/navigation/browser-url'
+import type { SearchEngine } from '#shared/browser/navigation/browser-url'
+import { withoutLineBreaks } from '#shared/browser/navigation/pasted-url-wrapping'
+import type { BrowserPageDocLocation } from '#shared/browser/workspaces/browser-workspace-types'
+import {
+  browserAddressBarSuggestionValue,
+  buildBrowserAddressBarSuggestions,
+  findBrowserAddressBarSuggestionIndex,
+  type BrowserAddressBarSuggestion
+} from './browser-address-bar-suggestions'
 import { useBrowserAddressBarInlineCompletion } from './use-browser-address-bar-inline-completion'
 import { useBrowserAddressBarSwitchToTab } from './use-browser-address-bar-switch-to-tab'
 import { useBrowserAddressBarEditHandoff } from './use-browser-address-bar-edit-handoff'
@@ -40,8 +46,8 @@ type BrowserAddressBarProps = {
   /** Where the last Escape goes once nothing is left to undo; the page itself by default. */
   onLeave?: () => void
   onChange: (value: string) => void
-  onSubmit: () => void
-  onNavigate: (url: string) => void
+  onSubmit: () => boolean | void
+  onNavigate: (url: string) => boolean | void
   /** Selecting a previewed-document suggestion; without it those rows fall back to onNavigate. */
   onOpenWorkspaceDoc?: (docLocation: BrowserPageDocLocation) => void
   /** Suppress dropdown rows and inline completion for queries handled outside web navigation. */
@@ -55,7 +61,10 @@ type BrowserAddressBarProps = {
   /** Page-state chips at the field's end; hidden while suggestions are open so typing gets the room. */
   trailing?: React.ReactNode
   loading?: boolean
+  /** Page loading alone when the progress indicator also covers host setup. */
+  navigationPending?: boolean
   loadFailed?: boolean
+  addressRejected?: boolean
 }
 
 export default function BrowserAddressBar({
@@ -65,7 +74,7 @@ export default function BrowserAddressBar({
   onLeave,
   onChange,
   onSubmit,
-  onNavigate,
+  onNavigate: navigateToUrl,
   onOpenWorkspaceDoc,
   suppressSuggestionsForQuery,
   inputRef,
@@ -74,13 +83,17 @@ export default function BrowserAddressBar({
   leadingIcon,
   trailing,
   loading = false,
-  loadFailed = false
+  navigationPending = loading,
+  loadFailed = false,
+  addressRejected = false
 }: BrowserAddressBarProps): React.ReactElement {
   const t = useTranslate()
   const [focused, setFocused] = useState(false)
   const [open, setOpen] = useState(false)
   const [selectedValueOverride, setSelectedValueOverride] = useState<string | null>(null)
   const prePreviewValueRef = useRef<string | null>(null)
+  // Hovering moves the highlight but not the previewed row, which Enter opens.
+  const previewedValueRef = useRef<string | null>(null)
   // Match suggestions against the typed query while the input previews a full URL.
   const autocompleteQuery = prePreviewValueRef.current ?? value
   const browserUrlHistory = useAppStoreKey('browserUrlHistory')
@@ -92,8 +105,10 @@ export default function BrowserAddressBar({
     return page ? toDisplayUrl(getBrowserPageAddress(page)) : ''
   })
   const committedAddress = committedValue ?? pageAddress
-  /** The page's address as the bar took focus with it; null once the user typed. */
-  const addressAtFocusRef = useRef<string | null>(null)
+  // Undefined starts a focus session. Null protects a draft through focus retries.
+  const addressAtFocusRef = useRef<string | null | undefined>(undefined)
+  // Keep the last idle page for deferred focusin, or the query while suggestions close.
+  const blurredAddressRef = useRef<string | null>(committedAddress)
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
   const openedAtRef = useRef(0)
@@ -103,8 +118,7 @@ export default function BrowserAddressBar({
   const slotRef = useRef<HTMLDivElement | null>(null)
   const overlay = useBrowserAddressBarOverlay(slotRef, open)
 
-  const searchEngine: SearchEngine =
-    (browserDefaultSearchEngine as SearchEngine | null) ?? DEFAULT_SEARCH_ENGINE
+  const searchEngine: SearchEngine = browserDefaultSearchEngine ?? DEFAULT_SEARCH_ENGINE
 
   const buildSuggestions = useCallback(
     (query: string, inline: true | string | null) => {
@@ -133,7 +147,9 @@ export default function BrowserAddressBar({
   useBrowserAddressBarEditHandoff({
     editSession,
     inputRef,
+    addressAtFocusRef,
     prePreviewValueRef,
+    previewedValueRef,
     openedAtRef,
     setSelectedValueOverride,
     setOpen,
@@ -147,6 +163,7 @@ export default function BrowserAddressBar({
   const { clearSuggestionPreview, selectSuggestionAtIndex, restoreTypedQuery } =
     useBrowserAddressBarSuggestionPreview({
       prePreviewValueRef,
+      previewedValueRef,
       autocompleteQuery,
       suggestions,
       setSelectedValueOverride,
@@ -162,6 +179,14 @@ export default function BrowserAddressBar({
   }, [restoreTypedQuery])
 
   const removeSuggestion = useRemoveSuggestionRow(restoreTypedQuery)
+  const onNavigate = useCallback(
+    (url: string) => {
+      if (navigateToUrl(url)) {
+        addressAtFocusRef.current = committedAddress
+      }
+    },
+    [committedAddress, navigateToUrl]
+  )
 
   const switchToTab = useBrowserAddressBarSwitchToTab({
     pageId,
@@ -175,6 +200,7 @@ export default function BrowserAddressBar({
     pageId,
     inputRef,
     value,
+    addressAtFocusRef,
     committedValue: committedAddress,
     open: open && !suppressSuggestionsForQuery?.(autocompleteQuery),
     previewing:
@@ -189,34 +215,48 @@ export default function BrowserAddressBar({
     onLeave
   })
   // Why nothing for an empty bar: row 0 always shows what Enter does, and there Enter does nothing.
-  const selectedValue =
-    selectedValueOverride &&
-    suggestions.some((suggestion) => suggestion.url === selectedValueOverride)
-      ? selectedValueOverride
-      : autocompleteQuery.trim() === ''
-        ? ''
-        : (suggestions[0]?.url ?? '')
-  const selectedRow = suggestions.find((suggestion) => suggestion.url === selectedValue)
+  const overrideIndex = findBrowserAddressBarSuggestionIndex(suggestions, selectedValueOverride)
+  const selectedIndex = overrideIndex >= 0 || autocompleteQuery.trim() === '' ? overrideIndex : 0
+  const selectedRow = suggestions[selectedIndex]
+  const selectedValue = selectedRow ? browserAddressBarSuggestionValue(selectedRow) : ''
   const switchFocused = switchToTab.focusedUrl === selectedValue
-
-  // The panes skip the page's address updates while the bar has focus. An untouched bar catches up afterwards.
+  const rejected =
+    (addressRejected || loadFailed) && !navigationPending && autocompleteQuery !== committedAddress
   useEffect(() => {
-    // Leaving the window blurs the bar too, but the panes still count it as focused.
-    if (focused || open || document.activeElement === inputRef.current) {
+    if (rejected && addressAtFocusRef.current === committedAddress) {
+      addressAtFocusRef.current = null
+    }
+    const closing = open && (prePreviewValueRef.current !== null || value === committedAddress)
+    // Leaving the window also blurs the bar but keeps it as the active element.
+    if (focused || closing || document.activeElement === inputRef.current) {
       return
     }
     const addressAtFocus = addressAtFocusRef.current
-    addressAtFocusRef.current = null
-    if (value === addressAtFocus && value !== committedAddress) {
+    // A submitted URL can land back on the original page. Keep it until navigation settles.
+    if (navigationPending && addressAtFocus === committedAddress) {
+      return
+    }
+    const followPage =
+      addressAtFocus !== null &&
+      (addressAtFocus !== undefined || blurredAddressRef.current !== committedAddress)
+    blurredAddressRef.current = followPage ? value : committedAddress
+    addressAtFocusRef.current = undefined
+    if (followPage && value !== committedAddress) {
       onChange(committedAddress)
     }
-  }, [committedAddress, focused, inputRef, onChange, open, value])
+  }, [committedAddress, focused, inputRef, navigationPending, onChange, open, rejected, value])
 
   const handleFocus = useCallback(() => {
     setFocused(true)
-    if (value !== addressAtFocusRef.current) {
-      addressAtFocusRef.current = value === committedAddress ? value : null
+    // The page can replace the query before the delayed suggestion dismissal.
+    const sameQuery = blurredAddressRef.current === autocompleteQuery
+    const onPage = autocompleteQuery === committedAddress
+    if (addressAtFocusRef.current === undefined) {
+      addressAtFocusRef.current = onPage || sameQuery ? autocompleteQuery : null
+    } else if (blurredAddressRef.current !== null && !sameQuery && onPage) {
+      addressAtFocusRef.current = committedAddress
     }
+    blurredAddressRef.current = null
     if (closingRef.current) {
       return
     }
@@ -227,13 +267,13 @@ export default function BrowserAddressBar({
     if (value !== '') {
       setOpen(true)
     }
-  }, [committedAddress, inputRef, value])
+  }, [autocompleteQuery, committedAddress, inputRef, value])
 
   const handleBlur = useCallback(() => {
+    blurredAddressRef.current = autocompleteQuery
     setFocused(false)
     // Delay close for suggestion clicks and allow focus retries to settle; their transient blurs must not dismiss the list.
-    const elapsed = Date.now() - openedAtRef.current
-    const grace = elapsed < 400
+    const grace = Date.now() - openedAtRef.current < 400
     clearTimerRef(blurCloseTimerRef)
     blurCloseTimerRef.current = window.setTimeout(() => {
       blurCloseTimerRef.current = null
@@ -243,21 +283,16 @@ export default function BrowserAddressBar({
       restoreTypedQuery()
       setOpen(false)
     }, 200)
-  }, [inputRef, restoreTypedQuery])
+  }, [autocompleteQuery, inputRef, restoreTypedQuery])
 
   const handleSelect = useCallback(
-    (url: string) => {
+    ({ url, docLocation }: BrowserAddressBarSuggestion) => {
       closingRef.current = true
       addressAtFocusRef.current = null
       setOpen(false)
       clearSuggestionPreview()
       noteTyped(null)
-      // A focused bar ignores the page's address updates.
       inputRef.current?.blur()
-      // Document suggestions need a fresh grant; their path identity still uses detection on the fallback route.
-      const docLocation = suggestions.find(
-        (suggestion) => suggestion.url === url && suggestion.docLocation
-      )?.docLocation
       if (docLocation && onOpenWorkspaceDoc) {
         onOpenWorkspaceDoc(docLocation)
       } else {
@@ -269,8 +304,19 @@ export default function BrowserAddressBar({
         closingRef.current = false
       }, 100)
     },
-    [clearSuggestionPreview, inputRef, noteTyped, onNavigate, onOpenWorkspaceDoc, suggestions]
+    [clearSuggestionPreview, inputRef, noteTyped, onNavigate, onOpenWorkspaceDoc]
   )
+
+  const handlePaste = (event: React.ClipboardEvent<HTMLInputElement>): void => {
+    const pasted = event.clipboardData.getData('text/plain')
+    // The field itself would turn each line break into a space.
+    if (/[\r\n]/.test(pasted)) {
+      event.preventDefault()
+      // Inserted as typing, so Undo takes it back, but like any paste it isn't completed.
+      document.execCommand('insertText', false, withoutLineBreaks(pasted))
+      restoreTypedQuery()
+    }
+  }
 
   const submitTypedValue = useCallback((): void => {
     // Why: like Chrome, Enter on an empty bar does nothing rather than blanking the page.
@@ -280,20 +326,21 @@ export default function BrowserAddressBar({
     setOpen(false)
     clearSuggestionPreview()
     noteTyped(null)
-    onSubmit()
-  }, [clearSuggestionPreview, noteTyped, onSubmit, value])
+    addressAtFocusRef.current = onSubmit() ? committedAddress : null
+  }, [clearSuggestionPreview, committedAddress, noteTyped, onSubmit, value])
 
   const handleKeyDown = useBrowserAddressBarKeyDown({
     open,
     suggestions,
-    selectedValue,
-    selectedRow,
+    selectedIndex,
     switchFocused,
     prePreviewValueRef,
+    previewedValueRef,
     handleEscapeKeyDown,
     removeSuggestion,
     handleTabKey: switchToTab.handleTabKey,
     switchToTab: switchToTab.switchToTab,
+    selectDocument: onOpenWorkspaceDoc ? handleSelect : undefined,
     submitTypedValue,
     selectSuggestionAtIndex,
     restoreTypedQuery
@@ -378,6 +425,7 @@ export default function BrowserAddressBar({
                   onBlur={handleBlur}
                   onKeyDown={handleKeyDown}
                   onSelect={acceptOnCaretMove}
+                  onPaste={handlePaste}
                   data-orca-browser-address-bar="true"
                   surface="embedded"
                   spellCheck={false}
@@ -388,6 +436,7 @@ export default function BrowserAddressBar({
                     addressAtFocusRef.current = null
                     // Typing resets previews and stale row focus so changed queries or Cmd+A/Delete cannot restore an old suggestion.
                     prePreviewValueRef.current = null
+                    previewedValueRef.current = null
                     setSelectedValueOverride(null)
                     switchToTab.clearFocus()
                     // Why: like Chrome, typing after Escape brings the suggestions back.
@@ -409,7 +458,7 @@ export default function BrowserAddressBar({
                 <span
                   aria-hidden
                   data-orca-browser-address-display="true"
-                  className="pointer-events-none absolute inset-0 flex items-center text-sm"
+                  className="pointer-events-none absolute inset-0 flex items-center text-sm select-none"
                 >
                   <span className="truncate">
                     <span className="text-foreground">{unfocusedAddress.host}</span>

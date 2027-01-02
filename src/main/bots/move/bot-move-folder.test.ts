@@ -1,0 +1,285 @@
+import { createHash } from 'node:crypto'
+import {
+  chmodSync,
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  utimesSync,
+  writeFileSync,
+  writeSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { packBotFolder, unpackBotFolder } from './bot-move-folder'
+
+let root: string
+let home: string
+let there: string
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'orca-bot-folder-'))
+  home = join(root, 'scout')
+  there = join(root, 'there')
+  write('SOUL.md', 'I am Scout')
+  write('MEMORY.md', '# Memory')
+  write('bot.json', '{}')
+})
+afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+function write(path: string, text: string | Buffer) {
+  const at = join(home, path)
+  mkdirSync(dirname(at), { recursive: true })
+  writeFileSync(at, text)
+  return at
+}
+const ID = '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01'
+
+const sumOf = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+const packedAt = () => join(root, 'packed')
+const pack = () => packBotFolder(home, packedAt())
+
+async function move() {
+  const { leftOut, ...file } = await pack()
+  const bytes = readFileSync(packedAt())
+  expect(file).toEqual({
+    byteLength: bytes.length,
+    sha256: sumOf(bytes)
+  })
+  const notHere = await unpackBotFolder(packedAt(), { id: ID, ...file }, there)
+  return { leftOut, notHere }
+}
+
+/** A package as another computer could have made it. */
+async function unpack(index: Record<string, unknown>, bytes = '') {
+  const text = Buffer.from(JSON.stringify({ folders: [], files: [], links: [], ...index }))
+  const length = Buffer.alloc(4)
+  length.writeUInt32LE(text.length)
+  const all = Buffer.concat([Buffer.from(bytes), text, length])
+  writeFileSync(packedAt(), all)
+  const file = { id: ID, byteLength: all.length, sha256: sumOf(all) }
+  return unpackBotFolder(packedAt(), file, there)
+}
+const fileOf = (path: string, size = 1) => ({ path, size, mtime: 0, mode: 0o644 })
+
+// A bot's memory and files exist once it moved only as this wrote them.
+describe("a bot's folder on its way to another computer", () => {
+  it('arrives with every file, empty folder, date and program as it was', async () => {
+    const large = Buffer.alloc(2_500_000, 7)
+    write('memory/places.md', '- café ☕')
+    write('files/large.bin', large)
+    write('files/empty', '')
+    mkdirSync(join(home, 'empty', 'inner'), { recursive: true })
+    chmodSync(write('tools/run.sh', 'echo'), 0o755)
+    chmodSync(write('key', 'k'), 0o600)
+    mkdirSync(join(home, 'own'), { mode: 0o700 })
+    utimesSync(join(home, 'memory', 'places.md'), 1_700_000_000, 1_700_000_000)
+
+    expect(await move()).toEqual({ leftOut: [], notHere: [] })
+    const all = (path: string) => readdirSync(path, { recursive: true }).map(String).sort()
+    expect(all(there)).toEqual(all(home))
+    expect(readFileSync(join(there, 'files', 'large.bin')).equals(large)).toBe(true)
+    expect(readFileSync(join(there, 'memory', 'places.md'), 'utf8')).toBe('- café ☕')
+    expect(lstatSync(join(there, 'memory', 'places.md')).mtimeMs).toBe(1_700_000_000_000)
+    if (process.platform !== 'win32') {
+      const modeOf = (path: string) => lstatSync(join(there, path)).mode & 0o777
+      expect(['tools/run.sh', 'key', 'own'].map(modeOf)).toEqual([0o755, 0o600, 0o700])
+    }
+  })
+
+  // Windows lets only some people make links.
+  describe.skipIf(process.platform === 'win32')('with links', () => {
+    it('keeps the plain ones that stay in the folder, and names the others without reading them', async () => {
+      const outside = join(root, 'outside')
+      mkdirSync(outside)
+      writeFileSync(join(outside, 'secret'), 'hidden words')
+      write('notes/a.md', 'a')
+      write('skills/notes/SKILL.md', '---\nname: notes\ndescription: Notes\n---\n')
+      write('skills/notes.txt', 'no skill')
+      const links: [string, string][] = [
+        ['latest.md', 'notes/a.md'],
+        ['gone', 'nowhere.md'],
+        ['secret', join(outside, 'secret')],
+        ['full', join(home, 'notes', 'a.md')],
+        ['notes/up', '../SOUL.md'],
+        // What it means depends on whether current is a link itself.
+        ['unclear', 'current/../notes'],
+        // Orca's own, made again there.
+        ['.claude/skills', join(home, 'skills')],
+        ['.claude/memory', join(home, 'memory')],
+        ['.mine', join(home, 'skills')],
+        ['.agents/skills/notes', join(home, 'skills', 'notes')],
+        ['.agents/skills/mine', join(home, 'skills', 'notes')],
+        ['.agents/skills/notes.txt', join(home, 'skills', 'notes.txt')]
+      ]
+      mkdirSync(join(home, '.claude'))
+      mkdirSync(join(home, '.agents', 'skills'), { recursive: true })
+      for (const [path, to] of links) {
+        symlinkSync(to, join(home, path))
+      }
+      const { leftOut, notHere } = await move()
+      const named = [
+        '.agents/skills/mine',
+        '.agents/skills/notes.txt',
+        '.claude/memory',
+        '.mine',
+        'full',
+        'notes/up',
+        'secret',
+        'unclear'
+      ]
+      expect([leftOut.sort(), notHere]).toEqual([named, []])
+      expect(readdirSync(join(there, '.claude'))).toEqual([])
+      expect(readFileSync(packedAt()).includes('hidden words')).toBe(false)
+      expect(readFileSync(join(there, 'latest.md'), 'utf8')).toBe('a')
+      expect(readlinkSync(join(there, 'gone'))).toBe('nowhere.md')
+    })
+
+    it.each(['SOUL.md', 'MEMORY.md', 'memory'])(
+      'is refused when %s is a link to another place',
+      async (path) => {
+        mkdirSync(join(root, 'outside'))
+        rmSync(join(home, path), { force: true })
+        symlinkSync(join(root, 'outside'), join(home, path))
+        await expect(pack()).rejects.toMatchObject({ reason: 'invalid', path })
+      }
+    )
+
+    it('is refused when it is a link itself', async () => {
+      const real = join(root, 'real')
+      renameSync(home, real)
+      symlinkSync(real, home)
+      await expect(pack()).rejects.toMatchObject({ reason: 'invalid', path: '.' })
+    })
+
+    it('is refused when its memory is a link at all, as it could not go live', async () => {
+      mkdirSync(join(home, 'notes'))
+      symlinkSync('notes', join(home, 'memory'))
+      await expect(pack()).rejects.toMatchObject({ reason: 'invalid', path: 'memory' })
+    })
+
+    it.each([
+      ['a file under a link', { links: [{ path: 'a', to: '.' }], files: [fileOf('a/b')] }],
+      ['a link under a link', { links: ['a', 'a/b'].map((path) => ({ path, to: '.' })) }],
+      ['a file where a link is', { links: [{ path: 'a', to: 'b' }], files: [fileOf('a')] }]
+    ])('writes nothing through a link when it is sent %s', async (_name, index) => {
+      await unpack(index, 'x').catch(() => {})
+      const found = existsSync(there) ? readdirSync(there) : []
+      expect(found.filter((name) => name !== 'a')).toEqual([])
+    })
+
+    it.each(['../outside', '/outside', 'x/../../outside', 'x/../y'])(
+      'makes no link to %s',
+      async (to) => {
+        await expect(unpack({ links: [{ path: 'a', to }] })).rejects.toThrow('damaged')
+        expect(readdirSync(there)).toEqual([])
+      }
+    )
+  })
+
+  it.each(['../out', '/out', 'a/../../out', './out', 'a//b', ''])(
+    'puts no file at %j',
+    async (path) => {
+      await expect(unpack({ files: [fileOf(path)] }, 'x')).rejects.toThrow('damaged')
+      await expect(unpack({ folders: [{ path, mode: 0o755 }] })).rejects.toThrow()
+      expect(existsSync(join(root, 'out'))).toBe(false)
+    }
+  )
+
+  it('is refused when its bytes and its list do not match', async () => {
+    await expect(unpack({ files: [fileOf('a', 2)] }, 'x')).rejects.toThrow('damaged')
+    rmSync(there, { recursive: true, force: true })
+    await expect(unpack({ files: [fileOf('a', 1)] }, 'xy')).rejects.toThrow('damaged')
+    rmSync(there, { recursive: true, force: true })
+    await expect(unpack({ files: [fileOf('gone/a', 1)] }, 'x')).rejects.toThrow('damaged')
+  })
+
+  it('names the second of two files or folders that are one here, and keeps the first', async () => {
+    const folders = ['notes', 'notes'].map((path) => ({ path, mode: 0o755 }))
+    const same = await unpack({ folders, files: [fileOf('a.md'), fileOf('a.md')] }, '12')
+    expect([same, readFileSync(join(there, 'a.md'), 'utf8')]).toEqual([['notes', 'a.md'], '1'])
+    if (process.platform !== 'win32') {
+      expect(lstatSync(there).mode & 0o777).toBe(0o700)
+    }
+  })
+
+  it('mixes no two folders whose names differ only in case', async () => {
+    const folders = ['Notes', 'notes'].map((path) => ({ path, mode: 0o755 }))
+    const same = await unpack({ folders, files: [fileOf('Notes/a'), fileOf('notes/b')] }, '12')
+    // One folder on most Macs and on Windows, two on Linux.
+    const isOne = existsSync(join(there, 'NOTES'))
+    expect(same).toEqual(isOne ? ['notes'] : [])
+    expect(readdirSync(join(there, 'Notes'))).toEqual(['a'])
+  })
+
+  it.each(['SOUL.md', 'MEMORY.md', 'bot.json'])(
+    'can be tried again when %s is missing for a moment',
+    async (path) => {
+      rmSync(join(home, path))
+      await expect(pack()).rejects.toMatchObject({ reason: 'changed', path })
+    }
+  )
+
+  it.each([
+    ['cut short', () => truncateSync(join(home, 'z.md'), 3)],
+    ['written anew', () => writeFileSync(join(home, 'z.md'), 'not of it')],
+    [
+      'swapped',
+      () => {
+        writeFileSync(join(root, 'other'), 'not of it')
+        renameSync(join(root, 'other'), join(home, 'z.md'))
+      }
+    ],
+    [
+      'made a folder',
+      () => {
+        rmSync(join(home, 'z.md'))
+        mkdirSync(join(home, 'z.md'))
+      }
+    ]
+  ])('can be tried again when a file is %s while it is packed', async (_name, change) => {
+    write('z.md', 'all of it')
+    const large = write('a.bin', Buffer.alloc(20_000_000))
+    const packing = pack()
+    // Listed by now, and not read yet.
+    while (!existsSync(packedAt())) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    change()
+    await expect(packing).rejects.toMatchObject({ reason: 'changed', path: 'z.md' })
+    expect(lstatSync(large).size).toBe(20_000_000)
+  })
+
+  it('can be tried again when a file is written while it is read', async () => {
+    const large = write('a.bin', Buffer.alloc(40_000_000))
+    const packing = pack()
+    while (!existsSync(packedAt()) || lstatSync(packedAt()).size < 1_000_000) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    const file = openSync(large, 'r+')
+    writeSync(file, 'x', 39_999_999)
+    closeSync(file)
+    await expect(packing).rejects.toMatchObject({ reason: 'changed', path: 'a.bin' })
+  })
+
+  it('is refused before anything is sent when it is too large, with its largest folder', async () => {
+    for (const [path, size] of [
+      ['big/one', 90],
+      ['big/two', 90],
+      ['small', 30]
+    ] as const) {
+      truncateSync(write(path, ''), size * 1024 * 1024)
+    }
+    await expect(pack()).rejects.toMatchObject({ reason: 'size', path: 'big' })
+    expect(existsSync(packedAt())).toBe(false)
+  })
+})

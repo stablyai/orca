@@ -7,6 +7,7 @@ import {
   openingFence,
   type FencedBlock
 } from '../../../../../../../shared/native-chat/input/composer/native-chat-markdown-lines'
+import { remarkCjkStrikethrough } from '#shared/markdown/remark-cjk-emphasis'
 import { remarkSkipImpossibleGfm } from '../../../../../../../shared/markdown/remark-gfm-probes'
 import { doubleTildeStrikethrough } from '../../../../../../../shared/markdown/comment-markdown-remark-plugins'
 
@@ -46,6 +47,7 @@ const parser = unified()
   .use([doubleTildeStrikethrough])
   .use(remarkSkipImpossibleGfm)
   .use(remarkCjkFriendly)
+  .use(remarkCjkStrikethrough)
 // Bigger blocks stay plain: parsing one costs about 3 ms per keystroke at this size.
 const MAX_PARSED_BLOCK = 5_000
 // Emphasis matching grows faster than the text with many delimiters, as does redrawing their runs.

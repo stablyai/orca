@@ -8,7 +8,10 @@ import { localImagePathToSrc } from '@/components/editor/document-images/local-i
 import type { NativeChatImageRuntimeContext } from '../../media/images/native-chat-image-runtime-context'
 import { useNativeChatImageExport } from '../../media/images/native-chat-image-drag'
 import { useNativeChatImageOriginal } from '../../media/images/native-chat-image-original'
-import { useNativeChatImageThumbnail } from '../../media/images/native-chat-image-thumbnail'
+import {
+  useContainCoverImage,
+  useNativeChatImageThumbnail
+} from '../../media/images/native-chat-image-thumbnail'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
@@ -28,16 +31,16 @@ import {
 import {
   isAgentConvertibleImagePath,
   isAgentInlineImagePath
-} from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { isNativeChatPastedImagePath } from '#shared/native-chat/attachments/native-chat-image-label'
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
-import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatImageNumberLabel } from '../../composer/editor/NativeChatImageReferencePill'
+import { nativeChatImageNumberLabel } from '../../media/images/native-chat-image-label'
 
 // Named annotations keep their filename and put the paste ID on the parent folder.
 const NAMED_PASTE_FOLDER = /^orca-paste-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -251,18 +254,19 @@ function NativeChatImageThumbnail({
         : undefined,
     [expectedEnvironmentPairingRevision, readEnvironmentId]
   )
-  // A terminal paste lives in its host's temp directory, outside the structured chat store.
-  const terminalPaste =
+  // A paired server's terminal chat attaches only files on that server; a local one reads its pastes this way.
+  const onTerminalHost =
     terminalHost !== undefined &&
     !attachment.connectionId &&
-    (attachment.previewUrl !== undefined ||
+    (terminalHost?.target.kind === 'environment' ||
+      attachment.previewUrl !== undefined ||
       isNativeChatPastedImagePath(attachment.path) ||
       NAMED_PASTE_FOLDER.test(basename(dirname(attachment.path))))
   const local = useLocalImageSrcResult(
     !isPending && (isNearViewport || isOpen) ? localImagePathToSrc(attachment.path) : undefined,
     attachment.path,
     attachment.connectionId,
-    terminalPaste ? terminalHost : hostReadContext,
+    onTerminalHost ? terminalHost : hostReadContext,
     // Why chat-image: a draft handed off from the host queue may carry paths a paired client chose.
     chatImageAccess()
   )
@@ -280,6 +284,10 @@ function NativeChatImageThumbnail({
   const fileSrc = local.status === 'ready' ? availableSrc : undefined
   const fileThumbnail = file.src === failedThumbnail ? availableSrc : file.src
   const thumbnailSrc = decodeFailed ? preview.src : (fileThumbnail ?? preview.src)
+  const coverFit = useContainCoverImage(
+    thumbnailSrc,
+    thumbnailSrc === fileThumbnail && file.contain
+  )
   const imageExport = useNativeChatImageExport(thumbnailSrc, fileSrc)
   const fileKey = isPending ? null : (local.cacheKey ?? attachment.path)
   const readFailed = !isPending && (local.status === 'failed' || decodeFailed)
@@ -359,6 +367,10 @@ function NativeChatImageThumbnail({
               src={thumbnailSrc}
               alt={label}
               {...imageExport.imageProps}
+              onLoad={(event) => {
+                imageExport.imageProps.onLoad(event)
+                coverFit.onLoad(event)
+              }}
               onError={() => {
                 if (fileSrc && thumbnailSrc !== fileSrc) {
                   setFailedThumbnail(thumbnailSrc)
@@ -366,7 +378,7 @@ function NativeChatImageThumbnail({
                   setRejectedSrc(fileSrc)
                 }
               }}
-              className={`size-full object-cover transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
+              className={`size-full ${coverFit.contain ? 'object-contain' : 'object-cover'} transition-opacity duration-200${isPending || uploadProgress !== undefined || uploadFailed ? ' opacity-55' : ''}`}
             />
           ) : isPending ? (
             <NativeChatUploadPendingDisc />

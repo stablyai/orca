@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
-import { MIN_SIDEBAR_WIDTH } from '../../../../shared/ui-chrome/window-chrome-ui-state-parse'
-import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
+import { MIN_SIDEBAR_WIDTH } from '#shared/ui-chrome/window-chrome-ui-state-parse'
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { WslDriveRuntimeProjectAsk } from '../wsl-drive-project/WslDriveRuntimeProjectAsk'
-import { WslBridgeMovePromptCard } from '../wsl-move/WslBridgeMovePrompts'
-import { WslBridgeRemovalNoticeCard } from '../wsl-move/WslBridgeRemovalNotices'
+import { WslBridgeMovePromptCard } from '../wsl-move/sidebar-prompts/WslBridgeMovePrompts'
+import { WslBridgeRemovalNoticeCard } from '../wsl-move/sidebar-prompts/WslBridgeRemovalNotices'
 
 const WIDE = 400
 const PROJECT = 'billing_reconciliation_worker_for_europe_and_asia'

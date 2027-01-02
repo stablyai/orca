@@ -1,5 +1,6 @@
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
 import {
+  foldedToolEnd,
   foldToolMessages,
   nativeChatTurnsMayJoin,
   type NativeChatToolFoldKinds
@@ -16,7 +17,7 @@ export type NativeChatFoldUnit = {
   orphans: readonly NativeChatOrphanOrigin[]
 }
 
-export type NativeChatFoldUnitFinish = (rows: NativeChatMessage[]) => NativeChatMessage[]
+type NativeChatFoldUnitFinish = (rows: NativeChatMessage[]) => NativeChatMessage[]
 
 /** The first `settled` rows are one unchanged group, so only the rows after them are placed. */
 export function groupNativeChatFoldUnitMembers(
@@ -166,10 +167,26 @@ function substituteProse(
     )
   const replacement: NativeChatMessage = {
     ...next,
+    completedAt: foldedUnitEnd(sources, kinds),
     blocks: [...next.blocks, ...target.blocks.slice(old.blocks.length)],
     ...(contribution ? { foldedJournalPosition: contribution.journalPosition } : {})
   }
   return before.rows.map((row) => (row === target ? replacement : row))
+}
+
+/** The end a full fold leaves on the head. */
+function foldedUnitEnd(
+  sources: readonly NativeChatMessage[],
+  kinds: NativeChatToolFoldKinds
+): number | undefined {
+  let end = sources[0]!.completedAt
+  for (let index = 1; index < sources.length; index += 1) {
+    const source = sources[index]!
+    if (kinds.get(source) === 'tool') {
+      end = foldedToolEnd(end, source)
+    }
+  }
+  return end
 }
 
 /** Pairing reads only tool block order, types and call ids. */
@@ -234,6 +251,7 @@ function substituteTool(
   }
   const replacement: NativeChatMessage = {
     ...target,
+    completedAt: foldedUnitEnd(sources, kinds),
     blocks: [
       ...target.blocks.slice(0, offset),
       ...next.blocks,

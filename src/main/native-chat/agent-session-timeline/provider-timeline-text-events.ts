@@ -31,7 +31,11 @@ export function applyProviderTimelineTextDelta(
   const plan = new ProviderTimelinePlan()
   const key = streams.key(event.item, event.join)
   let stream = streams.get(key)
-  if (stream && !streams.continues(stream, event.channel, event.producer)) {
+  if (
+    stream &&
+    ((!stream.named && event.startsMessage) ||
+      !streams.continues(stream, event.channel, event.producer))
+  ) {
     if (stream.named) {
       return { admission: ADMITTED, dropped: 'stream-mismatch' }
     }

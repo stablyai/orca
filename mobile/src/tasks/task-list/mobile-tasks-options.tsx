@@ -4,11 +4,10 @@ import {
   resolveLinearAutoName,
   resolveWorkItemAutoName
 } from '../../new-workspace/source-selection/composer-linked-work-item'
+import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { GitHubProjectSettings } from '../project-board/github-project-reference'
 import type { GitHubProjectSortDirection } from '../../../../src/shared/github/projects/project-types'
-import type { ProjectGroup } from '../../../../src/shared/github/projects/project-group-sort'
 import type {
-  GitHubProjectRow,
   LinearDisplayProperty,
   LinearFilter,
   LinearGroupBy,
@@ -55,7 +54,10 @@ export function taskWorkspaceFallback(item: ActionableTaskItem): string {
 }
 
 // The composer's seed for the same source, so Start work names the workspace as desktop does.
-function taskWorkspaceSeedName(item: ActionableTaskItem): string {
+function taskWorkspaceSeedName(
+  item: ActionableTaskItem,
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
+): string {
   switch (item.provider) {
     case 'github':
     case 'gitlab':
@@ -68,29 +70,19 @@ function taskWorkspaceSeedName(item: ActionableTaskItem): string {
     case 'linear':
       return resolveLinearAutoName(item.source)
     case 'jira':
-      return resolveJiraAutoName(item.source)
+      return resolveJiraAutoName(item.source, jiraIssueKeyCasing)
   }
 }
 
-export function taskWorkspaceSuggestedName(item: ActionableTaskItem): string {
-  return taskWorkspaceSeedName(item) || taskWorkspaceFallback(item)
-}
-
-// Keep provider reaction content unchanged; this legacy emoji map does not match GitHub tokens or GitLab’s absent content.
-export const COMMENT_REACTION_EMOJI: Record<string, string> = {
-  thumbs_up: '+1',
-  thumbs_down: '-1',
-  laugh: 'laugh',
-  confused: 'confused',
-  heart: 'heart',
-  hooray: 'hooray',
-  rocket: 'rocket',
-  eyes: 'eyes'
+export function taskWorkspaceSuggestedName(
+  item: ActionableTaskItem,
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
+): string {
+  return taskWorkspaceSeedName(item, jiraIssueKeyCasing) || taskWorkspaceFallback(item)
 }
 
 export function linearGroupOptions(t: Translate): PickerOption<LinearGroupBy>[] {
   return [
-    { value: 'none', label: t('tasks.options.noGrouping', 'No grouping') },
     { value: 'status', label: t('tasks.options.status', 'Status') },
     { value: 'assignee', label: t('tasks.options.assignee', 'Assignee') },
     { value: 'priority', label: t('tasks.options.priority', 'Priority') },
@@ -135,10 +127,6 @@ export function sortOptions(t: Translate): PickerOption<TaskSort>[] {
 
 export type ProjectSortOverride = { fieldId: string; direction: GitHubProjectSortDirection }
 
-export type ProjectListEntry =
-  | { type: 'group'; group: ProjectGroup; collapsed: boolean }
-  | { type: 'row'; row: GitHubProjectRow }
-
 export type LinearIssueSection = {
   key: string
   label: string
@@ -151,26 +139,12 @@ export const PROJECT_VIEW_DEFAULT_SORT = '__view_default__'
 // The desktop runs four gh operations at once; more would wait there against the phone's 30 s request deadline.
 export const GITHUB_REPO_CONCURRENCY = 4
 
-export const MAX_RENDERED_PR_DIFF_LINES = 400
-
 export const GITLAB_PER_PAGE = 50
 
 export const LINEAR_LIMIT = 50
 
 // Child sheets must layer over parents that remain mounted during dismissal.
 export const TASK_SECONDARY_DRAWER_Z_INDEX = 1100
-
-export const SHOW_MOBILE_DETAIL_LABEL_CHIPS = false
-
-export const SHOW_MOBILE_DETAIL_METADATA_EDITORS = false
-
-export const SHOW_MOBILE_DETAIL_REVIEW_PANELS = false
-
-export const SHOW_MOBILE_COMMENT_THREAD_TOOLS = false
-
-export const SHOW_MOBILE_PROJECT_METADATA_EDITORS = false
-
-export const SHOW_MOBILE_PROJECT_REVIEW_PANELS = false
 
 export const EMPTY_GITHUB_PROJECT_SETTINGS: GitHubProjectSettings = {
   pinned: [],

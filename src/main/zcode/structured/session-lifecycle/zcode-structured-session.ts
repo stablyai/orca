@@ -4,7 +4,10 @@ import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-sessi
 import type { AgentSessionThreadGoalChange } from '#shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkStopAcknowledgement } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
-import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  isAgentChatPermissionMode,
+  type AgentChatPermissionChoice
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpResult
@@ -12,6 +15,7 @@ import type {
 import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
 import type { ProviderTimelineSink } from '../../../native-chat/agent-session-timeline/provider-timeline-plan'
+import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionChildWorkProducer } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AgentSessionCancelOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
@@ -31,15 +35,19 @@ import type {
   ZcodeAppServerConnection,
   ZcodeAppServerExit
 } from '../../app-server/zcode-app-server-connection-types'
+import {
+  ZcodeAppServerRequestError,
+  ZcodeAppServerUnwrittenError
+} from '../../app-server/zcode-app-server-errors'
 import { manageZcodeMcp } from '../catalog/zcode-mcp'
 import { parseZcodeSlashCommands } from '../catalog/zcode-at-rest-commands'
-import {
-  pushZcodeAccountConfig,
-  readZcodeChatCredentials,
-  type ZcodePlanCredentials
-} from '../credentials/zcode-account-config-push'
 import { ZCODE_PROVIDER_TRANSPORT } from '../launch/zcode-structured-agent-definition'
+import { ZcodeSessionInstructions } from '../launch/zcode-structured-instructions'
 import type { ZcodeStructuredResolvedLaunch } from '../launch/zcode-structured-launch-resolution'
+import {
+  resolveZcodeStartupPermissionMode,
+  ZcodeModeWriteQueue
+} from '../options/zcode-mode-write-queue'
 import { ZcodeStructuredOptions } from '../options/zcode-structured-options'
 import { ZcodeStructuredPrompts } from '../prompts/zcode-structured-prompts'
 import {
@@ -53,11 +61,10 @@ import {
   refreshZcodeSubagentsAndChildren,
   type ZcodeSessionProtocolContext
 } from './zcode-structured-session-protocol'
+import { dispatchZcodeTurn, rejectedZcodeDispatch } from '../turns/zcode-structured-turn-dispatch'
 import {
   changeZcodeThreadGoal,
-  dispatchZcodeTurn,
   openZcodeProviderSession,
-  rejectedZcodeDispatch,
   stopZcodeBackgroundTasks
 } from './zcode-structured-session-commands'
 
@@ -66,7 +73,8 @@ const OPTION_TIMEOUT_MS = 15_000
 
 export type ZcodeSessionDeps = {
   sink: ProviderTimelineSink
-  eventSink: StructuredAgentSessionChildWorkProducer
+  eventSink: StructuredAgentSessionChildWorkProducer &
+    Pick<StructuredAgentSessionEventSink, 'bindReadingControl'>
   logger?: StructuredAgentSessionLogger
   onLifecycle: (event: StructuredAgentSessionLifecycleEvent) => void
   onChildWorkEvidence: (
@@ -87,16 +95,22 @@ export class ZcodeStructuredSession {
   readonly options = new ZcodeStructuredOptions()
   private lane: ZcodeStructuredLane | null = null
   private prompts: ZcodeStructuredPrompts | null = null
-  private credentials: ZcodePlanCredentials | null = null
-  private credentialsLoaded = false
-  private readonly earlyRequests: { method: string; params: unknown; id: number | string }[] = []
   private _providerSessionId: string | null = null
   private _commands: AgentSessionSlashCommand[] | undefined
   private _rootExited = false
   private _closing = false
   private _acceptingPrompts = true
+  private readonly instructions?: ZcodeSessionInstructions
   private activeCompactCommand: StructuredAgentSessionCommandRun | null = null
   private subagentRefreshInFlight: Promise<void> | null = null
+  private unbindReadingControl?: () => void
+  private readonly modeWrites = new ZcodeModeWriteQueue({
+    isOpen: () =>
+      Boolean(this._providerSessionId && this.lane && !this._rootExited && !this._closing),
+    runningPermissionMode: () => this.runningPermissionMode,
+    writeOption: (key, value, timeoutMs, signal) =>
+      this.writeAndReportOption(key, value, timeoutMs, signal)
+  })
 
   constructor(
     readonly sessionId: string,
@@ -105,6 +119,9 @@ export class ZcodeStructuredSession {
     readonly launch: ZcodeStructuredResolvedLaunch,
     private readonly deps: ZcodeSessionDeps
   ) {
+    if (launch.instructions) {
+      this.instructions = new ZcodeSessionInstructions(launch.instructions)
+    }
     const connect = deps.openConnection ?? createZcodeAppServerConnection
     this.connection = connect(
       {
@@ -115,8 +132,10 @@ export class ZcodeStructuredSession {
         envToDelete: launch.envToDelete
       },
       {
-        onNotification: (method, params) => this.handleNotification(method, params),
-        onRequest: (method, params, id) => this.handleServerRequest(method, params, id),
+        onNotification: (method, params) =>
+          handleZcodeNotification(this.protocolContext(), method, params),
+        onRequest: (method, params, id) =>
+          handleZcodeServerRequest(this.protocolContext(), method, params, id),
         onExit: (error, facts) => this.handleExit(error, facts)
       }
     )
@@ -142,22 +161,16 @@ export class ZcodeStructuredSession {
     return this.prompts?.size ?? 0
   }
 
+  get runningPermissionMode(): AgentChatPermissionChoice | undefined {
+    const mode = this.options.modes.effectivePermissionMode
+    return isAgentChatPermissionMode(mode) ? mode : undefined
+  }
+
   async open(
     input: StructuredAgentSessionProviderOpenInput
   ): Promise<StructuredAgentSessionProviderOpenResult> {
     await this.connection.spawned
-    this.credentials = await readZcodeChatCredentials(this.launch.env, {
-      ...(this.launch.preferredSite ? { preferredSite: this.launch.preferredSite } : {}),
-      ...(this.launch.appVersion ? { appVersion: this.launch.appVersion } : {})
-    })
-    this.credentialsLoaded = true
-    for (const req of this.earlyRequests.splice(0)) {
-      this.handleServerRequest(req.method, req.params, req.id)
-    }
-
-    if (this.launch.runtimeKind === 'desktop-bundle') {
-      await pushZcodeAccountConfig(this.connection, this.credentials, input.signal)
-    }
+    await this.launch.account?.push(this.connection, input.signal)
 
     const pickedPermission = input.permissionMode?.() ?? this.launch.permissionMode
     const { snapshot, providerSessionId, newConversation } = await openZcodeProviderSession({
@@ -169,11 +182,14 @@ export class ZcodeStructuredSession {
       onStartingMcpServers: input.onStartingMcpServers,
       signal: input.signal
     })
+    if (this._closing || this._rootExited) {
+      throw new Error('ZCode session closed while opening')
+    }
     this._providerSessionId = providerSessionId
 
     this._commands = parseZcodeSlashCommands(snapshot?.slashCommands)
 
-    this.lane = createZcodeStructuredLane({
+    const lane = createZcodeStructuredLane({
       sink: this.deps.sink,
       sessionId: this.sessionId,
       generation: this.generation,
@@ -182,10 +198,11 @@ export class ZcodeStructuredSession {
         this.deps.onChildWorkEvidence(this.sessionId, [evidence], this.deps.eventSink)
     })
 
+    this.lane = lane
     this.prompts = new ZcodeStructuredPrompts({
       providerSessionId: () => this._providerSessionId ?? providerSessionId,
-      applyEvent: (event, onPublished) => this.lane!.apply(event, onPublished),
-      isRequestRow: (itemId, requestKey) => this.lane!.isRequestRow(itemId, requestKey),
+      applyEvent: lane.apply,
+      isRequestRow: lane.isRequestRow,
       admits: () => this._acceptingPrompts && !this._closing && !this._rootExited,
       respond: (frameId, reply) => this.connection.respond(frameId, reply),
       onSubagentWaitingChanged: (origin, waiting) => {
@@ -198,10 +215,21 @@ export class ZcodeStructuredSession {
       { sessionId: providerSessionId, deliveryKind: 'desktop-continuous' },
       { timeoutMs: OPEN_TIMEOUT_MS, signal: input.signal }
     )
+    if (this._closing || this._rootExited) {
+      throw new Error('ZCode session closed while subscribing')
+    }
+    // Startup replies must stay readable; journal pressure paces only later output.
+    this.unbindReadingControl = this.deps.eventSink.bindReadingControl?.(this.connection)
 
-    const initialUsage = this.lane.translator.contextUsageFromSnapshot(snapshot, Date.now())
+    const startupPermissionMode = resolveZcodeStartupPermissionMode(
+      this.launch.permissionMode,
+      pickedPermission,
+      this.runningPermissionMode
+    )
+
+    const initialUsage = lane.translator.contextUsageFromSnapshot(snapshot, Date.now())
     if (initialUsage.length > 0) {
-      this.lane.applyAll(initialUsage)
+      lane.applyAll(initialUsage)
     }
 
     if (!newConversation) {
@@ -228,30 +256,35 @@ export class ZcodeStructuredSession {
         observedAt: Date.now()
       },
       reportedOptions: this.options.reportedOptions(),
-      ...(this.options.catalogListing() ? { catalogListing: this.options.catalogListing() } : {})
+      ...(this.options.catalogListing() ? { catalogListing: this.options.catalogListing() } : {}),
+      startupPermissionMode
     }
   }
 
   async dispatch(input: StructuredAgentSessionDispatchInput): Promise<AgentSessionDispatchOutcome> {
-    if (!this._providerSessionId || !this.lane || this._rootExited || this._closing) {
+    const providerSessionId = this._providerSessionId
+    if (!providerSessionId || !this.lane || this._rootExited || this._closing) {
       return rejectedZcodeDispatch('ZCode session is not open')
     }
     return dispatchZcodeTurn({
+      instructions: this.instructions,
       connection: this.connection,
-      providerSessionId: this._providerSessionId,
+      providerSessionId,
       workspacePath: this.launch.cwd,
       options: this.options,
       lane: this.lane,
-      dispatch: input
+      dispatch: input,
+      modeWrites: this.modeWrites
     })
   }
 
   async compact(command: StructuredAgentSessionCommandRun): Promise<AgentSessionCommandAdmission> {
-    if (!this._providerSessionId || !this.lane) {
+    const lane = this.lane
+    if (!this._providerSessionId || !lane || this._closing || this._rootExited) {
       return rejectedZcodeDispatch('ZCode session is not open')
     }
+    lane.beginCommand(command)
     this.activeCompactCommand = command
-    this.lane.beginCommand(command)
     try {
       await this.connection.request(
         'session/compact',
@@ -259,11 +292,16 @@ export class ZcodeStructuredSession {
           sessionId: this._providerSessionId,
           ...(command.instructions ? { instructions: command.instructions } : {})
         },
-        { timeoutMs: OPEN_TIMEOUT_MS }
+        { timeoutMs: OPEN_TIMEOUT_MS, abortBeforeWriteOnly: true }
       )
       return { state: 'accepted', providerIdentity: null }
     } catch (error) {
-      this.lane.forgetCommand(command.turnId)
+      if (!(
+        error instanceof ZcodeAppServerRequestError || error instanceof ZcodeAppServerUnwrittenError
+      )) {
+        return { state: 'unknown', reason: errorMessage(error) }
+      }
+      lane.forgetCommand(command.turnId)
       this.activeCompactCommand = null
       return rejectedZcodeDispatch(errorMessage(error))
     }
@@ -285,7 +323,7 @@ export class ZcodeStructuredSession {
     })
   }
 
-  async cancelTurn(): Promise<AgentSessionCancelOutcome> {
+  async cancelTurn(turnId?: string): Promise<AgentSessionCancelOutcome> {
     if (!this._providerSessionId || this._rootExited) {
       return { cancelled: false }
     }
@@ -315,7 +353,8 @@ export class ZcodeStructuredSession {
           { timeoutMs: 10_000 }
         )
       ])
-      return { cancelled: results.some((r) => r.status === 'fulfilled') }
+      const cancelled = results.some((r) => r.status === 'fulfilled')
+      return cancelled ? { cancelled: true, ...(turnId ? { turnId } : {}) } : { cancelled: false }
     } catch {
       return { cancelled: false }
     } finally {
@@ -350,12 +389,28 @@ export class ZcodeStructuredSession {
     if (!this._providerSessionId) {
       throw new Error('ZCode session is not open')
     }
+    return this.modeWrites.writeOption(key, value, OPTION_TIMEOUT_MS, signal)
+  }
+
+  applyPermissionMode(mode: AgentChatPermissionChoice): Promise<void> {
+    return this.modeWrites.applyPermissionMode(mode, OPTION_TIMEOUT_MS)
+  }
+
+  private async writeAndReportOption(
+    key: string,
+    value: string,
+    timeoutMs: number | null,
+    signal?: AbortSignal
+  ): Promise<Readonly<Record<string, string>>> {
+    if (!this._providerSessionId) {
+      throw new Error('ZCode session is not open')
+    }
     const updated = await this.options.writeOption(
       this.connection,
       this._providerSessionId,
       key,
       value,
-      signal ? null : OPTION_TIMEOUT_MS,
+      timeoutMs,
       signal
     )
     this.deps.onLifecycle({
@@ -367,13 +422,6 @@ export class ZcodeStructuredSession {
       ...(this.options.catalogListing() ? { catalogListing: this.options.catalogListing() } : {})
     })
     return updated
-  }
-
-  async applyPermissionMode(mode: AgentChatPermissionChoice): Promise<void> {
-    if (mode === 'own') {
-      return
-    }
-    await this.setOption('permissionMode', mode)
   }
 
   async answerPrompt(input: {
@@ -413,11 +461,10 @@ export class ZcodeStructuredSession {
         .request('session/close', { sessionId: this._providerSessionId }, { timeoutMs: 2_000 })
         .catch(() => {})
     }
-    this.lane?.flush()
-    this.lane?.subagents.noteSessionEnded(Date.now())
-    this.lane?.dispose()
     const exited = await this.connection.close(options)
-    await this.launch.release?.()
+    if (exited) {
+      await this.release()
+    }
     return exited
   }
 
@@ -425,12 +472,22 @@ export class ZcodeStructuredSession {
     this._closing = true
     this._acceptingPrompts = false
     this.prompts?.withdrawAll('agentEnded')
-    this.lane?.flush()
-    this.lane?.subagents.noteSessionEnded(Date.now())
-    this.lane?.dispose()
     const exited = await this.connection.forceClose()
-    await this.launch.release?.()
+    if (exited) {
+      await this.release()
+    }
     return exited
+  }
+
+  private released?: Promise<void>
+
+  private release(): Promise<void> {
+    this.lane?.finish(true)
+    this.lane = null
+    this.unbindReadingControl?.()
+    // A paused pipe would otherwise keep its unread output and descriptor after exit.
+    this.connection.resumeReading()
+    return (this.released ??= this.launch.release?.() ?? Promise.resolve())
   }
 
   private protocolContext(): ZcodeSessionProtocolContext {
@@ -444,9 +501,9 @@ export class ZcodeStructuredSession {
       logger: this.deps.logger,
       getLane: () => this.lane,
       getPrompts: () => this.prompts,
-      getCredentials: () => this.credentials,
       getProviderSessionId: () => this._providerSessionId,
       isClosedOrExited: () => this._closing || this._rootExited,
+      instructions: this.instructions,
       clearActiveCompact: () => {
         this.activeCompactCommand = null
       },
@@ -455,18 +512,6 @@ export class ZcodeStructuredSession {
       onDispatchSettledLate: this.deps.onDispatchSettledLate,
       refreshSubagents: () => this.refreshSubagentsAndChildren()
     }
-  }
-
-  private handleServerRequest(method: string, params: unknown, id: number | string): void {
-    if (!this.credentialsLoaded) {
-      this.earlyRequests.push({ method, params, id })
-      return
-    }
-    handleZcodeServerRequest(this.protocolContext(), method, params, id)
-  }
-
-  private handleNotification(method: string, params: unknown): void {
-    handleZcodeNotification(this.protocolContext(), method, params)
   }
 
   private refreshSubagentsAndChildren(): Promise<void> {
@@ -487,5 +532,6 @@ export class ZcodeStructuredSession {
     this._rootExited = true
     this._acceptingPrompts = false
     finishZcodeSessionExit(this.protocolContext(), error, facts)
+    void this.release().catch(() => {})
   }
 }
