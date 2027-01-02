@@ -70,6 +70,7 @@ export async function addLocalPathsForGeneration({
   let firstProject: Repo | undefined
   const shouldDeferGitRepoReady = paths.length > 1
   let skippedCount = 0
+  let firstUntried = paths.length
   let sawFailure = false
   for (const [index, path] of paths.entries()) {
     const result = await addLocalPathForGeneration(
@@ -84,7 +85,8 @@ export async function addLocalPathsForGeneration({
     }
     if (result.status === 'failed') {
       sawFailure = true
-      skippedCount += paths.length - index - 1
+      firstUntried = index + 1
+      skippedCount += paths.length - firstUntried
       break
     }
     if (result.status === 'cancelled') {
@@ -101,7 +103,7 @@ export async function addLocalPathsForGeneration({
     return 'cancelled'
   }
   if (skippedCount > 0) {
-    showSkippedBatchFoldersToast()
+    showSkippedBatchFoldersToast({ paths, firstUntried, pickedPaths })
   }
   if (shouldDeferGitRepoReady && firstProject) {
     if (!isGitRepoKind(firstProject)) {
