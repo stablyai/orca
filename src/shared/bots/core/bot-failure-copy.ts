@@ -134,6 +134,8 @@ export const BOT_FAILURE_COPY = {
   deleteWorkerRunning:
     "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
   deleteSharedWorkspace: "Another bot uses this bot's workspace, so it can't be deleted.",
+  deleteOnOwningComputer:
+    'Bots can only be deleted on the computer that runs them. Open Orca on that computer to delete this bot.',
   deleteTrashFailed: "Couldn't move its files to the Trash, so nothing was deleted.",
   deleteRecycleBinFailed:
     'A program may still have one of its files open, so nothing was deleted. Close it, then try again.',

@@ -143,7 +143,13 @@ async function askAndDelete(
   let asked = await readBotToDelete(bot)
   while (asked && stillShown?.() !== false) {
     const confirmed = await confirm({
-      title: t('bots.row.deleteTitle', 'Delete {{name}}?', { name: bot.name }),
+      title:
+        bot.hostId === LOCAL_EXECUTION_HOST_ID
+          ? t('bots.row.deleteTitle', 'Delete {{name}}?', { name: bot.name })
+          : t('bots.row.deleteTitleOnHost', 'Delete {{name}} on {{host}}?', {
+              name: bot.name,
+              host: selectExecutionHostDisplayLabel(useAppStore.getState(), bot.hostId, { t })
+            }),
       description: deleteQuestionText(t, asked),
       confirmLabel: t('bots.row.deleteConfirm', 'Delete bot'),
       confirmVariant: 'destructive',

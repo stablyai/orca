@@ -29,7 +29,12 @@ import type { Bot } from '#shared/bot-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
 import { BotBatchWindowMenuItems } from './BotBatchWindowMenuItems'
-import { BotBatchDeleteText, deletedSoFarText, type BotDeleteOutcomes } from './BotBatchDeleteText'
+import {
+  batchComputerTitle,
+  BotBatchDeleteText,
+  deletedSoFarText,
+  type BotDeleteOutcomes
+} from './BotBatchDeleteText'
 import { botErrorMessage } from '../../core/bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { deleteConfirmedBot, readBotToDelete, type BotToDelete } from '../../core/use-delete-bot'
@@ -132,11 +137,18 @@ export function BotBatchContextMenuContent({
       const outcomes: BotDeleteOutcomes = new Map(botsToDelete.map((bot) => [bot, 'kept']))
       let tried = false
       while (asked.length > 0) {
+        const computer = batchComputerTitle(asked)
         const confirmed = await confirm({
-          title: t('bots.batchMenu.deleteTitle', 'Delete {{count}} bots?', {
-            count: asked.length,
-            defaultValue_one: 'Delete {{count}} bot?'
-          }),
+          title: computer
+            ? t('bots.batchMenu.deleteTitleOnComputer', 'Delete {{count}} bots on {{computer}}?', {
+                count: asked.length,
+                computer,
+                defaultValue_one: 'Delete {{count}} bot on {{computer}}?'
+              })
+            : t('bots.batchMenu.deleteTitle', 'Delete {{count}} bots?', {
+                count: asked.length,
+                defaultValue_one: 'Delete {{count}} bot?'
+              }),
           details: <BotBatchDeleteText asked={asked} soFar={tried ? new Map(outcomes) : null} />,
           confirmLabel: t('bots.batchMenu.deleteConfirm', 'Delete {{count}} bots', {
             count: asked.length,

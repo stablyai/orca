@@ -5,8 +5,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { agentCopiesText } from '#shared/bots/deletion/bot-delete-copy'
 import type { Bot } from '#shared/bot-types'
 import { joinSentences } from '#shared/text/sentence-joining'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
 import { botAgentNames } from '../../core/bot-presentation'
 import { deleteQuestionText, type BotToDelete } from '../../core/use-delete-bot'
+import { selectBotComputerLabel } from '@/components/bots/hosts/use-bot-host-label'
 
 type Translate = ReturnType<typeof useTranslate>
 
@@ -16,6 +20,54 @@ function namesText(t: Translate, all: readonly string[]): string {
   return count > 0
     ? t('bots.batchMenu.andMore', '{{names}} and {{count}} more', { names, count })
     : names
+}
+
+/** The computer a bot runs on, or null when that is this computer. */
+function botComputerLabel(bot: Bot): string | null {
+  return selectBotComputerLabel(useAppStore.getState(), bot.hostId)
+}
+
+/** The one computer the whole batch runs on, when it shares a non-local one. */
+export function batchComputerTitle(asked: readonly BotToDelete[]): string | null {
+  const hostIds = new Set(asked.map(({ bot }) => bot.hostId))
+  if (hostIds.size !== 1) {
+    return null
+  }
+  return botComputerLabel(asked[0].bot)
+}
+
+/** Names every bot with its computer whenever the batch is not all on this computer. */
+function botComputersText(
+  t: Translate,
+  asked: readonly BotToDelete[],
+  computers: readonly (string | null)[]
+): string {
+  if (computers.every((computer) => computer === null)) {
+    return ''
+  }
+  const state = useAppStore.getState()
+  const labels = asked.map(
+    ({ bot }, index) =>
+      computers[index] ?? selectExecutionHostDisplayLabel(state, bot.hostId, { t })
+  )
+  // Two different computers can share a display label; name the host id then.
+  const hostsByLabel = new Map<string, Set<string>>()
+  asked.forEach(({ bot }, index) => {
+    const hosts = hostsByLabel.get(labels[index]) ?? new Set<string>()
+    hosts.add(bot.hostId)
+    hostsByLabel.set(labels[index], hosts)
+  })
+  const names = asked.map(({ bot }, index) => {
+    const label = labels[index]
+    const ambiguous = (hostsByLabel.get(label)?.size ?? 0) > 1
+    return t('bots.batchMenu.botOnComputer', '{{name}} on {{computer}}', {
+      name: bot.name,
+      computer: ambiguous ? `${label} (${bot.hostId})` : label
+    })
+  })
+  return t('bots.batchMenu.botsOnComputers', 'Bots to delete: {{names}}.', {
+    names: names.join(', ')
+  })
 }
 
 export type BotDeleteOutcomes = Map<Bot, 'deleted' | 'kept' | 'unclear'>
@@ -65,9 +117,13 @@ function filesText(t: Translate, asked: readonly BotToDelete[]): string {
   return trash ? t('bots.batchMenu.trash', 'Their files move to the Trash.') : ''
 }
 
-function questionText(t: Translate, asked: readonly BotToDelete[]): string {
+function questionText(
+  t: Translate,
+  asked: readonly BotToDelete[],
+  computers: readonly (string | null)[]
+): string {
   if (asked.length === 1) {
-    return deleteQuestionText(t, asked[0])
+    return joinSentences([botComputersText(t, asked, computers), deleteQuestionText(t, asked[0])])
   }
   const count = asked.length
   const plans = asked.flatMap(({ plan }) => plan ?? [])
@@ -77,6 +133,7 @@ function questionText(t: Translate, asked: readonly BotToDelete[]): string {
     : ''
   if (plans.length < count) {
     return joinSentences([
+      botComputersText(t, asked, computers),
       changed,
       t('bots.batchMenu.botsOnly', 'This permanently deletes these {{count}} bots.', {
         count,
@@ -99,6 +156,7 @@ function questionText(t: Translate, asked: readonly BotToDelete[]): string {
     ])
   }
   return joinSentences([
+    botComputersText(t, asked, computers),
     changed,
     shared
       ? t(
@@ -127,6 +185,9 @@ export function BotBatchDeleteText({
   soFar: BotDeleteOutcomes | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const computers = useAppStore(
+    useShallow((state) => asked.map(({ bot }) => selectBotComputerLabel(state, bot.hostId)))
+  )
   const names = asked.map(({ bot }) => bot.name)
   // Only the text for one bot has its name, and not for one on an older Orca.
   const named = asked.length === 1 && asked[0].plan !== null
@@ -137,7 +198,7 @@ export function BotBatchDeleteText({
       <div className="space-y-2 break-words">
         {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
         {named ? null : <p>{namesText(t, names)}</p>}
-        <p>{joinSentences([questionText(t, asked), copies])}</p>
+        <p>{joinSentences([questionText(t, asked, computers), copies])}</p>
       </div>
     </DialogDescription>
   )
