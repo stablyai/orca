@@ -42,8 +42,7 @@ export function useSourceControlActionModel({
   hasSuppressedGitHubPRState,
   conflictOperation,
   rebaseMenu,
-  suppressPullAfterRebase,
-  divergedTwinsNextStep
+  suppressPullAfterRebase
 }: {
   grouped: SourceControlEntryGroups
   hasCommitMessage: boolean
@@ -76,7 +75,6 @@ export function useSourceControlActionModel({
     'rebaseBaseRef' | 'rebaseBehindCount' | 'rebaseBlockedByDirtyTree' | 'rebaseContinueState'
   >
   suppressPullAfterRebase: boolean
-  divergedTwinsNextStep: PrimaryInput['divergedTwinsNextStep']
 }) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -122,12 +120,10 @@ export function useSourceControlActionModel({
         hasCommits,
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
         isPrIntentInFlight: isCreatePrIntentInFlight,
-        suppressPullAfterRebase,
-        divergedTwinsNextStep
+        suppressPullAfterRebase
       }),
     [
       suppressPullAfterRebase,
-      divergedTwinsNextStep,
       hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,
@@ -260,12 +256,10 @@ export function useSourceControlActionModel({
         rebaseBlockedByDirtyTree,
         rebaseContinueReady: rebaseContinueState === 'ready',
         suppressPullAfterRebase,
-        divergedTwinsNextStep,
         primaryActionKind: primaryAction.disabled ? undefined : primaryAction.kind,
         primaryRequiresForceWithLease: primaryAction.requiresForceWithLease === true
       }),
     [
-      divergedTwinsNextStep,
       primaryAction,
       rebaseBehindCount,
       rebaseContinueState,

@@ -1,8 +1,5 @@
 import { resolveSourceControlDesktopCommitAreaPrimaryActionDecision } from '#shared/source-control/decisions/source-control-primary-action-decision'
-import type {
-  DivergedTwinsNextStep,
-  SourceControlPrimaryActionDecision
-} from '#shared/source-control/decisions/source-control-primary-action-decision-types'
+import type { SourceControlPrimaryActionDecision } from '#shared/source-control/decisions/source-control-primary-action-decision-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -12,7 +9,6 @@ import {
 import type { PrimaryAction, PrimaryActionInputs } from './source-control-primary-action-types'
 import {
   localizedForcePushWithLease,
-  localizedManualForcePush,
   localizedPullCount,
   localizedPushCount,
   localizedSyncCounts
@@ -227,12 +223,6 @@ function resolvePrimaryActionTitle(
       )
     case 'force_push_with_lease':
       return localizedForcePushWithLease(decision.count, decision.upstreamName)
-    case 'force_push_replaces':
-      return localizedManualForcePush(
-        decision.ahead ?? 0,
-        decision.behind ?? 0,
-        decision.upstreamName
-      )
     case 'sync_counts':
       return localizedSyncCounts(decision.ahead ?? 0, decision.behind ?? 0)
     case 'pull_count':
@@ -262,28 +252,4 @@ function resolvePrimaryActionTitle(
         { value0: copy.reviewLabel }
       )
   }
-}
-
-/** Next step for whitespace-twin divergence; the panel shows it under the action, Sync's stop reuses it. */
-export function localizedDivergedTwinsNextStep(
-  step: DivergedTwinsNextStep,
-  upstreamName: string | undefined
-): string {
-  const upstream =
-    upstreamName ??
-    translate(
-      'auto.components.right.sidebar.source.control.dropdown.items.remoteBranchFallback',
-      'the remote branch'
-    )
-  return step === 'pull'
-    ? translate(
-        'sourceControl.remoteError.divergedTwinsPull',
-        '{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.',
-        { upstream }
-      )
-    : translate(
-        'sourceControl.remoteError.divergedTwinsForcePush',
-        'Force Push to update {{upstream}} after rebasing.',
-        { upstream }
-      )
 }

@@ -127,9 +127,7 @@ export function ChecksPanelEmptyContent({
   const {
     handlePublishBranch,
     handleSyncBranch,
-    handlePullBranch,
     handleForcePushBranch,
-    isPullingBranch,
     isForcePushingBranch,
     isSyncingBranch
   } = branchActions
@@ -203,8 +201,7 @@ export function ChecksPanelEmptyContent({
         {
           operationLabel,
           reviewCopy: emptyReviewCopy,
-          refresh: emptyRefreshInput,
-          pushTarget: activeWorktree.pushTarget
+          refresh: emptyRefreshInput
         }
       ),
       t
@@ -318,16 +315,13 @@ export function ChecksPanelEmptyContent({
             <ChecksPanelBranchActionButtons
               canPublishBranch={canPublishBranch}
               reviewShowSyncBranch={actions.showSyncBranch}
-              reviewShowPullBranch={actions.showPullBranch}
               reviewShowForcePushBranch={actions.showForcePushBranch}
               isPublishingBranch={isPublishingBranch}
               isSyncingBranch={isSyncingBranch}
-              isPullingBranch={isPullingBranch}
               isForcePushingBranch={isForcePushingBranch}
               isRemoteOperationActive={isRemoteOperationActive}
               onPublish={handlePublishBranch}
               onSync={handleSyncBranch}
-              onPull={handlePullBranch}
               onForcePush={handleForcePushBranch}
             />
             {actions.showOpenReview && reviewState.openReviewUrl ? (

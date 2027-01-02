@@ -29,7 +29,6 @@ export const IDLE_COMMIT_AREA = {
   },
   onPrimaryAction: () => {},
   onDropdownAction: () => {},
-  divergedTwinsNotice: null,
   notices: {
     commitError: null,
     commitFailureFix: idleFix,

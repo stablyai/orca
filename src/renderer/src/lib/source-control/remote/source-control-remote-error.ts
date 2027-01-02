@@ -55,7 +55,7 @@ export type RemoteOperationErrorOptions = {
 }
 
 export class SyncRequiresReviewError extends Error {
-  // Whitespace-twin stops pass the next step; exact-copy stops keep the generic copy.
+  // Staged-file checks pass their own message; Sync's stop keeps the generic one.
   constructor(message?: string) {
     super(
       message ??

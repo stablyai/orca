@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
 import { warnPullAutostashConflict } from './git-pull-autostash-warning'
 import { beginRemoteMutationUpstreamRefresh } from '@/store/slices/editor/git/git-status-refresh-ordering'
-import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
 import { translate } from '@/i18n/i18n'
 import type { RebaseFromBaseResult } from '#shared/git/status/git-status-types'
 import {
@@ -20,10 +19,7 @@ import {
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
 import { recordGitRemote, recordGitRemoteError } from '@/diagnostics/telemetry/workflow-outcomes'
-import {
-  hasUpstreamPatchIdCollision,
-  shouldForcePushWithLeaseForUpstream
-} from '#shared/git/remotes/git-upstream-status'
+import { shouldForcePushWithLeaseForUpstream } from '#shared/git/remotes/git-upstream-status'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitRemoteSync(
@@ -43,22 +39,19 @@ export function createGitRemoteSync(
         await fetchRuntimeGit(context, pushTarget, true)
         stage = 'upstream'
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
-        // Under pull.ff=only, Pull refuses the twin merge with Git's own error instead.
-        const divergedTwins =
-          hasUpstreamPatchIdCollision(upstreamStatusBeforePull) &&
-          upstreamStatusBeforePull.pullFastForwardOnly !== true
-        if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) || divergedTwins) {
+        if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull)) {
           // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
           beginRemoteMutationUpstreamRefresh(worktreeId)
           get().setUpstreamStatus(worktreeId, upstreamStatusBeforePull)
           recordedOutcome = true
-          const reason = divergedTwins ? 'diverged_twins' : 'force_push_required'
-          recordGitRemote(get().settings?.telemetry, 'sync', 'upstream', 'blocked', reason)
-          throw new SyncRequiresReviewError(
-            divergedTwins
-              ? localizedDivergedTwinsNextStep('pull', upstreamStatusBeforePull.upstreamName)
-              : undefined
+          recordGitRemote(
+            get().settings?.telemetry,
+            'sync',
+            'upstream',
+            'blocked',
+            'force_push_required'
           )
+          throw new SyncRequiresReviewError()
         }
         stage = 'pull'
         autostashConflict =

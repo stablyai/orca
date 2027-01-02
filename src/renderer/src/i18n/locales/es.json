@@ -17445,8 +17445,7 @@
                   "statusForcePushFirst": "Haz force push primero",
                   "statusSyncFirst": "Sincroniza primero",
                   "statusUnsupported": "No compatible",
-                  "statusStashFirst": "Haz stash primero",
-                  "statusPullFirst": "Haz pull primero"
+                  "statusStashFirst": "Haz stash primero"
                 }
               },
               "primary": {
@@ -29559,14 +29558,6 @@
     "commentsUnavailable": "No se pudieron cargar los comentarios.",
     "linkedReviewUnavailable": "No se pudo cargar el pull request vinculado.",
     "loadingReviewDetails": "Cargando detalles de la revisión…",
-    "diverged": {
-      "title": "La rama ha divergido",
-      "body": "{{upstream}} tiene otra versión de tu commit. Haz Pull para fusionar ambas o Force Push para conservar la tuya.",
-      "afterRebase": "Haz Force Push para actualizar {{upstream}} después del rebase."
-    },
-    "pull": {
-      "pending": "Haciendo pull…"
-    },
     "summaryOnly": {
       "viewOnProvider": "Puedes ver las comprobaciones detalladas y los comentarios en {{provider}}."
     }
@@ -29867,9 +29858,7 @@
         "fastForward": "Fast-forward bloqueado — mueve, elimina o añade primero los archivos sin seguimiento.",
         "pull": "Pull bloqueado — mueve, elimina o añade primero los archivos sin seguimiento."
       },
-      "authenticationFailed": "Falló la autenticación. Comprueba tus credenciales del remoto.",
-      "divergedTwinsPull": "{{upstream}} tiene otra versión de tu commit. Haz Pull para fusionar ambas o Force Push para conservar la tuya.",
-      "divergedTwinsForcePush": "Haz Force Push para actualizar {{upstream}} después del rebase."
+      "authenticationFailed": "Falló la autenticación. Comprueba tus credenciales del remoto."
     },
     "submodule": {
       "worktreeOnlyLabel": "Agregar al stage dentro del submódulo",

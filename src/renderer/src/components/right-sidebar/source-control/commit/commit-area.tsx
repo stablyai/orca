@@ -1,13 +1,5 @@
 import React from 'react'
-import {
-  ArrowDownUp,
-  ArrowUp,
-  Check,
-  CloudUpload,
-  GitPullRequestArrow,
-  Plus,
-  TriangleAlert
-} from 'lucide-react'
+import { ArrowDownUp, ArrowUp, Check, CloudUpload, GitPullRequestArrow, Plus } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -71,15 +63,11 @@ function primaryActionSpins(action: PrimaryAction, progress: CommitAreaProps['pr
 }
 
 /** The notices under the composer that describe the message field, as an aria-describedby list. */
-function noticeElementIds(
-  notices: CommitAreaProps['notices'],
-  divergedTwinsNotice: string | null
-): string {
+function noticeElementIds(notices: CommitAreaProps['notices']): string {
   return [
     notices.commitError ? 'commit-area-error' : null,
     notices.pushRecovery ? 'commit-area-push-error' : null,
     notices.remoteActionError ? 'commit-area-remote-error' : null,
-    divergedTwinsNotice ? 'commit-area-diverged-twins' : null,
     notices.createPrIntentNotice ? 'commit-area-create-pr-intent' : null,
     notices.generateError ? 'commit-area-generate-error' : null
   ]
@@ -141,7 +129,6 @@ export function CommitArea({
   onPrimaryAction,
   dropdownItems,
   onDropdownAction,
-  divergedTwinsNotice,
   notices
 }: CommitAreaProps): React.JSX.Element {
   const t = useTranslate()
@@ -169,7 +156,7 @@ export function CommitArea({
     isRemoteOperationActive,
     isPullRequestOperationActive: isCreatingPr
   })
-  const describedBy = noticeElementIds(notices, divergedTwinsNotice)
+  const describedBy = noticeElementIds(notices)
 
   // The feature toggle owns visibility; dialogs report config errors, and Create PR intent owns its generation spinner.
   const showGenerate = showComposer && generator.enabled && !progress.isCreatePrIntentInFlight
@@ -246,16 +233,6 @@ export function CommitArea({
         dropdownMenuContent={dropdownMenuContent}
         onPrimaryAction={onPrimaryAction}
       />
-      {divergedTwinsNotice ? (
-        <p
-          id="commit-area-diverged-twins"
-          role="status"
-          className="mt-2 flex items-start gap-1 pb-1 text-2xs text-status-warning-text [overflow-wrap:anywhere]"
-        >
-          <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">{divergedTwinsNotice}</span>
-        </p>
-      ) : null}
       <CommitNotices {...notices} />
     </div>
   )

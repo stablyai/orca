@@ -1,11 +1,9 @@
 import { shouldForcePushWithLeaseForUpstream } from '#shared/git/remotes/git-upstream-status'
-import type { GitPushTarget } from '#shared/worktree/types'
 import type {
   ChecksPanelRefreshInput,
   ChecksPanelReviewState,
   ChecksPanelReviewStateInput
 } from '../review-state/checks-panel-review-state-model'
-import { checksPanelDivergedTwins } from './checks-panel-empty-state'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function checksPanelEmptyRefreshInput({
@@ -49,13 +47,11 @@ export function checksPanelEmptyReviewStateInput(
   {
     operationLabel,
     reviewCopy,
-    refresh,
-    pushTarget
+    refresh
   }: {
     operationLabel: string | null
     reviewCopy: { reviewLabel: string; shortLabel: string }
     refresh: ChecksPanelRefreshInput | undefined
-    pushTarget: GitPushTarget | undefined
   }
 ): ChecksPanelReviewStateInput {
   const { branch } = groups.workspace
@@ -78,12 +74,6 @@ export function checksPanelEmptyReviewStateInput(
     hasCurrentBranch: Boolean(branch),
     requiresForcePushWithLease: shouldForcePushWithLeaseForUpstream(
       eligibility.publishActionRemoteStatus
-    ),
-    divergedTwins: checksPanelDivergedTwins(
-      eligibility.publishActionRemoteStatus,
-      groups.gitStatus.orcaRebase,
-      branch,
-      pushTarget
     )
   }
 }
@@ -99,15 +89,12 @@ export function checksPanelEmptyReviewActions(
   const showOpenReview =
     reviewState.recovery.includes('open_review') && Boolean(reviewState.openReviewUrl)
   const showSyncBranch = reviewState.workflowAction === 'sync_branch'
-  const showPullBranch = reviewState.workflowAction === 'pull_branch'
-  // Pull path keeps Force Push as the outline alternative.
-  const showForcePushBranch = reviewState.workflowAction === 'force_push_branch' || showPullBranch
+  const showForcePushBranch = reviewState.workflowAction === 'force_push_branch'
   return {
     retryIsRefresh,
     showRetryOrRefresh,
     showOpenReview,
     showSyncBranch,
-    showPullBranch,
     showForcePushBranch,
     // Keep recovery actions independent so preserved composers still expose Retry after transient failures.
     showRow:
