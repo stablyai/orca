@@ -1,8 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-
-import type * as NodeFs from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 
 import { join } from 'node:path'
 
@@ -10,7 +16,12 @@ import { tmpdir } from 'node:os'
 
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 
-import { E2EE_KEYPAIR_FILENAME } from '#shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+import {
+  E2EE_KEYPAIR_FILENAME,
+  readProfileRuntimePublicKey
+} from '#shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
+
+import { loadOrCreateE2EEKeypair } from './e2ee-keypair'
 
 import { installFakeAppEnvironment } from '../../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 
@@ -99,21 +110,6 @@ describe('mobile pairing userData path stability', () => {
 
   it('rolls back the first copy when the second file fails to migrate', async () => {
     // Partial copy splits registry/key and blocks migration retries via the existing-target guard.
-    vi.doMock('node:fs', async () => {
-      const actual = await vi.importActual<typeof NodeFs>('node:fs')
-      let copies = 0
-      return {
-        ...actual,
-        default: actual,
-        copyFileSync: (source: string, target: string) => {
-          copies += 1
-          if (copies === 2) {
-            throw new Error('simulated copy failure')
-          }
-          actual.copyFileSync(source, target)
-        }
-      }
-    })
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       appState.userData = canonicalDir
@@ -123,7 +119,8 @@ describe('mobile pairing userData path stability', () => {
 
       appState.userData = lateDir
       writeFileSync(join(lateDir, DEVICE_REGISTRY_FILENAME), JSON.stringify([]))
-      writeFileSync(join(lateDir, E2EE_KEYPAIR_FILENAME), JSON.stringify({ v: 1 }))
+      // A folder in the key's place exists but cannot be read as a file.
+      mkdirSync(join(lateDir, E2EE_KEYPAIR_FILENAME))
 
       expect(() => migrateMobilePairingDataToCanonicalUserDataPath(appState.userData)).not.toThrow()
 
@@ -132,7 +129,42 @@ describe('mobile pairing userData path stability', () => {
       expect(existsSync(join(canonicalDir, E2EE_KEYPAIR_FILENAME))).toBe(false)
     } finally {
       errorSpy.mockRestore()
-      vi.doUnmock('node:fs')
+    }
+  })
+
+  // Each damage either cut off every paired device or destroyed the only copy of the key.
+  const PAIR = {
+    v: 1,
+    publicKeyB64: 'V9tLNZ8jrl4Ubk4lEgVnBHIlBjSMFQwUdT0Mkz0E1CE=',
+    secretKeyB64: 'CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk='
+  }
+  const WHOLE = JSON.stringify(PAIR, null, 2)
+
+  it.each([
+    ['a byte-order mark', `\uFEFF${WHOLE}`, true],
+    ['no closing brace', WHOLE.slice(0, -2), true],
+    ['no public key', JSON.stringify({ ...PAIR, publicKeyB64: undefined }), true],
+    ['a secret cut short', WHOLE.slice(0, -10), false],
+    ['two different secrets', `${WHOLE}${WHOLE.replace('CQkJ', 'CAgI')}`, false],
+    ['only zero bytes', '\0'.repeat(144), false],
+    ['too many bytes', WHOLE.padEnd(9000), false]
+  ])('keeps a damaged key file with %s and serves one lasting key', (_name, damaged, sameKey) => {
+    const logs = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')]
+    logs.forEach((log) => log.mockImplementation(() => {}))
+    try {
+      writeFileSync(join(canonicalDir, E2EE_KEYPAIR_FILENAME), damaged)
+
+      const served = loadOrCreateE2EEKeypair(canonicalDir).publicKeyB64
+
+      expect(served === PAIR.publicKeyB64).toBe(sameKey)
+      // Older versions read the file as plain JSON.
+      expect(readProfileRuntimePublicKey(canonicalDir)?.toString('base64')).toBe(served)
+      expect(loadOrCreateE2EEKeypair(canonicalDir).publicKeyB64).toBe(served)
+      const kept = readdirSync(canonicalDir).filter((name) => name.includes('.corrupt-'))
+      expect(kept.map((name) => readFileSync(join(canonicalDir, name), 'utf-8'))).toEqual([damaged])
+      expect(JSON.stringify(logs.flatMap((log) => log.mock.calls))).not.toContain('CQkJ')
+    } finally {
+      logs.forEach((log) => log.mockRestore())
     }
   })
 })

@@ -1,7 +1,7 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { hardenExistingSecureFile } from '#shared/secure-storage/secure-file'
+import { writeSecureFile } from '#shared/secure-storage/secure-file'
 import { MOBILE_PAIRING_USERDATA_FILES } from '../../runtime/rpc/server/pairing/mobile-pairing-files'
 
 // Capture after dev redirection but before app.setName changes path casing and loses case-sensitive data.
@@ -58,10 +58,9 @@ export function migrateMobilePairingDataToCanonicalUserDataPath(sourceUserDataDi
   const copied: string[] = []
   try {
     for (const { sourcePath, targetPath } of migrations) {
-      copyFileSync(sourcePath, targetPath)
+      // A half-written copy would block every later attempt through the target-exists guard.
+      writeSecureFile(targetPath, readFileSync(sourcePath, 'utf-8'), { durable: 'compatible' })
       copied.push(targetPath)
-      // Reapply private permissions because copyFileSync does not preserve Windows ACLs.
-      hardenExistingSecureFile(targetPath)
     }
   } catch (error) {
     // Remove partial copies or the target-exists guard would block recovery with a mismatched registry/keypair.

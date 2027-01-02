@@ -1402,7 +1402,7 @@
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync
 12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)
 2 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
-3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
+8 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts # startup read, and one repair only when the key file is damaged
 2 src/main/runtime/rpc/server/pairing/host-pairing-identity.ts # moved from runtime-rpc-lifecycle.ts
 1 src/main/runtime/rpc/server/pairing/pairing-parts.ts # moved from runtime-rpc-mobile-devices.ts
 1 src/main/runtime/rpc/server/runtime-metadata-publication.ts # moved from runtime-rpc-request-admission.ts

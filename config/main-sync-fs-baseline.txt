@@ -384,7 +384,7 @@
 2 src/main/runtime/rpc/server/pairing/device-registry-corruption.ts
 2 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts
 1 src/main/runtime/rpc/server/pairing/device-registry-file-read.ts
-3 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts
+4 src/main/runtime/rpc/server/pairing/e2ee-keypair.ts # one startup link keeps a damaged key file before it is replaced
 3 src/main/runtime/rpc/server/runtime-metadata.ts
 2 src/main/runtime/rpc/server/runtime-rpc-socket-metadata.ts
 5 src/main/runtime/rpc/transports/unix-socket-transport.ts
