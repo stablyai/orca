@@ -7535,7 +7535,7 @@
           "copilotCachedRefreshFailed": "GitHub CLI, Copilot CLI'nin önbelleğe alınmış kullanımını yenileyemedi.",
           "copilotCachedWslGhSetup": "Copilot CLI'nin WSL ({{distro}}) kaynaklı önbelleğe alınmış kullanımı gösteriliyor. Yenilemek için Windows'taki GitHub CLI'de @{{login}} olarak oturum açın.",
           "grokRefreshCancelled": "Grok kullanım yenilemesi iptal edildi.",
-          "grokCapabilityCheckFailed": "Grok CLI yetenek kontrolü tamamlanamadı",
+          "grokCapabilityCheckFailed": "Grok CLI yetenek denetimi tamamlanamadı",
           "grokUsageTimedOut": "Grok kullanım isteği zaman aşımına uğradı",
           "grokUsageUnparseable": "Grok kullanım yanıtı ayrıştırılamadı",
           "museApiKeySignIn": "Muse kullanımı kullanılamıyor. Muse bir abonelikle değil API anahtarıyla oturum açmış.",
