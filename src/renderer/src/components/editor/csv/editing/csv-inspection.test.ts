@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
   csvInspectionRows,
   csvRowChange,
+  csvRowOfOpenCell,
   keepCsvRows,
   keepCsvSortOrder,
   remapCsvInspectionSelection,
@@ -10,7 +11,6 @@ import {
   type CsvKeptRows,
   type CsvRowChange
 } from './csv-inspection'
-import { pendingCsvCellEdit } from './useCsvPendingCell'
 import {
   mutateCsvTextDocument,
   parseCsvTextDocument,
@@ -234,9 +234,7 @@ it('keeps a record selected after another program changed the file, or nothing',
 it('puts text typed in a cell only into the same cell after another program changed the file', () => {
   const parse = (source: string) => parseCsvTextDocument(source, ',')
   const rowIn = (after: string, before = 'guest,paid\nMia,no\nNoah,no\n') => {
-    const position = { row: 2, column: 1 }
-    const cell = { position, sourceRow: 2, opened: parse(before), wasDirty: false, value: 'yes' }
-    return pendingCsvCellEdit(parse(after), cell)?.row
+    return csvRowOfOpenCell(parse(before), parse(after), 2, 1)
   }
 
   expect(rowIn('guest,paid\nMia,no\nNoah,no\nIda,no\n')).toBe(2)

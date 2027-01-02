@@ -115,7 +115,9 @@ const CsvGridCell = memo(function CsvGridCell({
           })}
           value={editor.editing.value}
           onChange={(event) => editor.change(event.target.value)}
-          onBlur={(event) => runOnFieldLeave(event.currentTarget, () => editor.commit())}
+          onBlur={(event) =>
+            runOnFieldLeave(event.currentTarget, () => editor.commit(), editor.onAppSwitch)
+          }
           onKeyDown={(event) => {
             event.stopPropagation()
             if (event.nativeEvent.isComposing) {

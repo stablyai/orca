@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -76,26 +76,29 @@ export function useStructuredAgentSessionTranscript({
   const { journalItems } = chat
   // An older window's rows are settled.
   const streamsFrom = shown ? null : streamedFrom
+  const streamedRows = useCallback(
+    (items: readonly AgentJournalRenderItem[]) =>
+      withNativeChatCutTurnNotices(streamedRowsFromFloor(items, floor), { agentName }),
+    [agentName, floor]
+  )
   const streamedReply = useMemo<StreamedReply | null>(
     () =>
       streamsFrom && {
         owner: streamsFrom,
         items: journalItems,
         transcript: { journalItems: transcriptItems, messages },
+        rows: streamedRows,
         project: (items) => {
-          const rows = withNativeChatCutTurnNotices(streamedRowsFromFloor(items, floor), {
-            agentName
-          })
+          const rows = streamedRows(items)
           return { journalItems: rows, messages: project(rows, pending, submissions) }
         }
       },
     [
-      agentName,
-      floor,
       journalItems,
       messages,
       pending,
       project,
+      streamedRows,
       streamsFrom,
       submissions,
       transcriptItems

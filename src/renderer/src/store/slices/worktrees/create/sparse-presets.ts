@@ -258,9 +258,20 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
       await removeRuntimeSparsePreset(hostId, { repoId, presetId })
       toast.success(translate('auto.store.slices.sparse.presets.ee434d7941', 'Preset removed'))
     } catch (err) {
-      set((s) => ({
-        sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [key]: previous }
-      }))
+      const removed = previous.find((preset) => preset.id === presetId)
+      set((s) => {
+        // Presets may have been saved or removed meanwhile, so put back only this one.
+        const current = s.sparsePresetsByRepo[key]
+        if (!removed || !current || current.some((preset) => preset.id === presetId)) {
+          return s
+        }
+        return {
+          sparsePresetsByRepo: {
+            ...s.sparsePresetsByRepo,
+            [key]: [...current, removed].sort((left, right) => left.name.localeCompare(right.name))
+          }
+        }
+      })
       toast.error(
         translate('auto.store.slices.sparse.presets.6ed7d6010a', 'Failed to remove preset'),
         {

@@ -113,6 +113,7 @@ function threadSearchText(thread: AgentPaneThread): string {
 }
 
 const ACTIVITY_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 export function isActivitySearchQueryTooLarge(
   query: string,
@@ -131,6 +132,14 @@ export function createActivityThreadSearchMatcher(
   if (!trimmedQuery) {
     return () => true
   }
-  const composedQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
-  return (thread) => includesComposedSearchText(threadSearchText(thread), composedQuery)
+  const words = [...new Set(foldSearchText(trimmedQuery).split(SEARCH_WORD_SEPARATOR))]
+    .filter(Boolean)
+    .map(toComposedSearchQuery)
+  if (words.length === 0) {
+    return () => true
+  }
+  return (thread) => {
+    const searchText = threadSearchText(thread)
+    return words.every((word) => includesComposedSearchText(searchText, word))
+  }
 }
