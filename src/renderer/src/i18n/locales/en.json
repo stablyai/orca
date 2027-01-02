@@ -25693,7 +25693,8 @@
             "issue_closed": "Issue closed",
             "deploy_finished": "Deploy finished",
             "security_alert": "Security alert",
-            "workflow_finished": "Workflow run finished"
+            "workflow_finished": "Workflow run finished",
+            "release_published": "Release published"
           },
           "slack": {
             "mentioned": "Mention",
@@ -33106,6 +33107,7 @@
       "worksAs": {
         "account": "Works as @{{name}}, from gh on {{host}}.",
         "app": "Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.",
+        "appHere": "Works as orca-bots. Run <code>gh auth login</code> to work as you.",
         "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
         "copy": "Copy {{text}}",
         "thisComputer": "this computer",
@@ -33172,6 +33174,7 @@
         "githubDeployFinished": "When a deployment finishes",
         "githubSecurityAlert": "On a security alert",
         "githubWorkflowFinished": "When a workflow run finishes",
+        "githubReleasePublished": "When a release is published",
         "linearAssigned": "When assigned in Linear",
         "linearMentioned": "When mentioned in Linear",
         "linearIssueCreated": "When a Linear issue is created",
@@ -33297,7 +33300,8 @@
       "reachOwnName": "Work in {{service}} as {{name}}",
       "controlBriefAsApp": "They can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as {{account}}.",
-      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}"
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
+      "reachGitHubAsBots": "Work on GitHub as orca-bots"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",
@@ -35520,6 +35524,7 @@
           "prUpdate": "PR update",
           "githubIssue": "GitHub issue",
           "securityAlert": "security alert",
+          "release": "release",
           "githubEvent": "GitHub event",
           "slackReply": "Slack reply",
           "slackReaction": "Slack reaction",

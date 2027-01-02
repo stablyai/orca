@@ -199,6 +199,7 @@ import {
   BotSlackIconUpload,
   BotSlackIconWanted
 } from './bot-avatar-params'
+import { BotMoveCancel, BotMoveStart } from './bot-move-start'
 import { BotMoveStep } from './bot-move-step'
 import {
   BotOfferKey,
@@ -1585,7 +1586,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
   'bitbucket.status': null,
+  'botMove.cancel': BotMoveCancel,
+  'botMove.start': BotMoveStart,
   'botMove.step': BotMoveStep,
+  'botMove.watch': null,
   'botShare.provisionPhone': BotShareProvisionPhoneParams,
   'botShare.revokePhone': BotShareRevokePhoneParams,
   'bots.access.decide': BotAccessDecide,
