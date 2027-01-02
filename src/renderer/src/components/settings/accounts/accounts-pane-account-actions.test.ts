@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement } from 'react'
+import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { toast, Toaster } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,6 +24,7 @@ import { useRequestedRead } from './claude/accounts-pane-claude-section'
 import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
 import { ProviderAutoSwitchLine } from './provider-auto-switch-line'
+import { AutomaticAccountSwitchingSetting } from './providers/AutomaticAccountSwitchingSetting'
 import {
   buildCodexStatusSwitchGroups,
   getCodexStatusSelection
@@ -601,6 +602,40 @@ it.each([
     await act(async () => line.unmount())
   }
 )
+
+// An off with no sign of it would stop an agent from ever switching again.
+it('keeps an off agent with one account in view until it is on again', async () => {
+  const Page = () => {
+    const [off, setOff] = useState(true)
+    const providers = {
+      isOff: (provider: string) => provider === 'codex' && off,
+      save: (_provider: string, on: boolean) => setOff(!on)
+    }
+    return createElement(
+      'div',
+      null,
+      createElement(AutomaticAccountSwitchingSetting, {
+        label: 'Main',
+        switching: { enabled: true, providers, save: async () => {} }
+      }),
+      createElement(ProviderAutoSwitchLine, {
+        provider: 'codex',
+        canRotate: false,
+        model: { accountRuntime: { runtime: 'host', label: '' }, switchingProviders: providers }
+      })
+    )
+  }
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  await act(async () => root.render(createElement(Page)))
+  const line = () => host.querySelector<HTMLElement>('[aria-label="Auto-switch for Codex"]')
+  expect(host.textContent).toContain('Off for Codex')
+  expect(line()?.getAttribute('aria-checked')).toBe('false')
+  await act(async () => line()?.click())
+  expect(host.textContent).not.toContain('Off for Codex')
+  expect(line()).toBeNull()
+  await act(async () => root.unmount())
+})
 
 describe('cliLoginHint', () => {
   const t = (_key: string, text: string, values?: Record<string, unknown>) =>

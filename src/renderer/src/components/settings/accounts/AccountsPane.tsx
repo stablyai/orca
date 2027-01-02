@@ -315,8 +315,7 @@ export function AccountsPane({
     owner: accountOwner,
     claude: claudeAccounts,
     codex: codexAccounts,
-    data: dataAccounts,
-    antigravityOff: isOff('antigravity')
+    data: dataAccounts
   })
   const pausedFor = (provider: AutomaticAccountSwitchProvider) =>
     isOff(provider) ? undefined : model.pausedAccounts

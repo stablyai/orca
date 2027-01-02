@@ -20,7 +20,12 @@ export function ProviderAutoSwitchLine({
   const showsWsl =
     accountRuntime.runtime !== 'host' &&
     (provider === 'codex' || provider === 'claude' || provider === 'antigravity')
-  if (!canRotate || showsWsl || !switchingProviders) {
+  if (showsWsl || !switchingProviders) {
+    return null
+  }
+  const off = switchingProviders.isOff(provider)
+  // An off choice stays in view with fewer accounts, so it can be undone.
+  if (!canRotate && !off) {
     return null
   }
   return (
@@ -33,7 +38,7 @@ export function ProviderAutoSwitchLine({
           aria-label={t('accounts.automaticSwitch.forProvider', 'Auto-switch for {{value0}}', {
             value0: getAgentLabel(provider)
           })}
-          checked={!switchingProviders.isOff(provider)}
+          checked={!off}
           onCheckedChange={(on) => switchingProviders.save(provider, on)}
         />
       </label>

@@ -16,17 +16,14 @@ export function useRotatingAccounts({
   owner,
   claude,
   codex,
-  data,
-  antigravityOff
+  data
 }: {
   owner: RuntimeClientTarget
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState
   data: ManagedDataAccounts
-  /** Reads Antigravity's list even where no row does, because the page then names it. */
-  antigravityOff: boolean
 }): (provider: AutomaticAccountSwitchProvider) => boolean {
-  const antigravity = useAgyAccountList(owner, HOST, { follow: antigravityOff })
+  const antigravity = useAgyAccountList(owner, HOST, { follow: false })
   return (provider) => {
     if (provider === 'claude' || provider === 'codex') {
       const { accounts } = provider === 'claude' ? claude : codex

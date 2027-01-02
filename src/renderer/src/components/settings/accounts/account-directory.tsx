@@ -174,11 +174,7 @@ export function AccountDirectory({
         )}
       </div>
       {location}
-      <AccountSwitchingBehavior
-        model={model}
-        automaticSwitching={automaticSwitching}
-        rotates={rotates}
-      />
+      <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
       {codex.otherHostPrompt}
       {claude.otherHostPrompt}
       {!searchingSettings && (
