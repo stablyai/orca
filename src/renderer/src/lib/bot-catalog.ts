@@ -381,6 +381,7 @@ export async function updateBot(
     })
     failed = false
     confirmBotFields(target, bot, fields)
+    markBotWorkSaves(target, updates, false)
     return stampBotHost(hostId, bot)
   } finally {
     // Reads the list first: a change that timed out may be saved.
@@ -388,7 +389,9 @@ export async function updateBot(
     if (failed || !botHostUpdating(hostId)) {
       showConfirmedBotFields(target, fields)
     }
-    markBotWorkSaves(target, updates, false)
+    if (failed) {
+      markBotWorkSaves(target, updates, false)
+    }
   }
 }
 
