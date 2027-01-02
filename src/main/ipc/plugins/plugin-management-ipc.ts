@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Store } from '../../persistence/loading-store/store'
@@ -5,6 +6,7 @@ import { getUserPluginsDir } from '../../plugins/discovery/plugin-discovery'
 import {
   installPluginFromGit,
   installPluginFromLocalPath,
+  readPluginLockfile,
   type PluginInstallResult
 } from '../../plugins/installation/plugin-install'
 import { revokePluginConsent } from '../../plugins/activation/plugin-enablement'
@@ -19,6 +21,7 @@ import {
   PLUGIN_COMMIT_PATTERN,
   type PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { normalizePluginConsents } from '#shared/plugins/approval/plugin-consent-state'
 import { isSafePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
 import { resolvePluginGitSource } from '../../plugins/installation/plugin-git-ref-resolution'
 import { listPluginsForClients } from '../../plugins/discovery/plugin-client-list'
@@ -107,17 +110,14 @@ export function registerPluginManagementHandlers(
       parsed.kind === 'local-path'
         ? { kind: 'folder' as const, path: parsed.path }
         : { kind: 'repository' as const, url: parsed.url }
-    const revoked: { apply?: () => Promise<void> } = {}
-    const beforePublish = async (
-      next: PluginLockEntry,
-      installed: PluginLockEntry | null
-    ): Promise<void> => {
-      // Why: the same files keep their fingerprint, so the old approval would pass to the new source.
-      if (
-        installed?.contentHash === next.contentHash &&
-        pluginInstallMove(installed.source, location)
-      ) {
-        revoked.apply = revokePluginConsent({ store, pluginService, pluginKey: next.pluginKey })
+    const revoked: { from?: PluginLockEntry; approval?: string; apply?: () => Promise<void> } = {}
+    const beforePublish = async (installed: PluginLockEntry | null): Promise<void> => {
+      // An approval names the files, not their source, so a move must not carry it over.
+      if (installed && pluginInstallMove(installed.source, location)) {
+        const { pluginKey } = installed
+        revoked.from = installed
+        revoked.approval = normalizePluginConsents(store.getSettings().pluginConsents)[pluginKey]
+        revoked.apply = revokePluginConsent({ store, pluginService, pluginKey })
       }
     }
     let result: PluginInstallResult
@@ -140,6 +140,18 @@ export function registerPluginManagementHandlers(
               blockedPluginReason,
               beforePublish
             })
+      const { from, approval } = revoked
+      if (!result.ok && from && approval) {
+        const { plugins } = await readPluginLockfile(pluginsDir)
+        // A failed move keeps the approval only while the old source is still the recorded one.
+        if (isDeepStrictEqual(plugins[from.pluginKey], from)) {
+          const pluginConsents = normalizePluginConsents(store.getSettings().pluginConsents)
+          store.updateSettings(
+            { pluginConsents: { ...pluginConsents, [from.pluginKey]: approval } },
+            { notifyListeners: true }
+          )
+        }
+      }
     } finally {
       // Outside the install queue, as applying waits on the plugin service queue.
       await revoked.apply?.()

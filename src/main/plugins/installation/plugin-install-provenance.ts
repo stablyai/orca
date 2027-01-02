@@ -21,7 +21,7 @@ function provenancePath(pluginDir: string, contentHash: string): string {
   return join(pluginDir, PROVENANCE_DIRECTORY, `${contentHash}.json`)
 }
 
-/** Prewrites provenance before the executable current pointer moves. */
+/** Recovery trusts this record: new files get it before the current pointer moves. */
 export async function writePluginInstallProvenance(
   pluginDir: string,
   entry: PluginLockEntry

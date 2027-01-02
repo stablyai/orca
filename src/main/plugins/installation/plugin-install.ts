@@ -49,8 +49,8 @@ export async function installPluginFromLocalPath(input: {
   sourcePath: string
   hostVersion: string
   blockedPluginReason?: (pluginKey: string) => string | null
-  /** Runs in the install queue right before publication; must not wait on the plugin service queue. */
-  beforePublish?: (next: PluginLockEntry, installed: PluginLockEntry | null) => Promise<void>
+  /** As for a marketplace install, this must not wait on the plugin service queue. */
+  beforePublish?: (installed: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
   return serializePluginMutation(input.pluginsDir, async () => {
     if (!existsSync(join(input.sourcePath, PLUGIN_MANIFEST_FILENAME))) {
@@ -109,8 +109,8 @@ export async function installPluginFromGit(input: {
   expectedCommit?: string
   hostVersion: string
   blockedPluginReason?: (pluginKey: string) => string | null
-  /** Runs in the install queue right before publication; must not wait on the plugin service queue. */
-  beforePublish?: (next: PluginLockEntry, installed: PluginLockEntry | null) => Promise<void>
+  /** As for a marketplace install, this must not wait on the plugin service queue. */
+  beforePublish?: (installed: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
   if (!isSafePluginGitUrl(input.url)) {
     return { ok: false, error: 'plugin Git URL must use HTTPS or SSH' }
