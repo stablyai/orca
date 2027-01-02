@@ -194,7 +194,11 @@ export function SessionRowTrailingActions({
                   <Play className="size-3.5" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
+              <TooltipContent
+                side="top"
+                sideOffset={4}
+                className="max-w-xs whitespace-pre-wrap [overflow-wrap:anywhere]"
+              >
                 {resumeLabel}
               </TooltipContent>
             </Tooltip>

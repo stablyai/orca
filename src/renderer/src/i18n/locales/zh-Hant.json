@@ -28652,6 +28652,9 @@
     }
   },
   "aiVault": {
+    "branchUnavailable": "分支未知",
+    "pathUnavailable": "路徑未知",
+    "otherWorktree": "其他工作樹",
     "sessionType": "工作階段類型",
     "allSessions": "所有工作階段",
     "mainSessions": "主要工作階段",

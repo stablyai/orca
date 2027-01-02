@@ -28571,6 +28571,9 @@
     }
   },
   "aiVault": {
+    "branchUnavailable": "ブランチ不明",
+    "pathUnavailable": "パス不明",
+    "otherWorktree": "別のワークツリー",
     "sessionType": "セッションタイプ",
     "allSessions": "すべてのセッション",
     "mainSessions": "メインセッション",

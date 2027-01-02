@@ -28655,6 +28655,9 @@
     }
   },
   "aiVault": {
+    "branchUnavailable": "Branch unbekannt",
+    "pathUnavailable": "Pfad unbekannt",
+    "otherWorktree": "Anderer Worktree",
     "sessionType": "Sitzungstyp",
     "allSessions": "Alle Sitzungen",
     "mainSessions": "Hauptsitzungen",

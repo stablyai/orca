@@ -29114,6 +29114,9 @@
     }
   },
   "aiVault": {
+    "branchUnavailable": "Branche inconnue",
+    "pathUnavailable": "Chemin inconnu",
+    "otherWorktree": "Autre arbre de travail",
     "sessionType": "Type de session",
     "allSessions": "Toutes les sessions",
     "mainSessions": "Sessions principales",

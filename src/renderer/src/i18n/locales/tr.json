@@ -28655,6 +28655,9 @@
     }
   },
   "aiVault": {
+    "branchUnavailable": "Dal bilinmiyor",
+    "pathUnavailable": "Yol bilinmiyor",
+    "otherWorktree": "Başka çalışma ağacı",
     "sessionType": "Oturum türü",
     "allSessions": "Tüm oturumlar",
     "mainSessions": "Ana oturumlar",

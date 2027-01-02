@@ -404,6 +404,9 @@
     "refreshingDetails": "Atualizando detalhes da verificação…"
   },
   "aiVault": {
+    "branchUnavailable": "Branch desconhecida",
+    "pathUnavailable": "Caminho desconhecido",
+    "otherWorktree": "Outra árvore de trabalho",
     "messageCount_many": "{{count}} mensagens",
     "sessionType": "Tipo de sessão",
     "allSessions": "Todas as sessões",

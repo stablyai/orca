@@ -28583,6 +28583,9 @@
     }
   },
   "aiVault": {
+    "branchUnavailable": "브랜치 알 수 없음",
+    "pathUnavailable": "경로 알 수 없음",
+    "otherWorktree": "다른 워크트리",
     "sessionType": "세션 유형",
     "allSessions": "모든 세션",
     "mainSessions": "메인 세션",

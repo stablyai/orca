@@ -28700,6 +28700,9 @@
     }
   },
   "aiVault": {
+    "branchUnavailable": "Branch unavailable",
+    "pathUnavailable": "Path unavailable",
+    "otherWorktree": "Other worktree",
     "sessionType": "Session type",
     "allSessions": "All sessions",
     "mainSessions": "Main sessions",

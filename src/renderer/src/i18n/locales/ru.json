@@ -29707,6 +29707,9 @@
     }
   },
   "aiVault": {
+    "branchUnavailable": "Ветка неизвестна",
+    "pathUnavailable": "Путь неизвестен",
+    "otherWorktree": "Другое рабочее дерево",
     "messageCount_few": "{{count}} сообщения",
     "messageCount_many": "{{count}} сообщений",
     "messageCount_one": "{{count}} сообщение",

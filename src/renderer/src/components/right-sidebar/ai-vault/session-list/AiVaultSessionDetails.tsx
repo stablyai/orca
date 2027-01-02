@@ -1,6 +1,7 @@
 import { isAntigravityReferenceSession } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 
 import type React from 'react'
+import type { AiVaultSessionResumeActions } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import {
   FileJson,
   Folder,
@@ -73,10 +74,7 @@ export function SessionInlineDetails({
   session: AiVaultSession
   worktreeInfo: AiVaultSessionWorktreeInfo | null
   vaultScope: AiVaultScope
-  resumeActions: {
-    worktree: { worktreeId: string | null; disabled: boolean }
-    newTab: { worktreeId: string | null; disabled: boolean }
-  }
+  resumeActions: AiVaultSessionResumeActions
   onResumeInWorktree: () => void
   onResumeInNewTab: () => void
   subagentResume?: AiVaultSubagentResumeActions | null
@@ -136,6 +134,14 @@ export function SessionInlineDetails({
         onResumeInNewCli ||
         onOpenLog) ? (
         <div className="flex flex-wrap items-center gap-1.5 border-b border-sidebar-border/80 bg-sidebar-accent/15 px-3 py-2">
+          {showResumeInWorktree && resumeActions.worktree.destination ? (
+            <div
+              id={`${id}-destination`}
+              className="w-full min-w-0 select-text text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]"
+            >
+              {resumeActions.worktree.destination}
+            </div>
+          ) : null}
           {chatFirst ? resumeInNewChatButton : null}
           {showResumeInWorktree ? (
             <Button
@@ -143,6 +149,9 @@ export function SessionInlineDetails({
               variant={chatFirst ? 'secondary' : 'default'}
               size="xs"
               disabled={resumeInWorktreeDisabled}
+              aria-describedby={
+                resumeActions.worktree.destination ? `${id}-destination` : undefined
+              }
               draggable={false}
               onClick={(event) => {
                 event.stopPropagation()

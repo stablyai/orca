@@ -28590,6 +28590,9 @@
     }
   },
   "aiVault": {
+    "branchUnavailable": "分支未知",
+    "pathUnavailable": "路径未知",
+    "otherWorktree": "其他工作树",
     "messageCount_one": "{{count}} 条消息",
     "messageCount_other": "{{count}} 条消息",
     "subagents": {

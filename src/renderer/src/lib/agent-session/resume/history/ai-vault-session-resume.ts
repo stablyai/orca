@@ -42,6 +42,7 @@ export type AiVaultSessionResumeState = {
   blocked: boolean
   worktreeId: string | null
   usesSessionWorktree: boolean
+  destination?: string
 }
 
 export type AiVaultSessionResumeAction = {
@@ -50,7 +51,7 @@ export type AiVaultSessionResumeAction = {
 }
 
 export type AiVaultSessionResumeActions = {
-  worktree: AiVaultSessionResumeAction
+  worktree: AiVaultSessionResumeAction & { destination?: string }
   newTab: AiVaultSessionResumeAction
 }
 
@@ -257,11 +258,12 @@ export function aiVaultSessionRowResumeGating(
 
 export function aiVaultSessionResumeLabel(
   state: Pick<AiVaultSessionResumeState, 'usesSessionWorktree'> &
-    Partial<Pick<AiVaultSessionResumeState, 'worktreeId'>>,
+    Partial<Pick<AiVaultSessionResumeState, 'worktreeId' | 'destination'>>,
   t: Translate = translate
 ): string {
   if (state.usesSessionWorktree) {
-    return aiVaultResumeInSessionWorkspaceLabel(state.worktreeId, t)
+    const label = aiVaultResumeInSessionWorkspaceLabel(state.worktreeId, t)
+    return state.destination ? `${label}\n${state.destination}` : label
   }
   return t('auto.components.right.sidebar.AiVaultSessionRow.resumeInNewTab', 'Resume in New Tab')
 }
