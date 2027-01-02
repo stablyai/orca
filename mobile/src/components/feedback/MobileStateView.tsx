@@ -2,12 +2,19 @@ import { useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
   Pressable,
+  StyleSheet,
   Text,
   View,
   type StyleProp,
   type TextStyle
 } from 'react-native'
-import { CircleAlert, SearchX, type LucideIcon } from 'lucide-react-native'
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  SearchX,
+  type LucideIcon
+} from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type, typography, pressedStyle } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -145,14 +152,20 @@ export function MobileStateButton({
   onPress,
   disabled,
   inRow = false,
-  accessibilityLabel
-}: MobileStateAction & { inRow?: boolean; accessibilityLabel?: string }) {
+  accessibilityLabel,
+  accessibilityHint
+}: MobileStateAction & {
+  inRow?: boolean
+  accessibilityLabel?: string
+  accessibilityHint?: string
+}) {
   const styles = useThemedStyles(stylesSheet)
   const a11y = {
     onPress,
     disabled,
     accessibilityRole: 'button',
     accessibilityLabel,
+    accessibilityHint,
     accessibilityState: { disabled }
   } as const
   if (inRow) {
@@ -197,28 +210,52 @@ const detailsTarget = {
   marginHorizontal: -12
 } as const
 
+/** The raw text behind Details; `children`, the state's buttons, stand before it in one row. */
 export function MobileStateDetails({
   details,
-  style
+  style,
+  children
 }: {
-  details: string
+  details: string | null | undefined
   style?: StyleProp<TextStyle>
+  children?: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
-  return (
-    <>
+  if (!details) {
+    return <>{children}</>
+  }
+  const Chevron = open ? ChevronDown : ChevronRight
+  const toggle = children ? (
+    <View style={styles.actionsWithDetails}>
+      {children}
       <Pressable
-        style={({ pressed }) => [detailsTarget, pressed && pressedStyle]}
+        style={({ pressed }) => [styles.detailsInRow, pressed && pressedStyle]}
         onPress={() => setOpen(!open)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
-        <Text style={styles.detailsToggle}>
-          {open ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
-        </Text>
+        <Text style={styles.detailsToggle}>{t('common.details', 'Details')}</Text>
+        <Chevron size={14} color={colors.textMuted} />
       </Pressable>
+    </View>
+  ) : (
+    <Pressable
+      style={({ pressed }) => [detailsTarget, pressed && pressedStyle]}
+      onPress={() => setOpen(!open)}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+    >
+      <Text style={styles.detailsToggle}>
+        {open ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
+      </Text>
+    </Pressable>
+  )
+  return (
+    <>
+      {toggle}
       {open ? (
         <Text style={[styles.details, style]} selectable>
           {details}
@@ -368,26 +405,44 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontFamily: typography.monoFamily,
     textAlign: 'center'
   },
+  actionsWithDetails: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    columnGap: spacing.sm
+  },
+  detailsInRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    minHeight: 44,
+    paddingHorizontal: spacing.md
+  },
   detailsInLine: { maxWidth: undefined, textAlign: 'left' },
   action: {
     marginTop: spacing.sm,
-    minHeight: 44,
+    minHeight: 32,
     justifyContent: 'center',
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.button,
-    backgroundColor: colors.translucentFill
+    paddingHorizontal: 14,
+    borderRadius: radii.control,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgRaised
   },
   actionTarget: {
     marginTop: spacing.sm - ACTION_TARGET_PADDING,
     paddingVertical: ACTION_TARGET_PADDING
   },
   actionInTarget: { marginTop: 0 },
-  actionInRow: { marginTop: 0 },
+  // bgRaised is a dark group's own fill, so the edge alone draws it there, as a line button.
+  actionInRow: { marginTop: 0, borderColor: colors.floatingCardBorder },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm },
   actionPressed: { opacity: feedback.pressedOpacity },
   actionDisabled: { opacity: 0.5 },
   actionText: {
-    ...type.button,
-    color: colors.textPrimary
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600'
   }
 }))

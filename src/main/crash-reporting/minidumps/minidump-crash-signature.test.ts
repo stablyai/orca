@@ -333,6 +333,34 @@ describe('parseMinidumpCrashSignature', () => {
     expect(details?.minidumpAnnotation_non_allowlisted_key).toBeUndefined()
   })
 
+  it('extracts Chromium OOM Crashpad annotations and drops non-allowlisted keys', async () => {
+    const { dump } = buildDump({
+      annotations: {
+        ptype: 'renderer',
+        'v8-oom-location': 'CALL_AND_RETRY_LAST',
+        'v8-oom-detail': 'Allocation failed - JavaScript heap out of memory',
+        'page-allocator-mapped-size': '4294967296',
+        'non-allowlisted-key': 'do-not-capture'
+      }
+    })
+
+    const signature = await parseMinidumpCrashSignature(dump)
+
+    expect(signature?.annotations).toEqual({
+      ptype: 'renderer',
+      'v8-oom-location': 'CALL_AND_RETRY_LAST',
+      'v8-oom-detail': 'Allocation failed - JavaScript heap out of memory',
+      'page-allocator-mapped-size': '4294967296'
+    })
+    const details = signature ? minidumpSignatureDetails(signature) : undefined
+    expect(details?.minidumpAnnotation_v8_oom_location).toBe('CALL_AND_RETRY_LAST')
+    expect(details?.minidumpAnnotation_v8_oom_detail).toBe(
+      'Allocation failed - JavaScript heap out of memory'
+    )
+    expect(details?.minidumpAnnotation_page_allocator_mapped_size).toBe('4294967296')
+    expect(details?.minidumpAnnotation_non_allowlisted_key).toBeUndefined()
+  })
+
   it('unwinds ARM64 caller frames with PAC stripping and path redaction', async () => {
     const stackBase = 0x16fdff000n
     const { dump } = buildDump({

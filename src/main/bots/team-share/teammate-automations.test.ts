@@ -86,12 +86,13 @@ function host(member: boolean, onTeam = false) {
     parts: {
       bots: {
         records: {
+          departures: { leaving: () => new Set() },
           list: () => bots,
           enabled: () => true,
           shareRoles: {
             accessOf: () => access,
             roleOf: () => undefined,
-            teamOf: () => (onTeam ? {} : undefined),
+            hasMembers: () => onTeam,
             adminNames: () => []
           }
         },
@@ -119,7 +120,7 @@ function host(member: boolean, onTeam = false) {
       }
     )
   const becomes = (now: 'member' | 'full') => (access = now)
-  return { call, mint, becomes, saved: (id: string) => automations.show(id) }
+  return { store, automations, call, mint, becomes, saved: (id: string) => automations.show(id) }
 }
 
 beforeEach(() => {
@@ -223,4 +224,41 @@ it('takes from their app what it takes from them in chat: no check command, new 
     ok: false,
     error: { message: 'Automation not found.' }
   })
+})
+
+it('tells of each write as it is made, also if a save fails, and of a repeated create once', async () => {
+  const { automations, store } = host(false)
+  const told = vi.fn()
+  automations.changed = told
+  const create = () =>
+    automations.create({
+      creationKey: 'k1',
+      name: 'Weekly notes',
+      prompt: 'Write the notes',
+      agentId: 'codex',
+      bot: target,
+      rrule: '0 9 * * *',
+      dtstart: 1
+    })
+  const flush = vi.spyOn(store, 'flushPendingOrThrowAsync')
+  flush.mockRejectedValueOnce(new Error('disk full'))
+  await expect(create()).rejects.toThrow('disk full')
+  const [one, same] = await Promise.all([create(), create()])
+  const again = await create()
+  expect([same.id, again.id]).toEqual([one.id, one.id])
+  expect(told.mock.calls.map(([before, after]) => [before, after.id])).toEqual([[null, one.id]])
+  told.mockClear()
+  // The second of two at once changes nothing any more.
+  const edit = () => automations.update(one.id, { prompt: 'Write less' })
+  await Promise.all([edit(), edit()])
+  const prompts = told.mock.calls.map(([before, after]) => [before.prompt, after.prompt])
+  expect(prompts).toEqual([
+    ['Write the notes', 'Write less'],
+    ['Write less', 'Write less']
+  ])
+  told.mockClear()
+  flush.mockRejectedValueOnce(new Error('disk full'))
+  await expect(automations.delete(one.id)).rejects.toThrow('disk full')
+  await expect(automations.delete(one.id)).rejects.toThrow('not found')
+  expect(told.mock.calls.map(([before, after]) => [before.id, after])).toEqual([[one.id, null]])
 })

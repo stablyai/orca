@@ -5,7 +5,7 @@ export const PTY_PRECONNECT_INPUT_MAX_ENTRIES = 1024
 // Budget retained paste across transport/handoff copies and up to 64 deferred splits, independently of the single-write ceiling.
 export const PTY_PRECONNECT_INPUT_MAX_CODE_UNITS = 4 * CLIPBOARD_TEXT_MEASURE_YIELD_CODE_UNITS
 
-export type PtyPreconnectInputKind = 'ordinary' | 'immediate' | 'accepted'
+type PtyPreconnectInputKind = 'ordinary' | 'immediate' | 'accepted'
 
 /** Input retained while a pane waits for its first PTY connection. */
 export type PtyPreconnectInputEntry = {
@@ -75,7 +75,7 @@ export type PtyPreconnectInputBuffer = {
   clear: () => void
 }
 
-export type PtyPreconnectInputBufferOptions = {
+type PtyPreconnectInputBufferOptions = {
   /** Retain outage input by coalescing keystrokes; renewed outage pauses release with remaining entries preserved. */
   recoveryHold?: boolean
 }

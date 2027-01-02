@@ -1,10 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ScrollView, Text, View, type ScrollViewInstance } from 'react-native'
 import { Plus } from 'lucide-react-native'
 import { BOT_TAKE_OVER_GOAL_MAX } from '#shared/bots/work/bot-take-over'
 import { sortBotsBySidebarOrder, type BotHomeOwner } from '#shared/bots/workspaces/bot-homes'
 import { MessageBox } from '../../components/composer-input/MessageBox'
-import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
@@ -47,6 +46,7 @@ export function WorkspaceHandToBotSheet({
   pairedHostId,
   seed,
   onBusy,
+  setHasGoal,
   onNewBot,
   onHandedOver,
   onClose
@@ -58,6 +58,7 @@ export function WorkspaceHandToBotSheet({
   pairedHostId: string | undefined
   seed: HandToBotSeed | null
   onBusy: (busy: boolean) => void
+  setHasGoal: (hasGoal: boolean) => void
   onNewBot: (goal: string) => void
   onHandedOver: (bot: ListedBot, sessionId: string) => void
   onClose: () => void
@@ -68,6 +69,11 @@ export function WorkspaceHandToBotSheet({
   const t = useMobileTranslation()
   const made = seed?.made?.bot
   const [goal, setGoal] = useState(seed?.goal ?? '')
+  const hasGoal = goal.trim() !== ''
+  useEffect(() => {
+    setHasGoal(hasGoal)
+    return () => setHasGoal(false)
+  }, [hasGoal, setHasGoal])
   const [pickedId, setPickedId] = useState<string | null>(made?.id ?? null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(seed?.made?.failure ?? null)
@@ -117,14 +123,8 @@ export function WorkspaceHandToBotSheet({
                   n: count
                 })
         }
-        leading={{
-          label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: onClose,
-          disabled: busy
-        }}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose, disabled: busy }}
       />
-      <SheetTopFade list={list} />
       <ScrollView ref={list} style={styles.bots}>
         <ListGroup>
           <ListRow

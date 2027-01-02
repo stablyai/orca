@@ -1,4 +1,5 @@
-import { replaceSecretKeys, type SecretKeyKind } from '../observability/secret-key-shapes'
+import { bearerValueAfterEncodedSpace } from '../observability/redactor'
+import { ESCAPE, replaceSecretKeys, type SecretKeyKind } from '../observability/secret-key-shapes'
 
 // Takes keys and login tokens out of posts this computer sends to a chat app itself. Mirror of the
 // token rules Orca Cloud applies to the posts it sends; a guard against accidents, not a boundary.
@@ -40,6 +41,12 @@ const JWT =
 // Long and with a digit, so words after "Bearer" stay. Emphasis around it keeps its closing mark.
 const BEARER =
   /(?<![A-Za-z0-9])([_~]{0,2})(Bearer[ \t]+)(?=[A-Za-z._~+/=-]*\d)(?:[\w.~+/=-]{19,}[\w~+/=-](?=\1(?![\w.~+/=-]))|[\w.~+/=-]{19,}[\w~+/=-])/gi
+// Directly after an escape such as `\n` or `%22`, whose last character reads as part of the word.
+const BEARER_AFTER_ESCAPE = new RegExp(
+  String.raw`(Bearer(?<=${ESCAPE}Bearer)[ \t]+)(?=[A-Za-z._~+/=-]{0,200}\d)[\w.~+/=-]{19,}[\w~+/=-]`,
+  'gi'
+)
+const BEARER_AFTER_ENCODED_SPACE = bearerValueAfterEncodedSpace(20)
 
 const KIND_MARKERS: Partial<Record<SecretKeyKind, string>> = {
   'webhook-url': '[webhook URL removed]',
@@ -74,7 +81,7 @@ function redactKeys(text: string, mark = (marker: string, _key: string) => marke
     })
     .replace(XAI_OR_LINEAR_KEY, (key) => (worded(key) ? key : mark('[API key removed]', key)))
   let found = ''
-  return replaceSecretKeys(
+  out = replaceSecretKeys(
     out,
     (kind) => mark(markerOf(kind), found),
     (key, kind) => {
@@ -82,6 +89,13 @@ function redactKeys(text: string, mark = (marker: string, _key: string) => marke
       return kind === 'jwt' || (!TAKEN_AS_FOUND.includes(kind) && worded(key))
     }
   )
+  // Last, so it takes nothing from the rules above.
+  return out
+    .replace(
+      BEARER_AFTER_ESCAPE,
+      (match, bearer: string) => bearer + mark('[login token removed]', match.slice(bearer.length))
+    )
+    .replace(BEARER_AFTER_ENCODED_SPACE, (value) => mark('[login token removed]', value))
 }
 
 /** Where the keys in one line are. The line holds no break, so breaks can set the marks apart. */

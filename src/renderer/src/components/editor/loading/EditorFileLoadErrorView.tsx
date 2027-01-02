@@ -14,7 +14,7 @@ import {
 } from './editor-panel-content-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import { useErrorBesideWslBridgeOfflineStrip } from '../../wsl-move/wsl-bridge-offline-strip-shown'
+import { useErrorBesideWslBridgeOfflineStrip } from '../../wsl-move/distro-offline/wsl-bridge-offline-strip-shown'
 import { useWslHostReadOutage } from '../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../wsl-host-stopped/WslHostStoppedNotice'
 

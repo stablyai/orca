@@ -30,7 +30,7 @@ import {
 } from './startup/main-compile-cache'
 import { runAfterFirstWindowShown } from './startup/main-window/first-window-deferral'
 import { scheduleCompileCacheRelease } from './startup/compile-cache-release'
-import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
+import { setMainV8Flags } from './startup/chromium-policy/v8-runtime-flags'
 import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
 import { initializeMainProcessReady } from './startup/main-process-ready'
@@ -211,7 +211,7 @@ const preflightReady =
 
 // Skip userData writes after losing the single-instance lock.
 if (preflightReady) {
-  enableLinearRegexpFallback()
+  setMainV8Flags()
   scheduleMacMainCompileCachePrune()
   scheduleCompileCacheRelease({
     afterStartup: (schedule) => runAfterFirstWindowShown(schedule, 30_000)
@@ -224,7 +224,7 @@ if (preflightReady) {
   configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
   // A launch restore is passive: it never boots a WSL host's distro, so drop the old wake list.
   if (process.platform === 'win32') {
-    void import('./wsl/host-lifecycle/wsl-host-early-wake').then(
+    void import('./wsl/host-lifecycle/connecting/wsl-host-early-wake').then(
       ({ deleteLegacyWslHostWakeList }) => deleteLegacyWslHostWakeList(app.getPath('userData'))
     )
     // Sync WSL readers wait on this verdict instead of spawning wsl.exe; answer it early.
