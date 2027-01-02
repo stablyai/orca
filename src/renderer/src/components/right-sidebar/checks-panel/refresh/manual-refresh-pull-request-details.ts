@@ -1,5 +1,6 @@
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
+import { githubPRCommentsCacheKey } from '@/store/github/comments/pr-comment-cache'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
@@ -17,8 +18,9 @@ export function loadRefreshedPullRequestDetails(
   {
     checksRead,
     commentsRead,
-    readTracking
-  }: Pick<ChecksPanelGroups, 'checksRead' | 'commentsRead' | 'readTracking'>,
+    readTracking,
+    eligibility
+  }: Pick<ChecksPanelGroups, 'checksRead' | 'commentsRead' | 'readTracking' | 'eligibility'>,
   repo: NonNullable<ChecksPanelGroups['workspace']['repo']>,
   branch: string,
   refreshedPR: PRInfo,
@@ -26,7 +28,7 @@ export function loadRefreshedPullRequestDetails(
   isCurrentComments: () => boolean = isCurrent
 ) {
   const { setChecks, setChecksError, setChecksLoading } = checksRead
-  const { setComments, setCommentsLoading } = commentsRead
+  const { failCommentsRead, setComments, setCommentsLoading } = commentsRead
   const { pollIntervalRef, prevChecksRef } = readTracking
   const { fetchPRChecks, readPRComments: fetchPRComments } = appStoreActions
   const repoOptions = { repoId: repo.id, repoOwnerExecutionHostId: getRepoExecutionHostId(repo) }
@@ -68,6 +70,12 @@ export function loadRefreshedPullRequestDetails(
   setChecksLoading(true)
   const generation = ++commentsRead.commentsLoadingGenerationRef.current
   setCommentsLoading(true)
+  const refreshedCommentsCacheKey = githubPRCommentsCacheKey(
+    repo,
+    refreshedPR.number,
+    refreshedPR.prRepo
+  )
+  const preserveCurrentComments = refreshedCommentsCacheKey === eligibility.commentsCacheKey
   const refreshedComments = fetchPRComments(repo.path, refreshedPR.number, {
     ...repoOptions,
     prRepo: refreshedPR.prRepo,
@@ -75,7 +83,15 @@ export function loadRefreshedPullRequestDetails(
     wakeWslDistro: true
   }).then(
     (result) => {
-      if (isCurrent()) {
+      if (!isCurrent()) {
+        return
+      }
+      if (result === null) {
+        failCommentsRead({
+          cacheKey: refreshedCommentsCacheKey,
+          preserveCurrent: preserveCurrentComments
+        })
+      } else {
         setComments(result)
       }
     },
@@ -84,7 +100,11 @@ export function loadRefreshedPullRequestDetails(
         return
       }
       console.warn('Failed to fetch PR comments:', err)
-      setComments(null)
+      failCommentsRead({
+        cacheKey: refreshedCommentsCacheKey,
+        error: checksPanelLoadErrorMessage(err, repoOptions.repoOwnerExecutionHostId),
+        preserveCurrent: preserveCurrentComments
+      })
     }
   )
   return Promise.all([

@@ -63,6 +63,8 @@ export type GitHubSlice = {
   issueCache: Record<string, CacheEntry<IssueInfo>>
   checksCache: Record<string, CacheEntry<PRCheckDetail[]>>
   commentsCache: Record<string, CacheEntry<PRComment[]>>
+  /** Confirmed posts made while commentsCache had no full list; fallback on failed reload only. */
+  uncachedPostedPRComments: Record<string, CacheEntry<PRComment[]>>
   /** Resolve/unresolve requests in flight: comments cacheKey + threadId -> threadId. */
   reviewThreadResolutionsInFlight: Record<string, string>
   prRefreshSequences: Record<string, number>

@@ -74,7 +74,6 @@ export function PRCommentsList(
     now
   } = useCommentsListState(props)
   const showLoading = loadingSkeleton && !isAddingComment
-  const emptyReadError = comments.length === 0 ? commentsError : null
   return (
     <div className="border-t border-border">
       <div
@@ -144,15 +143,21 @@ export function PRCommentsList(
         {showLoading && <CommentsAudienceLoading presentation={presentation} />}
       </div>
 
-      {emptyReadError && (
-        <div role="alert" className="px-3 py-5 text-[11px] break-words text-destructive">
-          {emptyReadError}
+      {commentsError && (
+        <div
+          role="alert"
+          className={cn(
+            'px-3 text-2xs break-words text-destructive',
+            comments.length > 0 ? 'border-b border-border/50 bg-destructive/10 py-2' : 'py-5'
+          )}
+        >
+          {commentsError}
         </div>
       )}
       {showLoading ? (
         <CommentsListLoading presentation={presentation} />
       ) : comments.length === 0 ? (
-        !emptyReadError &&
+        !commentsError &&
         commentsRead &&
         !onAddComment && (
           <div className="flex items-center justify-center py-5 text-[11px] text-muted-foreground">

@@ -1,6 +1,10 @@
-import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { GitHubCommentResult, PRComment } from '#shared/github/comments/comment-types'
+import type {
+  GitHubCommentResult,
+  GitHubReactionContent,
+  PRComment
+} from '#shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
@@ -9,7 +13,12 @@ import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '../../../runtime/rpc/calls/remembered-runtime-write'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
-import { hasUsableCommentPayload, mergePRCommentIntoList } from './pr-comment-cache'
+import {
+  hasUsableCommentPayload,
+  mergePRCommentIntoList,
+  patchUncachedPostedPRComment,
+  recordUncachedPostedPRComment
+} from './pr-comment-cache'
 import {
   inflightCommentsRequests,
   pendingPRCommentReactions
@@ -19,6 +28,35 @@ import {
   getGitHubSourceTarget,
   getGitHubWorkItemRequestContext
 } from '../work-items/work-item-routing'
+
+function applyReactionToCommentsCaches(
+  state: AppState,
+  cacheKey: string,
+  reactionSubjectId: string,
+  content: GitHubReactionContent,
+  viewerReacted: boolean
+): Partial<AppState> | AppState {
+  const entry = state.commentsCache[cacheKey]
+  if (entry?.data) {
+    return {
+      commentsCache: {
+        ...state.commentsCache,
+        [cacheKey]: {
+          ...entry,
+          data: setReactionOnSubject(entry.data, reactionSubjectId, content, viewerReacted)
+        }
+      }
+    }
+  }
+  const nextUncached = patchUncachedPostedPRComment(
+    state.uncachedPostedPRComments,
+    cacheKey,
+    (entries) => setReactionOnSubject(entries, reactionSubjectId, content, viewerReacted)
+  )
+  return nextUncached === state.uncachedPostedPRComments
+    ? state
+    : { uncachedPostedPRComments: nextUncached }
+}
 
 export const createCommentMutationActions = (
   set: AppStoreSet,
@@ -102,7 +140,13 @@ export const createCommentMutationActions = (
         const entry = s.commentsCache[cacheKey]
         // Never create a partial cache entry when no full list is loaded.
         if (!entry?.data) {
-          return s
+          return {
+            uncachedPostedPRComments: recordUncachedPostedPRComment(
+              s.uncachedPostedPRComments,
+              cacheKey,
+              comment
+            )
+          }
         }
         return {
           commentsCache: {
@@ -149,21 +193,9 @@ export const createCommentMutationActions = (
         hasRepoOwner: repo !== undefined
       })
       const applyToCache = (viewerReacted: boolean): void => {
-        set((state) => {
-          const entry = state.commentsCache[cacheKey]
-          if (!entry?.data) {
-            return state
-          }
-          return {
-            commentsCache: {
-              ...state.commentsCache,
-              [cacheKey]: {
-                ...entry,
-                data: setReactionOnSubject(entry.data, reactionSubjectId, content, viewerReacted)
-              }
-            }
-          }
-        })
+        set((state) =>
+          applyReactionToCommentsCaches(state, cacheKey, reactionSubjectId, content, viewerReacted)
+        )
       }
       applyToCache(reacted)
 

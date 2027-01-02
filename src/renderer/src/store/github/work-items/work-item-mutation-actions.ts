@@ -135,6 +135,7 @@ export const createWorkItemMutationActions = (
       const issues = evictRepoCacheEntries(s.issueCache, eviction)
       const checks = evictRepoCacheEntries(s.checksCache, eviction)
       const comments = evictRepoCacheEntries(s.commentsCache, eviction)
+      const uncachedPosted = evictRepoCacheEntries(s.uncachedPostedPRComments, eviction)
       const updates: Partial<AppState> = {}
 
       if (workItems.evicted) {
@@ -152,6 +153,9 @@ export const createWorkItemMutationActions = (
       }
       if (comments.evicted) {
         updates.commentsCache = comments.cache
+      }
+      if (uncachedPosted.evicted) {
+        updates.uncachedPostedPRComments = uncachedPosted.cache
       }
 
       return updates

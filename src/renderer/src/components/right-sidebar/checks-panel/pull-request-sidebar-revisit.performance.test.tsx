@@ -732,4 +732,71 @@ describe('pull request sidebar revisit panel policy', () => {
     expectZero(counts, baseline)
     expect(commentIds(obs)).toEqual([301, 302])
   })
+
+  it('keeps posted comments and flags failure when reload fails after cache clear', async () => {
+    const threadComment: PRComment = {
+      ...COMMENT_SAMPLE[1],
+      threadId: 'thread-1',
+      path: 'src/app.ts',
+      line: 12
+    }
+    const { ghApi } = setupIpcHarness({ comments: [COMMENT_SAMPLE[0], threadComment] })
+    const obs = await mountWarm(seedOne('wt-failed-reload'))
+    act(() => useAppStore.getState().refreshAllGitHub())
+    await act(() => obs.groups!.commentActions.handleAddPRComment('Follow-up'))
+    await act(() => obs.groups!.commentActions.handleReplyToComment(threadComment, 'Reply'))
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    ghApi.prComments.mockRejectedValueOnce(new Error('GitHub API unavailable'))
+    await act(() => obs.groups!.manualRefresh.handleRefresh())
+    await tick()
+    expect(commentIds(obs)).toEqual([101, 102, 301, 302])
+    expect(obs.groups?.commentsRead.commentsUnavailable).toBe(true)
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    ghApi.prComments.mockResolvedValueOnce([
+      COMMENT_SAMPLE[0],
+      threadComment,
+      makeComment(301, 'alex', 'Follow-up'),
+      { ...makeComment(302, 'alex', 'Reply'), threadId: 'thread-1', path: 'src/app.ts', line: 12 }
+    ])
+    await act(() => obs.groups!.reviewData.fetchComments({ force: true }))
+    await tick()
+    expect(commentIds(obs)).toEqual([101, 102, 301, 302])
+    expect(obs.groups?.commentsRead.commentsUnavailable).toBe(false)
+    expect(useAppStore.getState().uncachedPostedPRComments).toEqual({})
+  })
+
+  it('keeps uncached posted comments across reopen and switch on failed reload', async () => {
+    const { ghApi } = setupIpcHarness({ comments: COMMENT_SAMPLE })
+    const [wtA, wtB] = seedPRs([
+      ['wt-reopen-a', 'feature-42', makePR(42), 'head-a'],
+      ['wt-reopen-b', 'feature-99', makePR(99), 'head-b']
+    ])
+    const obs = await mountWarm(wtA)
+    act(() => useAppStore.getState().refreshAllGitHub())
+    await act(() => obs.groups!.commentActions.handleAddPRComment('Kept across reopen'))
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    ghApi.prComments.mockRejectedValueOnce(new Error('timeout'))
+    await leaveAndReturn(wtA, obs, 50, true)
+    expect([commentIds(obs), obs.groups?.commentsRead.commentsUnavailable]).toEqual([[301], true])
+    expect(useAppStore.getState().commentsCache).toEqual({})
+
+    ghApi.prComments.mockRejectedValueOnce(new Error('timeout'))
+    await showProbe(wtB, obs)
+    expect([commentIds(obs), obs.groups?.commentsRead.commentsUnavailable]).toEqual([[], true])
+
+    ghApi.prComments.mockRejectedValueOnce(new Error('timeout'))
+    await showProbe(wtA, obs)
+    expect([commentIds(obs), obs.groups?.commentsRead.commentsUnavailable]).toEqual([[301], true])
+
+    await act(() =>
+      obs.groups!.commentActions.handleDeleteComment(obs.groups!.commentsRead.comments[0])
+    )
+    expect(useAppStore.getState().uncachedPostedPRComments).toEqual({})
+    ghApi.prComments.mockRejectedValueOnce(new Error('timeout'))
+    await leaveAndReturn(wtA, obs, 50, true)
+    expect([commentIds(obs), obs.groups?.commentsRead.commentsUnavailable]).toEqual([[], true])
+  })
 })

@@ -1,12 +1,46 @@
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
+import { githubPRCommentsCacheKey } from '@/store/github/comments/pr-comment-cache'
 import { useCallback } from 'react'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
 import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
+
+function settleLinkedPRCommentsRead({
+  failCommentsRead,
+  setComments,
+  repo,
+  refreshedPR,
+  currentCommentsCacheKey,
+  result,
+  error
+}: {
+  failCommentsRead: ChecksPanelGroups['commentsRead']['failCommentsRead']
+  setComments: ChecksPanelGroups['commentsRead']['setComments']
+  repo: NonNullable<ChecksPanelGroups['workspace']['repo']>
+  refreshedPR: PRInfo
+  currentCommentsCacheKey: string
+  result?: PRComment[] | null
+  error?: unknown
+}): void {
+  if (error === undefined && result !== null && result !== undefined) {
+    setComments(result)
+    return
+  }
+  const cacheKey = githubPRCommentsCacheKey(repo, refreshedPR.number, refreshedPR.prRepo)
+  failCommentsRead({
+    cacheKey,
+    ...(error !== undefined
+      ? { error: checksPanelLoadErrorMessage(error, getRepoExecutionHostId(repo)) }
+      : {}),
+    preserveCurrent: cacheKey === currentCommentsCacheKey
+  })
+}
 
 /** Reloads the panel for a GitHub PR the user just linked, before React sees the new link. */
 export function useLinkedGitHubPullRequestRefresh({
@@ -16,15 +50,23 @@ export function useLinkedGitHubPullRequestRefresh({
   commentsRead,
   readTracking,
   review,
+  eligibility,
   activeRead
 }: Pick<
   ChecksPanelGroups,
-  'workspace' | 'panel' | 'checksRead' | 'commentsRead' | 'readTracking' | 'review' | 'activeRead'
+  | 'workspace'
+  | 'panel'
+  | 'checksRead'
+  | 'commentsRead'
+  | 'readTracking'
+  | 'review'
+  | 'eligibility'
+  | 'activeRead'
 >) {
   const { activeWorktree, activeWorktreeId, branch, repo } = workspace
   const { panelContextKey, panelContextKeyRef } = panel
   const { setChecks, setChecksError, setChecksLoading } = checksRead
-  const { setComments, setCommentsError, setCommentsLoading } = commentsRead
+  const { failCommentsRead, setComments, setCommentsError, setCommentsLoading } = commentsRead
   const { asyncResultKeyRef } = readTracking
   const {
     fetchHostedReviewForBranch,
@@ -34,6 +76,7 @@ export function useLinkedGitHubPullRequestRefresh({
   } = appStoreActions
   const { linkedAzureDevOpsPR, linkedBitbucketPR, linkedGiteaPR, linkedGitLabMR, prCacheKey } =
     review
+  const { commentsCacheKey } = eligibility
   const { isCurrentAsyncResult, stateRequestKey } = activeRead
   // Read outside the callback so its deps name exactly what it uses.
   const activeWorktreeHead = activeWorktree?.head ?? null
@@ -152,7 +195,14 @@ export function useLinkedGitHubPullRequestRefresh({
                 .then(
                   (result) => {
                     if (isCurrentAsyncResult(refreshedRequestKey)) {
-                      setComments(result)
+                      settleLinkedPRCommentsRead({
+                        failCommentsRead,
+                        setComments,
+                        repo,
+                        refreshedPR,
+                        currentCommentsCacheKey: commentsCacheKey,
+                        result
+                      })
                     }
                   },
                   (err) => {
@@ -160,7 +210,14 @@ export function useLinkedGitHubPullRequestRefresh({
                       return
                     }
                     console.warn('Failed to fetch PR comments:', err)
-                    setComments(null)
+                    settleLinkedPRCommentsRead({
+                      failCommentsRead,
+                      setComments,
+                      repo,
+                      refreshedPR,
+                      currentCommentsCacheKey: commentsCacheKey,
+                      error: err
+                    })
                   }
                 )
                 .finally(() => {
@@ -212,6 +269,8 @@ export function useLinkedGitHubPullRequestRefresh({
       setChecks,
       setChecksError,
       panelContextKeyRef,
+      commentsCacheKey,
+      failCommentsRead,
       setComments,
       setCommentsError,
       stateRequestKey

@@ -26,6 +26,10 @@ import type {
 } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { PRComment } from '#shared/github/comments/comment-types'
+import {
+  mergeMissingPRComments,
+  readFreshUncachedPostedPRComments
+} from '@/store/github/comments/pr-comment-cache'
 import type { PRRefreshErrorType } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import type { PRCommentsListSelectionClearRequest } from '../comments/pr-comments-list-selection'
@@ -38,6 +42,47 @@ import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CHECKS: PRCheckDetail[] = []
 const EMPTY_COMMENTS: PRComment[] = []
+
+type CommentsReadState = {
+  data: PRComment[] | null | undefined
+  error: string | null
+  unavailable: boolean
+}
+
+type CommentsReadFailureOptions = {
+  cacheKey?: string
+  error?: string | null
+  preserveCurrent?: boolean
+}
+
+function nextCommentsReadState(
+  current: CommentsReadState,
+  next: SetStateAction<PRComment[]> | null | undefined
+): CommentsReadState {
+  if (typeof next !== 'function') {
+    const unavailable = next === null
+    return current.data === next && current.error === null && current.unavailable === unavailable
+      ? current
+      : { data: next, error: null, unavailable }
+  }
+  const data = next(current.data ?? EMPTY_COMMENTS)
+  if (current.data == null && data.length === 0) {
+    return current
+  }
+  return current.data === data ? current : { ...current, data }
+}
+
+function nextCommentsReadFailureState(
+  current: CommentsReadState,
+  fallbackComments: PRComment[] | undefined,
+  error: string | null,
+  preserveCurrent: boolean
+): CommentsReadState {
+  const data = mergeMissingPRComments(preserveCurrent ? current.data : null, fallbackComments)
+  return current.data === data && current.error === error && current.unavailable
+    ? current
+    : { data, error, unavailable: true }
+}
 
 export type { ChecksPanelHostTarget }
 
@@ -82,24 +127,29 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
     []
   )
   const [checksLoading, setChecksLoading] = useState(false)
-  const [{ data: commentsState, error: commentsError }, setCommentsRead] = useState<{
-    data: PRComment[] | null | undefined
-    error: string | null
-  }>({ data: undefined, error: null })
+  const [
+    { data: commentsState, error: commentsError, unavailable: commentsUnavailable },
+    setCommentsRead
+  ] = useState<CommentsReadState>({ data: undefined, error: null, unavailable: false })
   const comments = commentsState ?? EMPTY_COMMENTS
   const setCommentsError = useCallback((error: string | null) => {
     setCommentsRead((current) => (current.error === error ? current : { ...current, error }))
   }, [])
   const setComments = useCallback((next: SetStateAction<PRComment[]> | null | undefined) => {
-    setCommentsRead((current) => {
-      if (typeof next !== 'function') {
-        return current.data === next && current.error === null
-          ? current
-          : { data: next, error: null }
-      }
-      const data = next(current.data ?? EMPTY_COMMENTS)
-      return current.data == null && data.length === 0 ? current : { data, error: null }
-    })
+    setCommentsRead((current) => nextCommentsReadState(current, next))
+  }, [])
+  const failCommentsRead = useCallback((options?: CommentsReadFailureOptions) => {
+    const fallbackComments = options?.cacheKey
+      ? readFreshUncachedPostedPRComments(
+          useAppStore.getState().uncachedPostedPRComments,
+          options.cacheKey
+        )
+      : undefined
+    const error = options?.error ?? null
+    const preserveCurrent = options?.preserveCurrent ?? true
+    setCommentsRead((current) =>
+      nextCommentsReadFailureState(current, fallbackComments, error, preserveCurrent)
+    )
   }, [])
   const [commentsLoading, setCommentsLoading] = useState(false)
   const commentsLoadingGenerationRef = useRef(0)
@@ -301,8 +351,9 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
     commentsRead: {
       comments,
       commentsLoaded: commentsState != null,
-      commentsUnavailable: commentsState === null,
+      commentsUnavailable,
       setComments,
+      failCommentsRead,
       commentsError,
       setCommentsError,
       commentsLoading,

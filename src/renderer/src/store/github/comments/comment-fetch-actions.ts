@@ -11,7 +11,7 @@ import {
   pendingPRCommentReactions,
   type PRCommentReactionChange
 } from '../requests/request-coordination'
-import { mergePRCommentIntoList } from './pr-comment-cache'
+import { clearUncachedPostedPRComment, mergePRCommentIntoList } from './pr-comment-cache'
 import { keepKnownReviewThreads } from '#shared/github/comments/keep-known-review-threads'
 import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
@@ -132,12 +132,18 @@ export const createCommentFetchActions = (
         for (const patch of patches) {
           comments = patch(comments)
         }
-        set((s) => ({
-          commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
-            data: comments,
-            fetchedAt: Date.now()
-          })
-        }))
+        set((s) => {
+          const nextUncached = clearUncachedPostedPRComment(s.uncachedPostedPRComments, cacheKey)
+          return {
+            commentsCache: withBoundedCacheEntry(s.commentsCache, cacheKey, {
+              data: comments,
+              fetchedAt: Date.now()
+            }),
+            ...(nextUncached !== s.uncachedPostedPRComments
+              ? { uncachedPostedPRComments: nextUncached }
+              : {})
+          }
+        })
         return comments
       } catch (err) {
         const cachedComments = get().commentsCache[cacheKey]?.data
