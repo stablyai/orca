@@ -44,6 +44,8 @@ jobs:
         HOLD: '${{ matrix.job.hold }}',
         PRESS: '${{ matrix.job.press }}',
         COLD: '${{ matrix.job.cold }}',
+        HOW: '${{ matrix.job.how }}',
+        LONG: '${{ matrix.job.long }}',
         MINUTES: '${{ matrix.job.minutes }}',
         TMO: '19000'
       }
@@ -63,7 +65,7 @@ jobs:
           sudo loginctl enable-linger runner; sleep 3
           (cd lab/app; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1)
           (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
-      - run: lab/app/session.sh move move node; tail -3 ~/out/move/driver.log
+      - run: W=${{ matrix.job.what || 'move' }}; lab/app/session.sh $W $W node; tail -3 ~/out/$W/driver.log
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'move-${{ matrix.job.name }}', path: ~/out, retention-days: 14 }

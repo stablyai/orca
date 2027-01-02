@@ -1,20 +1,19 @@
 [
   {
-    "name": "329-tenth",
-    "versions": "1.4.322 1.4.323 1.4.329",
+    "versions": "1.4.329 1.4.330",
     "plan": "oneway",
-    "copy": "ready",
+    "copy": "mix",
     "slow": "",
-    "nocopy": "0 1",
+    "nocopy": "",
     "drop": "",
     "hold": "",
     "press": "",
-    "cold": "15 0.1",
-    "minutes": 40
+    "cold": "",
+    "minutes": 40,
+    "name": "330-mix"
   },
   {
-    "name": "329-third",
-    "versions": "1.4.322 1.4.323 1.4.329",
+    "versions": "1.4.329 1.4.330",
     "plan": "oneway",
     "copy": "ready",
     "slow": "",
@@ -22,33 +21,39 @@
     "drop": "",
     "hold": "",
     "press": "",
-    "cold": "15 0.3",
-    "minutes": 40
+    "cold": "",
+    "minutes": 40,
+    "name": "330-nocopy"
   },
   {
-    "name": "328-tenth",
-    "versions": "1.4.322 1.4.323 1.4.328",
-    "plan": "oneway",
-    "copy": "ready",
+    "versions": "1.4.329",
+    "plan": "swap",
+    "copy": "",
     "slow": "",
-    "nocopy": "0 1",
+    "nocopy": "",
     "drop": "",
     "hold": "",
     "press": "",
-    "cold": "15 0.1",
-    "minutes": 40
+    "cold": "",
+    "minutes": 40,
+    "name": "click",
+    "what": "update",
+    "how": "click",
+    "long": "1"
   },
   {
-    "name": "328-twentieth",
-    "versions": "1.4.322 1.4.323 1.4.328",
-    "plan": "oneway",
-    "copy": "ready",
+    "versions": "1.4.329",
+    "plan": "swap",
+    "copy": "",
     "slow": "",
-    "nocopy": "0 1",
+    "nocopy": "",
     "drop": "",
     "hold": "",
     "press": "",
-    "cold": "15 0.05",
-    "minutes": 40
+    "cold": "",
+    "minutes": 40,
+    "name": "wait",
+    "what": "update",
+    "how": "wait"
   }
 ]
