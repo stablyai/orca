@@ -354,6 +354,7 @@ function BotItemGroup({
       listItem={tabbable === undefined}
       searchMatch={searchMatches?.get(item.uid)}
       enterTarget={enterTargetUid === item.uid}
+      offline={offline}
     />
   )
   const fresh = closed ? items.filter(owner.isUnseen) : []

@@ -2048,6 +2048,10 @@
         "moveCount_one": "Move {{count}} item to",
         "moveCount_other": "Move {{count}} items to"
       },
+      "row": {
+        "activeWorkers_one": "{{count}} active worker",
+        "activeWorkers_other": "{{count}} active workers"
+      },
       "snooze": {
         "inHours_one": "In {{count}} hour",
         "inHours_other": "In {{count}} hours",

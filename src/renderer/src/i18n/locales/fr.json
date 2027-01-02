@@ -34245,6 +34245,9 @@
       },
       "homeChat": "Home Chat",
       "row": {
+        "activeWorkers_one": "{{count}} worker actif",
+        "activeWorkers_many": "{{count}} workers actifs",
+        "activeWorkers_other": "{{count}} workers actifs",
         "cancel": "Annuler",
         "done": "Marquer comme terminé",
         "more": "Plus",

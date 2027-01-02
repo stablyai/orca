@@ -33512,6 +33512,8 @@
         "moveTo": "移至"
       },
       "row": {
+        "activeWorkers_one": "{{count}} 个活跃工作者",
+        "activeWorkers_other": "{{count}} 个活跃工作者",
         "cancel": "取消事项",
         "done": "完成",
         "more": "更多",

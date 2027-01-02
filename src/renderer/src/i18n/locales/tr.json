@@ -33084,6 +33084,8 @@
       },
       "loading": "Öğeler yükleniyor…",
       "row": {
+        "activeWorkers_one": "{{count}} etkin çalışan",
+        "activeWorkers_other": "{{count}} etkin çalışan",
         "cancel": "İptal et",
         "done": "Tamam",
         "more": "Daha fazla",

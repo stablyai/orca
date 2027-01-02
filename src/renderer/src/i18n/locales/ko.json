@@ -33906,6 +33906,8 @@
         "moveCount_one": "항목 {{count}}개를 다음으로 이동"
       },
       "row": {
+        "activeWorkers_one": "활성 워커 {{count}}개",
+        "activeWorkers_other": "활성 워커 {{count}}개",
         "cancel": "취소",
         "done": "완료",
         "more": "더 보기",

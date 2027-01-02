@@ -33947,6 +33947,8 @@
         "moveCount_one": "{{count}} 件の項目を移動"
       },
       "row": {
+        "activeWorkers_one": "アクティブなワーカー {{count}} 件",
+        "activeWorkers_other": "アクティブなワーカー {{count}} 件",
         "cancel": "キャンセル",
         "done": "完了",
         "more": "その他の操作",

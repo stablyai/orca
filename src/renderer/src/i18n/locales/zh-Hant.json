@@ -33692,6 +33692,8 @@
         "moveCount_one": "將 {{count}} 個項目移到"
       },
       "row": {
+        "activeWorkers_one": "{{count}} 個活躍工作者",
+        "activeWorkers_other": "{{count}} 個活躍工作者",
         "cancel": "取消",
         "done": "完成",
         "more": "更多",

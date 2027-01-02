@@ -34482,6 +34482,10 @@
       },
       "loading": "Загрузка элементов…",
       "row": {
+        "activeWorkers_one": "{{count}} активный исполнитель",
+        "activeWorkers_few": "{{count}} активных исполнителя",
+        "activeWorkers_many": "{{count}} активных исполнителей",
+        "activeWorkers_other": "{{count}} активных исполнителя",
         "cancel": "Отменить",
         "done": "Готово",
         "more": "Ещё",

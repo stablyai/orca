@@ -33649,6 +33649,8 @@
         "moveTo": "Verschieben nach"
       },
       "row": {
+        "activeWorkers_one": "{{count}} aktiver Worker",
+        "activeWorkers_other": "{{count}} aktive Worker",
         "cancel": "Abbrechen",
         "done": "Als erledigt markieren",
         "more": "Mehr",

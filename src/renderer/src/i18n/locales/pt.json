@@ -34213,6 +34213,9 @@
       },
       "loading": "Carregando itens…",
       "row": {
+        "activeWorkers_one": "{{count}} worker ativo",
+        "activeWorkers_many": "{{count}} workers ativos",
+        "activeWorkers_other": "{{count}} workers ativos",
         "cancel": "Cancelar",
         "done": "Concluído",
         "more": "Mais",

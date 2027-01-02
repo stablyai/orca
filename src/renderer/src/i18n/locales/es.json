@@ -34549,6 +34549,9 @@
         "moveTo": "Mover a"
       },
       "row": {
+        "activeWorkers_one": "{{count}} trabajador activo",
+        "activeWorkers_many": "{{count}} trabajadores activos",
+        "activeWorkers_other": "{{count}} trabajadores activos",
         "cancel": "Cancelar",
         "done": "Marcar como hecho",
         "more": "Más",

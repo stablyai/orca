@@ -9,6 +9,7 @@ import { LinkedWorkerStates } from './bot-items-linked-worker-states'
 import { botItemWorkerRow } from '#shared/bots/items/bot-item-link-rows'
 import { BotItemSchema } from '#shared/bots/items/bot-item-schema'
 import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import { botItemActiveWorkerCount } from '#shared/bots/items/bot-item-active-workers'
 import { botItemHasLiveWake, isBotItemLive } from '#shared/bots/items/bot-items'
 import { BotItemLinkJoin } from './bot-items-link-join'
 
@@ -40,6 +41,7 @@ it('preserves a resting follow-up across the item wire without settling its disp
   const item = BotItemSchema.parse(makeTestBotItem(1, { links: [link] }))
   const [worker] = item.links
   expect(isBotItemLive(item)).toBe(false)
+  expect(botItemActiveWorkerCount(item)).toBe(0)
   expect(botItemHasLiveWake(item)).toBe(true)
   expect(worker?.kind === 'dispatch' && botItemWorkerRow(worker)).toMatchObject({
     dispatchId: 'follow-up',
@@ -855,5 +857,78 @@ describe('item worker links', () => {
     const reads = await join.readLinkedWorkers(refs)
     expect(peak).toBe(12)
     expect(reads.size).toBe(12)
+  })
+
+  it('projects active, idle, settled, unknown, remote, and follow-up workers into an accurate active count', () => {
+    const join = newJoin()
+    const makeWorker = (overrides: Partial<BotWorkWorker>): BotWorkWorker => ({
+      dispatchId: 'd-default',
+      taskId: 'task-1',
+      title: 'Worker',
+      agent: 'codex',
+      state: 'working',
+      stopped: false,
+      startFailed: false,
+      host: 'local',
+      hostName: null,
+      worktreeId: null,
+      startedAt: 1,
+      settledAt: null,
+      ...overrides
+    })
+    const makeRead = (worker: BotWorkWorker | null) => ({ worker, report: null, pr: null })
+    const links = [
+      // Follow-up chain with both ancestor and head linked: counts once.
+      join.linkView(
+        { itemUid: 'uid-1', kind: 'dispatch', ref: 'd-orig', addedEvent: 1 },
+        makeRead(makeWorker({ dispatchId: 'd-follow', state: 'working' }))
+      ),
+      join.linkView(
+        { itemUid: 'uid-1', kind: 'dispatch', ref: 'd-follow', addedEvent: 2 },
+        makeRead(makeWorker({ dispatchId: 'd-follow', state: 'working' }))
+      ),
+      // Active remote/paired-server worker counts alongside local workers.
+      join.linkView(
+        { itemUid: 'uid-1', kind: 'dispatch', ref: 'd-remote', addedEvent: 3 },
+        makeRead(
+          makeWorker({
+            dispatchId: 'd-remote',
+            state: 'working',
+            host: 'studio',
+            hostName: 'Mac Studio'
+          })
+        )
+      ),
+      // Resting/idle, completed, failed, stopped, missing, and unknown workers are all excluded.
+      join.linkView(
+        { itemUid: 'uid-1', kind: 'dispatch', ref: 'd-idle', addedEvent: 4 },
+        makeRead(makeWorker({ dispatchId: 'd-idle', state: 'working', turnEnded: true }))
+      ),
+      join.linkView(
+        { itemUid: 'uid-1', kind: 'dispatch', ref: 'd-done', addedEvent: 5 },
+        makeRead(makeWorker({ dispatchId: 'd-done', state: 'completed', settledAt: 2 }))
+      ),
+      join.linkView(
+        { itemUid: 'uid-1', kind: 'dispatch', ref: 'd-fail', addedEvent: 6 },
+        makeRead(makeWorker({ dispatchId: 'd-fail', state: 'failed', settledAt: 2 }))
+      ),
+      join.linkView(
+        { itemUid: 'uid-1', kind: 'dispatch', ref: 'd-stop', addedEvent: 7 },
+        makeRead(
+          makeWorker({ dispatchId: 'd-stop', state: 'working', stopped: true, settledAt: 2 })
+        )
+      ),
+      join.linkView(
+        { itemUid: 'uid-1', kind: 'dispatch', ref: 'd-missing', addedEvent: 8 },
+        makeRead(null)
+      ),
+      join.linkView(
+        { itemUid: 'uid-1', kind: 'dispatch', ref: 'd-unknown', addedEvent: 9 },
+        undefined
+      )
+    ]
+    const parsed = BotItemSchema.parse(makeTestBotItem(42, { status: 'working', links }))
+    expect(botItemActiveWorkerCount(parsed)).toBe(2)
+    expect(botItemActiveWorkerCount({ ...parsed, status: 'done' })).toBe(0)
   })
 })
