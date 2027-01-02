@@ -20,6 +20,8 @@ Value: per runner, arm minus `node`; mean and 95 % t interval over the runners. 
 1. after 6.5 min rest, 2. with the usage and history helpers running, 3. after use and another 6.5 min rest.
 Passes if the upper end of the interval is at or below +5 MB in all three. Fails if in any of them the whole interval is above +5 MB.
 Otherwise unanswered. Private memory, program pages and page cache of the files are shown apart.
+Shown beside it in every table, never in place of the PSS verdict: what the kernel holds for the service's group (memory.current, split
+into private and file pages). A method that lowers PSS but not this number is called "counted only".
 Check on the trick itself: MemAvailable, Slab and PageTables of the machine at the same moments. If the whole interval says that the
 machine has more than 5 MB less available than with Node, the combination fails whatever PSS says.
 

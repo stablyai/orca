@@ -39,6 +39,14 @@ res.firstKey = await key('s0'); core('b'); const ks: number[] = []; for (let i =
 client.notify('write', { sessionId: 's0', data: '\x15' }); await sleep(200); { const a = faults(); res.open6 = await open('s6'); const b = faults(); res.openFaults = [b.min - a.min, b.maj - a.maj] }
 { const a = faults(); setTimeout(() => {}, 0); const t = performance.now(); got.s1 = ''; client.notify('write', { sessionId: 's1', data: 'seq 1 300000; echo do""ne\r' }); await until('s1', (s) => s.includes('done'), 60000); res.floodMs = Math.round(performance.now() - t); const b = faults(); res.floodFaults = [b.min - a.min, b.maj - a.maj] }
 await sleep(3000); look('used'); if (process.env.REST2) { await sleep(+process.env.REST2 * 1000); const a = faults(); res.key2 = await key('s0'); const b = faults(); res.key2Faults = [b.min - a.min, b.maj - a.maj] }
+if (process.env.CAPS) {
+  const g = '/sys/fs/cgroup' + readFileSync(`/proc/${pid}/cgroup`, 'utf8').trim().split('::')[1]
+  if (!g.includes('/run-')) throw new Error(`not in its own group: ${g}`)
+  const st = () => { const o: any = Object.fromEntries(readFileSync(`${g}/memory.stat`, 'utf8').split('\n').map((l) => l.split(' '))); const m = (k: string) => Math.round(+o[k] / 104857.6) / 10; return { current: Math.round(+readFileSync(`${g}/memory.current`, 'utf8') / 104857.6) / 10, swap: Math.round(+readFileSync(`${g}/memory.swap.current`, 'utf8') / 104857.6) / 10, anon: m('anon'), file: m('file'), mapped: m('file_mapped'), refault: +o.workingset_refault_file + +o.workingset_refault_anon, pss: roll(pid, real).pss, available: +/MemAvailable:\s+(\d+)/.exec(readFileSync('/proc/meminfo', 'utf8'))![1] / 1024 } }
+  await sleep(20000); res.caps = [{ cap: 'none', ...st() }]
+  for (const cap of process.env.CAPS.split(',')) { writeFileSync(`${g}/memory.max`, `${cap}M`); await sleep(8000); const a = st(); const k: number[] = []; for (let i = 0; i < 10; i++) { await sleep(2000); k.push(await key('s0')) } const b = st(); res.caps.push({ cap, ...b, refault: b.refault - a.refault, keyMedian: k.sort((x, y) => x - y)[5], keyMax: k[9] }) }
+  writeFileSync(`${g}/memory.max`, 'max')
+}
 if (process.env.LATER) { await sleep(+process.env.LATER * 1000); look('later') }
 res.err = err.slice(0, 400); writeFileSync(`${out}/result.json`, JSON.stringify(res, null, 1)); console.log(JSON.stringify(res))
 if (err) console.error('stderr', err.slice(0, 500))
