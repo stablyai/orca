@@ -21,7 +21,7 @@ export type PluginDesktopSnapshot = {
 }
 
 export type PluginWindowAction = { pluginKey: string } & (
-  | { kind: 'view'; key: string; body: PluginViewRequestBody }
+  | { kind: 'view'; key: string; body: PluginViewRequestBody; timeoutMs?: number }
   | {
       kind: 'confirm'
       caller?: number

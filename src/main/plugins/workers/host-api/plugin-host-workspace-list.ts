@@ -6,31 +6,23 @@ import {
   PLUGIN_WORKSPACE_LIST_LIMIT,
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { isRepoHidden } from '../../../../shared/project/catalog/hidden-projects'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostServices } from './plugin-host-method-bindings'
+import type { PluginPairedRuntimeHosts } from './plugin-paired-runtime-hosts'
+import { listPluginRuntimeProjects } from './plugin-host-runtime-project-list'
+import {
+  fitsPluginProjectBounds,
+  projectPluginProjects,
+  type PluginProjectRow
+} from './plugin-project-listing'
 import type { PluginWslHosts } from './plugin-wsl-hosts'
 import { listPluginWslHostWorkspaces } from './plugin-wsl-host-workspace-list'
-import {
-  fitsPluginBounds,
-  PLUGIN_WORKSPACE_LABEL_MAX,
-  pluginRepoRow,
-  projectPluginWorkspaceListing
-} from './plugin-workspace-listing-rows'
+import { fitsPluginBounds, projectPluginWorkspaceListing } from './plugin-workspace-listing-rows'
 
 type WorkspaceList = PluginHostResult<'workspace.list'>
 type WorkspaceStatus = NonNullable<WorkspaceList['workspaces'][number]['status']>
 
-// The parts of each runtime answer `workspace.list` and `project.list` read; the rest is dropped.
-const projectListAnswer = lazyZodSchema(() =>
-  z.object({
-    repos: z.array(
-      // A malformed `hiddenAt` reads as shown, as Orca's sidebar reads it, not as a failed list.
-      pluginRepoRow.extend({ path: z.string(), hiddenAt: z.number().optional().catch(undefined) })
-    )
-  })
-)
+// The parts of each runtime answer `workspace.list` reads; the rest is dropped.
 const worktreePsAnswer = lazyZodSchema(() =>
   z.object({
     worktrees: z.array(
@@ -112,14 +104,6 @@ function workspaceStatuses(
   return entry.read
 }
 
-/** `project.list`'s host: `local` for this machine, else its `ssh:` or `runtime:` host. */
-function projectHostId(repo: {
-  executionHostId?: string | null
-  connectionId?: string | null
-}): string {
-  return getRepoExecutionHostId(repo)
-}
-
 /**
  * `workspace.list`: Git worktrees (and folder projects), then project-group folders, then with
  * `wsl` the same of each running WSL host. With `includeStatus`, each of this Orca's own rows it
@@ -174,22 +158,40 @@ export async function listPluginWorkspaces(
 
 /** `project.list`: the repositories and folders `repo.list` shows, which hides retired rows. */
 export async function listPluginProjects(
-  call: PluginRuntimeRpc
+  call: PluginRuntimeRpc,
+  remote: { pairedRuntimes?: PluginPairedRuntimeHosts | null; signal?: AbortSignal } = {}
 ): Promise<PluginHostResult<'project.list'>> {
-  const { repos } = projectListAnswer.parse(await call('repo.list', {}))
-  const candidates = repos.slice(0, PLUGIN_PROJECT_LIST_LIMIT).map((repo) => ({
-    id: repo.id,
-    name: (repo.displayName ?? '').slice(0, PLUGIN_WORKSPACE_LABEL_MAX),
-    kind: repo.kind === 'folder' ? ('folder' as const) : ('git' as const),
-    hostId: projectHostId(repo),
-    path: repo.path,
-    hidden: isRepoHidden(repo)
-  }))
-  const projects = candidates.filter(
-    (project) => project.id.length > 0 && fitsPluginBounds(project)
+  const [local, runtime] = await Promise.all([
+    call('repo.list', {}).then(projectPluginProjects),
+    listPluginRuntimeProjects(remote.pairedRuntimes, remote.signal)
+  ])
+  const runtimeByKey = new Map(
+    runtime.hosts.flatMap(({ projects }) =>
+      projects.map((project) => [`${project.hostId}\n${project.id}`, project] as const)
+    )
   )
+  const placed = new Set<PluginProjectRow>()
+  const localRows = local.projects.map((project) => {
+    const authoritative = runtimeByKey.get(`${project.hostId}\n${project.id}`)
+    if (authoritative) {
+      placed.add(authoritative)
+      return authoritative
+    }
+    return project
+  })
+  const remoteRows = runtime.hosts.flatMap(({ projects }) =>
+    projects.filter((project) => !placed.has(project))
+  )
+  const candidates = [...localRows, ...remoteRows].slice(0, PLUGIN_PROJECT_LIST_LIMIT)
+  const projects = candidates.filter(fitsPluginProjectBounds)
   return {
     projects,
-    truncated: repos.length > PLUGIN_PROJECT_LIST_LIMIT || projects.length < candidates.length
+    truncated:
+      local.truncated ||
+      runtime.hostsTruncated ||
+      runtime.hosts.some(({ truncated }) => truncated) ||
+      localRows.length + remoteRows.length > candidates.length ||
+      projects.length < candidates.length,
+    ...(runtime.skipped.length > 0 ? { skippedHosts: runtime.skipped } : {})
   }
 }

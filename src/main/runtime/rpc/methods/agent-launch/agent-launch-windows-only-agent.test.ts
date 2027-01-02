@@ -19,6 +19,7 @@ import {
 } from './agent-launch-failure-code'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 import { agentLaunchWorkspaceFactory } from './agent-launch-worktree-creation'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 
 function contextOf<T>(runtime: T): HostLaunchContext {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a launch refused before its spawn reads only the runtime each test gives.
@@ -106,6 +107,39 @@ it.each<
 
   expect(mapDispatcherError(request, { runtimeId: 'host' }, answer)).toMatchObject({
     error: expected
+  })
+})
+
+it('preserves the partial worktree id when Git times out during an agent launch', async () => {
+  const runtime = {
+    showRepo: async () => ({ id: 'repo', path: '/home/dev/app', kind: 'git' }),
+    parts: {
+      commands: { automations: {} },
+      workspaceCreation: {
+        createManagedWorktree: async (args: RuntimeManagedWorktreeCreateArgs) => {
+          args.onUnregisteredCheckoutLeft?.('repo::/home/dev/slow')
+          throw new GitCommandTimeoutError(180_000)
+        }
+      }
+    }
+  }
+  const context = contextOf(runtime)
+  const failed = await agentLaunchWorkspaceFactory(context, 'claude')
+    .createWorktree({ create: { repo: 'id:repo', name: 'slow' }, startupAgent: 'claude' })
+    .catch((error: unknown) => error)
+  const request = { id: '1', authToken: 't', method: 'agent.launch' }
+
+  expect(
+    mapDispatcherError(request, { runtimeId: 'host' }, new AgentLaunchExecutionError(failed, null))
+  ).toMatchObject({
+    error: {
+      code: 'worktree_create_partial',
+      data: {
+        reason: 'git_timeout',
+        worktreeId: 'repo::/home/dev/slow',
+        timeoutMs: 180_000
+      }
+    }
   })
 })
 

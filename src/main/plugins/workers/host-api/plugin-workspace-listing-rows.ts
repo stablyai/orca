@@ -108,8 +108,7 @@ export function projectPluginWorkspaceListing(
       kind: folder ? ('folder' as const) : ('worktree' as const),
       name: worktree.displayName.slice(0, LABEL_MAX),
       project: repo?.displayName?.slice(0, LABEL_MAX) || null,
-      // This Orca's `project.list` does not list a WSL host's projects.
-      projectId: wslHostId ? null : worktree.repoId,
+      projectId: worktree.repoId,
       path: worktree.path,
       branch: folder ? null : (branchName(worktree.branch)?.slice(0, LABEL_MAX) ?? null),
       hostId: wslHostId ?? worktree.hostId ?? null

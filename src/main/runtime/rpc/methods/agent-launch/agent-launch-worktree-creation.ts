@@ -33,6 +33,8 @@ import {
 import type { AgentLaunchParams } from '#shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchFolderWorkspaceCreator } from './agent-launch-folder-workspace-creation'
 import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { WorktreeCreatePartialError } from '#shared/new-workspace/worktree-create-partial'
 
 type WorktreeCreateParams = Extract<
   AgentLaunchParams['target'],
@@ -74,6 +76,7 @@ export function agentLaunchWorkspaceFactory(
         startupAgent && toTerminalSessionOptionValues(options, startupAgent)
       let promptRodeLaunchCommand = false
       let startupTerminalCreation: RuntimeTerminalCreate | undefined
+      let unregisteredWorktreeId: string | undefined
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already validated by `AgentLaunch`; the executor only removed the reserved agent fields, so the rest of the payload is the parsed shape.
       const params = create as WorktreeCreateParams
       const { runtime } = context
@@ -138,7 +141,10 @@ export function agentLaunchWorkspaceFactory(
             refusal.onEffectLeft()
             onWorkspaceCreated?.(worktreeId)
           },
-          onUnregisteredCheckoutLeft: refusal.onEffectLeft,
+          onUnregisteredCheckoutLeft: (worktreeId) => {
+            unregisteredWorktreeId = worktreeId
+            refusal.onEffectLeft()
+          },
           onUnregisteredBranchLeft: refusal.onEffectLeft,
           // Chats have no startup command to sequence after setup; provision setup synchronously and return its completion token.
           awaitTerminalProvisioning: true,
@@ -168,6 +174,11 @@ export function agentLaunchWorkspaceFactory(
         }
       } catch (error) {
         releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
+        if (unregisteredWorktreeId && error instanceof GitCommandTimeoutError) {
+          throw new WorktreeCreatePartialError(unregisteredWorktreeId, error.timeoutMs, {
+            cause: error
+          })
+        }
         if (isFolderRepo(repo)) {
           // Its rollback does not report what it could not remove.
           throw error

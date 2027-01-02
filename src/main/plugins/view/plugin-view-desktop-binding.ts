@@ -28,11 +28,17 @@ export function pluginWindowContents(key: string = MAIN_WINDOW_KEY, reveal = fal
 
 const HOST_ACTION_TIMEOUT_MS = 10_000
 
-export function requestPluginHostAction(key: string, body: PluginViewRequestBody) {
+export function requestPluginHostAction(
+  key: string,
+  body: PluginViewRequestBody,
+  timeoutMs = HOST_ACTION_TIMEOUT_MS,
+  signal?: AbortSignal
+) {
   return requestPluginViewFromRenderer(
     pluginWindowContents(key, body.kind === 'open-folder-workspace'),
     body,
-    HOST_ACTION_TIMEOUT_MS
+    timeoutMs,
+    signal
   )
 }
 
@@ -50,9 +56,15 @@ export function bindPluginDesktopViews(
     setPluginHostRendererRequest(null)
     return
   }
-  setPluginHostRendererRequest(async (body) => {
+  setPluginHostRendererRequest(async (body, _pluginKey, scope, timeoutMs, signal) => {
+    scope.assertActive()
+    const activeSignal = signal ?? scope.signal
+    activeSignal?.throwIfAborted()
     const key = pluginHostWindowKey(runtime, body)
-    return requestPluginHostAction(key, body)
+    const reply = await requestPluginHostAction(key, body, timeoutMs, activeSignal)
+    scope.assertActive()
+    activeSignal?.throwIfAborted()
+    return reply
   })
   setPluginViewForRpc(async () => {
     const { listPluginsForClients } = await import('../discovery/plugin-client-list')

@@ -9,6 +9,7 @@ import {
 import { getPreferredPairedRuntimeConnection } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type {
+  RuntimeRequestGuard,
   RuntimeRpcFailure,
   RuntimeRpcResponse
 } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -133,6 +134,8 @@ type RelayedCall = {
   wakeBudget?: false
   orchestrationRequestId?: string
   signal?: AbortSignal
+  /** Rechecked on the paired machine's connection immediately before the request is written. */
+  prepareGuard?: RuntimeRequestGuard
   /** Called once the request is on the machine's socket. */
   onDispatched?: () => void
 }
@@ -202,7 +205,12 @@ export async function callRelayedWslHost<TResult = unknown>(
         ...(orchestrationRequestId ? { orchestrationRequestId } : {})
       },
       call.signal,
-      { idlePassive, responseTimeoutMs: budgets.responseTimeoutMs, onDispatched: call.onDispatched }
+      {
+        idlePassive,
+        responseTimeoutMs: budgets.responseTimeoutMs,
+        prepareGuard: call.prepareGuard,
+        onDispatched: call.onDispatched
+      }
     )
   } catch (error) {
     const stillStarting =

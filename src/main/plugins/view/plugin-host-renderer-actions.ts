@@ -13,20 +13,29 @@ import {
 } from '../workers/host-api/plugin-host-call-scope'
 
 type WslHosts = readonly PluginViewWslHost[] | null
+const RENDERER_REPLY_GRACE_MS = 500
 
 /** What a worker's `editor.open` and `commands.run` ask of Orca's window. */
 export type PluginHostRendererActions = {
   openFile(worktreeId: string, relativePath: string, wslHosts: WslHosts): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string, wslHosts: WslHosts): Promise<void>
-  openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts): Promise<void>
+  waitForWslHostWorkspace(
+    workspaceId: string,
+    wslHosts: WslHosts,
+    timeoutMs: number,
+    signal?: AbortSignal
+  ): Promise<void>
+  openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts, signal?: AbortSignal): Promise<void>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
 export type PluginHostRendererRequest = (
   body: PluginViewRequestBody,
   pluginKey: string,
-  scope: PluginHostCallScope
+  scope: PluginHostCallScope,
+  timeoutMs?: number,
+  signal?: AbortSignal
 ) => Promise<PluginViewReply> | null
 
 // Set by the desktop app's view binding (Electron stays out of this module); null in headless serve.
@@ -40,8 +49,15 @@ export function getPluginHostRendererActions(
   pluginKey: string,
   scope: PluginHostCallScope
 ): PluginHostRendererActions | null {
-  async function ask(body: PluginViewRequestBody): Promise<void> {
-    const pending = request?.(body, pluginKey, scope) ?? null
+  async function ask(
+    body: PluginViewRequestBody,
+    timeoutMs?: number,
+    signal?: AbortSignal
+  ): Promise<void> {
+    scope.assertActive()
+    const activeSignal = signal ?? scope.signal
+    activeSignal?.throwIfAborted()
+    const pending = request?.(body, pluginKey, scope, timeoutMs, activeSignal) ?? null
     if (!pending) {
       throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
     }
@@ -51,9 +67,13 @@ export function getPluginHostRendererActions(
       }
       throw new PluginHostCallError('unavailable', errorMessage(error))
     })
+    scope.assertActive()
+    activeSignal?.throwIfAborted()
     if (!reply.ok) {
       const unavailable =
-        reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE || reply.code === 'action_unavailable'
+        reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE ||
+        reply.code === 'workspace_not_found' ||
+        reply.code === 'action_unavailable'
       throw new PluginHostCallError(unavailable ? 'unavailable' : 'action_failed', reply.message)
     }
   }
@@ -64,8 +84,14 @@ export function getPluginHostRendererActions(
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId, wslHosts) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId, wslHosts }),
-        openWslHostWorkspace: (workspaceId, wslHosts) =>
-          ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts })
+        waitForWslHostWorkspace: (workspaceId, wslHosts, timeoutMs, signal) =>
+          ask(
+            { kind: 'wait-for-wsl-host-workspace', workspaceId, wslHosts, timeoutMs },
+            timeoutMs + RENDERER_REPLY_GRACE_MS,
+            signal
+          ),
+        openWslHostWorkspace: (workspaceId, wslHosts, signal) =>
+          ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts }, undefined, signal)
       }
     : null
 }

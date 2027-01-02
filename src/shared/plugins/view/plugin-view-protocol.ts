@@ -11,6 +11,7 @@ import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
 
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
+export const PLUGIN_VIEW_CANCEL_CHANNEL = 'plugins:viewCancel'
 /** A consented http(s) URL from a click on a plugin's Link or Markdown link control, for the
  *  window's link setting to route. */
 export const PLUGIN_OPEN_HTTP_LINK_CHANNEL = 'plugins:openHttpLink'
@@ -104,6 +105,13 @@ export type PluginViewRequestBody =
       workspaceId: string
       wslHosts: readonly PluginViewWslHost[] | null
     }
+  /** Waits until this window lists a just-created WSL workspace; it does not open it. */
+  | {
+      kind: 'wait-for-wsl-host-workspace'
+      workspaceId: string
+      wslHosts: readonly PluginViewWslHost[] | null
+      timeoutMs: number
+    }
 
 type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -114,6 +122,7 @@ type PluginViewReplay = {
 }
 
 export type PluginViewRequest = PluginViewRequestBody & { requestId: string }
+export type PluginViewCancelRequest = { requestId: string }
 
 export type PluginViewDrawnPanel = {
   /** CSS pixels in the window's viewport. */

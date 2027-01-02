@@ -32,6 +32,8 @@ import { pluginWorkspaceRuntimeHost } from './plugin-wsl-host-workspace-id'
 
 const api = PLUGIN_HOST_API
 const DEFAULT_READ_LINES = 200
+export const CREATED_WSL_WORKSPACE_LIST_TIMEOUT_MS = 2_000
+const OPENED_WSL_WORKSPACE_LIST_TIMEOUT_MS = 15_000
 
 // The parts of each runtime answer a host method reads; anything else is dropped.
 const folderUpdateAnswer = lazyZodSchema(() =>
@@ -84,6 +86,129 @@ async function runningWslHosts({ wslHosts }: PluginHostServices) {
   return (await wslHosts?.list().catch(() => null)) ?? null
 }
 
+type PluginWslHostSnapshot = Awaited<ReturnType<typeof runningWslHosts>>
+
+function workspaceWslHost(workspaceId: string, hosts: PluginWslHostSnapshot) {
+  const environmentId = pluginWorkspaceRuntimeHost(workspaceId)?.environmentId
+  return environmentId ? hosts?.find((host) => host.environmentId === environmentId) : undefined
+}
+
+function assertPluginCallActive(ctx: PluginHostMethodContext): void {
+  ctx.scope.signal?.throwIfAborted()
+  ctx.scope.assertActive()
+}
+
+async function waitForConnectingWslHost(
+  ctx: PluginHostMethodContext,
+  workspaceId: string,
+  initial: PluginWslHostSnapshot,
+  timeoutMs: number
+): Promise<PluginWslHostSnapshot> {
+  const { wslHosts } = ctx.services
+  const onChanged = wslHosts?.onChanged
+  if (!workspaceWslHost(workspaceId, initial)?.connecting || !onChanged || timeoutMs <= 0) {
+    return initial
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false
+    let checking = false
+    let checkAgain = false
+    let stop = () => {}
+    const signal = ctx.scope.signal
+    const finish = (outcome: () => void): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      stop()
+      signal?.removeEventListener('abort', abort)
+      outcome()
+    }
+    const abort = (): void =>
+      finish(() =>
+        reject(signal?.reason ?? new DOMException('The operation was aborted.', 'AbortError'))
+      )
+    const check = async (): Promise<void> => {
+      if (checking) {
+        checkAgain = true
+        return
+      }
+      checking = true
+      do {
+        checkAgain = false
+        try {
+          const current = await runningWslHosts(ctx.services)
+          if (settled) {
+            return
+          }
+          assertPluginCallActive(ctx)
+          const host = workspaceWslHost(workspaceId, current)
+          if (host?.running || !host?.connecting) {
+            finish(() => resolve(current))
+          }
+        } catch (error) {
+          finish(() => reject(error))
+        }
+      } while (!settled && checkAgain)
+      checking = false
+    }
+    const timer = setTimeout(
+      () =>
+        finish(() =>
+          reject(
+            new PluginHostCallError(
+              'unavailable',
+              'That WSL host is still connecting. Try opening the workspace again later.'
+            )
+          )
+        ),
+      timeoutMs
+    )
+    stop = onChanged(() => void check())
+    signal?.addEventListener('abort', abort, { once: true })
+    // Subscribe first, then reread: a Ready transition between the caller's read and here is kept.
+    void check()
+  })
+}
+
+/** Shows a WSL workspace in the caller's desktop window, after rechecking its approval. */
+export async function openPluginWslHostWorkspace(
+  ctx: PluginHostMethodContext,
+  workspaceId: string,
+  waitUntilListedMs = 0
+): Promise<void> {
+  const deadline = Date.now() + waitUntilListedMs
+  let wslHosts = await runningWslHosts(ctx.services)
+  assertPluginCallActive(ctx)
+  const actions = renderer(ctx.services)
+  if (waitUntilListedMs > 0) {
+    wslHosts = await waitForConnectingWslHost(
+      ctx,
+      workspaceId,
+      wslHosts,
+      Math.max(0, deadline - Date.now())
+    )
+    assertPluginCallActive(ctx)
+    const host = workspaceWslHost(workspaceId, wslHosts)
+    if (host && !host.running && !host.connecting) {
+      throw new PluginHostCallError('unavailable', 'That WSL host is not running.')
+    }
+    await actions.waitForWslHostWorkspace(
+      workspaceId,
+      wslHosts,
+      Math.max(0, deadline - Date.now()),
+      ctx.scope.signal
+    )
+    // Approval may have been revoked while this window learned about the new workspace.
+    assertPluginCallActive(ctx)
+  }
+  // A host can stop while its workspace reaches the renderer; do not open from an old snapshot.
+  wslHosts = await runningWslHosts(ctx.services)
+  assertPluginCallActive(ctx)
+  await actions.openWslHostWorkspace(workspaceId, wslHosts, ctx.scope.signal)
+}
+
 /** The id of a WSL host's workspace, also for one from before its project moved there; else null. */
 async function wslHostWorkspaceId(
   ctx: PluginHostMethodContext,
@@ -132,16 +257,17 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       { hosts: services.wslHosts, signal: scope.signal }
     )
   ),
-  'project.list': bind(api['project.list'], async (_params, { services }) =>
-    listPluginProjects(rpc(services))
+  'project.list': bind(api['project.list'], async (_params, { services, scope }) =>
+    listPluginProjects(rpc(services), {
+      pairedRuntimes: services.pairedRuntimes,
+      signal: scope.signal
+    })
   ),
   'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
     const hostWorkspaceId = await wslHostWorkspaceId(ctx, workspaceId)
     if (hostWorkspaceId) {
       // The runtime lists none of a WSL host's workspaces; Orca's window shows them.
-      const wslHosts = await runningWslHosts(ctx.services)
-      ctx.scope.assertActive()
-      await renderer(ctx.services).openWslHostWorkspace(hostWorkspaceId, wslHosts)
+      await openPluginWslHostWorkspace(ctx, hostWorkspaceId, OPENED_WSL_WORKSPACE_LIST_TIMEOUT_MS)
       return { opened: true as const }
     }
     const scope = parseWorkspaceKey(workspaceId)

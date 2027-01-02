@@ -30,7 +30,7 @@ export async function runPluginWindowAction(
       const { requestPluginHostAction } =
         await import('../plugins/view/plugin-view-desktop-binding')
       assertActive()
-      return await requestPluginHostAction(action.key, action.body)
+      return await requestPluginHostAction(action.key, action.body, action.timeoutMs, signal)
     }
     const window = confirmationWindow(
       { callerWebContentsId: action.caller, assertActive },

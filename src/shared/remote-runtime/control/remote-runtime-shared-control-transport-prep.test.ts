@@ -8,6 +8,9 @@ import {
   remoteRuntimeOneLinkFor,
   setRemoteRuntimeOneLink
 } from './remote-runtime-one-link'
+import { requestSharedControl } from '../requests/remote-runtime-shared-control-requests'
+import { rejectSharedControlPendingRequest } from './remote-runtime-shared-control-state'
+import type { SharedControlPendingRequest } from './remote-runtime-shared-control-types'
 
 const pairing = {
   endpoint: 'ws://127.0.0.1:9',
@@ -93,5 +96,51 @@ describe('shared control transport preparation', () => {
       clearRemoteRuntimeOneLink('env-1')
       connection.close()
     }
+  })
+
+  it('marks an unavailable request as unsent when readiness fails before dispatch', async () => {
+    const pendingRequests = new Map<string, SharedControlPendingRequest<unknown>>()
+
+    const result = requestSharedControl({
+      pendingRequests,
+      deviceToken: 't',
+      method: 'worktree.create',
+      params: {},
+      timeoutMs: 1_000,
+      ensureReady: () => Promise.reject(remoteRuntimeUnavailableError('host offline')),
+      send: () => false
+    })
+
+    await expect(result).rejects.toMatchObject({
+      code: 'remote_runtime_unavailable',
+      data: { requestSent: false }
+    })
+  })
+
+  it('does not mark an unavailable request as unsent after dispatch', async () => {
+    const pendingRequests = new Map<string, SharedControlPendingRequest<unknown>>()
+    let requestId = ''
+    const result = requestSharedControl({
+      pendingRequests,
+      deviceToken: 't',
+      method: 'worktree.create',
+      params: {},
+      timeoutMs: 1_000,
+      ensureReady: () => Promise.resolve(),
+      send: (id) => {
+        requestId = id
+        return true
+      }
+    })
+    await vi.waitFor(() => expect(requestId).not.toBe(''))
+    rejectSharedControlPendingRequest(
+      pendingRequests,
+      requestId,
+      remoteRuntimeUnavailableError('reply lost')
+    )
+
+    const error = await result.catch((value: unknown) => value)
+    expect(error).toMatchObject({ code: 'remote_runtime_unavailable' })
+    expect(error).not.toHaveProperty('data.requestSent')
   })
 })

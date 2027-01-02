@@ -29,7 +29,10 @@ async function open(
       list: async () => [{ environmentId: 'wsl:Ubuntu', running: true }],
       movedTo: async () => movedTo
     },
-    renderer: { openWslHostWorkspace: async (id: string) => void did.push(`window ${id}`) }
+    renderer: {
+      waitForWslHostWorkspace: async () => {},
+      openWslHostWorkspace: async (id: string) => void did.push(`window ${id}`)
+    }
   } as unknown as PluginHostServices
   const call = PLUGIN_WORKSPACE_ACTION_HANDLERS['workspace.open'].prepare({ workspaceId })
   if (!call.ok) {

@@ -88,8 +88,8 @@ const workspaceListResult = lazyZodSchema(() =>
            *  null when it records none (older rows on this machine). A project-group folder gives
            *  its folder's recorded host, null for this machine. From host API 1.11 the list ends
            *  with the workspaces of this computer's running WSL hosts, whose host is
-           *  `runtime:<environment>`, whose `path` is a Linux path, whose `projectId` is null and
-           *  which never carry a `status`. Only `workspace.open` and `editor.open` take their id.
+           *  `runtime:<environment>`, whose `path` is a Linux path and which never carry a
+           *  `status`. Only `workspace.open` and `editor.open` take their id.
            *  Workspaces on other paired computers are not listed. */
           hostId: pluginHostIdSchema,
           /** Present only with `includeStatus`, for workspaces Orca has a status for. */
@@ -135,12 +135,32 @@ const projectListResult = lazyZodSchema(() =>
           path: z.string().max(ID_MAX),
           /** Hidden from Orca's sidebar on this host (`project.setHidden`); its workspaces still
            *  run. Absent before host API 1.9. */
-          hidden: z.boolean().optional()
+          hidden: z.boolean().optional(),
+          /** Credential-free Git remote identity. Only the canonical host/path key is exposed;
+           *  raw remote URLs never cross the plugin boundary. Because the key omits a custom port,
+           *  preserve this row's `id` and `hostId` when acting on it instead of using the key as a
+           *  unique project id. Null means no usable network remote, and absence means Orca has not
+           *  resolved it. Since host API 1.12. */
+          gitRemoteIdentity: z
+            .object({ canonicalKey: z.string().min(1).max(ID_MAX) })
+            .nullable()
+            .optional()
         })
       )
       .max(PLUGIN_PROJECT_LIST_LIMIT),
     /** More projects exist than the list holds, or some were left out for an over-long id or path. */
-    truncated: z.boolean()
+    truncated: z.boolean(),
+    /** Paired Orca servers and WSL hosts whose projects are missing. Absent when every host
+     *  answered and before host API 1.12. */
+    skippedHosts: z
+      .array(
+        z.object({
+          hostId: z.string().max(ID_MAX),
+          reason: z.enum(['offline', 'timeout', 'error'])
+        })
+      )
+      .max(PLUGIN_PROJECT_LIST_LIMIT)
+      .optional()
   })
 )
 
@@ -289,8 +309,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'project.list': spec({
     summary:
-      'Lists your projects (repositories and folders) on this machine and its SSH hosts, not yet those on WSL hosts or other paired computers; `id` is what `workspace.list` rows name as `projectId`. `hostId` is always named: `local`, `ssh:…` or `runtime:…`.',
+      "Lists your projects (repositories and folders) on this Orca and, from host API 1.12, every reachable paired Orca server or WSL host; `skippedHosts` reports partial results. `gitRemoteIdentity.canonicalKey` identifies a Git remote without exposing its URL or credentials, but can collide when servers differ only by port, so callers must preserve the selected row's `id` and `hostId`. `id` is what `workspace.list` rows name as `projectId`, and `hostId` is `local`, `ssh:…` or `runtime:…`.",
     since: 7,
+    extendedSince: { gitRemoteIdentity: 12, skippedHosts: 12 },
     scope: 'any-workspace',
     capability: 'workspace:read',
     mutation: false,

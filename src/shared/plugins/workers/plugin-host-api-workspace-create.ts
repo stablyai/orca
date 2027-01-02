@@ -21,7 +21,8 @@ const workspaceCreateParams = lazyZodSchema(() =>
     .strictObject({
       /** The project, as `project.list` gives its id. */
       projectId: z.string().min(1).max(PLUGIN_HOST_ID_MAX_LENGTH),
-      /** The project's host, as `project.list` gives it; needed only when two hosts have it. */
+      /** The project's host, exactly as `project.list` gives it. Required for WSL and paired-host
+       *  projects; on local and SSH hosts it is needed when two hosts share the project id. */
       hostId: z.string().min(1).max(PLUGIN_HOST_ID_MAX_LENGTH).optional(),
       /** The workspace's name, which its branch takes too; Orca picks one when absent. */
       name: pluginLabelNameSchema.optional(),
@@ -52,7 +53,8 @@ const workspaceCreateParams = lazyZodSchema(() =>
 )
 const workspaceCreateResult = lazyZodSchema(() =>
   z.object({
-    /** The id `workspace.list` gives the new workspace. */
+    /** The id `workspace.list` gives the new workspace on this computer and WSL. A workspace on
+     *  another paired computer instead returns a host-qualified locator; it is not listed here. */
     workspaceId: pluginWorkspaceIdSchema,
     /** The agent's terminal, when `agent` was given. */
     terminalId: pluginTerminalIdSchema.optional()
@@ -83,8 +85,9 @@ const agentResumeResult = lazyZodSchema(() =>
 export const PLUGIN_WORKSPACE_CREATE_API = {
   'workspace.create': spec({
     summary:
-      "Creates a workspace (a new branch and worktree) in a Git project, local or SSH, and returns its id; with `agent`, starts that agent there once setup has run, in the background unless `open`; if the agent fails after the workspace exists, the error names its id. Orca's workspace-create and agent hooks run as for any create.",
+      "Creates a workspace (a new branch and worktree) in a Git project and returns its id; from host API 1.12, `hostId` may select a paired Orca server or WSL host. A WSL result is the same instance id `workspace.list` and `workspace.open` use, and `open` shows it in this desktop window. Workspaces on other paired computers are not listed or opened here, so their result remains a host-qualified locator and `open` keeps the host-side activation behavior. With `agent`, starts that agent there once setup has run, in the background unless `open`; a paired host omits `terminalId` because terminal methods do not address paired-host terminals. If a later step fails after creation, the error names the id only when Orca knows it; an uncertain mutation result must not be retried and must be inspected on the selected host. Orca's workspace-create and agent hooks run as for any create.",
     since: 8,
+    extendedSince: { hostId: 12 },
     scope: 'any-workspace',
     capability: 'workspace:create',
     paramCapabilities: { agent: 'agent:launch' },

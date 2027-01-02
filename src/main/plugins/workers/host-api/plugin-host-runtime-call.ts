@@ -6,6 +6,11 @@ import { PluginHostCallError, PluginRuntimeCallError } from './plugin-host-call-
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
 import type { RpcContext } from '../../../runtime/rpc/core'
 import { pluginWorkspaceRuntimeHost } from './plugin-wsl-host-workspace-id'
+import {
+  parseWorktreeCreatePartialData,
+  WORKTREE_CREATE_PARTIAL_CODE
+} from '#shared/new-workspace/worktree-create-partial'
+import { PLUGIN_HOST_ID_MAX_LENGTH } from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 
 /** The runtime RPC the `orca` CLI calls, run in process; rejects with the runtime's error.
  *  `beforeEffect` runs right before the runtime acts, after its own waits; a throw refuses it.
@@ -40,7 +45,10 @@ const RUNTIME_FAILURES: ReadonlyMap<string, Failure> = new Map([
   ['terminal_tab_pinned', ['conflict', "the terminal's tab is pinned; unpin it in Orca first"]],
   ['renderer_unavailable', NO_WINDOW],
   ['client_disconnected', ['unavailable', 'the host that owns this is not connected']],
+  ['remote_runtime_unavailable', ['unavailable', 'the selected host is offline']],
   ['runtime_unavailable', ['unavailable', 'this Orca host cannot run workspace actions now']],
+  ['runtime_manually_disconnected', ['unavailable', 'the selected host is offline']],
+  ['runtime_retired', ['unavailable', 'the selected host is offline']],
   ['Automation not found.', ['action_failed', 'no automation has this id']]
 ])
 const UNKNOWN_FAILURE: Failure = ['action_failed', 'Orca could not complete this action']
@@ -62,9 +70,25 @@ export function pluginRuntimeFailure(error: unknown): unknown {
     error instanceof Error && 'code' in error && typeof error.code === 'string'
       ? error.code
       : undefined
+  if (code === WORKTREE_CREATE_PARTIAL_CODE && error instanceof Error && 'data' in error) {
+    const data = parseWorktreeCreatePartialData(error.data)
+    if (data && data.worktreeId.length <= PLUGIN_HOST_ID_MAX_LENGTH) {
+      return new PluginRuntimeWorktreeCreatePartialError(data, detail, { cause: error })
+    }
+  }
   const [failureCode, message] =
     (code && RUNTIME_FAILURES.get(code)) || RUNTIME_FAILURES.get(detail) || UNKNOWN_FAILURE
   return new PluginRuntimeCallError(failureCode, message, undefined, detail, { cause: error })
+}
+
+export class PluginRuntimeWorktreeCreatePartialError extends PluginRuntimeCallError {
+  constructor(
+    readonly partial: NonNullable<ReturnType<typeof parseWorktreeCreatePartialData>>,
+    detail: string,
+    options?: ErrorOptions
+  ) {
+    super('action_failed', 'Git timed out while creating the workspace', undefined, detail, options)
+  }
 }
 
 export function pluginHostRenderer(services: PluginHostServices): PluginHostRendererActions {

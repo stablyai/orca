@@ -4,7 +4,11 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { makeBot } from '@/components/automations/automations-page-fixtures'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
-import { openWorkspaceFile, openWslHostWorkspace } from './plugin-view-host-actions'
+import {
+  openWorkspaceFile,
+  openWslHostWorkspace,
+  waitForWslHostWorkspace
+} from './plugin-view-host-actions'
 
 const UBUNTU = 'runtime:wsl%3AUbuntu'
 const COPY = 'runtime:wsl%3ACopy'
@@ -85,11 +89,104 @@ describe("a plugin's open on a WSL host", () => {
     stopWatching()
     useAppStore.setState(initialState, true)
     vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 
   it('opens the file on the host the id names, not in its focused copy', async () => {
     await openFile(UBUNTU_ID)
     expect(openedOn()).toEqual(['wsl:Ubuntu'])
+  })
+
+  it('waits for a newly created WSL workspace to reach this window', async () => {
+    useAppStore.setState({ worktreesByRepo: { r1: [row(COPY)] } })
+    const listed = waitForWslHostWorkspace({
+      requestId: '1',
+      kind: 'wait-for-wsl-host-workspace',
+      workspaceId: UBUNTU_ID,
+      wslHosts: running,
+      timeoutMs: 1_000
+    })
+
+    useAppStore.setState({ worktreesByRepo: { r1: [row(COPY), row(UBUNTU)] } })
+
+    await expect(listed).resolves.toEqual({ requestId: '1', ok: true })
+  })
+
+  it('accepts a newly created WSL workspace that is already listed', async () => {
+    await expect(
+      waitForWslHostWorkspace({
+        requestId: '1',
+        kind: 'wait-for-wsl-host-workspace',
+        workspaceId: UBUNTU_ID,
+        wslHosts: running,
+        timeoutMs: 1_000
+      })
+    ).resolves.toEqual({ requestId: '1', ok: true })
+  })
+
+  it('stops waiting when a newly created WSL workspace stays absent', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    useAppStore.setState({ worktreesByRepo: { r1: [row(COPY)] } })
+    const listed = waitForWslHostWorkspace({
+      requestId: '1',
+      kind: 'wait-for-wsl-host-workspace',
+      workspaceId: UBUNTU_ID,
+      wslHosts: running,
+      timeoutMs: 1_000
+    })
+
+    await vi.runAllTimersAsync()
+
+    await expect(listed).resolves.toEqual({
+      requestId: '1',
+      ok: false,
+      code: 'workspace_not_found',
+      message: `This window does not list ${UBUNTU_ID}.`
+    })
+  })
+
+  it('cancels a catalog wait and removes its timer before a late workspace arrives', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    useAppStore.setState({ worktreesByRepo: { r1: [row(COPY)] } })
+    const controller = new AbortController()
+    const listed = waitForWslHostWorkspace(
+      {
+        requestId: 'cancelled',
+        kind: 'wait-for-wsl-host-workspace',
+        workspaceId: UBUNTU_ID,
+        wslHosts: running,
+        timeoutMs: 15_000
+      },
+      controller.signal
+    )
+
+    controller.abort()
+    useAppStore.setState({ worktreesByRepo: { r1: [row(COPY), row(UBUNTU)] } })
+
+    await expect(listed).resolves.toEqual({
+      requestId: 'cancelled',
+      ok: false,
+      code: 'cancelled',
+      message: 'The request was cancelled.'
+    })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('does not hide a rejection unrelated to a workspace arriving late', async () => {
+    await expect(
+      waitForWslHostWorkspace({
+        requestId: '1',
+        kind: 'wait-for-wsl-host-workspace',
+        workspaceId: UBUNTU_ID,
+        wslHosts: [{ environmentId: 'wsl:Ubuntu', running: false }],
+        timeoutMs: 1_000
+      })
+    ).resolves.toEqual({
+      requestId: '1',
+      ok: false,
+      code: 'action_failed',
+      message: 'That WSL host is not running; open the workspace in Orca to start it.'
+    })
   })
 
   it('opens nothing for an id both copies have', async () => {

@@ -30,20 +30,29 @@ export async function createPluginWindowActions(
     { setPluginHostRendererRequest },
     { pluginHostWindowKey },
     { pluginViewReplySchema },
+    { createDesktopPluginPairedRuntimeHosts },
+    { setPluginPairedRuntimeHosts },
     { createDesktopPluginWslHosts },
     { setPluginWslHosts }
   ] = await Promise.all([
     import('../plugins/view/plugin-host-renderer-actions'),
     import('../plugins/view/plugin-host-window-key'),
     import('../plugins/view/plugin-view-reply-schema'),
+    import('../plugins/runtime/plugin-paired-runtime-desktop-hosts'),
+    import('../plugins/workers/host-api/plugin-paired-runtime-hosts'),
     import('../plugins/runtime/plugin-desktop-wsl-hosts'),
     import('../plugins/workers/host-api/plugin-wsl-hosts')
   ])
-  async function ask(action: PluginWindowAction, scope: PluginHostCallScope) {
+  async function ask(
+    action: PluginWindowAction,
+    scope: PluginHostCallScope,
+    signal: AbortSignal | undefined = scope.signal
+  ) {
     scope.assertActive()
-    const reply = await call(action, scope.signal)
+    signal?.throwIfAborted()
+    const reply = await call(action, signal)
     scope.assertActive()
-    scope.signal?.throwIfAborted()
+    signal?.throwIfAborted()
     const failure = z
       .object({
         code: z.enum(['rate_limited', 'unavailable', 'consent_required']),
@@ -110,14 +119,28 @@ export async function createPluginWindowActions(
   ) => {
     registerRollback(() => setPluginHostRendererRequest(null))
     registerRollback(() => setPluginViewForRpc(null))
+    registerRollback(() => setPluginPairedRuntimeHosts(null))
     registerRollback(() => setPluginWslHosts(null))
+    setPluginPairedRuntimeHosts(createDesktopPluginPairedRuntimeHosts(userDataPath))
     setPluginWslHosts(createDesktopPluginWslHosts(userDataPath))
     setPluginViewForRpc(async () =>
       (await import('../plugins/view/plugin-view-core')).pluginDevTools(service, call)
     )
-    setPluginHostRendererRequest(async (body, pluginKey, scope) => {
+    setPluginHostRendererRequest(async (body, pluginKey, scope, timeoutMs, signal) => {
       const key = pluginHostWindowKey(runtime, body)
-      return pluginViewReplySchema.parse(await ask({ kind: 'view', pluginKey, key, body }, scope))
+      return pluginViewReplySchema.parse(
+        await ask(
+          {
+            kind: 'view',
+            pluginKey,
+            key,
+            body,
+            ...(timeoutMs === undefined ? {} : { timeoutMs })
+          },
+          scope,
+          signal ?? scope.signal
+        )
+      )
     })
   }
   return { frames, bindHostViews }

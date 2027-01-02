@@ -9,6 +9,7 @@ export class PluginRuntimeRpcError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    readonly data?: unknown,
     options?: ErrorOptions
   ) {
     super(message, options)
@@ -59,6 +60,7 @@ export function pluginRuntimeRpc(
       throw new PluginRuntimeRpcError(
         response.error.code,
         response.error.message,
+        response.error.data,
         thrown === undefined ? undefined : { cause: thrown }
       )
     }

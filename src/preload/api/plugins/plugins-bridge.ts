@@ -14,10 +14,12 @@ import {
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
+  PLUGIN_VIEW_CANCEL_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
   type PluginLinkClick,
   type PluginOpenHttpLinkRequest,
+  type PluginViewCancelRequest,
   type PluginViewRequest
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type {
@@ -109,6 +111,14 @@ export const pluginsApi = {
     ipcRenderer.on(PLUGIN_VIEW_REQUEST_CHANNEL, listener)
     return () => {
       ipcRenderer.removeListener(PLUGIN_VIEW_REQUEST_CHANNEL, listener)
+    }
+  },
+  onViewRequestCancel: (callback): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: PluginViewCancelRequest): void =>
+      callback(request)
+    ipcRenderer.on(PLUGIN_VIEW_CANCEL_CHANNEL, listener)
+    return () => {
+      ipcRenderer.removeListener(PLUGIN_VIEW_CANCEL_CHANNEL, listener)
     }
   },
   answerViewRequest: (reply) => ipcRenderer.send(PLUGIN_VIEW_REPLY_CHANNEL, reply),
