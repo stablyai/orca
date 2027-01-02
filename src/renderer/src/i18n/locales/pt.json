@@ -12351,6 +12351,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Criar",
+          "beforeSuspend": "Antes de suspender",
           "suspend": "Suspender",
           "resume": "Retomar",
           "destroy": "Destruir",
@@ -32682,7 +32683,15 @@
       "resumeExited": "A retomada terminou com o código {{exitCode}}.",
       "resumeExitedWithoutCode": "A retomada terminou com um código desconhecido.",
       "recipeTimedOut": "A etapa {{mode}} da receita não terminou em {{timeout}}, então o Orca a interrompeu. Verifique a saída da receita ou aumente timeoutSeconds no orca.yaml se ela precisar de mais tempo.",
-      "provisionInterrupted": "O Orca parou enquanto esta VM estava sendo criada. Destrua-a para liberar os recursos do provedor."
+      "provisionInterrupted": "O Orca parou enquanto esta VM estava sendo criada. Destrua-a para liberar os recursos do provedor.",
+      "sleepActiveChat": "Ainda há um chat ativo em execução neste espaço de trabalho. Conclua-o ou interrompa-o antes de colocar em suspensão.",
+      "sleepUnsavedEdits": "Este espaço de trabalho tem edições não salvas. Salve ou descarte-as antes de colocar em suspensão.",
+      "beforeSuspendRefused": "A verificação antes da suspensão recusou a suspensão: {{reason}}",
+      "beforeSuspendExited": "A verificação antes da suspensão saiu com o código {{exitCode}}.",
+      "beforeSuspendExitedWithoutCode": "A verificação antes da suspensão saiu com um código desconhecido.",
+      "beforeSuspendTimedOut": "A verificação beforeSuspend da receita não terminou em {{timeout}}, então o Orca manteve o espaço de trabalho em execução.",
+      "beforeSuspendCancelled": "A verificação antes da suspensão foi cancelada.",
+      "beforeSuspendSpawnFailed": "Não foi possível iniciar a verificação antes da suspensão: {{reason}}"
     }
   },
   "installDirAcl": {

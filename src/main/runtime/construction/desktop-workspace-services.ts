@@ -30,6 +30,16 @@ export function desktopWorkspaceSleepPlatform(
     },
     ownsVm: (workspaceId) =>
       findWorkspaceEphemeralVmRuntime(userDataPath(), workspaceId) !== undefined,
+    beforeSuspendVm: async (workspaceId) => {
+      const { beforeSuspendEphemeralVmWorkspace } =
+        await import('../../ephemeral-vm/workspace-before-suspend')
+      return beforeSuspendEphemeralVmWorkspace(store, userDataPath(), workspaceId)
+    },
+    vmEnvironmentId: async (workspaceId) => {
+      const { findWorkspaceVmEnvironmentIdAsync } =
+        await import('../../ephemeral-vm/workspace-before-suspend')
+      return findWorkspaceVmEnvironmentIdAsync(userDataPath(), workspaceId)
+    },
     suspendVm: async (workspaceId) => {
       const { suspendEphemeralVmWorkspace } = await import('../../ephemeral-vm/workspace-suspend')
       return suspendEphemeralVmWorkspace(store, workspaceId)

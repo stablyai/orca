@@ -15,6 +15,11 @@ import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runt
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
+import {
+  getUnsavedCombinedDiffWorktreeIdsVersion,
+  listUnsavedCombinedDiffWorktreeIds,
+  subscribeUnsavedCombinedDiffWorktreeIds
+} from '@/lib/workspace/sleep/workspace-unsaved-edits'
 import { onServerControlConnected } from '../workspace-layout/server/server-layout-view-report'
 import { subscribeRuntimeHostContactRegained } from '../hosts/connections/runtime-host-contact-regained'
 import {
@@ -25,23 +30,45 @@ import {
 
 type UnsavedReportState = WorktreeOperationRouteState & Pick<AppState, 'openFiles' | 'editorDrafts'>
 
-// This app's runtime; environment ids are UUIDs, so it can't collide with one.
-const LOCAL_HOST = '\0local'
+// This app's runtime; environment ids are UUIDs, so it can't collide with one. Exported for pure state tests.
+export const LOCAL_HOST = '\0local'
 
 function hostTarget(host: string): RuntimeClientTarget {
   return host === LOCAL_HOST ? { kind: 'local' } : { kind: 'environment', environmentId: host }
 }
 
 type HostReport = { worktreeIds: string[]; signature?: string }
-const NO_REPORT: HostReport = { worktreeIds: [], signature: '' }
+const NO_REPORT: HostReport = { worktreeIds: [], signature: '[]' }
 
-// Built at the first compare that gets past the skip gates, then reused by send and the completion recheck.
-function signatureOf(report: HostReport): string {
-  report.signature ??= report.worktreeIds.join('\n')
+// Built at the first compare that gets past the skip gates, then reused by send and the completion recheck. Exported for pure state tests.
+export function signatureOf(report: HostReport): string {
+  report.signature ??= JSON.stringify(report.worktreeIds)
   return report.signature
 }
 
-function unsavedWorktreeIdsByHost(
+function addHostWorktree(byHost: Map<string, Set<string>>, host: string, worktreeId: string): void {
+  const ids = byHost.get(host) ?? new Set<string>()
+  ids.add(worktreeId)
+  byHost.set(host, ids)
+}
+
+function resolveUnsavedWorktreeHost(
+  state: UnsavedReportState,
+  hasLocalRuntime: boolean,
+  worktreeId: string,
+  runtimeEnvironmentId?: string | null
+): string | null {
+  // Restored tabs may lack the owner stamp; resolve it from the workspace like file operations do.
+  const target = getRuntimeTargetForFileOwner(state, worktreeId, runtimeEnvironmentId)
+  // The session keeps only edit-mode drafts, after a save delay; this app's cleanup sees diff buffers and fresh edits only here.
+  if (target?.kind === 'environment') {
+    return target.environmentId
+  }
+  return target?.kind === 'local' && hasLocalRuntime ? LOCAL_HOST : null
+}
+
+/** Exported for pure state tests. */
+export function unsavedWorktreeIdsByHost(
   state: UnsavedReportState,
   hasLocalRuntime: boolean
 ): Map<string, HostReport> {
@@ -51,19 +78,27 @@ function unsavedWorktreeIdsByHost(
     if ((!file.isDirty && state.editorDrafts[file.id] === undefined) || !file.worktreeId) {
       continue
     }
-    // Restored tabs may lack the owner stamp; resolve it from the workspace like file operations do.
-    const target = getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)
-    // The session keeps only edit-mode drafts, after a save delay; this app's cleanup sees diff buffers and fresh edits only here.
-    const host =
-      target?.kind === 'environment'
-        ? target.environmentId
-        : target?.kind === 'local' && hasLocalRuntime
-          ? LOCAL_HOST
-          : null
+    const host = resolveUnsavedWorktreeHost(
+      state,
+      hasLocalRuntime,
+      file.worktreeId,
+      file.runtimeEnvironmentId
+    )
     if (host !== null) {
-      const ids = byHost.get(host) ?? new Set<string>()
-      ids.add(file.worktreeId)
-      byHost.set(host, ids)
+      addHostWorktree(byHost, host, file.worktreeId)
+    }
+  }
+  for (const worktreeId of listUnsavedCombinedDiffWorktreeIds()) {
+    if (!worktreeId) {
+      continue
+    }
+    const host = resolveUnsavedWorktreeHost(state, hasLocalRuntime, worktreeId)
+    if (host !== null) {
+      addHostWorktree(byHost, host, worktreeId)
+    }
+    // Desktop Sleep checks local client reports before phase: 'started'; combined-diff tabs carry isDirty: false remotely.
+    if (hasLocalRuntime && host !== LOCAL_HOST) {
+      addHostWorktree(byHost, LOCAL_HOST, worktreeId)
     }
   }
   const reports = new Map<string, HostReport>()
@@ -151,13 +186,19 @@ function installUnsavedEditorHostReport(): () => void {
   let disposed = false
   // Checked against the store at every read, so no send depends on store-listener order.
   let reportInputs: readonly unknown[] | null = null
+  let combinedDiffVersion = -1
   let reports = new Map<string, HostReport>()
   const currentReports = (): ReadonlyMap<string, HostReport> => {
     const state = useAppStore.getState()
+    const nextCombinedDiffVersion = getUnsavedCombinedDiffWorktreeIdsVersion()
     const inputs = readReportInputs.map((read) => read(state))
-    if (reportInputs?.every((value, index) => value === inputs[index]) !== true) {
+    if (
+      combinedDiffVersion !== nextCombinedDiffVersion ||
+      reportInputs?.every((value, index) => value === inputs[index]) !== true
+    ) {
       reports = unsavedWorktreeIdsByHost(state, hasLocalRuntime)
       reportInputs = inputs
+      combinedDiffVersion = nextCombinedDiffVersion
     }
     return reports
   }
@@ -253,6 +294,7 @@ function installUnsavedEditorHostReport(): () => void {
   noteEnvironments(useAppStore.getState(), hostStatuses.readStatuses())
   sync()
   // Routing reads no host status, so a status write only owes a first report to a newly seen host.
+  const stopCombinedDiff = subscribeUnsavedCombinedDiffWorktreeIds(sync)
   const stopStatuses = hostStatuses.subscribeStatusChanges((change) =>
     syncHosts(noteEnvironments(useAppStore.getState(), hostStatuses.readStatuses(), change.ids))
   )
@@ -266,6 +308,7 @@ function installUnsavedEditorHostReport(): () => void {
   })
   return () => {
     disposed = true
+    stopCombinedDiff()
     stopStatuses()
     stopStore()
     for (const stop of stopWatches.values()) {

@@ -1,6 +1,6 @@
 import { toEphemeralVmRuntimeRecipeSnapshot } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import { randomUUID } from 'node:crypto'
-import { assertEphemeralVmRuntimeCheckoutModeCanPersist } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-feature-store'
+import { assertEphemeralVmRuntimeFeaturesCanPersist } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-feature-store'
 import { getEphemeralVmRecipeResultConnection } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import {
   listEphemeralVmRuntimes,
@@ -45,12 +45,13 @@ export function beginEphemeralVmProvisioning(
     createdAt: args.now ?? Date.now(),
     launched: false
   }
-  if (args.recipe.checkoutMode) {
-    assertEphemeralVmRuntimeCheckoutModeCanPersist(args.userDataPath, {
+  if (args.recipe.checkoutMode || args.recipe.beforeSuspend) {
+    assertEphemeralVmRuntimeFeaturesCanPersist(args.userDataPath, {
       id: writeAhead.instanceId,
       recipeId: args.recipe.id,
       createdAt: writeAhead.createdAt,
-      checkoutMode: args.recipe.checkoutMode
+      ...(args.recipe.checkoutMode ? { checkoutMode: args.recipe.checkoutMode } : {}),
+      ...(args.recipe.beforeSuspend ? { beforeSuspend: args.recipe.beforeSuspend } : {})
     })
   }
   upsertEphemeralVmRuntime(args.userDataPath, {
@@ -126,7 +127,7 @@ export async function persistProvisionedEphemeralVmRuntime(
       recipeResult: start.result
     })
   } catch (error) {
-    if (args.recipe.checkoutMode) {
+    if (args.recipe.checkoutMode || args.recipe.beforeSuspend) {
       const cleaned = await cleanupFailedEphemeralVmStart(args, {
         context: start.context,
         recipeResult: start.result,

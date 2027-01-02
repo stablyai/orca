@@ -15765,6 +15765,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Oluştur",
+          "beforeSuspend": "Askıya almadan önce",
           "suspend": "Askıya al",
           "resume": "Devam ettir",
           "destroy": "Yok et",
@@ -31987,7 +31988,15 @@
       "resumeExited": "Sürdürme işlemi {{exitCode}} çıkış koduyla sona erdi.",
       "resumeExitedWithoutCode": "Sürdürme işlemi sona erdi. Çıkış kodu bilinmiyor.",
       "recipeTimedOut": "Kurulum tarifinin {{mode}} adımı {{timeout}} içinde tamamlanmadığı için Orca adımı durdurdu. Tarifin çıktısını kontrol edin. Daha fazla süre gerekiyorsa orca.yaml dosyasında timeoutSeconds değerini artırın.",
-      "provisionInterrupted": "Sanal makine oluşturulurken Orca durdu. Sağlayıcıda ayrılmış olabilecek kaynakları serbest bırakmak için sanal makineyi silin."
+      "provisionInterrupted": "Sanal makine oluşturulurken Orca durdu. Sağlayıcıda ayrılmış olabilecek kaynakları serbest bırakmak için sanal makineyi silin.",
+      "sleepActiveChat": "Bu çalışma alanında hâlâ çalışan etkin bir sohbet var. Uyku moduna almadan önce bitirin veya durdurun.",
+      "sleepUnsavedEdits": "Bu çalışma alanında kaydedilmemiş düzenlemeler var. Uyku moduna almadan önce kaydedin veya silin.",
+      "beforeSuspendRefused": "Askıya alma öncesi denetim uyku modunu reddetti: {{reason}}",
+      "beforeSuspendExited": "Askıya alma öncesi denetim {{exitCode}} koduyla sonlandı.",
+      "beforeSuspendExitedWithoutCode": "Askıya alma öncesi denetim bilinmeyen bir kodla sonlandı.",
+      "beforeSuspendTimedOut": "Kurulum tarifinin beforeSuspend denetimi {{timeout}} içinde tamamlanmadığı için Orca çalışma alanını çalışır durumda bıraktı.",
+      "beforeSuspendCancelled": "Askıya alma öncesi denetim iptal edildi.",
+      "beforeSuspendSpawnFailed": "Askıya alma öncesi denetim başlatılamadı: {{reason}}"
     }
   },
   "installDirAcl": {

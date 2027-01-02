@@ -14428,6 +14428,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "创建",
+          "beforeSuspend": "挂起前",
           "suspend": "挂起",
           "resume": "恢复",
           "destroy": "销毁",
@@ -32045,7 +32046,15 @@
       "resumeExitedWithoutCode": "恢复操作已退出，退出码未知",
       "recipeTimedOut": "环境模板的 {{mode}} 步骤未在 {{timeout}} 内完成，Orca 已将其停止，请检查环境模板的输出，如果它需要更长时间，可在 orca.yaml 中调高 timeoutSeconds",
       "provisionInterrupted": "Orca 在创建此虚拟机时停止了，请将其销毁，以释放提供方的所有资源",
-      "recipeTrustMismatch": "环境模板 {{recipeId}} 在 orca.yaml 中已更改，需要批准后才能运行"
+      "recipeTrustMismatch": "环境模板 {{recipeId}} 在 orca.yaml 中已更改，需要批准后才能运行",
+      "sleepActiveChat": "此工作区中仍有正在进行的对话。请先完成或停止后再休眠。",
+      "sleepUnsavedEdits": "此工作区有未保存的更改。请先保存或放弃后再休眠。",
+      "beforeSuspendRefused": "挂起前检查拒绝了休眠：{{reason}}",
+      "beforeSuspendExited": "挂起前检查已退出，退出码为 {{exitCode}}",
+      "beforeSuspendExitedWithoutCode": "挂起前检查已退出，退出码未知",
+      "beforeSuspendTimedOut": "环境模板的 beforeSuspend 检查未在 {{timeout}} 内完成，Orca 已保持工作区继续运行",
+      "beforeSuspendCancelled": "挂起前检查已取消",
+      "beforeSuspendSpawnFailed": "挂起前检查无法启动：{{reason}}"
     }
   },
   "installDirAcl": {

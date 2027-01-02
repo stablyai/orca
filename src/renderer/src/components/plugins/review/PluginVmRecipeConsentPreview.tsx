@@ -12,6 +12,11 @@ function lifecycleLabel(
   switch (phase) {
     case 'create':
       return t('auto.components.settings.PluginVmRecipeConsentPreview.create', 'Create')
+    case 'beforeSuspend':
+      return t(
+        'auto.components.settings.PluginVmRecipeConsentPreview.beforeSuspend',
+        'Before suspend'
+      )
     case 'suspend':
       return t('auto.components.settings.PluginVmRecipeConsentPreview.suspend', 'Suspend')
     case 'resume':

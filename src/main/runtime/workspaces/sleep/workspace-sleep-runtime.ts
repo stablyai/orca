@@ -19,9 +19,15 @@ import type {
   WorkspaceSleepRequest
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
 import { sleepWorkspaces } from './workspace-sleep-batch'
+import {
+  admitDirectVmSuspend,
+  hasActiveLocalWorkspaceChat,
+  hasHostWorkspaceUnsavedEdits
+} from './workspace-sleep-preflight'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { RuntimeWorkspacesPart } from '../runtime-workspaces-part'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
@@ -56,6 +62,7 @@ type WorkspaceSleepParts = {
     AgentResume,
     'wakeRecordsForWorktree' | 'resumeSleptWorkspaceAgents' | 'wakeWindowHibernatedAgents'
   >
+  host?: Pick<RuntimeHost, 'store' | 'service'>
 }
 
 /** The paired server's answer, as a call that throws its refusal with the code kept. */
@@ -236,24 +243,33 @@ export class WorkspaceSleepCoordinator {
     return this.queueVmSuspend(
       platform,
       worktreeId,
-      () => (this.reopenings.get(worktreeId) ?? 0) === at
+      () => (this.reopenings.get(worktreeId) ?? 0) === at,
+      true
     )
   }
 
   private queueVmSuspend(
     platform: WorkspaceSleepPlatform,
     worktreeId: string,
-    wanted: () => boolean
+    wanted: () => boolean,
+    runPreflight = false
   ): Promise<void> {
     const operation: VmOperation = { kind: 'suspend', suspending: false }
     return this.trackVmOperation(
       worktreeId,
       operation,
       this.afterVmOperations(worktreeId, async () => {
-        if (wanted()) {
-          operation.suspending = true
-          await platform.suspendVm(worktreeId)
+        if (!wanted()) {
+          return
         }
+        if (
+          runPreflight &&
+          !(await admitDirectVmSuspend(platform, this.deps(), worktreeId, wanted))
+        ) {
+          return
+        }
+        operation.suspending = true
+        await platform.suspendVm(worktreeId)
       })
     )
   }
@@ -299,6 +315,17 @@ export class WorkspaceSleepCoordinator {
       sleepOwnTerminals: (id) =>
         stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease, savedIfUnlisted }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
+      hasUnsavedEdits: (target) => hasHostWorkspaceUnsavedEdits(this.parts.host, target),
+      hasActiveLocalChat: hasActiveLocalWorkspaceChat,
+      ...(workerRelease !== undefined ? { skipPreStopChecks: true } : {}),
+      ...(platform?.beforeSuspendVm
+        ? {
+            beforeSuspendVm: (worktreeId: string) =>
+              platform.beforeSuspendVm
+                ? platform.beforeSuspendVm(worktreeId)
+                : Promise.resolve({ ok: true, skipped: true })
+          }
+        : {}),
       stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
         await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         const host = getStructuredAgentSessionHost()

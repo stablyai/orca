@@ -15,8 +15,12 @@ import {
 } from './ephemeral-vm-runtimes'
 
 const EPHEMERAL_VM_RUNTIME_FEATURES_FILE = 'orca-ephemeral-vm-runtime-features.json'
+const EPHEMERAL_VM_RUNTIME_BEFORE_SUSPEND_FILE = 'orca-ephemeral-vm-runtime-before-suspend.json'
 export const MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES = 1024 * 1024
 
+type FeatureIdentityKey = Pick<EphemeralVmRuntimeRecord, 'id' | 'recipeId' | 'createdAt'>
+
+// Exact merge-base checkout-feature schema so older rollback builds never reject checkout records.
 const EphemeralVmRuntimeFeatureEntrySchema = lazyZodSchema(() =>
   z
     .object({
@@ -29,7 +33,27 @@ const EphemeralVmRuntimeFeatureEntrySchema = lazyZodSchema(() =>
     .strict()
 )
 
-export type EphemeralVmRuntimeFeatureEntry = z.infer<typeof EphemeralVmRuntimeFeatureEntrySchema>
+// Dedicated rollback-safe sidecar schema that older builds never read or parse.
+const EphemeralVmRuntimeBeforeSuspendEntrySchema = lazyZodSchema(() =>
+  z
+    .object({
+      id: z.string().min(1),
+      recipeId: z.string().min(1),
+      createdAt: z.number().finite(),
+      recipeBeforeSuspend: z.string().min(1)
+    })
+    .strict()
+)
+
+export type EphemeralVmRuntimeCheckoutFeatureEntry = z.infer<
+  typeof EphemeralVmRuntimeFeatureEntrySchema
+>
+export type EphemeralVmRuntimeBeforeSuspendEntry = z.infer<
+  typeof EphemeralVmRuntimeBeforeSuspendEntrySchema
+>
+export type EphemeralVmRuntimeFeatureEntry = EphemeralVmRuntimeCheckoutFeatureEntry & {
+  recipeBeforeSuspend?: string
+}
 
 const EphemeralVmRuntimeFeatureStoreSchema = lazyZodSchema(() =>
   z
@@ -40,44 +64,73 @@ const EphemeralVmRuntimeFeatureStoreSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export type EphemeralVmRuntimeFeatureStoreSnapshot =
-  | {
-      writable: true
-      features: EphemeralVmRuntimeFeatureEntry[]
-      retainedRecords: unknown[]
-    }
-  | {
-      writable: false
-      features: []
-      retainedRecords: []
-    }
+type FeatureSidecarSnapshot<T> =
+  | { writable: true; entries: T[]; retainedRecords: unknown[] }
+  | { writable: false; entries: []; retainedRecords: [] }
+
+export type EphemeralVmRuntimeFeatureStoreSnapshot = {
+  writable: boolean
+  features: EphemeralVmRuntimeFeatureEntry[]
+  checkout: FeatureSidecarSnapshot<EphemeralVmRuntimeCheckoutFeatureEntry>
+  beforeSuspend: FeatureSidecarSnapshot<EphemeralVmRuntimeBeforeSuspendEntry>
+}
 
 export function getEphemeralVmRuntimeFeatureStorePath(userDataPath: string): string {
   return join(userDataPath, EPHEMERAL_VM_RUNTIME_FEATURES_FILE)
 }
 
-export function assertEphemeralVmRuntimeCheckoutModeCanPersist(
+export function getEphemeralVmRuntimeBeforeSuspendStorePath(userDataPath: string): string {
+  return join(userDataPath, EPHEMERAL_VM_RUNTIME_BEFORE_SUSPEND_FILE)
+}
+
+export function assertEphemeralVmRuntimeFeaturesCanPersist(
   userDataPath: string,
   args: {
     id: string
     recipeId: string
     createdAt: number
-    checkoutMode: NonNullable<NonNullable<EphemeralVmRuntimeRecord['recipe']>['checkoutMode']>
+    checkoutMode?: NonNullable<NonNullable<EphemeralVmRuntimeRecord['recipe']>['checkoutMode']>
+    beforeSuspend?: string
   }
 ): void {
+  if (!args.checkoutMode && !args.beforeSuspend) {
+    return
+  }
   const snapshot = readEphemeralVmRuntimeFeatureStore(userDataPath)
-  if (!snapshot.writable) {
-    throw new Error('Could not preserve ephemeral VM runtime compatibility metadata.')
-  }
-  const required: EphemeralVmRuntimeFeatureEntry = {
-    id: args.id,
-    recipeId: args.recipeId,
-    createdAt: args.createdAt,
-    recipeCheckoutMode: args.checkoutMode,
-    ...(args.checkoutMode === 'provisioned-root' ? { resultCheckoutMode: 'provisioned-root' } : {})
-  }
   try {
-    assertFeatureStoreCanPersist(snapshot, mergeFeatureEntries(snapshot.features, [required]))
+    if (args.checkoutMode) {
+      if (!snapshot.checkout.writable) {
+        throw new Error('Could not preserve ephemeral VM runtime compatibility metadata.')
+      }
+      const requiredCheckout: EphemeralVmRuntimeCheckoutFeatureEntry = {
+        id: args.id,
+        recipeId: args.recipeId,
+        createdAt: args.createdAt,
+        recipeCheckoutMode: args.checkoutMode,
+        ...(args.checkoutMode === 'provisioned-root'
+          ? { resultCheckoutMode: 'provisioned-root' }
+          : {})
+      }
+      assertSidecarCanPersist(
+        snapshot.checkout,
+        mergeFeatureEntries(snapshot.checkout.entries, [requiredCheckout])
+      )
+    }
+    if (args.beforeSuspend) {
+      if (!snapshot.beforeSuspend.writable) {
+        throw new Error('Could not preserve ephemeral VM runtime compatibility metadata.')
+      }
+      const requiredBeforeSuspend: EphemeralVmRuntimeBeforeSuspendEntry = {
+        id: args.id,
+        recipeId: args.recipeId,
+        createdAt: args.createdAt,
+        recipeBeforeSuspend: args.beforeSuspend
+      }
+      assertSidecarCanPersist(
+        snapshot.beforeSuspend,
+        mergeFeatureEntries(snapshot.beforeSuspend.entries, [requiredBeforeSuspend])
+      )
+    }
   } catch (error) {
     if (error instanceof JsonStringifyByteLimitError) {
       throw new Error(
@@ -91,24 +144,73 @@ export function assertEphemeralVmRuntimeCheckoutModeCanPersist(
 export function readEphemeralVmRuntimeFeatureStore(
   userDataPath: string
 ): EphemeralVmRuntimeFeatureStoreSnapshot {
-  const path = getEphemeralVmRuntimeFeatureStorePath(userDataPath)
-  if (!existsSync(path)) {
-    return { writable: true, features: [], retainedRecords: [] }
+  let checkout: FeatureSidecarSnapshot<EphemeralVmRuntimeCheckoutFeatureEntry> = {
+    writable: true,
+    entries: [],
+    retainedRecords: []
   }
-  try {
-    hardenExistingSecureFile(path)
-    const parsed = EphemeralVmRuntimeFeatureStoreSchema.parse(
-      JSON.parse(
-        readNodeFileSyncWithinLimit(
-          path,
-          MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES
-        ).buffer.toString('utf8')
+  let beforeSuspend: FeatureSidecarSnapshot<EphemeralVmRuntimeBeforeSuspendEntry> = {
+    writable: true,
+    entries: [],
+    retainedRecords: []
+  }
+  const files: {
+    path: string
+    apply: (records: unknown[] | null) => void
+  }[] = [
+    {
+      path: getEphemeralVmRuntimeFeatureStorePath(userDataPath),
+      apply: (records) => {
+        checkout = records
+          ? parseSidecarRecords(records, EphemeralVmRuntimeFeatureEntrySchema)
+          : { writable: false, entries: [], retainedRecords: [] }
+      }
+    },
+    {
+      path: getEphemeralVmRuntimeBeforeSuspendStorePath(userDataPath),
+      apply: (records) => {
+        beforeSuspend = records
+          ? parseSidecarRecords(records, EphemeralVmRuntimeBeforeSuspendEntrySchema)
+          : { writable: false, entries: [], retainedRecords: [] }
+      }
+    }
+  ]
+  for (const file of files) {
+    if (!existsSync(file.path)) {
+      continue
+    }
+    try {
+      hardenExistingSecureFile(file.path)
+      const parsed = EphemeralVmRuntimeFeatureStoreSchema.parse(
+        JSON.parse(
+          readNodeFileSyncWithinLimit(
+            file.path,
+            MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES
+          ).buffer.toString('utf8')
+        )
       )
-    )
-    return parseFeatureRecords(parsed.records)
-  } catch {
-    return { writable: false, features: [], retainedRecords: [] }
+      file.apply(parsed.records)
+    } catch {
+      file.apply(null)
+    }
   }
+  return {
+    writable: checkout.writable && beforeSuspend.writable,
+    features: combineRuntimeFeatureEntries(checkout.entries, beforeSuspend.entries),
+    checkout,
+    beforeSuspend
+  }
+}
+
+export function canPersistEphemeralVmRuntimeFeatures(
+  snapshot: EphemeralVmRuntimeFeatureStoreSnapshot,
+  features: readonly EphemeralVmRuntimeFeatureEntry[]
+): boolean {
+  const { checkout, beforeSuspend } = splitFeatureEntries(features)
+  return (
+    (checkout.length === 0 || snapshot.checkout.writable) &&
+    (beforeSuspend.length === 0 || snapshot.beforeSuspend.writable)
+  )
 }
 
 export function writeEphemeralVmRuntimeFeatureStore(
@@ -116,39 +218,105 @@ export function writeEphemeralVmRuntimeFeatureStore(
   snapshot: EphemeralVmRuntimeFeatureStoreSnapshot,
   features: EphemeralVmRuntimeFeatureEntry[]
 ): void {
-  if (!snapshot.writable) {
+  const { checkout, beforeSuspend } = splitFeatureEntries(features)
+  const writes: { path: string; value: { version: 1; records: unknown[] } }[] = []
+  if (checkout.length > 0 && !snapshot.checkout.writable) {
     throw new Error('The ephemeral VM runtime feature store is not writable.')
   }
-  writeSecureJsonFileWithinLimit(
-    getEphemeralVmRuntimeFeatureStorePath(userDataPath),
-    runtimeFeatureStoreValue(snapshot, features),
-    MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES,
-    { durable: true }
-  )
+  if (snapshot.checkout.writable && !entriesEqual(snapshot.checkout.entries, checkout)) {
+    writes.push({
+      path: getEphemeralVmRuntimeFeatureStorePath(userDataPath),
+      value: sidecarStoreValue(snapshot.checkout, checkout)
+    })
+  }
+  if (beforeSuspend.length > 0 && !snapshot.beforeSuspend.writable) {
+    throw new Error('The ephemeral VM runtime feature store is not writable.')
+  }
+  if (
+    snapshot.beforeSuspend.writable &&
+    !entriesEqual(snapshot.beforeSuspend.entries, beforeSuspend)
+  ) {
+    writes.push({
+      path: getEphemeralVmRuntimeBeforeSuspendStorePath(userDataPath),
+      value: sidecarStoreValue(snapshot.beforeSuspend, beforeSuspend)
+    })
+  }
+  for (const write of writes) {
+    writeSecureJsonFileWithinLimit(
+      write.path,
+      write.value,
+      MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES,
+      { durable: true }
+    )
+  }
 }
 
-function assertFeatureStoreCanPersist(
-  snapshot: EphemeralVmRuntimeFeatureStoreSnapshot,
-  features: EphemeralVmRuntimeFeatureEntry[]
+function assertSidecarCanPersist<T extends FeatureIdentityKey>(
+  sidecar: Extract<FeatureSidecarSnapshot<T>, { writable: true }>,
+  entries: T[]
 ): void {
-  if (!snapshot.writable) {
-    throw new Error('The ephemeral VM runtime feature store is not writable.')
-  }
   stringifyJsonWithinByteLimit(
-    runtimeFeatureStoreValue(snapshot, features),
+    sidecarStoreValue(sidecar, entries),
     MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES
   )
 }
 
-function mergeFeatureEntries(
-  existing: readonly EphemeralVmRuntimeFeatureEntry[],
-  required: readonly EphemeralVmRuntimeFeatureEntry[]
-): EphemeralVmRuntimeFeatureEntry[] {
+function mergeFeatureEntries<T extends FeatureIdentityKey>(
+  existing: readonly T[],
+  required: readonly T[]
+): T[] {
   const merged = new Map(existing.map((entry) => [featureIdentity(entry), entry]))
   for (const entry of required) {
     merged.set(featureIdentity(entry), entry)
   }
   return sortRuntimeFeatures([...merged.values()])
+}
+
+function splitFeatureEntries(features: readonly EphemeralVmRuntimeFeatureEntry[]): {
+  checkout: EphemeralVmRuntimeCheckoutFeatureEntry[]
+  beforeSuspend: EphemeralVmRuntimeBeforeSuspendEntry[]
+} {
+  const checkout: EphemeralVmRuntimeCheckoutFeatureEntry[] = []
+  const beforeSuspend: EphemeralVmRuntimeBeforeSuspendEntry[] = []
+  for (const entry of features) {
+    if (entry.recipeCheckoutMode || entry.resultCheckoutMode) {
+      checkout.push({
+        id: entry.id,
+        recipeId: entry.recipeId,
+        createdAt: entry.createdAt,
+        ...(entry.recipeCheckoutMode ? { recipeCheckoutMode: entry.recipeCheckoutMode } : {}),
+        ...(entry.resultCheckoutMode ? { resultCheckoutMode: entry.resultCheckoutMode } : {})
+      })
+    }
+    if (entry.recipeBeforeSuspend) {
+      beforeSuspend.push({
+        id: entry.id,
+        recipeId: entry.recipeId,
+        createdAt: entry.createdAt,
+        recipeBeforeSuspend: entry.recipeBeforeSuspend
+      })
+    }
+  }
+  return {
+    checkout: sortRuntimeFeatures(checkout),
+    beforeSuspend: sortRuntimeFeatures(beforeSuspend)
+  }
+}
+
+export function combineRuntimeFeatureEntries(
+  checkoutEntries: readonly EphemeralVmRuntimeCheckoutFeatureEntry[],
+  beforeSuspendEntries: readonly EphemeralVmRuntimeBeforeSuspendEntry[]
+): EphemeralVmRuntimeFeatureEntry[] {
+  const byIdentity = new Map<string, EphemeralVmRuntimeFeatureEntry>()
+  for (const entry of checkoutEntries) {
+    byIdentity.set(featureIdentity(entry), { ...entry })
+  }
+  for (const entry of beforeSuspendEntries) {
+    const key = featureIdentity(entry)
+    const existing = byIdentity.get(key)
+    byIdentity.set(key, existing ? { ...existing, ...entry } : { ...entry })
+  }
+  return sortRuntimeFeatures([...byIdentity.values()])
 }
 
 export function featureEntryFromRuntime(
@@ -157,7 +325,8 @@ export function featureEntryFromRuntime(
   const recipeCheckoutMode = runtime.recipe?.checkoutMode
   const resultCheckoutMode =
     runtime.recipeResult?.schemaVersion === 2 ? runtime.recipeResult.checkoutMode : undefined
-  if (!recipeCheckoutMode && !resultCheckoutMode) {
+  const recipeBeforeSuspend = runtime.recipe?.beforeSuspend
+  if (!recipeCheckoutMode && !resultCheckoutMode && !recipeBeforeSuspend) {
     return null
   }
   return {
@@ -165,7 +334,8 @@ export function featureEntryFromRuntime(
     recipeId: runtime.recipeId,
     createdAt: runtime.createdAt,
     ...(recipeCheckoutMode ? { recipeCheckoutMode } : {}),
-    ...(resultCheckoutMode ? { resultCheckoutMode } : {})
+    ...(resultCheckoutMode ? { resultCheckoutMode } : {}),
+    ...(recipeBeforeSuspend ? { recipeBeforeSuspend } : {})
   }
 }
 
@@ -194,8 +364,14 @@ function restoreRuntimeFeatures(
   }
   return EphemeralVmRuntimeRecordSchema.parse({
     ...runtime,
-    ...(runtime.recipe && feature.recipeCheckoutMode
-      ? { recipe: { ...runtime.recipe, checkoutMode: feature.recipeCheckoutMode } }
+    ...(runtime.recipe && (feature.recipeCheckoutMode || feature.recipeBeforeSuspend)
+      ? {
+          recipe: {
+            ...runtime.recipe,
+            ...(feature.recipeCheckoutMode ? { checkoutMode: feature.recipeCheckoutMode } : {}),
+            ...(feature.recipeBeforeSuspend ? { beforeSuspend: feature.recipeBeforeSuspend } : {})
+          }
+        }
       : {}),
     ...(feature.resultCheckoutMode && runtime.recipeResult
       ? {
@@ -218,25 +394,37 @@ export function runtimeFeaturesEqual(
   )
 }
 
-export function featureIdentity(
-  value: Pick<EphemeralVmRuntimeRecord, 'id' | 'recipeId' | 'createdAt'>
-): string {
+export function featureIdentity(value: FeatureIdentityKey): string {
   return `${value.id}\0${value.recipeId}\0${value.createdAt}`
 }
 
 export function parseEphemeralVmRuntimeFeatureStoreJson(
   text: string
-): EphemeralVmRuntimeFeatureEntry[] {
-  return parseFeatureRecords(EphemeralVmRuntimeFeatureStoreSchema.parse(JSON.parse(text)).records)
-    .features
+): EphemeralVmRuntimeCheckoutFeatureEntry[] {
+  return parseSidecarRecords(
+    EphemeralVmRuntimeFeatureStoreSchema.parse(JSON.parse(text)).records,
+    EphemeralVmRuntimeFeatureEntrySchema
+  ).entries
 }
 
-function parseFeatureRecords(records: unknown[]): EphemeralVmRuntimeFeatureStoreSnapshot {
-  const features: EphemeralVmRuntimeFeatureEntry[] = []
+export function parseEphemeralVmRuntimeBeforeSuspendStoreJson(
+  text: string
+): EphemeralVmRuntimeBeforeSuspendEntry[] {
+  return parseSidecarRecords(
+    EphemeralVmRuntimeFeatureStoreSchema.parse(JSON.parse(text)).records,
+    EphemeralVmRuntimeBeforeSuspendEntrySchema
+  ).entries
+}
+
+function parseSidecarRecords<T extends FeatureIdentityKey>(
+  records: unknown[],
+  schema: { safeParse: (value: unknown) => { success: true; data: T } | { success: false } }
+): FeatureSidecarSnapshot<T> {
+  const entries: T[] = []
   const retainedRecords: unknown[] = []
   const identities = new Map<string, string>()
   for (const record of records) {
-    const parsed = EphemeralVmRuntimeFeatureEntrySchema.safeParse(record)
+    const parsed = schema.safeParse(record)
     if (!parsed.success) {
       retainedRecords.push(record)
       continue
@@ -245,31 +433,33 @@ function parseFeatureRecords(records: unknown[]): EphemeralVmRuntimeFeatureStore
     const serialized = JSON.stringify(parsed.data)
     const existing = identities.get(identity)
     if (existing && existing !== serialized) {
-      return { writable: false, features: [], retainedRecords: [] }
+      return { writable: false, entries: [], retainedRecords: [] }
     }
     if (!existing) {
       identities.set(identity, serialized)
-      features.push(parsed.data)
+      entries.push(parsed.data)
     }
   }
-  return { writable: true, features: sortRuntimeFeatures(features), retainedRecords }
+  return { writable: true, entries: sortRuntimeFeatures(entries), retainedRecords }
 }
 
-export function sortRuntimeFeatures<T extends { id: string; recipeId: string; createdAt: number }>(
-  features: readonly T[]
-): T[] {
+export function sortRuntimeFeatures<T extends FeatureIdentityKey>(features: readonly T[]): T[] {
   return features
     .map((feature) => ({ feature, identity: featureIdentity(feature) }))
     .sort((left, right) => left.identity.localeCompare(right.identity, 'en'))
     .map(({ feature }) => feature)
 }
 
-function runtimeFeatureStoreValue(
-  snapshot: Extract<EphemeralVmRuntimeFeatureStoreSnapshot, { writable: true }>,
-  features: EphemeralVmRuntimeFeatureEntry[]
+function entriesEqual<T>(left: readonly T[], right: readonly T[]): boolean {
+  return JSON.stringify(left) === JSON.stringify(right)
+}
+
+function sidecarStoreValue<T extends FeatureIdentityKey>(
+  sidecar: Extract<FeatureSidecarSnapshot<T>, { writable: true }>,
+  entries: T[]
 ): { version: 1; records: unknown[] } {
   return {
     version: 1,
-    records: [...sortRuntimeFeatures(features), ...snapshot.retainedRecords]
+    records: [...sortRuntimeFeatures(entries), ...sidecar.retainedRecords]
   }
 }

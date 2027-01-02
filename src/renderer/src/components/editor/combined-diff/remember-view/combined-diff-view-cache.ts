@@ -1,4 +1,8 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import {
+  notifyUnsavedCombinedDiffWorktreeIdsChanged,
+  registerUnsavedCombinedDiffWorktreeIdsReader
+} from '@/lib/workspace/sleep/workspace-unsaved-edits'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
@@ -53,6 +57,10 @@ export function unsavedCombinedDiffSections(): { worktreeId: string; section: Di
   )
 }
 
+function readUnsavedCombinedDiffWorktreeIds(): string[] {
+  return unsavedCombinedDiffSections().map((entry) => entry.worktreeId)
+}
+
 function isMountedViewKey(viewKey: string): boolean {
   for (const lease of mountedLeases) {
     if (lease.viewKey === viewKey) {
@@ -85,6 +93,7 @@ function writeViewMemory(viewKey: string, memory: CombinedDiffViewMemory): void 
   memoryByViewKey.delete(viewKey)
   memoryByViewKey.set(viewKey, memory)
   evictOldestReloadableViews()
+  notifyUnsavedCombinedDiffWorktreeIdsChanged()
 }
 
 /** Without `inherit` this reads only `viewKey`; with it, a key that has no view yet previews what it would inherit. */
@@ -111,8 +120,9 @@ export function claimCombinedDiffView(
   succession?: CombinedDiffViewSuccession,
   mayHaveChanged: (section: DiffSection) => boolean = () => true
 ): CombinedDiffViewLease {
-  if (memoryByViewKey.get(viewKey)?.worktreeId !== worktreeId) {
-    memoryByViewKey.delete(viewKey)
+  registerUnsavedCombinedDiffWorktreeIdsReader(readUnsavedCombinedDiffWorktreeIds)
+  if (memoryByViewKey.get(viewKey)?.worktreeId !== worktreeId && memoryByViewKey.delete(viewKey)) {
+    notifyUnsavedCombinedDiffWorktreeIdsChanged()
   }
   const tag = succession ? { contentKey: succession.contentKey, scopeId: succession.scopeId } : null
   const lease: CombinedDiffViewLease = {
@@ -290,6 +300,7 @@ function invalidateCachedViews(
   matches: (memory: CombinedDiffViewMemory) => boolean,
   isStale: (section: DiffSection) => boolean
 ): void {
+  let changed = false
   for (const [viewKey, memory] of memoryByViewKey) {
     if (!memory.view || !matches(memory)) {
       continue
@@ -297,7 +308,11 @@ function invalidateCachedViews(
     const view = invalidateCleanSections(memory.view, isStale)
     if (view !== memory.view) {
       memoryByViewKey.set(viewKey, { ...memory, view })
+      changed = true
     }
+  }
+  if (changed) {
+    notifyUnsavedCombinedDiffWorktreeIdsChanged()
   }
 }
 
@@ -317,9 +332,11 @@ export function forgetCombinedDiffViewBodiesForWorktree(worktreeId: string): voi
 }
 
 export function renameCombinedDiffViewOwner(oldWorktreeId: string, newWorktreeId: string): void {
+  let renamed = false
   for (const [viewKey, memory] of memoryByViewKey) {
     if (memory.worktreeId === oldWorktreeId) {
       memoryByViewKey.set(viewKey, { ...memory, worktreeId: newWorktreeId })
+      renamed = true
     }
   }
   for (const lease of mountedLeases) {
@@ -327,14 +344,19 @@ export function renameCombinedDiffViewOwner(oldWorktreeId: string, newWorktreeId
       lease.worktreeId = newWorktreeId
     }
   }
+  if (renamed) {
+    notifyUnsavedCombinedDiffWorktreeIdsChanged()
+  }
 }
 
 /** A deleted workspace cannot restore its cached file bodies. Ordinary tab closes keep them. */
 export function forgetCombinedDiffViewsForWorktrees(worktreeIds: Iterable<string>): void {
   const removed = new Set(worktreeIds)
+  let deleted = false
   for (const [viewKey, memory] of memoryByViewKey) {
     if (removed.has(memory.worktreeId)) {
       memoryByViewKey.delete(viewKey)
+      deleted = true
     }
   }
   for (const lease of mountedLeases) {
@@ -343,9 +365,13 @@ export function forgetCombinedDiffViewsForWorktrees(worktreeIds: Iterable<string
       mountedLeases.delete(lease)
     }
   }
+  if (deleted) {
+    notifyUnsavedCombinedDiffWorktreeIdsChanged()
+  }
 }
 
 export function clearCombinedDiffViewMemory(): void {
   memoryByViewKey.clear()
   mountedLeases.clear()
+  notifyUnsavedCombinedDiffWorktreeIdsChanged()
 }

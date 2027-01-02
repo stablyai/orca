@@ -14428,6 +14428,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "생성",
+          "beforeSuspend": "일시 중지 전",
           "suspend": "일시 중지",
           "resume": "재개",
           "destroy": "삭제",
@@ -32146,7 +32147,15 @@
       "resumeExited": "재개가 종료 코드 {{exitCode}}(으)로 끝났습니다.",
       "resumeExitedWithoutCode": "재개가 알 수 없는 종료 코드로 끝났습니다.",
       "recipeTimedOut": "레시피 {{mode}} 단계가 {{timeout}} 안에 끝나지 않아 Orca가 중단했습니다. 레시피 출력을 확인하거나, 더 오래 걸리면 orca.yaml의 timeoutSeconds를 늘리세요.",
-      "provisionInterrupted": "이 VM을 만드는 동안 Orca가 중지되었습니다. 공급자 리소스를 해제하려면 VM을 삭제하세요."
+      "provisionInterrupted": "이 VM을 만드는 동안 Orca가 중지되었습니다. 공급자 리소스를 해제하려면 VM을 삭제하세요.",
+      "sleepActiveChat": "이 워크스페이스에서 활성 채팅이 실행 중입니다. 절전하기 전에 완료하거나 중지하세요.",
+      "sleepUnsavedEdits": "이 워크스페이스에 저장되지 않은 편집 내용이 있습니다. 절전하기 전에 저장하거나 버리세요.",
+      "beforeSuspendRefused": "일시 중지 전 확인에서 절전을 거부했습니다: {{reason}}",
+      "beforeSuspendExited": "일시 중지 전 확인이 코드 {{exitCode}}(으)로 종료되었습니다.",
+      "beforeSuspendExitedWithoutCode": "일시 중지 전 확인이 알 수 없는 코드로 종료되었습니다.",
+      "beforeSuspendTimedOut": "레시피 beforeSuspend 확인이 {{timeout}} 안에 끝나지 않아 Orca가 워크스페이스를 계속 실행 상태로 유지했습니다.",
+      "beforeSuspendCancelled": "일시 중지 전 확인이 취소되었습니다.",
+      "beforeSuspendSpawnFailed": "일시 중지 전 확인을 시작할 수 없습니다: {{reason}}"
     }
   },
   "installDirAcl": {

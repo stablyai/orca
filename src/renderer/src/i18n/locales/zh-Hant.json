@@ -15759,6 +15759,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "建立",
+          "beforeSuspend": "暫停前",
           "suspend": "暫停",
           "resume": "恢復",
           "destroy": "銷毀",
@@ -32080,7 +32081,15 @@
       "resumeExited": "恢復作業已結束，結束代碼為 {{exitCode}}。",
       "resumeExitedWithoutCode": "恢復作業已結束，結束代碼未知。",
       "recipeTimedOut": "環境範本的 {{mode}} 步驟未在 {{timeout}} 內完成，因此 Orca 已將其停止。請檢查環境範本的輸出；如果它需要更長時間，請在 orca.yaml 中調高 timeoutSeconds。",
-      "provisionInterrupted": "建立此虛擬機器時，Orca 已停止執行。請銷毀此虛擬機器，以釋放供應商可能已為它配置的資源。"
+      "provisionInterrupted": "建立此虛擬機器時，Orca 已停止執行。請銷毀此虛擬機器，以釋放供應商可能已為它配置的資源。",
+      "sleepActiveChat": "此工作區中仍有正在進行的對話。請先完成或停止後再休眠。",
+      "sleepUnsavedEdits": "此工作區有未儲存的變更。請先儲存或捨棄後再休眠。",
+      "beforeSuspendRefused": "暫停前檢查拒絕了休眠：{{reason}}",
+      "beforeSuspendExited": "暫停前檢查已結束，結束代碼為 {{exitCode}}。",
+      "beforeSuspendExitedWithoutCode": "暫停前檢查已結束，結束代碼未知。",
+      "beforeSuspendTimedOut": "環境範本的 beforeSuspend 檢查未在 {{timeout}} 內完成，因此 Orca 已保持工作區繼續執行。",
+      "beforeSuspendCancelled": "暫停前檢查已取消。",
+      "beforeSuspendSpawnFailed": "暫停前檢查無法啟動：{{reason}}"
     }
   },
   "installDirAcl": {

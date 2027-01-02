@@ -21,6 +21,7 @@ const pluginVmRecipeArtifactSchema = lazyZodSchema(() =>
       description: z.string().trim().min(1).max(1024).optional(),
       checkoutMode: z.enum(['orca-worktree', 'provisioned-root']).optional(),
       create: recipeCommandSchema,
+      beforeSuspend: recipeCommandSchema.optional(),
       suspend: recipeCommandSchema.optional(),
       resume: recipeCommandSchema.optional(),
       destroy: z.union([recipeCommandSchema, z.literal('none')]).optional()
@@ -34,11 +35,18 @@ const pluginVmRecipeArtifactSchema = lazyZodSchema(() =>
           message: 'suspend and resume must be declared together'
         })
       }
+      if (recipe.beforeSuspend && !recipe.suspend) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['suspend'],
+          message: 'beforeSuspend requires suspend and resume'
+        })
+      }
     })
 )
 
 type PluginVmRecipeCommand = {
-  phase: 'create' | 'suspend' | 'resume' | 'destroy'
+  phase: 'create' | 'beforeSuspend' | 'suspend' | 'resume' | 'destroy'
   command: string
 }
 
@@ -51,6 +59,7 @@ export function parsePluginVmRecipeArtifact(raw: string): OrcaVmRecipe {
     create: parsed.create,
     ...(parsed.checkoutMode ? { checkoutMode: parsed.checkoutMode } : {}),
     ...(parsed.description ? { description: parsed.description } : {}),
+    ...(parsed.beforeSuspend ? { beforeSuspend: parsed.beforeSuspend } : {}),
     ...(parsed.suspend ? { suspend: parsed.suspend } : {}),
     ...(parsed.resume ? { resume: parsed.resume } : {}),
     ...(parsed.destroy && !destroyDisabled ? { destroy: parsed.destroy } : {}),
@@ -61,6 +70,9 @@ export function parsePluginVmRecipeArtifact(raw: string): OrcaVmRecipe {
 export function listPluginVmRecipeCommands(recipe: OrcaVmRecipe): PluginVmRecipeCommand[] {
   return [
     { phase: 'create', command: recipe.create },
+    ...(recipe.beforeSuspend
+      ? [{ phase: 'beforeSuspend' as const, command: recipe.beforeSuspend }]
+      : []),
     ...(recipe.suspend ? [{ phase: 'suspend' as const, command: recipe.suspend }] : []),
     ...(recipe.resume ? [{ phase: 'resume' as const, command: recipe.resume }] : []),
     ...(recipe.destroy

@@ -6,7 +6,12 @@ import {
   TERMINAL_HISTORY_NOT_WRITTEN,
   type WorkspaceSleepOutcome
 } from '#shared/workspace/lifecycle/workspace-sleep'
+import {
+  EPHEMERAL_VM_FAILURE_COPY,
+  ephemeralVmFailure
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { errorMessage } from '#shared/errors/error-message'
+import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { workspaceSleepTarget } from './workspace-sleep-target'
 
 /** One per host asked to stop the workspace's chats. */
@@ -20,6 +25,18 @@ type WorkspaceSleepResult = {
 
 function describeSleepFailure(error: unknown): string {
   const detail = errorMessage(error)
+  if (detail === EPHEMERAL_VM_FAILURE_COPY.sleepActiveChat) {
+    return ephemeralVmErrorText(ephemeralVmFailure('sleepActiveChat'))
+  }
+  if (detail === EPHEMERAL_VM_FAILURE_COPY.sleepUnsavedEdits) {
+    return ephemeralVmErrorText(ephemeralVmFailure('sleepUnsavedEdits'))
+  }
+  if (
+    detail.startsWith('Before-suspend check') ||
+    detail.startsWith('The recipe beforeSuspend check')
+  ) {
+    return detail
+  }
   // Check twin ambiguity before terminal errors because its message also contains terminal_.
   if (detail.includes('ambiguous_terminal_owner')) {
     return translate(
@@ -89,6 +106,15 @@ export function toastWorkspaceSleepOutcome(outcome: WorkspaceSleepOutcome): void
 
 function outcomeErrors(outcome: WorkspaceSleepOutcome): string[] {
   if (outcome.failure !== undefined) {
+    if (outcome.failureCode) {
+      return [
+        ephemeralVmErrorText({
+          error: outcome.failure,
+          errorCode: outcome.failureCode,
+          errorParams: outcome.failureParams
+        })
+      ]
+    }
     return [describeSleepFailure(new Error(outcome.failure))]
   }
   return outcome.chatFailed ? [describeChatStopFailure()] : []

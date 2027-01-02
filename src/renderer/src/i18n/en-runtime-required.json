@@ -3499,6 +3499,12 @@
   },
   "ephemeralVm": {
     "errors": {
+      "beforeSuspendCancelled": "Before-suspend check was cancelled.",
+      "beforeSuspendExited": "Before-suspend check exited with code {{exitCode}}.",
+      "beforeSuspendExitedWithoutCode": "Before-suspend check exited with code unknown.",
+      "beforeSuspendRefused": "Before-suspend check refused sleep: {{reason}}",
+      "beforeSuspendSpawnFailed": "Before-suspend check could not start: {{reason}}",
+      "beforeSuspendTimedOut": "The recipe beforeSuspend check did not finish within {{timeout}}, so Orca kept the workspace running.",
       "cleanupInterrupted": "Cleanup was interrupted. Retry cleanup to continue.",
       "cleanupStopped": "Cleanup stopped by user.",
       "defaultStartRefUnresolved": "Could not resolve a default provisioned-root start ref.",
@@ -3525,6 +3531,8 @@
       "resumeExitedWithoutCode": "Resume exited with code unknown.",
       "runtimeNotFound": "Unknown ephemeral VM runtime: {{runtimeId}}",
       "runtimeRepoMissing": "Ephemeral VM runtime has no repo id: {{runtimeId}}",
+      "sleepActiveChat": "Active Chat is still running in this workspace. Finish or stop it before sleeping.",
+      "sleepUnsavedEdits": "This workspace has unsaved edits. Save or discard them before sleeping.",
       "sshTargetRemoveFailed": "Failed to remove the hidden SSH target.",
       "startRefUnresolved": "Could not resolve provisioned-root start ref: {{ref}}",
       "suspendExited": "Suspend exited with code {{exitCode}}.",

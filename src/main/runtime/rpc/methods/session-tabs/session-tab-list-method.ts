@@ -5,6 +5,7 @@ import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { budgetMobileSessionTabsReply } from './session-tabs-mobile-sender-budget'
 import { projectSessionTabUnreadForClient } from './session-tab-unread-projection'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
+import { hasClientUnsavedEditorWorktree } from '../../../../workspaces/cleanup/workspace-cleanup-client-unsaved-editors'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
@@ -47,12 +48,15 @@ export const SESSION_TAB_LIST_METHOD = defineMethod({
     if (!params.person) {
       runtime.parts.tabs.observeClientHostedPageSnapshots([result], pairedDeviceId)
     }
-    return budgetMobileSessionTabsReply(
+    const budgeted = budgetMobileSessionTabsReply(
       result,
       clientKind,
       requestId,
       clientCapabilities,
       pairedDeviceParentId
     )
+    return !params.person && hasClientUnsavedEditorWorktree(runtime, result.worktree)
+      ? { ...budgeted, hasClientUnsavedEditors: true }
+      : budgeted
   }
 })

@@ -10,6 +10,7 @@ export function getVmRecipeTrustContent(yamlHooks: OrcaHooks | null): string {
       recipe.checkoutMode ? `checkoutMode: ${recipe.checkoutMode}` : null,
       recipe.passEnv ? `passEnv: ${recipe.passEnv.join(', ')}` : null,
       `create: ${recipe.create}`,
+      recipe.beforeSuspend ? `beforeSuspend: ${recipe.beforeSuspend}` : null,
       recipe.suspend ? `suspend: ${recipe.suspend}` : null,
       recipe.resume ? `resume: ${recipe.resume}` : null,
       recipe.destroyDisabled

@@ -15762,6 +15762,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Erstellen",
+          "beforeSuspend": "Vor dem Anhalten",
           "suspend": "Anhalten",
           "resume": "Fortsetzen",
           "destroy": "Löschen",
@@ -32096,7 +32097,15 @@
       "resumeExited": "Fortsetzen wurde mit Code {{exitCode}} beendet.",
       "resumeExitedWithoutCode": "Fortsetzen wurde mit unbekanntem Code beendet.",
       "recipeTimedOut": "Der Rezeptschritt {{mode}} wurde nicht innerhalb von {{timeout}} abgeschlossen, daher hat Orca ihn gestoppt. Prüfe die Ausgabe des Rezepts oder erhöhe timeoutSeconds in orca.yaml, wenn er länger braucht.",
-      "provisionInterrupted": "Orca wurde beendet, während diese VM erstellt wurde. Lösche sie, um Ressourcen beim Anbieter freizugeben."
+      "provisionInterrupted": "Orca wurde beendet, während diese VM erstellt wurde. Lösche sie, um Ressourcen beim Anbieter freizugeben.",
+      "sleepActiveChat": "In diesem Arbeitsbereich läuft noch ein aktiver Chat. Schließe oder stoppe ihn vor dem Ruhezustand.",
+      "sleepUnsavedEdits": "Dieser Arbeitsbereich hat ungespeicherte Änderungen. Speichere oder verwirf sie vor dem Ruhezustand.",
+      "beforeSuspendRefused": "Die Prüfung vor dem Pausieren hat den Ruhezustand abgelehnt: {{reason}}",
+      "beforeSuspendExited": "Die Prüfung vor dem Pausieren wurde mit Code {{exitCode}} beendet.",
+      "beforeSuspendExitedWithoutCode": "Die Prüfung vor dem Pausieren wurde mit unbekanntem Code beendet.",
+      "beforeSuspendTimedOut": "Die Rezeptprüfung beforeSuspend wurde nicht innerhalb von {{timeout}} abgeschlossen, daher hat Orca den Arbeitsbereich weiterlaufen lassen.",
+      "beforeSuspendCancelled": "Die Prüfung vor dem Pausieren wurde abgebrochen.",
+      "beforeSuspendSpawnFailed": "Die Prüfung vor dem Pausieren konnte nicht gestartet werden: {{reason}}"
     }
   },
   "installDirAcl": {

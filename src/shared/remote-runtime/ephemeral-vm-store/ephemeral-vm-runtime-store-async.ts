@@ -45,10 +45,21 @@ async function readRuntimesAsync(
       throw mainStore.unreadableRuntimeStoreError(mainPath)
     })
   if (main.length > 0) {
-    const features = await readSidecar(
-      featureStore.getEphemeralVmRuntimeFeatureStorePath(userDataPath),
-      featureStore.MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES,
-      featureStore.parseEphemeralVmRuntimeFeatureStoreJson
+    const [checkoutFeatures, beforeSuspendFeatures] = await Promise.all([
+      readSidecar(
+        featureStore.getEphemeralVmRuntimeFeatureStorePath(userDataPath),
+        featureStore.MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES,
+        featureStore.parseEphemeralVmRuntimeFeatureStoreJson
+      ),
+      readSidecar(
+        featureStore.getEphemeralVmRuntimeBeforeSuspendStorePath(userDataPath),
+        featureStore.MAX_EPHEMERAL_VM_RUNTIME_FEATURE_STORE_FILE_BYTES,
+        featureStore.parseEphemeralVmRuntimeBeforeSuspendStoreJson
+      )
+    ])
+    const features = featureStore.combineRuntimeFeatureEntries(
+      checkoutFeatures,
+      beforeSuspendFeatures
     )
     if (features.length > 0) {
       main = featureStore.restoreRuntimeFeatureList(main, features)

@@ -366,6 +366,8 @@ export type RuntimeMobileSessionTabsResult = {
   /** Unreadable chat journals leave chat rows unverifiable while other rows remain authoritative. Preserve absent
    * chat tabs until host restore; no deadline because the chats remain durable on disk. */
   agentSessionsUnverifiable?: true
+  /** Query-only: true when a connected client reported unsaved editor or combined-diff edits for this worktree. Absent from older hosts. */
+  hasClientUnsavedEditors?: true
 }
 
 export type RuntimeMobileSessionCreateTerminalResult = {

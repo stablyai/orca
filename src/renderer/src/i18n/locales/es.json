@@ -14649,6 +14649,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Crear",
+          "beforeSuspend": "Antes de suspender",
           "suspend": "Suspender",
           "resume": "Reanudar",
           "destroy": "Destruir",
@@ -32775,7 +32776,15 @@
       "resumeExited": "La reanudación terminó con el código {{exitCode}}.",
       "resumeExitedWithoutCode": "La reanudación terminó con un código desconocido.",
       "recipeTimedOut": "El paso {{mode}} de la receta no terminó en {{timeout}}, así que Orca lo detuvo. Revisa la salida de la receta o aumenta timeoutSeconds en orca.yaml si necesita más tiempo.",
-      "provisionInterrupted": "Orca se detuvo mientras se creaba esta VM. Destrúyela para liberar los recursos del proveedor."
+      "provisionInterrupted": "Orca se detuvo mientras se creaba esta VM. Destrúyela para liberar los recursos del proveedor.",
+      "sleepActiveChat": "Todavía hay un chat activo en ejecución en este espacio de trabajo. Termínalo o detenlo antes de suspenderlo.",
+      "sleepUnsavedEdits": "Este espacio de trabajo tiene cambios sin guardar. Guárdalos o descártalos antes de suspenderlo.",
+      "beforeSuspendRefused": "La comprobación previa a la suspensión rechazó la suspensión: {{reason}}",
+      "beforeSuspendExited": "La comprobación previa a la suspensión salió con el código {{exitCode}}.",
+      "beforeSuspendExitedWithoutCode": "La comprobación previa a la suspensión salió con un código desconocido.",
+      "beforeSuspendTimedOut": "La comprobación beforeSuspend de la receta no terminó en {{timeout}}, así que Orca mantuvo el espacio de trabajo en ejecución.",
+      "beforeSuspendCancelled": "Se canceló la comprobación previa a la suspensión.",
+      "beforeSuspendSpawnFailed": "No se pudo iniciar la comprobación previa a la suspensión: {{reason}}"
     }
   },
   "installDirAcl": {

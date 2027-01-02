@@ -109,7 +109,7 @@ Providers people wire today include Vercel Sandbox, Fly, Modal, plain SSH hosts,
 1. The skill walks prerequisites → base snapshot → agent auth → `orca.yaml` recipe → doctor validation.
 1. When a recipe appears under **Recipes**, create a worktree and choose it under **Run on**.
 
-The sidebar shows recipe-backed VM lifecycle states, including setup and resume failures. Right-click the workspace to **Suspend VM** or **Resume VM**; suspending first sleeps its open panels.
+The sidebar shows recipe-backed VM lifecycle states, including setup and resume failures. Right-click the workspace to **Suspend VM** or **Resume VM**; before stopping terminals or Chat, Orca checks for unsaved edits and active Chat turns, then runs the recipe's optional `beforeSuspend` preflight hook (default 30s timeout, configurable up to 300s via `timeoutSeconds.beforeSuspend`). If a local check or `beforeSuspend` refuses or times out, the workspace and VM stay running and Orca surfaces the reason. Remote active-work probes time out after 5s without blocking suspension or reporting a reason, older remote servers may lack the tab or chat status needed for that check, and Orca skips `beforeSuspend` when the VM has already lost contact.
 
 Recipes only show up for workspace create once the `environmentRecipes` entry is on the project's **primary** checkout of `orca.yaml` (not only a feature branch). Doctor and live provision can still run from any branch while you iterate on scripts.
 

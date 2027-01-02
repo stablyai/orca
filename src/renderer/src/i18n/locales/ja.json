@@ -14426,6 +14426,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "作成",
+          "beforeSuspend": "一時停止前",
           "suspend": "一時停止",
           "resume": "再開",
           "destroy": "破棄",
@@ -32127,7 +32128,15 @@
       "resumeExited": "再開の処理がコード {{exitCode}} で終了しました。",
       "resumeExitedWithoutCode": "再開の処理が不明なコードで終了しました。",
       "recipeTimedOut": "レシピの {{mode}} ステップが {{timeout}} 以内に完了しなかったため、Orca がそのステップを停止しました。レシピの出力を確認するか、さらに時間が必要な場合は orca.yaml の timeoutSeconds を増やしてください。",
-      "provisionInterrupted": "この VM の作成中に Orca が停止しました。プロバイダーのリソースを解放するには、この VM を破棄してください。"
+      "provisionInterrupted": "この VM の作成中に Orca が停止しました。プロバイダーのリソースを解放するには、この VM を破棄してください。",
+      "sleepActiveChat": "このワークスペースではアクティブなチャットが実行中です。スリープする前に完了または停止してください。",
+      "sleepUnsavedEdits": "このワークスペースには未保存の編集があります。スリープする前に保存または破棄してください。",
+      "beforeSuspendRefused": "一時停止前のチェックによりスリープが拒否されました: {{reason}}",
+      "beforeSuspendExited": "一時停止前のチェックがコード {{exitCode}} で終了しました。",
+      "beforeSuspendExitedWithoutCode": "一時停止前のチェックが不明なコードで終了しました。",
+      "beforeSuspendTimedOut": "レシピの beforeSuspend チェックが {{timeout}} 以内に完了しなかったため、Orca はワークスペースを実行したままにしました。",
+      "beforeSuspendCancelled": "一時停止前のチェックがキャンセルされました。",
+      "beforeSuspendSpawnFailed": "一時停止前のチェックを開始できませんでした: {{reason}}"
     }
   },
   "installDirAcl": {

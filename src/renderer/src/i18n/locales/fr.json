@@ -15428,6 +15428,7 @@
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Créer",
+          "beforeSuspend": "Avant suspension",
           "suspend": "Suspendre",
           "resume": "Reprendre",
           "destroy": "Détruire",
@@ -32775,7 +32776,15 @@
       "resumeExited": "La reprise s'est terminée avec le code {{exitCode}}.",
       "resumeExitedWithoutCode": "La reprise s'est terminée avec un code inconnu.",
       "recipeTimedOut": "L'étape {{mode}} de la recette ne s'est pas terminée en {{timeout}}, donc Orca l'a arrêtée. Vérifiez la sortie de la recette, ou augmentez timeoutSeconds dans orca.yaml si elle a besoin de plus de temps.",
-      "provisionInterrupted": "Orca s'est arrêté pendant la création de cette VM. Détruisez-la pour libérer les ressources du fournisseur."
+      "provisionInterrupted": "Orca s'est arrêté pendant la création de cette VM. Détruisez-la pour libérer les ressources du fournisseur.",
+      "sleepActiveChat": "Un chat actif est encore en cours dans cet espace de travail. Terminez-le ou arrêtez-le avant de le mettre en veille.",
+      "sleepUnsavedEdits": "Cet espace de travail contient des modifications non enregistrées. Enregistrez-les ou ignorez-les avant la mise en veille.",
+      "beforeSuspendRefused": "La vérification avant suspension a refusé la mise en veille : {{reason}}",
+      "beforeSuspendExited": "La vérification avant suspension s'est terminée avec le code {{exitCode}}.",
+      "beforeSuspendExitedWithoutCode": "La vérification avant suspension s'est terminée avec un code inconnu.",
+      "beforeSuspendTimedOut": "La vérification beforeSuspend de la recette ne s'est pas terminée en {{timeout}}, donc Orca a maintenu l'espace de travail actif.",
+      "beforeSuspendCancelled": "La vérification avant suspension a été annulée.",
+      "beforeSuspendSpawnFailed": "Impossible de démarrer la vérification avant suspension : {{reason}}"
     }
   },
   "installDirAcl": {

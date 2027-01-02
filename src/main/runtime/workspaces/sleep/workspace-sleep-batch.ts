@@ -58,6 +58,16 @@ export async function sleepWorkspaces(
   const releases: (() => void)[] = []
   const settled = targets.map(() => new Promise<void>((resolve) => releases.push(resolve)))
   const batchChatsSettled = Promise.all(settled)
+  const refusedEnvironmentIds = new Set<string>()
+  const markHostRefused = (
+    host: WorkspaceSleepRequest['targets'][number]['terminalHost']
+  ): void => {
+    if (host.kind === 'environment') {
+      refusedEnvironmentIds.add(host.environmentId)
+    }
+  }
+  const isHostRefused = (host: WorkspaceSleepRequest['targets'][number]['terminalHost']): boolean =>
+    host.kind === 'environment' && refusedEnvironmentIds.has(host.environmentId)
   const load: { failure?: { error: unknown } } = {}
   const outcomes = await Promise.all(
     targets.map(async (target, index) => {
@@ -84,7 +94,9 @@ export async function sleepWorkspaces(
               request.markChatsAsleep === true,
               {
                 chatsSettled,
-                batchChatsSettled
+                batchChatsSettled,
+                markHostRefused,
+                isHostRefused
               },
               reopened,
               request.projectMovePauseId,
@@ -100,6 +112,7 @@ export async function sleepWorkspaces(
           : submit(command))
         return outcome
       } catch (error) {
+        markHostRefused(target.terminalHost)
         chatsSettled()
         return {
           worktreeId: target.worktreeId,

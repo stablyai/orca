@@ -3,7 +3,7 @@ import type { EphemeralVmRecipeContext } from './ephemeral-vm-recipe-runner'
 import { quoteShellToken } from './ephemeral-vm-recipe-process'
 import type { OrcaVmRecipe } from '../../workspace-setup/orca-yaml-hook-types'
 
-type EphemeralVmRecipeLifecycleMode = 'suspend' | 'resume' | 'destroy'
+type EphemeralVmRecipeLifecycleMode = 'beforeSuspend' | 'suspend' | 'resume' | 'destroy'
 
 type EphemeralVmRecipeCleanupPayload = {
   schemaVersion: 1

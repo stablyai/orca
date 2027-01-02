@@ -11,6 +11,7 @@ import {
   ephemeralVmFailure,
   type EphemeralVmFailure
 } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { resolveRuntimeRecipeContextAsync } from '../../ephemeral-vm/runtime-recipe-context'
 
 type EphemeralVmRecipeListResult = {
   status: 'ok' | 'error'
@@ -103,17 +104,6 @@ export function getRecipeRepo(store: Store, repoId: string): RecipeRepoResult {
   return { ok: true, repo }
 }
 
-// Snapshots keep the original commands but omit timeouts and the environment allowlist.
-function currentRecipeOptions({
-  timeoutSeconds,
-  passEnv
-}: OrcaVmRecipe): Pick<OrcaVmRecipe, 'timeoutSeconds' | 'passEnv'> {
-  return {
-    ...(timeoutSeconds ? { timeoutSeconds } : {}),
-    ...(passEnv ? { passEnv } : {})
-  }
-}
-
 export async function getRuntimeRecipeContext(
   store: Store,
   userDataPath: string,
@@ -127,41 +117,7 @@ export async function getRuntimeRecipeContext(
   if (!runtime) {
     throw new EphemeralVmFailureError(ephemeralVmFailure('runtimeNotFound', { runtimeId }))
   }
-  const repo = runtime.repoId ? getRecipeRepo(store, runtime.repoId) : null
-  if (!repo?.ok) {
-    // Why: a re-added or removed repo must not strand the VM; the snapshot plus recorded checkout
-    // path are everything destroy needs (stablyai/orca#17293). Only trust the path while it still
-    // holds the same recipe, so a different checkout later placed there can't run its scripts.
-    const fallback = runtime.recipe && runtime.repoPath ? runtime.recipe : null
-    if (fallback && runtime.repoPath) {
-      const sameRecipe = ((await loadHooksAsync(runtime.repoPath))?.environmentRecipes ?? []).find(
-        (entry) => entry.id === fallback.id && entry.create === fallback.create
-      )
-      if (sameRecipe) {
-        return {
-          runtime,
-          repoPath: runtime.repoPath,
-          recipe: { ...fallback, ...currentRecipeOptions(sameRecipe) }
-        }
-      }
-    }
-    throw new EphemeralVmFailureError(
-      repo ? repo.failure : ephemeralVmFailure('runtimeRepoMissing', { runtimeId })
-    )
-  }
-  const repoRecipe = ((await loadHooksAsync(repo.repo.path))?.environmentRecipes ?? []).find(
-    (entry) => entry.id === runtime.recipeId
-  )
-  // A repo recipe shadowing a plugin with the same id must not impose its settings on the saved commands.
-  const sameCreate = repoRecipe !== undefined && repoRecipe.create === runtime.recipe?.create
-  const fromRepo = sameCreate ? currentRecipeOptions(repoRecipe) : {}
-  const recipe = runtime.recipe ? { ...runtime.recipe, ...fromRepo } : repoRecipe
-  if (!recipe) {
-    throw new EphemeralVmFailureError(
-      ephemeralVmFailure('recipeNotFound', { recipeId: runtime.recipeId })
-    )
-  }
-  return { runtime, repoPath: repo.repo.path, recipe }
+  return resolveRuntimeRecipeContextAsync(store, runtime)
 }
 
 type ResolvedRepoRecipe = {

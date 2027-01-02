@@ -25,12 +25,15 @@ import {
 import type { LifecycleCommand } from '../lifecycle/workspace-lifecycle-command'
 import { teardownStops } from '../removal/owned-session-teardown-policy'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
+import {
+  runWorkspaceSleepPreStopChecks,
+  type WorkspaceSleepPreflightDeps
+} from './workspace-sleep-preflight'
 
-export type WorkspaceSleepDeps = {
+export type WorkspaceSleepDeps = WorkspaceSleepPreflightDeps & {
   /** The window follows: it hides the workspace's browsers and panes before any terminal stops. */
   notify: (notice: WorkspaceSleepNotice) => void
   sleepOwnTerminals: (worktreeId: string) => Promise<RuntimeWorktreeTerminalSleepResult>
-  callEnvironment: (environmentId: string) => RemoteWorkspaceCall
   stopOwnChats: (
     worktreeId: string,
     markAsleep: boolean,
@@ -46,6 +49,8 @@ export type WorkspaceSleepDeps = {
   ownRecords: (worktreeId: string) => SleepingAgentSessionRecord[]
   /** Starts watching for the workspace being reopened; the returned check says whether it was. */
   watchReopen: (worktreeId: string) => () => boolean
+  /** True for non-interactive callers (worker release) that already ran their own work gate. */
+  skipPreStopChecks?: boolean
 }
 
 /** The outcome plus whether the host never confirmed it, which pauses the workspace's queue. */
@@ -198,12 +203,17 @@ async function stopChats(
   return stops
 }
 
-/** Hide panes/browsers, stop host-owned terminals and chats, then await all batch chats before suspending VMs; reopening keeps the VM alive. */
+/** Check active work and optional recipe preflight first, then hide panes/browsers, stop terminals and chats, and suspend VMs; reopening keeps the VM alive. */
 export async function sleepWorkspace(
   deps: WorkspaceSleepDeps,
   target: WorkspaceSleepTarget,
   markAsleep: boolean,
-  batch: { chatsSettled: () => void; batchChatsSettled: Promise<unknown> },
+  batch: {
+    chatsSettled: () => void
+    batchChatsSettled: Promise<unknown>
+    markHostRefused?: (host: WorkspaceSleepHost) => void
+    isHostRefused?: (host: WorkspaceSleepHost) => boolean
+  },
   reopened: () => boolean,
   projectMovePauseId?: string,
   admit?: WorkspaceChatStopAdmission
@@ -211,6 +221,25 @@ export async function sleepWorkspace(
   const { worktreeId } = target
   const move = projectMovePauseId ? { projectMovePauseId } : {}
   await deps.vmWakeSettled(worktreeId)
+  if (projectMovePauseId === undefined && deps.skipPreStopChecks !== true) {
+    const preStop = await runWorkspaceSleepPreStopChecks(deps, target, reopened)
+    if (!preStop.ok) {
+      batch.markHostRefused?.(target.terminalHost)
+      batch.chatsSettled()
+      if (preStop.reopened) {
+        return { worktreeId, chatFailed: false, receipts: [], unverifiable: false }
+      }
+      return {
+        worktreeId,
+        failure: preStop.error,
+        ...(preStop.errorCode ? { failureCode: preStop.errorCode } : {}),
+        ...(preStop.errorParams ? { failureParams: preStop.errorParams } : {}),
+        chatFailed: false,
+        receipts: [],
+        unverifiable: false
+      }
+    }
+  }
   deps.notify({ worktreeId, phase: 'started', ...move })
   let failure: string | undefined
   let vmSuspendFailure: string | undefined
@@ -236,18 +265,23 @@ export async function sleepWorkspace(
       chats = await stopChats(deps, target, markAsleep, gate, projectMovePauseId !== undefined)
     }
   } finally {
+    if (failure || refused) {
+      batch.markHostRefused?.(target.terminalHost)
+    }
     batch.chatsSettled()
   }
   // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
   if (!failure && !refused && deps.suspendVm) {
     await batch.batchChatsSettled
-    try {
-      // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
-      // its VM keeps running.
-      await deps.suspendVm(worktreeId, () => !reopened())
-    } catch (error) {
-      console.error('[workspace-sleep] host suspension failed', { worktreeId, error })
-      vmSuspendFailure = errorMessage(error)
+    if (!batch.isHostRefused?.(target.terminalHost)) {
+      try {
+        // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
+        // its VM keeps running.
+        await deps.suspendVm(worktreeId, () => !reopened())
+      } catch (error) {
+        console.error('[workspace-sleep] host suspension failed', { worktreeId, error })
+        vmSuspendFailure = errorMessage(error)
+      }
     }
   }
   const records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null
