@@ -27,6 +27,8 @@ import { setDefaultWslDistroOverride } from '../git/command-runner/host-routing/
 import * as LazyWslHookRelay from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
 import { applyAppIcon } from '../window/desktop-integration/app-icon'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
+import { setProjectProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { createLocalProjectProxySettingsResolver } from '../network/project-proxy/project-proxy-settings-resolver'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
@@ -252,6 +254,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   })
   // Install the proxy resolver before partitions materialize.
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
+  setProjectProxySettingsSource(createLocalProjectProxySettingsResolver(store))
   installPreviewProtocolHandlers()
   registerLazyDocPreviewGrantHandlers()
   // Session setup needs the extension support decision before loading profiles.

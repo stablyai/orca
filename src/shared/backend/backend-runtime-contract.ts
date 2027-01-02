@@ -413,6 +413,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       ])
     }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
+    z.object({ op: z.literal('projectProxyChanged') }),
     z.object({
       op: z.literal('profileSaveFailure'),
       message: z.string(),

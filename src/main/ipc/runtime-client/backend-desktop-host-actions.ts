@@ -360,6 +360,12 @@ export async function handleDesktopHostAction(
     applyBunAotRuntimeState(parsed)
     return null
   }
+  if (parsed.op === 'projectProxyChanged') {
+    await (
+      await import('../../network/project-proxy/refresh-project-browser-proxies')
+    ).refreshProjectBrowserProxies()
+    return null
+  }
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
     return null

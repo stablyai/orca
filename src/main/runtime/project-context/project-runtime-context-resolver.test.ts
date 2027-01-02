@@ -261,4 +261,62 @@ describe('resolveProjectRuntimeContext', () => {
       App_Mode: 'project'
     })
   })
+
+  it('injects the project proxy environment over project env vars and skips it when unset', async () => {
+    const project = {
+      ...sampleProject,
+      config: { ...sampleProject.config, envVars: { APP_ENV: 'development', http_proxy: 'old' } }
+    }
+    const requestedProjectIds: string[] = []
+    const context = await resolveProjectRuntimeContext({
+      store: { ...makeStore(), getProjects: () => [project] },
+      projectId: project.id,
+      principal: { kind: 'user-terminal' },
+      stage: 'build',
+      resolveProjectProxy: async (projectId) => {
+        requestedProjectIds.push(projectId)
+        return {
+          httpProxyUrl: 'socks5://project.example.com:1080',
+          httpProxyBypassRules: 'localhost;*.internal'
+        }
+      }
+    })
+    expect(requestedProjectIds).toEqual([project.id])
+    // Windows collapses case-variant names, so compare case-insensitively.
+    const normalizedEnv = Object.fromEntries(
+      Object.entries(context.env).map(([key, value]) => [key.toLowerCase(), value])
+    )
+    expect(normalizedEnv).toMatchObject({
+      app_env: 'development',
+      http_proxy: 'socks5://project.example.com:1080',
+      https_proxy: 'socks5://project.example.com:1080',
+      all_proxy: 'socks5://project.example.com:1080',
+      no_proxy: 'localhost,.internal'
+    })
+
+    const inherited = await resolveProjectRuntimeContext({
+      store: { ...makeStore(), getProjects: () => [project] },
+      projectId: project.id,
+      principal: { kind: 'user-terminal' },
+      stage: 'build',
+      resolveProjectProxy: async () => null
+    })
+    // Project env vars cannot smuggle proxy keys; only the dedicated project proxy setting sets them.
+    expect(inherited.env).toEqual({ APP_ENV: 'development' })
+  })
+
+  it('fails the launch when the saved project proxy is invalid instead of falling back', async () => {
+    await expect(
+      resolveProjectRuntimeContext({
+        store: makeStore(),
+        projectId: sampleProject.id,
+        principal: { kind: 'user-terminal' },
+        stage: 'build',
+        resolveProjectProxy: async () => ({
+          httpProxyUrl: 'ftp://project.example.com',
+          httpProxyBypassRules: ''
+        })
+      })
+    ).rejects.toThrow(/Project proxy:/)
+  })
 })

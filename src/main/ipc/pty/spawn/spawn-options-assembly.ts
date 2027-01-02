@@ -60,6 +60,8 @@ export type PtySpawnLaunchOptionsInput = {
     resumeOrigin?: PtySpawnIpcArgs['resumeOrigin']
   }
   env: Record<string, string> | undefined
+  /** 启动请求显式传入的环境变量（不含 Orca 注入的全局代理默认值）。 */
+  explicitEnv?: Readonly<Record<string, string>>
   /** Mutated: OpenCode prep may add the keys its launch must drop. */
   envToDelete: string[]
   launchCommand: string | undefined
@@ -265,7 +267,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     if (isLocalHostShell && input.isDaemonHostSpawn) {
       applyAgyTerminalLogin(env, projectEnv)
     }
-    injectTerminalProjectEnv(projectEnv, spawnOptions, env)
+    injectTerminalProjectEnv(projectEnv, spawnOptions, env, input.explicitEnv)
     await keepClaudePluginUpdates(input, spawnOptions, projectEnv, shell)
     // Daemon spawns must honor saved Windows shell preference too.
     if (effectiveShellOverride !== undefined) {

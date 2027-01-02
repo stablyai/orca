@@ -36,6 +36,10 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
+import { explicitAgentLaunchEnvKeys } from './structured-agent-launch-env'
+
+const PROXY_ENV_KEY_SET = new Set(PROXY_ENVIRONMENT_KEYS.map((key) => key.toUpperCase()))
 
 /** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
 export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
@@ -202,6 +206,24 @@ export function mergeSessionEnvironment(
   ) {
     agentEnv = { ...agentEnv }
     delete agentEnv.AGY_UNIFIED_LOGIN
+  }
+  // A project proxy in sessionEnv overrides the app-wide proxy baked into agentEnv, unless the
+  // launch itself set that variable explicitly (explicit agent env still wins).
+  const explicitKeys = new Set(
+    (explicitAgentLaunchEnvKeys(explicitLaunchEnv) ?? Object.keys(explicitLaunchEnv)).map(normalize)
+  )
+  const proxyOverrides = new Set(
+    Object.keys(sessionEnv)
+      .map(normalize)
+      .filter((key) => PROXY_ENV_KEY_SET.has(key.toUpperCase()) && !explicitKeys.has(key))
+  )
+  if (proxyOverrides.size > 0) {
+    agentEnv = { ...agentEnv }
+    for (const key of Object.keys(agentEnv)) {
+      if (proxyOverrides.has(normalize(key))) {
+        delete agentEnv[key]
+      }
+    }
   }
   const shadowed = new Set(Object.keys(agentEnv).map(normalize))
   const blocked = new Set(inheritedEnvToDelete.map(normalize))

@@ -3873,7 +3873,32 @@
         "multiRepo": "multi-repo",
         "members": "members",
         "repositories": "repositories",
-        "folders": "folders"
+        "folders": "folders",
+        "proxy": "outbound proxy",
+        "bypass": "bypass"
+      },
+      "proxy": {
+        "title": "Project proxy",
+        "descriptionShort": "Outbound proxy for this project on this host.",
+        "search": {
+          "proxyKeyword": "proxy",
+          "networkKeyword": "network"
+        },
+        "saved": "Project proxy saved.",
+        "cleared": "Project now uses the global proxy.",
+        "description": "Outbound proxy for this project on the selected host. Leave blank to inherit the global proxy.",
+        "targetHost": "Proxy host",
+        "hostUnsupported": "Update Orca on {{host}} to configure a proxy there.",
+        "loading": "Loading project proxy…",
+        "retry": "Retry",
+        "urlLabel": "Proxy URL",
+        "urlHint": "Supports http, https, socks, socks4, and socks5 URLs. Leave blank to use the global proxy.",
+        "bypassLabel": "Proxy bypass rules",
+        "bypassHint": "Optional. Separate hosts with commas, semicolons, or new lines.",
+        "save": "Save",
+        "useGlobal": "Use global proxy",
+        "activeOn": "Project proxy active on {{host}}",
+        "inherits": "Using the global proxy on {{host}}"
       }
     },
     "projectGroup": {

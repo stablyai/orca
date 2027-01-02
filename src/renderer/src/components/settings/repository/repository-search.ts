@@ -19,6 +19,7 @@ import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfi
 import {
   getProjectEnvVarsSearchEntry,
   getProjectMembersSearchEntry,
+  getProjectProxySearchEntry,
   getProjectSecretProvidersSearchEntry,
   getProjectSecretsSearchEntry
 } from './project/project-configuration-search-entries'
@@ -203,6 +204,7 @@ export function getRepositoryPaneSearchEntries(
     'secrets',
     getProjectEnvVarsSearchEntry(t),
     getProjectSecretsSearchEntry(t),
+    getProjectProxySearchEntry(t),
     getProjectSecretProvidersSearchEntry(t)
   )
   add('source-control', parts.github, parts.fork)

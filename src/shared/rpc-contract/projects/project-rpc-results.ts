@@ -19,6 +19,7 @@ import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
 } from '../../project/secrets/project-secret-types'
+import type { ProjectProxySettings } from '../../network/project-proxy'
 import type {
   CatalogIconReply,
   DeferredCatalogIcons
@@ -53,6 +54,8 @@ export type ProjectRpcResults = {
   'folderWorkspace.update': { folderWorkspace: FolderWorkspace | null }
   'project.checkSecretsReadiness': ProjectSecretsReadinessResponse
   'project.deleteSecretBinding': { deleted: boolean }
+  'project.getProxySettings': { settings: ProjectProxySettings | null }
+  'project.setProxySettings': { settings: ProjectProxySettings | null }
   'project.list': { projects: Project[] } & DeferredCatalogIcons
   'project.listSecretBindings': { bindings: ProjectSecretBindingSummary[] }
   'project.readInlineIcons': CatalogIconReply

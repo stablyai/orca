@@ -128,7 +128,9 @@ export async function installBrowserSessionPartitionPolicies(
   const sess = installBrowserSessionPartitionPoliciesSync(profile, options)
   // Route partitions own a SOCKS policy that the app proxy must not overwrite.
   const proxyReady = (
-    options.applyAppWideProxy === false ? Promise.resolve() : applyProxyToBrowserSession(sess)
+    options.applyAppWideProxy === false
+      ? Promise.resolve()
+      : applyProxyToBrowserSession(sess, profile.owner)
   ).catch((error: unknown) => {
     clearProxySessionCredentials(sess)
     throw error

@@ -183,7 +183,7 @@ export class BrowserSessionLazyInitializer {
     this.profiles.invalidateSessionIndex()
     const isCurrentState = (): boolean => this.states.get(partition) === state
     const isCurrentProfile = (): boolean => this.profiles.get(profile.id)?.partition === partition
-    const proxyReady = applyInitialProxyToSession(sess, isCurrentProfile)
+    const proxyReady = applyInitialProxyToSession(sess, isCurrentProfile, profile.owner)
     state.pendingProxy = proxyReady
     void proxyReady
       .then((applied) => {

@@ -34,6 +34,7 @@ import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
 } from '../../../shared/project/secrets/project-secret-types'
+import type { ProjectProxySettings } from '#shared/network/project-proxy'
 import type {
   MultiRepoStatusSelection,
   MultiRepoWorkspaceStatusSnapshot
@@ -135,6 +136,11 @@ export type ProjectsApi = {
   listSecretBindings: (args: { projectId: string }) => Promise<ProjectSecretBindingSummary[]>
   setSecretBinding: (args: SetProjectSecretBindingArgs) => Promise<ProjectSecretBindingSummary>
   deleteSecretBinding: (args: { projectId: string; name: string }) => Promise<boolean>
+  getProxySettings: (args: { projectId: string }) => Promise<ProjectProxySettings | null>
+  setProxySettings: (args: {
+    projectId: string
+    settings: { httpProxyUrl?: string | null; httpProxyBypassRules?: string | null }
+  }) => Promise<ProjectProxySettings | null>
   probeMemberPath: (args: { path: string }) => Promise<{
     path: string
     displayName: string
