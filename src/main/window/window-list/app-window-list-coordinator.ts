@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { appWindows, onAppWindowsChanged, type AppWindowEntry } from '../app-window-registry'
+import type { WindowRect } from '../presentation/window-bounds-validation'
 import * as boundsTracker from './window-list-bounds-tracker'
 import type { TrackedWindowState } from './window-list-bounds-tracker'
 import { WindowListMetadataStore, type WindowListUIStore } from './window-list-metadata'
@@ -131,6 +132,13 @@ export class AppWindowListCoordinator {
         return []
       })
     return this.startupLoadPromise
+  }
+
+  /** The bounds to restore a window to; for a maximized window they are on the display it fills. */
+  readNormalBounds(window: BrowserWindow): WindowRect | null {
+    const tracked = this.trackedByWebContentsId.get(window.webContents.id)
+    tracked?.refreshLiveBounds()
+    return tracked?.bounds ?? null
   }
 
   setWindowPayload(
