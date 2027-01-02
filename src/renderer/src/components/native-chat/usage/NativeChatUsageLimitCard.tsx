@@ -20,6 +20,7 @@ import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-
 import { ProviderFrameRow } from '../messages/diagnostics/NativeChatProviderDetails'
 import { NativeChatInterruptedContinueButton } from './NativeChatInterruptedContinue'
 import { useNativeChatUsageLimitActions } from './native-chat-usage-limit-actions-context'
+import { useCodexQuotaReplenished } from './use-native-chat-usage-reset-authority'
 import {
   openUsageLimitContinueSetting,
   type NativeChatUsageLimitAutoContinueState
@@ -108,7 +109,9 @@ export function NativeChatUsageLimitCard({
   const secondaryWakeAt =
     manualAt === undefined ? scheduled?.resetsAt : resetIsManual ? undefined : resetAt
   const resetPassedAlone = useUsageLimitContinueClock(secondaryWakeAt)
-  const usageAgain = resetIsManual ? passed : resetAt !== undefined && resetPassedAlone
+  const quotaReplenished = useCodexQuotaReplenished(agentName)
+  const usageAgain =
+    quotaReplenished || (resetIsManual ? passed : resetAt !== undefined && resetPassedAlone)
   // This machine's setting configures only its own chats: a remote host offers just a published
   // schedule to cancel, and a local host without the feature offers nothing.
   const localSetting = !view.remoteHost && view.usageLimitAutoContinueUnavailable !== true
@@ -117,7 +120,13 @@ export function NativeChatUsageLimitCard({
     : localSetting
       ? (auto ?? AUTO_CONTINUE_OFF)
       : null
-  const phase: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
+  const phase: UsageLimitPhase = quotaReplenished
+    ? 'ready'
+    : manualAt === undefined
+      ? 'unknown'
+      : passed
+        ? 'ready'
+        : 'waiting'
   const limitedAccount = view.usageLimitLimitedAccount
   // Only a waiting card, or an unknown reset with a schedule, shows a day-relative time.
   useUsageLimitLocalDay(phase === 'waiting' || (phase === 'unknown' && scheduled !== null))

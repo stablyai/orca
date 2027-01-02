@@ -274,4 +274,61 @@ describe('usage-limit Waiting', () => {
     await waits.settled()
     expect(note()).toBe('working')
   })
+
+  it('clears usage-limit wait immediately when live agent quota is replenished', async () => {
+    const store = BotItemsStore.open(':memory:')
+    stores.push(store)
+    const { uid } = store.add(
+      {
+        ownerBotId: BOT.botId,
+        chatId: BOT.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Resume on replenish',
+        status: 'working',
+        links: [{ kind: 'dispatch', ref: 'ctx_codex' }]
+      },
+      BOT
+    )
+    let quotaAvailable = false
+    const waits = new BotItemUsageLimitWaits({
+      store: () => remote(store, { writes: false }),
+      join: {
+        readLinkedWorkers: async () => new Map<string, WorkerRead>(),
+        linkView: (link: BotItemLinkRecord): BotItemLinkView => ({
+          kind: 'dispatch',
+          ref: link.ref,
+          latest: null,
+          title: null,
+          state: 'working',
+          host: null,
+          startedAt: null,
+          settledAt: null,
+          report: null,
+          pr: null
+        })
+      },
+      sessionOf: () => 'codex-session',
+      root: (sessionId) => sessionId,
+      isAgentQuotaAvailable: (agent) => agent === 'codex' && quotaAvailable,
+      changed: () => {}
+    })
+    const note = () => {
+      const item = store.get(uid)!
+      const event =
+        item.waitEvent === null ? undefined : store.events(uid, item.waitEvent - 1, 1)[0]
+      return item.status === 'waiting' ? String(event?.data.note) : item.status
+    }
+    const codexStop: AgentSessionStatusSummary = {
+      ...summary('codex-session', { resetsAt: NOW + HOUR, state: 'off' }),
+      agent: 'codex'
+    }
+    waits.saw({ type: 'snapshot', sessions: [codexStop] }, NOW)
+    await waits.settled()
+    expect(note()).toMatch(/usage resets/)
+
+    quotaAvailable = true
+    waits.recheck(NOW)
+    await waits.settled()
+    expect(note()).toBe('working')
+  })
 })
