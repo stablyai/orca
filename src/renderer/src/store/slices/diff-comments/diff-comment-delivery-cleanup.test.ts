@@ -193,6 +193,42 @@ describe('removing delivered review notes', () => {
     expect(kept(shown(store))).toEqual(expected)
     expect(kept(host.notes)).toEqual(expected)
   })
+  it('does not bring back a finding withdrawn on the host while the cleanup waited', async () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    }
+    const z = {
+      reviewerId: 'z',
+      reviewerLabel: 'Z',
+      severity: 'nit',
+      title: 'u',
+      body: 'Joined'
+    } as const
+    const sent = { ...note('a'), aiReview: tag }
+    const store = createStore([{ ...sent, aiReview: { ...tag, also: [z] } }])
+    const release = Promise.withResolvers<void>()
+    host.gate = async (updates) => {
+      if (updates.deliveredDiffCommentSnapshots) {
+        // Another client edited the note and Z's rerun withdrew its joined finding.
+        host.notes = [{ ...sent, body: 'Edited elsewhere', updatedAt: 1 }]
+        await release.promise
+      }
+    }
+    const clearing = store.getState().clearDeliveredDiffComments(OWNER, [sent])
+    const editing = store.getState().updateDiffComment(OWNER, 'a', 'Edited here')
+    release.resolve()
+    await clearing
+    expect(await editing).toBe(true)
+
+    const kept = (notes: typeof host.notes) =>
+      notes.map((n) => [n.id, n.body, n.aiReview?.also?.map((entry) => entry.body) ?? []])
+    expect(kept(shown(store))).toEqual([['a', 'Edited here', []]])
+    expect(kept(host.notes)).toEqual(kept(shown(store)))
+  })
   it('shows the finding the host handed over from a note a reviewer joined after capture', async () => {
     const tag: AiReviewNoteTag = {
       runId: 'r',
@@ -315,6 +351,40 @@ describe('removing delivered review notes', () => {
     expect(shown(store).map((n) => [n.body, n.sentAt])).toEqual([
       ['Sample note a, edited', undefined]
     ])
+    act(() => editBox.result.current.discard())
+  })
+
+  it('keeps a joined note whose edit box holds unsaved text, marked sent, and the joined finding sendable', async () => {
+    const tag: AiReviewNoteTag = {
+      runId: 'r',
+      reviewerId: 'x',
+      reviewerLabel: 'X',
+      severity: 'nit',
+      title: 't'
+    }
+    const captured = { ...note('n'), aiReview: tag }
+    const joined = {
+      ...captured,
+      aiReview: {
+        ...tag,
+        also: [{ reviewerId: 'y', reviewerLabel: 'Y', severity: 'nit', title: 'u', body: 'Joined' }]
+      }
+    } satisfies typeof captured
+    const b = note('b')
+    const store = createStore([joined, b])
+    const editBox = renderHook(() => useUnsentReviewText(diffCommentEditKey(OWNER, 'n')))
+    act(() => editBox.result.current.setBody('Sample note n, still being typed'))
+
+    // Removing b is queued behind the sent mark of n.
+    expect(await store.getState().clearDeliveredDiffComments(OWNER, [captured, b])).toBe(true)
+
+    const kept = (notes: typeof host.notes) =>
+      notes.map((n) => [n.id, n.body, n.sentAt !== undefined, n.aiReview?.also?.length ?? 0])
+    expect(kept(shown(store))).toEqual([
+      ['n', captured.body, true, 0],
+      ['n:1', 'Joined', false, 0]
+    ])
+    expect(kept(host.notes)).toEqual(kept(shown(store)))
     act(() => editBox.result.current.discard())
   })
 

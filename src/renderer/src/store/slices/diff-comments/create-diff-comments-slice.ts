@@ -9,6 +9,7 @@ import {
 } from '../../../../../shared/file-review/diff-comment-mutation'
 import type { DiffCommentDeliverySnapshot } from '#shared/file-review/diff-comment-delivery-snapshot'
 import { createDeliveredCleanup } from '#shared/file-review/diff-comment-delivered-hand-over'
+import { withAlso } from '#shared/file-review/ai-review-note-merge'
 import {
   diffCommentSendKey,
   holdNotesForSend
@@ -93,6 +94,14 @@ function markDeliveredDiffCommentsSent(
         return [note]
       }
       changed = true
+      // A note whose edit box holds a draft keeps its id, sent; the joined findings move to an unsent successor.
+      if (
+        left?.id !== note.id &&
+        note.aiReview &&
+        hasUnsentReviewText(diffCommentEditKey(owner, note.id))
+      ) {
+        return [{ ...note, aiReview: withAlso(note.aiReview, []), sentAt }, ...(left ? [left] : [])]
+      }
       return left ? [left] : []
     })
     return changed ? next : null

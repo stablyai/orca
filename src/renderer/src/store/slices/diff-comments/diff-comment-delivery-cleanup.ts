@@ -101,27 +101,32 @@ export function enqueueDeliveredDiffCommentCleanup(
   })
 }
 
-// Joined findings only the host holds; one listed when the cleanup was asked and gone here was removed here.
+// Joined findings only the host holds join; one listed when the cleanup was asked and gone from the host's
+// answer was withdrawn there, and one gone here was removed here, so both stay gone.
 function withHostJoined(
   note: DiffComment,
   answered: DiffComment | undefined,
   asked: DiffComment
 ): DiffComment {
   const tag = note.aiReview
-  if (!tag || !answered?.aiReview?.also) {
+  if (!tag || !answered?.aiReview) {
     return note
   }
+  const answeredAlso = answered.aiReview.also ?? []
+  const onHost = new Set(answeredAlso.map((entry) => contributionKey(entry, answered)))
+  const askedAlso = asked.aiReview?.also ?? []
+  const listedThen = new Set(askedAlso.map((entry) => contributionKey(entry, asked)))
+  const kept = (tag.also ?? []).filter((entry) => {
+    const key = contributionKey(entry, note)
+    return !listedThen.has(key) || onHost.has(key)
+  })
   const known = new Set(
-    [...(tag.also ?? []), ...(asked.aiReview?.also ?? [])].map((entry) =>
-      contributionKey(entry, note)
-    )
+    [...(tag.also ?? []), ...askedAlso].map((entry) => contributionKey(entry, note))
   )
-  const hostOnly = answered.aiReview.also.filter(
-    (entry) => !known.has(contributionKey(entry, answered))
-  )
-  return hostOnly.length === 0
+  const hostOnly = answeredAlso.filter((entry) => !known.has(contributionKey(entry, answered)))
+  return hostOnly.length === 0 && kept.length === (tag.also ?? []).length
     ? note
-    : { ...note, aiReview: withAlso(tag, [...(tag.also ?? []), ...hostOnly]) }
+    : { ...note, aiReview: withAlso(tag, [...kept, ...hostOnly]) }
 }
 
 function withoutKeys(note: DiffComment | null, keys: string[]): DiffComment | null {
