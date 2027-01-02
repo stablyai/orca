@@ -161,9 +161,11 @@ export function runtimeBotItemSlackDrain(
     replyPending: runtimeSlackDrainReplyPending(runtime),
     note: origin.note,
     ...local,
-    // The card of a bot that moved away is the other computer's now.
+    // The card of a bot that moved away is the other computer's now, and one that waits for its new owner
+    // changes none as somebody else.
     sync: async (request, signal, i) =>
-      runtime.parts.host.requireStore().parts.bots.getGoneBots().has(i.botId)
+      runtime.parts.host.requireStore().parts.bots.getGoneBots().has(i.botId) ||
+      runtime.parts.bots.records.oldOwners.of(i.botId)
         ? SIGNED_OUT
         : await sync(request, signal, i)
   })

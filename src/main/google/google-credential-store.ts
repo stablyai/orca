@@ -131,8 +131,21 @@ export async function saveGoogleAccount(
     ) {
       return
     }
-    await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
-    await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(record))
+    await writeAccount(record)
+  }).then(googleAccountWritten)
+}
+
+async function writeAccount(record: GoogleAccountRecord): Promise<void> {
+  await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
+  await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(record))
+}
+
+/** Saves it unless that account is signed in here already, which then stays as it is. */
+export async function addGoogleAccount(record: GoogleAccountRecord): Promise<void> {
+  return inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+    if (!(await credentialFileExists(accountPath(record.email)))) {
+      await writeAccount(record)
+    }
   }).then(googleAccountWritten)
 }
 

@@ -54,6 +54,7 @@ import { fenceFirstWorkDeps } from './first-work-rename-fence'
 import {
   checkoutGitExec,
   renameCheckedOutBranch,
+  storedBranchName,
   syncRenameGuards,
   withRepoRenameLock
 } from './first-work-rename-recheck'
@@ -291,7 +292,7 @@ async function runAutoRename(
           deps,
           attempt,
           verdicts
-        )) ?? newBranch
+        )) ?? storedBranchName(exec, newBranch)
       )
     }
   ).catch((error: unknown) => {

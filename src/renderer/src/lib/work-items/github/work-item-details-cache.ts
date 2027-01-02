@@ -311,7 +311,11 @@ function ensureWorkItemDetailsCacheMutationListeners(): void {
     })
   })
   workItemDetailsCacheEventUnsub = onGitHubWorkItemDetailsCacheMutation((payload) => {
-    invalidateWorkItemDetailsCacheByMatch(payload)
+    if (payload.detailsCacheKey) {
+      invalidateWorkItemDetailsCacheForKey(payload.detailsCacheKey)
+    } else {
+      invalidateWorkItemDetailsCacheByMatch(payload)
+    }
   })
   mutationListenersInstalled = true
 }

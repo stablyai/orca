@@ -1,9 +1,16 @@
-import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type {
+  GitHubPRRefreshAlias,
+  GitHubPRRefreshCandidate
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   preparePRBranchRead,
+  type PreparedPRBranchRead,
   type PRReadSettlement
 } from '../../client/lookup/pr-for-branch-outcome'
-import { completePRBranchRead } from '../../client/lookup/pr-branch-read-resources'
+import {
+  completePRBranchRead,
+  type PRBranchReadResult
+} from '../../client/lookup/pr-branch-read-resources'
 import {
   bypassesFreshnessDelay,
   candidateReadRequest,
@@ -26,9 +33,30 @@ import type { PRRefreshVisibility } from './pr-refresh-visibility'
 import { HostedPRReadJobs } from './hosted-pr-read-jobs'
 import { PRRefreshQueueScheduler } from './pr-refresh-queue-scheduler'
 import { deliverLocalPRRead } from './pr-refresh-local-delivery'
-import { PRRefreshAdmission } from './pr-refresh-admission'
+import { isRowWork, PRRefreshAdmission } from './pr-refresh-admission'
 
 export type PRRefreshRegistrationCheck = (candidate: GitHubPRRefreshCandidate) => boolean
+
+/** One start of an entry's read: the rows it answers and its claim on the request. */
+type PRReadAttempt = {
+  aliases: GitHubPRRefreshAlias[]
+  requestSequence: number
+  requestStartedAt: number
+}
+
+function isBackgroundWslRead({ reason, candidate }: PRRefreshQueueEntry): boolean {
+  return (
+    isBackground(reason) &&
+    Boolean(wslDistroForPath(candidate.repoPath, candidate.localGitOptions?.wslDistro))
+  )
+}
+
+/** When the host's GitHub quota lets this read start, or null for now. Not async: the drainer's
+ *  own await is the only one. */
+function readQuotaPause(entry: PRRefreshQueueEntry): Promise<number | null> {
+  const checkRateLimit = () => prRefreshRateLimitPausedUntil(entry.candidate, true)
+  return entry.hosted ? entry.hosted.prepared.withExecution(checkRateLimit) : checkRateLimit()
+}
 
 export class PRRefreshQueueDrainer {
   private draining = false
@@ -130,11 +158,9 @@ export class PRRefreshQueueDrainer {
       return
     }
     if (
-      !(this.registrationCheck?.(next.candidate) ?? true) ||
-      (next.reason === 'visible' && !this.visibility.has(next.key)) ||
+      !this.isWanted(next) ||
       // Gh/Git in a stopped distro's repo boots it; a queued refresh keeps the current status.
-      (isBackground(next.reason) &&
-        wslDistroForPath(next.candidate.repoPath, next.candidate.localGitOptions?.wslDistro) &&
+      (isBackgroundWslRead(next) &&
         (await blockedWslDistroForPath(
           next.candidate.repoPath,
           next.candidate.localGitOptions?.wslDistro
@@ -150,61 +176,16 @@ export class PRRefreshQueueDrainer {
       this.watchJobs.skipped(next)
       return
     }
-    if (
-      !next.hosted &&
-      !next.watch &&
-      !next.bypassBackgroundBudget &&
-      (next.reason === 'visible' || next.reason === 'swr')
-    ) {
-      const candidate = next.candidate
-      const fresh = freshQueuedPROutcome(candidate, next.reason, next.foreground)
-      if (fresh) {
-        this.events.broadcast({ aliases, reason: next.reason, outcome: fresh })
-        this.scheduler.scheduleVisibleFollowUp(
-          next.key,
-          candidate,
-          fresh,
-          next.priority,
-          aliases,
-          next.windowId
-        )
-        return
-      }
+    if (isRowWork(next) && this.answerFromFreshData(next, aliases)) {
+      return
     }
-    const requestSequence = this.events.nextSequence()
-    const requestStartedAt = Date.now()
-    this.queue.noteRequestStarted(next.key, requestSequence)
-    if (!next.hosted) {
-      this.events.broadcast(
-        { aliases, reason: next.reason, status: 'in-flight', requestStartedAt },
-        requestSequence
-      )
-    }
+    const attempt = this.beginAttempt(next, aliases)
 
     let joinedRead = next.hosted?.prepared.pending()
     if (isBackground(next.reason) && !joinedRead) {
-      const checkRateLimit = () => prRefreshRateLimitPausedUntil(next.candidate, true)
-      const pausedUntil = await (next.hosted
-        ? next.hosted.prepared.withExecution(checkRateLimit)
-        : checkRateLimit())
-      if (!this.queue.ownsRequest(next.key, requestSequence)) {
-        next.hosted?.finish(null)
+      const pausedUntil = await readQuotaPause(next)
+      if (!this.admitAfterQuota(next, pausedUntil, attempt.requestSequence)) {
         return
-      }
-      // A job retired or replaced while quota was checked never starts.
-      if (
-        !this.admission.admitAfterQuota(
-          next,
-          pausedUntil,
-          this.hostedJobs.completeFromCache(next),
-          requestSequence
-        )
-      ) {
-        return
-      }
-      // A watch's earlier-head read starts next; every other read is charged at its start.
-      if (next.watch) {
-        this.admission.chargeBudget(next)
       }
     }
 
@@ -221,99 +202,189 @@ export class PRRefreshQueueDrainer {
       ))
     // Automatic work joins a read already running for its request; a user's action reads fresh.
     joinedRead ??= bypassesFreshnessDelay(next.reason) ? undefined : prepared.pending()
-    const settle: PRReadSettlement = (outcome, producer) => {
-      if (!prepared.isCurrent()) {
-        return outcome
-      }
-      // A host job's failure keeps its job's own finite lifetime, so it takes no retry claim.
-      const settled = this.retry.settleProducerError(
-        outcome,
-        next.key,
-        next.hosted
-          ? { ...next.candidate, isSelected: false }
-          : this.visibility.candidate(next.key, next.candidate),
-        prepared,
-        this.queue,
-        next.hosted ? { retained: producer.retained } : producer,
-        Boolean(next.hosted) || this.visibility.has(next.key),
-        () => this.queue.ownsRequest(next.key, requestSequence)
-      )
-      this.events.observe(next.candidate, settled, aliases)
-      // A host job's read also plans the visible row of the same request, under its own claim.
-      const unretained = { ...producer, retained: false }
-      if (next.hosted) {
-        completePRBranchRead(settled, unretained, prepared, next.candidate)
-      }
-      return settled
-    }
     // Nothing is awaited from this check to the provider start, so it sees current state.
     if (
       !next.hosted &&
-      !this.admission.admitPreparedRead(next, prepared, requestSequence, requestStartedAt)
+      !this.admission.admitPreparedRead(
+        next,
+        prepared,
+        attempt.requestSequence,
+        attempt.requestStartedAt
+      )
     ) {
       return
     }
     if (!next.watch && isBackground(next.reason) && !joinedRead) {
       this.admission.chargeBudget(next)
     }
+    const settle: PRReadSettlement = (outcome, producer) =>
+      this.settleRead(next, attempt, prepared, outcome, producer)
     const result = await (joinedRead ?? prepared.readResult(settle, Boolean(next.hosted)))
+    this.finishAttempt(next, attempt, prepared, result)
+  }
+
+  /** Whether the entry's repository is still registered and, for a visible row, a window shows it. */
+  private isWanted(entry: PRRefreshQueueEntry): boolean {
+    return (
+      (this.registrationCheck?.(entry.candidate) ?? true) &&
+      (entry.reason !== 'visible' || this.visibility.has(entry.key))
+    )
+  }
+
+  /** Answers a row whose cached data became fresh while it was queued; false when it must be read. */
+  private answerFromFreshData(
+    entry: PRRefreshQueueEntry,
+    aliases: GitHubPRRefreshAlias[]
+  ): boolean {
+    const candidate = entry.candidate
+    const fresh = freshQueuedPROutcome(candidate, entry.reason, entry.foreground)
+    if (!fresh) {
+      return false
+    }
+    this.events.broadcast({ aliases, reason: entry.reason, outcome: fresh })
+    this.scheduler.scheduleVisibleFollowUp(
+      entry.key,
+      candidate,
+      fresh,
+      entry.priority,
+      aliases,
+      entry.windowId
+    )
+    return true
+  }
+
+  /** Claims the entry's request for this attempt and shows its rows as refreshing. */
+  private beginAttempt(entry: PRRefreshQueueEntry, aliases: GitHubPRRefreshAlias[]): PRReadAttempt {
+    const requestSequence = this.events.nextSequence()
+    const requestStartedAt = Date.now()
+    this.queue.noteRequestStarted(entry.key, requestSequence)
+    if (!entry.hosted) {
+      this.events.broadcast(
+        { aliases, reason: entry.reason, status: 'in-flight', requestStartedAt },
+        requestSequence
+      )
+    }
+    return { aliases, requestSequence, requestStartedAt }
+  }
+
+  /** Whether a read may go on once its quota is known. */
+  private admitAfterQuota(
+    entry: PRRefreshQueueEntry,
+    pausedUntil: number | null,
+    requestSequence: number
+  ): boolean {
+    if (!this.queue.ownsRequest(entry.key, requestSequence)) {
+      entry.hosted?.finish(null)
+      return false
+    }
+    // A job retired or replaced while quota was checked never starts.
+    const retired = this.hostedJobs.completeFromCache(entry)
+    if (!this.admission.admitAfterQuota(entry, pausedUntil, retired, requestSequence)) {
+      return false
+    }
+    // A watch's earlier-head read starts next; every other read is charged at its start.
+    if (entry.watch) {
+      this.admission.chargeBudget(entry)
+    }
+    return true
+  }
+
+  /** Records what the provider read returned, before anyone who waits for it continues. */
+  private settleRead(
+    entry: PRRefreshQueueEntry,
+    { aliases, requestSequence }: PRReadAttempt,
+    prepared: PreparedPRBranchRead,
+    outcome: Parameters<PRReadSettlement>[0],
+    producer: Parameters<PRReadSettlement>[1]
+  ): ReturnType<PRReadSettlement> {
+    if (!prepared.isCurrent()) {
+      return outcome
+    }
+    // A host job's failure keeps its job's own finite lifetime, so it takes no retry claim.
+    const settled = this.retry.settleProducerError(
+      outcome,
+      entry.key,
+      entry.hosted
+        ? { ...entry.candidate, isSelected: false }
+        : this.visibility.candidate(entry.key, entry.candidate),
+      prepared,
+      this.queue,
+      entry.hosted ? { retained: producer.retained } : producer,
+      Boolean(entry.hosted) || this.visibility.has(entry.key),
+      () => this.queue.ownsRequest(entry.key, requestSequence)
+    )
+    this.events.observe(entry.candidate, settled, aliases)
+    // A host job's read also plans the visible row of the same request, under its own claim.
+    const unretained = { ...producer, retained: false }
+    if (entry.hosted) {
+      completePRBranchRead(settled, unretained, prepared, entry.candidate)
+    }
+    return settled
+  }
+
+  /** Publishes a finished read and plans the next one, unless a newer request took over. */
+  private finishAttempt(
+    entry: PRRefreshQueueEntry,
+    attempt: PRReadAttempt,
+    prepared: PreparedPRBranchRead,
+    result: PRBranchReadResult | null
+  ): void {
+    const { aliases, requestSequence, requestStartedAt } = attempt
     if (
       !result ||
-      (next.hosted &&
-        (!next.hosted.prepared.isCurrent() ||
-          !next.hosted.prepared.accepts(result.outcome) ||
-          !this.queue.ownsRequest(next.key, requestSequence)))
+      (entry.hosted &&
+        (!entry.hosted.prepared.isCurrent() ||
+          !entry.hosted.prepared.accepts(result.outcome) ||
+          !this.queue.ownsRequest(entry.key, requestSequence)))
     ) {
-      next.hosted?.finish(null)
+      entry.hosted?.finish(null)
       return
     }
     const read = {
-      ...next,
+      ...entry,
       // A user's action or a validated return stays owed; automatic work follows the cadence.
-      foreground: next.foreground === true || bypassesFreshnessDelay(next.reason),
-      aliases,
-      requestSequence,
-      requestStartedAt
+      foreground: entry.foreground === true || bypassesFreshnessDelay(entry.reason),
+      ...attempt
     }
     const owners = { queue: this.queue, events: this.events, scheduler: this.scheduler }
     const outcome =
-      next.hosted || next.watch
+      entry.hosted || entry.watch
         ? result.outcome
         : deliverLocalPRRead(owners, read, prepared, result)
-    if (!outcome || !this.queue.ownsRequest(next.key, requestSequence)) {
+    if (!outcome || !this.queue.ownsRequest(entry.key, requestSequence)) {
       return
     }
     const plannedRetryAt = this.retry.errorFollowUpAt(
-      next.key,
-      this.visibility.candidate(next.key, next.candidate),
+      entry.key,
+      this.visibility.candidate(entry.key, entry.candidate),
       outcome,
-      !next.hosted && this.visibility.has(next.key)
+      !entry.hosted && this.visibility.has(entry.key)
     )
     const broadcastOutcome =
       plannedRetryAt === undefined ? outcome : this.retry.withErrorSchedule(outcome, plannedRetryAt)
-    this.retry.noteManualGate(next.key, broadcastOutcome)
-    if (next.hosted) {
+    this.retry.noteManualGate(entry.key, broadcastOutcome)
+    if (entry.hosted) {
       if (outcome.kind !== 'upstream-error') {
-        this.retry.reset(next.key)
+        this.retry.reset(entry.key)
       }
-      next.hosted.finish(broadcastOutcome)
+      entry.hosted.finish(broadcastOutcome)
       return
     }
     this.events.broadcast(
-      { aliases, reason: next.reason, outcome: broadcastOutcome, requestStartedAt },
+      { aliases, reason: entry.reason, outcome: broadcastOutcome, requestStartedAt },
       requestSequence
     )
-    if (next.watch) {
-      this.watchJobs.afterOutcome(next, outcome)
+    if (entry.watch) {
+      this.watchJobs.afterOutcome(entry, outcome)
       return
     }
     this.scheduler.scheduleVisibleFollowUp(
-      next.key,
-      next.candidate,
+      entry.key,
+      entry.candidate,
       outcome,
-      next.priority,
+      entry.priority,
       aliases,
-      next.windowId,
+      entry.windowId,
       { plannedRetryAt }
     )
   }

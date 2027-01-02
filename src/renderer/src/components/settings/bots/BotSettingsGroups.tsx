@@ -12,6 +12,7 @@ import {
   useBotConnectorAvailable
 } from '@/components/bots/connectors/bot-connectors'
 import { BotHostSignInNotice } from '@/components/bots/connectors/BotConnectorsHostNotice'
+import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
 import { ComposioKeyControl } from '@/components/bots/composio/ComposioKeyControl'
 import { useComposioEventsHolder } from '@/components/bots/composio/composio-key-client'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -216,11 +217,12 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
               recomputeOn([revision, statuses], () =>
                 botAgentLabel(bot.agent, bot.hostId, statuses)
               ),
-              bot.paused
-                ? t('bots.settingsPage.paused', 'Paused')
-                : t('bots.settingsPage.active', 'Active')
+              othersBotText(t, bot) ??
+                (bot.paused
+                  ? t('bots.settingsPage.paused', 'Paused')
+                  : t('bots.settingsPage.active', 'Active'))
             ].join(' · ')}
-            onOpen={() => openBotSettingsPage(botSettingsKey(bot))}
+            onOpen={isOthersBot(bot) ? undefined : () => openBotSettingsPage(botSettingsKey(bot))}
             className="text-sm"
           />
         ))}

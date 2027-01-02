@@ -7,7 +7,8 @@ import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-envi
 import { addManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
 import {
   getOrcadSshDeployment,
-  redactRuntimeEnvironment
+  redactRuntimeEnvironment,
+  type KnownRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   ORCAD_MANAGED_REMOTE_PORT,
@@ -71,20 +72,7 @@ export async function createManagedOrcadEnvironment(
       getManagedOrcadFenceEnvironmentId(targetStore.getTarget(args.sshTargetId)) ?? randomUUID()
     // Duplicate/name checks before an add: a crash-zeroed list (#18766) must read as empty here.
     const environments = await listEnvironments(userDataPath, { recoverBlankStore: true })
-    const registered = environments.find((entry) => entry.id === environmentId)
-    if (registered) {
-      assertRuntimeEnvironmentNotReconciling(registered)
-      if (getOrcadSshDeployment(registered)?.sshTargetId !== args.sshTargetId) {
-        throw new Error('The SSH target is owned by a server that is not deployed on it.')
-      }
-    }
-    const namesake = findCollidingEnvironmentName(
-      environments.filter((entry) => entry.id !== environmentId),
-      args.name
-    )
-    if (namesake) {
-      throw new Error(`A server named "${namesake.name}" already exists.`)
-    }
+    const registered = findOwnRegistration(environments, environmentId, args)
     const current = targetStore.getTarget(args.sshTargetId)
     if (args.migration) {
       assertMigrationFence(userDataPath, current, environmentId, args.name)
@@ -195,6 +183,29 @@ export async function createManagedOrcadEnvironment(
       }
     }
   })
+}
+
+/** This target's earlier registration, if any; throws when the server may not be added here. */
+function findOwnRegistration(
+  environments: KnownRuntimeEnvironment[],
+  environmentId: string,
+  args: { name: string; sshTargetId: string }
+): KnownRuntimeEnvironment | undefined {
+  const registered = environments.find((entry) => entry.id === environmentId)
+  if (registered) {
+    assertRuntimeEnvironmentNotReconciling(registered)
+    if (getOrcadSshDeployment(registered)?.sshTargetId !== args.sshTargetId) {
+      throw new Error('The SSH target is owned by a server that is not deployed on it.')
+    }
+  }
+  const namesake = findCollidingEnvironmentName(
+    environments.filter((entry) => entry.id !== environmentId),
+    args.name
+  )
+  if (namesake) {
+    throw new Error(`A server named "${namesake.name}" already exists.`)
+  }
+  return registered
 }
 
 type DeployedOrcad = OrcadRunningAdoption & {
