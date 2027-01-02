@@ -1,5 +1,9 @@
-import { expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished } from 'vitest'
 import { upsertHookTrustContent } from '../../trust/toml/config-toml-hook-trust-edit'
+import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
 import { rewriteRelativePathConfigValues } from './codex-config-path-reference-rewrite'
 
@@ -204,4 +208,64 @@ it('does not rewrite commented-out relative path settings under wildcard TOML ta
   ].join('\n')
 
   expect(rewriteRelativePathConfigValues(input, '/system/.codex')).toBe(expected)
+})
+
+const approval = (tool: string): string =>
+  `\n[mcp_servers.notes.tools.${tool}]\napproval_mode = "approve"\n`
+
+function createSyncedAccount(systemConfig: string): {
+  system: string
+  account: string
+  sync: () => string
+} {
+  const root = mkdtempSync(join(tmpdir(), 'codex-tool-approvals-'))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  const homes = { systemHomePath: join(root, 'system'), runtimeHomePath: join(root, 'account') }
+  mkdirSync(homes.systemHomePath)
+  mkdirSync(homes.runtimeHomePath)
+  const system = join(homes.systemHomePath, 'config.toml')
+  const account = join(homes.runtimeHomePath, 'config.toml')
+  const sync = (): string => {
+    expect(syncSystemConfigIntoManagedCodexHome(homes)).toBe(true)
+    return readFileSync(account, 'utf8')
+  }
+  writeFileSync(system, systemConfig)
+  sync()
+  return { system, account, sync }
+}
+
+it('keeps an approval saved in the account, but not one ~/.codex withdrew or for a changed server', () => {
+  const server = 'model = "a"\n\n[mcp_servers.notes]\ncommand = "notes"\n'
+  const { system, account, sync } = createSyncedAccount(server + approval('shared'))
+  writeFileSync(account, readFileSync(account, 'utf8') + approval('own'))
+
+  expect(sync()).toContain(approval('own'))
+  expect(sync()).toContain(approval('shared'))
+  expect(readFileSync(system, 'utf8')).toBe(server + approval('shared'))
+
+  writeFileSync(system, server)
+  const withdrawn = sync()
+  expect(withdrawn).toContain(approval('own'))
+  expect(withdrawn).not.toContain('shared')
+
+  writeFileSync(system, `${server}args = ["--other"]\n`)
+  expect(sync()).not.toContain('approval_mode')
+
+  // Codex cannot load a config whose server has only tool settings.
+  writeFileSync(account, readFileSync(account, 'utf8') + approval('own'))
+  writeFileSync(system, 'model = "a"\n')
+  expect(sync()).not.toContain('mcp_servers')
+})
+
+it('does not copy an account approval into an emptied ~/.codex', () => {
+  const { system, account, sync } = createSyncedAccount('[mcp_servers.notes]\ncommand = "notes"\n')
+  writeFileSync(account, readFileSync(account, 'utf8') + approval('own'))
+  sync()
+  writeFileSync(system, '')
+  writeFileSync(account, `model_reasoning_effort = "high"\n${readFileSync(account, 'utf8')}`)
+
+  expect(sync()).toContain(approval('own'))
+  const restored = readFileSync(system, 'utf8')
+  expect(restored).toContain('[mcp_servers.notes]')
+  expect(restored).not.toContain('approval_mode')
 })
