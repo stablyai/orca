@@ -113,6 +113,7 @@ function threadSearchText(thread: AgentPaneThread): string {
 }
 
 const ACTIVITY_SEARCH_QUERY_MAX_BYTES = 2 * 1024
+const ACTIVITY_SEARCH_WORD_SEPARATOR = /\s+/
 
 export function isActivitySearchQueryTooLarge(
   query: string,
@@ -131,6 +132,14 @@ export function createActivityThreadSearchMatcher(
   if (!trimmedQuery) {
     return () => true
   }
-  const composedQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
-  return (thread) => includesComposedSearchText(threadSearchText(thread), composedQuery)
+  // Why per word: the indexed fields have a fixed order, and a person may type them in any other.
+  const composedWords = [
+    ...new Set(foldSearchText(trimmedQuery).split(ACTIVITY_SEARCH_WORD_SEPARATOR))
+  ]
+    .map(toComposedSearchQuery)
+    .filter((word) => word.lower)
+  return (thread) => {
+    const text = threadSearchText(thread)
+    return composedWords.every((word) => includesComposedSearchText(text, word))
+  }
 }
