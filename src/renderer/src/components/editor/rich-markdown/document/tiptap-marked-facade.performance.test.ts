@@ -1,0 +1,48 @@
+import { expect, it, vi } from 'vitest'
+import { MarkdownManager } from '@tiptap/markdown'
+import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
+import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
+
+const repeat = (count: number, line: (index: number) => string): string =>
+  Array.from({ length: count }, (_, index) => line(index)).join('')
+
+const paragraphs = (count: number): string => repeat(count, (index) => `Read [d${index}].\n\n`)
+const mixedTasks = (count: number): string =>
+  `- plain\n${repeat(count, () => '- [ ] task\n\n  [docs]\n\n')}`
+
+// Guards #103792: marked lists all definitions per inline run, and nested task lists copied them.
+it.each([
+  ['linked paragraphs', paragraphs, 100],
+  ['linked paragraphs', paragraphs, 1_000],
+  ['mixed task lists', mixedTasks, 10],
+  ['mixed task lists', mixedTasks, 100]
+])('never lists or copies every definition per run: %s, %i', (_name, body, count) => {
+  const codec = createRichMarkdownEditorCodec()
+  const manager = new MarkdownManager({
+    marked: codec.marked,
+    extensions: createRichMarkdownExtensions({ codec })
+  })
+  const source = body(count) + repeat(count, (index) => `[d${index}]: /target${index}\n`)
+  let visited = 0
+  const countDefinitions = (value: unknown): void => {
+    if (value && typeof value === 'object' && Object.hasOwn(value, 'd0')) {
+      visited += Reflect.ownKeys(value).length
+    }
+  }
+  const { keys, assign } = Object
+  const keysSpy = vi.spyOn(Object, 'keys').mockImplementation((value: object) => {
+    countDefinitions(value)
+    return keys(value)
+  })
+  const assignSpy = vi.spyOn(Object, 'assign').mockImplementation((target, ...sources) => {
+    sources.forEach(countDefinitions)
+    return assign(target, ...sources)
+  })
+  try {
+    codec.scopeDefinitions(() => manager.parse(source))
+  } finally {
+    keysSpy.mockRestore()
+    assignSpy.mockRestore()
+  }
+  expect(visited).toBe(0)
+})

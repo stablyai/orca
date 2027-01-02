@@ -28,7 +28,11 @@ export function createRichMarkdownExtension(
   // configure() first so extend() does not link this per-editor child onto the shared module extension.
   return RichMarkdownExtension.configure().extend({
     onBeforeCreate(event) {
-      this.parent?.(event)
+      // The parent parses the initial content before its manager can be wrapped.
+      codec.scopeDefinitions(() => this.parent?.(event))
+      const manager = this.editor.markdown!
+      const parse = manager.parse.bind(manager)
+      manager.parse = (markdown) => codec.scopeDefinitions(() => parse(markdown))
       preserveLiteralProseEntities(this.editor, keepsTypedMath ? keepTypedMathLiteral : undefined)
       separateLinkedImages(this.editor)
       keepInlineHtmlInsideLinks(this.editor, codec.transport.key)

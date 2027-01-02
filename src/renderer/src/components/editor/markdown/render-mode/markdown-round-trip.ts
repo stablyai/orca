@@ -63,7 +63,7 @@ export function getRichMarkdownPassthroughOutput(
   try {
     const extensions = createRoundTripExtensions(codec)
     const manager = createRoundTripMarkdownManager(codec, extensions)
-    const document = manager.parse(encoded)
+    const document = codec.scopeDefinitions(() => manager.parse(encoded))
     getSchema(extensions).nodeFromJSON(document).check()
     return withoutUnreadEnvelope(manager.serialize(document), codec)
   } catch {

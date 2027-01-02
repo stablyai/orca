@@ -1,5 +1,4 @@
-import type { marked } from 'marked'
-import { createTiptapMarkedFacade } from './tiptap-marked-facade'
+import { createTiptapMarkedFacade, type TiptapMarkedFacade } from './tiptap-marked-facade'
 
 export type RichMarkdownSourceKind =
   | 'literal'
@@ -48,9 +47,8 @@ export function isReservedRichMarkdownTransportBody(value: string): boolean {
   return isLegacyRichMarkdownTransportBody(value) || TRANSPORT_BODY_PATTERN.test(value)
 }
 
-export type RichMarkdownEditorCodec = {
+export type RichMarkdownEditorCodec = TiptapMarkedFacade & {
   transport: RichMarkdownSourceTransport
-  marked: typeof marked
   /** Set per loaded document; its re-parses must reuse it, or the source merge sees another document. */
   allowTagsInDetailsCode: boolean
 }
@@ -58,7 +56,7 @@ export type RichMarkdownEditorCodec = {
 export function createRichMarkdownEditorCodec(key = createCodecKey()): RichMarkdownEditorCodec {
   return {
     transport: createRichMarkdownSourceTransport(key),
-    marked: createTiptapMarkedFacade(key),
+    ...createTiptapMarkedFacade(key),
     allowTagsInDetailsCode: true
   }
 }

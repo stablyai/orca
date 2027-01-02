@@ -318,6 +318,49 @@ describe('rich markdown reference links', () => {
     expect(third.markdown).toBe('See [docs].')
   })
 
+  it.each([
+    [
+      'a mixed list inside a task',
+      '- [ ] parent\n  - plain\n  - [ ] task\n\n    see [docs]\n\n[docs]: /guide',
+      'docs'
+    ],
+    ['a padded full reference', '[a][ docs ]\n\n[docs]: /guide', 'a'],
+    ['a padded shortcut', '[ docs ]\n\n[docs]: /guide', ' docs '],
+    ['a padded definition', '[docs]\n\n[ docs ]: /guide', 'docs'],
+    ['a label made by Object', '[constructor]\n\n[constructor]: /guide', 'constructor']
+  ])('keeps the target of %s', (_name, source, text) => {
+    expect(inspectMarkdown(source).links).toEqual([{ text, href: '/guide', title: null }])
+  })
+
+  it.each([
+    ['[<b>docs</b>][docs]\n\n[docs]: /guide', '[<b>docs</b>](/guide)'],
+    ['[<b>docs</b>]\n\n[<b>docs</b>]: /guide', '[<b>docs</b>](/guide)'],
+    ['*a [b*c][docs] d*\n\n[docs]: /guide', '*a [b*c](/guide) d*']
+  ])('saves the whole label of %j as the link', (source, saved) => {
+    expect(inspectMarkdown(source).markdown).toBe(saved)
+  })
+
+  it('uses the first definition when a task item ends right before it', () => {
+    const source = '- [ ] [docs]\n[docs]: /early\n\n[docs]: /guide'
+    expect(inspectMarkdown(source).links).toEqual([{ text: 'docs', href: '/early', title: null }])
+  })
+
+  it('does not resolve a later standalone lex with the last document', () => {
+    const codec = createRichMarkdownEditorCodec()
+    inspectMarkdown('- plain\n- [ ] task\n\n  [docs]\n\n[docs]: /stale', codec)
+    expect(JSON.stringify(codec.marked.lexer('see [docs]'))).not.toContain('/stale')
+  })
+
+  it.each([
+    '<details>\n<summary><b>[docs]</b></summary>\n\nBody\n\n</details>',
+    '<details>\n<summary><b>Title</b></summary>\n\nBody [guide][docs]\n\n</details>'
+  ])('keeps the definition that raw HTML refers to: %j', (html) => {
+    const source = `${html}\n\n[docs]: /guide "Guide"`
+    const { markdown } = inspectMarkdown(`${source}\n[unused]: /nowhere`)
+    expect(markdown).toBe(source)
+    expect(inspectMarkdown(markdown).markdown).toBe(source)
+  })
+
   it('detects reference definition lines across LF, CRLF, and lone CR while ignoring fenced code', () => {
     expect(hasMarkdownReferenceDefinitionLines('Plain text')).toBe(false)
     expect(hasMarkdownReferenceDefinitionLines('```\n[docs]: /guide\n```')).toBe(false)

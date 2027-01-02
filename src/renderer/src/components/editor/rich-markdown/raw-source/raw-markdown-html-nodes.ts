@@ -6,6 +6,7 @@ import {
 import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 import {
   skipInlineTransportStartScan,
+  type RichMarkdownEditorCodec,
   type RichMarkdownSourceKind,
   type RichMarkdownSourceTransport
 } from '../document/rich-markdown-source-transport'
@@ -108,13 +109,27 @@ function createRawSourceNode({
   })
 }
 
-export function createRawMarkdownHtmlBlock(transport: RichMarkdownSourceTransport) {
+export function createRawMarkdownHtmlBlock(codec: RichMarkdownEditorCodec) {
   return createRawSourceNode({
     name: 'rawMarkdownHtmlBlock',
     kind: 'block-html',
     inline: false,
-    transport,
+    transport: codec.transport,
     marker: 'data-raw-markdown-html-block',
     className: 'raw-markdown-html-block'
+  }).extend({
+    addAttributes() {
+      return { ...this.parent?.(), definitions: { default: '', rendered: false } }
+    },
+    parseMarkdown: (token, helpers) => {
+      const value = token.text ?? ''
+      return helpers.createNode('rawMarkdownHtmlBlock', {
+        value,
+        definitions: codec.definitionsUsedIn(value)
+      })
+    },
+    // Saving drops link definitions, but this source keeps its references as written.
+    renderMarkdown: ({ attrs }) =>
+      attrs?.definitions ? `${attrs.value.trimEnd()}\n\n${attrs.definitions}` : (attrs?.value ?? '')
   })
 }
