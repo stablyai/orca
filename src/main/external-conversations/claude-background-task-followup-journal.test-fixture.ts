@@ -211,6 +211,31 @@ export function createFollowupJournalDb(sessionId: string) {
     return agentJournalSubmissionKey(clientMessageId)
   }
 
+  /** Handed to Claude, which hasn't said yet that it read it. */
+  const handOverUserMessage = async (clientMessageId: string, at: number) => {
+    await pendingWrites
+    await runTx(() =>
+      runJournalSqlCommand(
+        db,
+        dir,
+        {
+          target,
+          savedAt: at,
+          operation: {
+            kind: 'dispatch',
+            input: {
+              clientMessageId,
+              state: 'pending',
+              turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+              fence: 1
+            }
+          }
+        },
+        at
+      )
+    )
+  }
+
   const acceptUserDispatch = async (
     clientMessageId: string,
     uuid: string,
@@ -288,6 +313,7 @@ export function createFollowupJournalDb(sessionId: string) {
     reads,
     writeItem,
     admitUserMessage,
+    handOverUserMessage,
     acceptUserDispatch,
     addInterveningTurn,
     flushWrites: () => pendingWrites,

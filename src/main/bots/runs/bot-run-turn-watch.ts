@@ -145,7 +145,7 @@ async function readRunTurn(
   const observed = await observeStructuredSend(
     host,
     send,
-    { caller: 'automation-watch', withoutToolOutput: true },
+    { caller: 'automation-watch', withoutToolOutput: true, withJoinedPositions: waitForBackground },
     { signal }
   )
   const { items, cursor } = observed.journal
@@ -224,6 +224,7 @@ async function readRunTurn(
     return resolveRunBackgroundWork(
       observed.journal,
       sent,
+      observed.joinedPositions,
       live,
       capExpired,
       closedItsChat,

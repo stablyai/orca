@@ -7,7 +7,10 @@ import { ensureAgentSessionAttachmentClaimTables } from '../../native-chat/agent
 import { runJournalSqlCommand } from '../../native-chat/agent-session-journal/writing/journal-sql-command-dispatch'
 import { readJournalSqlPoint } from '../../native-chat/agent-session-journal/journal-sql-point-read'
 import { journalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
-import type { JournalItemAppendOptions } from '../../native-chat/agent-session-journal/journal-store-contracts'
+import type {
+  JournalItemAppendOptions,
+  JournalLateDispatchInput
+} from '../../native-chat/agent-session-journal/journal-store-contracts'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
@@ -213,6 +216,10 @@ function promptAdmission({
       ...(answeredInTurn ? { answeredInTurn } : {}),
       fence: 1
     })
+  /** What the Claude adapter reports once a frame places a send. */
+  const settleLate = (
+    settlement: Omit<Extract<JournalLateDispatchInput, { state: 'accepted' }>, 'state' | 'fence'>
+  ) => dispatch({ ...settlement, state: 'accepted', fence: 1 })
   const admitPrompt = (
     clientMessageId: string,
     text: string,
@@ -225,7 +232,7 @@ function promptAdmission({
     acceptPrompt(clientMessageId, providerUuid, answeredInTurn)
     return send
   }
-  return { queuePrompt, handOverPrompt, submitPrompt, acceptPrompt, admitPrompt }
+  return { queuePrompt, handOverPrompt, submitPrompt, acceptPrompt, settleLate, admitPrompt }
 }
 
 export function runStatusFeed({

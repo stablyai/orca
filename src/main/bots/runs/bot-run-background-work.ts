@@ -110,15 +110,28 @@ type RunTurn = { itemId: string; turn: AgentJournalTurnLifecycle }
 function traceRunTurns(
   journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   sent: RunTurn,
+  joinedPositions: ReadonlyMap<string, number> | undefined,
   closedItsChat: boolean
 ) {
-  /** When the agent took the first message into each turn; Infinity when unknown, so its calls stay the run's own. -Infinity when the turn itself reports a joined message's work. */
+  const lastOutputAt = new Map<string, number>()
+  for (const item of journal.items) {
+    const { body, turnScope, sequence } = item
+    const output =
+      body.kind === 'tool-call' || (body.kind === 'message' && body.role === 'assistant')
+    if (output && turnScope?.kind === 'turn' && isRootAgentJournalItem(item)) {
+      lastOutputAt.set(turnScope.turnItemId, sequence)
+    }
+  }
+  /** The journal position where the agent took the first message into each turn. -Infinity when the turn itself reports a joined message's work. */
   const joinedAt = new Map<string, number>()
   for (const s of journal.submissions) {
     const turnItemId = s.answeredInTurn?.turnItemId
     if (s.dispatchState !== 'rejected' && turnItemId) {
-      // Not its handover: the agent can still launch its own work before it reads the message.
-      const at = s.resolvedAt ?? Infinity
+      // Not where it was sent: the agent can still launch its own work before it reads the message.
+      const read = joinedPositions?.get(s.clientMessageId) ?? Infinity
+      // With no output after it, the receipt came with the turn's end and doesn't say when that was.
+      const known = read < (lastOutputAt.get(turnItemId) ?? -Infinity)
+      const at = known ? read : (s.submittedSequence ?? -Infinity)
       joinedAt.set(turnItemId, Math.min(joinedAt.get(turnItemId) ?? Infinity, at))
     }
   }
@@ -137,7 +150,7 @@ function traceRunTurns(
   let messagedHelper = false
   // In the journal's order: a turn that reports a joined message's work is as private as that message.
   for (const item of journal.items) {
-    const { itemId, body, observedAt, turnScope } = item
+    const { itemId, body, sequence, turnScope } = item
     const turn = isRootAgentJournalItem(item) ? readAgentJournalTurn(body) : null
     if (turn) {
       const entry = { itemId, turn }
@@ -165,7 +178,7 @@ function traceRunTurns(
       continue
     }
     const turnItemId = turnScope.turnItemId
-    if (isJoined({ itemId: turnItemId }) && observedAt > (joinedAt.get(turnItemId) ?? Infinity)) {
+    if (isJoined({ itemId: turnItemId }) && sequence > (joinedAt.get(turnItemId) ?? Infinity)) {
       if (body.callId) {
         joinedLaunches.add(body.callId)
       }
@@ -180,20 +193,29 @@ function traceRunTurns(
 export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>,
   sent: RunTurn,
+  joinedPositions: ReadonlyMap<string, number> | undefined,
   liveWork: readonly (LiveBackgroundWorkSummary | undefined)[],
   capExpired: boolean,
   closedItsChat = false,
   readRootUsageTurn?: () => AutomationClaudeChatTurn | undefined
 ) {
-  if (!closedItsChat && liveWork.some((work) => work?.interruptedFor?.has(sent.itemId))) {
-    return { outcome: 'failure' as const, message: '', interrupted: true as const }
-  }
   const { items } = journal
   const { chain, joinedLaunches, messagedHelper, isMixed, isJoined } = traceRunTurns(
     journal,
     sent,
+    joinedPositions,
     closedItsChat
   )
+  /** Whether any of the run's own work is named, not work a joined message started. */
+  const awaited = (keys?: ReadonlySet<string>) =>
+    [...(keys ?? [])].some((key) => {
+      const [turnItemId, call] = key.split('\n')
+      return turnItemId === sent.itemId && !(call && joinedLaunches.has(call))
+    })
+  const interrupted = { outcome: 'failure', message: '', interrupted: true } as const
+  if (!closedItsChat && liveWork.some((work) => awaited(work?.interruptedFor))) {
+    return interrupted
+  }
   /** How a turn that did not succeed ends the run; null when it did, or has no such verdict. */
   const failureOf = (entry: RunTurn) => {
     const outcome = readAgentJournalTurnOutcome(entry.turn)
@@ -220,6 +242,7 @@ export function resolveRunBackgroundWork(
     let joined:
       | { unavailable: 'shared' | 'unattributed' }
       | NonNullable<ReturnType<typeof failureOf>>
+      | typeof interrupted
       | undefined
     let joinedSeen = false
     for (const entry of chain.toReversed()) {
@@ -234,7 +257,8 @@ export function resolveRunBackgroundWork(
       if (isJoined(entry)) {
         // At the wait cap, unless it failed, the run still times out with its own latest text.
         if (!joinedSeen) {
-          joined = failureOf(entry) ?? (active ? undefined : end)
+          const cut = !outcome && entry.turn.state === 'interrupted'
+          joined = failureOf(entry) ?? (cut ? interrupted : active ? undefined : end)
         }
         joinedSeen = true
         continue
@@ -261,8 +285,7 @@ export function resolveRunBackgroundWork(
   const active =
     chain.some((e) => e.turn.state === 'running') ||
     liveWork.some(
-      (work) =>
-        hasBackgroundWorkSince(work, waitingSince, joinedLaunches) || work?.owedTo?.has(sent.itemId)
+      (work) => hasBackgroundWorkSince(work, waitingSince, joinedLaunches) || awaited(work?.owedTo)
     )
   if (active && !capExpired) {
     return { waitingSince, joinedLaunches }
