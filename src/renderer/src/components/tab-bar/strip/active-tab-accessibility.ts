@@ -4,6 +4,7 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { useWindowActive } from '@/lib/window-activity/use-window-active'
 import {
   resolveWorktreeBranchLabel,
   resolveWorktreeDisplayName
@@ -23,10 +24,14 @@ export function useActiveTabWorkspace(worktreeId: string, groupId: string): stri
     (settings) => settings?.macTabAccessibilityContext === true,
     false
   )
+  // A background window retains a selected tab. Use main's window signal so a focused
+  // browser guest still counts, while a hidden or minimized window drops its context.
+  const foreground = useWindowActive(enabled)
   return useAppStoreFieldsWhen(
-    enabled,
+    foreground,
     [
       'activeView',
+      'activePendingCreationId',
       'activeWorktreeId',
       'activeWorkspaceExecutionHostId',
       'activeGroupIdByWorktree',
@@ -43,6 +48,7 @@ export function useActiveTabWorkspace(worktreeId: string, groupId: string): stri
       const focused = state.activeGroupIdByWorktree[worktreeId] ?? worktreeId
       if (
         state.activeView !== 'terminal' ||
+        state.activePendingCreationId ||
         state.activeWorktreeId !== worktreeId ||
         focused !== groupId
       ) {
@@ -74,7 +80,8 @@ export function tabAccessibleName(...parts: (string | null | undefined | false)[
 export function useActiveTabPrefix(
   active: boolean,
   kind: TabDragItemData['tabType'],
-  agent?: string | null
+  agent?: string | null,
+  executionHostId?: string
 ): string | undefined {
   const workspace = active ? use(ActiveTabWorkspace) : null
   const t = useTranslate()
@@ -85,7 +92,7 @@ export function useActiveTabPrefix(
   return tabAccessibleName(
     t('settings.appearance.tabContext.active', 'Active tab'),
     surface,
-    agent && getAgentLabel(agent),
+    agent && getAgentLabel(agent, executionHostId),
     workspace
   )
 }

@@ -218,7 +218,8 @@ export default function SortableTab({
   const prefix = useActiveTabPrefix(
     isActive && !isEditing,
     isChatView ? 'agent-session' : dragData.tabType,
-    tabAgent
+    tabAgent,
+    executionHostId
   )
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
