@@ -406,7 +406,7 @@ function CommitComposer({
           {primaryAction.loading ? (
             <ActivityIndicator
               size="small"
-              color={primaryAction.disabled ? colors.textPrimary : colors.onAccent}
+              color={primaryAction.disabled ? colors.textPrimary : colors.bgBase}
             />
           ) : (
             <Text
@@ -438,15 +438,15 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
   // "Will merge when ready": a status in the button's frame, not a control.
   status: {
     minHeight: 48,
-    borderRadius: radii.button,
-    backgroundColor: colors.translucentFill,
+    borderRadius: radii.control,
+    backgroundColor: colors.bgRaised,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg
   },
-  buttonSecondary: { backgroundColor: colors.translucentFill },
+  buttonSecondary: { backgroundColor: colors.bgRaised },
   labelSecondary: { ...type.button, color: colors.textPrimary },
   merged: {
     minHeight: 48,

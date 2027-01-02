@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { CloudSessionServerReply } from '../cloud-session/profile-cloud-session-owner'
 import { cloudSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
@@ -67,12 +69,15 @@ function normalizeCapabilities(
   const record = isPlainRecord(value) ? value : {}
   const rawFlags = record.flags
   const flags: Record<string, boolean> = {}
+  let invalidEnterpriseSso = false
   let validFlags = false
   if (isPlainRecord(rawFlags)) {
     validFlags = true
     for (const [key, flag] of Object.entries(rawFlags)) {
       if (typeof flag === 'boolean') {
         flags[key] = flag
+      } else if (key === 'enterprise.sso') {
+        invalidEnterpriseSso = true
       } else if (key === ORCA_CLOUD_TEAM_SETTINGS) {
         validFlags = false
       }
@@ -91,6 +96,7 @@ function normalizeCapabilities(
   const trusted = typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > 0
   return {
     flags,
+    ...(invalidEnterpriseSso ? { invalidEnterpriseSso: true } : {}),
     receivedAt:
       trusted && previous?.refreshedAtSource === 'server' && previous.refreshedAt === timestamp
         ? previous.receivedAt
@@ -149,6 +155,15 @@ function normalizeCloudSummary(value: unknown): OrcaProfileCloudSummary {
   }
 }
 
+const TakeOver = lazyZodSchema(() =>
+  z.object({
+    ownerId: z.string().min(1),
+    owner: z.string().trim().min(1),
+    orgId: z.string().min(1),
+    botIds: z.array(z.string())
+  })
+)
+
 function normalizeSessionResponse(
   value: unknown,
   previous?: OrcaCloudCapabilities
@@ -158,7 +173,9 @@ function normalizeSessionResponse(
   }
   const record = value as Record<string, unknown>
   const wakeToken = readWakeToken(record.wakeToken)
+  const takeOver = TakeOver.safeParse(record.takeOver).data
   return {
+    ...(takeOver ? { takeOver } : {}),
     ...(wakeToken ? { wakeToken } : {}),
     accessToken: assertString(record.accessToken, 'access_token'),
     refreshToken: assertString(record.refreshToken, 'refresh_token'),

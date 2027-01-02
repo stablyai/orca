@@ -172,7 +172,7 @@ export class UpdateCheckResults {
     }
     const wakeMs = getDelayedUpdateWakeDelayMs(check.delayedUpdate, Date.now())
     if (wakeMs !== null) {
-      schedule.scheduleIn(wakeMs)
+      schedule.scheduleIn(wakeMs, { isRetry: false, isRoutine: false })
     }
   }
 }

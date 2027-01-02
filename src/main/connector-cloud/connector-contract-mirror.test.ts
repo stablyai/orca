@@ -8,10 +8,10 @@ import { BOT_MAX_SHARES } from '#shared/bots/sharing/bot-team-shares'
 import { CONNECTOR_ACTIONS_PATH } from '#shared/connector-action-contract'
 import { CONNECTOR_CLOUD_FEATURES } from '#shared/connector-cloud-features'
 import { BOT_TEAMS_STATES } from '#shared/connector-bot-teams-contract'
-import { MAX_REMOVED_SESSIONS } from '#shared/connector-computer-contract'
+import { MAX_REMOVED_SESSIONS } from '#shared/connectors/connector-computer-contract'
 import { CONNECTOR_PROMPT_LIMITS } from '#shared/connector-prompt-contract'
-import { MAX_HELD_MESSAGE_CHARS } from '#shared/connector-share-contract'
-import { CONNECTOR_MAX_WORK_LINKS } from '#shared/connector-work-link-contract'
+import { MAX_HELD_MESSAGE_CHARS } from '#shared/connectors/connector-share-contract'
+import { CONNECTOR_MAX_WORK_LINKS } from '#shared/connectors/connector-work-link-contract'
 import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-client-limits'
 import { CONNECTOR_TRIP_SOURCES } from '#shared/connectors/connector-return-link-url'
 import {
@@ -58,6 +58,7 @@ const MEANT_TO_DIFFER: Record<string, { why: string; onlyCloud: string[]; onlyAp
       'set',
       'create',
       'triggers.ci_finished',
+      'triggers.releases',
       'triggers.project',
       'slack.mirror'
     ]

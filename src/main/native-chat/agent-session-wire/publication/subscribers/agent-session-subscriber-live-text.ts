@@ -73,7 +73,7 @@ function sameSentForm(row: SubscriberLiveRow | undefined, sent: AgentJournalRend
 }
 
 /** Record live rows a durable frame already carried, so the next live frame skips them. */
-export function noteSubscriberLiveRow(subscriber: Subscriber) {
+function noteSubscriberLiveRow(subscriber: Subscriber) {
   return (source: AgentJournalRenderItem, sent: AgentJournalRenderItem, bytes: number): void => {
     const row = { source, sent, bytes }
     ;(subscriber.liveSent ??= new Map()).set(source.itemId, row)

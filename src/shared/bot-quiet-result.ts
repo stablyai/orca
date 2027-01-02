@@ -4,21 +4,8 @@ import {
   trailingInlineMarkerCut,
   wrappedMarkerEnd
 } from './bot-quiet-inline-marker'
-import {
-  HEADING_OR_BREAK_LINE,
-  HTML_BLOCK_TAG,
-  indentWidth,
-  interruptsParagraph,
-  listItemPrefix,
-  markdownScanStart,
-  splitBlockquotePrefix
-} from './markdown/markdown-code-span-scanner'
-import {
-  createMarkdownFenceTracker,
-  findMarkdownLineEnd,
-  skipMarkdownLineBreak
-} from './markdown/markdown-fence-scanner'
-import { createHtmlBlockTracker } from './markdown/markdown-html-block'
+import { lastCodeEnd } from './bot-quiet-code-lines'
+import { findMarkdownLineEnd } from './markdown/markdown-fence-scanner'
 import { isTextBlock, type NativeChatBlock } from './native-chat/native-chat-types'
 
 /** A bot's whole final reply can be this marker to stay silent. */
@@ -62,192 +49,6 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
-const CLOSING_FENCE = /^(`{3,}|~{3,})[ \t]*$/
-const SETEXT_UNDERLINE = /^ {0,3}(?:=+|-+)[ \t]*$/
-
-const CHAT_HTML_START = /^<(?:!--|\?|![a-z]|(?:pre|script|style|textarea)(?=[ \t>]|$))/i
-// Chat treats meta like other standalone tags, even though marked lists it as a block tag.
-const BLOCK_TAG = new RegExp(`^</?(?!meta\\b)(?:${HTML_BLOCK_TAG})(?:[ \\t>]|/>|$)`, 'i')
-
-// A standalone tag can start a block outside a paragraph. Only a quoted
-// attribute value may contain an angle bracket inside the tag.
-const TAG_ATTRIBUTE = /[ \t]+[a-z_:][\w.:-]*(?:[ \t]*=[ \t]*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/
-  .source
-const STANDALONE_TAG = new RegExp(
-  String.raw`^<(?:/[a-z][a-z0-9-]*[ \t]*|[a-z][a-z0-9-]*(?:${TAG_ATTRIBUTE})*[ \t]*/?)>[ \t]*$`,
-  'i'
-)
-
-function opensChatHtml(line: string, inParagraph: boolean): boolean {
-  return (
-    line.startsWith('<') &&
-    (line.startsWith('<![CDATA[') ||
-      CHAT_HTML_START.test(line) ||
-      BLOCK_TAG.test(line) ||
-      (!inParagraph && STANDALONE_TAG.test(line)))
-  )
-}
-
-function interruptsChatParagraph(content: string): boolean {
-  return content.startsWith('<') ? opensChatHtml(content, true) : interruptsParagraph(content)
-}
-
-// Return the end of the last code line in a run of potential markers. A marker inside code can
-// precede a real one outside it. Scan the prefix once, even for a long stack of indented markers.
-function lastCodeEnd(message: string, first: number, limit: number): number {
-  const last = message.lastIndexOf('\n', limit - 1) + 1
-  const lastIndent = indentWidth(message.slice(last, limit))
-  if (first === last && lastIndent < 4 && !message.includes('```') && !message.includes('~~~')) {
-    return 0
-  }
-  let codeEnd = 0
-  let canIndentCode = true
-  let quoteDepth = 0
-  let quoteColumn = 0
-  // Whether a setext underline would turn the open paragraph into a heading.
-  let canBeTitle = false
-  let html = createHtmlBlockTracker('chat')
-  let fences = createMarkdownFenceTracker()
-  // Text columns of the open list items; a line left of one ends it, and a fence inside it.
-  const itemColumns: number[] = []
-  const itemColumn = (): number => itemColumns.at(-1) ?? 0
-  const endItemsRightOf = (indent: number): void => {
-    while (itemColumns.length > 0 && indent < itemColumns.at(-1)!) {
-      itemColumns.pop()
-      canIndentCode ||= fences.insideFence && itemColumns.length === 0
-      quoteDepth = 0
-      quoteColumn = 0
-      canBeTitle = false
-      fences = createMarkdownFenceTracker()
-    }
-  }
-  // Chat accepts trailing tabs but rejects mixed backtick and tilde runs.
-  const closeFence = (line: string) => fences.consume(CLOSING_FENCE.exec(line)?.[1] ?? '')
-  const consumeBlock = (
-    content: string,
-    indent: number,
-    continuation: boolean,
-    list: 'item' | 'ordinal' | null
-  ): void => {
-    if (fences.insideFence) {
-      canIndentCode = closeFence(content)
-      return
-    }
-    const { depth, rest } = splitBlockquotePrefix(content)
-    // A quoted paragraph can continue even though its prefix interrupted the outer one.
-    const titleOpen = canBeTitle && !canIndentCode && list !== 'item'
-    const offset = indentWidth(rest) - (depth === quoteDepth ? quoteColumn : 0)
-    const sameItem = depth === quoteDepth && offset >= 0
-    const inParagraph = sameItem && (continuation || titleOpen)
-    if (offset >= 4) {
-      canIndentCode ||= depth > quoteDepth
-      return
-    }
-    const quotedItem =
-      depth && (!inParagraph || interruptsChatParagraph(rest.trimStart()))
-        ? listItemPrefix(rest)
-        : undefined
-    const body = quotedItem ? rest.slice(quotedItem.length) : rest.trimStart()
-    const underline =
-      titleOpen && sameItem && indent >= itemColumn() && SETEXT_UNDERLINE.test(body) && !quotedItem
-    // An outdented continuation keeps its paragraph but cannot be its underline.
-    const lazyQuote =
-      !quotedItem &&
-      list !== 'item' &&
-      !canIndentCode &&
-      depth <= quoteDepth &&
-      !sameItem &&
-      !interruptsChatParagraph(rest.trimStart())
-    if (!continuation && !lazyQuote) {
-      quoteDepth = depth
-      quoteColumn = quotedItem?.column ?? (sameItem ? quoteColumn : 0)
-      canBeTitle = !interruptsChatParagraph(body)
-    } else if (list === 'ordinal') {
-      // A later ordinal stays in the paragraph but prevents a setext heading.
-      canBeTitle = false
-    }
-    if (fences.consume(body)) {
-      canBeTitle = false
-      canIndentCode = false
-    } else if (html.consume(body, opensChatHtml(body, !quotedItem && inParagraph))) {
-      canBeTitle = false
-      canIndentCode = !html.insideBlock
-    } else {
-      canIndentCode = (depth > 0 && !rest.trim()) || underline || HEADING_OR_BREAK_LINE.test(body)
-    }
-  }
-  for (let pos = markdownScanStart(message, first); pos < limit;) {
-    const end = findMarkdownLineEnd(message, pos)
-    const text = message.slice(pos, end)
-    let codeLine = false
-    if (html.insideBlock || (fences.insideFence && quoteDepth > 0)) {
-      // A block cannot outlive its containing quote or list item. Inside it,
-      // blank lines do not start indented code in comments or raw elements.
-      const { depth, rest } = splitBlockquotePrefix(text.trimStart())
-      if (
-        depth < quoteDepth ||
-        (text.trim() && indentWidth(text) < itemColumn()) ||
-        (rest.trim() && indentWidth(rest) < quoteColumn)
-      ) {
-        quoteColumn = 0
-        quoteDepth = 0
-        html = createHtmlBlockTracker('chat')
-        fences = createMarkdownFenceTracker()
-        canIndentCode = true
-      } else {
-        if (fences.insideFence) {
-          canIndentCode =
-            depth === quoteDepth &&
-            indentWidth(rest) < quoteColumn + 4 &&
-            closeFence(rest.trimStart())
-        } else {
-          html.consume(depth === quoteDepth ? rest : text, false)
-          canIndentCode = !html.insideBlock
-        }
-        pos = skipMarkdownLineBreak(message, end)
-        continue
-      }
-    }
-    if (text.trim()) {
-      let indent = indentWidth(text)
-      let content = text.trimStart()
-      const itemPrefix = listItemPrefix(text)
-      // Only an ordered list starting at 1 interrupts ordinary prose. Later numbers can still
-      // start items at a list or blockquote boundary.
-      const inContainer = indent < itemColumn() || quoteDepth > 0
-      const continuation: boolean =
-        !canIndentCode &&
-        !fences.insideFence &&
-        !(itemPrefix && inContainer) &&
-        !interruptsChatParagraph(content)
-      if (!continuation) {
-        endItemsRightOf(indent)
-      }
-      const item: typeof itemPrefix =
-        !continuation && !fences.insideFence && indent < itemColumn() + 4 ? itemPrefix : undefined
-      if (item) {
-        indent = item.indent
-        itemColumns.push(item.column)
-        content = text.slice(item.length)
-      }
-      const codeIndent = indent >= itemColumn() + 4
-      codeLine = fences.insideFence || (codeIndent && canIndentCode)
-      if (item && (codeIndent || !content)) {
-        canIndentCode = true
-      } else if (!codeIndent) {
-        consumeBlock(content, indent, continuation, item ? 'item' : itemPrefix ? 'ordinal' : null)
-      }
-    } else {
-      canIndentCode = true
-    }
-    if (pos >= first && codeLine) {
-      codeEnd = pos + text.trimEnd().length
-    }
-    pos = skipMarkdownLineBreak(message, end)
-  }
-  return codeEnd
-}
-
 function isInlineMarker(token: string, punctuation: string, streaming: boolean): boolean {
   // A CJK explanation can follow NO_REPLY without a space.
   if (
@@ -257,6 +58,47 @@ function isInlineMarker(token: string, punctuation: string, streaming: boolean):
     return false
   }
   return streaming ? isGrowingMarker(token) : isQuietBotResult(token)
+}
+
+/** Where a span that opened before the cut and holds only a marker after it closes, or `cut`. */
+function markerSpanEnd(
+  message: string,
+  cut: number,
+  limit: number,
+  streamLastLine: boolean
+): number {
+  const continuation = message.slice(cut, limit).split(/\r?\n[ \t]*\r?\n/, 1)[0]
+  let lastCloser = 0
+  for (const match of continuation.matchAll(MARKER_WITH_CLOSER)) {
+    const at = cut + match.index + match[0].length
+    if (!isBalancedInlineMarker(match[1]!, BOT_QUIET_MARKER, streamLastLine && at >= limit)) {
+      lastCloser = at
+    }
+  }
+  return wrappedMarkerEnd(message, cut, lastCloser, BOT_QUIET_MARKER)
+}
+
+/** Keeps the line on which a span closes, and drops a marker glued behind the span. */
+function throughSpanEnd(
+  message: string,
+  close: number,
+  limit: number,
+  streamLastLine: boolean
+): string {
+  const lineEnd = findMarkdownLineEnd(message, close)
+  const tail = message.slice(close, lineEnd).trimEnd()
+  const punctuation = BOT_SENTENCE_PUNCTUATION.exec(tail)?.[0]
+  if (punctuation) {
+    const token = tail.slice(punctuation.length).trimStart()
+    const growing = streamLastLine && lineEnd >= limit
+    if (
+      isInlineMarker(token, punctuation, growing) &&
+      isBalancedInlineMarker(token, BOT_QUIET_MARKER, growing)
+    ) {
+      return message.slice(0, close + punctuation.length)
+    }
+  }
+  return lineEnd >= limit ? message : message.slice(0, lineEnd).trimEnd()
 }
 
 function withoutTrailingMarker(message: string, streaming: boolean): string {
@@ -299,32 +141,10 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
       return message
     }
     const keep = start + (cut === -1 ? line.length : cut)
-    const continuation = message.slice(keep, limit).split(/\r?\n[ \t]*\r?\n/, 1)[0]
-    let lastCloser = 0
-    for (const match of continuation.matchAll(MARKER_WITH_CLOSER)) {
-      const at = keep + match.index + match[0].length
-      if (!isBalancedInlineMarker(match[1]!, BOT_QUIET_MARKER, streamLastLine && at >= limit)) {
-        lastCloser = at
-      }
-    }
-    const close = wrappedMarkerEnd(message, keep, lastCloser, BOT_QUIET_MARKER)
-    if (close > keep) {
-      const markerEnd = findMarkdownLineEnd(message, close)
-      const tail = message.slice(close, markerEnd).trimEnd()
-      const punctuation = BOT_SENTENCE_PUNCTUATION.exec(tail)?.[0]
-      if (punctuation) {
-        const token = tail.slice(punctuation.length).trimStart()
-        const growing = streamLastLine && markerEnd >= limit
-        if (
-          isInlineMarker(token, punctuation, growing) &&
-          isBalancedInlineMarker(token, BOT_QUIET_MARKER, growing)
-        ) {
-          return message.slice(0, close + punctuation.length)
-        }
-      }
-      return markerEnd >= limit ? message : message.slice(0, markerEnd).trimEnd()
-    }
-    return message.slice(0, keep)
+    const close = markerSpanEnd(message, keep, limit, streamLastLine)
+    return close > keep
+      ? throughSpanEnd(message, close, limit, streamLastLine)
+      : message.slice(0, keep)
   }
   return markerStart < limit ? '' : message
 }
@@ -343,7 +163,7 @@ export function quietBotResultText(message: string): string {
   return isQuietBotResult(message) ? '' : stripQuietBotMarker(message)
 }
 
-export type QuietBotAnswerRow = {
+type QuietBotAnswerRow = {
   /** In a bot's chat, where a dressed marker counts and one beside a reply's words goes too. */
   botAnswer: boolean
   /** Still streaming, so the marker may yet be followed by more. */

@@ -23,6 +23,10 @@ import {
   parseExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import type { Worktree } from '#shared/worktree/types'
 import type { ChatStart } from './StartPageDefaultPlaceQuestion'
 
@@ -157,6 +161,7 @@ export function StartPagePlacementMenu({
     }
   }, [recentIds, lastId, workspaces])
   const query = search.trim()
+  const searchWords = toSearchWords(query)
   const main = workspaces.find((row) => row.isMainWorktree) ?? null
 
   const choose = (row: Worktree | null, startIn?: ChatStart): void => {
@@ -167,11 +172,12 @@ export function StartPagePlacementMenu({
     const name = placeName(row, isGit, t)
     const branch = row && isGit && row.branch ? branchDisplayName(row.branch) : undefined
     // Says why a search found it.
-    const foldedQuery = foldSearchText(query.normalize())
+    const matchesAllWords = (text: string): boolean => {
+      const folded = foldSearchText(text)
+      return searchWords.every((word) => includesComposedSearchText(folded, word))
+    }
     const isFoundByBranch =
-      branch !== undefined &&
-      foldSearchText(branch.normalize()).includes(foldedQuery) &&
-      !foldSearchText(name.normalize()).includes(foldedQuery)
+      branch !== undefined && !matchesAllWords(name) && matchesAllWords(`${name}\n${branch}`)
     return (
       <CommandPlaceItem
         key={row?.id ?? NEW_WORKSPACE}

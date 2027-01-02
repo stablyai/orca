@@ -1,6 +1,6 @@
 import { antigravityTakesSystemPrompt } from '../../acp/launch/acp-instructions'
 import type { InitializeResponse } from '../../acp/generated/acp-protocol.generated'
-import { BOT_ITEMS_UI_READY } from '#shared/bot-items-ui'
+import { BOT_ITEMS_UI_READY } from '#shared/bots/items/bot-items-ui'
 
 // agy acp unconditionally injects <cli_overrides> claiming no desktop UI or side panel exists.
 const ANTIGRAVITY_ORCA_HOST_PROMPT = [

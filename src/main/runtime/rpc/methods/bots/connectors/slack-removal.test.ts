@@ -59,7 +59,10 @@ it('clears the selected record without deleting a different workspace on older C
   expect(call.mock.calls.map((args) => [args[0], args[3]?.method])).toEqual([
     ['/v1/connector/bots/bot-1/slack?team=T1', 'GET']
   ])
-  expect(updates).toEqual({ slackApps: [{ appId: 'A2', teamId: 'T2' }] })
+  expect(updates).toEqual({
+    slackApps: [{ appId: 'A2', teamId: 'T2' }],
+    slackRemoved: ['T1']
+  })
 })
 
 it('rejects local cleanup queued across an account switch after Cloud removed the workspace', async () => {

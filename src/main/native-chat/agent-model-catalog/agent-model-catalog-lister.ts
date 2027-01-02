@@ -1,6 +1,8 @@
 import type { StructuredAgentResolutionOperation } from '../agent-launch/structured-agent-command-resolution'
 import type { AgentModelCatalogListingAdmission } from './agent-model-catalog-admission'
 import { startSpan } from '../../observability/tracer'
+import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
+import { AgentModelCatalogProbeError } from './agent-model-catalog-probe-runner'
 import {
   agentModelCatalogProbeUnavailability,
   AgentModelCatalogListingStoppedError
@@ -30,6 +32,7 @@ export type AgentModelCatalogListModels = (
 
 /** Covers the gap between one waiting read and the next, so a following reader keeps its place. */
 const AGENT_MODEL_CATALOG_RELEASE_GRACE_MS = 5_000
+const AGENT_MODEL_CATALOG_LISTING_TIMEOUT_MS = 60_000
 
 /** Queued listings need a holder; admitted probes run until completion or retirement. */
 export type AgentModelCatalogListingBudget = {
@@ -182,6 +185,7 @@ export function refreshAgentModelCatalogListing(input: {
   const span = startSpan('agentModelCatalog.discovery', { attributes: { agent, lister: 'probe' } })
   void Promise.resolve().then(async () => {
     let release: (() => void) | undefined
+    let pending: Promise<unknown> | undefined
     let entry: AgentModelCatalogEntry | null = null
     let lastSuccess: AgentModelCatalogSuccess | undefined
     let lastAccountKnown = false
@@ -252,45 +256,60 @@ export function refreshAgentModelCatalogListing(input: {
       }
       let targets = flight.targets.size > 0 ? [...flight.targets] : undefined
       const tried = new Set<string>()
-      do {
-        for (const target of targets ?? []) {
-          tried.add(target)
-        }
-        const success = await listModels(targets, owner, progress)
-        if (!current()) {
-          span.end()
-          return
-        }
-        deferred = undefined
-        span.setAttribute('models', success.models.length)
-        publish(success, success.accountKnown ?? (lastSuccess ? lastAccountKnown : true), true)
-        const attempted = new Set(success.attemptedModels ?? targets ?? [])
-        for (const target of attempted) {
-          tried.add(target)
-          input.targetAttempted(target)
-        }
-        for (const target of flight.targets) {
-          if (attempted.has(target) || !input.targetDue(target)) {
-            flight.targets.delete(target)
+      const runRounds = async (): Promise<void> => {
+        do {
+          for (const target of targets ?? []) {
+            tried.add(target)
           }
+          const call = listModels(targets, owner, progress)
+          pending = call
+          void call.catch(() => {})
+          const success = await call
+          pending = undefined
+          if (!current() || stopped.signal.aborted) {
+            return
+          }
+          deferred = undefined
+          span.setAttribute('models', success.models.length)
+          publish(success, success.accountKnown ?? (lastSuccess ? lastAccountKnown : true), true)
+          const attempted = new Set(success.attemptedModels ?? targets ?? [])
+          for (const target of attempted) {
+            tried.add(target)
+            input.targetAttempted(target)
+          }
+          for (const target of flight.targets) {
+            if (attempted.has(target) || !input.targetDue(target)) {
+              flight.targets.delete(target)
+            }
+          }
+          targets = [...flight.targets].filter(
+            (target) => !tried.has(target) && input.targetDue(target)
+          )
+        } while (targets.length > 0 && current() && !stopped.signal.aborted)
+        if (current()) {
+          flight.finish(entry)
+          retire()
         }
-        targets = [...flight.targets].filter(
-          (target) => !tried.has(target) && input.targetDue(target)
-        )
-      } while (targets.length > 0 && current() && !stopped.signal.aborted)
-      if (current()) {
-        flight.finish(entry)
       }
+      await withinAwakeDeadline(
+        runRounds(),
+        AGENT_MODEL_CATALOG_LISTING_TIMEOUT_MS,
+        `${agent} did not list models within ${AGENT_MODEL_CATALOG_LISTING_TIMEOUT_MS}ms`
+      )
       span.end()
-    } catch (error) {
+    } catch (rawError) {
       if (
         !current() ||
         stopped.signal.aborted ||
-        error instanceof AgentModelCatalogListingStoppedError
+        rawError instanceof AgentModelCatalogListingStoppedError
       ) {
         span.end()
         return
       }
+      const error =
+        rawError instanceof AwakeDeadlineError
+          ? new AgentModelCatalogProbeError(rawError.message, 'timeout')
+          : rawError
       const unavailable = agentModelCatalogProbeUnavailability(error)
       if (unavailable) {
         span.setAttribute('unavailable', unavailable.reason)
@@ -311,6 +330,7 @@ export function refreshAgentModelCatalogListing(input: {
       input.failed(error)
     } finally {
       retire()
+      await pending?.catch(() => {})
       release?.()
     }
   })

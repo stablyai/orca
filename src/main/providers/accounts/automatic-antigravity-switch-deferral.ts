@@ -49,7 +49,7 @@ const couldNotCheck = (trigger: AutomaticAccountSwitchCut): AutomaticAccountSwit
   reason: 'could-not-check'
 })
 
-export function agySwitchDeferral(
+function agySwitchDeferral(
   service: object,
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
 ) {
@@ -179,7 +179,7 @@ export function agySwitchDeferral(
 }
 
 /** Adds cuts that ended or wait to an attempt's result; a move keeps only reasons it didn't handle. */
-export function withAgyDeferral(
+function withAgyDeferral(
   result: AutomaticAccountSwitchResult | undefined,
   ended: readonly AutomaticAccountSwitchSkip[],
   held: readonly AutomaticAccountSwitchCut[]

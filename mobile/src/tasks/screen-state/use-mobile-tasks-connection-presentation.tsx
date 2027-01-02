@@ -5,10 +5,7 @@ import type { ProjectBoard } from '../project-board/use-project-board'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
-import {
-  composerInputStylesSheet,
-  groupFieldStylesSheet
-} from '../../components/composer-input/composer-input-styles'
+import { groupFieldStylesSheet } from '../../components/composer-input/composer-input-styles'
 import { stylesSheet } from '../mobile-tasks-legacy-styles'
 import { useHostScreenConnection } from '../../transport/connection/client-context-connection-metrics'
 import { taskProject } from '../repositories/mobile-tasks-repository-presentation'
@@ -133,6 +130,70 @@ function nextGithubListSyncState(
   return null
 }
 
+/** True while `githubPages` still holds the rows of the filter shown before this one. */
+function useShowsStaleGithubRows(
+  githubListKey: string,
+  canLoadGitHub: boolean,
+  loading: boolean,
+  githubPages: TaskWorkspacesModel['githubPages']
+): boolean {
+  // Stale pages are kept only when the filter changes, so loads and refreshes of one filter cause no extra render.
+  const currentPages = githubPages.length > 0 ? githubPages : null
+  const [sync, setSync] = useState<GithubListSyncState>(() => ({
+    key: canLoadGitHub ? githubListKey : '',
+    stalePages: null
+  }))
+  const nextSync = nextGithubListSyncState(
+    sync,
+    canLoadGitHub,
+    loading,
+    githubListKey,
+    currentPages
+  )
+  if (nextSync !== null) {
+    setSync(nextSync)
+  }
+  return (
+    canLoadGitHub &&
+    githubListKey !== '' &&
+    currentPages !== null &&
+    sync.key !== '' &&
+    sync.key !== githubListKey &&
+    (sync.stalePages === null || sync.stalePages === currentPages)
+  )
+}
+
+/** `loading` shows the spinner in place of the list, `revalidating` marks rows already up as being read again. */
+function tasksReadProgress(
+  model: TaskWorkspacesModel,
+  githubListPending: boolean,
+  listed: number
+): { loading: boolean; revalidating: boolean } {
+  const connected = model.connState === 'connected'
+  if (model.tasksView === 'board') {
+    const failed = model.error || model.streamNotice
+    return {
+      loading: model.loading || (connected && !model.taskListSettled && !failed),
+      revalidating: model.revalidating
+    }
+  }
+  // The list settled before a drop says nothing of the one still to be read after it.
+  const listUnread = (!model.taskListSettled || !model.taskStateHydrated) && !model.error
+  const pendingRead = githubListPending || (connected && (listUnread || !model.streamsSettled))
+  return {
+    loading: listed === 0 && pendingRead,
+    revalidating: model.revalidating || (listed > 0 && (githubListPending || model.streamsReading))
+  }
+}
+
+// Repos on another server can still read GitHub without the computer's own `gh`.
+function githubReadFailed(model: TaskWorkspacesModel): boolean {
+  if (model.tasksView === 'board') {
+    return model.provider === 'github' && model.error !== ''
+  }
+  return model.listsGitHub ? model.error !== '' && model.githubListFailed : model.githubStreamFailed
+}
+
 export function useMobileTasksConnectionPresentation(
   model: TaskWorkspacesModel,
   board: Pick<
@@ -144,7 +205,6 @@ export function useMobileTasksConnectionPresentation(
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const {
     connState,
@@ -182,36 +242,20 @@ export function useMobileTasksConnectionPresentation(
           [...model.selectedRepoIds].sort()
         ])
       : ''
-  // Remember which filter owns model.githubPages; snapshot stale pages only when the filter changes
-  // so same-filter page loads, refreshes, and saved paints do not trigger extra renders.
-  const currentGithubPages = model.githubPages.length > 0 ? model.githubPages : null
-  const [githubListSync, setGithubListSync] = useState<GithubListSyncState>(() => ({
-    key: canLoadGitHub ? githubListKey : '',
-    stalePages: null
-  }))
-  const nextGithubListSync = nextGithubListSyncState(
-    githubListSync,
+  const showsStaleGithubRows = useShowsStaleGithubRows(
+    githubListKey,
     canLoadGitHub,
     model.loading,
-    githubListKey,
-    currentGithubPages
+    model.githubPages
   )
-  if (nextGithubListSync !== null) {
-    setGithubListSync(nextGithubListSync)
-  }
-  const staleGithubItems =
-    canLoadGitHub &&
-    githubListKey !== '' &&
-    currentGithubPages !== null &&
-    githubListSync.key !== '' &&
-    githubListSync.key !== githubListKey &&
-    (githubListSync.stalePages === null || githubListSync.stalePages === currentGithubPages)
   const githubListPending =
     connState === 'connected' &&
     tasksView !== 'for-you' &&
     tasksView !== 'board' &&
     model.listsGitHub &&
-    (model.loading || (canLoadGitHub && !model.taskListSettled && !model.error) || staleGithubItems)
+    (model.loading ||
+      (canLoadGitHub && !model.taskListSettled && !model.error) ||
+      showsStaleGithubRows)
   const isMixedList = tasksView === 'issues' || tasksView === 'prs'
   const keptOtherRowsKey = isMixedList ? githubListKey : ''
   const otherItems = useMemo<readonly TaskItem[]>(
@@ -285,32 +329,13 @@ export function useMobileTasksConnectionPresentation(
   // Until a source has rows to show (or every source settles), an empty list is unread, not empty: keep the spinner up.
   const listed = tasksView === 'board' ? model.items.length : displayedEntries.length
   const error = model.error || model.streamNotice
-  const pendingRead =
-    tasksView === 'board'
-      ? model.loading || (connState === 'connected' && !model.taskListSettled && !error)
-      : githubListPending ||
-        (connState === 'connected' &&
-          // The list settled before a drop says nothing of the one still to be read after it.
-          (!model.taskListSettled || !model.taskStateHydrated) &&
-          !model.error) ||
-        (connState === 'connected' && !model.streamsSettled)
-  const loading = tasksView === 'board' ? pendingRead : listed === 0 && pendingRead
-  const revalidating =
-    model.revalidating ||
-    (tasksView !== 'board' && listed > 0 && (githubListPending || model.streamsReading))
+  const { loading, revalidating } = tasksReadProgress(model, githubListPending, listed)
   // Before Tasks is ready (connecting, offline, or waiting on its first read), the last list stays up, read-only.
   const showsKeptRows =
     !model.tasksSupported &&
     !model.tasksUnsupported &&
     (isGithubProjectSearch ? githubProjectTable !== null : listed > 0)
-  // Repos on another server can still read GitHub without the computer's own `gh`.
-  const githubReadFailed =
-    tasksView === 'board'
-      ? model.provider === 'github' && model.error !== ''
-      : model.listsGitHub
-        ? model.error !== '' && model.githubListFailed
-        : model.githubStreamFailed
-  const githubNeedsSetup = model.githubMissing && githubReadFailed
+  const githubNeedsSetup = model.githubMissing && githubReadFailed(model)
   const { verdict: headerVerdict, waiting: waitingForHost } = useHostScreenConnection(
     connState,
     connectionInputs,
@@ -320,7 +345,6 @@ export function useMobileTasksConnectionPresentation(
   return {
     ...model,
     colors,
-    composerInputStyles,
     groupFieldStyles,
     styles,
     t,

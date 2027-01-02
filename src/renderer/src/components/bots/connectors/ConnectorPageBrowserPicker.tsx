@@ -182,8 +182,7 @@ export function ConnectorPageBrowserPicker({
   keepViewForForeignHome,
   onBeforeOpen,
   onCopyLink,
-  copyLinkDetail,
-  focusAfterChoice
+  copyLinkDetail
 }: {
   /** Null for a page that belongs to this computer and no bot. */
   bot: BotRef | null
@@ -207,8 +206,6 @@ export function ConnectorPageBrowserPicker({
   onCopyLink?: () => void
   /** What the copy item says for a link that only works on this computer. */
   copyLinkDetail?: string
-  /** Takes focus once a menu item has run, instead of the menu's arrow. */
-  focusAfterChoice?: () => void
 } & (
   | { url: string; getUrl?: never; onChoose?: never }
   | { url?: never; getUrl: () => Promise<string | null>; onChoose?: never }
@@ -217,7 +214,6 @@ export function ConnectorPageBrowserPicker({
   const t = useTranslate()
   const launch = useRef<{ controller: AbortController; revealing: boolean } | null>(null)
   const [resolving, setResolving] = useState(false)
-  const chose = useRef(false)
   useLayoutEffect(() => {
     const invalidated = launch.current
     if (invalidated) {
@@ -365,33 +361,12 @@ export function ConnectorPageBrowserPicker({
         align="end"
         surface="security"
         className="w-[min(28.875rem,calc(100vw-5.125rem))]"
-        onCloseAutoFocus={(event) => {
-          if (chose.current && focusAfterChoice) {
-            event.preventDefault()
-            focusAfterChoice()
-          }
-          chose.current = false
-        }}
       >
-        <ConnectorBrowserMenuItems
-          bot={bot}
-          service={service}
-          choices={shown}
-          onChoose={(destination) => {
-            chose.current = true
-            open(destination)
-          }}
-        />
+        <ConnectorBrowserMenuItems bot={bot} service={service} choices={shown} onChoose={open} />
         {onCopyLink ? (
           <>
             <DropdownMenuSeparator />
-            <CopyLinkMenuItem
-              detail={copyLinkDetail}
-              onSelect={() => {
-                chose.current = true
-                onCopyLink()
-              }}
-            />
+            <CopyLinkMenuItem detail={copyLinkDetail} onSelect={onCopyLink} />
           </>
         ) : null}
       </DropdownMenuContent>

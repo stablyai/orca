@@ -6,10 +6,15 @@ import { useBots } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
 import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { useBotComputerLabel, useBotHostLabels } from '../hosts/use-bot-host-label'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotPickFilter, BotPickNoMatches, BotPickRow } from '../groups/BotPickList'
-import { folderNameKey, type BotFolder } from './bot-sidebar-folders'
+import type { BotFolder } from './bot-sidebar-folders'
 import { useKnownBotPurposes } from '../create/use-bot-purposes'
 import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
 
@@ -69,15 +74,20 @@ export function BotFolderMembers({
           detail,
           checkedDetail,
           title,
-          search: folderNameKey([owner.name, parent?.name, host, about].filter(Boolean).join(' '))
+          search: foldSearchText(
+            [owner.name, parent?.name, host, about].filter(Boolean).join('\n').normalize('NFKC')
+          )
         }
       }),
     [eligible, labels, local, hosts.length, bots, purposes, t]
   )
-  const needle = folderNameKey(query)
+  const searchWords = useMemo(() => toSearchWords(query.normalize('NFKC')), [query])
   const matches = useMemo(
-    () => (needle ? rows.filter((row) => row.search.includes(needle)) : rows),
-    [rows, needle]
+    () =>
+      rows.filter((row) =>
+        searchWords.every((word) => includesComposedSearchText(row.search, word))
+      ),
+    [rows, searchWords]
   )
   const search = (value: string) => {
     scroll?.scrollTo({ top: 0 })
