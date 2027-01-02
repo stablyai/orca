@@ -9,6 +9,21 @@ description: 'Fix common Orca issues: agent startup, Codex socket paths, profile
 - Make sure the CLI is on the `PATH` Orca sees (check [Settings → Agents](/docs/settings)).
 - Try the **Restart** chip on the tab.
 
+## Codex reports `failed to spawn code-mode host`
+
+If chat works but tool calls fail with `host executable was not found`, check the path in the error. A standalone `codex` binary can print its version even when its companion `codex-code-mode-host` is missing.
+
+For example, if the error names `~/.local/bin/codex-code-mode-host`, run these checks in a terminal on the machine running Codex:
+
+```sh
+type -a codex
+ls -l "$HOME/.local/bin/codex" "$HOME/.local/bin/codex-code-mode-host"
+```
+
+Use the directory from the error if it differs. If the helper is missing, reinstall the complete Codex CLI package using the installer that owns that copy. If an older standalone binary comes first on `PATH`, put the complete installation ahead of it. Keep the binary and helper from the same release.
+
+Start a new Codex session in Orca and ask it to run `pwd` to verify that tools work.
+
 ## Codex reports `path must be shorter than SUN_LEN`
 
 Update Orca to v1.4.212 or later. Codex 0.157 and later can hit this error when the background daemon's socket path is too long in an Orca-managed account home. Orca now adjusts affected homes automatically; you do not need to move the account or edit your system `~/.codex/config.toml`. See [Codex in Orca](/docs/agents/codex).
