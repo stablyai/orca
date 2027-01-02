@@ -1,5 +1,9 @@
 // The bots DB worker: the SQL for bot items and the work record runs here, off the runtime's thread. One request
 // at a time (the client serializes them), each answered by one store call.
+import SyncDatabase from '../../sqlite/sync-database'
+import { ItemReminderStore } from '../items/bot-item-reminder-store'
+import { REMINDER_OPS } from '../items/bot-item-reminder-ops'
+import type { BotItemCommitted } from '#shared/bots/items/bot-item-committed'
 import { statSync } from 'node:fs'
 import { parentPort, workerData } from 'node:worker_threads'
 import { BotItemError } from '../items/bot-item-error'
@@ -36,9 +40,13 @@ const workerReadOnly =
 
 /** A store the worker opened: runs one named call, or answers that it has no such call. */
 type OpenStore = {
+  call: (
+    op: string,
+    args: readonly unknown[],
+    scope?: BotsDbWorkerRequest['reminderScope']
+  ) => { found: boolean; value?: unknown; committed?: BotItemCommitted[] }
   inodeKey?: string
   readerReady?: boolean
-  call: (op: string, args: readonly unknown[]) => { found: boolean; value?: unknown }
   takePendingWaitingAsks?: () => PendingWaitingAsk[]
   /** Runs one bounded retention batch when due; returns true when a full batch was deleted. */
   prune?: (now: number) => boolean
@@ -47,19 +55,28 @@ type OpenStore = {
 }
 
 function openItems(path: string): OpenStore {
-  const store = BotItemsStore.open(path)
+  const signals: BotItemCommitted[] = []
+  const store = BotItemsStore.open(path, { committed: (item) => signals.push(item) })
   return {
     readerReady: store.readerReady,
-    call: (op, args) => {
+    call: (op, args, scope) => {
       if (op === BOTS_DB_KEEP_WAITING_ASKS_OP) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: internal op carries PendingWaitingAsk[] produced by the WAL reader worker.
         const entries = Array.isArray(args[0]) ? (args[0] as readonly PendingWaitingAsk[]) : []
         store.keepWaitingAsks(entries)
         return { found: true, value: undefined }
       }
-      return isBotItemsOp(op)
-        ? { found: true, value: callBotItemsOp(store, op, args) }
-        : { found: false }
+      if (!isBotItemsOp(op)) {
+        return { found: false }
+      }
+      try {
+        store.reminderScope = scope
+        const value = callBotItemsOp(store, op, args)
+        return { found: true, value, ...(signals.length ? { committed: signals.slice() } : {}) }
+      } finally {
+        store.reminderScope = undefined
+        signals.length = 0
+      }
     },
     shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()
@@ -110,8 +127,32 @@ function openWork(path: string): OpenStore {
   }
 }
 
+function openReminders(path: string): OpenStore {
+  const db = new SyncDatabase(path, { fileMustExist: true, timeout: 5000 })
+  try {
+    const store = new ItemReminderStore(db)
+    return {
+      call: (op, args) => {
+        const name = REMINDER_OPS.find((key) => key === op)
+        if (!name) {
+          return { found: false }
+        }
+        const method: (...args: never[]) => unknown = store[name]
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the typed reminder client submits these arguments.
+        return { found: true, value: method.apply(store, args as never[]) }
+      },
+      shrinkMemory: () => db.pragma('shrink_memory'),
+      dispose: () => db.close()
+    }
+  } catch (error) {
+    db.close()
+    throw error
+  }
+}
+
 /** Each store this worker hosts, by the name requests carry. */
 const STORES: Record<BotsDbStoreName, (path: string) => OpenStore> = {
+  reminders: openReminders,
   items: openItems,
   work: openWork
 }
@@ -225,7 +266,7 @@ export function handleBotsDbRequest(
     if (!store) {
       return { id: request.id, ok: true, value: undefined }
     }
-    const result = store.call(request.op, request.args)
+    const result = store.call(request.op, request.args, request.reminderScope)
     if (!result.found) {
       throw new Error(`The bots DB worker has no ${request.store}.${request.op}.`)
     }
@@ -240,6 +281,7 @@ export function handleBotsDbRequest(
       id: request.id,
       ok: true,
       value: result.value,
+      ...(result.committed ? { committed: result.committed } : {}),
       ...(store.readerReady && store.inodeKey ? { inodeKey: store.inodeKey } : {})
     }
   } catch (error) {

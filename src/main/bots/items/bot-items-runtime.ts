@@ -45,6 +45,7 @@ import { BotItemWriteRevisions, botGivenItem, itemsWrittenBy } from './bot-item-
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
+  afterWrite?: () => void
   /** The bots DB worker the store's SQL runs in. */
   db: Pick<BotsDbWorkerClient, 'items' | 'dispose'>
   bots: () => readonly Bot[]
@@ -152,7 +153,8 @@ export class BotItemsHost {
             }
             return around(op, run, args)
           }),
-        this.itemWrites
+        this.itemWrites,
+        this.deps.afterWrite
       )
       store = opened
       this.stores.set(path, store)

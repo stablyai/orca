@@ -1,3 +1,6 @@
+import { stageItemReminders } from './bot-item-reminder-outbox'
+import type { BotItemCommitted, ItemReminderScope } from '#shared/bots/items/bot-item-committed'
+import { itemCommitSignal } from './bot-item-commit-signal'
 // The item file's writes, one at a time: each one's transaction, the events it appends, and the waiting
 // asks it worked out, kept only once it committed.
 import type SyncDatabase from '../../sqlite/sync-database'
@@ -21,11 +24,14 @@ export class BotItemTransactions {
   private pendingAsks: PendingWaitingAsk[] | null = null
   private keeps: boolean | null = null
 
+  reminderScope?: ItemReminderScope
+  private pendingSignals: BotItemCommitted[] = []
   constructor(
     private readonly db: SyncDatabase,
     private readonly readOnly: boolean,
     /** Runs inside the transaction right before COMMIT, with the write's first event. */
-    private readonly beforeCommit: (actionId: number | null) => void
+    private readonly beforeCommit: (actionId: number | null) => void,
+    private readonly committed?: (item: BotItemCommitted) => void
   ) {}
 
   run<T>(write: () => T): T {
@@ -39,13 +45,14 @@ export class BotItemTransactions {
     this.db.exec('BEGIN IMMEDIATE')
     this.action = null
     this.pendingAsks = pending
+    let result: T
+    let signals: BotItemCommitted[]
     try {
-      const result = write()
+      result = write()
       this.beforeCommit(this.action)
+      stageItemReminders(this.db, this.reminderScope, this.pendingSignals)
       this.db.exec('COMMIT')
-      this.pendingAsks = null
-      keepWaitingAsksQuietly(this.db, pending)
-      return result
+      signals = this.pendingSignals
     } catch (error) {
       if (this.db.isTransaction) {
         this.db.exec('ROLLBACK')
@@ -54,9 +61,14 @@ export class BotItemTransactions {
     } finally {
       this.action = null
       this.pendingAsks = null
+      this.pendingSignals = []
     }
+    keepWaitingAsksQuietly(this.db, pending)
+    for (const signal of signals) {
+      this.committed?.(signal)
+    }
+    return result
   }
-
   appendEvent(
     uid: string,
     kind: string,
@@ -85,15 +97,15 @@ export class BotItemTransactions {
       this.action = id
       this.db.prepare('UPDATE item_events SET action = ? WHERE id = ?').run(id, id)
     }
-    this.db
+    const row = this.db
       .prepare(
         `UPDATE items SET version = version + 1, last_event_id = ?,
            last_activity_at = CASE WHEN ? THEN ? ELSE last_activity_at END,
            updated_at = ?, others_last_event_id = CASE WHEN ? THEN ? ELSE others_last_event_id END
-         WHERE uid = ?`
+         WHERE uid = ? RETURNING owner_bot_id,chat_id`
       )
       // Automated Orca events and snooze/unsnooze never reset the stale clock; unseen tracks any non-owner event.
-      .run(
+      .get(
         id,
         Number(actor.kind !== 'orca' && kind !== 'snoozed' && kind !== 'unsnoozed'),
         now,
@@ -102,6 +114,12 @@ export class BotItemTransactions {
         id,
         uid
       )
+    if ((this.committed || this.reminderScope) && actor.kind !== 'orca') {
+      const signal = itemCommitSignal(row, uid, id, kind, data, now, actor)
+      if (signal) {
+        this.pendingSignals.push(signal)
+      }
+    }
     return id
   }
 

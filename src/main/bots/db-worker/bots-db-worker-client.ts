@@ -1,4 +1,6 @@
 // One serialized writer and an optional display reader per runtime, each released when idle.
+import { REMINDER_OPS, type ReminderRemote } from '../items/bot-item-reminder-ops'
+import type { BotItemCommitted } from '#shared/bots/items/bot-item-committed'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -82,6 +84,12 @@ function isItemErrorCode(code: string | undefined): code is BotItemErrorCode {
   return code === 'invalid_argument' || BOT_ITEM_ERROR_CODES.some((entry) => entry === code)
 }
 
+type ItemWrite = {
+  native: BotsDbWorkerRequest['reminderScope']
+  pluginBots: ReadonlySet<string>
+  dispatchedAt: number
+}
+
 export class BotsDbWorkerClient {
   private readonly queue: WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse>
   private readonly readQueue: WorkerThreadRequestQueue<
@@ -91,6 +99,10 @@ export class BotsDbWorkerClient {
   private writerWriteInFlight = 0
   private readerReady = false
   private readonly writerOpenedInodes = new Map<string, string>()
+
+  recoverReminders?: () => void
+  prepareItemWrite?: (path: string) => ItemWrite | undefined
+  onItemsCommitted?: (path: string, item: BotItemCommitted, write: ItemWrite) => void
 
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
@@ -103,6 +115,25 @@ export class BotsDbWorkerClient {
     this.readQueue = readFactory ? createBotsDbQueue(readFactory) : null
   }
 
+  private itemWriteFor(store: BotsDbStoreName, path: string, op: string): ItemWrite | undefined {
+    return store === 'items' && ['add', 'set', 'close', 'ownerStatus', 'ownerComment'].includes(op)
+      ? this.prepareItemWrite?.(path)
+      : undefined
+  }
+
+  private publishItems(path: string, write?: ItemWrite, committed?: BotItemCommitted[]): void {
+    if (!write || !committed) {
+      return
+    }
+    for (const item of committed) {
+      try {
+        this.onItemsCommitted?.(path, item, write)
+      } catch {
+        console.warn('[bots] Could not publish committed item event')
+      }
+    }
+  }
+
   /** One store call in the worker; a store's refusal comes back as the same error. */
   async call(
     store: BotsDbStoreName,
@@ -111,12 +142,14 @@ export class BotsDbWorkerClient {
     args: unknown[],
     signal?: AbortSignal
   ): Promise<unknown> {
+    let write: ItemWrite | undefined
     const buildRequest = (id: number): BotsDbWorkerRequest => ({
       id,
       store,
       path,
       op,
-      args
+      args,
+      ...(write?.native?.threads.size ? { reminderScope: write.native } : {})
     })
     const display = store === 'items' && isBotItemsReadOnlyOp(op)
     const writerWrite = store !== 'items' || isBotItemsWriteOp(op)
@@ -129,6 +162,7 @@ export class BotsDbWorkerClient {
     }
     let response: BotsDbWorkerResponse | undefined
     try {
+      write = this.itemWriteFor(store, path, op)
       if (
         this.readQueue &&
         inodeKey &&
@@ -168,6 +202,9 @@ export class BotsDbWorkerClient {
         }
       }
     } catch (error) {
+      if (write?.native?.threads.size) {
+        this.recoverReminders?.()
+      }
       if (signal?.aborted) {
         throw error
       }
@@ -183,6 +220,7 @@ export class BotsDbWorkerClient {
       }
     }
     if (response.ok) {
+      this.publishItems(path, write, response.committed)
       if (response.pendingWaitingAsks?.length && !this.queue.isBusy) {
         this.scheduleKeepWaitingAsks(path, inodeKey, response.pendingWaitingAsks)
       }
@@ -219,6 +257,14 @@ export class BotsDbWorkerClient {
       .finally(() => {
         this.writerWriteInFlight--
       })
+  }
+
+  reminders(path: string): ReminderRemote {
+    const remote = Object.fromEntries(
+      REMINDER_OPS.map((op) => [op, (...args: unknown[]) => this.call('reminders', path, op, args)])
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each operation forwards its arguments to the matching store method.
+    return remote as unknown as ReminderRemote
   }
 
   /** The items store in `path`, every call answered by the worker. */

@@ -1,3 +1,4 @@
+import { installItemReminders } from '../items/runtime-item-reminders'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botGroupRoomOfSession } from '../groups/bot-group-runtime'
 import { botGroupRoomMembers, isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
@@ -135,6 +136,7 @@ export type BotSessionHooks = {
 }
 
 export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
+  installItemReminders(runtime)
   const bots = createBotLookupIndex(() => runtime.parts.bots.records.list())
   const routeIdleItem = createBotIdleItemChatRouter()
   const notes = createBotTurnNotes({

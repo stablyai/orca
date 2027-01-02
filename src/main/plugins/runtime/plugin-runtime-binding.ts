@@ -142,6 +142,10 @@ export function bindPluginRuntime(
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
   )
   service.setRuntimeDelegate(delegate)
+  runtime.parts.bots.botItems.publishCommittedTo(
+    (item) => service.emitEvent('bot.item.committed', item),
+    () => service.wantsEvent('bot.item.committed')
+  )
   installPluginHookRunner(service, runtime.parts.records)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
   registerCleanup?.(stopOpenedTerminalPruning)

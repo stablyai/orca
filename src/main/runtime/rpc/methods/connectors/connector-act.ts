@@ -303,6 +303,9 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
     notAlone,
     conversation !== null
   )
+  if (verb === 'read' && scoped.ok && verifiedSessionId === sessionId) {
+    await runtime.parts.bots.botItems?.reminders?.readBack(bot.id, sessionId, target, scoped.result)
+  }
   if (verb === 'post' && !scheduled && scoped.ok) {
     const { target: sent, queued } = scoped.result
     if (!queued && args.text && isRecord(sent) && typeof sent.ref === 'string') {

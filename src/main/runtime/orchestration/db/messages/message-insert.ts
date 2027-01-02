@@ -62,6 +62,8 @@ export type MessageInsert = {
   delegation?: boolean
   /** Store as already read and delivered so it stays on record without waking or queuing for a mailbox. */
   handled?: true
+  /** A mailbox reset can retire a reminder after the worker claimed it. */
+  requirePendingItemReminder?: true
 }
 
 function isUsageLimitReminder(id: string, payload: string | undefined): boolean {
@@ -118,15 +120,20 @@ export class MessageStore extends OrchestrationStore {
       }
       // Heartbeats and pre-handled receipts stay on record without reaching a mailbox or waking it.
       const handled = type === 'heartbeat' || msg.handled ? 1 : 0
+      const values =
+        "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END, ?"
+      const source = msg.requirePendingItemReminder
+        ? `SELECT ${values} WHERE EXISTS (SELECT 1 FROM item_reminders WHERE mail=? AND delivery='wake_pending' AND verification='pending_verification')`
+        : `VALUES (${values})`
       const stmt = this.db.prepare(`
       INSERT INTO messages (
         id, run_id, delivery_contract, from_handle, to_handle, subject, body,
         type, priority, thread_id, payload, sender_pane_key, answer_sender_snapshot, reply_to, read,
         delivered_at, redirected_dispatch_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN datetime('now') END, ?)
+      ${source}
     `)
-      const { lastInsertRowid } = stmt.run(
+      const { changes, lastInsertRowid } = stmt.run(
         id,
         runId,
         deliveryContract,
@@ -143,8 +150,12 @@ export class MessageStore extends OrchestrationStore {
         msg.replyTo ?? null,
         handled,
         handled,
-        msg.redirectedDispatchId ?? null
+        msg.redirectedDispatchId ?? null,
+        ...(msg.requirePendingItemReminder ? [id] : [])
       )
+      if (!changes && msg.requirePendingItemReminder) {
+        throw new Error('Item reminder no longer pending')
+      }
       if (outboundDispatch && !isUsageLimitReminder(id, payload)) {
         // The reader also requires the exact SQLite receipt. An outer rollback leaves no proof.
         recordWorkerMailCutoff(this.orchestration, outboundDispatch, {

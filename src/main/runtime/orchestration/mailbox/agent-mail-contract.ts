@@ -57,6 +57,7 @@ export type AgentMail = {
   readonly antigravityMailDismissals: AntigravityMailAnnouncementDismissals
 
   redriveRestoredStructuredMail(onlyChat?: (sessionId: string | undefined) => boolean): void
+  wakeItemReminder(handle: string, retryId?: string): Promise<void>
   notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void
   /** The terminal a staged pointer's Enter goes to, re-read so a replaced process gets none. */
   resolveOrchestrationPointerSubmitTarget(

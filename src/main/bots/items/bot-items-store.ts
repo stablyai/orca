@@ -1,3 +1,4 @@
+import type { BotItemCommitted, ItemReminderScope } from '#shared/bots/items/bot-item-committed'
 // Bot items on this host (bot-items.sqlite, next to bot-work.sqlite): one row of current state per
 // item and an append-only event log, each write one transaction with any mail it owes. The status machine and who may write which field are enforced inside those transactions.
 import type SyncDatabase from '../../sqlite/sync-database'
@@ -61,14 +62,18 @@ export class BotItemsStore {
     /** A newer Orca changed this file in a way this one can't follow, or a WAL reader handle: reads only. */
     readonly readOnly: boolean,
     private readonly canMutateSchema = !readOnly,
-    readonly readerReady = false
+    readonly readerReady = false,
+    committed?: (item: BotItemCommitted) => void
   ) {
     if (readOnly && canMutateSchema) {
       this.readerAsks = registerWaitingAskReader(db)
     }
     const tables = new BotItemsTables(db, canMutateSchema)
-    const transactions = new BotItemTransactions(db, readOnly, (actionId) =>
-      this.slackIntents.planForAction(actionId)
+    const transactions = new BotItemTransactions(
+      db,
+      readOnly,
+      (actionId) => this.slackIntents.planForAction(actionId),
+      committed
     )
     const steps = new BotItemSteps(db, tables, transactions)
     this.tables = tables
@@ -84,9 +89,18 @@ export class BotItemsStore {
     this.slackIntents = new BotItemSlackIntentQueue(db, readOnly, transactions)
   }
 
-  static open(path: string): BotItemsStore {
+  static open(
+    path: string,
+    options?: { committed?: (item: BotItemCommitted) => void }
+  ): BotItemsStore {
     const { db, access, readerReady } = openBotItemsFile(path)
-    return new BotItemsStore(db, access === 'read-only', access === 'current', readerReady)
+    return new BotItemsStore(
+      db,
+      access === 'read-only',
+      access === 'current',
+      readerReady,
+      options?.committed
+    )
   }
 
   /** Opens a read-only WAL handle on an already-migrated file; null tells the caller to use the writer. */
@@ -108,6 +122,39 @@ export class BotItemsStore {
     if (!this.readOnly && entries.length > 0 && hasKeptWaitingAsks(this.db)) {
       keepWaitingAsksQuietly(this.db, entries)
     }
+  }
+
+  set reminderScope(scope: ItemReminderScope | undefined) {
+    this.transactions.reminderScope = this.canMutateSchema ? scope : undefined
+  }
+  getForReminder(uid: string, statusEvent: number) {
+    const latest = this.db
+      .prepare(
+        "SELECT id FROM item_events WHERE item_uid=? AND kind IN ('made','status') ORDER BY id DESC LIMIT 1"
+      )
+      .get(uid)
+    return latest?.id === statusEvent ? this.tables.get(uid) : null
+  }
+  pendingReminders(botId: string): BotItemCommitted[] {
+    if (
+      !this.db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='item_reminder_outbox'")
+        .get()
+    ) {
+      return []
+    }
+    return this.db
+      .prepare('SELECT facts FROM item_reminder_outbox WHERE bot=? ORDER BY event LIMIT 64')
+      .all(botId)
+      .map((row) => JSON.parse(String(row.facts)))
+  }
+  acknowledgeReminders(botId: string, ids: number[]) {
+    this.transactions.run(() => {
+      const remove = this.db.prepare('DELETE FROM item_reminder_outbox WHERE bot=? AND event=?')
+      for (const id of ids) {
+        remove.run(botId, id)
+      }
+    })
   }
 
   dispose(): void {

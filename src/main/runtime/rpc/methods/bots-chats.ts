@@ -115,6 +115,7 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     if (!opensRoom) {
       await showBotSessionTab(runtime.parts.chats, bot, chat.sessionId, { activate: focus })
     }
+    runtime.parts.bots.botItems?.reminders?.start(bot.id, chat.sessionId)
     if (focus) {
       runtime.parts.chats.focusLaunchedChatInHostWindow(
         folderWorkspaceKey(bot.folderWorkspaceId),

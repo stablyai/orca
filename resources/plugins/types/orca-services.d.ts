@@ -19,7 +19,7 @@ declare module 'orca' {
    *  read capability of its domain: `workspace:read` or `agent:read`). */
   export type OrcaEvents = {
     theme: { colorScheme: 'light' | 'dark' }
-  } & PluginEvents
+  } & Omit<PluginEvents, 'bot.item.committed'>
   export function on<E extends keyof OrcaEvents>(
     event: E,
     handler: (payload: OrcaEvents[E]) => void

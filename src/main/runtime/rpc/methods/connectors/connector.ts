@@ -4,6 +4,7 @@ import {
   cloudConversation,
   CONNECTOR_REPLIES_OUTBOX_FEATURE
 } from '../../../../../shared/connectors/connector-cloud-contract'
+import { slackReplyBody } from '../../../../connector-cloud/connector-slack-text'
 import { botReplyRefusal } from '../../../../external-conversations/external-conversation-bots'
 import {
   ConnectorPostOwner,
@@ -12,10 +13,11 @@ import {
   CONNECTOR_REPLY_CLOUD_FILES,
   CONNECTOR_REPLY_HTML_PAGE_AS_FILE
 } from '../../../../../shared/rpc-contract/connectors/connector-params'
+import type { ReplyTarget } from '../../../../external-conversations/external-conversation-types'
 import type { ExternalConversationSeam } from '../../../../external-conversations/external-conversation-seam'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
-import { defineMethod, InvalidArgumentError } from '../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
 import { noteSentFiles, sendingFile } from '../../../../bots/connectors/bot-note-sent-files'
@@ -72,6 +74,7 @@ export const CONNECTOR_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorReply,
     handler: async (params, context): Promise<RpcResultByMethod['connector.reply']> => {
+      const requestedAt = Date.now()
       const { replyId, text, review, files } = params
       const paneKey = 'paneKey' in params ? params.paneKey : chatPaneKey(params.sessionId)
       const target = requireSeam(context.runtime).replyTarget(paneKey)
@@ -185,6 +188,14 @@ export const CONNECTOR_METHODS = [
         cloud?.cloudFeatures()?.has(CONNECTOR_REPLIES_OUTBOX_FEATURE) === true
           ? { answerDeliveryId: target.answerDeliveryId }
           : {}
+      const capture = await prepareItemReceipt(
+        context,
+        params,
+        target,
+        conversation,
+        text,
+        requestedAt
+      )
       const refused = connectorPostAttempts.attempted(paneKey, replyId, target.key.externalId)
       const refusedAcknowledgement = await acknowledge?.()
       let observed: ReturnType<typeof observeSlackAction> | undefined
@@ -221,6 +232,13 @@ export const CONNECTOR_METHODS = [
         throw new Error(
           sent.error === 'not_this_hosts_thread' ? 'not_this_hosts_thread' : 'connector_unavailable'
         )
+      }
+      if (sent.value.status === 'posted' && capture) {
+        try {
+          await capture(sent.value.messageId)
+        } catch {
+          console.warn('[bots] Could not record a posted Item reply')
+        }
       }
       return { ...sent.value, place: target.place } satisfies AddedReplyField<
         ConnectorReplyAnswer,
@@ -310,4 +328,31 @@ async function runningTurnAnswersConversation(
   }
   const reads = await host.journalReads(sessionId)
   return reads.turnAnswersConversation(turn.turnId, conversation)
+}
+
+async function prepareItemReceipt(
+  context: RpcContext,
+  params: { sessionId?: string; replyId: string; review?: unknown },
+  target: ReplyTarget,
+  conversation: NonNullable<ReturnType<typeof cloudConversation>>,
+  text: string,
+  requestedAt: number
+) {
+  const { replyId, review } = params
+  return !review &&
+    conversation.source === 'slack' &&
+    target.bot?.kind === 'bot' &&
+    params.sessionId &&
+    sessionCallerOf(context.orchestrationCaller)?.sessionId === params.sessionId
+    ? await context.runtime.parts.bots.botItems?.reminders
+        ?.capture(
+          params.sessionId,
+          target.bot.botId,
+          target.key.externalId,
+          replyId,
+          slackReplyBody({ conversation, text }).text,
+          requestedAt
+        )
+        .catch(() => undefined)
+    : undefined
 }

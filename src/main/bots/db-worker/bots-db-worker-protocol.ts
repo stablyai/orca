@@ -2,7 +2,9 @@
 // another bot store joins by adding its name and op table.
 import type { PendingWaitingAsk } from '../items/bot-item-waiting-ask-keep'
 
-const BOTS_DB_STORES = ['items', 'work'] as const
+import type { BotItemCommitted, ItemReminderScope } from '#shared/bots/items/bot-item-committed'
+
+const BOTS_DB_STORES = ['items', 'work', 'reminders'] as const
 
 export type BotsDbStoreName = (typeof BOTS_DB_STORES)[number]
 
@@ -17,6 +19,7 @@ export type BotsDbWorkerRequest = {
   inodeKey?: string
   op: string
   args: unknown[]
+  reminderScope?: ItemReminderScope
 }
 
 export type BotsDbWorkerResponse =
@@ -24,6 +27,7 @@ export type BotsDbWorkerResponse =
       id: number
       ok: true
       value: unknown
+      committed?: BotItemCommitted[]
       inodeKey?: string
       pendingWaitingAsks?: readonly PendingWaitingAsk[]
     }

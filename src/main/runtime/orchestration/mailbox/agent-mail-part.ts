@@ -86,6 +86,33 @@ export class AgentMailPart implements AgentMail {
     this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType, escalationId)
   }
 
+  async wakeItemReminder(handle: string, retryId?: string): Promise<void> {
+    if (retryId) {
+      // Replaying an inbox row is not a new arrival. An ordinary repoint releases all restored mail.
+      const waiters = this.deps.input.messageWaiters
+      const consumers = [...(waiters.get(handle) ?? [])].filter(
+        (waiter) => !waiter.typeFilter || waiter.typeFilter.includes('status')
+      )
+      if (consumers.length) {
+        waiters.resolveNotified(consumers)
+        return
+      }
+      return this.orchestrationStructuredMailboxPointerDelivery.retryReminder(handle, retryId)
+    }
+    this.mailPointerRepointScheduler.schedule(handle)
+    const accepted = await new Promise<boolean>((resolve) =>
+      this.orchestrationMailboxNotifications.notifyMessageArrived(
+        handle,
+        'status',
+        undefined,
+        resolve
+      )
+    )
+    if (!accepted) {
+      throw new Error('Item reminder wake not accepted')
+    }
+  }
+
   notifyCommittedEscalation(handle: string, id: string): void {
     this.orchestrationMailboxNotifications.notifyWorkerReport(handle, 'escalation', id)
   }

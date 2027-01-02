@@ -2,6 +2,21 @@ import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '#shared/orchestrat
 
 export function createCoreTablesSql(): string {
   return `
+-- Older builds installed this even on databases that now have reminders disabled.
+-- Its reference to messages prevents a DROP/RENAME rebuild during migration.
+DROP TRIGGER IF EXISTS retire_stale_item_reminder;
+
+CREATE TABLE IF NOT EXISTS item_reminders (
+  mail TEXT PRIMARY KEY, uid TEXT NOT NULL, event INTEGER NOT NULL, bot TEXT NOT NULL,
+  facts TEXT NOT NULL, due INTEGER NOT NULL, delivery TEXT NOT NULL,
+  covered_by TEXT, verification TEXT NOT NULL DEFAULT 'pending_verification', UNIQUE(uid,event)
+);
+CREATE INDEX IF NOT EXISTS item_reminders_due ON item_reminders(bot,delivery,due);
+CREATE TABLE IF NOT EXISTS item_reply_receipts (
+  mail TEXT NOT NULL, thread TEXT NOT NULL, turn TEXT NOT NULL, reply TEXT NOT NULL,
+  message TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(thread,message), UNIQUE(reply)
+);
+
 CREATE TABLE IF NOT EXISTS runs (
   id                    TEXT PRIMARY KEY,
   objective             TEXT NOT NULL,

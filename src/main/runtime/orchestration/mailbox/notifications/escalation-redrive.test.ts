@@ -30,6 +30,11 @@ import {
 } from '../../workers/turn-stops/restart-worker-stop-report'
 import { observeWorker } from '../../workers/turn-stops/worker-presence-report'
 import { sendWorkerReport, stopReportId } from '../../workers/turn-stops/worker-turn-stop-report'
+import {
+  offerMailToAnyAgent,
+  offerRestoredMailOnlyToRunningAgent,
+  restoredMailNeedsRunningAgent
+} from '../structured-pointer/restored-mail-admission'
 
 const WORKER = testOrcaSessionId('a5adbf3e-1505-4230-9cf7-453cde2d626a')
 const WORKER_ADDRESS = formatOrcaSessionAddress(WORKER)
@@ -292,3 +297,91 @@ it('tells of a worker that stopped on a full disk once there is room, but not if
     [WORKER_ADDRESS, 'Worker stopped without reporting']
   ])
 })
+
+async function acceptCard(index = 0) {
+  await vi.waitFor(() => expect(rig.dispatch.mock.calls).toHaveLength(index + 1))
+  const [card] = rig.dispatch.mock.calls[index]!
+  await rig.settleAccepted(card.clientMessageId, `mail-${index}`)
+  return orchestrationMailNotice(card.body.from)?.messages.map(({ messageId }) => messageId)
+}
+
+it.each(['accepted', 'refused', 'unavailable', 'new mail'] as const)(
+  'isolates a restored Item reminder when %s',
+  async (outcome) => {
+    const to = formatOrcaSessionAddress(testOrcaSessionId(HOST_TEST_SESSION))
+    const handoff = () =>
+      db.messages.insertMessage({
+        from: WORKER_ADDRESS,
+        to,
+        type: 'handoff',
+        subject: 'Other work',
+        body: 'Other work'
+      })
+    await vi.waitFor(() => expect(rig.host.reads.agentRunning(HOST_TEST_SESSION)).toBe(true))
+    const other = handoff()
+    offerRestoredMailOnlyToRunningAgent(to)
+    try {
+      if (outcome === 'new mail') {
+        const fresh = handoff()
+        runtime.parts.mail.notifyMessageArrived(to, 'handoff')
+        expect(await acceptCard()).toContain(fresh.id)
+        expect(db.inbox.getMessageById(fresh.id)?.delivered_at).toBeTruthy()
+        expect(restoredMailNeedsRunningAgent(to)).toBe(false)
+        return
+      }
+      const reminder = db.messages.insertMessage({
+        from: 'orca:items',
+        to,
+        type: 'status',
+        orcaAuthored: 'item-mail',
+        subject: 'Reminder',
+        body: 'Check thread'
+      })
+      if (outcome === 'unavailable') {
+        setStructuredAgentSessionHost(null)
+        try {
+          await runtime.parts.mail.wakeItemReminder(to, reminder.id)
+          expect(runtime.pendingRetries()).toBe(0)
+          expect(restoredMailNeedsRunningAgent(to)).toBe(true)
+          expect(db.inbox.getMessageById(other.id)?.delivered_at).toBeNull()
+          expect(db.inbox.getMessageById(reminder.id)?.delivered_at).toBeNull()
+        } finally {
+          setStructuredAgentSessionHost(rig.host)
+        }
+        return
+      }
+      if (outcome === 'refused') {
+        vi.spyOn(rig.host, 'send').mockImplementationOnce(async () => ({
+          ok: false,
+          refusal: AGENT_SESSION_NOT_ATTACHED
+        }))
+      }
+      const wake = runtime.parts.mail.wakeItemReminder(to, reminder.id)
+      if (outcome === 'accepted') {
+        expect(await acceptCard()).toEqual([reminder.id])
+      }
+      await wake
+      expect(restoredMailNeedsRunningAgent(to)).toBe(true)
+      expect(db.inbox.getMessageById(other.id)?.delivered_at).toBeNull()
+      expect(runtime.pendingRetries()).toBe(0)
+      if (outcome === 'refused') {
+        expect(db.inbox.getMessageById(reminder.id)?.delivered_at).toBeNull()
+        expect(rig.dispatch.mock.calls).toHaveLength(0)
+        const fresh = handoff()
+        runtime.parts.mail.notifyMessageArrived(to, 'handoff')
+        expect(await acceptCard()).toEqual([other.id])
+        expect(await acceptCard(1)).toEqual([reminder.id])
+        expect(await acceptCard(2)).toEqual([fresh.id])
+        expect(db.inbox.getMessageById(fresh.id)?.delivered_at).toBeTruthy()
+        expect(restoredMailNeedsRunningAgent(to)).toBe(false)
+      } else {
+        expect(db.inbox.getMessageById(reminder.id)?.delivered_at).toBeTruthy()
+        await runtime.parts.mail.wakeItemReminder(to, reminder.id)
+        expect(rig.dispatch.mock.calls).toHaveLength(1)
+        expect(db.inbox.getMessageById(other.id)?.delivered_at).toBeNull()
+      }
+    } finally {
+      offerMailToAnyAgent(to)
+    }
+  }
+)
