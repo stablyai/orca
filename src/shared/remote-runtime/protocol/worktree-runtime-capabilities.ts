@@ -133,6 +133,10 @@ export const PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY = 'projectGroup.folde
 export const PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY =
   'projectGroup.folder-archive.v1' as const
 
+// Hosts whose projectGroup.scanNested classifies linked worktrees and exposes origin metadata for folder-project member scans.
+export const PROJECT_MEMBER_FOLDER_SCAN_RUNTIME_CAPABILITY =
+  'project.member-folder-scan.v1' as const
+
 // Older hosts discard selectedGitMemberIds and create worktrees in every repository.
 export const WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY =
   'worktree.create.member-selection.v1' as const
@@ -178,6 +182,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
+  PROJECT_MEMBER_FOLDER_SCAN_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY,
   ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? [] : [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY])

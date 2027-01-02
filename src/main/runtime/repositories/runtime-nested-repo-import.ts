@@ -103,7 +103,12 @@ export class RuntimeNestedRepoImport {
       import('../../git/repositories/discovery/repo-detection'),
       import('../../repository-icons/repo-icon-autodetect')
     ])
-    const scan = await scanNestedRepos({ path: args.parentPath, options: { timeoutMs: 15_000 } })
+    // Why: import runs its own Git checks and reads origin per repo; skipping enrichment keeps
+    // the rescan budget for reaching every selected path.
+    const scan = await scanNestedRepos({
+      path: args.parentPath,
+      options: { timeoutMs: 15_000, withRemoteIdentity: false }
+    })
     const selection = resolveNestedRepoSelection({ scan, projectPaths: args.projectPaths })
     if (args.mode === 'project') {
       const { importNestedAsMultiRepoProject } =

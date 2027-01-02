@@ -1,3 +1,4 @@
+import type { GitRemoteIdentity } from '../../git/remotes/git-remote-identity'
 import type {
   HookSettingsChange,
   RepoHookSettings
@@ -36,12 +37,17 @@ export type NestedRepoScanOptions = {
   maxDepth?: number
   maxRepos?: number
   timeoutMs?: number | null
+  /** False skips origin enrichment so discovery-only callers (e.g. nested import) keep the whole budget. */
+  withRemoteIdentity?: boolean
 }
 
 export type NestedRepoCandidate = {
   path: string
   displayName: string
   depth: number
+  isLinkedWorktree?: boolean
+  gitMetadataUnknown?: boolean
+  gitRemoteIdentity?: GitRemoteIdentity
 }
 
 export type NestedRepoScanResult = {
