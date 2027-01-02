@@ -26,6 +26,11 @@ import { isWorkspaceReleasingInThisWindow } from '@/runtime/window-ownership/rel
 export type OwnerLaunchExecutionOutcome = {
   readonly ok: boolean
   readonly message?: string
+  /** The agent the launch froze after any pending-chat harness switch. */
+  readonly agent?: string | null
+  /** False when the launch could not confirm the agent started. */
+  readonly completed?: boolean
+  readonly handOverHint?: boolean
 }
 
 const MAX_HANDLED_LAUNCH_REQUESTS = 512
@@ -175,7 +180,13 @@ export function createWindowOwnershipAgentLaunchHandler(
         rememberHandled(requestId)
         const outcome = await deps.executeLaunch(request)
         if (outcome.ok) {
-          deps.reply({ requestId, ok: true })
+          deps.reply({
+            requestId,
+            ok: true,
+            ...(outcome.agent ? { agent: outcome.agent } : {}),
+            ...(outcome.completed !== undefined ? { completed: outcome.completed } : {}),
+            ...(outcome.handOverHint ? { handOverHint: true } : {})
+          })
         } else {
           deps.reply({
             requestId,

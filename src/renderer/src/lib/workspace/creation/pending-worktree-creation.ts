@@ -1,4 +1,5 @@
 import type { StartPageDraftLink } from '@/store/slices/ui/start-page-state'
+import type { HandToBotPick } from './hand-over-created-worktree'
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
 import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -44,6 +45,8 @@ export const SETUP_DECISION_REQUIRED = 'Setup decision required for this reposit
 /** Session-only creation intent, including script checks and compatibility planning retained for Retry. */
 export type WorktreeCreationRequest = {
   repoId: string
+  /** The bot chosen in the composer: hand the created worktree to it after its launch starts. */
+  handToBot?: HandToBotPick
   /** Execution owner retained after script preparation, including retries. */
   executionHostId?: ExecutionHostId
   // Preserve linked-task source ownership separately from execution context so Retry never infers account from run host.

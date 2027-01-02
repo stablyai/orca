@@ -64,6 +64,17 @@ function buildRecoverablePrompt(
   )
 }
 
+export type OwnerWindowWorktreeCreationDispatch = {
+  /** False when the owner window did not take the launch. */
+  readonly launched: boolean
+  readonly completed: boolean
+  /** The agent the dispatch froze for the owner window's launch. */
+  readonly agent: string | null
+  readonly handOverHint: boolean
+  /** The owner window did not answer before delivery timed out, so its launch result is unknown. */
+  readonly timedOut: boolean
+}
+
 /** False when the owner window did not take the launch. */
 export async function dispatchWorktreeCreationInOwnerWindow(args: {
   readonly creationId: string
@@ -74,7 +85,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   readonly defaultTabs?: WorktreeDefaultTabsLaunch
   readonly structuredLaunch: boolean
   readonly creationHostId?: ExecutionHostId
-}): Promise<boolean> {
+}): Promise<OwnerWindowWorktreeCreationDispatch> {
   const {
     creationId,
     request,
@@ -93,11 +104,19 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
     request.issueCommand ||
     defaultTabs
   )
-  if (!(
-    (structuredLaunch && agent !== null) ||
-    (!structuredLaunch && (agent !== null || hasExplicitTerminalWork))
-  )) {
-    return true
+  if (
+    !(
+      (structuredLaunch && agent !== null) ||
+      (!structuredLaunch && (agent !== null || hasExplicitTerminalWork))
+    )
+  ) {
+    return {
+      launched: true,
+      completed: true,
+      agent: agent ?? null,
+      handOverHint: false,
+      timedOut: false
+    }
   }
 
   const initialPending = useAppStore.getState().pendingWorktreeCreations[creationId]
@@ -129,7 +148,13 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       }
     })
     if (!prepared.ok) {
-      return false
+      return {
+        launched: false,
+        completed: false,
+        agent: null,
+        handOverHint: false,
+        timedOut: false
+      }
     }
   }
 
@@ -139,7 +164,7 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
   const frozen = state.pendingWorktreeCreations[creationId]
   const pending = usesPendingNativeChat ? batchPendingChatMessages(frozen) : frozen
   if (usesPendingNativeChat && !pending) {
-    return false
+    return { launched: false, completed: false, agent: null, handOverHint: false, timedOut: false }
   }
   const effectiveRequest = structuredLaunch
     ? projectPendingStructuredWorktreeRequest(pending, request)
@@ -269,5 +294,11 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       ...(isPairedHost ? { isPairedHost: true } : {})
     }
   })
-  return launched.ok
+  return {
+    launched: launched.ok,
+    completed: launched.ok && launched.completed !== false,
+    agent: launched.ok ? (launched.agent ?? effectiveRequest.agent ?? null) : null,
+    handOverHint: launched.ok && launched.handOverHint === true,
+    timedOut: !launched.ok && launched.code === 'timeout'
+  }
 }

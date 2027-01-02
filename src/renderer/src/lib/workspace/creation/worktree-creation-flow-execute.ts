@@ -10,6 +10,7 @@ import {
 import { getProvisionedRootCreateOptions } from '@/lib/workspace/creation/provisioned-root-create-options'
 import { releaseVmCreateCheckout } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
+import { handOverCreatedWorktreeWithToast } from '@/lib/workspace/creation/hand-over-created-worktree'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveBackendDraftStartup } from '@/lib/workspace/creation/worktree-draft-startup-view-mode'
@@ -45,6 +46,8 @@ import {
   keepsWorkspaceForChat
 } from '@/lib/workspace/creation/worktree-creation-setup-before-chat'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 
 export async function executeWorktreeCreation(
   creationId: string,
@@ -189,6 +192,38 @@ export async function executeWorktreeCreation(
     return
   }
   const launchRequest = preparedRequest.canSwitchToChat ? pending.request : preparedRequest
+  // The launch applies the pending-chat harness pick, so the notice names that agent, not creation-time metadata.
+  const pickedLaunchAgent = pending.chatLaunchPick?.agent ?? launchRequest.agent
+  const hostPlannedUnconfirmed =
+    result.hostPlannedStartup === true && result.startupTerminal?.spawned !== true
+  // Hand over only after the launch started the agent: the bot's notice says its agents keep
+  // running, and the pending card is gone so a cancel can no longer drop the launch.
+  const handOverCreatedWorktreeToBot = async (
+    launchedAgent: string | null | undefined
+  ): Promise<void> => {
+    if (!preparedRequest.handToBot) {
+      return
+    }
+    await handOverCreatedWorktreeWithToast(
+      worktree,
+      preparedRequest.handToBot,
+      launchedAgent ?? pickedLaunchAgent
+    )
+  }
+  // A host that planned the startup without a terminal receipt may still be starting the agent,
+  // so leave the hand-over to the user instead of treating it as a launch failure.
+  const notifyHandToBotOnceAgentRuns = (): void => {
+    if (!preparedRequest.handToBot) {
+      return
+    }
+    toast.info(
+      translate(
+        'components.newWorkspace.handToBotOnceAgentRuns',
+        '{{name}} was created. Once its agent is running, use Hand to bot from its menu.',
+        { name: worktree.displayName }
+      )
+    )
+  }
   if (launchRequest.canSwitchToChat) {
     appStoreActions.updatePendingWorktreeCreation(creationId, {
       request: { ...launchRequest, canSwitchToChat: false }
@@ -213,8 +248,12 @@ export async function executeWorktreeCreation(
     const setupIsOnlySurface = launchRequest.setupOnly === true && result.setup !== undefined
     const defaultTabs = setupIsOnlySurface ? undefined : result.defaultTabs
     let launched = true
+    let launchCompleted = !hostPlannedUnconfirmed
+    let launchNeedsHint = hostPlannedUnconfirmed
+    let launchTimedOut = false
+    let launchedAgent: string | null | undefined = pickedLaunchAgent
     if (!backendSpawned && !result.hostPlannedStartup) {
-      launched = await dispatchWorktreeCreationInOwnerWindow({
+      const dispatched = await dispatchWorktreeCreationInOwnerWindow({
         creationId,
         request: launchRequest,
         result,
@@ -224,6 +263,11 @@ export async function executeWorktreeCreation(
         structuredLaunch,
         creationHostId
       })
+      launched = dispatched.launched
+      launchCompleted = dispatched.completed
+      launchNeedsHint = dispatched.handOverHint
+      launchTimedOut = dispatched.timedOut
+      launchedAgent = dispatched.agent ?? pickedLaunchAgent
     }
     await completeWorktreeCreation({
       creationId,
@@ -240,6 +284,14 @@ export async function executeWorktreeCreation(
       ownedElsewhere: true,
       keepsStartPageDraft: !launched
     })
+    if (launched && launchCompleted) {
+      await handOverCreatedWorktreeToBot(launchedAgent)
+    } else if (launched && (launchNeedsHint || !structuredLaunch)) {
+      notifyHandToBotOnceAgentRuns()
+    } else if (!launched && launchTimedOut) {
+      // The owner window may still be starting the agent; the generic timeout notice is not enough.
+      notifyHandToBotOnceAgentRuns()
+    }
     return
   }
 
@@ -250,13 +302,18 @@ export async function executeWorktreeCreation(
     worktree.id,
     originView
   )
-  await launchCreatedWorktreeInWindow({
+  const launch = await launchCreatedWorktreeInWindow({
     creationId,
     request: launchRequest,
     result,
     creationHostId,
     shouldActivateOnCompletion
   })
+  if (launch.completed) {
+    await handOverCreatedWorktreeToBot(launch.agent)
+  } else if (hostPlannedUnconfirmed || launch.handOverHint) {
+    notifyHandToBotOnceAgentRuns()
+  }
 }
 
 /** A refused request may beat host status there; one forced check lets the failed card offer Re-pair. */

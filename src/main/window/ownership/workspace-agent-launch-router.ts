@@ -204,9 +204,12 @@ export function createWorkspaceAgentLaunchRouter(
           const success: Extract<OwnershipAgentLaunchResult, { ok: true }> = {
             ok: true,
             windowKey: ownerKey,
-            ...(outcome.ack.alreadyHandled ? { alreadyHandled: true } : {})
+            ...(outcome.ack.alreadyHandled ? { alreadyHandled: true } : {}),
+            ...(outcome.ack.agent ? { agent: outcome.ack.agent } : {}),
+            ...(outcome.ack.completed !== undefined ? { completed: outcome.ack.completed } : {}),
+            ...(outcome.ack.handOverHint ? { handOverHint: true } : {})
           }
-          rememberSuccess(request.requestId, { ok: true, windowKey: ownerKey })
+          rememberSuccess(request.requestId, success)
           return success
         }
         if (outcome.ack.code === 'not_owner') {

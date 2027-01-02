@@ -27384,6 +27384,10 @@
     },
     "newWorkspace": {
       "agentOptional": "Agent [Optional]",
+      "handToBotOptional": "Hand to bot [Optional]",
+      "handToBotNone": "None — create it under Projects",
+      "handToBotFailed": "{{name}} was created, but handing it to the bot failed. Use Hand to bot from its menu.",
+      "handToBotOnceAgentRuns": "{{name}} was created. Once its agent is running, use Hand to bot from its menu.",
       "createDescription": "Choose the project and workspace name. Select an agent if you want to start one.",
       "setupCheckFailed": "Could not check setup configuration. Try again.",
       "directSetup": {
@@ -34778,7 +34782,6 @@
         "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
-        "membersSeeOwnChats": "People who can change {{name}} see all of its chats. Others see only their own.",
         "pausesThere": "It pauses while that computer is off."
       }
     },

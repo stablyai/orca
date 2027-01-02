@@ -132,7 +132,7 @@ function installOwnerWindowTabStub(args: {
       return {
         tab,
         cancel: () => {},
-        settlement: Promise.resolve({ kind: 'chat' }),
+        settlement: Promise.resolve({ kind: 'structured', sessionId: args.sessionId }),
         ...(args.firstMessageDelivered ? { promptDeliveryResult: args.firstMessageDelivered } : {})
       }
     }
