@@ -1,6 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
-import { glassFillEdge } from '../glass/glass-surface'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -16,8 +15,6 @@ type SheetPrimaryButtonProps = {
   size?: 'default' | 'compact'
   /** Shares a row with a control attached at its end, so that side is square. */
   attachedEnd?: boolean
-  /** Grows for a long label, e.g. the one way on from an error. */
-  wraps?: boolean
   icon?: LucideIcon
   accessibilityLabel?: string
   accessibilityHint?: string
@@ -33,14 +30,13 @@ export function SheetPrimaryButton({
   tone = 'default',
   size = 'default',
   attachedEnd = false,
-  wraps = false,
   icon: Icon,
   accessibilityLabel,
   accessibilityHint
 }: SheetPrimaryButtonProps) {
   const colors = useMobileColors()
   const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
-  const foreground = tone === 'merge' ? colors.onMergeGreen : colors.onAccent
+  const foreground = tone === 'merge' ? colors.onMergeGreen : colors.bgBase
   return (
     <MobilePendingButton
       label={label}
@@ -49,15 +45,13 @@ export function SheetPrimaryButton({
         sheetPrimaryButtonStyles.button,
         tone === 'merge' && sheetPrimaryButtonStyles.merge,
         size === 'compact' && sheetPrimaryButtonStyles.compact,
-        attachedEnd && sheetPrimaryButtonStyles.attachedEnd,
-        wraps && sheetPrimaryButtonStyles.wraps
+        attachedEnd && sheetPrimaryButtonStyles.attachedEnd
       ]}
       labelStyle={[
         sheetPrimaryButtonStyles.label,
         size === 'compact' && sheetPrimaryButtonStyles.compactLabel,
         { color: foreground }
       ]}
-      numberOfLines={wraps ? 0 : undefined}
       spinnerColor={foreground}
       pending={busy}
       disabled={disabled}
@@ -70,12 +64,11 @@ export function SheetPrimaryButton({
   )
 }
 
-export const sheetPrimaryButtonStylesSheet = themedStyleSheet((colors, scheme) => ({
+export const sheetPrimaryButtonStylesSheet = themedStyleSheet((colors) => ({
   button: {
-    height: 50,
-    borderRadius: radii.button,
-    ...glassFillEdge(scheme),
-    backgroundColor: colors.accentBlue,
+    height: 48,
+    borderRadius: radii.control,
+    backgroundColor: colors.textPrimary,
     flexDirection: 'row',
     gap: spacing.sm,
     alignItems: 'center',
@@ -85,8 +78,7 @@ export const sheetPrimaryButtonStylesSheet = themedStyleSheet((colors, scheme) =
   compact: { height: 32, paddingHorizontal: spacing.md },
   compactLabel: type.buttonCompact,
   attachedEnd: { flex: 1, borderTopRightRadius: 0, borderBottomRightRadius: 0 },
-  wraps: { height: 'auto', minHeight: 50, paddingVertical: spacing.sm },
   merge: { backgroundColor: colors.mergeGreen },
   pressed: { opacity: feedback.pressedOpacity },
-  label: { ...type.button, color: colors.onAccent }
+  label: { ...type.button, color: colors.bgBase }
 }))

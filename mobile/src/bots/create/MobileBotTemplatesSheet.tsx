@@ -8,7 +8,6 @@ import {
   OptionPager,
   useOptionPager
 } from '../../components/bottom-drawer/BottomDrawer'
-import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
 import {
@@ -101,7 +100,6 @@ export function MobileBotTemplatesSheet(props: {
         {pill(null, t('bots.templates.allCategories', 'All'))}
         {BOT_TEMPLATE_CATEGORIES.map((entry) => pill(entry, label(entry)))}
       </ScrollView>
-      <SheetTopFade list={list} />
       <ScrollView
         ref={list}
         style={styles.page}
