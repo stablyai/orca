@@ -46,16 +46,20 @@ export function useMobileBotDelete(props: {
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const nameAgents = (agents: readonly string[]) =>
     formatList(t, agents.map(botAgentLabel), intlLocale, { type: 'conjunction' })
-  /** The host names the agents that may keep some chats in its answer or, later, in a notice. Either ends
-   *  this through the function returned, so they are shown once. */
-  const tellCopiesLeft = (client: RpcClient): ((agents?: readonly string[]) => void) => {
+  /** The host names the agents that may keep some chats in its answer or, later, in a notice. Both go
+   *  through `tell`, which ends the wait, so they are shown once. A notice waits for `deleted`: until this
+   *  phone's own delete is done, it can be about another device's. */
+  const waitForCopiesLeft = (client: RpcClient) => {
     let told = false
+    let done = false
+    let noticed: readonly string[] | undefined
+    let unsubscribe: (() => void) | undefined
     const tell = (agents: readonly string[] = []) => {
       if (told) {
         return
       }
       told = true
-      unsubscribe()
+      unsubscribe?.()
       if (waiting.get(bot.id) === tell) {
         waiting.delete(bot.id)
       }
@@ -66,18 +70,26 @@ export function useMobileBotDelete(props: {
     }
     waiting.get(bot.id)?.()
     waiting.set(bot.id, tell)
-    const unsubscribe = subscribeRuntimeClientEvents(client, {
+    unsubscribe = subscribeRuntimeClientEvents(client, {
       // After a reconnect the notice may have been missed.
       onReady: (replayed) => replayed && tell(),
+      onLost: () => tell(),
       onEvent: (event) => {
         const { botIds, copiesLeft } =
           (event.type === 'botsChanged' && readBotChangeScope(event)) || {}
         if (copiesLeft && botIds?.includes(bot.id)) {
-          tell(copiesLeft)
+          noticed = copiesLeft
+          void (done && tell(noticed))
         }
       }
     })
-    return tell
+    // A stream that can't be opened may have said so before there was anything to unsubscribe.
+    void (told && unsubscribe())
+    const deleted = () => {
+      done = true
+      void (noticed && tell(noticed))
+    }
+    return { tell, deleted }
   }
   const deleteErrorMessage = (error: unknown) =>
     isHostNotConnectedError(error)
@@ -108,7 +120,7 @@ export function useMobileBotDelete(props: {
 
   const deleteBot = async (client: RpcClient, plan: BotDeletePlan | null) => {
     setSaving(true)
-    const tell = tellCopiesLeft(client)
+    const wait = waitForCopiesLeft(client)
     try {
       const { deleted, changed, copiesLeft } = botDelete.interpret(
         await botDelete.request(
@@ -119,7 +131,9 @@ export function useMobileBotDelete(props: {
       )
       // Without chats to delete no notice may follow.
       if (copiesLeft || !deleted || !plan?.chats.length) {
-        tell(copiesLeft)
+        wait.tell(copiesLeft)
+      } else {
+        wait.deleted()
       }
       if (changed) {
         setDeleting({ plan: changed, again: true })
@@ -127,7 +141,7 @@ export function useMobileBotDelete(props: {
       }
       props.home.onDeleted()
     } catch (error) {
-      tell()
+      wait.tell()
       triggerError()
       props.showToast(deleteErrorMessage(error), 1800)
     } finally {
