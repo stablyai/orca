@@ -1,9 +1,9 @@
-import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type {
   RuntimeTerminalPromptDelivery,
   RuntimeTerminalPromptSubmit
-} from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+} from '#shared/terminal/runtime/runtime-terminal-send-contract'
 
 export const AGENT_PROMPT_HOOK_EFFECT_TIMEOUT_MS = AGENT_PROMPT_EFFECT_TIMEOUT_MS
 const AGENT_PROMPT_EFFECT_POLL_MS = 50
@@ -15,6 +15,7 @@ export const AGENT_PROMPT_STALLED_ERROR = 'agent_prompt_stalled'
 
 export type AgentPromptActivity = Readonly<{
   generation: number
+  permissionSource?: 'title' | 'hook' | 'screen'
   permissionSequence: number
   workingSequence: number
   /** Hook turn start, pinned across same-state pings and available without a window/title. */

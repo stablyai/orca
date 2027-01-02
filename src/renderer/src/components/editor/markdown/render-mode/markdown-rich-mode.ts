@@ -1,6 +1,6 @@
 import { defaultSchema } from 'rehype-sanitize'
-import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
-import { ownRetainedString } from '../../../../../../shared/text/own-retained-string'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import {
   getRichMarkdownPassthroughOutput,
   getRichMarkdownRoundTripOutput,
@@ -8,9 +8,9 @@ import {
   preservesEmbeddedHtml
 } from './markdown-round-trip'
 import { hasMarkdownReferenceDefinitionLines } from '../source-scanning/markdown-reference-link-normalization'
-import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
-import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
-import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
+import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
+import { replaceInlineCodeSpans } from '#shared/markdown/markdown-inline-code-spans'
+import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
 import {
   canRenderMarkdownAtSize,
   exceedsMarkdownRenderOverrideSizeLimit,
@@ -106,7 +106,8 @@ export function getMarkdownRichModeUnsupportedReason(
   const hasHtml = htmlMatcher && hasHtmlOrJsx(contentWithoutCode, htmlMatcher.pattern)
   // Why: footnote and reference definitions both need `]:`; this literal scan skips their
   // indent-tolerant line patterns, which V8 cannot prefilter, on ordinary documents.
-  const mayHaveDefinition = contentWithoutCode.includes(']:')
+  // It reads the body because a definition's label can hold a backtick that pairs past its `]:`.
+  const mayHaveDefinition = body.includes(']:')
 
   for (const matcher of UNSUPPORTED_PATTERNS) {
     if (matcher.reason === 'html-or-jsx') {

@@ -1,6 +1,7 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { CheckParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { CheckParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTypes } from '../routing'
 import { checkRunMailbox } from './check-run'
 import { checkWorkerMailbox } from './check-worker'
@@ -19,10 +20,11 @@ import { withRunCheckNext } from '../receipt-next'
 import {
   ORCHESTRATION_UNBOUND_RUN_ID,
   orchestrationSkillRecoveryData
-} from '../../../../../../shared/orchestration/orchestration-rpc-contract'
+} from '#shared/orchestration/orchestration-rpc-contract'
 import {
   hasRunBindingKey,
-  sessionCallerOf
+  sessionCallerOf,
+  type OrchestrationCoordinatorKey
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
@@ -34,6 +36,46 @@ import {
   isSupersededDispatch,
   namedDispatchRefused
 } from './dispatch-mailbox-fence'
+
+/** Issues no handle, and returns none until the process registers: a restart or resume can still replace it. */
+function liveTerminalOfPane(
+  { parts: { records, registry } }: OrcaRuntimeService,
+  paneKey: string | null
+): string | undefined {
+  const pty = paneKey ? records.getPtyRecordForPaneKey(paneKey) : null
+  return pty?.connected && pty.incarnationId && !registry.isPtyRegistrationPending(pty.ptyId)
+    ? records.handleByPtyId.get(pty.ptyId)
+    : undefined
+}
+
+/** Without a live pane or Dispatch, an empty consuming inbox would disguise a stale caller as still waiting. */
+function refuseStaleCaller(args: {
+  runtime: OrcaRuntimeService
+  handle: string
+  caller: OrchestrationCoordinatorKey
+  livePane: string | null
+  process: string | null
+  plainCheck: boolean
+}): void {
+  const { runtime, handle, caller } = args
+  const ownTerminal =
+    args.plainCheck && args.livePane === null && args.process === null
+      ? liveTerminalOfPane(runtime, caller.paneKey)
+      : undefined
+  const { inbox } = runtime.parts.orchestration.getOrchestrationDb()
+  if (
+    hasRunBindingKey(caller) &&
+    (!ownTerminal ||
+      inbox.getUnreadMessages(handle, undefined, { excludeRunOwnedDirect: true }).length > 0)
+  ) {
+    return
+  }
+  throw new OrchestrationError(
+    'stable_pane_required',
+    `Terminal ${handle} has no live pane and no active Dispatch, so a consuming check here can never receive mail. Run check from the agent's own live terminal.`,
+    orchestrationSkillRecoveryData()
+  )
+}
 
 export const ORCHESTRATION_CHECK_METHODS = [
   defineOrchestrationMethod({
@@ -61,7 +103,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
         recordMutationReceipt
       }
     ) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const handle = params.terminal ?? 'unknown'
       const typeFilter = parseMessageTypes(params.types)
 
@@ -89,14 +131,15 @@ export const ORCHESTRATION_CHECK_METHODS = [
       // The item line is read for this answer only; the check's recorded receipt never holds it.
       const releasing = <T>(result: T): Promise<T> => {
         if (consumingCheck && params.ack && !params.wait) {
-          runtime.withdrawStaleChatMail(checkedMailboxes(result))
+          runtime.parts.mail.withdrawStaleChatMail(checkedMailboxes(result))
         }
         return withReportItems(
           runtime,
           db,
           consumingCheck && !(params.ack && !params.wait)
             ? result
-            : withReplyFollowUps(runtime, db, reader, result)
+            : withReplyFollowUps(runtime, db, reader, result),
+          consumingCheck
         )
       }
       // A known worker's stale handle that exact recovery refused must not fall back to a by-handle or
@@ -118,13 +161,13 @@ export const ORCHESTRATION_CHECK_METHODS = [
               processIncarnation: reporter.processIncarnation()
             })
         : undefined
-      const livePane = runtime.getTerminalPaneKey(handle)
-      const process = runtime.getTerminalProcessIncarnation(handle)
+      const livePane = runtime.parts.records.getTerminalPaneKey(handle)
+      const process = runtime.parts.records.getTerminalProcessIncarnation(handle)
       // A recovered caller's stale handle names no terminal, so its recovered process is re-proved instead.
       const revalidateCaller = () => {
         if (
-          runtime.getTerminalPaneKey(handle) !== livePane ||
-          runtime.getTerminalProcessIncarnation(handle) !== process ||
+          runtime.parts.records.getTerminalPaneKey(handle) !== livePane ||
+          runtime.parts.records.getTerminalProcessIncarnation(handle) !== process ||
           (recovered && reporter.processIncarnation() === null)
         ) {
           throw new OrchestrationError(
@@ -238,7 +281,8 @@ export const ORCHESTRATION_CHECK_METHODS = [
         }
         if ((activeDispatch || remoteAttachment) && !unboundOnly) {
           return await releasing(
-            await checkWorkerMailbox({
+            // Only a check with neither a Dispatch nor an attachment has no answer.
+            (await checkWorkerMailbox({
               params,
               runtime,
               db,
@@ -256,7 +300,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
               reader,
               revalidateCaller,
               acknowledgeOnly: !params.wait
-            })
+            }))!
           )
         }
         // A superseded Attempt must receive a stop signal, not an empty checkpoint; this outranks pane rebind advice.
@@ -266,13 +310,20 @@ export const ORCHESTRATION_CHECK_METHODS = [
         if (settledDispatch && isSupersededDispatch(settledDispatch)) {
           throw dispatchFenced()
         }
-        // Without a live pane or Dispatch, an empty consuming inbox would disguise a stale caller as still waiting.
-        if (!hasRunBindingKey(caller) && consumingCheck) {
-          throw new OrchestrationError(
-            'stable_pane_required',
-            `Terminal ${handle} has no live pane and no active Dispatch, so a consuming check here can never receive mail. Run check from the agent's own live terminal.`,
-            orchestrationSkillRecoveryData()
-          )
+        if (consumingCheck) {
+          refuseStaleCaller({
+            runtime,
+            handle,
+            caller,
+            livePane,
+            process,
+            // The CLI omits terminalPaneKey when given --terminal.
+            plainCheck:
+              params.terminalPaneKey !== undefined &&
+              !unboundOnly &&
+              !params.ack &&
+              !orchestrationCaller
+          })
         }
         return await releasing(
           await checkDirectMailbox({

@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 
 type RunningNotebookKernel = {
   cwd: string
@@ -14,6 +14,11 @@ const running = new Set<RunningNotebookKernel>()
 export function trackRunningNotebookKernel(kernel: RunningNotebookKernel): void {
   running.add(kernel)
   void kernel.exited.then(() => running.delete(kernel))
+}
+
+/** A quit ends every kernel, and a notebook's variables exist only there. */
+export function hasRunningNotebookKernels(): boolean {
+  return running.size > 0
 }
 
 /** Windows cannot delete a folder that is a process's cwd or a running interpreter's directory. */

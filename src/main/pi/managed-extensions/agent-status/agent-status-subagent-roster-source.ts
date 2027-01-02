@@ -1,6 +1,6 @@
 // Hold Pi completion until its observed subagents finish.
 
-import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import type { PiAgentKind } from '#shared/agent-launch/catalog/pi-agent-kind'
 import {
   nativeCandidateLines,
   nativeChatCommitLines,
@@ -8,12 +8,12 @@ import {
   nativeWindowType
 } from './agent-status-native-candidates-source'
 import { runTimers, runnerExitHandlers } from './agent-status-subagent-timers-source'
-import { HOOK_REQUEST_MAX_BYTES } from '../../../../shared/agent-hook-listener/request-body'
+import { HOOK_REQUEST_MAX_BYTES } from '#shared/agent-hook-listener/request-body'
 import {
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
   AGENT_TYPE_MAX_LENGTH
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { AGENT_SUBAGENT_ID_MAX_LENGTH } from '../../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
+import { AGENT_SUBAGENT_ID_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-subagent-snapshot'
 
 export const PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY = 'orca-subagents'
 export const PI_CHILD_WORK_ROSTER_MAX_BYTES = 256 * 1024
@@ -279,6 +279,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     ...statusOnly('    if (isOmpRuntime() && !lifecycleState.ownsPane) return'),
     ...statusOnly('    lifecycleState.lastChildEventAt = Date.now()'),
     "    if (status === 'started') {",
+    ...statusOnly(...piOnly('      forgetUserTurnOnNewChild(id)')),
     '      lifecycleState.active.add(id)',
     // Use labels/step keys because pi-subagents redacts task prompts; keys and OMP's named ids distinguish same-agent siblings.
     `      if (!subagentDetails.has(id)) subagentDetails.set(id, { ${kind === 'pi' ? 'nativePublished: false, ' : ''}agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration })`,

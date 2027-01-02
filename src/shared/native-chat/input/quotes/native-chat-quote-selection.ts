@@ -213,17 +213,19 @@ export function shadowTreeSelection(selection: Selection): { host: Element; rang
   return { host, range }
 }
 
+/** `source` is the marked reply the selection sits in. */
 export function readNativeChatQuotableSelection(
   root: HTMLElement
-): { text: string; range: Range } | null {
+): { text: string; range: Range; source: Element } | null {
   const selection = window.getSelection()
   const shadow = selection ? shadowTreeSelection(selection) : null
   if (selection && shadow) {
-    if (!root.contains(shadow.host) || !shadow.host.closest(QUOTE_SOURCE_SELECTOR)) {
+    const source = root.contains(shadow.host) ? shadow.host.closest(QUOTE_SOURCE_SELECTOR) : null
+    if (!source) {
       return null
     }
     const text = selection.toString().trim()
-    return text ? { text, range: shadow.range } : null
+    return text ? { text, range: shadow.range, source } : null
   }
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
     return null
@@ -246,15 +248,21 @@ export function readNativeChatQuotableSelection(
       listMarkers: selectedTextEntersListItem(edges),
       codeFences: selectedTextTouchesCodeBlock(edges)
     }).trim()
-    return text === '' ? null : { text, range }
+    return text === '' ? null : { text, range, source }
   }
   const clamped = clampRangeTo(range, source)
-  const clampedEdges = selectedTextEdges(clamped)
-  const text = serializeVisibleRangeText(clamped, source, {
-    listMarkers: selectedTextEntersListItem(clampedEdges),
-    codeFences: selectedTextTouchesCodeBlock(clampedEdges)
+  const text = nativeChatRangeText(clamped, source)
+  return text === '' ? null : { text, range: clamped, source }
+}
+
+/** The part of `range` inside `root` as a quote reads it, with list markers and code fences. */
+export function nativeChatRangeText(range: Range, root: Element): string {
+  const clamped = clampRangeTo(range, root)
+  const edges = selectedTextEdges(clamped)
+  return serializeVisibleRangeText(clamped, root, {
+    listMarkers: selectedTextEntersListItem(edges),
+    codeFences: selectedTextTouchesCodeBlock(edges)
   }).trim()
-  return text === '' ? null : { text, range: clamped }
 }
 
 /** Clamping a selection that ends in or crosses another reply would drop reply text the user selected. */

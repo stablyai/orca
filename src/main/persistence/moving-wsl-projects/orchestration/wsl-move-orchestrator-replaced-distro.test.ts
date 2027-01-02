@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { setWslHostDistroId } from '../../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
+import { setWslHostDistroId } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
 import type {
   WslMoveOrchestratorState,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { stateOf } from './wsl-move-orchestrator.test-support'
 import {

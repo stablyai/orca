@@ -1,20 +1,17 @@
-import { automationCanonicalDefinition } from '../../../../../shared/automations/launch/automation-launch-setup'
+import { automationCanonicalDefinition } from '#shared/automations/launch/automation-launch-setup'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
-} from '../../../../../shared/automations/history/automation-run'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifestSource
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
-import type {
-  TaskSourceContext,
-  WorkspaceRunContext
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { TaskSourceContext, WorkspaceRunContext } from '#shared/work-items/task-source-context'
 import {
   createOrcadMigrationExportScope,
   orcadMigrationScopeOwnsWholeHost,
@@ -25,7 +22,7 @@ import {
 } from '../catalog/orcad-source-scope'
 import { compareKeys } from '../catalog/orcad-source-key-order'
 
-export type OrcadMigrationSourceAutomationInspection = {
+type OrcadMigrationSourceAutomationInspection = {
   automations: Automation[]
   automationRuns: AutomationRun[]
   blockedAutomationCount: number
@@ -112,10 +109,7 @@ export function collectOrcadMigrationSourceAutomationState(
   }
 }
 
-export function automationTouchesScope(
-  automation: Automation,
-  scope: OrcadMigrationSourceScope
-): boolean {
+function automationTouchesScope(automation: Automation, scope: OrcadMigrationSourceScope): boolean {
   return (
     (automation.executionTargetType === 'ssh' && automation.executionTargetId === scope.targetId) ||
     // Generations are target-local; another host can share the same number.

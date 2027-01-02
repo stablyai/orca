@@ -1,4 +1,4 @@
-import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
+import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
 import { withEmulatorCaptureFile } from './emulator-capture-file'
 import { EmulatorError } from './emulator-errors'
 import { runSimctl } from './simctl-command'

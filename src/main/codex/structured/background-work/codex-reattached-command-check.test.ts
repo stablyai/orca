@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream'
 import { expect, it } from 'vitest'
-import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { jsonProperty } from '../../../../shared/json-stream/json-value-property'
+import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import {
   CodexAppServerTimeoutError,
@@ -312,4 +312,98 @@ it('keeps every restated command the answer cannot prove gone', async () => {
     return list([])()
   }
   expect((await reattach(approvedMeanwhile, { approvalFor: 'old' })).open()).toEqual(['old'])
+})
+
+it('reconciles a background command that exits silently after the first check found it running', async () => {
+  const c = await newChat()
+  const prior = translatorFor(c)
+  send(prior, 'item/started', { item: DEV })
+  prior.flush()
+  prior.dispose()
+
+  let listed: unknown[] = [{ processId: 'p-dev', itemId: 'dev', command: 'npm run dev' }]
+  let listCalls = 0
+  const childWork: unknown[] = []
+  const adapter = new CodexStructuredSessionAdapter({
+    resolveLaunch: async () => ({
+      command: 'codex',
+      args: ['app-server'],
+      cwd: c.root,
+      codexHome: null,
+      resumeThreadId: THREAD
+    }),
+    readProcessStartTime: async () => 1,
+    mintAcquisitionGeneration: () => 'g1',
+    onChildWorkEvidence: (_sessionId, evidence) => childWork.push(...evidence),
+    openConnection: async () => ({
+      pid: 42,
+      closed: false,
+      request: async (method, params) => {
+        if (method === 'thread/resume') {
+          return { thread: { id: THREAD, turns: [] } }
+        }
+        if (method === 'thread/turns/list') {
+          return { data: [{ ...turn(0), items: [DEV] }], nextCursor: null }
+        }
+        if (
+          method === 'thread/backgroundTerminals/list' &&
+          jsonProperty(params, 'limit') === undefined
+        ) {
+          listCalls += 1
+          return { data: listed, nextCursor: null }
+        }
+        return { data: [], nextCursor: null }
+      },
+      notify: () => {},
+      respond: () => true,
+      respondWithError: () => {},
+      close: async () => true,
+      relay: codexConnectionRelay({
+        child: {
+          relayId: 'relay-1',
+          handedOff: false,
+          attachResult: null,
+          holdsOutput: () => false,
+          releaseOutput: () => Promise.resolve()
+        },
+        reattached: true
+      })
+    })
+  })
+  const identity = {
+    sessionId: SESSION,
+    workspaceId: 'workspace-1',
+    hostId: 'local',
+    agent: 'codex' as const,
+    providerHandle: codexProviderHandle(THREAD)
+  }
+  await adapter.acquire({ identity, fence: 1, spawnToken: 'spawn-1', events: c.deferred.sink })
+  await adapter.open({
+    sessionId: SESSION,
+    fence: 1,
+    acquisitionGeneration: 'g1',
+    signal: new AbortController().signal
+  })
+  await checked()
+  expect(listCalls).toBe(1)
+  expect(adapter.relayOpenWork(SESSION, false)?.command).toEqual([[THREAD, 'dev']])
+  expect(await cardsOf(c)).toMatchObject([{ state: 'running', input: { command: 'npm run dev' } }])
+  childWork.length = 0
+
+  listed = []
+  expect(adapter.reconcileStaleChildWork(SESSION)).toBe(false)
+  await checked()
+  expect(listCalls).toBe(2)
+
+  expect(adapter.relayOpenWork(SESSION, false)?.command).toEqual([])
+  expect(childWork).toMatchObject([
+    { type: 'removed', handle: { idKind: 'task_id', id: 'codex-command:primary:dev' } }
+  ])
+  expect(await cardsOf(c)).toMatchObject([
+    { state: 'failed', endedAs: 'interrupted', input: { command: 'npm run dev' } }
+  ])
+
+  expect(adapter.reconcileStaleChildWork(SESSION)).toBe(false)
+  await checked()
+  expect(listCalls).toBe(2)
 })

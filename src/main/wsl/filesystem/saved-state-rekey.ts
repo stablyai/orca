@@ -2,24 +2,21 @@
  * The profile state of projects whose folders get other paths: each field that can name one is
  * re-keyed by wsl-drive-unc-identity-rewrite.ts. Pure; the caller writes the result.
  */
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   getRepoMainWorktreeId,
   splitWorktreeId,
   splitWorktreeIdForFilesystem
-} from '../../../shared/worktree/id'
-import { PTY_SESSION_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import {
-  isWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
-import { withCrossStoreChildKey } from '../../../shared/worktree/lineage/cross-store-lineage-records'
-import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
-import { wslMoveRepoPaths } from '../../../shared/wsl-move/wsl-move-repo-folders'
+} from '#shared/worktree/id'
+import { PTY_SESSION_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { isWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { MARKDOWN_PREVIEW_ID_PREFIX } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { withCrossStoreChildKey } from '#shared/worktree/lineage/cross-store-lineage-records'
+import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '#shared/wsl-move/wsl-drive-unc-state-dispositions'
+import { wslMoveRepoPaths } from '#shared/wsl-move/wsl-move-repo-folders'
 import { isLocalFolderWorkspace, isLocalRepo } from './wsl-drive-unc-project-scope'
 import { withoutDiscoveryShadows } from './wsl-drive-unc-discovery-shadows'
 import type { RekeyPathMap } from './rekey-path-map'
@@ -36,7 +33,7 @@ export type SavedStateRekey = {
   worktreeIds: Map<string, string>
 }
 
-export type RekeyScope = { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] }
+type RekeyScope = { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] }
 
 export function rekeySavedState(
   saved: PersistedState,

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
+import type { TelegramPollState } from '#shared/connector-bot-telegram-contract'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramPollerManager, type TelegramPollerManagerOptions } from './telegram-poller'
 import { TelegramStateStore } from './telegram-state-store'
@@ -22,6 +22,7 @@ describe('TelegramPollerManager', () => {
   }
 
   afterEach(async () => {
+    vi.useRealTimers()
     // A poller left running after a failed assertion would keep retrying a closed server.
     await Promise.all(pollers.splice(0).map((poller) => poller.stopAll()))
     while (servers.length > 0) {
@@ -220,6 +221,7 @@ describe('TelegramPollerManager', () => {
       stateStore,
       pollTimeoutSec: 1,
       baseBackoffMs: 10,
+      maxBackoffMs: 20,
       allowWhenSwitchOff: true,
       onUpdate: async () => undefined,
       onStateChange: (_id, state) => seenStates.push(state)
@@ -232,11 +234,13 @@ describe('TelegramPollerManager', () => {
       botUsername: 'scout_a8f29c_bot',
       apiBaseUrl: baseUrl
     }
-    fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
-      status: 409,
-      errorCode: 409,
-      description: 'Conflict: terminated by other getUpdates request'
-    })
+    for (let i = 0; i < 4; i += 1) {
+      fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
+        status: 409,
+        errorCode: 409,
+        description: 'Conflict: terminated by other getUpdates request'
+      })
+    }
     poller.startBot(target)
     await vi.waitFor(() => {
       expect(poller.getState('100001001')).toBe('conflict')
@@ -328,4 +332,171 @@ describe('TelegramPollerManager', () => {
     await vi.waitFor(() => expect(handled).toContain(ids.at(-1)), { timeout: 3_000 })
     expect(handled).toEqual(ids)
   })
+
+  it('recovers from a single transient 409 instead of latching conflict', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const baseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c_bot'
+    })
+    const handled: string[] = []
+    const poller = makePoller({
+      stateStore: new TelegramStateStore(makeStatePath()),
+      pollTimeoutSec: 1,
+      baseBackoffMs: 10,
+      maxBackoffMs: 20,
+      allowWhenSwitchOff: true,
+      onUpdate: async (_target, update) => {
+        handled.push(update.message?.text ?? '')
+      }
+    })
+    fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
+      status: 409,
+      errorCode: 409,
+      description: 'Conflict: terminated by other getUpdates request'
+    })
+    poller.startBot({
+      telegramBotId: '100001001',
+      botId: 'bot-scout',
+      botToken: FAKE_TOKEN,
+      botUsername: 'scout_a8f29c_bot',
+      apiBaseUrl: baseUrl
+    })
+    fake.pushUpdate(FAKE_TOKEN, {
+      message: {
+        message_id: 31,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC,
+        text: 'after conflict'
+      }
+    })
+    await vi.waitFor(() => {
+      expect(handled).toEqual(['after conflict'])
+      expect(poller.getState('100001001')).toBe('connected')
+    })
+    await poller.stopAll()
+  })
+
+  it('forgets 409s from before a sleep or a clock set back', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const apiBaseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c_bot'
+    })
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-01T12:00:00Z') })
+    const handled: number[] = []
+    const poller = makePoller({
+      stateStore: new TelegramStateStore(makeStatePath()),
+      pollTimeoutSec: 1,
+      maxBackoffMs: 10,
+      allowWhenSwitchOff: true,
+      onUpdate: async (_target, update) => void handled.push(update.update_id)
+    })
+    poller.startBot({
+      telegramBotId: '100001001',
+      botId: 'bot-scout',
+      botToken: FAKE_TOKEN,
+      botUsername: 'scout_a8f29c_bot',
+      apiBaseUrl
+    })
+    const threeConflictsThenMessage = async (messageId: number) => {
+      for (let i = 0; i < 3; i += 1) {
+        fake.injectNextError(FAKE_TOKEN, 'getUpdates', {
+          status: 409,
+          errorCode: 409,
+          description: 'Conflict: terminated by other getUpdates request'
+        })
+      }
+      const before = poller.getDiagnostics('100001001').apiErrors.length
+      const message = (id: number) => ({
+        message_id: id,
+        chat: { id: 500001, type: 'private' as const },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: FIXED_DATE_SEC,
+        text: 'hello'
+      })
+      // The first message ends the poll already held, so the next ones meet the 409s.
+      fake.pushUpdate(FAKE_TOKEN, { message: message(messageId) })
+      await vi.waitFor(
+        () => expect(poller.getDiagnostics('100001001').apiErrors).toHaveLength(before + 3),
+        { timeout: 3_000 }
+      )
+      const last = fake.pushUpdate(FAKE_TOKEN, { message: message(messageId + 1) })
+      await vi.waitFor(() => expect(handled).toContain(last), { timeout: 3_000 })
+      expect(poller.getState('100001001')).toBe('connected')
+    }
+
+    await threeConflictsThenMessage(60)
+    vi.setSystemTime(new Date('2027-01-01T17:00:00Z'))
+    await threeConflictsThenMessage(62)
+    vi.setSystemTime(new Date('2027-01-01T09:00:00Z'))
+    await threeConflictsThenMessage(64)
+  })
+
+  // Longer timeout: up to 7 real retry waits before one stops, slow on a busy CI machine.
+  it('leaves one of two pollers listening, although polls succeed between the 409s', async () => {
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const apiBaseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: 100001001,
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_a8f29c_bot'
+    })
+    let messageId = 40
+    const sent: number[] = []
+    const say = () => {
+      const id = fake.pushUpdate(FAKE_TOKEN, {
+        message: {
+          message_id: messageId++,
+          chat: { id: 500001, type: 'private' },
+          from: { id: 500001, is_bot: false, first_name: 'Maya' },
+          date: FIXED_DATE_SEC,
+          text: 'hello'
+        }
+      })
+      sent.push(id)
+      return id
+    }
+    const startPoller = () => {
+      const handled: number[] = []
+      const poller = makePoller({
+        stateStore: new TelegramStateStore(makeStatePath()),
+        pollTimeoutSec: 1,
+        maxBackoffMs: 100,
+        allowWhenSwitchOff: true,
+        onUpdate: async (_target, update) => void handled.push(update.update_id),
+        // The poller that took over gets a message, so each turn has a successful poll.
+        onStateChange: (_id, state) => void (state === 'reconnecting' && say())
+      })
+      poller.startBot({
+        telegramBotId: '100001001',
+        botId: 'bot-scout',
+        botToken: FAKE_TOKEN,
+        botUsername: 'scout_a8f29c_bot',
+        apiBaseUrl
+      })
+      return { handled, state: () => poller.getState('100001001') }
+    }
+    const pair = [startPoller(), startPoller()]
+    await vi.waitFor(() => expect(pair.map((p) => p.state())).toContain('conflict'), {
+      timeout: 10_000
+    })
+    const left = pair.filter((p) => p.state() !== 'conflict')
+    expect(left).toHaveLength(1)
+    const after = say()
+    await vi.waitFor(() => expect(left[0]!.handled).toContain(after), { timeout: 5_000 })
+    expect(left[0]!.state()).toBe('connected')
+    expect(new Set(pair.flatMap((p) => p.handled))).toEqual(new Set(sent))
+  }, 20_000)
 })

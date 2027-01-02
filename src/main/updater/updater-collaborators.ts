@@ -1,4 +1,4 @@
-import type { UpdateCheckOptions } from '../../shared/updater/update-status-types'
+import type { UpdateCheckOptions } from '#shared/updater/update-status-types'
 import { ChosenBuildChecks } from './checks/chosen-build-checks'
 import { UpdateCheckFailures } from './checks/update-check-failures'
 import { UpdateCheckMonitors } from './checks/update-check-monitors'
@@ -42,9 +42,20 @@ export function createUpdaterCollaborators() {
   })
   const schedule = new UpdateCheckSchedule({
     settings,
+    feed,
+    available,
+    status,
     runBackgroundCheck: () => checks.runInBackground()
   })
-  const teamRules = new TeamUpdateRules({ settings, feed, available, check, status, schedule })
+  const teamRules = new TeamUpdateRules({
+    settings,
+    feed,
+    available,
+    check,
+    status,
+    schedule,
+    onWithdraw: () => downloads.invalidateActiveAttempt()
+  })
   const handoff = new InstallHandoff()
   const macStaging = new MacStagingWatch(status)
 
@@ -92,7 +103,8 @@ export function createUpdaterCollaborators() {
     results,
     checks,
     teamRules,
-    nudges
+    nudges,
+    invalidateActiveDownload: () => downloads.invalidateActiveAttempt()
   })
 
   // Installing.
@@ -147,7 +159,8 @@ export function createUpdaterCollaborators() {
     macStaging,
     handoff,
     preparation,
-    installs
+    installs,
+    recheck: (options) => checks.checkFromMenu(options)
   })
 
   return {

@@ -7,7 +7,7 @@ import { isCoveredByRecursiveWatch } from '@/lib/editor/external-changes/watchin
 import { setExplorerLinkedFolders } from '@/lib/editor/external-changes/watching/explorer-linked-folders'
 
 /** Expanded symlinked folders shown below `shownRoot`. */
-export function selectExpandedSymlinkDirPaths(
+function selectExpandedSymlinkDirPaths(
   dirCache: Readonly<Record<string, DirCache>>,
   expanded: ReadonlySet<string>,
   shownRoot: string
@@ -31,7 +31,8 @@ export function selectExpandedSymlinkDirPaths(
 class ExpandedLinkChecks {
   private links: readonly { path: string; key: string }[] = []
   private readonly watchable = new Map<string, boolean>()
-  private readonly due = new Set<string>()
+  /** Links to ask about; true when only a new target needs a scan, false for a just expanded link. */
+  private readonly due = new Map<string, boolean>()
   private asking = false
   private disposed = false
 
@@ -52,7 +53,7 @@ class ExpandedLinkChecks {
     for (const path of paths) {
       if (!this.watchable.has(path)) {
         this.watchable.set(path, false)
-        this.due.add(path)
+        this.due.set(path, false)
       }
     }
     this.publish()
@@ -73,7 +74,7 @@ class ExpandedLinkChecks {
           this.watchable.set(link.path, false)
           this.publish()
         } else if (link.key === key || link.key.startsWith(below)) {
-          this.due.add(link.path)
+          this.due.set(link.path, this.due.get(link.path) ?? true)
         }
       }
     }
@@ -85,17 +86,17 @@ class ExpandedLinkChecks {
     setExplorerLinkedFolders(this.worktreeId, [])
   }
 
-  /** One link at a time: on Linux each answer reads the linked tree, and changes can arrive faster than that. */
+  /** One link at a time: on Linux an answer for a new target reads the linked tree, and changes can arrive faster than that. */
   private async askDue(): Promise<void> {
     if (this.asking) {
       return
     }
     this.asking = true
     // Also visits links that become due during the loop.
-    for (const path of this.due) {
+    for (const [path, onlyIfRepointed] of this.due) {
       this.due.delete(path)
       const answer = await window.api.fs
-        .canWatchLinkedFolder({ rootPath: this.rootPath, path })
+        .canWatchLinkedFolder({ rootPath: this.rootPath, path, onlyIfRepointed })
         .catch(() => false)
       if (this.disposed) {
         return

@@ -1,8 +1,8 @@
 import {
   readBrowserMemorySaverPolicy,
   type BrowserMemorySaverGlobalSettings
-} from '../../../shared/browser/guest-lifecycle/browser-memory-saver'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/browser/guest-lifecycle/browser-memory-saver'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
 
 export type BrowserMemorySaverSettingsSource = {

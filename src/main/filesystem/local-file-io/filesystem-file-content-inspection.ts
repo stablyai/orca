@@ -1,13 +1,14 @@
 import {
   IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
   filePreviewExtension
-} from '../../../shared/file-preview/file-preview-kind'
-import { localLogFileIdentity } from '../../ai-vault/transcripts/local-log-tail-reader'
-import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
-import { MAX_NOTEBOOK_FILE_BYTES } from '../../../shared/editor/notebooks/notebook-size-limits'
-import type { LocalFileContent } from '../../../shared/file-content/local-file-content'
-import { hasUtf16ByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { readUtf16Text } from './utf16-disk-signature'
+} from '#shared/file-preview/file-preview-kind'
+import { localLogFileIdentity } from './local-log-tail-reader'
+import { BINARY_PROBE_BYTES, isBinaryBuffer } from '#shared/file-preview/binary-buffer'
+import { MAX_NOTEBOOK_FILE_BYTES } from '#shared/editor/notebooks/notebook-size-limits'
+import type { LocalFileContent } from '#shared/file-content/local-file-content'
+import { hasUtf16ByteOrderMark } from '#shared/text/byte-order-mark'
+import { diskSignatureOfUtf8 } from './utf8-disk-signature'
+import { diskSignatureOfUtf16Text, readUtf16Text } from './utf16-disk-signature'
 import {
   fileTooLargeError,
   openLocalRegularFile,
@@ -87,10 +88,16 @@ export async function readLocalLogSnapshot(filePath: string): Promise<LocalFileC
     if (isBinaryBuffer(buffer)) {
       return { content: '', isBinary: true }
     }
+    const contentByteLength = buffer.lastIndexOf('\n') + 1
+    const diskSignature =
+      (await diskSignatureOfUtf16Text(buffer)) ??
+      (contentByteLength < buffer.length ? await diskSignatureOfUtf8(buffer) : undefined)
     return {
-      content: buffer.toString('utf8'),
+      content: buffer.toString('utf8', 0, contentByteLength),
       isBinary: false,
-      fileIdentity: localLogFileIdentity(stats)
+      fileIdentity: localLogFileIdentity(stats),
+      contentByteLength,
+      diskSignature
     }
   } finally {
     await handle.close()

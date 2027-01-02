@@ -2,20 +2,30 @@
 // it on. Then it acts as the owner like gh and orca linear: chats follow the bot's Who can ask, and
 // automation runs use it for their own job (an email-triggered one included). An event's run acts for
 // the automation's creator; what the event says is content, marked so on any request it sends on.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
+import { botGoogleAccess, type BotGoogleAccess } from '#shared/google/google-bot-accounts'
 import {
   botGoogleConnectState,
   type GoogleBotConnectState
-} from '../../../shared/google/google-bot-connect-state'
+} from '#shared/google/google-bot-connect-state'
 import { resolveGoogleConnect } from '../../google/google-connect-slot'
 import { BOT_TOKEN_ENDED, botOfToken } from '../access/bot-of-caller'
 
 /** Null when the bot may use Google; else the one sentence to act on. A non-bot caller is the owner. */
-export function botGoogleRefusal(bot: Pick<Bot, 'name' | 'google'> | null): string | null {
+function botGoogleRefusal(bot: Pick<Bot, 'name' | 'google'> | null): string | null {
   if (!bot || bot.google === true) {
     return null
   }
   return `Google is off for ${bot.name}. Run \`orca bot connectors --offer google\` to ask your owner.`
+}
+
+/** What the bot may use as saved now; off for a bot that is gone. */
+export function savedBotGoogleAccess(
+  runtime: Parameters<typeof botOfToken>[0],
+  botId: string
+): BotGoogleAccess {
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+  return bot ? botGoogleAccess(bot) : { kind: 'off' }
 }
 
 /** Null when the calling run may use Google; else why not. The run is named by its bot token. */

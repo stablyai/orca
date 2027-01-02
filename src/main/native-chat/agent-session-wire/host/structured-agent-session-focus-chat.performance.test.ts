@@ -1,11 +1,12 @@
+import { standInDispatch } from './testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 // Guards PR #69798: focusing a warm idle Claude chat must not issue record-store or journal reads.
 import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claude-structured-session-adapter'
 import { JournalSqlReaderPool } from '../../agent-session-journal/journal-sql-reader-pool'
@@ -83,7 +84,7 @@ async function seedWarmIdleClaudeChat(size: number, io: ReturnType<typeof countI
       }),
       closeSession: async () => true,
       releaseAcquisition: async () => true,
-      dispatch: async () => acceptedDispatch(),
+      dispatch: standInDispatch(async () => acceptedDispatch()),
       cancelTurn: async () => ({ cancelled: true }),
       answerPrompt: async ({ commit }) => commit(),
       setOption: async () => undefined

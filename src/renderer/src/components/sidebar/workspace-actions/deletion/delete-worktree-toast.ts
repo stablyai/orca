@@ -1,16 +1,18 @@
 import { toast } from 'sonner'
+import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import {
   isLockedWorktreeRemovalError,
   isProvenLivePtyRemovalError,
   isStructuredSessionForceDeleteReason,
+  isUncheckedWorktreeRemovalRefusal,
   type WorktreeForceDeleteReason,
   type WorktreeRemovalTarget
-} from '../../../../../../shared/worktree/removal/removal'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/removal/removal'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
-export type DeleteWorktreeToastCopy = {
+type DeleteWorktreeToastCopy = {
   title: string
   description?: string
   isDestructive: boolean
@@ -19,20 +21,44 @@ export type DeleteWorktreeToastCopy = {
 /** How long a failure toast that offers no destructive choice stays up. */
 export const DELETE_WORKTREE_FAILURE_TOAST_MS = 10000
 
-// Qualify toast IDs by host because worktree IDs may repeat across machines.
-export function deleteWorktreeFailureToastId(target: WorktreeRemovalTarget): string {
+const shownFailureToastIds = new Map<string, string>()
+let failureToastCount = 0
+
+// Qualify by host because worktree IDs may repeat across machines.
+function failureToastKey(target: WorktreeRemovalTarget): string {
   return `delete-worktree-failure:${composeWorktreeHostIdentity(target.executionHostId ?? undefined, target.id)}`
+}
+
+/** Closes the target's last notice and returns a never-used ID: a closing toast takes a reused one with it. */
+export function replaceDeleteWorktreeFailureToast(target: WorktreeRemovalTarget): string {
+  dismissDeleteWorktreeFailureToast(target)
+  const key = failureToastKey(target)
+  const id = `${key}:${++failureToastCount}`
+  shownFailureToastIds.set(key, id)
+  return id
 }
 
 /** A workspace deleted from another surface must not keep a toast offering to delete it. */
 export function dismissDeleteWorktreeFailureToast(target: WorktreeRemovalTarget): void {
-  toast.dismiss(deleteWorktreeFailureToastId(target))
+  const key = failureToastKey(target)
+  const id = shownFailureToastIds.get(key)
+  if (id) {
+    shownFailureToastIds.delete(key)
+    toast.dismiss(id)
+  }
 }
 
 export function getSubmoduleRemovalRefusalCopy(t: Translate = translate): string {
   return t(
     'auto.components.sidebar.delete.worktree.toast.submodules',
     'This workspace contains submodules, so Git deletes it only with Force Delete. Force Delete also permanently removes anything in those submodules that was never pushed: commits, local branches and stashes.'
+  )
+}
+
+export function getUncheckedRemovalRefusalCopy(t: Translate = translate): string {
+  return t(
+    'auto.components.sidebar.delete.worktree.toast.unchecked',
+    "Orca couldn't check this workspace for uncommitted changes or submodules. Force Delete permanently removes everything in its folder, including uncommitted changes and submodule work that was never pushed."
   )
 }
 
@@ -127,7 +153,9 @@ export function getDeleteWorktreeToastCopy(
           'Failed to delete workspace {{value0}}',
           { value0: worktreeName }
         ),
-        description: getSubmoduleRemovalRefusalCopy(),
+        description: isUncheckedWorktreeRemovalRefusal(error)
+          ? getUncheckedRemovalRefusalCopy()
+          : getSubmoduleRemovalRefusalCopy(),
         isDestructive: false
       }
     }
@@ -166,7 +194,7 @@ export function getDeleteWorktreeToastCopy(
       'Failed to delete workspace {{value0}}',
       { value0: worktreeName }
     ),
-    description: error,
+    description: localizeWorktreeRemovalWarning(error),
     isDestructive: true
   }
 }

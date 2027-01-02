@@ -14,7 +14,8 @@ import {
 import { DEFAULT_WORKSPACE_STATUSES } from '../../../../src/shared/workspace/status/workspace-status-defaults'
 import {
   getMobileOccurrenceRows,
-  getMobileWorkspaceLineageChildren
+  getMobileWorkspaceLineageChildren,
+  type MobileLineageScope
 } from '../agent-lineage/mobile-workspace-lineage'
 import {
   getPRLaneKey,
@@ -80,7 +81,8 @@ function makeSection(
 }
 
 export function isWorktreePinned(w: Worktree, localPins: Set<string>): boolean {
-  return w.isPinned || localPins.has(w.worktreeId)
+  // localPins has only this computer's rows, and a server's copy can share their id.
+  return w.isPinned || (!w.hostId?.startsWith('runtime:') && localPins.has(w.worktreeId))
 }
 
 type MobileWorkspacePlanOptions = {
@@ -92,10 +94,12 @@ type MobileWorkspacePlanOptions = {
   groupMode: WorkspaceGroupBy
   pinnedIds: Set<string>
   projectCatalog?: ProjectSectionCatalog
+  includeEmptyProjects?: boolean
   workspaceStatuses?: readonly WorkspaceStatusDefinition[]
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
   lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1]
+  lineageScopeOf?: (row: Worktree) => MobileLineageScope | undefined
 }
 
 export function buildMobileWorkspacePlan({
@@ -107,10 +111,12 @@ export function buildMobileWorkspacePlan({
   groupMode,
   pinnedIds,
   projectCatalog = NO_PROJECT_SECTION_CATALOG,
+  includeEmptyProjects = true,
   workspaceStatuses = DEFAULT_WORKSPACE_STATUSES,
   showPinnedInGroups = false,
   repoHostIdByRepoId = new Map(),
-  lineageStores
+  lineageStores,
+  lineageScopeOf
 }: MobileWorkspacePlanOptions) {
   const groupLabels = workspaceGroupLabels(t)
   const query = search.trim().toLowerCase()
@@ -121,7 +127,9 @@ export function buildMobileWorkspacePlan({
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
     worktrees,
     lineageStores,
-    listedFilterIds
+    listedFilterIds,
+    undefined,
+    lineageScopeOf
   )
   const listRows = (rowFilters: FilterState, rowSearch = '') =>
     filterWorktrees(
@@ -187,11 +195,12 @@ export function buildMobileWorkspacePlan({
           projectCatalog.projectGroups,
           (w) => displayRootByIdentity.get(getWorktreeRowIdentity(w)) ?? w,
           childrenByParentIdentity,
-          hiddenRows.isHidden
+          hiddenRows.isHidden,
+          repoMap
         )
         const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
         const placeholderRepoIds = withoutUnlistedHostPlaceholders(
-          projectCatalog.repos.filter(
+          (includeEmptyProjects ? projectCatalog.repos : []).filter(
             (repo) =>
               !representedRepoIds.has(repo.id) &&
               !isRepoHidden(repo) &&
@@ -233,7 +242,7 @@ export function buildMobileWorkspacePlan({
           folderRowsByGroupId: folderLane.folderRowsByGroupId,
           activityOnlyItems,
           repoMap,
-          narrowed: query.length > 0 || listedFilterIds.length > 0,
+          narrowed: !includeEmptyProjects || query.length > 0 || listedFilterIds.length > 0,
           projectSection,
           groupSection: (key, title, rows) =>
             makeSection(key, title, withFolderWorkspacesLast(rows))

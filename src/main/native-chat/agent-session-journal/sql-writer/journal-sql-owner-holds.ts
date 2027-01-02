@@ -1,8 +1,5 @@
 import type { Worker } from 'node:worker_threads'
-import {
-  retryableJournalSqlOpenFailure,
-  type JournalSqlWorkerHandle
-} from './journal-sql-owner-worker'
+import type { JournalSqlWorkerHandle } from './journal-sql-owner-worker'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 
 // Cover the first one-minute maintenance pass without closing and reopening the database.
@@ -20,6 +17,11 @@ export class JournalSqlOwnerHolds {
 
   get active(): boolean {
     return this.forkTokens.size > 0 || this.legacyCustodyActive
+  }
+
+  reset(): void {
+    this.forkTokens.clear()
+    this.legacyCustodyActive = false
   }
 
   recordCompletion(command: JournalSqlRequest['command'], response: JournalSqlResponse): void {
@@ -84,7 +86,7 @@ export function isJournalSqlMutatingCommand(command: JournalSqlRequest['command'
   )
 }
 
-export type IdleStopHost = {
+type IdleStopHost = {
   canStop: () => boolean
   isBusy: () => boolean
   currentWorker: () => JournalSqlWorkerHandle | undefined
@@ -120,18 +122,16 @@ export class JournalSqlOwnerIdleController {
   }
 
   /** A writer that failed to reopen was given no request, so the next one can start another. */
-  releaseFailedReopen(response: JournalSqlResponse): boolean {
-    const handle = this.host.currentWorker()
-    const cause = retryableJournalSqlOpenFailure(response)
-    if (!handle || !cause) {
-      return false
-    }
+  releaseFailedReopen(handle: JournalSqlWorkerHandle, cause: Error): void {
+    this.clear()
     this.stoppingWorker = handle.worker
-    this.stopping = handle.exited.promise.then(() => {
-      this.stopping = undefined
+    const retiring = handle.exited.promise.then(() => {
+      if (this.stopping === retiring) {
+        this.stopping = undefined
+      }
     })
+    this.stopping = retiring
     handle.ready.reject(cause)
-    return true
   }
 
   clear(): void {
@@ -153,6 +153,12 @@ export class JournalSqlOwnerIdleController {
     this.timer.unref?.()
   }
 
+  /** Retire a writer whose handle cannot write, bypassing idle-only guards like record installation. */
+  retire(): boolean {
+    this.clear()
+    return this.stopping === undefined && this.stopCurrentWorker()
+  }
+
   private start(): void {
     if (this.idleStopMs <= 0 || this.stopping !== undefined || !this.host.canStop()) {
       return
@@ -162,9 +168,13 @@ export class JournalSqlOwnerIdleController {
       this.schedule()
       return
     }
+    this.stopCurrentWorker()
+  }
+
+  private stopCurrentWorker(): boolean {
     const target = this.host.currentWorker()
     if (!target) {
-      return
+      return false
     }
     const { worker } = target
     const exited = target.exited.promise
@@ -185,5 +195,6 @@ export class JournalSqlOwnerIdleController {
       }
     })
     this.stopping = run
+    return true
   }
 }

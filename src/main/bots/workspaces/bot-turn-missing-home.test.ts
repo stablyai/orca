@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
 import { localBotHomeFilesystem } from './bot-home'
 import { createBotMemoryRecord } from '../soul-memory/bot-memory-record'
 import { createBotTurnContext } from '../turns/bot-turn-context'
@@ -128,13 +128,9 @@ describe('a turn that starts while MEMORY.md cannot be read', () => {
     const path = join(home, 'MEMORY.md')
     await writeFile(path, memory)
     const record = createBotMemoryRecord(localBotHomeFilesystem)
-    const context = createBotTurnContext(
-      localBotHomeFilesystem,
-      undefined,
-      undefined,
-      undefined,
-      record
-    )
+    const context = createBotTurnContext(localBotHomeFilesystem, undefined, undefined, undefined, {
+      memory: record
+    })
     const rules = { block: '', name: 'Ada', delivered: true, rebuilt: false, recorded: null }
     context.launched('chat', 'assistant', home, { soul: SOUL, memory }, true, rules, false)
     const start = async () => {

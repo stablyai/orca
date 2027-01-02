@@ -9,9 +9,9 @@ import {
   hasShallowWatchDelivered,
   noteShallowWatchDelivered
 } from '../native-subscriptions/shallow-watch-delivery-probe'
-import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
-import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
+import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '#shared/file-watch/runtime-file-watch-limits'
+import { errorMessage } from '#shared/errors/error-message'
 
 import {
   CANARY_STALL_BACKOFF_INITIAL_MS,
@@ -28,7 +28,7 @@ const INDEPENDENT_PROBE_WRITE_INTERVAL_MS = 1_000
 // Even an apparent OS stall may hide a deadlock; bound it with a crash-fuse-limited restart.
 const CANARY_STALL_RESTART_AFTER_MS = 15 * 60_000
 // Disarm non-macOS canary probes only up to the crawl timeout so a wedged crawl cannot blind recovery forever.
-export const MAX_CRAWL_CANARY_DISARM_MS = RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS
+const MAX_CRAWL_CANARY_DISARM_MS = RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS
 
 type WatcherCanaryActivity = {
   revision: number

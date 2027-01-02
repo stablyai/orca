@@ -1,6 +1,7 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { acpLaunchSpecFor } from '../../../agent-acp/acp-launch-registry'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -34,7 +35,7 @@ export async function chatNamingAgentTarget(
   if (record.provider === 'claude') {
     env = overlayEnvironmentVariables(
       withoutInheritedClaudeConfigDir(env),
-      resolveTuiAgentLaunchEnv('claude', settings),
+      expandHomeEnv(resolveTuiAgentLaunchEnv('claude', settings)),
       process.platform
     )
     const path = await resolveClaudeStructuredLaunchHome(getClaudeProfileRouter(), env, home.path)

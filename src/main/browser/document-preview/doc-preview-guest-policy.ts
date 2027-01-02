@@ -2,8 +2,8 @@ import {
   DOC_PREVIEW_EXTERNAL_LINK_CHANNEL,
   parseDocPreviewUrl,
   type DocPreviewExternalLink
-} from '../../../shared/document-preview/doc-preview-scheme'
-import { normalizeExternalBrowserUrl } from '../../../shared/browser/navigation/browser-url'
+} from '#shared/document-preview/doc-preview-scheme'
+import { normalizeExternalBrowserUrl } from '#shared/browser/navigation/browser-url'
 import { enforceBrowserRouteWebRtcPolicy } from '../network/egress/browser-route-webrtc-policy'
 import { getBrowserPageIdleDiscard } from '../guest-lifecycle/browser-page-idle-discard'
 import { trackDocPreviewCommit } from './doc-preview-retention'

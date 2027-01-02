@@ -10,14 +10,14 @@ import {
   PER_REPO_FETCH_LIMIT,
   getTaskPagePerRepoLimit,
   getWorkItemCountedTotalPages
-} from '../../../../src/shared/work-items/work-item-pagination'
-import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../src/shared/github/work-items/work-item-ssh-error'
+} from '#shared/work-items/work-item-pagination'
+import { isGitHubWorkItemsSshRemoteRequiredError } from '#shared/github/work-items/work-item-ssh-error'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useCallback } from 'react'
 import { GITHUB_REPO_CONCURRENCY } from './mobile-tasks-options'
 import type { LinearTeam, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
-import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
+import { scopeGitHubTaskSearch } from '#shared/work-items/task-github-search'
 import { githubWorkItemCountRead } from './mobile-task-list-operations'
 import { useLinearWorkspaceContext } from './use-linear-workspace-context'
 import {
@@ -51,6 +51,7 @@ export type ProviderLoadActionsInput = Pick<
   | 'setJiraConnection'
   | 'jiraStatusRequestIdRef'
   | 'setLinearConnected'
+  | 'setLinearNeedsReconnect'
   | 'setLinearTeams'
   | 'setLinearWorkspaces'
   | 'setSelectedLinearTeamIds'
@@ -111,7 +112,10 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
 
   // Throws the host's message (bad token, bad site URL) for the setup sheet to show.
   const connectJiraAccount = useCallback(
-    async (args: { siteUrl: string; email: string; apiToken: string }) => {
+    async (
+      args: { siteUrl: string; email: string; apiToken: string },
+      onSaved?: (activeConnection: boolean) => void
+    ) => {
       if (!client || connState !== 'connected') {
         throw new Error('Not connected to this host')
       }
@@ -123,6 +127,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
         throw new TrackerAccountDestinationError('changed', true)
       }
       return saveJiraAccount(target, args, async () => {
+        onSaved?.(clientRef.current === client)
         if (clientRef.current === client) {
           await refreshJiraConnection(target)
         }

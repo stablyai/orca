@@ -10,7 +10,7 @@ import { imageCopyFailedMessage } from '@/lib/clipboard/images/clipboard-image-c
 import type {
   BrowserGrabPayload,
   GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import {
   mapGuestRectToContainer,
   type OverlayRectSource
@@ -23,7 +23,7 @@ import { screenshottedGrabToastMessage } from './grab-toast-messages'
 import type { GrabModeHook } from './useGrabMode'
 
 /** Places the grab toast beside the target element without covering it, falling back to container center. */
-export function resolveGrabToastPosition(
+function resolveGrabToastPosition(
   payload: BrowserGrabPayload | null | undefined,
   container: OverlayRectSource | null,
   guestSurface: OverlayRectSource | null

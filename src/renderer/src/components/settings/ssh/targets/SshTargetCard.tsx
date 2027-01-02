@@ -4,7 +4,7 @@ import type {
   SshConnectionState,
   SshConnectionStatus,
   SshTarget
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Checkbox } from '../../../ui/checkbox'
@@ -15,8 +15,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
-import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import { isConnectingSshStatus } from '../../../../ssh/ssh-connection-recoverability'
+import { sshHostShownStatus } from '@/ssh/ssh-host-shown-status'
 import type { SshTargetBusyAction } from './ssh-target-action-state'
 import { sshIdentityFileName } from './ssh-target-list-model'
 import { isManagedServerSshHost } from './SshManagedHostRemoveDialog'
@@ -106,7 +106,9 @@ export function SshTargetCard({
   onServerChanged
 }: SshTargetCardProps): React.JSX.Element {
   const t = useTranslate()
-  const status: SshConnectionStatus = state?.status ?? 'disconnected'
+  const status = sshHostShownStatus(state)
+  // A test closes the SSH connection it used, so it must go by the real one.
+  const sshStatus: SshConnectionStatus = state?.status ?? 'disconnected'
   const [actionInFlight, setActionInFlight] = useState<'connect' | 'disconnect' | null>(null)
   const [serverDialog, setServerDialog] = useState<SshTargetServerDialog | null>(null)
   const hasActionInFlight = actionInFlight !== null || busyAction !== undefined
@@ -226,8 +228,8 @@ export function SshTargetCard({
 
       <div className="min-w-0 grow basis-52">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="min-w-0 max-w-full text-sm font-medium">
-            <TruncatedSidebarLabel text={target.label} tooltipSide="top" tooltipSideOffset={4} />
+          <span className="min-w-0 max-w-full text-sm font-medium wrap-anywhere">
+            {target.label}
           </span>
           {servedByOrcaServer ? (
             <Badge variant="hostContext" className="self-center">
@@ -285,8 +287,8 @@ export function SshTargetCard({
               disabled={
                 testing ||
                 hasActionInFlight ||
-                status === 'connected' ||
-                isConnectingSshStatus(status)
+                sshStatus === 'connected' ||
+                isConnectingSshStatus(sshStatus)
               }
               onSelect={() => void onTest(target)}
             >

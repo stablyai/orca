@@ -1,6 +1,6 @@
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { Worktree } from '#shared/worktree/types'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 import {
   getWorktreeCardPrDisplay,
   isCachedMergedBranchPRCurrentForWorktree
@@ -29,7 +29,7 @@ export function canUseParentPrChecksHostedReviewCacheEntry(
   if (hasLinkedReview(worktree)) {
     return linkedReviewNumber === review.number
   }
-  if ((entry.linkedReviewHintKey ?? '') !== '') {
+  if (review.provider !== 'github' && entry.linkedReviewHintKey) {
     return false
   }
   const display = getWorktreeCardPrDisplay(
@@ -41,6 +41,7 @@ export function canUseParentPrChecksHostedReviewCacheEntry(
     worktree.linkedGiteaPR ?? null,
     {
       reviewHintKey: entry.linkedReviewHintKey,
+      branchLookupGitHubPRNumber: entry.branchLookupGitHubPRNumber,
       suppressedGitHubPR: worktree.suppressedGitHubPR ?? null
     },
     t

@@ -1,21 +1,26 @@
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
-  isResumableTuiAgent,
   normalizeAgentProviderSession,
   type SleepingAgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentProcessVerdict } from '../../../../shared/agent-status/process/agent-process-presence'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../shared/workspace-layout/stable-pane-id'
-import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { launchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
-import { agentPaneSleepStatus } from '../../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
-import { agentVerdictFields } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+  recordLaunchConfigForStatus,
+  savedConversationAccount
+} from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import {
+  customAgentIdOfLaunch,
+  resumableAgentOf,
+  savedLaunchConfigOf
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentProcessVerdict } from '#shared/agent-status/process/agent-process-presence'
+import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { reportedLaunchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
+import { agentPaneSleepStatus } from '#shared/agent-status/lifecycle/agent-pane-sleep-status'
+import { agentVerdictFields } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 
 /** Per slept PTY: the resume records captured, and the panes the hook store proves moved on. */
 export type WorktreeSleepResumeCapture = Map<
@@ -44,9 +49,9 @@ export function paneSleepResumeTarget(identity: ReturnType<typeof paneAgentIdent
     return null
   }
   const row = identity.status
-  const agent = row.agentType
+  const agent = resumableAgentOf(row.agentType, row.harness)
   const providerSession = normalizeAgentProviderSession(row.providerSession)
-  return isResumableTuiAgent(agent) && providerSession ? { row, agent, providerSession } : null
+  return agent && providerSession ? { row, agent, providerSession } : null
 }
 
 /** Capture resume records on the host: paired-renderer saves never reach the host that later reopens the tab, leaving a plain shell without them. */
@@ -102,9 +107,16 @@ export async function captureWorktreeSleepResumeRecords(args: {
         continue
       }
       const { row, agent, providerSession } = target
-      const statement = launchStatement(launch, agent)
+      const statement = reportedLaunchStatement(launch, row, savedRecord, true)
       launchUnknown ||= statement === undefined
-      const launchConfig = statement ?? undefined
+      const recorded = recordLaunchConfigForStatus(savedRecord, row)
+      const launchConfig =
+        savedLaunchConfigOf(
+          row.agentType,
+          // Without its id, a custom agent would resume as plain Claude on another login.
+          statement ?? (customAgentIdOfLaunch(recorded) ? recorded : undefined),
+          row.harness
+        ) ?? (statement === null ? savedConversationAccount(savedRecord, row) : undefined)
       records.push({
         paneKey,
         tabId,

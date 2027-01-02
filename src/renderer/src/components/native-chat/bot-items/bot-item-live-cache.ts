@@ -248,10 +248,10 @@ export function subscribeLiveItem(bot: BotRef, uid: string, listener: () => void
   entry.listeners.add(listener)
   if (entry.listeners.size === 1) {
     showLiveItem(bot, uid, entry)
-    // Notices may have come while nothing watched it, so read again unless kept current.
-    if (!entry.current) {
-      void readLiveItem(entry, bot, uid)
-    }
+  }
+  // Notices may have come while nothing watched it, or a prior read failed, so read again unless kept current.
+  if (!entry.current) {
+    void readLiveItem(entry, bot, uid)
   }
   return () => {
     entry.listeners.delete(listener)

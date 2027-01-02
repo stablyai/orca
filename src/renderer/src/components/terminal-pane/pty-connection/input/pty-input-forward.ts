@@ -1,3 +1,5 @@
+import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
+import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
 import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
 import { rescalePixelMouseReport } from '../../emulation/terminal-capability-replies'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
@@ -38,6 +40,8 @@ import type { IDisposable } from '@xterm/xterm'
 export type PtyInputForward = {
   terminalSelectionFitGuard: TerminalSelectionFitGuard | null
   forwardPtyInput: (data: string, wasUserInput?: boolean) => void
+  /** True when this input is refused or belongs to a line that lost its start. */
+  dropsInput: (ptyId: string | null, data: string, typed: boolean) => boolean
   sequencedInterruptStatusBaseline: AgentStatusEntry | null | undefined
   interruptStatusBaselineSequence: number
   onDataDisposable: { hasUserInputSignal: boolean; dispose: () => void }
@@ -50,6 +54,12 @@ type PtyInputForwardSession = PaneSessionBase &
   StaleMouseTrackingSession &
   Pick<
     ConnectPanePtySession,
+    | 'runtimeEnvironmentId'
+    | 'worktreeConnectionId'
+    | 'legacyRelayBridgePtyId'
+    | 'syncPanePtyLayoutBinding'
+    | 'restoredPtyIdForTransport'
+    | 'tab'
     | 'interruptedLine'
     | 'sendDesktopQueryReplyImmediate'
     | 'isNativeWindowsConpty'
@@ -57,7 +67,7 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'captureAgentPreReadyInput'
     | 'noteTerminalInputForPty'
     | 'predictiveEcho'
-    | 'claimViewportForUserActivity'
+    | 'viewportClaim'
     | 'cancelSuspendedShellCommandInference'
     | 'markAcceptedTerminalInputSent'
     | 'observeAcceptedShellCommandInput'
@@ -66,8 +76,134 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'gridDriftProbe'
   >
 
+type InputBlockSession = PaneSessionBase &
+  Pick<ConnectPanePtySession, 'dropsInput' | 'captureAgentPreReadyInput'>
+
+function isPaneInputBlocked(session: PaneSessionBase): boolean {
+  const { tabId, worktreeId } = session.deps
+  const panePtyId = session.transport.getPtyId()
+  return (
+    // Account switches change runtime auth; block stale-pane typing until restart, using persisted IDs during unbound reconnect windows.
+    isCodexPaneStale({ tabId, worktreeId, panePtyId }) ||
+    // Mobile driver lock withholds desktop input until explicit Take back restores input and dimensions.
+    (panePtyId !== null && isPtyLocked(panePtyId))
+  )
+}
+
+/** For a paste that skips `forwardPtyInput`. Ask once per paste: it can end the quarantine or join a typed draft. */
+export function dropsBlockedPaste(session: InputBlockSession, text: string): boolean {
+  return (
+    isPaneInputBlocked(session) ||
+    session.dropsInput(session.transport.getPtyId(), text, true) ||
+    session.captureAgentPreReadyInput(text, true)
+  )
+}
+
+// One subscription per document. Refuse before a paste or a pre-ready draft can queue it.
+let inputAvailable: boolean | undefined
+const startingPanes = new Map<PtyInputForwardSession, () => void>()
+
+function inputAvailabilityChanged(open: boolean): void {
+  inputAvailable = open
+  if (!open) {
+    for (const discard of startingPanes.values()) {
+      discard()
+    }
+    startingPanes.clear()
+  }
+}
+
+function previousPtyId(session: PtyInputForwardSession): string | undefined {
+  const { tabId } = session.deps
+  return (
+    session.restoredPtyIdForTransport ??
+    useAppStore.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[session.pane.leafId] ??
+    (session.deps.paneTransportsRef.current.size <= 1 ? session.tab?.ptyId : undefined) ??
+    undefined
+  )
+}
+
+function paneInputGuard(session: PtyInputForwardSession) {
+  const api = globalThis.window?.api?.pty
+  const refuse = api?.refuseUnboundInput
+  if (
+    !refuse ||
+    session.runtimeEnvironmentId ||
+    session.worktreeConnectionId ||
+    session.legacyRelayBridgePtyId
+  ) {
+    return (_id: string | null, data: string, typed: boolean): boolean =>
+      shouldDropQuarantinedTerminalInput(session.deps.tabId, data) ||
+      (typed && !isXtermMouseReport(data) && session.interruptedLine.shouldDropTyped(data))
+  }
+  if (inputAvailable === undefined) {
+    api.onInputAvailability?.(inputAvailabilityChanged)
+  }
+  let unboundId: string | undefined
+  const syncBinding = session.syncPanePtyLayoutBinding
+  session.syncPanePtyLayoutBinding = (id) => {
+    if (id && !session.disposed && session.transport.getPtyId() === id) {
+      startingPanes.delete(session)
+      api.bindInterruptedLine?.(unboundId ?? session.cacheKey, id)
+      unboundId = undefined
+    }
+    syncBinding(id)
+  }
+  let ended = false
+  const discard = (): void => {
+    if (
+      !session.disposed &&
+      !session.transport.getPtyId() &&
+      session.transport.isHoldingInput?.()
+    ) {
+      session.transport.discardPreconnectInput?.()
+      unboundId = previousPtyId(session) ?? session.cacheKey
+      if (refuse(unboundId, { endsLine: ended })) {
+        notifyTerminalInputNotSent(session.deps.tabId)
+      }
+    }
+  }
+  return (id: string | null, data: string, typed: boolean): boolean => {
+    if (!typed) {
+      return false
+    }
+    if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data)) {
+      return true
+    }
+    if (id && unboundId) {
+      api.bindInterruptedLine?.(unboundId, id)
+      unboundId = undefined
+    }
+    if (id && inputAvailable !== false) {
+      return false
+    }
+    if (!isPersonTypedTerminalInput(data, { excludeQueryReplies: false })) {
+      return !inputAvailable
+    }
+    if (!id) {
+      const key = previousPtyId(session) ?? session.cacheKey
+      if (inputAvailable) {
+        if (api.refuseLineSuffix?.(unboundId ?? key, data)) {
+          return true
+        }
+        if (session.transport.isHoldingInput?.()) {
+          ended = data.endsWith('\r') || data.endsWith('\n') || data.endsWith('\x03')
+          startingPanes.set(session, discard)
+        }
+        return false
+      }
+      unboundId = key
+    }
+    if (refuse(id ?? unboundId ?? session.cacheKey, data)) {
+      notifyTerminalInputNotSent(session.deps.tabId)
+    }
+    return true
+  }
+}
+
 export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
+  session.dropsInput = paneInputGuard(session)
   const staleMouseTrackingGuard = createSessionStaleMouseTrackingGuard(session)
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {
@@ -88,19 +224,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       session.sendDesktopQueryReplyImmediate(data)
       return
     }
-    // Account switches change runtime auth; block stale-pane typing until restart, using persisted IDs during unbound reconnect windows.
-    if (
-      isCodexPaneStale({
-        tabId: session.deps.tabId,
-        worktreeId: session.deps.worktreeId,
-        panePtyId: currentPtyId
-      })
-    ) {
-      session.clearPendingTerminalInputIntent()
-      return
-    }
-    // Mobile driver lock withholds desktop input until explicit Take back restores input and dimensions.
-    if (currentPtyId && isPtyLocked(currentPtyId)) {
+    if (isPaneInputBlocked(session)) {
       session.clearPendingTerminalInputIntent()
       return
     }
@@ -116,16 +240,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       // disabling the mode would permanently silence focus events on resume.
       return
     }
-    // Reply to device queries before blocking stale-line tails; dropping replies hangs TUIs, but replaying a replaced shell’s partial command could execute its suffix (#10065).
-    if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data)) {
-      session.clearPendingTerminalInputIntent()
-      return
-    }
-    if (
-      wasUserInput &&
-      !isXtermMouseReport(data) &&
-      session.interruptedLine.shouldDropTyped(data)
-    ) {
+    if (session.dropsInput(currentPtyId, data, wasUserInput)) {
       session.clearPendingTerminalInputIntent()
       return
     }
@@ -151,7 +266,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
         session.interruptStatusBaselineSequence += 1
       }
       const capturedBaselineSequence = session.interruptStatusBaselineSequence
-      session.claimViewportForUserActivity(data)
+      session.viewportClaim.claimForUserActivity(data)
       if (acknowledgedIntent === 'ctrl-c') {
         // Async acknowledgments must not delay fresh inference after cancelling an oversized line.
         session.cancelSuspendedShellCommandInference()
@@ -189,7 +304,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     }
     if (intent) {
       session.predictiveEcho?.onBoundaryInput()
-      session.claimViewportForUserActivity(data)
+      session.viewportClaim.claimForUserActivity(data)
       if (session.transport.sendInput(data, inputKind)) {
         if (wasUserInput) {
           recordAdmittedTerminalUserInput()
@@ -203,7 +318,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       session.clearPendingTerminalInputIntent()
       return
     }
-    session.claimViewportForUserActivity(data)
+    session.viewportClaim.claimForUserActivity(data)
     const sent = session.predictiveEcho?.isRemote()
       ? session.predictiveEcho.runForwardedInput(() => session.transport.sendInput(data, inputKind))
       : session.transport.sendInput(data, inputKind)
@@ -225,7 +340,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
   // Bind once so provenance survives deferred input without allocating per-keystroke closures.
   const forwardUserInput = (data: string): void => session.forwardPtyInput(data, true)
   const forwardUnclassifiedInput = (data: string): void => session.forwardPtyInput(data, false)
-  session.onDataDisposable = subscribeToTerminalInputData(
+  const subscription = subscribeToTerminalInputData(
     session.pane.terminal,
     (rawData, wasUserInput) => {
       // Rescale before deferral so the report uses the geometry xterm measured the click on.
@@ -238,6 +353,13 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       forward(data)
     }
   )
+  session.onDataDisposable = {
+    hasUserInputSignal: subscription.hasUserInputSignal,
+    dispose() {
+      startingPanes.delete(session)
+      subscription.dispose()
+    }
+  }
   session.imeCompositionRouteDisposable = installTerminalImeCompositionRoute({
     terminalElement: session.pane.terminal.element,
     terminal: session.pane.terminal,

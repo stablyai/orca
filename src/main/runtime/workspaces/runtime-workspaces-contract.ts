@@ -9,8 +9,10 @@ import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { RuntimeProjects } from '../repositories/runtime-projects-contract'
 import type { RuntimeRemoteFetchController } from '../repositories/runtime-remote-fetch-controller'
 import type { RestoredPanes } from '../session-lifecycle/restored-panes-contract'
+import type { StructuredChatHost } from '../session-tabs/chat/structured-chat-host-contract'
 import type { SessionTabLists } from '../session-tabs/publication/session-tab-lists-contract'
 import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
+import type { TerminalQueries } from '../terminal/query/terminal-queries-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../workspace-layout/workspace-layouts-contract'
@@ -65,6 +67,8 @@ export type RuntimeWorkspacesDeps = {
   bots: RuntimeBots
   layout: WorkspaceLayouts
   tabs: SessionTabLists
+  queries: TerminalQueries
+  chatHost: StructuredChatHost
   restoredPanes: RestoredPanes
   resume: AgentResume
   stops: TerminalStops
@@ -72,42 +76,3 @@ export type RuntimeWorkspacesDeps = {
   workspaceRemoval: WorkspaceRemoval
   projects: RuntimeProjects
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_WORKSPACES_API = [
-  'activateManagedWorktree',
-  'adoptManagedProvisionedRoot',
-  'archiveManagedWorktree',
-  'assertNoLiveChildWorker',
-  'beforeEditorSave',
-  'clearOptimisticReconcileToken',
-  'describeRecipeWorkspaceEnvironments',
-  'finishInterruptedWorktreeRemovals',
-  'getTerminalSleepClientEventSnapshot',
-  'holdWorkspaceVmOpen',
-  'noteWorkspaceReopened',
-  'notifyWorkspaceSleep',
-  'ownsRecipeWorkspaceRemoval',
-  'persistManagedWorktreeSortOrder',
-  'prefetchManagedWorktreeCreateBase',
-  'probeWorktreeDrift',
-  'remoteFetches',
-  'removeManagedWorktree',
-  'removeRecipeWorkspace',
-  'removeRecipeWorkspaceVm',
-  'resolveManagedMrBase',
-  'resolveManagedPrBase',
-  'resolveWorktreeRemovalTarget',
-  'restoreArchivedWorktree',
-  'savedTabsForWorktree',
-  'setRecipeWorkspaceRemoval',
-  'sleepManagedWorktree',
-  'sleepWorkspaces',
-  'stopLocalWorkspaceChats',
-  'suspendWorkspaceVm',
-  'updateManagedWorktreeMeta',
-  'wakeWorkspaceVm',
-  'workspaceLifecycle',
-  'workspaceSleepPlatform',
-  'workspaceVmState'
-] as const

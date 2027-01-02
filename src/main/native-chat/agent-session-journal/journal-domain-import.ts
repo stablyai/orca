@@ -8,8 +8,8 @@ import type {
   AgentJournalAcceptanceReceipt,
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { compareAgentJournalItems } from '../../../shared/agent-session/journal/agent-session-journal-position'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import { restoreJournal } from './replay/journal-open'
 import { journalLegacyChatRevision } from './database/journal-legacy-source'
 import { failLoadOnUnloadableJournal } from './replay/journal-open-failure'

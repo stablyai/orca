@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type {
   BrowserPasswordSavePrompt,
   BrowserPasswordSavePromptResponse
-} from '../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
 import type { BrowserPasswordSucceededLogin } from './browser-password-login-tracker'
 import { decideBrowserPasswordSave } from './browser-password-save-decision'
@@ -27,7 +27,7 @@ type PendingPrompt = {
 // Chrome keeps the save offer reachable from the key icon until the user moves on; five minutes here.
 const SAVE_PROMPT_TTL_MS = 5 * 60 * 1000
 
-// Why main keeps the password: the renderer only ever learns the site and username of an offer.
+// Why main keeps the password: the renderer only ever learns the site and usernames of an offer.
 const prompts = new Map<string, PendingPrompt>()
 
 /** Offers to save or update a login that worked, returning the created prompt id if shown. */
@@ -54,6 +54,7 @@ export function offerBrowserPasswordSave(input: {
   const decision = decideBrowserPasswordSave({
     username: login.username,
     password,
+    currentPassword: login.capture.newPassword ? login.capture.password : null,
     formKind: login.capture.kind,
     saved
   })
@@ -73,12 +74,20 @@ export function offerBrowserPasswordSave(input: {
       closePrompt(promptId)
     }
   }
+  const inferredUpdate = decision.kind === 'update' && Boolean(decision.inferredUsername)
+  const canEditUsername = decision.kind === 'save' || inferredUpdate
+  const savedUsernames =
+    canEditUsername && matches.value.exact.length > 0
+      ? matches.value.exact.map((entry) => entry.username)
+      : undefined
   const prompt: BrowserPasswordSavePrompt = {
     promptId: randomUUID(),
     browserPageId: context.browserPageId,
     origin: login.origin,
     username: decision.username,
-    mode: decision.kind
+    mode: decision.kind,
+    ...(inferredUpdate ? { usernameEditable: true } : {}),
+    ...(savedUsernames ? { savedUsernames } : {})
   }
   prompts.set(prompt.promptId, {
     prompt,
@@ -132,9 +141,23 @@ export function respondToBrowserPasswordSavePrompt(
   if (response.action === 'never') {
     return vault.addNever(pending.prompt.origin).ok
   }
-  if (pending.existingEntryId) {
+  // Preserve unchanged or exact saved usernames verbatim (e.g. imported whitespace), trim other edits.
+  const submittedUsername =
+    response.username === undefined
+      ? pending.prompt.username
+      : response.username === pending.prompt.username ||
+          pending.prompt.savedUsernames?.includes(response.username)
+        ? response.username
+        : response.username.trim()
+  if (
+    pending.existingEntryId &&
+    (!pending.prompt.usernameEditable || submittedUsername === pending.prompt.username)
+  ) {
     return vault.updatePassword(pending.existingEntryId, pending.password).ok
   }
-  const username = (response.username ?? pending.prompt.username).trim()
-  return vault.add({ origin: pending.prompt.origin, username, password: pending.password }).ok
+  return vault.add({
+    origin: pending.prompt.origin,
+    username: submittedUsername,
+    password: pending.password
+  }).ok
 }

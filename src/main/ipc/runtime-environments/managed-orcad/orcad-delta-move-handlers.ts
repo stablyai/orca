@@ -1,13 +1,13 @@
-import { ipcMain } from 'electron'
 /** IPC for a host an older build changed after conversion: move its newer projects, or keep the server's. */
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   OrcadDeltaMovePreview,
   OrcadDeltaMoveResult
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { requireManagedOrcadInfrastructure } from '../../../managed-server/lifecycle/orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from '../../../managed-server/lifecycle/orcad-managed-tunnel'
+import { answeringManagedOrcadServer } from '../../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import {
   keepOrcadServerVersion,
   runOrcadDeltaMove
@@ -20,12 +20,12 @@ import {
 } from '../../../managed-server/lifecycle/orcad-runtime-conversion-wiring'
 import { enableMovedOrcadAutomationsForTarget } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-moved-automations'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
-import { publishResolvedChangedHostStatus } from './runtime-environment-managed-tunnel'
+import { publishResolvedChangedHostStatus } from '../../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
 import { runTargetLifecycle } from '../../../ssh/targets/ssh-target-lifecycle-queue'
 
 export function registerOrcadDeltaMoveHandlers(
   getUserDataPath: () => string,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'runtimeEnvironments:previewOrcadDeltaMove',
@@ -55,7 +55,9 @@ export function registerOrcadDeltaMoveHandlers(
         environment,
         connectDestination: async () =>
           orcadMigrationDestinationFor(
-            await ensureOrcadManagedTunnel(userDataPath, environment.id)
+            await answeringManagedOrcadServer(
+              await ensureOrcadManagedTunnel(userDataPath, environment.id)
+            )
           ),
         censusHost: censusHostRelayTerminalsFor(target),
         runTargetLifecycle

@@ -1,9 +1,9 @@
-import { observeEnvironmentStoreReads } from '../../../shared/remote-runtime/host-store/runtime-environment-store-read-observation'
+import { observeEnvironmentStoreReads } from '#shared/remote-runtime/host-store/runtime-environment-store-read-observation'
 import { readAgentSenderGeneration } from './runtime-agent-sender-history-triggers'
 import type { Dependencies } from './runtime-agent-sender-dependencies'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentSenderPublication } from '../../../shared/orchestration/mailbox/agent-sender-associations'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentSenderPublication } from '#shared/orchestration/mailbox/agent-sender-associations'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { tolerant } from './agent-sender-row-decoding'
 
@@ -12,7 +12,7 @@ export type AgentSenderPrincipal = AgentSenderPublication['principals'][number]
 const environmentRow = lazyZodSchema(() => z.object({ environmentId: z.string() }))
 
 /** One principal per paired peer, not one route per federated Dispatch ever made. */
-export async function readAgentSenderPrincipals(
+async function readAgentSenderPrincipals(
   db: OrchestrationDb,
   principal: (
     environmentId: string
@@ -28,7 +28,7 @@ export async function readAgentSenderPrincipals(
   return peers.filter((peer): peer is AgentSenderPrincipal => peer !== undefined)
 }
 
-export async function prepareAgentSenderPrincipals(
+async function prepareAgentSenderPrincipals(
   deps: Dependencies,
   cached: {
     db: OrchestrationDb | null

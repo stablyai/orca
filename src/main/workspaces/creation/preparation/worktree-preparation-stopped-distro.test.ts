@@ -1,12 +1,23 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { git } from '../../../git/worktrees/catalog/core-worktree-repo.test-fixture'
 import type * as WorktreeRecords from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import { trackWslDistroSeenRunning } from '../../../wsl/discovery/wsl-distro-seen-running'
+import {
+  holdWslDistroStopped,
+  resetWslStoppedDistroHoldsForTests
+} from '../../../wsl/filesystem/wsl-stopped-distro-hold'
+import {
+  noteWslBridgeOffline,
+  resetWslBridgeOfflineForTests
+} from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { prepareLocalWorktreeRootUnlessStopped } from '../worktree-root-preparation'
 import {
   _resetWorktreeCreatePreparationsForTests,
   consumePreparedWorktreeCreate,
@@ -15,6 +26,7 @@ import {
 import { preparationPathKey } from './worktree-create-preparation-claim'
 import { discardRepoPreparations } from './worktree-create-preparation-pool'
 import { releaseWorktreeCreatePreparationsForRepo } from './worktree-create-preparation-project-removal'
+import { prepareUnlessDistroStopped } from './worktree-preparation-stopped-distro'
 
 const linked = vi.hoisted((): { inStoppedDistro: boolean; asked: number } => ({
   inStoppedDistro: false,
@@ -27,6 +39,15 @@ vi.mock('../../../git/worktrees/catalog/worktree-list-from-records', async (impo
     return linked.inStoppedDistro
   }
 }))
+const touched = vi.hoisted((): string[] => [])
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  return {
+    ...fs,
+    mkdir: async (path: string, options?: { recursive: boolean }) =>
+      path.startsWith('\\\\') ? void touched.push(path) : fs.mkdir(path, options)
+  }
+})
 installRealWorkerThreadChildProcesses()
 
 let root = ''
@@ -114,4 +135,35 @@ it('leaves a crashed checkout of a removed project while a linked worktree is in
 
   releaseWorktreeCreatePreparationsForRepo(store, repo)
   await vi.waitFor(() => expect(prepared()).toEqual([]), { timeout: 10_000 })
+})
+
+it('leaves a location for new worktrees in a stopped or offline distro alone in the background', async () => {
+  const location = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\trees'
+  const drive: Repo = { ...repo, path: 'C:\\src\\app', worktreeBasePath: location }
+  const work = async () => {
+    touched.length = 0
+    await prepareLocalWorktreeRootUnlessStopped(store, drive)
+    const args = { repoPath: drive.path, baseBranch: 'main', canonicalBase: 'main', options: {} }
+    await prepareUnlessDistroStopped({ ...args, workspaceRoot: location }, async () => {
+      touched.push('spare checkout')
+    })
+    return touched
+  }
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  const running = trackWslDistroSeenRunning('Ubuntu')
+  try {
+    holdWslDistroStopped('Ubuntu')
+    expect(await work()).toEqual([])
+    resetWslStoppedDistroHoldsForTests()
+    running.note()
+    expect(await work()).toEqual([location, 'spare checkout'])
+    noteWslBridgeOffline(true)
+    expect(await work()).toEqual([])
+  } finally {
+    running.release()
+    Object.defineProperty(process, 'platform', platform)
+    resetWslBridgeOfflineForTests()
+    resetWslStoppedDistroHoldsForTests()
+  }
 })

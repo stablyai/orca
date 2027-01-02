@@ -1,10 +1,10 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { translateMain } from '../../i18n/main-i18n'
-import { formatUncHostForDisplay, normalizeUncHostKey } from '../../../shared/file-access/unc-host'
+import { formatUncHostForDisplay, normalizeUncHostKey } from '#shared/file-access/unc-host'
 import type { ShellCorePort } from './shell-core-port'
 
-export type UncHostConfirmDecision = 'allow-once' | 'always-allow' | 'cancel'
+type UncHostConfirmDecision = 'allow-once' | 'always-allow' | 'cancel'
 
 export function registerShellUncConfirmationHandler(
   core: Pick<ShellCorePort, 'approveUncHost'>,

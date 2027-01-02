@@ -1,21 +1,17 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type {
-  ProjectConfig,
-  ProjectSecretDeclaration
-} from '../../../../shared/project/project-config-types'
-import type { ProjectSecretBindingSummary } from '../../../../shared/project/secrets/project-secret-types'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { ProjectSecretsReadinessResponse } from '../../../../shared/rpc-contract/projects/project-rpc-results'
+import { orLostAnswer } from '#shared/backend/backend-document-ipc'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectConfig, ProjectSecretDeclaration } from '#shared/project/project-config-types'
+import type { ProjectSecretBindingSummary } from '#shared/project/secrets/project-secret-types'
+import type { ProjectSecretsReadinessResponse } from '#shared/rpc-contract/projects/project-rpc-results'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getProjectSetupRuntimeTarget } from '@/store/projects/project-host-routing'
 
 export function isProjectSecretsMethodUnsupportedError(error: unknown): boolean {
-  return hasRuntimeRpcErrorCode(error, 'method_not_found')
+  return isMethodMissing(error, HOSTS_BEFORE.v1_4_292)
 }
 
-export type ProjectSecretBindingWriteArgs = Parameters<
-  typeof window.api.projects.setSecretBinding
->[0]
+type ProjectSecretBindingWriteArgs = Parameters<typeof window.api.projects.setSecretBinding>[0]
 
 function resolveTarget(hostId?: ExecutionHostId) {
   return hostId ? getProjectSetupRuntimeTarget(hostId) : ({ kind: 'local' } as const)
@@ -57,30 +53,35 @@ export async function syncProjectConfigToRemoteHost(
 
 export async function setProjectSecretBinding(
   args: ProjectSecretBindingWriteArgs,
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId,
+  beforeSend?: () => void
 ): Promise<ProjectSecretBindingSummary> {
   const target = resolveTarget(hostId)
   if (target.kind === 'local') {
-    return window.api.projects.setSecretBinding(args)
+    return orLostAnswer(window.api.projects.setSecretBinding(args))
   }
-  const res = await callRuntimeRpc(target, 'project.setSecretBinding', args, { timeoutMs: 15_000 })
+  const res = await callRuntimeRpc(target, 'project.setSecretBinding', args, {
+    timeoutMs: 15_000,
+    beforeSend
+  })
   return res.binding
 }
 
 export async function deleteProjectSecretBinding(
   projectId: string,
   name: string,
-  hostId?: ExecutionHostId
+  hostId?: ExecutionHostId,
+  beforeSend?: () => void
 ): Promise<boolean> {
   const target = resolveTarget(hostId)
   if (target.kind === 'local') {
-    return window.api.projects.deleteSecretBinding({ projectId, name })
+    return orLostAnswer(window.api.projects.deleteSecretBinding({ projectId, name }))
   }
   const res = await callRuntimeRpc(
     target,
     'project.deleteSecretBinding',
     { projectId, name },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, beforeSend }
   )
   return res.deleted
 }

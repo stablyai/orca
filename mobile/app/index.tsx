@@ -1,3 +1,3 @@
-import { MobileHomeScreen } from '../src/home/MobileHomeScreen'
+import { HomeRoute } from '../src/home/HomeRoute'
 
-export default MobileHomeScreen
+export default HomeRoute

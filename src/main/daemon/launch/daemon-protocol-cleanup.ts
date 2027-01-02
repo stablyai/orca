@@ -2,7 +2,10 @@ import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
-import { DaemonHelloTimeoutError } from '../transport/client/daemon-client-hello-handshake'
+import {
+  DaemonConnectTimeoutError,
+  DaemonHelloTimeoutError
+} from '../protocol/daemon-connection-error'
 import * as adoption from './daemon-endpoint-adoption'
 import * as exitWait from './daemon-endpoint-exit-wait'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
@@ -13,10 +16,12 @@ import {
   IDLE_ERROR_EXIT_WAIT_MS,
   requestIdleRetirement
 } from './daemon-idle-retirement'
+import { SilentDaemonAnsweredError } from './silent-daemon'
 import { stopRecordedDaemon } from './daemon-recorded-owner-stop'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import * as probes from './daemon-cleanup-probes'
+import { settleRetiredProviderRelayStart } from '../../provider-relay/provider-relay-ownership'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
@@ -62,8 +67,10 @@ export async function cleanupDaemonForProtocol(
     }
   }
 
+  let controlAnswered = false
   // A stream timeout must never authorize PID fallback after control identified a replacement.
   const assertControlIdentity = (owner: DaemonEndpointIdentity | null): void => {
+    controlAnswered = true
     if (
       (expectedOwnerPid !== undefined && owner?.pid !== expectedOwnerPid) ||
       (typeof expectedOwner === 'object' && (!owner || !sameEndpointIdentity(expectedOwner, owner)))
@@ -74,6 +81,9 @@ export async function cleanupDaemonForProtocol(
       throw new adoption.DaemonEndpointOwnershipError(
         'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
       )
+    }
+    if (options?.onlyIfSilent) {
+      throw new SilentDaemonAnsweredError('Daemon cleanup aborted: the silent daemon answered')
     }
   }
   const client =
@@ -110,6 +120,10 @@ export async function cleanupDaemonForProtocol(
         return { cleaned: false, killedCount: 0, idleOutcome: 'busy' }
       }
       didRequestShutdown = true
+      if (owner) {
+        // Only this answer proves no relay is left; an agent can outlive a daemon that just died.
+        settleRetiredProviderRelayStart(owner.launchNonce)
+      }
       options?.onShutdownAccepted?.()
     } else {
       ;({ killedCount, killedRelayCount } = await countRunningWork(client))
@@ -150,7 +164,8 @@ export async function cleanupDaemonForProtocol(
       idleTransportFailed = true
     } else {
       const ownedTimeout =
-        error instanceof DaemonHelloTimeoutError &&
+        (error instanceof DaemonHelloTimeoutError ||
+          (error instanceof DaemonConnectTimeoutError && !controlAnswered)) &&
         typeof expectedOwner === 'object' &&
         options?.ownedLaunchNonce === expectedOwner.launchNonce &&
         beforeProbe &&
@@ -174,7 +189,8 @@ export async function cleanupDaemonForProtocol(
           tokenPath,
           protocolVersion,
           recordedOwner: beforeProbe?.owner ?? null,
-          requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined
+          requiredLaunchNonce: ownedTimeout ? options?.ownedLaunchNonce : undefined,
+          isSilentAtRestart: Boolean(ownedTimeout) && !controlAnswered
         },
         isTargetKnownExited,
         killedRelayCount,

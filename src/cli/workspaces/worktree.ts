@@ -5,23 +5,16 @@ import {
   worktreeSetSelectorNextSteps
 } from './worktree-selector-recovery'
 import { cliCaller } from '../automations/automation-caller-chat'
-import type {
-  RuntimeWorktreeListResult,
-  RuntimeWorktreeRecord,
-  RuntimeWorktreeSetResult
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
+import { refuseRemovalWithHiddenEdits } from './worktree-removal-hidden-edits'
 import { requestWorktreeRemoval } from './worktree-removal-request'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
-import {
-  annotateOmittedHostScope,
-  type WithAnnotatedHostScope
-} from '../hosts/omitted-host-scope-selectors'
+import { annotateOmittedHostScope } from '../hosts/omitted-host-scope-selectors'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   getOptionalPositiveIntegerFlag,
@@ -64,6 +57,7 @@ import {
   createWorktreeIdempotently,
   readWorktreeCreateRetryRequestFlag
 } from './worktree-create-idempotency'
+import { resolveCallerHeadBaseBranch } from './caller-head-base-branch'
 import { assertGitLabLinkFlagProjectsMatch } from './worktree-gitlab-link-context'
 import {
   assertReferenceWritesSupported,
@@ -88,25 +82,22 @@ function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
   'worktree list': async ({ flags, client, json }) => {
-    const result = await client.call<WithAnnotatedHostScope<RuntimeWorktreeListResult>>(
-      'worktree.list',
-      {
-        repo: getOptionalStringFlag(flags, 'repo'),
-        limit: getOptionalPositiveIntegerFlag(flags, 'limit')
-      }
-    )
+    const result = await client.call('worktree.list', {
+      repo: getOptionalStringFlag(flags, 'repo'),
+      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+    })
     await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatWorktreeList)
   },
   'worktree show': async ({ flags, client, cwd, json }) => {
-    const result = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const result = await client.call('worktree.show', {
       worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client),
       matchFolderWorkspaces: true
     })
     printResult(await annotateShown(client, result), json, formatWorktreeShow)
   },
   'worktree current': async ({ client, cwd, json }) => {
-    const result = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const result = await client.call('worktree.show', {
       worktree: await resolveCurrentWorktreeSelector(cwd, client, 'current')
     })
     printResult(await annotateShown(client, result), json, formatWorktreeShow)
@@ -117,7 +108,6 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
     const branchNameOverride = getPresentStringFlag(flags, 'branch')
-    const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
     const reviewLinks = getReviewTargetLinkFlags(flags)
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE || undefined
     const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
@@ -165,6 +155,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
           }
         )
     await assertGitLabLinkFlagProjectsMatch(flags, client, repoTarget)
+    const baseFlag = getPresentNonBlankStringFlag(flags, 'base-branch')
+    const baseBranch = cwdContext.repoId
+      ? await resolveCallerHeadBaseBranch(baseFlag, cwd)
+      : baseFlag
     const linkedItems = referenceInputs
       ? await resolveReferenceInputs(context, referenceInputs)
       : undefined
@@ -238,14 +232,14 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     }
     await assertGitLabLinkFlagProjectsMatch(flags, client, { worktree })
     const parentFields = await resolveSetParentFields(flags, cwd, client)
-    const pending = callNamingParentEnvironment<RuntimeWorktreeSetResult>(client, 'worktree.set', {
+    const pending = callNamingParentEnvironment(client, 'worktree.set', {
       worktree,
       displayName: getOptionalStringFlagAllowingEmpty(flags, 'display-name'),
       ...reviewLinks,
       ...linearIssueLink,
       // An explicit empty value clears the stored comment.
       comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
-      workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
+      workspaceStatus: getPresentNonBlankStringFlag(flags, 'workspace-status'),
       ...readFlags,
       ...parentFields,
       noParent: flags.get('no-parent') === true
@@ -270,7 +264,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     if (await removeIfFolderWorkspace(client, flags, worktree, json)) {
       return
     }
-    const resolved = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const resolved = await client.call('worktree.show', {
       worktree
     })
     const hostId = resolved.result.worktree.hostId
@@ -287,13 +281,17 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
+    const force = flags.get('force') === true
+    if (!force) {
+      await refuseRemovalWithHiddenEdits(client, worktree, resolved.result.worktree)
+    }
     const result = await requestWorktreeRemoval(
       client,
       {
         worktree,
         hostId,
         ...(caller ? { caller } : {}),
-        force: flags.get('force') === true,
+        force,
         deleteBranch: flags.get('delete-branch') === true,
         runHooks: flags.get('run-hooks') === true,
         // Archive failure waivers protect user data separately from --force's PTY-stop waiver.

@@ -1,23 +1,24 @@
 import { lstat } from 'node:fs/promises'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { findExistingWorktreeSymlinkPaths } from '../../git/worktrees/content-paths/worktree-symlink-detection'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { resolveWorktreeHostPath } from '../../../shared/git/metadata/git-metadata-path'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
   gitExecOptions,
   WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS,
   type WorktreeRemovalPreflightOptions
 } from '../../git/worktrees/worktree-operation-options'
+import { ensureCheckoutDeletable } from '../../filesystem/undeletable-folder'
 import { hasLinkedWorktreeSubmoduleStore } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import {
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
-} from '../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { isOrphanCompatiblePreflightError } from '../paths/worktree-logic'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import {
   authorizeWindowsCheckout,
@@ -34,7 +35,7 @@ import {
   type AcceptedCheckoutGuard
 } from './worktree-removal-gitdir-identity'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 
 /** A present `.git` marker proves the folder is there and pins which checkout the removal accepted. */
 export async function probeForcedWslCheckout(
@@ -66,7 +67,7 @@ function valueOf<T>(result: PromiseSettledResult<T>): T {
   return result.value
 }
 
-export type RegisteredWorktreeRemovalReads = {
+type RegisteredWorktreeRemovalReads = {
   worktrees: readonly GitWorktreeInfo[]
   /** Throws the read's own refusal, so the caller keeps deciding in order: listing, lock, identity, submodules. */
   guard: () => AcceptedCheckoutGuard
@@ -83,6 +84,7 @@ export async function readRegisteredWorktreeForRemoval(args: {
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
   accepted?: Pick<AcceptedCheckoutGuard, 'gitdir'>
+  mounts: Promise<string[]>
   prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<RegisteredWorktreeRemovalReads> {
   const { repoPath, worktreePath, localOptions, hasLocalOptions } = args
@@ -92,11 +94,14 @@ export async function readRegisteredWorktreeForRemoval(args: {
     { ...localOptions, recognizeAnnexLink: true },
     args.accepted
   )
-  const checkForced = () =>
-    assertWorktreeCleanForRemoval(worktreePath, true, {
+  const checkForced = async () => {
+    // A submodule's folder may be a drive that no longer answers.
+    await ensureCheckoutDeletable(worktreePath, { mounts: args.mounts, skipFolders: true })
+    await assertWorktreeCleanForRemoval(worktreePath, true, {
       ...(hasLocalOptions ? localOptions : {}),
       ...(args.discardSubmoduleWork ? { discardSubmoduleWork: true } : {})
     })
+  }
   const [worktrees, guard, forcedCheck] = await Promise.allSettled([
     args.prelistedWorktrees ??
       (hasLocalOptions

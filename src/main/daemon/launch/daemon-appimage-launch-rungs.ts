@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { resolveTerminalDaemonJitRuntimePath } from './daemon-aot-runtime-relocation'
 import type { DaemonChildSpawnOptions } from './daemon-launched-child-spawn'
 
@@ -18,7 +18,7 @@ export function appImageLaunchRungs(options: DaemonChildSpawnOptions): LaunchRun
   const bunRuntimePath =
     extractedGeneration &&
     bunRuntimeOffMount(
-      resolveTerminalDaemonJitRuntimePath(options.forkEntryPath),
+      resolveTerminalDaemonJitRuntimePath(options.forkEntryPath, true),
       extractedGeneration.generationRoot
     )
   const rungs: LaunchRung[] = []

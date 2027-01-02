@@ -120,6 +120,7 @@ export async function refreshClaudeMcpSkills(
       settings: () => conn.getSettings({ timeoutMs: SETTINGS_TIMEOUT_MS }).catch(() => null),
       account: async () => meta.account,
       oauthMetadata: () => readSessionOAuthMetadata(session),
+      launch: session.initialization,
       listThroughClaude: claudeSupportsMcpApps(
         session.capabilities ?? [],
         CLAUDE_MCP_APP_CALL_CAPABILITIES

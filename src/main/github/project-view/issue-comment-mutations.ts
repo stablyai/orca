@@ -1,17 +1,18 @@
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
-import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
+import { validateSlugItemArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
 import { runRest } from './project-rest'
-import type { PRComment } from '../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type {
   GitHubProjectCommentMutationResult,
-  GitHubProjectMutationResult
-} from '../../../shared/github/projects/project-result-types'
+  GitHubProjectMutationResult,
+  GitHubProjectViewError
+} from '#shared/github/projects/project-result-types'
 import type {
   AddIssueCommentBySlugArgs,
   DeleteIssueCommentBySlugArgs,
   UpdateIssueCommentBySlugArgs
-} from '../../../shared/github/projects/project-request-types'
+} from '#shared/github/projects/project-request-types'
 
 type RawIssueCommentResponse = {
   id?: number
@@ -38,45 +39,45 @@ async function mapIssueComment(
   }
 }
 
-export async function addIssueCommentBySlug(
-  args: AddIssueCommentBySlugArgs
-): Promise<GitHubProjectCommentMutationResult> {
-  const slug = validateSlugArgs(args.owner, args.repo)
-  if (!slug.ok) {
-    return slug
-  }
-  const number = assertPositiveInt(args.number, 'number')
-  if (!number.ok) {
-    return { ok: false, error: number.error }
-  }
-  if (typeof args.body !== 'string' || !args.body.trim()) {
-    return {
-      ok: false,
-      error: {
+function commentBodyError(body: unknown): GitHubProjectViewError | null {
+  return typeof body === 'string' && body.trim()
+    ? null
+    : {
         type: 'validation_error',
         message: 'Comment body required.',
         reason: 'comment_body_required'
       }
-    }
-  }
-  const result = await runRest<RawIssueCommentResponse>(
-    [
-      '-X',
-      'POST',
-      ...githubBodyMediaHeaders(args.body),
-      `repos/${args.owner}/${args.repo}/issues/${args.number}/comments`,
-      '-H',
-      'Content-Type: application/json; charset=utf-8',
-      '--input',
-      '-'
-    ],
+}
+
+function sendCommentBody<T>(
+  args: { host?: string; body: string },
+  request: string[]
+): ReturnType<typeof runRest<T>> {
+  return runRest<T>(
+    [...request, '-H', 'Content-Type: application/json; charset=utf-8', '--input', '-'],
     undefined,
     'core',
-    {
-      ...projectGhExecOptions(args.host),
-      stdin: JSON.stringify({ body: args.body })
-    }
+    { ...projectGhExecOptions(args.host), stdin: JSON.stringify({ body: args.body }) }
   )
+}
+
+export async function addIssueCommentBySlug(
+  args: AddIssueCommentBySlugArgs
+): Promise<GitHubProjectCommentMutationResult> {
+  const valid = validateSlugItemArgs(args.owner, args.repo, args.number, 'number')
+  if (!valid.ok) {
+    return valid
+  }
+  const bodyError = commentBodyError(args.body)
+  if (bodyError) {
+    return { ok: false, error: bodyError }
+  }
+  const result = await sendCommentBody<RawIssueCommentResponse>(args, [
+    '-X',
+    'POST',
+    ...githubBodyMediaHeaders(args.body),
+    `repos/${args.owner}/${args.repo}/issues/${args.number}/comments`
+  ])
   return result.ok
     ? { ok: true, comment: await mapIssueComment(result.data, args.body) }
     : { ok: false, error: result.error }
@@ -85,54 +86,28 @@ export async function addIssueCommentBySlug(
 export async function updateIssueCommentBySlug(
   args: UpdateIssueCommentBySlugArgs
 ): Promise<GitHubProjectMutationResult> {
-  const slug = validateSlugArgs(args.owner, args.repo)
-  if (!slug.ok) {
-    return slug
+  const valid = validateSlugItemArgs(args.owner, args.repo, args.commentId, 'commentId')
+  if (!valid.ok) {
+    return valid
   }
-  const number = assertPositiveInt(args.commentId, 'commentId')
-  if (!number.ok) {
-    return { ok: false, error: number.error }
+  const bodyError = commentBodyError(args.body)
+  if (bodyError) {
+    return { ok: false, error: bodyError }
   }
-  if (typeof args.body !== 'string' || !args.body.trim()) {
-    return {
-      ok: false,
-      error: {
-        type: 'validation_error',
-        message: 'Comment body required.',
-        reason: 'comment_body_required'
-      }
-    }
-  }
-  const result = await runRest<unknown>(
-    [
-      '-X',
-      'PATCH',
-      `repos/${args.owner}/${args.repo}/issues/comments/${args.commentId}`,
-      '-H',
-      'Content-Type: application/json; charset=utf-8',
-      '--input',
-      '-'
-    ],
-    undefined,
-    'core',
-    {
-      ...projectGhExecOptions(args.host),
-      stdin: JSON.stringify({ body: args.body })
-    }
-  )
+  const result = await sendCommentBody<unknown>(args, [
+    '-X',
+    'PATCH',
+    `repos/${args.owner}/${args.repo}/issues/comments/${args.commentId}`
+  ])
   return result.ok ? { ok: true } : { ok: false, error: result.error }
 }
 
 export async function deleteIssueCommentBySlug(
   args: DeleteIssueCommentBySlugArgs
 ): Promise<GitHubProjectMutationResult> {
-  const slug = validateSlugArgs(args.owner, args.repo)
-  if (!slug.ok) {
-    return slug
-  }
-  const number = assertPositiveInt(args.commentId, 'commentId')
-  if (!number.ok) {
-    return { ok: false, error: number.error }
+  const valid = validateSlugItemArgs(args.owner, args.repo, args.commentId, 'commentId')
+  if (!valid.ok) {
+    return valid
   }
   const result = await runRest<unknown>(
     ['-X', 'DELETE', `repos/${args.owner}/${args.repo}/issues/comments/${args.commentId}`],

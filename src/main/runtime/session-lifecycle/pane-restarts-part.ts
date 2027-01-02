@@ -1,8 +1,27 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { CODEX_RESTART_RESULTS } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
+import { executionHostOfPartition } from '#shared/workspace-session/teammate-homes-session-partition'
+import { refusesPaneResume } from '../../agent-hooks/server/panes/pane-agent-identity'
+import { isCodexHistorySharedAcrossAccounts } from '../../codex-accounts/runtime-home/routing/codex-history-sharing'
+import { isWslMoveLayoutCommandRefused } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
+import { hostSelectionId } from '../../providers/accounts/host-account-mutation-queue'
+import { readCodexRestartOwner } from '../../pty/host-env/codex-restart-runtime'
+import {
+  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE
+} from '../../pty/host-env/codex-resume'
+import { currentWindowWriteAttribution } from '../../observability/window-write-attribution'
+import { track } from '../../telemetry/client'
+import { isLocalLivePty } from '../terminal/identity/terminal-pane-account-match'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-wait-timeout'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
-import type { RestoredPane } from '../terminal/recovery/restored-pane-start'
+import { paneStartKey, type RestoredPane } from '../terminal/recovery/restored-pane-start'
 import { InPlacePaneRestarts } from './in-place-pane-restarts'
 import type { PaneRestarts, PaneRestartsDeps } from './pane-restarts-contract'
 import { readAgentPaneForeground } from './projection/agent-pane-foreground-read'
@@ -38,10 +57,129 @@ export class PaneRestartsPart implements PaneRestarts {
   }
 
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf. */
-  restartAgentPaneInPlace(
-    ...args: Parameters<PaneRestarts['restartAgentPaneInPlace']>
+  async restartAgentPaneInPlace(
+    ...[ptyId, session, ...checks]: Parameters<PaneRestarts['restartAgentPaneInPlace']>
   ): Promise<AgentPaneRestartResult> {
-    return this.inPlaceRestarts.restart(...args)
+    const inspected = this.paneRestartAdmission.inspect(ptyId, !!session.manualMove)
+    if (!inspected.ok) {
+      return inspected
+    }
+    const joinable = session.agent === 'codex' && isLocalLivePty(inspected.pty)
+    return this.paneRestartAdmission.reserve(inspected.key, joinable ? inspected.pty : null, () =>
+      this.inPlaceRestarts.restart(inspected, session, ...checks)
+    )
+  }
+
+  /** A local Codex account change needs a confirmed exit before the replacement can start. */
+  async restartCodexPane(
+    command: Extract<WindowLayoutCommand, { type: 'restartPane' }>
+  ): Promise<LayoutApplyReply | null> {
+    const { host, sessions, restoredPanes, records, ptyHost, agents } = this.deps
+    const store = host.requireStore()
+    const pane = parsePaneKey(command.paneKey)
+    const tabId = 'tabId' in command ? command.tabId : null
+    if (!pane || pane.tabId !== tabId || isWslMoveLayoutCommandRefused(command, store)) {
+      return null
+    }
+    const [hostId] = sessions.sessionHostIdsOfTab(command.workspace, tabId)
+    const sharing = () => isCodexHistorySharedAcrossAccounts(store.getSettings())
+    if (!hostId || executionHostOfPartition(hostId) !== LOCAL_EXECUTION_HOST_ID) {
+      return null
+    }
+    const ref = { worktreeId: command.workspace, ...pane }
+    const key = paneStartKey(ref)
+    const admission = this.paneRestartAdmission
+    const pending = admission.restarting.get(key)
+    const pty = pending?.pty ?? records.ptysById.get(restoredPanes.storedPaneBinding(ref) ?? '')
+    if (!pty || pending === null) {
+      return null
+    }
+    const { ptyId, incarnationId } = pty
+    // Only a window's restarts pass the picker; paired clients and callers without a window do not.
+    const promptEditorChecked = currentWindowWriteAttribution() ? true : undefined
+    const start = () => {
+      const { paneKey } = command
+      if (
+        !sharing() ||
+        !isLocalLivePty(pty) ||
+        isRemoteRuntimePtyId(ptyId) ||
+        pty.worktreeId !== command.workspace ||
+        records.paneOfPty(pty).paneKey !== paneKey ||
+        ptyHost.isPtyStopRequested(ptyId)
+      ) {
+        return null
+      }
+      const readCodexSession = () => {
+        const saved = this.runningAgentPanes.savedSessionOf(pty, paneKey)
+        const identity = agents.readPaneAgentIdentity(paneKey, saved)
+        return identity && !refusesPaneResume(identity) && identity.status.agentType === 'codex'
+          ? normalizeAgentProviderSession(identity.status.providerSession)
+          : null
+      }
+      const providerSession = readCodexSession()
+      if (!providerSession) {
+        return null
+      }
+      const selected = () => hostSelectionId('codex', store.getSettings())
+      const account = selected()
+      const inspected = admission.inspect(ptyId, false)
+      return admission.reserve(key, pty, async () => {
+        const owner = await withTimeout(readCodexRestartOwner(ptyId), 5000, null)
+        if (!owner) {
+          return { ok: false, reason: 'account_preparation_failed' } as const
+        }
+        const { record, wsl } = owner
+        if (wsl || record?.selectionKey.startsWith('wsl:') || record?.accountId === account) {
+          return null
+        }
+        if (!inspected.ok) {
+          return inspected
+        }
+        const beforeStop = () =>
+          (selected() === account ||
+            (process.platform !== 'win32' &&
+              isAutomaticSwitchingOn(store.getSettings(), 'codex'))) &&
+          owner.isCurrent() &&
+          sharing() &&
+          readCodexSession()?.id === providerSession.id
+        const session = {
+          agent: 'codex',
+          providerSession,
+          pinDestination: true,
+          promptEditorChecked
+        } as const
+        return this.inPlaceRestarts.restart(inspected, session, undefined, beforeStop)
+      })
+    }
+    const running = pending?.result ?? start()
+    const result = await running
+    if (!result) {
+      return null
+    }
+    if (!pending) {
+      const outcome = result.ok
+        ? result.keptOldAccount
+          ? 'kept_old_account'
+          : result.withoutScreen
+            ? 'moved_without_screen'
+            : 'moved'
+        : result.reason
+      track('codex_restart_result', {
+        result: CODEX_RESTART_RESULTS.find((code) => code === outcome) ?? 'other'
+      })
+    }
+    if (result.ok) {
+      const { ptyId, keptOldAccount } = result
+      return { ok: true, result: { ptyId, keptOldAccount } }
+    }
+    const kept =
+      restoredPanes.ptyStillLive(ptyId, incarnationId) &&
+      !ptyHost.isPtyStopRequested(ptyId) &&
+      restoredPanes.isRestoredPaneBoundTo(ref, ptyId)
+    return {
+      ok: false,
+      code: kept ? CODEX_WINDOWS_RESTART_KEPT_RUNNING : CODEX_WINDOWS_RESTART_UNAVAILABLE
+    }
   }
 
   manualPaneRestartRefusal(
@@ -112,7 +250,7 @@ export class PaneRestartsPart implements PaneRestarts {
 }
 
 function createRestartAdmission(deps: PaneRestartsDeps): PaneRestartAdmission {
-  const { host, records, ptyHost, sessions, views, launches, resume } = deps
+  const { host, records, ptyHost, sessions, views, launches, resume, agents } = deps
   return new PaneRestartAdmission({
     terminals: {
       get: (ptyId) => records.ptysById.get(ptyId),
@@ -124,7 +262,8 @@ function createRestartAdmission(deps: PaneRestartsDeps): PaneRestartAdmission {
     commands: launches.paneRestartCommands,
     getStore: () => host.store,
     getPtyController: () => ptyHost.ptyController,
-    getWorkspaceSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId)
+    getWorkspaceSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
+    getAgentStatusRowsForPane: (paneKey) => agents.getAgentStatusRowsForPane(paneKey)
   })
 }
 
@@ -154,6 +293,10 @@ function createRunningAgentPanes(deps: PaneRestartsDeps): RunningAgentPanes {
       return handle !== undefined && orchestration.claudeAgentTeams.holdsHandle(handle)
     },
     foregroundName: (ptyId) => ptyHost.ptyController?.getForegroundProcess(ptyId).catch(() => null),
-    readForeground: (ptyId, agent) => readAgentPaneForeground(ptyHost.ptyController, ptyId, agent)
+    get restartRead() {
+      return ptyHost.ptyController?.confirmForegroundProcess ? ('retry' as const) : undefined
+    },
+    readForeground: (ptyId, agent, move) =>
+      readAgentPaneForeground(ptyHost.ptyController, ptyId, agent, move)
   }
 }

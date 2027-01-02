@@ -1,5 +1,5 @@
-import type { GitHubPreviewRefused } from '../../../shared/github/work-items/work-item-preview-refusal'
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
+import type { GitHubPreviewRefused } from '#shared/github/work-items/work-item-preview-refusal'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import type {
   GetProjectViewTableResult,
   GitHubProjectCommentMutationResult,
@@ -11,7 +11,7 @@ import type {
   ListProjectViewsResult,
   ProjectWorkItemDetailsBySlugResult,
   ResolveProjectRefResult
-} from '../../../shared/github/projects/project-result-types'
+} from '#shared/github/projects/project-result-types'
 import type {
   AddIssueCommentBySlugArgs,
   ClearProjectItemFieldArgs,
@@ -29,25 +29,25 @@ import type {
   UpdateIssueTypeBySlugArgs,
   UpdateProjectItemFieldArgs,
   UpdatePullRequestBySlugArgs
-} from '../../../shared/github/projects/project-request-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
-import type { GitHubCommentResult } from '../../../shared/github/comments/comment-types'
+} from '#shared/github/projects/project-request-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitHubCommentResult } from '#shared/github/comments/comment-types'
 import type {
   GitHubAssignableUser,
   IssueInfo
-} from '../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails,
   ListWorkItemsResult
-} from '../../../shared/github/work-items/work-item-types'
-import type { GitHubLabelListItem } from '../../../shared/github/work-items/label-colors'
+} from '#shared/github/work-items/work-item-types'
+import type { GitHubLabelListItem } from '#shared/github/work-items/label-colors'
 import type {
   GitHubCreateIssueResult,
   GitHubIssueUpdate,
   GitHubIssueUpdateResult
-} from '../../../shared/work-items/issue-mutation-types'
+} from '#shared/work-items/issue-mutation-types'
 
 export type GitHubRepoSelectorArgs = {
   repoOwnerExecutionHostId?: string
@@ -60,6 +60,7 @@ export type GithubWorkItemApi = {
   issue: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     number: number
     ownerRepo?: GitHubOwnerRepo
@@ -126,6 +127,7 @@ export type GithubWorkItemApi = {
     limit?: number
     query?: string
     page?: number
+    skipExhausted?: boolean
     noCache?: boolean
     wakeWslDistro?: boolean
   }) => Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>

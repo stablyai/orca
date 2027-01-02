@@ -11,8 +11,6 @@ import { wslApi } from './api/wsl/wsl-bridge'
 import { wslMoveApi } from './api/wsl/wsl-move-bridge'
 import { wslDriveProjectApi } from './api/wsl/wsl-drive-project-bridge'
 import { wslDriveUncConversionApi } from './api/wsl/wsl-drive-unc-conversion-bridge'
-import { pwshApi } from './api/terminal/pwsh-bridge'
-import { gitBashApi } from './api/terminal/git-bash-bridge'
 import { pluginsApi } from './api/plugins/plugins-bridge'
 import { reposApi } from './api/projects/repos-bridge'
 import { projectsApi } from './api/projects/projects-bridge'
@@ -23,8 +21,8 @@ import { worktreesApi } from './api/workspaces/worktrees-bridge'
 import { workspaceCleanupApi } from './api/workspaces/workspace-cleanup-bridge'
 import { workspaceSpaceApi } from './api/workspaces/workspace-space-bridge'
 import { workspacePortsApi } from './api/workspaces/workspace-ports-bridge'
-import { linkPreviewApi } from './api/link-preview/link-preview-bridge'
 import { ptyApi } from './api/terminal/pty-bridge'
+import { announcementsApi } from './api/diagnostics/announcements-bridge'
 import { feedbackApi } from './api/diagnostics/feedback-bridge'
 import { crashReportsApi } from './api/diagnostics/crash-reports-bridge'
 import { exportApi } from './api/document-preview/export-bridge'
@@ -80,7 +78,8 @@ import { fsApi } from './api/filesystem/fs-bridge'
 import { gitApi } from './api/source-control/git-bridge'
 import { uiApi } from './api/window-ui/ui-bridge'
 import { ownershipApi } from './api/window-ui/ownership-bridge'
-import { statsApi } from './api/diagnostics/stats-bridge'
+import { orcaAwayApi } from './api/window-ui/orca-away-bridge'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import { memoryApi } from './api/diagnostics/memory-bridge'
 import { claudeUsageApi } from './api/agent-usage/claude-usage-bridge'
 import { codexUsageApi } from './api/agent-usage/codex-usage-bridge'
@@ -132,8 +131,6 @@ const api = {
   wslMove: wslMoveApi,
   wslDriveProject: wslDriveProjectApi,
   wslDriveUnc: wslDriveUncConversionApi,
-  pwsh: pwshApi,
-  gitBash: gitBashApi,
   plugins: pluginsApi,
   repos: reposApi,
   projects: projectsApi,
@@ -144,9 +141,9 @@ const api = {
   workspaceCleanup: workspaceCleanupApi,
   workspaceSpace: workspaceSpaceApi,
   workspacePorts: workspacePortsApi,
-  linkPreview: linkPreviewApi,
   pty: ptyApi,
   feedback: feedbackApi,
+  announcements: announcementsApi,
   crashReports: crashReportsApi,
   export: exportApi,
   gh: ghApi,
@@ -208,7 +205,7 @@ const api = {
   git: gitApi,
   ui: uiApi,
   ownership: ownershipApi,
-  stats: statsApi,
+  ...(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? { orcaAway: orcaAwayApi } : {}),
   memory: memoryApi,
   claudeUsage: claudeUsageApi,
   codexUsage: codexUsageApi,

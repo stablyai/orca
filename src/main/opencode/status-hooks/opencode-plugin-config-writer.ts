@@ -4,14 +4,14 @@ import {
   resolveCanonicalPluginWritePath,
   writeCanonicalOpenCodePluginAtomically,
   writeOverlayOpenCodePluginAtomically
-} from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
+} from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
   openCodeServerPluginPaths,
   readOpenCodeFile,
   writeOpenCodeTuiPlugin,
   writeOpenCodeTuiPluginDirectory,
   type ManagedPlugin
-} from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+} from '#shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { OPENCODE_MARKER } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import { hasManagedOpenCodeAccounts } from '../accounts/opencode-managed-account-data-dirs'
 
@@ -94,7 +94,9 @@ export function writeOpenCodePluginConfig(options: {
   if (target.contents !== source) {
     writeCanonicalOpenCodePluginAtomically(nest ? paths.nested : paths.flat, source)
   }
-  if (previous.contents !== null && !previous.isLink && !previous.isForeign) {
+  // The user can link the flat file to the nested one; equal contents may be that one file.
+  const mayBeSameFile = flat.isLink && flat.contents === nested.contents
+  if (previous.contents !== null && !previous.isLink && !previous.isForeign && !mayBeSameFile) {
     rmSync(nest ? paths.flat : paths.nested, { force: true })
   }
 }

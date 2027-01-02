@@ -5,9 +5,9 @@ import {
   openClaudeStreamJsonConnection,
   type ClaudeStreamJsonLaunch
 } from '../../claude/claude-stream-json-connection'
-import type { BotToolProblem } from '../../../shared/bot-tools'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import type { BotToolProblem } from '#shared/bot-tools'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { forgetClaudeNeedsAuth } from '../../claude/configuration/claude-needs-auth-cache'
 import { claudeServerConfigs } from './bot-tools-claude'
 import type { BotToolsCli } from './bot-tools-host'
@@ -48,7 +48,7 @@ export async function claudeBotToolProblems(
     cwd: cli.folder,
     env: cli.env,
     options: {
-      settingSources: ['user', 'project', 'local'],
+      settingSources: ['user'],
       settings: { disableAllHooks: true },
       mcpServers: await claudeServerConfigs(tools.servers),
       mcpServersDelivery

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
-export type LiveInputCapture = ReturnType<typeof createLiveInputCapture>
+type LiveInputCapture = ReturnType<typeof createLiveInputCapture>
 
 // Held outside React state so a keystroke re-renders only the field that reads it, not the session.
 export function createLiveInputCapture() {

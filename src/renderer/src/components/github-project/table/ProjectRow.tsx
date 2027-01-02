@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import React from 'react'
 import { ExternalLink, Play } from 'lucide-react'
 import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
@@ -6,15 +6,15 @@ import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
-import ColumnResizeHandle from './ColumnResizeHandle'
-import { resolveWidth, type ResizeColumnPair } from './column-widths'
+import ColumnResizeHandle, { type GetPairWidths } from './ColumnResizeHandle'
+import type { ResizeColumnPair } from './column-widths'
 import ProjectCell from '../cells/ProjectCell'
 import type {
   GitHubIssueType,
   GitHubProjectField,
   GitHubProjectFieldMutationValue,
   GitHubProjectRow as GitHubProjectRowType
-} from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 const PROJECT_FROZEN_COLUMN_SURFACE_CLASS =
@@ -25,8 +25,7 @@ const PROJECT_FROZEN_COLUMN_HOVER_SURFACE_CLASS =
 type Props = {
   row: GitHubProjectRowType
   fields: GitHubProjectField[]
-  gridTemplate: string
-  widths: Readonly<Record<string, number>>
+  getPairWidths: GetPairWidths
   onResizeColumn: ResizeColumnPair
   editable: boolean
   onOpenDialog?: () => void
@@ -44,8 +43,7 @@ type Props = {
 export default function ProjectRow({
   row,
   fields,
-  gridTemplate,
-  widths,
+  getPairWidths,
   onResizeColumn,
   editable,
   onOpenDialog,
@@ -77,7 +75,7 @@ export default function ProjectRow({
         'group group/project-row grid min-h-10 items-stretch gap-3 border-b border-border/30 px-3 hover:bg-accent/60',
         disabled && 'opacity-60'
       )}
-      style={{ gridTemplateColumns: gridTemplate }}
+      style={{ gridTemplateColumns: 'inherit' }}
     >
       {fields.map((f, idx) => {
         const next = fields[idx + 1]
@@ -120,8 +118,7 @@ export default function ProjectRow({
                 columnIndex={idx}
                 fieldId={f.id}
                 nextFieldId={next.id}
-                currentWidth={resolveWidth(f, idx, widths)}
-                nextWidth={resolveWidth(next, idx + 1, widths)}
+                getPairWidths={getPairWidths}
                 onResize={onResizeColumn}
               />
             ) : null}
@@ -130,7 +127,7 @@ export default function ProjectRow({
       })}
       <div
         className={cn(
-          'flex items-center justify-end gap-1 can-hover:opacity-0 transition group-hover:opacity-100',
+          'flex items-center justify-end gap-1 can-hover:opacity-0 transition group-hover:opacity-100 has-[:focus-visible]:opacity-100',
           // The pointer leaves the row for the menu; its control stays drawn above it.
           sendTarget && 'has-[[data-state=open]]:opacity-100'
         )}

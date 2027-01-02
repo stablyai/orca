@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { AUTOMATION_RUN_FAILURE_COPY as EN } from '../../../../../shared/automations/history/automation-run-failure-copy'
+import { AUTOMATION_RUN_FAILURE_COPY as EN } from '#shared/automations/history/automation-run-failure-copy'
 
 // Why: the prompt is an internal detector id; people need to know what the agent is waiting for.
 export function blockedAgentText(prompt: string, agentLabel: string | undefined): string {

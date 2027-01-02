@@ -1,17 +1,17 @@
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
-import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
+import type { WorkerObservationRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
 import { readArchivedWorkerOutput } from '../../rpc/methods/orchestration/worker/output/worker-archive-read'
 import { OrchestrationError } from '../orchestration-error'
 
 export async function readRemoteAttachmentArchive(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  runtime: WorkerObservationRuntime
   attachment: RemoteDispatchAttachmentRow
   source?: 'auto' | 'transcript' | 'terminal'
   cursor?: string | number
   limit?: number
   liveness?: 'live' | 'unverifiable' | 'exited'
 }) {
-  const db = args.runtime.getOrchestrationDb()
+  const db = args.runtime.parts.orchestration.getOrchestrationDb()
   const archive = db.terminalArchives.getWorkerTerminalArchive(args.attachment.dispatch_id)
   if (!archive || !args.attachment.terminal_handle) {
     return null

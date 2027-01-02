@@ -6,6 +6,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -16,19 +17,19 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { formatBytes } from '#shared/text/format-bytes'
 import {
   GENERAL_WORKSPACE_CLEANUP_RULE_KEYS,
   hasEnabledGeneralWorkspaceCleanupRule,
   normalizeWorkspaceCleanupRules,
   type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupPreviewRow
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
 import { applyWorkspaceCleanupRules } from './workspace-cleanup-apply-result'
@@ -93,6 +94,7 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
   const [applying, setApplying] = useState(false)
   const next = useMemo(() => applyDraft(current, draft), [current, draft])
   const dirty = JSON.stringify(current) !== JSON.stringify(next)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => dirty)
   const checkingRequired = mayDeleteMore(current, next)
   const previewRules = useWorkspaceCleanupRulesPreview(localOwner)
   const preview = useWorkspaceCleanupSetupPreviews({
@@ -248,6 +250,8 @@ export default function WorkspaceCleanupSetupDialog(): React.JSX.Element {
         className="flex max-h-[calc(100dvh-3rem)] flex-col overflow-hidden"
         busy={applying}
         showCloseButton={!applying}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
       >
         <DialogHeader className="mx-5 mt-5 mb-2 shrink-0 text-left">
           <DialogTitle>

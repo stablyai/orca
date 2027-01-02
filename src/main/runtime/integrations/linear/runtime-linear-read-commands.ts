@@ -1,16 +1,13 @@
-import { clampLinearIssueListLimit } from '../../../../shared/linear/issue-read-limits'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 import { requireConnectedWorkspaces } from '../../../linear/issues/context/linear-connected-workspaces'
 import { readLinearIssueContext } from '../../../linear/issues/context/read-issue-context'
 import { searchLinearIssuesForAgents } from '../../../linear/issues/context/issue-context-resolution'
-import type {
-  LinearIssueRequest,
-  LinearIssueListFilter,
-  LinearErrorCode
-} from '../../../../shared/linear/agent-access'
+import type { LinearIssueRequest, LinearIssueListFilter } from '#shared/linear/agent-access'
+import { linearWorkspaceErrorCode } from '#shared/linear/workspace-error-code'
 import { listIssues as listLinearIssues } from '../../../linear/issues/linear-issue-listing'
 import { sanitizeLinearErrorMessage } from '../../../linear/issues/context/linear-access-errors'
 import { listProjects as listLinearProjects } from '../../../linear/projects/linear-project-queries'
-import { clampLinearSearchLimit } from '../../../../shared/linear/agent-access'
+import { clampLinearSearchLimit } from '#shared/linear/agent-access'
 import { listMcpIssues } from '../../../linear/issues/mcp-issue-list'
 import {
   getTeamMembersOrThrow as getLinearTeamMembersOrThrow,
@@ -23,12 +20,12 @@ import type {
   LinearTeamListResult,
   LinearTeamMembersResult,
   LinearTeamStatesResult
-} from '../../../../shared/linear/agent-result-types'
+} from '#shared/linear/agent-result-types'
 import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
-} from '../../../../shared/linear/mcp-issue-list'
-import { linearPriorityLabel } from '../../../../shared/linear/priority-label'
+} from '#shared/linear/mcp-issue-list'
+import { linearPriorityLabel } from '#shared/linear/priority-label'
 import { mapLinearReadFailure } from './linear-read-failure'
 import { resolveLinearTeamInput } from './linear-team-resolution'
 import { getLinearTeamLabelsForWrite } from './linear-label-resolution'
@@ -194,6 +191,7 @@ export class RuntimeLinearReadCommands extends RuntimeLinearCommandBase {
       const result = await listLinearIssues(filter, limit, workspaceId, {
         teamId: team?.id,
         summaryOnly: true,
+        reportUnreadableWorkspaces: true,
         signal
       })
       if (result.items.length === 0 && !result.hasMore && !result.errors?.length) {
@@ -247,19 +245,6 @@ export class RuntimeLinearReadCommands extends RuntimeLinearCommandBase {
       throw mapLinearReadFailure(error)
     }
   }
-}
-
-function linearWorkspaceErrorCode(type: string): LinearErrorCode {
-  if (type === 'auth') {
-    return 'linear_auth_expired'
-  }
-  if (type === 'network') {
-    return 'linear_network_error'
-  }
-  if (type === 'rate_limited') {
-    return 'linear_rate_limited'
-  }
-  return 'linear_write_failed'
 }
 
 function linearTeamSummary(team: {

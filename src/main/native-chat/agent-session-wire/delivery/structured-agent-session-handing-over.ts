@@ -1,7 +1,7 @@
 // Count pending handovers and late-settlement writes as held until child/journal state catches up.
 // Nested late-settlement windows share the count without replacing the input that owns its result.
 
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { UnopenedSendJournal } from './structured-agent-session-unopened-send-withdrawal'
@@ -11,6 +11,8 @@ type HandoverJournal = AgentSessionJournal | Pick<UnopenedSendJournal, 'snapshot
 
 type HandoverInput = {
   owner: () => void
+  /** What the send carries was read: from here a client's wait for its hand-over is answered. */
+  prepared?: true
   unadmitted: boolean
   compilerPermission?: 'auto'
   signal?: AbortSignal
@@ -103,6 +105,24 @@ export function markStructuredAgentSessionInputUnadmitted(
         : {})
     })
   }
+}
+
+export function markStructuredAgentSessionHandoverPrepared(
+  journal: HandoverJournal,
+  clientMessageId: string,
+  owner: () => void
+): void {
+  const input = handingOver.get(journal)?.get(clientMessageId)?.input
+  if (input?.owner === owner) {
+    input.prepared = true
+  }
+}
+
+export function structuredAgentSessionHandoverPrepared(
+  journal: HandoverJournal,
+  clientMessageId: string
+): boolean {
+  return handingOver.get(journal)?.get(clientMessageId)?.input?.prepared === true
 }
 
 export function continuingStructuredAgentSessionCompilerPermission(

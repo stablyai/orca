@@ -1,4 +1,4 @@
-import { findTaskFolderGitMemberForPath } from '../../../shared/project/task-folder/task-folder-git-member-path'
+import { findTaskFolderGitMemberForPath } from '#shared/project/task-folder/task-folder-git-member-path'
 import type { GitRuntimeOptions } from '../../git/command-runner/git-runtime-options'
 import { hasGitChangeAtPath } from '../../git/source-control/path-change'
 import { readTrackedLetterCase } from '../../git/source-control/tracked-letter-case'

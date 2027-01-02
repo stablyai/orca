@@ -2,7 +2,7 @@ import type { ScreenCondition, TextTest } from './agent-state-rules-schema'
 
 export type TextMatcher = (text: string) => boolean
 
-type TextTerm = Extract<TextTest, { regex: string } | { contains: string }>
+export type TextTerm = Extract<TextTest, { regex: string } | { contains: string }>
 
 function compileTerm(term: TextTerm): TextMatcher {
   if ('contains' in term) {
@@ -25,7 +25,7 @@ export function compileTextTest(test: TextTest): TextMatcher {
     !none.some((matches) => matches(text))
 }
 
-export type ScreenMatcher = (screenLines: readonly string[]) => boolean
+type ScreenMatcher = (screenLines: readonly string[]) => boolean
 
 export function compileScreenCondition(screen: ScreenCondition): ScreenMatcher {
   if (!screen.rows) {

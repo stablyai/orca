@@ -7,7 +7,7 @@ import {
   isLocalPathOpenBlocked,
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
-import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
+import { getLinkSourceLocalOpenOwner } from '@/lib/browser/navigation/link-source-local-open-owner'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'

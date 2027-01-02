@@ -35,11 +35,7 @@ export function synthesizeDisconnectedSshCleanupCandidates(
       if (!worktreeId.startsWith(repoWorktreePrefix)) {
         continue
       }
-      const meta =
-        readWorktreeMetaForHost(store, worktreeId, executionHostId) ??
-        (typeof store.getWorktreeMetaForHost === 'function'
-          ? undefined
-          : store.getWorktreeMeta(worktreeId))
+      const meta = readWorktreeMetaForHost(store, worktreeId, executionHostId)
       if (isWorktreeMetaOwnedByRepo(repo, meta, repoOwnerCount)) {
         candidates.push(createDisconnectedSshCandidate(repo, scannedAt, worktreeId, meta))
       }

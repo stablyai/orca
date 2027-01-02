@@ -11,7 +11,7 @@ export type NetworkStateReport = {
  * for an unchanged network, so a repeat is not a handoff. Each host's Relay recovery dials at most
  * once per handoff.
  */
-export class ConnectivityHandoffs {
+class ConnectivityHandoffs {
   private count = 0
   private connected: boolean | undefined
   private online: boolean | undefined
@@ -30,6 +30,13 @@ export class ConnectivityHandoffs {
     }
     this.online = online
     this.type = online ? type : this.type
+  }
+
+  /** The IP changed under the same type: Android reports a VPN over cellular as CELLULAR. */
+  notePathChange(): void {
+    if (this.online === true) {
+      this.count += 1
+    }
   }
 
   current = (): number => this.count

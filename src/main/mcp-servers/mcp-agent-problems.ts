@@ -1,6 +1,6 @@
 // Agent-wide reasons Orca's servers don't reach an agent's sessions, as this host's launches last
 // learned them, for the settings page's agent rows.
-import type { McpAgentProblem, McpHostList } from '../../shared/mcp-servers/mcp-servers'
+import type { McpAgentProblem, McpHostList } from '#shared/mcp-servers/mcp-servers'
 
 const CLAUDE_BLOCKED: McpAgentProblem = {
   kind: 'blocked',

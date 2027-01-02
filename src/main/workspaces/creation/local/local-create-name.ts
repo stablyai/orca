@@ -1,15 +1,15 @@
-import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
-import { isGeneratedWorktreeCreateName } from '../../../../shared/new-workspace/worktree-create-retry-policy'
-import { createRetiredNameLookup } from '../../../../shared/worktree/naming/retired-name-registry'
+import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
+import { isGeneratedWorktreeCreateName } from '#shared/new-workspace/worktree-create-retry-policy'
+import { createRetiredNameLookup } from '#shared/worktree/naming/retired-name-registry'
 import type { BranchConflictKind } from '../../../git/refs/resolution/repo-branch-conflict'
 import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
 import {
-  getSelectedReviewBranch,
   isAllowedPushTargetRemoteConflict,
   isMatchingSelectedGitHubPr
 } from '../selected-review-branch'
 import {
-  getSelectedHostedReviewForBranch,
+  allowsImplicitBranchReuse,
+  findSelectedReview,
   resolveCandidateBranchConflict,
   resolveCreateBranchName
 } from '../worktree-create-branch'
@@ -18,7 +18,8 @@ import {
   getGeneratedWorktreeCreateCandidate,
   getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
-  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
+  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS,
+  type CompanionRepo
 } from '../worktree-create-candidates'
 import { exactNameTakenError } from '../worktree-create-exact-name'
 import { getRetiredNameRegistryForRepo } from '../../removal/retirement/worktree-name-retirement'
@@ -73,12 +74,14 @@ export async function resolveLocalCreateName(
   {
     username,
     branchSettings,
+    companions,
     base,
     reusedBranch,
     claimPath
   }: {
     username: string
     branchSettings: LocalWorktreeCreate['settings']
+    companions: readonly CompanionRepo[]
     base: LocalCreateBase
     reusedBranch: ReusedBranch | null
     /** Synchronous, so no other create can take the path between its check and its claim. */
@@ -114,7 +117,8 @@ export async function resolveLocalCreateName(
           repo.path,
           branchName,
           suffix - 1,
-          gitOptions
+          gitOptions,
+          companions
         )
       }
       const candidate = shouldRetireGeneratedName
@@ -165,8 +169,9 @@ export async function resolveLocalCreateName(
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         exactName,
         preferExistingBranch: Boolean(args.branchNameOverride || adoptedBranch),
-        allowImplicitReuse: args.branchIntent !== 'create-new' && !exactName,
-        gitOptions
+        allowImplicitReuse: allowsImplicitBranchReuse(args),
+        gitOptions,
+        companions
       })
       branchName = resolvedBranch.branchName
       taken.conflict = resolvedBranch.conflict
@@ -225,30 +230,4 @@ export async function resolveLocalCreateName(
   throw new Error(
     `Could not find an available worktree name for "${sanitizedName}". Pick a different worktree name.`
   )
-}
-
-/** The review on this branch, and whether it is the one the create selected; null when unknown. */
-async function findSelectedReview(
-  { args, repo, gitOptions }: LocalWorktreeCreate,
-  branchName: string
-): Promise<{ matchesSelected: boolean; number: number } | null> {
-  const selectedReview = getSelectedReviewBranch(args)
-  try {
-    if (selectedReview?.provider !== 'github') {
-      return await getSelectedHostedReviewForBranch(repo, branchName, args, {})
-    }
-    const existingPR = await getLocalGitHubPrForBranch(repo.path, branchName, gitOptions, {
-      number: selectedReview.number,
-      request: args,
-      preference: repo.issueSourcePreference
-    })
-    return existingPR
-      ? {
-          matchesSelected: isMatchingSelectedGitHubPr(existingPR, args, branchName),
-          number: existingPR.number
-        }
-      : null
-  } catch {
-    return null
-  }
 }

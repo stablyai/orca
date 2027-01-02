@@ -2,16 +2,17 @@ import type { OptionalStorePartsPick } from '../../persistence/loading-store/sto
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '#shared/worktree/id'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { Store } from '../../persistence/loading-store/store'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
+import { worktreesNotProvenRemoved } from '../removal/unlisted-worktree-proof'
 import { pruneWorkspaceCleanupScanSnapshots } from '../cleanup/workspace-cleanup-scan-snapshot'
 import { pruneWorkspaceSpaceAnalysisSnapshots } from '../space-analysis/workspace-space-analysis-snapshot'
 import { isLocalWorktreeScanGenerationCurrent } from './local-worktree-scan-generation'
@@ -55,7 +56,7 @@ type AuthoritativeLocalMetadataPruneArgs = {
   signal?: AbortSignal
 }
 
-export type AuthoritativeLocalMetadataPruneResult = Readonly<{
+type AuthoritativeLocalMetadataPruneResult = Readonly<{
   removedWorktreeIds: readonly string[]
   preservedMetadataCandidateIds: ReadonlySet<string>
   scanGenerationCurrent: boolean
@@ -193,12 +194,20 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   if (!generationCurrent() || !isCallerCurrent()) {
     return result([], generationCurrent())
   }
-  const missingSessionIds = sessionCandidates.flatMap(({ worktreeId, pathValue }) =>
+  let missingSessionIds = sessionCandidates.flatMap(({ worktreeId, pathValue }) =>
     presenceByPath.get(pathValue) === false ? [worktreeId] : []
   )
   let missingMetadata = probeCandidates.flatMap(({ metadata, pathValue }) =>
     presenceByPath.get(pathValue) === false ? [metadata] : []
   )
+  // The folder of an unplugged drive is missing too.
+  const kept = new Set(
+    await worktreesNotProvenRemoved(repo, [
+      ...new Set([...missingSessionIds, ...missingMetadata.map(({ worktreeId }) => worktreeId)])
+    ])
+  )
+  missingSessionIds = missingSessionIds.filter((id) => !kept.has(id))
+  missingMetadata = missingMetadata.filter(({ worktreeId }) => !kept.has(worktreeId))
   if (missingMetadata.length === 0 && missingSessionIds.length === 0) {
     return result([], generationCurrent())
   }

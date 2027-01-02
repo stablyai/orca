@@ -1,3 +1,4 @@
+import { LAUNCH_PICTURE_TARGETS_KEY } from '../bridge/app-page/launch-picture-targets-key'
 /**
  * Which of the app's stored keys the page may read and write, and how much of each.
  *
@@ -43,7 +44,9 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
   'orca:browserViewModes',
   /** Groups left on Everywhere from other pages, so an open page adds to the current list. */
-  'orca:botGroupItemsEverywhere'
+  'orca:botGroupItemsEverywhere',
+  /** The one-time line about shared bots was closed. */
+  'orca:sharedBotsNoticeSeen'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -63,7 +66,7 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:terminalSplitLayout',
   /** Terminal font, line spacing and weight. */
   'orca:terminalFontStyle',
-  /** Chat text size, font and spacing; a pinch in a chat saves here. */
+  /** Chat text size, font and spacing; a chat's Text size sheet saves here. */
   'orca:nativeChatText',
   /** The New Tab sheet's Chat or CLI pick. */
   'orca:newAgentSurface',
@@ -84,8 +87,45 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Task sources turned off in the Tasks filter. */
   'orca:hiddenTaskSources',
   /** Bot groups whose Items list was left on Everywhere. */
-  'orca:botGroupItemsEverywhere'
+  'orca:botGroupItemsEverywhere',
+  /** The one-time line about shared bots was closed. */
+  'orca:sharedBotsNoticeSeen'
 ] as const
+
+/** What the app's own pages (Home) keep. Only a page opened on an app route is sent or may write these. */
+const APP_PAGE_STORAGE_KEYS = [
+  LAUNCH_PICTURE_TARGETS_KEY,
+  'orca:homeTabOrder:v1',
+  'orca:homeBotPins:v1',
+  'orca:feedPreviewLayout:v1',
+  'orca:homeTabHost:usage',
+  'orca:homeTabHost:automations',
+  'orca:homeWorkspaceView',
+  'orca:agentListView',
+  'orca:activityItemClears:v1',
+  'orca.bots.chatFolds',
+  ...TERMINAL_SETTINGS_STORAGE_KEYS
+] as const
+
+const APP_PAGE_PATHNAMES: ReadonlySet<string> = new Set([
+  '/',
+  '/settings',
+  '/appearance-settings',
+  '/browser-settings',
+  '/native-chat-settings',
+  '/terminal-settings',
+  '/host-settings',
+  '/terminal-font-settings',
+  '/terminal-keys',
+  '/notifications',
+  '/voice-settings',
+  '/about'
+])
+
+/** The app screens a page draws; they name no computer. */
+export function isAppPagePathname(pathname: string): boolean {
+  return APP_PAGE_PATHNAMES.has(pathname)
+}
 
 /**
  * Keys added after pages stopped sharing one allowlist with every host. An older page's `init`
@@ -107,6 +147,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChat:recentMentions',
   'orca:hiddenTaskSources',
   'orca:botGroupItemsEverywhere',
+  'orca:sharedBotsNoticeSeen',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 
@@ -152,6 +193,7 @@ export function isPageStorageKey(key: string): boolean {
   }
   return (
     PAGE_STORAGE_EXACT_KEYS.some((allowed) => allowed === key) ||
+    APP_PAGE_STORAGE_KEYS.some((allowed) => allowed === key) ||
     PAGE_STORAGE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix) && key.length > prefix.length)
   )
 }
@@ -207,16 +249,16 @@ export function closedBotGroupThreadsStorageKey(hostId: string, groupId: string)
 // Host-area pages may access any workspace or group here; encoded host ids contain no colon, preventing cross-host prefix matches.
 export function isHostWorkspaceStorageKey(key: string, hostId: string): boolean {
   const scope = `${encodeURIComponent(hostId)}:`
-  return (
-    isPageStorageKey(key) &&
-    HOST_SCOPED_KEY_PREFIXES.some(
-      (prefix) => key.startsWith(prefix + scope) && key.length > prefix.length + scope.length
-    )
+  return HOST_SCOPED_KEY_PREFIXES.some(
+    (prefix) => key.startsWith(prefix + scope) && key.length > prefix.length + scope.length
   )
 }
 
 // Filter generated keys through the page’s schema bounds: an overlong workspace id must not reject the whole init frame.
 export function pageStorageKeysForRoute(hostId: string, routePathname: string): string[] {
+  if (isAppPagePathname(routePathname)) {
+    return [...APP_PAGE_STORAGE_KEYS]
+  }
   const workspace = pageRouteWorkspace(routePathname)
   const group = pageRouteScope(routePathname, 'group')
   const scoped = [

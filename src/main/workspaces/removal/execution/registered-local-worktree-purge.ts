@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import {
   assertStoredWorktreeCompanionsClean,
@@ -14,7 +14,8 @@ export function verifyLocalWorktreeCompanions(
   context: WorktreeRemovalContext,
   args: RemoveWorktreeArgs,
   path: string,
-  host: ExecutionHostId
+  host: ExecutionHostId,
+  mounts?: Promise<string[]>
 ): Promise<void> {
   return assertStoredWorktreeCompanionsClean(
     context.store,
@@ -22,7 +23,8 @@ export function verifyLocalWorktreeCompanions(
     path,
     args.force,
     host,
-    args.allowUnverifiedPtyStop
+    args.allowUnverifiedPtyStop,
+    { mounts }
   )
 }
 
@@ -44,7 +46,7 @@ export async function purgeRemovedLocalWorktree(input: {
     hostId: removalHostId
   })
   await input.cleanupPushTarget()
-  context.runtime.clearOptimisticReconcileToken(args.worktreeId)
+  context.runtime.parts.workspaces.clearOptimisticReconcileToken(args.worktreeId)
   const purgeMetadata = () =>
     removeDeletedCheckoutMetadataAndTransientState(
       context,

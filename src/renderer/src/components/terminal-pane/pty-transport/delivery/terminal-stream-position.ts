@@ -1,4 +1,4 @@
-import { advancePartialEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advancePartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { PtyDataMeta } from './pty-dispatcher'
 
 const CAN = '\x18'
@@ -204,6 +204,20 @@ function escapeTailBeforeCut(
     return ''
   }
   return advancePartialEscapeTail('', cutOff.slice(from))
+}
+
+/** True when `data`, the uncut rest of a chunk, begins at ground and between whole characters. */
+export function cutsAtGround(
+  data: string,
+  delivered: { data: string; midEscape?: true | 'unknown' }
+): boolean {
+  if (delivered.midEscape || !delivered.data.endsWith(data)) {
+    return false
+  }
+  const cutOff = delivered.data.slice(0, delivered.data.length - data.length)
+  return (
+    !/[\u0080-\u009f]|[\ud800-\udbff]$/.test(cutOff) && advancePartialEscapeTail('', cutOff) === ''
+  )
 }
 
 /**

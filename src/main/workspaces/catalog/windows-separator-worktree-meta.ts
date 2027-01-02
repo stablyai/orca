@@ -1,12 +1,13 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { isGitRepoKind } from '../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import {
   composeWorktreeId,
   FOLDER_WORKSPACE_INSTANCE_SEPARATOR,
   splitWorktreeId
-} from '../../../shared/worktree/id'
+} from '#shared/worktree/id'
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForRepo,
@@ -16,16 +17,16 @@ import {
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { createSessionWorktreeLookup } from './session-worktree-ids-for-repo'
-import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 
 import {
   absentFields,
   bothPriorIds,
-  isBackfillOnly,
+  keptSpellingWins,
   newerPassiveFields,
   newerValues
 } from './worktree-spelling-meta-merge'
@@ -132,16 +133,7 @@ function adoptListedSpellings(
   if (!store.adoptWorktreeIdentity) {
     return false
   }
-  // Separator-only key -> the one listed id; null when Git lists two separator spellings of one path.
-  const listedByKey = new Map<string, string | null>()
-  for (const { path } of gitWorktrees) {
-    if (!WINDOWS_DRIVE_PATH.test(path)) {
-      continue
-    }
-    const id = composeWorktreeId(repo.id, path)
-    const key = windowsDriveSeparatorKey(id)
-    listedByKey.set(key, listedByKey.has(key) && listedByKey.get(key) !== id ? null : id)
-  }
+  const listedByKey = listedIdsBySeparatorKey(repo, gitWorktrees)
   if (listedByKey.size === 0) {
     return false
   }
@@ -161,104 +153,170 @@ function adoptListedSpellings(
       .filter((id) => !(id in allMeta))
       .map((id): [string, WorktreeMeta | undefined] => [id, undefined])
   ]
-  let adopted = false
   for (const [staleId, staleRow] of candidates) {
-    const staleMeta: Partial<WorktreeMeta> = staleRow ?? {}
     const path = splitWorktreeId(staleId)?.worktreePath ?? ''
     const key = WINDOWS_DRIVE_PATH.test(path) ? windowsDriveSeparatorKey(staleId) : null
     const listedId = key ? listedByKey.get(key) : null
     if (!listedId || listedId === staleId || staleId === keptPathId) {
       continue
     }
-    const staleTarget = hostWorktreeTargetForRepo(staleId, repo)
+    const stale = { target: hostWorktreeTargetForRepo(staleId, repo), row: staleRow, listedId }
     const kept = rowNow(listedId)
-    // Newer work wins; a tie keeps the listed entry; a discovery/passive backfill never beats user
-    // work, and a backfill-only listed row yields so the old row moves with its tabs and instanceId.
-    const keptWins =
-      !!kept &&
-      !isBackfillOnly(kept) &&
-      (isBackfillOnly(staleMeta) || (kept.lastActivityAt ?? 0) >= (staleMeta.lastActivityAt ?? 0))
-    const onRefused = moved
-      ? (reason: string) =>
-          console.warn(`[worktrees] startup re-key left ${staleId} in place: ${reason}`)
-      : undefined
-    if (kept && keptWins && moved) {
-      // Startup: the listed entry's values win, but the old entry's tabs and sessions must still
-      // move. Write the winner's values onto the old entry first, then move it (crash-safe).
-      const winner = {
-        ...newerValues(staleMeta, { ...kept, ...newerPassiveFields(kept, staleMeta) }),
-        ...(kept.instanceId ? { instanceId: kept.instanceId } : {}),
-        // The winner keeps its place in the sidebar too.
-        ...(kept.sortOrder !== undefined ? { sortOrder: kept.sortOrder } : {}),
-        ...bothPriorIds(staleMeta, kept)
-      }
-      if (store.setWorktreeMeta && Object.keys(winner).length > 0) {
-        store.setWorktreeMeta(staleTarget, winner)
-      }
-      const mergeOptions = { replaceDestinationMeta: true, mergeDestination: true, onRefused }
-      if (store.adoptWorktreeIdentity(staleTarget, listedId, mergeOptions)) {
-        adopted = true
-        written.add(listedId)
-        moved.set(staleId, listedId)
-      }
-      continue
+    let wroteListed: boolean
+    if (!kept || !keptSpellingWins(kept, staleRow ?? {})) {
+      wroteListed = moveStaleOverListed(store, repo, stale, kept, moved)
+    } else if (moved) {
+      wroteListed = mergeStaleIntoListed(store, stale, kept, moved)
+    } else {
+      wroteListed = fillListedFromStale(store, repo, stale, kept)
     }
-    if (kept && keptWins) {
-      // The listed entry stays whole, instance id included; the old one is left, never deleted.
-      const fill = {
-        ...absentFields(kept, staleMeta),
-        ...newerPassiveFields(kept, staleMeta),
-        ...bothPriorIds(kept, staleMeta)
-      }
-      if (store.setWorktreeMeta && Object.keys(fill).length > 0) {
-        store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), fill)
-        adopted = true
-        written.add(listedId)
-      }
-      continue
-    }
-    // Fill the old entry first, then move it with its sessions and lineage: a crash between the
-    // two leaves both entries intact. A listed id with sessions or lineage of its own refuses.
-    const fill = kept
-      ? {
-          ...absentFields(staleMeta, kept),
-          ...newerPassiveFields(staleMeta, kept),
-          ...bothPriorIds(staleMeta, kept),
-          // An old id with no row of its own has no identity or sidebar place; keep the listed row's.
-          ...(staleRow === undefined && kept.instanceId ? { instanceId: kept.instanceId } : {}),
-          ...(staleRow === undefined && kept.sortOrder !== undefined
-            ? { sortOrder: kept.sortOrder }
-            : {})
-        }
-      : {}
-    if (store.setWorktreeMeta && Object.keys(fill).length > 0) {
-      store.setWorktreeMeta(staleTarget, fill)
-    }
-    // `C:\\` and `C:/` are one checkout, so at startup (`moved` given) sessions merge, not refuse.
-    if (
-      store.adoptWorktreeIdentity(staleTarget, listedId, {
-        replaceDestinationMeta: true,
-        mergeDestination: moved !== undefined,
-        onRefused
-      })
-    ) {
-      adopted = true
-      written.add(listedId)
-      moved?.set(staleId, listedId)
-      continue
-    }
-    // Refused (the listed id has session residue): the newer old entry's values still win there.
-    const newer = kept
-      ? {
-          ...newerValues(kept, { ...staleMeta, ...newerPassiveFields(staleMeta, kept) }),
-          ...bothPriorIds(kept, staleMeta)
-        }
-      : {}
-    if (store.setWorktreeMeta && Object.keys(newer).length > 0) {
-      store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), newer)
-      adopted = true
+    if (wroteListed) {
       written.add(listedId)
     }
   }
-  return adopted
+  return written.size > 0
+}
+
+/** Separator-only key -> the one listed id; null when Git lists two separator spellings of one path. */
+function listedIdsBySeparatorKey(
+  repo: Repo,
+  gitWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+): Map<string, string | null> {
+  const listedByKey = new Map<string, string | null>()
+  for (const { path } of gitWorktrees) {
+    if (!WINDOWS_DRIVE_PATH.test(path)) {
+      continue
+    }
+    const id = composeWorktreeId(repo.id, path)
+    const key = windowsDriveSeparatorKey(id)
+    listedByKey.set(key, listedByKey.has(key) && listedByKey.get(key) !== id ? null : id)
+  }
+  return listedByKey
+}
+
+/** An entry under an old spelling (no row when only its tabs were saved) and the id Git lists now. */
+type StaleSpelling = {
+  target: HostWorktreeTarget
+  row: WorktreeMeta | undefined
+  listedId: string
+}
+
+/**
+ * Startup, listed values win: the old entry's tabs and sessions must still move. Writes the
+ * winner's values onto the old entry first, then moves it (crash-safe).
+ */
+function mergeStaleIntoListed(
+  store: AdoptStore,
+  stale: StaleSpelling,
+  kept: WorktreeMeta,
+  moved: Map<string, string>
+): boolean {
+  const staleMeta = stale.row ?? {}
+  const values = {
+    ...newerValues(staleMeta, { ...kept, ...newerPassiveFields(kept, staleMeta) }),
+    ...(kept.instanceId ? { instanceId: kept.instanceId } : {}),
+    // The winner keeps its place in the sidebar too.
+    ...(kept.sortOrder !== undefined ? { sortOrder: kept.sortOrder } : {}),
+    ...bothPriorIds(staleMeta, kept)
+  }
+  if (hasFieldsToSave(store, values)) {
+    store.setWorktreeMeta(stale.target, values)
+  }
+  return moveToListedId(store, stale, moved)
+}
+
+/** Listed values win: that entry stays whole, instance id included; the old one is left, never deleted. */
+function fillListedFromStale(
+  store: AdoptStore,
+  repo: Repo,
+  stale: StaleSpelling,
+  kept: WorktreeMeta
+): boolean {
+  const staleMeta = stale.row ?? {}
+  return saveOnListedRow(store, repo, stale.listedId, {
+    ...absentFields(kept, staleMeta),
+    ...newerPassiveFields(kept, staleMeta),
+    ...bothPriorIds(kept, staleMeta)
+  })
+}
+
+/**
+ * Old values win. Fills the old entry first, then moves it with its sessions and lineage: a crash
+ * between the two leaves both entries intact. A listed id with sessions or lineage of its own refuses.
+ */
+function moveStaleOverListed(
+  store: AdoptStore,
+  repo: Repo,
+  stale: StaleSpelling,
+  kept: WorktreeMeta | undefined,
+  moved: Map<string, string> | undefined
+): boolean {
+  const staleMeta = stale.row ?? {}
+  const fill = kept
+    ? {
+        ...absentFields(staleMeta, kept),
+        ...newerPassiveFields(staleMeta, kept),
+        ...bothPriorIds(staleMeta, kept),
+        // An old id with no row of its own has no identity or sidebar place; keep the listed row's.
+        ...(stale.row === undefined && kept.instanceId ? { instanceId: kept.instanceId } : {}),
+        ...(stale.row === undefined && kept.sortOrder !== undefined
+          ? { sortOrder: kept.sortOrder }
+          : {})
+      }
+    : {}
+  if (hasFieldsToSave(store, fill)) {
+    store.setWorktreeMeta(stale.target, fill)
+  }
+  if (moveToListedId(store, stale, moved)) {
+    return true
+  }
+  // Refused (the listed id has session residue): the newer old entry's values still win there.
+  const newer = kept
+    ? {
+        ...newerValues(kept, { ...staleMeta, ...newerPassiveFields(staleMeta, kept) }),
+        ...bothPriorIds(kept, staleMeta)
+      }
+    : {}
+  return saveOnListedRow(store, repo, stale.listedId, newer)
+}
+
+/** `C:\\` and `C:/` are one checkout, so at startup (`moved` given) sessions merge, not refuse. */
+function moveToListedId(
+  store: AdoptStore,
+  { target, listedId }: StaleSpelling,
+  moved: Map<string, string> | undefined
+): boolean {
+  const adopted = store.adoptWorktreeIdentity?.(target, listedId, {
+    replaceDestinationMeta: true,
+    mergeDestination: moved !== undefined,
+    onRefused: moved
+      ? (reason) => console.warn(`[worktrees] startup re-key left ${target.id} in place: ${reason}`)
+      : undefined
+  })
+  if (!adopted) {
+    return false
+  }
+  moved?.set(target.id, listedId)
+  return true
+}
+
+function hasFieldsToSave(
+  store: AdoptStore,
+  fields: Partial<WorktreeMeta>
+): store is AdoptStore & Required<Pick<AdoptStore, 'setWorktreeMeta'>> {
+  return !!store.setWorktreeMeta && Object.keys(fields).length > 0
+}
+
+/** False when there is nothing to write. */
+function saveOnListedRow(
+  store: AdoptStore,
+  repo: Repo,
+  listedId: string,
+  fields: Partial<WorktreeMeta>
+): boolean {
+  if (!hasFieldsToSave(store, fields)) {
+    return false
+  }
+  store.setWorktreeMeta(hostWorktreeTargetForRepo(listedId, repo), fields)
+  return true
 }

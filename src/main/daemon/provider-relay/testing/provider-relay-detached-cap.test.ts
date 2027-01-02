@@ -48,6 +48,10 @@ describe('a detached agent with output no app took', () => {
         awaitingStart: (itemId) => approvals.items.has(itemId),
         unacked: () => [],
         stop: vi.fn(),
+        startApprovals: () => {},
+        workRequests: () => {},
+        unread: () => false,
+        log: () => {},
         idleUnread: counted
       })
       idle.arm(
@@ -121,6 +125,29 @@ describe('a detached agent with output no app took', () => {
     await advance(RELAY_JOB_RECHECK_MS)
     expect(held.stoppedBy).toBe('cap-finished')
     expect(held.close).toHaveBeenCalledTimes(1)
+    cap.stop()
+  })
+
+  it('is never stopped once an app starts attaching while its left jobs are read', async () => {
+    let now = 0
+    const cap = new ProviderRelayDetachedCap(
+      () => {},
+      () => now
+    )
+    const jobs = Promise.withResolvers<'none'>()
+    const returning = relay('returning', { tracking: true, unread: true, finished: true })
+    returning.idleStopPolicy.detachedJobs = () => jobs.promise
+    cap.detached(returning)
+    cap.idleUnread(returning)
+    now = RELAY_DETACHED_CAP_MS
+    await vi.advanceTimersByTimeAsync(RELAY_DETACHED_CAP_MS)
+    // An attach disarms tracking at once, but the cap forgets the relay only after its replay.
+    Object.assign(returning, { attachedClientId: 'app' })
+    Object.assign(returning.idleStopPolicy, { tracking: false })
+    jobs.resolve('none')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(returning.close).not.toHaveBeenCalled()
+    expect(returning.stoppedBy).toBeNull()
     cap.stop()
   })
 

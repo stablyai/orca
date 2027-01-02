@@ -110,7 +110,7 @@ export class BotTidyUpRunner {
     try {
       const now = this.deps.now()
       const bots = this.deps.bots()
-      this.closeAbandoned(bots, now)
+      this.closeAbandoned(this.deps.allBots(), now)
       bots
         .filter((bot) => tidyUpOfferedNow(bot, tidyUpState(this.deps.store.get(bot.id)), now))
         .forEach((bot) => this.change(bot.id, (state) => tidyUpOfferedNow(bot, state, now)))
@@ -133,7 +133,7 @@ export class BotTidyUpRunner {
     const before = sessionId ? withoutBackgroundRun(state, sessionId) : state
     return (
       (sessionId !== undefined || !this.slots.holds(bot.id)) &&
-      tidyUpOwed(bot, before, now) &&
+      tidyUpOwed(bot, before, now, this.deps.selectedAccount?.(bot.agent)) &&
       this.idle(bot)
     )
   }
@@ -218,7 +218,7 @@ export class BotTidyUpRunner {
       // the run, and only its end frees the slot, so no cut-off run can start late beside others.
       reads = new TidyUpReads(this.deps.power, TIDY_UP_RUN_LIMIT_MS)
       // Memory is read with the slot held, so a long wait never works from an old copy.
-      const { memory, files, pilot, names } = await readTidyUpHome(reads, this.deps, folder)
+      const { memory, files, skills, pilot, names } = await readTidyUpHome(reads, this.deps, folder)
       // A Tidy now that waited reads again, so chats spoken while it waited are in it.
       if (waiting.now && this.deps.now() > readAt) {
         readAt = this.deps.now()
@@ -246,10 +246,11 @@ export class BotTidyUpRunner {
       }
       const activeReads = reads
       const stripChats = this.deps.stripExpiredAttachments
-      // Strip expired upload paths only from the budgeted chats section so MEMORY.md stays verbatim.
+      // Strip expired upload paths only from the budgeted skills and chats so MEMORY.md stays verbatim.
       const format = await prepareTidyUpFormat({
         memory,
         files,
+        skills,
         chats,
         today: botMemoryDate(new Date(this.deps.now())),
         pilot,

@@ -1,7 +1,7 @@
 import { runStandalonePreparation } from './worktree-preparation-standalone'
 import { lstat } from 'node:fs/promises'
-import { isUnsupportedWorktreeAddLockReasonError } from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { isUnsupportedWorktreeAddLockReasonError } from '#shared/git/worktrees/git-worktree-command-capabilities'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -25,6 +25,20 @@ import {
   writePreparationCheckoutIdentity
 } from './worktree-preparation-lock'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
+
+/** Disable hooks and fsmonitor during speculative worktree preparation before the user clicks Create. */
+export const WORKTREE_PREPARATION_NO_HOOKS_ARGS = [
+  '-c',
+  'core.hooksPath=/dev/null',
+  '-c',
+  'hook.post-checkout.enabled=false',
+  '-c',
+  'hook.post-index-change.enabled=false',
+  '-c',
+  'hook.reference-transaction.enabled=false',
+  '-c',
+  'core.fsmonitor='
+] as const
 
 async function isAbsent(worktreePath: string, options: GitWorktreeExecOptions): Promise<boolean> {
   const hostPath = resolveWorktreeHostPath(worktreePath, options)
@@ -84,6 +98,7 @@ export async function addLockedWorktreePreparation(
         try {
           await gitExecFileAsync(
             [
+              ...WORKTREE_PREPARATION_NO_HOOKS_ARGS,
               'worktree',
               'add',
               '--detach',

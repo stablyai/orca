@@ -1,14 +1,10 @@
 import { join } from 'node:path'
 import { HELD_BOT_RULES } from '../turns/bot-turn-rules.test-fixture'
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { botMemoryFactLine } from '../../../shared/bot-memory-fact-line'
-import {
-  addBotMemoryFact,
-  botMemoryChange,
-  parseBotMemoryFacts
-} from '../../../shared/bot-memory-lines'
-import { quickAddBotMemoryChange } from '../../../shared/bot-memory-quick-add'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { botMemoryFactLine } from '#shared/bot-memory-fact-line'
+import { addBotMemoryFact, botMemoryChange, parseBotMemoryFacts } from '#shared/bot-memory-lines'
+import { quickAddBotMemoryChange } from '#shared/bot-memory-quick-add'
 import { createBotMemoryHistory } from './bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from '../turns/bot-turn-context'
@@ -58,7 +54,7 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
   }
   const history = createBotMemoryHistory(io, () => now)
   const record = createBotMemoryRecord(fs, history)
-  const context = createBotTurnContext(fs, undefined, undefined, undefined, record)
+  const context = createBotTurnContext(fs, undefined, undefined, undefined, { memory: record })
   context.launched(
     'chat',
     'bot-1',
@@ -245,6 +241,43 @@ describe("a bot's memory history", () => {
     ])
     expect(await undo((await rows())[0].id)).toBe(true)
     expect(read()).toBe(OLD)
+  })
+
+  it("keeps a chat's copies when the Undo that found them in the file is undone", async () => {
+    const { read, record, reopened, rows, stored, turnEnded, undo, write } = bot(OLD)
+    await record.change('bot-1', FOLDER, { kind: 'tidy-up' }, (file) =>
+      botMemoryChange(file, '# Memory\n- 2026-11-06 merged fact\n')
+    )
+    const copies = '# Memory\n- owner fact\n- 2026-11-06 owner fact\n'
+    write(`${copies}- 2026-11-06 merged fact\n`)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(read()).toBe(copies)
+    await stored()
+    const [undone] = await reopened().list('bot-1')
+    expect(await undo(undone.id)).toBe(true)
+    expect(read()).toBe(`${copies}- 2026-11-06 merged fact\n`)
+    await turnEnded()
+    expect(read()).toBe(`${copies}- 2026-11-06 merged fact\n`)
+
+    const only = bot(OLD)
+    await only.record.change('bot-1', FOLDER, { kind: 'tidy-up' }, (file) =>
+      botMemoryChange(file, '# Memory\n')
+    )
+    only.write(copies)
+    expect(await only.undo((await only.rows())[0].id)).toBe(true)
+    expect(await only.undo((await only.rows())[0].id)).toBe(false)
+    expect(only.read()).toBe(copies)
+  })
+
+  it('takes the old wording out again when the Undo of a rewording a chat reverted is undone', async () => {
+    const before = `${OLD}- 2026-11-02 deploys at noon\n`
+    const { read, reword, rows, turnEnded, undo, write } = bot(before)
+    await reword('deploys at noon', 'deploys at 1pm')
+    write(before)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    await turnEnded()
+    expect(read()).toBe(`${OLD}- 2026-11-02 deploys at 1pm\n`)
   })
 
   it("deletes rows past 90 days from disk, and every bot's on a host's first use", async () => {

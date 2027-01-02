@@ -1,15 +1,15 @@
 import { lstat, rename, rm } from 'node:fs/promises'
 import { join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import {
   SKILL_DELETE_PLACEMENT_KINDS,
   type SkillDeletePlacementKind
-} from '../../../shared/skills/deletion/skill-delete-contract'
+} from '#shared/skills/deletion/skill-delete-contract'
 import {
   nativeSkillPathSemantics,
   skillPathInside
-} from '../../../shared/skills/paths/skill-path-containment'
+} from '#shared/skills/paths/skill-path-containment'
 import {
   nativeSkillInstallFilesystem,
   type SkillInstallFilesystem

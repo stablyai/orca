@@ -21,7 +21,7 @@ import {
 import {
   isSettledWrite,
   type WriteSettlement
-} from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 const DEFAULT_POINTER_ENTER_DELAY_MS = 500
 
@@ -95,10 +95,10 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       args.redrive(args.mailboxHandle)
       return
     }
-  } catch {
+  } catch (error) {
     // The reservation may already be durable; recovery decides whether redrive is safe.
     args.settle(ptyId, flight)
-    return
+    throw error
   }
   // The watermark must not outlive its DB reservation or concurrent delivery stays parked.
   args.state.setWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
@@ -132,8 +132,8 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.state.deactivateWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)
     args.settle(ptyId, flight)
   }
-  flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
-  args.deps.noteTypedNotice?.(ptyId, pointer)
+  flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision(ptyId)
+  args.deps.noteTypedNotice(ptyId, pointer)
   try {
     const writeResult = args.deps.writePty(ptyId, pointer)
     if (isSettledWrite(writeResult)) {
@@ -180,7 +180,6 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           getDb: args.deps.getDb,
           resolveSubmitTarget: args.deps.resolveSubmitTarget,
           isLeafPtyProvenAbsent: args.deps.isLeafPtyProvenAbsent,
-          isPtyAwaitingUserInput: args.deps.isPtyAwaitingUserInput,
           preparePtyScreenBeforeEnter: args.deps.preparePtyScreenBeforeEnter,
           confirmForegroundBeforeEnter: args.deps.confirmForegroundBeforeEnter,
           isPtyBlockedBeforeEnter: args.deps.isPtyBlockedBeforeEnter,
@@ -188,7 +187,10 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           readTypedInputRevision: args.deps.readTypedInputRevision,
           verifyDeferredPointerInComposer: args.deps.verifyDeferredPointerInComposer,
           armDeliveryRecheck: args.deps.armDeliveryRecheck,
+          retryFailedWrite: args.deps.retryFailedWrite,
+          waitsForLock: args.deps.waitsForLock,
           writePty: args.deps.writePty,
+          readSubmitInput: args.deps.readSubmitInput,
           armSubmitCheck: args.deps.armSubmitCheck,
           reportHeldNotice: args.deps.reportHeldNotice,
           settle: args.settle,
@@ -219,14 +221,12 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
       }, remainingMs)
     }
     flight.submitEnter = submitEnter
-    const canResumeDeferred = args.deps.canResumeDeferredEnter
-      ? args.deps.canResumeDeferredEnter(ptyId)
-      : !args.deps.isPtyAwaitingUserInput(ptyId)
+    const canResumeDeferred = args.deps.canResumeDeferredEnter(ptyId)
     if (flight.idleObservedWhileDeferred && canResumeDeferred) {
       args.state.takeDeferredEnter(ptyId)
     }
     if (flight.idleObservedWhileDeferred && !canResumeDeferred) {
-      args.deps.armDeliveryRecheck?.(ptyId)
+      args.deps.armDeliveryRecheck(ptyId)
     }
     delayedSettle = true
     if (!flight.deferredUntilIdle) {

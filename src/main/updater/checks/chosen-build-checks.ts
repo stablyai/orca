@@ -7,12 +7,12 @@ import {
   requiresManualDevChannelInstall,
   type ReleaseBuild,
   type ReleaseChannel
-} from '../../../shared/updater/release-channel'
+} from '#shared/updater/release-channel'
 import {
   predatesSqliteProfileStorage,
   PROFILE_STATE_LATEST_JSON_ROLLBACK_COMMAND
-} from '../../../shared/updater/profile-state-build-compatibility'
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+} from '#shared/updater/profile-state-build-compatibility'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { AvailableUpdate } from '../lifecycle/available-update'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import { UpdaterCodedError, updaterErrorMessage } from '../lifecycle/updater-coded-error'
@@ -127,6 +127,7 @@ export class ChosenBuildChecks {
         ...updaterCodedMessage('channelUnsupportedPlatform', {
           channel: RELEASE_CHANNEL_LABELS[channel]
         }),
+        retryable: false,
         userInitiated: true
       })
       return
@@ -142,6 +143,7 @@ export class ChosenBuildChecks {
       status.send({
         state: 'error',
         ...updaterCodedMessage('unsignedDevChannel', { channel: RELEASE_CHANNEL_LABELS[channel] }),
+        retryable: false,
         userInitiated: true
       })
       return
@@ -206,9 +208,11 @@ export class ChosenBuildChecks {
       check.releaseFromUser()
       available.clear()
       feed.restoreRelease()
+      const coded = updaterErrorMessage(error)
       status.sendSettledCheck({
         state: 'error',
-        ...updaterErrorMessage(error),
+        ...coded,
+        ...(coded.messageCode === 'profileStateRollbackRequired' ? { retryable: false } : {}),
         userInitiated: true
       })
     } finally {

@@ -1,11 +1,13 @@
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import {
   getGitHubApiRepositoryForRemoteUrl,
   getGitHubApiRepositoryForRemote
 } from '../../repositories/github-api-repository-remote-probe'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { withRepositoryGitCause } from '../../../git/repository-git-cause'
 import type { HostedReviewLocalGitOptions } from './../github-exec-scope'
+import { readLocalUntrackedPushRefTips } from './local-untracked-push-refs'
 import {
   getReviewBranchSource,
   getTrackedUpstreamBranch,
@@ -131,21 +133,37 @@ async function getUntrackedPushHead(
   const remoteByRef = new Map(
     remoteNames.map((remoteName) => [`refs/remotes/${remoteName}/${branchName}`, remoteName])
   )
-  let tips: Map<string, string>
-  try {
-    // Read live: a push moves these refs without changing the config that keys the cached snapshot.
-    const { stdout } = await gitExecFileAsync(
-      ['for-each-ref', '--format=%(refname)%00%(objectname)', localRef, ...remoteByRef.keys()],
-      { cwd: repoPath, ...localGitOptions }
-    )
-    tips = new Map(
-      stdout.split(/\r?\n/).map((line): [string, string] => {
-        const [ref, oid = ''] = line.split('\0')
-        return [ref, oid]
-      })
-    )
-  } catch {
-    return null
+  let tips = await readLocalUntrackedPushRefTips(
+    repoPath,
+    branchName,
+    remoteNames,
+    connectionId,
+    localGitOptions
+  )
+  if (!tips) {
+    try {
+      // Read live: a push moves these refs without changing the config that keys the cached snapshot.
+      const args = [
+        'for-each-ref',
+        '--format=%(refname)%00%(objectname)',
+        localRef,
+        ...remoteByRef.keys()
+      ]
+      const { stdout } = await withRepositoryGitCause(
+        repoPath,
+        localGitOptions,
+        { family: 'refs', reason: 'tracked-upstream', cache: 'uncached' },
+        () => gitExecFileAsync(args, { cwd: repoPath, ...localGitOptions })
+      )
+      tips = new Map(
+        stdout.split(/\r?\n/).map((line): [string, string] => {
+          const [ref, oid = ''] = line.split('\0')
+          return [ref, oid]
+        })
+      )
+    } catch {
+      return null
+    }
   }
   if (tips.has(`refs/remotes/origin/${branchName}`)) {
     return null

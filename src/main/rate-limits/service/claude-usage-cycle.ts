@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ActiveReadings } from './active-readings'
 import {
@@ -71,7 +71,13 @@ export class ClaudeUsageCycle {
       readings.update({ ...previousState, claude: startClaude })
     }
     const watchDir = this.deps.claude.watchedConfigDir(claudeAuthPreparation)
-    await credentialWatcher.watchHost('claude', claudeTarget.runtime, watchDir, claudeSignal)
+    await credentialWatcher.watchHost(
+      'claude',
+      claudeTarget.runtime,
+      watchDir,
+      claudeSignal,
+      this.deps.claude.watchedLogin(claudeAuthPreparation)
+    )
     if (isAborted()) {
       return
     }
@@ -87,7 +93,6 @@ export class ClaudeUsageCycle {
               networkProxySettings: this.deps.networkProxySettings(),
               explicit,
               requestedAt: options?.requestedAt,
-              previousReading: previousState.claude,
               ...this.deps.claude.bindOutcome(explicit, claudeTarget, claudeGeneration),
               signal: claudeSignal
             })

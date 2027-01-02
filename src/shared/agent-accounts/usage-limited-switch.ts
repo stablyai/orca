@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../settings/global-settings-types'
+import { getProviderDisplayName } from '../agent-usage/display/usage-provider-windows'
 import { folderWorkspaceKey, parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { getManagedAccountDisplayName } from './managed-account-display-names'
 
@@ -48,7 +49,9 @@ export function limitedAgentLabels(
   const names = new Map<string, string>()
   function account(id: string | null) {
     if (!id) {
-      return 'System default'
+      return provider === 'antigravity'
+        ? 'System default'
+        : `${getProviderDisplayName(provider)} CLI login`
     }
     if (provider === 'antigravity') {
       return agyLabel(id) ?? 'Antigravity'

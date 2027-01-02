@@ -1,6 +1,6 @@
 import { readJournalSqlStatusHead } from './journal-sql-status-head'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import {
   readJournalSqlWorkItems,
   hydrateJournalSqlWorkDependencies
@@ -12,9 +12,9 @@ import {
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLaunchedAccount } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import { journalContextEpoch } from '../context-epochs/journal-context-epoch'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
@@ -56,6 +56,8 @@ export class JournalSqlStatusContext {
   readonly lastActivityAt: number
   private recoverable: AgentJournalSubmission[] | undefined
   readonly submissionCount: number
+  readonly queueRevision?: number
+  readonly submissionsRevision?: number
   readonly stop: JournalLatestStop | null
 
   private unsettled: AgentJournalSubmission[] | undefined
@@ -66,7 +68,7 @@ export class JournalSqlStatusContext {
 
   constructor(
     readonly scope: JournalSqlScope,
-    work?: 'state' | 'input'
+    work?: 'state' | 'input' | 'status'
   ) {
     const row = readJournalSqlStatusHead(scope, work)
     if (!row) {
@@ -74,7 +76,10 @@ export class JournalSqlStatusContext {
     }
     scope.examined(row)
     this.inputHead = work === 'input' ? row : undefined
-    if (work) {
+    if (work === 'status') {
+      this.queueRevision = Number(row.queue_revision)
+      this.submissionsRevision = Number(row.submissions_revision)
+    } else if (work) {
       this.workFloor = Number(row.work_floor ?? 0)
       this.rawWorkFloor = Number(row.raw_work_floor ?? 0)
     }
@@ -193,18 +198,21 @@ export class JournalSqlStatusContext {
     this.select({ kind: 'clear' })[Symbol.iterator]().next().value?.item.sequence ??
     0
 
-  enteredSubmissions = () =>
-    (this.unsettled ?? [...journalDomainUnsettledInputs(this.scope)]).filter(
-      (send) => !isQueuedAgentJournalSubmission(send)
-    )
+  enteredSubmissions = (handingOver: (send: AgentJournalSubmission) => boolean) =>
+    (this.unsettled ?? [...journalDomainUnsettledInputs(this.scope)]).filter(handingOver)
   sendingSubmissions = () =>
     (this.unsettled ?? [...journalDomainUnsettledInputs(this.scope)]).filter(
       (send) => send.dispatchState === 'pending'
     )
-  firstQueuedInput = () =>
-    this.unsettled
-      ? this.sendingSubmissions().find(isQueuedAgentJournalSubmission)
-      : journalDomainFirstQueuedInput(this.scope)
+  /** The first queued send no live owner in `handover` is preparing. */
+  firstQueuedInput = (handover: readonly AgentJournalSubmission[]) => {
+    const preparing = new Set(handover.map((send) => send.clientMessageId))
+    return this.unsettled
+      ? this.sendingSubmissions().find(
+          (send) => isQueuedAgentJournalSubmission(send) && !preparing.has(send.clientMessageId)
+        )
+      : journalDomainFirstQueuedInput(this.scope, preparing)
+  }
 
   item = (id: string) => this.current(id)?.item
 

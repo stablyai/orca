@@ -1,16 +1,17 @@
 import React from 'react'
-import { FolderMinus, House, Star, Trash2 } from 'lucide-react'
+import { FolderMinus, House, Star, Trash2, X } from 'lucide-react'
 
 import { ProjectPeekPopover } from '@/components/repo/project-peek/ProjectPeekPopover'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
+import { detachedHeadTooltip } from '@/components/source-control/detached-head-labels'
 import { Badge, badgeVariants } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { formatSparseDirectoryPreview } from '../controller/worktree-card-model'
 import { DetachedHeadIcon } from './worktree-card-glyphs'
@@ -330,16 +331,18 @@ export function WorktreeCardDetachedHeadBadge({
 }: IdentityBadgeProps & {
   display: Extract<WorktreeGitIdentityDisplay, { kind: 'detached' }>
 }): React.JSX.Element {
+  const t = useTranslate()
   if (!card.newCardStyle) {
     return <DetachedHeadBadge display={display} label="sidebar" side="right" className="h-[16px]" />
   }
 
+  const tooltip = detachedHeadTooltip(t, display.shortHead)
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         {renderIdentityIcon(
           { card, hasHoverDetails },
-          display.tooltip,
+          tooltip,
           <DetachedHeadIcon className="size-3.5" />
         )}
       </TooltipTrigger>
@@ -348,20 +351,31 @@ export function WorktreeCardDetachedHeadBadge({
         sideOffset={8}
         className={cn(hasHoverDetails && card.detailsHoverControl.hoverOpen && 'hidden')}
       >
-        {display.tooltip}
+        {tooltip}
       </TooltipContent>
     </Tooltip>
   )
 }
 
 export function WorktreeCardDeleteQuickAction({
+  thread,
   onPointerDown,
-  onClick
+  onClick,
+  closesTab = false
 }: {
+  thread: boolean
   onPointerDown: React.PointerEventHandler<HTMLButtonElement>
   onClick: React.MouseEventHandler<HTMLButtonElement>
+  /** On a card that is one tab, it closes that tab. */
+  closesTab?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const label = closesTab
+    ? t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')
+    : thread
+      ? t('threads.deleteMenu', 'Delete Thread')
+      : t('auto.components.sidebar.WorktreeCard.6f09f58541', 'Delete workspace')
+  const Icon = closesTab ? X : Trash2
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -374,15 +388,17 @@ export function WorktreeCardDeleteQuickAction({
           className={cn(
             'absolute top-1/2 right-1.5 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
             'group-hover/worktree-card:opacity-100 group-focus-within/worktree-card:opacity-100 focus-visible:opacity-100',
-            'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
+            closesTab
+              ? 'text-muted-foreground hover:text-foreground focus-visible:text-foreground'
+              : 'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
           )}
-          aria-label={t('auto.components.sidebar.WorktreeCard.6f09f58541', 'Delete workspace')}
+          aria-label={label}
         >
-          <Trash2 className="size-3.5" />
+          <Icon className="size-3.5" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="right" sideOffset={8}>
-        {t('auto.components.sidebar.WorktreeCard.6f09f58541', 'Delete workspace')}
+        {label}
       </TooltipContent>
     </Tooltip>
   )

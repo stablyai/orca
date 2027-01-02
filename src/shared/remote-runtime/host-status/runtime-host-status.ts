@@ -24,6 +24,8 @@ export type RuntimeHostStatusSnapshot = {
   transport: 'unknown' | 'connecting' | 'ready' | 'disconnected'
   remoteControl?: RemoteRuntimeSharedConnectionDiagnostics | null
   retired?: true
+  /** Retired only because its host opted out of reconnecting on launch; the user disconnected nothing. */
+  heldAtLaunch?: true
   /** WSL hosts only: checks have gone unanswered long enough to say so. */
   unanswered?: true
   /** A host shared with this account, reached over its share: it is in no paired-server catalog. */
@@ -95,6 +97,10 @@ export function isRuntimeHostContactRevoked(
   return Boolean(snapshot && (snapshot.retired || snapshot.verification === 'blocked'))
 }
 
+export function isPairingRefusedReason(reason: RuntimeHostBlockedReason | undefined): boolean {
+  return reason === 'access-revoked' || reason === 'server-replaced'
+}
+
 /** The host answered and refused this pairing: only re-pairing or forgetting it helps, never a retry. */
 export function isRuntimeHostPairingRefused(
   entry:
@@ -112,7 +118,7 @@ export function isRuntimeHostPairingRefused(
     snapshot &&
     !snapshot.retired &&
     snapshot.verification === 'blocked' &&
-    (snapshot.blockedReason === 'access-revoked' || snapshot.blockedReason === 'server-replaced')
+    isPairingRefusedReason(snapshot.blockedReason)
   )
 }
 

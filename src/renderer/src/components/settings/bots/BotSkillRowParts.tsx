@@ -2,7 +2,7 @@
 // and a folder line with Open folder.
 import React, { useId, useState } from 'react'
 import { Folder, LoaderCircle, Search, Trash2 } from 'lucide-react'
-import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
+import { handlePaletteButtonKeyDown } from '@/lib/keyboard/palette-button-keydown'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,9 +13,16 @@ import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { BotSkillProjectView } from '../../../../../shared/bots/skills/bot-skill-projects'
-import { visibleWithOverflow } from '../../../../../shared/list-overflow'
+} from '#shared/execution-host/execution-host'
+import type { BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
+import type { Bot } from '#shared/bot-types'
+import { visibleWithOverflow } from '#shared/list-overflow'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
+import { useSharedBotProjects } from '@/components/bots/settings-view/use-shared-bot-projects'
 import { useHostProjectsCatalog } from '../mcp-servers/use-mcp-host-workspaces'
 
 const SHOWN_SKILLS = 5
@@ -57,17 +64,15 @@ export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React
   const [all, setAll] = useState(false)
   const [query, setQuery] = useState('')
   const searchable = skills.length >= SHOWN_SKILLS * 2
-  const search = searchable ? query.trim().toLowerCase() : ''
-  const matches = search
-    ? skills.filter((skill) =>
-        [skill.name, skill.description, skill.label].some((part) =>
-          part?.toLowerCase().includes(search)
-        )
-      )
-    : skills
+  const searchWords = searchable ? toSearchWords(query) : []
+  const hasSearch = searchWords.length > 0
+  const matches = skills.filter((skill) => {
+    const text = foldSearchText([skill.name, skill.description, skill.label].join('\n'))
+    return searchWords.every((word) => includesComposedSearchText(text, word))
+  })
   const { visible, hiddenCount: hidden } = visibleWithOverflow(
     matches,
-    all || search ? matches.length : SHOWN_SKILLS
+    all || hasSearch ? matches.length : SHOWN_SKILLS
   )
   const label = t('settings.bots.skills.searchList', 'Search skills')
   return (
@@ -116,12 +121,12 @@ export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React
           </li>
         ))}
       </ul>
-      {visible.length === 0 && search ? (
+      {visible.length === 0 && hasSearch ? (
         <p className="py-2 text-xs text-muted-foreground" role="status">
           {t('settings.bots.skills.noSkillsMatch', 'No matching skills')}
         </p>
       ) : null}
-      {!search && skills.length > SHOWN_SKILLS ? (
+      {!hasSearch && skills.length > SHOWN_SKILLS ? (
         <Button
           type="button"
           variant="ghost"
@@ -144,6 +149,8 @@ export function SkillList({ skills }: { skills: readonly ListedSkill[] }): React
 export function FolderLine(props: {
   folder: string
   hostId: ExecutionHostId
+  /** Not there yet, so there is nothing to open. */
+  missing?: boolean
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -152,7 +159,7 @@ export function FolderLine(props: {
       <p className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
         {props.folder}
       </p>
-      {props.hostId === LOCAL_EXECUTION_HOST_ID ? (
+      {props.hostId === LOCAL_EXECUTION_HOST_ID && !props.missing ? (
         <Button
           variant="ghost"
           size="xs"
@@ -200,9 +207,34 @@ export function ReadingRow(props: { name: string; onRemove?: () => void }): Reac
 }
 
 /** Why Link a project lists nothing: the bot's host has no projects, or its list isn't here yet. */
-export function NoHostProjects({ bot }: { bot: BotOnHost }): React.JSX.Element {
+export function NoHostProjects({ bot }: { bot: Bot }): React.JSX.Element {
+  const shared = useSharedBotProjects(bot)
+  return shared ? (
+    <NoProjects
+      loading={shared.state !== 'ready'}
+      canRetry={shared.state === 'failed'}
+      retrying={false}
+      retry={shared.retry}
+    />
+  ) : (
+    <NoOwnHostProjects bot={bot} />
+  )
+}
+
+function NoOwnHostProjects({ bot }: { bot: BotOnHost }): React.JSX.Element {
+  return <NoProjects {...useHostProjectsCatalog(botTarget(bot))} />
+}
+
+function NoProjects({
+  loading,
+  canRetry,
+  retrying,
+  retry
+}: Pick<
+  ReturnType<typeof useHostProjectsCatalog>,
+  'loading' | 'canRetry' | 'retrying' | 'retry'
+>): React.JSX.Element {
   const t = useTranslate()
-  const { loading, canRetry, retrying, retry } = useHostProjectsCatalog(botTarget(bot))
   if (!loading) {
     return <>{t('settings.bots.skills.noProjects', 'No projects on this bot’s host yet.')}</>
   }

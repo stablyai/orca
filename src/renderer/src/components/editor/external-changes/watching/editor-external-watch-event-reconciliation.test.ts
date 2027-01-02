@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { joinPath } from '@/lib/path'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
-import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
 import {
   buildEditorExternalWatchEventHandler,
   EXTERNAL_MUTATION_DEBOUNCE_MS
@@ -112,6 +112,36 @@ describe('editor external watch folder deletes', () => {
     vi.clearAllMocks()
     vi.useRealTimers()
     useAppStore.setState(initial, true)
+  })
+
+  // Data loss: a diff stayed marked after its file came back, so autosave never wrote the text typed in it.
+  it('marks the file tab and the unstaged diff of a file until it is back', async () => {
+    const open = (): void => {
+      openEditTab('a.ts')
+      useAppStore.setState(({ openFiles: [tab] }) => ({
+        openFiles: [tab, { ...tab, id: 'diff', mode: 'diff', diffSource: 'unstaged' }]
+      }))
+    }
+    expect(await marksAfter(open, [[del('a.ts')]])).toEqual(['a.ts:deleted', 'a.ts:deleted'])
+    expect(await marksAfter([], [[create('a.ts')]])).toEqual([])
+  })
+
+  // Data loss: a save before `git add` skips a marked tab, so the text typed in it was not staged.
+  it('unmarks an unsaved diff when an overflow dropped the return of its file', async () => {
+    const overflow: FsChangeEvent[] = [{ kind: 'overflow', absolutePath: root }]
+    const open = (): void => {
+      openEditTab('a.ts')
+      useAppStore.setState(({ openFiles: [tab] }) => ({
+        openFiles: [{ ...tab, id: 'diff', mode: 'diff', diffSource: 'unstaged', isDirty: true }]
+      }))
+    }
+    expect(await marksAfter(open, [[del('a.ts')]])).toEqual(['a.ts:deleted'])
+    expect(await marksAfter([], [overflow])).toEqual(['a.ts:deleted'])
+    expect(await marksAfter([], [{ disk: ['a.ts'] }, overflow])).toEqual([])
+    // The overflow can also arrive while the delete still waits for its debounce.
+    expect(await marksAfter([], [[del('a.ts')], { disk: ['a.ts'] }, overflow])).toEqual([])
+    const checked = vi.mocked(scheduleEditorChangedOnDiskMark).mock.calls
+    expect(checked.map(([, , fileIds]) => fileIds)).toEqual([['diff'], ['diff']])
   })
 
   it('marks every tab below a folder moved away, but not tabs in prefix siblings', async () => {

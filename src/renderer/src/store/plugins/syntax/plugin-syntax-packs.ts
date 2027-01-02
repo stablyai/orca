@@ -1,13 +1,13 @@
 import {
   isPluginSyntaxMetadata,
   type PluginSyntaxMetadata
-} from '../../../../../shared/plugins/artifacts/plugin-syntax-artifact'
+} from '#shared/plugins/artifacts/plugin-syntax-artifact'
 import { createPluginContentListStore } from '../catalog/plugin-content-list-store'
 import { prunePluginSyntaxFailures } from './plugin-syntax-failures'
 import {
   matchPluginFile,
   pluginFileMatchRank
-} from '../../../../../shared/plugins/contributions/plugin-file-match'
+} from '#shared/plugins/contributions/plugin-file-match'
 
 const syntaxes = createPluginContentListStore<PluginSyntaxMetadata>({
   kind: 'syntaxes',
@@ -66,10 +66,7 @@ export const PLUGIN_PROTECTED_CORE_LANGUAGES: ReadonlySet<string> = new Set([
 const PLUGIN_OVERRIDABLE_STOPGAP_EXTENSIONS = ['.jsp', '.jspf']
 
 /** Whether a plugin syntax that claims this file may replace Orca's own language for it. */
-export function canPluginSyntaxReplaceCoreLanguage(
-  filePath: string,
-  coreLanguage: string
-): boolean {
+function canPluginSyntaxReplaceCoreLanguage(filePath: string, coreLanguage: string): boolean {
   if (!PLUGIN_PROTECTED_CORE_LANGUAGES.has(coreLanguage)) {
     return true
   }

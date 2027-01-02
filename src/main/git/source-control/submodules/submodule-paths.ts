@@ -1,8 +1,8 @@
 import { access } from 'node:fs/promises'
 import * as path from 'node:path'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 
 import {
   type GitRuntimeOptions,
@@ -12,11 +12,11 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isQuietGitControlFlowExit } from '../../command-runner/host-routing/git-command-resolution'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
-import { iterateNulDelimitedFields } from '../../../../shared/git/commands/nul-delimited-fields'
+import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
 
 const SUBMODULE_PATHS_CACHE_TTL_MS = 5_000
-export const MAX_SUBMODULE_PATHS_CACHE_ENTRIES = 512
+const MAX_SUBMODULE_PATHS_CACHE_ENTRIES = 512
 type SubmodulePathsCacheEntry = { paths: string[]; expiresAt: number }
 const submodulePathsCache = new Map<string, SubmodulePathsCacheEntry>()
 const submodulePathsInFlight = new InFlightPromiseDedupe<string[]>()
@@ -204,6 +204,21 @@ export async function listSubmodulePaths(
           if (submodulePath) {
             paths.push(submodulePath)
           }
+        }
+        // Only treat `.gitmodules` entries backed by an actual 160000 gitlink in the index as submodules.
+        if (paths.length > 0) {
+          const { stdout: stageStdout } = await gitExecFileAsync(
+            ['ls-files', '--stage', '-z', '--', ...paths.map((entry) => `:(literal)${entry}`)],
+            gitOptionsForWorktree(worktreePath, sharedOptions)
+          )
+          const gitlinks = new Set<string>()
+          for (const record of iterateNulDelimitedFields(stageStdout)) {
+            const tab = record.indexOf('\t')
+            if (tab !== -1 && record.startsWith('160000 ')) {
+              gitlinks.add(record.slice(tab + 1).replace(/\/+$/, ''))
+            }
+          }
+          paths = paths.filter((entry) => gitlinks.has(entry))
         }
         shouldCache = true
       } catch (error) {

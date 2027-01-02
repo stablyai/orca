@@ -1,22 +1,33 @@
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentProviderSessionMetadata } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
   AGENT_SESSION_INITIAL_HISTORY_LIMIT,
-  type AgentSessionHistoryResult
-} from '../../../../../shared/agent-session/agent-session-wire'
+  type AgentSessionHistoryRequest
+} from '#shared/agent-session/agent-session-wire'
 import {
   oldestStructuredAgentSessionCursor,
   type StructuredAgentSessionAction,
   type StructuredAgentSessionState
-} from '../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { NATIVE_CHAT_INITIAL_LIMIT } from './native-chat-pagination'
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES,
+  nativeChatUsageLimitCutNeedsOlderRows
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 export function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
+}
+
+/** What a chat asks for first; a launch confirmation asks the same, so its answer opens the chat. */
+export function structuredAgentSessionFirstPageRequest(
+  sessionId: string
+): AgentSessionHistoryRequest {
+  return { sessionId, direction: 'tail', limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT }
 }
 
 export function createStructuredAgentSessionReadHydrate({
@@ -36,10 +47,10 @@ export function createStructuredAgentSessionReadHydrate({
     if (!target) {
       return
     }
-    const result = await callStructuredAgentSession<AgentSessionHistoryResult>(
+    const result = await callStructuredAgentSession(
       target,
       'agentSession.history',
-      { sessionId, direction: 'tail', limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT }
+      structuredAgentSessionFirstPageRequest(sessionId)
     )
     if (shouldStop()) {
       return
@@ -71,32 +82,53 @@ export function createStructuredAgentSessionReadHydrate({
     const hostReportsWholeJournalState =
       result.page.latestTurn !== undefined || result.page.working !== undefined
     if (hostReportsWholeJournalState) {
-      // Load at most one extra page only when the tail held only provider-frame status rows; older turns page on demand.
-      const restored = getState().items.filter(countsTowardInitialHistory).length
-      if (restored === 0 && getState().hasOlder) {
+      // Older turns page on demand, except to reach a turn the tail cannot show: past a tail of only
+      // provider-frame status rows (one page), or past a no-work wake turn to the turn its limit ended.
+      const readOlderPage = async (limit: number): Promise<boolean> => {
         const oldest = oldestStructuredAgentSessionCursor(getState())
         if (!oldest || shouldStop()) {
-          return
+          return false
         }
-        const older = await callStructuredAgentSession<AgentSessionHistoryResult>(
-          target,
-          'agentSession.history',
-          {
-            sessionId,
-            direction: 'before',
-            cursor: oldest,
-            limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
-          }
-        )
+        const older = await callStructuredAgentSession(target, 'agentSession.history', {
+          sessionId,
+          direction: 'before',
+          cursor: oldest,
+          limit
+        })
         if (
           shouldStop() ||
           !older.ok ||
           older.page.window.oldest?.sequence === oldest.sequence ||
           oldestStructuredAgentSessionCursor(getState())?.sequence !== oldest.sequence
         ) {
-          return
+          return false
         }
         apply({ type: 'older-page', requestedCursor: oldest, page: older.page })
+        // An empty page moves nothing, so another read would ask for it again.
+        return oldestStructuredAgentSessionCursor(getState())?.sequence !== oldest.sequence
+      }
+      const restored = getState().items.filter(countsTowardInitialHistory).length
+      if (
+        restored === 0 &&
+        getState().hasOlder &&
+        !(await readOlderPage(AGENT_SESSION_INITIAL_HISTORY_LIMIT))
+      ) {
+        return
+      }
+      for (
+        let pages = 0;
+        pages < NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES &&
+        getState().hasOlder &&
+        nativeChatUsageLimitCutNeedsOlderRows(
+          getState().items,
+          getState().submissions,
+          getState().latestTurn
+        );
+        pages += 1
+      ) {
+        if (!(await readOlderPage(AGENT_SESSION_HISTORY_MAX_LIMIT))) {
+          return
+        }
       }
       return
     }
@@ -109,16 +141,12 @@ export function createStructuredAgentSessionReadHydrate({
         break
       }
       const missing = NATIVE_CHAT_INITIAL_LIMIT - restored
-      const older = await callStructuredAgentSession<AgentSessionHistoryResult>(
-        target,
-        'agentSession.history',
-        {
-          sessionId,
-          direction: 'before',
-          cursor: oldest,
-          limit: Math.min(AGENT_SESSION_HISTORY_MAX_LIMIT, missing)
-        }
-      )
+      const older = await callStructuredAgentSession(target, 'agentSession.history', {
+        sessionId,
+        direction: 'before',
+        cursor: oldest,
+        limit: Math.min(AGENT_SESSION_HISTORY_MAX_LIMIT, missing)
+      })
       if (shouldStop()) {
         return
       }

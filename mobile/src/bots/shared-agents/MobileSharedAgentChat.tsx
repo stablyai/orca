@@ -1,12 +1,17 @@
 // One of a teammate's chats with a shared agent: the regular phone chat. A message sent while the
 // owner's computer is away waits under it, then lands or reads Not sent with Send again. A new chat
 // started then is the placeholder its first message waits under, until the host starts it.
-import { useEffect, useMemo } from 'react'
-import { View } from 'react-native'
+import { useEffect, useMemo, useRef } from 'react'
+import { View, type HostInstance } from 'react-native'
 import { useLocalSearchParams } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { isSharedBotNewChatId } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
-import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
+import { isSharedBotNewChatId } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import { ChatToast } from '../../session/native-chat/lower-region/ChatToast'
+import {
+  ChatDockHeightContext,
+  useChatDockHeight
+} from '../../session/native-chat/lower-region/chat-dock-height'
+import { useTransientToast } from '../../components/feedback/TransientToast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { MobileNativeChatOverlay } from '../../session/native-chat/MobileNativeChatOverlayVisibility'
@@ -32,6 +37,7 @@ import { MobileChatViewerAccountContext } from '../../session/native-chat/transc
 import { MobileDictationSetupSheet } from '../../dictation/setup/MobileDictationSetupSheet'
 import { useSharedAgentPage } from './use-shared-agent-page'
 import { useSharedAgentSendAgain } from './use-shared-agent-views'
+import { failToast } from '../../components/feedback/fail-toast'
 
 const noop = () => {}
 
@@ -63,7 +69,9 @@ export function MobileSharedAgentChat() {
     capabilities: agent?.capabilities ?? null,
     showToast
   })
-  const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
+  const chatRef = useRef<HostInstance>(null)
+  const keyboardLift = useMobileSessionKeyboardLift(insets.bottom, chatRef)
+  const chatDock = useChatDockHeight()
   const dictation = useSharedAgentDictation({
     pairedClient: paired,
     hostId,
@@ -96,7 +104,7 @@ export function MobileSharedAgentChat() {
               onSendAgain: async () => {
                 const sent = await sendAgain(environmentId, word.clientMessageId)
                 if (!sent) {
-                  showToast(t('chat.sharedHeld.notHeld', 'Couldn’t send it again'))
+                  failToast(showToast, t('chat.sharedHeld.notHeld', 'Couldn’t send it again'))
                 }
                 return sent
               }
@@ -129,7 +137,7 @@ export function MobileSharedAgentChat() {
   }, [swapping])
   const back = () => router.back()
   if (page.kind !== 'agent') {
-    return <MobileSharedAgentUnavailable page={page} onBack={() => router.dismissTo('/')} />
+    return <MobileSharedAgentUnavailable page={page} name={params.title} onBack={back} />
   }
   const { view, bot } = page
   const name = bot?.name ?? view.botName
@@ -138,46 +146,54 @@ export function MobileSharedAgentChat() {
       <MobileSharedAgentNavBar
         name={params.title || t('bots.chats.untitled', 'New chat')}
         avatar={mobileBotAvatarSource(bot ?? { id: view.botId, name, avatar: null })}
-        subtitle={t('bots.shared.chatOf', '{{name}} · Shared by {{owner}}', {
-          name,
-          owner: view.ownerName
-        })}
+        subtitle={
+          page.live
+            ? t('bots.shared.chatOf', '{{name}} · Shared by {{owner}}', {
+                name,
+                owner: view.ownerName
+              })
+            : name
+        }
+        state={page.live ? undefined : t('agents.sections.offline', 'Offline')}
         onBack={back}
-        link={page.live ? 'connected' : 'disconnected'}
       />
-      <View style={styles.chat}>
+      <View ref={chatRef} style={styles.chat}>
         {page.client ? (
           <MobileNativeChatDeliveryContext.Provider value={delivery}>
-            <MobileChatViewerAccountContext.Provider value={view.accountId ?? null}>
-              <MobileNativeChatOverlay
-                controller={chat.controller}
-                imageSource={{ client: page.client, worktreeId: chat.worktreeId }}
-                worktreePath={null}
-                connState={SHARED_AGENT_CHAT_CONNECTION}
-                onOpenFile={noop}
-                images={chat.images}
-                structuredComposer={chat.structuredComposer}
-                {...dictation.mic}
-                inputLockReason={sharedAgentChatInputLock(page.live, view.holds)}
-                sendErrorMessage={chat.sendError.message}
-                onClearSendError={chat.sendError.clear}
-                sendSurfaceId={chat.scopeKey ?? ''}
-                sessionId={sessionId}
-                getSendCompletionGeneration={chat.getSendCompletionGeneration}
-                keyboardInset={keyboardLift}
-                hostName={null}
-                linkOpenMode={chat.linkOpenMode}
-                onRunInTerminal={noop}
-                hostOutage={
-                  page.live
-                    ? null
-                    : {
-                        ...(view.holds ? { holdsSends: true as const } : {}),
-                        text: sharedAgentOfflineText(t, view)
-                      }
-                }
-              />
-            </MobileChatViewerAccountContext.Provider>
+            <ChatDockHeightContext value={chatDock}>
+              <MobileChatViewerAccountContext.Provider value={view.accountId ?? null}>
+                <MobileNativeChatOverlay
+                  controller={chat.controller}
+                  imageSource={{ client: page.client, worktreeId: chat.worktreeId }}
+                  worktreePath={null}
+                  connState={SHARED_AGENT_CHAT_CONNECTION}
+                  images={chat.images}
+                  structuredComposer={chat.structuredComposer}
+                  {...dictation.mic}
+                  inputLockReason={sharedAgentChatInputLock(page.live, view.holds)}
+                  sendErrorMessage={chat.sendError.message}
+                  onClearSendError={chat.sendError.clear}
+                  failedSend={chat.sendError}
+                  sendSurfaceId={chat.scopeKey ?? ''}
+                  sessionId={sessionId}
+                  getSendCompletionGeneration={chat.getSendCompletionGeneration}
+                  keyboardInset={keyboardLift}
+                  hostName={null}
+                  linkOpenMode={chat.linkOpenMode}
+                  onRunInTerminal={noop}
+                  hostOutage={
+                    page.live
+                      ? null
+                      : {
+                          ...(view.holds
+                            ? { holdsSends: true as const, tellsSends: true as const }
+                            : {}),
+                          text: sharedAgentOfflineText(t, view)
+                        }
+                  }
+                />
+              </MobileChatViewerAccountContext.Provider>
+            </ChatDockHeightContext>
           </MobileNativeChatDeliveryContext.Provider>
         ) : null}
       </View>
@@ -187,7 +203,13 @@ export function MobileSharedAgentChat() {
         onClose={dictation.setup.close}
         onReady={dictation.setup.close}
       />
-      <TransientToast message={toast} bottomInset={insets.bottom} />
+      <ChatToast
+        message={toast}
+        bottomInset={insets.bottom}
+        dock={chatDock}
+        floor={insets.bottom}
+        lift={keyboardLift}
+      />
     </View>
   )
 }

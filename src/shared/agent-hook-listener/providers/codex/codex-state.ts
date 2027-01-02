@@ -66,16 +66,20 @@ export function codexReplayLeftTranscriptWork(state: HookListenerState, paneKey:
 export function setCodexMainAgentTurnState(
   state: HookListenerState,
   paneKey: string,
-  next: Omit<CodexLeadTurnState, 'stateStartedAt' | 'turnId'> & {
+  next: Omit<CodexLeadTurnState, 'stateStartedAt' | 'turnId' | 'lastHookModel'> & {
     stateStartedAt?: number
     /** Omitted keeps the current turn; null starts a turn Codex sent no id for. */
     turnId?: string | null
+    /** Omitted keeps the last observed hook model; null clears it on a new session. */
+    lastHookModel?: string | null
   },
   now = Date.now()
 ): CodexLeadTurnState {
   const previous = state.codexLeadStateByPaneKey.get(paneKey)
   const continued = continueMainAgentStatus(previous, next, now)
   const turnId = next.turnId === null ? undefined : (next.turnId ?? previous?.turnId)
+  const lastHookModel =
+    next.lastHookModel === null ? undefined : (next.lastHookModel ?? previous?.lastHookModel)
   const sessionId = next.sessionId ?? previous?.sessionId
   const record: CodexLeadTurnState = {
     state: next.state,
@@ -85,6 +89,7 @@ export function setCodexMainAgentTurnState(
       : {}),
     stateStartedAt: continued.stateStartedAt,
     model: next.model,
+    ...(lastHookModel ? { lastHookModel } : {}),
     ...(sessionId ? { sessionId } : {}),
     ...(turnId ? { turnId } : {})
   }
@@ -206,7 +211,7 @@ export function codexHookEventState(
   }
 }
 
-export function codexLeadStateForHookEvent(
+function codexLeadStateForHookEvent(
   eventName: string | undefined,
   normalizedState?: ParsedAgentStatusPayload['state'],
   toolName?: string,
@@ -253,6 +258,31 @@ function pruneCodexRosterFromRemotePoll(
   }
 }
 
+function reconcileRemoteRoster(
+  roster: CodexSubagentRoster,
+  payload: ParsedAgentStatusPayload,
+  eventName: string | undefined,
+  authority?: CodexRemoteRosterAuthority
+): void {
+  if (payload.subagents) {
+    seedCodexSubagentRoster(roster, payload.subagents, authority?.relaySession)
+  }
+  // A working aggregate rules out waits only among children this relay has observed.
+  if (authority?.rosterShed && payload.state === 'working' && payload.mainAgent) {
+    for (const child of roster.values()) {
+      if (child.reportedBy === authority.relaySession && child.state === 'waiting') {
+        child.state = 'working'
+        child.openQuestion = undefined
+        child.questionDigest = undefined
+      }
+    }
+  }
+  // Polls restate the last hook's child attribution, so agentId does not narrow the guest's roster.
+  if (!eventName && payload.mainAgent && authority) {
+    pruneCodexRosterFromRemotePoll(roster, payload, authority)
+  }
+}
+
 /** Why: relay restarts lose lead/roster state; merge child events into main's longer-lived cache. */
 export function reconcileRemoteCodexState(
   state: HookListenerState,
@@ -274,13 +304,7 @@ export function reconcileRemoteCodexState(
     return payload
   }
   const roster = getOrCreateCodexSubagentRoster(state, paneKey)
-  if (payload.subagents) {
-    seedCodexSubagentRoster(roster, payload.subagents, remoteRosterAuthority?.relaySession)
-  }
-  // Polls restate the last hook's child attribution, so agentId does not narrow the guest's roster.
-  if (!eventName && payload.mainAgent && remoteRosterAuthority) {
-    pruneCodexRosterFromRemotePoll(roster, payload, remoteRosterAuthority)
-  }
+  reconcileRemoteRoster(roster, payload, eventName, remoteRosterAuthority)
   if (agentId) {
     if (eventName === 'SubagentStop') {
       finishCodexSubagent(roster, agentId)
@@ -292,7 +316,12 @@ export function reconcileRemoteCodexState(
       payload.toolName,
       payload.mainAgent?.state
     )
-    if (eventName === 'SessionStart' || (eventName === 'Stop' && !payload.subagents)) {
+    if (
+      eventName === 'SessionStart' ||
+      (eventName === 'Stop' &&
+        !payload.subagents &&
+        (!remoteRosterAuthority?.rosterShed || payload.state === 'done'))
+    ) {
       roster.clear()
     }
     if (leadState) {
@@ -314,12 +343,28 @@ export function reconcileRemoteCodexState(
       state: payload.mainAgent.state,
       model: payload.model ?? state.codexLeadStateByPaneKey.get(paneKey)?.model
     })
+  } else if (
+    !eventName &&
+    payload.mainAgent &&
+    payload.mainAgent.state !== 'blocked' &&
+    payload.model
+  ) {
+    const currentLead = state.codexLeadStateByPaneKey.get(paneKey)
+    if (currentLead && currentLead.model !== payload.model) {
+      setCodexMainAgentTurnState(state, paneKey, { ...currentLead, model: payload.model })
+    }
   }
   const lead = state.codexLeadStateByPaneKey.get(paneKey)
   if (!lead) {
     return payload
   }
-  const resolution = resolveCodexPaneStatus(state, paneKey, lead)
+  const folded = resolveCodexPaneStatus(state, paneKey, lead)
+  // On reconnect the guest may know about siblings absent from the partial roster.
+  const resolution =
+    remoteRosterAuthority?.rosterShed &&
+    (payload.state === 'waiting' || (payload.state === 'working' && folded.stateName === 'done'))
+      ? { stateName: payload.state, workingMode: payload.workingMode }
+      : folded
   // Child hooks often omit root prompts; keep the last label across relay restarts.
   const prompt =
     agentId && payload.prompt.length === 0 && previous?.agentType === 'codex'

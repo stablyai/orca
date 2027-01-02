@@ -3,8 +3,8 @@ import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { errorMessage } from '#shared/errors/error-message'
 import { openDocumentInFloatingWorkspace } from './open-document-in-floating-workspace'
 
 const focusedFloatingGroupId = (): string | undefined =>

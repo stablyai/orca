@@ -7,7 +7,8 @@ export type MetricEvent =
   | 'control_active'
   | 'control_close'
   // A control gone before activation: label = phase reached ('hello' | 'checking' | 'proof'),
-  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code.
+  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code. A 4401 in 'proof'
+  // adds detail (blob6) = why it ended (host-relay/challenge-rejection.ts).
   | 'control_handshake_end'
   // A handshake the relay could not finish (storage or RPC failure), closed 4429: label = phase, reason = error name.
   | 'control_handshake_error'
@@ -77,6 +78,9 @@ export type MetricEvent =
   // Pre-auth socket refused by the per-source limiter: label 'phone' | 'data' | 'health' | 'resolve'. Unpushed-host phones: 'not_on_edge'.
   | 'preauth_limited'
   | 'not_on_edge'
+  // A phone upgrade to an address the phone added itself (phone-fallback-switch.ts): label 'allowed' |
+  // 'refused' (403, the switch is on) | 'unreadable' (the switch could not be read: allowed).
+  | 'phone_fallback'
   // A request carried an ingress header that failed to verify (wrong secret, skew, malformed).
   | 'ingress_refused'
   // A request from a token-mode front door's egress ranges that failed the trust rule: answered 403.
@@ -86,9 +90,12 @@ export type MetricEvent =
   // Edge-native director endpoints (director.ts): label '<route>:<status>' ('assign:200',
   // 'connect:101'), or 'config:<problem>' for a malformed DIRECTOR_* setup (per isolate). Also,
   // besides the status: 'resolve:unassigned' (a host not held here), and from the host object
-  // 'assign:elsewhere' / 'assign:take_back'. Alerts: alerts-rules.ts (DIRECTOR_NON_STATUS_LABELS).
+  // 'assign:elsewhere' / 'assign:take_back' / 'assign:owner_claim' (another account asked for the
+  // host), and 'owner_transferred' once such a claim is proven. Alerts: alerts-rules.ts
+  // (DIRECTOR_NON_STATUS_LABELS).
   // From the legacy director's pushes: 'legacy_<op>:refused' (DIRECTOR_TAKE_BACK), and
-  // 'legacy_assign:devices_kept' (a push onto a natively assigned host left its devices alone).
+  // 'legacy_assign:devices_kept' (a push onto a natively assigned host left its devices alone) or
+  // 'legacy_assign:owner_claim' (a push for another account, recorded as a claim).
   | 'director'
   // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
   // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).
@@ -113,7 +120,7 @@ export type MetricEvent =
   // SPLICE_COLO_SAMPLE: label = the splice object's own colo, reason = the desktop's place.
   | 'splice_colo'
 
-// blobs: [event, label, version, reason, place]; doubles: [value, ...extra]. place is the
+// blobs: [event, label, version, reason, place, detail?]; doubles: [value, ...extra]. place is the
 // client's ingress '<continent>/<colo>' (e.g. 'AS/HKG'), '' where no client is involved. A verified
 // ingress hop appends the client's country (as the ingress reports it, else the hop's) and the hop's
 // name: 'AS/HKG/CN/cn' (continent/colo are then the hop's). One index per event for sampling.
@@ -130,7 +137,8 @@ export function metric(
   label = '',
   extra: number[] = [],
   reason = '',
-  place = ''
+  place = '',
+  detail = ''
 ): void {
   const heartbeat = event === 'alarm_lag_ms' || event === 'pong_rtt_ms'
   if (heartbeat && Math.random() >= 1 / HEARTBEAT_FACTOR) {
@@ -139,7 +147,7 @@ export function metric(
   try {
     env.METRICS?.writeDataPoint({
       indexes: [event],
-      blobs: [event, label, env.EDGE_VERSION ?? 'dev', reason, place],
+      blobs: [event, label, env.EDGE_VERSION ?? 'dev', reason, place, ...(detail ? [detail] : [])],
       doubles: heartbeat ? [value, ...extra, HEARTBEAT_FACTOR] : [value, ...extra]
     })
   } catch {

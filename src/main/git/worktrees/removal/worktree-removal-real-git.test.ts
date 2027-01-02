@@ -17,10 +17,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { forceDeleteLocalBranch } from './worktree-branch-removal'
 import {
@@ -38,11 +38,14 @@ import {
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { isPrunableGitFileWorktree } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
+import { prepareRegisteredLocalWorktreeRemoval } from '../../../workspaces/removal/registered-local-worktree-preflight'
+import * as transparentFs from '../../../filesystem/asar-transparent-fs'
 import * as worktreeRemovalSafety from '../../../workspaces/removal/worktree-removal-safety'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import '../../../workspaces/removal/worktree-trash'
 
 vi.mock('../../../workspaces/removal/worktree-removal-safety', { spy: true })
+vi.mock('../../../filesystem/asar-transparent-fs', { spy: true })
 
 const execFileAsync = promisify(execFile)
 
@@ -176,6 +179,102 @@ describe('worktree removal against the real Git binary', () => {
 
     expect(existsSync(worktreePath)).toBe(true)
     expect(await isRegistered(worktreePath)).toBe(true)
+  })
+
+  // Git alone deletes the other files and forgets the worktree before it reports the blocked folder.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'deletes nothing while a folder inside the checkout is protected',
+    async () => {
+      const blocked = join(worktreePath, 'data', 'db')
+      await mkdir(blocked, { recursive: true })
+      await writeFile(join(blocked, 'rows'), 'x')
+      await writeFile(join(worktreePath, 'notes.txt'), 'unsaved')
+      const deleteWorktree = async () => {
+        const row = (await listWorktreesStrict(repoPath)).find((entry) => !entry.isMainWorktree)
+        await prepareRegisteredLocalWorktreeRemoval({
+          repo: { id: 'repo', path: repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+          registeredWorktree: row!,
+          force: true,
+          localOptions: {},
+          hasLocalOptions: false,
+          linkedPaths: []
+        })
+        await removeWorktree(repoPath, worktreePath, true)
+      }
+      await chmod(blocked, 0o555)
+      try {
+        await expect(deleteWorktree()).rejects.toThrow(blocked)
+        expect(await readFile(join(worktreePath, 'notes.txt'), 'utf8')).toBe('unsaved')
+        expect(await isRegistered(worktreePath)).toBe(true)
+      } finally {
+        await chmod(blocked, 0o755)
+      }
+      await deleteWorktree()
+      expect(existsSync(worktreePath)).toBe(false)
+    }
+  )
+
+  it.skipIf(process.platform !== 'linux' || process.getuid?.() === 0).each([
+    { kind: 'an unreadable empty folder', refusal: 'could not be read (EACCES)' },
+    { kind: 'a mounted folder that answers', refusal: 'is a mounted drive' },
+    { kind: 'a submodule folder on a drive that never answers', refusal: 'is a mounted drive' },
+    { kind: 'a link in place of the checkout', refusal: 'is a link to another checkout' }
+  ])('deletes nothing when it refuses $kind', async ({ kind, refusal }) => {
+    const folder = join(worktreePath, 'folder')
+    const moved = join(scratchDir, 'moved')
+    await mkdir(folder)
+    await writeFile(join(worktreePath, 'notes.txt'), 'unsaved')
+    const row = (await listWorktreesStrict(repoPath)).find((entry) => !entry.isMainWorktree)
+    if (kind.startsWith('an unreadable')) {
+      await chmod(folder, 0)
+    } else if (kind.startsWith('a mounted')) {
+      await writeFile(join(folder, 'kept.txt'), 'on the drive')
+      vi.mocked(transparentFs.readUtf8File).mockResolvedValueOnce(
+        `36 21 0:50 / ${folder} rw - fuse.sshfs host rw`
+      )
+    } else if (kind.startsWith('a submodule')) {
+      const head = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+      await git(['update-index', '--add', '--cacheinfo', `160000,${head},folder`], worktreePath)
+      vi.mocked(transparentFs.readUtf8File).mockResolvedValueOnce(
+        `36 21 0:50 / ${folder} rw - fuse.sshfs host rw`
+      )
+      const isMissing = vi.mocked(worktreeRemovalSafety.isWorktreePathMissing)
+      isMissing.mockImplementation(() => new Promise(() => {}))
+      onTestFinished(() => void isMissing.mockReset())
+    } else {
+      await rename(worktreePath, moved)
+      await symlink(moved, worktreePath)
+    }
+    const deleteWorktree = async () => {
+      await prepareRegisteredLocalWorktreeRemoval({
+        repo: { id: 'repo', path: repoPath, displayName: 'Repo', badgeColor: '', addedAt: 0 },
+        registeredWorktree: row!,
+        force: true,
+        localOptions: {},
+        hasLocalOptions: false,
+        linkedPaths: []
+      })
+      await removeWorktree(repoPath, worktreePath, true)
+    }
+
+    await expect(deleteWorktree()).rejects.toThrow(refusal)
+    expect(existsSync(folder)).toBe(true)
+    expect(await readFile(join(worktreePath, 'notes.txt'), 'utf8')).toBe('unsaved')
+    expect(existsSync(join(folder, 'kept.txt'))).toBe(kind.startsWith('a mounted'))
+    expect(await isRegistered(worktreePath)).toBe(true)
+  })
+
+  it('keeps a new file that status.showUntrackedFiles=no hides from Git', async () => {
+    await git(['config', 'status.showUntrackedFiles', 'no'], repoPath)
+    const file = join(worktreePath, 'notes.txt')
+    await writeFile(file, 'only copy\n')
+
+    await expect(removeWorktree(repoPath, worktreePath, false)).rejects.toThrow()
+    expect(await readFile(file, 'utf8')).toBe('only copy\n')
+
+    await unlink(file)
+    await removeWorktree(repoPath, worktreePath, false)
+    expect(existsSync(worktreePath)).toBe(false)
   })
 
   it('checks identity only after a queued delete acquires its slot', async () => {

@@ -50,6 +50,62 @@ export function normalizePiCompatibleEvent(
 
   // Use this event's tool_name so a cached question cannot reopen its wait.
   const toolName = readString(hookPayload, 'tool_name')
+  const stateName = piCompatibleState(agentType, eventName, toolName, hookPayload)
+  if (
+    !stateName ||
+    (stateName === 'working' && holdsOmpApproval(state, agentType, eventName, paneKey)) ||
+    (eventName === 'agent_end' && holdsOmpPlanReview(state, agentType, hookPayload, paneKey))
+  ) {
+    return null
+  }
+
+  const isSessionBoundary = eventName === 'agent_end' && hookPayload.session_boundary === true
+  // OMP replaces or clears the conversation in place, so its prompt, tool, and last reply are gone.
+  const clearsOmpConversation = agentType === 'omp' && isSessionBoundary
+  const resetOnNewTurn = isNewTurnEvent(agentType, eventName) || clearsOmpConversation
+  const snapshot = resolveToolState(
+    state,
+    paneKey,
+    {
+      ...extractToolFields(agentType, eventName, hookPayload),
+      clearLastAssistantMessage: clearsOmpConversation
+    },
+    { resetOnNewTurn }
+  )
+
+  return normalizeAgentStatusPayload({
+    state: stateName,
+    prompt: resolvePrompt(state, paneKey, promptText, { resetOnNewTurn }),
+    agentType,
+    model,
+    modelSwitchCommand,
+    toolName: snapshot.toolName,
+    toolInput: snapshot.toolInput,
+    interactivePrompt: snapshot.interactivePrompt,
+    lastAssistantMessage: snapshot.lastAssistantMessage,
+    lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
+    subagents,
+    composerDraft,
+    // Why: an unsettled reply row and its settle carry one finish time, so the reply is announced once.
+    turnCompletedAt: hookPayload.turn_completed_at,
+    // Why: Pi reports a user-cancelled run as an ordinary end; the extension marks it.
+    interrupted: eventName === 'agent_end' && hookPayload.interrupted === true ? true : undefined,
+    mainAgent:
+      eventName === 'agent_end' && hookPayload.turn_failed === true
+        ? failedMainAgentStatus()
+        : undefined,
+    // Why: the extension ends a run whose session was replaced; that is not a completed turn.
+    ...(isSessionBoundary ? { sessionBoundary: true } : {})
+  })
+}
+
+/** What an event says the run is doing; null for one that says nothing about it. */
+function piCompatibleState(
+  agentType: 'pi' | 'omp' | 'prime-agent',
+  eventName: unknown,
+  toolName: string | undefined,
+  hookPayload: Record<string, unknown>
+): 'blocked' | 'waiting' | 'working' | 'done' | null {
   const isPiCompatibleAsk =
     ((agentType === 'pi' && isAskUserQuestionTool(toolName)) ||
       (agentType === 'omp' && toolName === 'ask')) &&
@@ -62,73 +118,29 @@ export function normalizePiCompatibleEvent(
   const isPiUiPrompt =
     agentType === 'pi' && (eventName === 'ui_prompt_start' || hookPayload.ui_prompt_active === true)
   const isPiUiPromptEnd = agentType === 'pi' && eventName === 'ui_prompt_end'
-  // Why: Pi posts this only for a compaction between a finished reply and its settle.
-  const isPiCompactionStart = agentType === 'pi' && eventName === 'compaction_start'
-
-  let stateName =
-    isPiCompatibleAsk || isOmpApprovalRequest || isOmpPlanReview
-      ? 'blocked'
-      : isPiCompactionStart ||
-          eventName === 'before_agent_start' ||
-          eventName === 'agent_start' ||
-          eventName === 'tool_call' ||
-          eventName === 'tool_execution_start' ||
-          eventName === 'tool_execution_end' ||
-          eventName === 'message_end'
-        ? 'working'
-        : eventName === 'agent_end'
-          ? 'done'
-          : null
+  // Why: Pi posts these only between a finished reply and its settle (compaction, or earlier subagents still running).
+  const isPiFinishedReplyUnsettled =
+    agentType === 'pi' && (eventName === 'compaction_start' || eventName === 'held_turn_end')
 
   if (isPiUiPrompt) {
-    stateName = 'waiting'
-  } else if (isPiUiPromptEnd || isOmpPlanReviewEnd || isOmpApprovalResolution) {
-    stateName = hookPayload.is_idle === true ? 'done' : 'working'
+    return 'waiting'
   }
-
-  if (
-    !stateName ||
-    (stateName === 'working' && holdsOmpApproval(state, agentType, eventName, paneKey)) ||
-    (eventName === 'agent_end' && holdsOmpPlanReview(state, agentType, hookPayload, paneKey))
-  ) {
-    return null
+  if (isPiUiPromptEnd || isOmpPlanReviewEnd || isOmpApprovalResolution) {
+    return hookPayload.is_idle === true ? 'done' : 'working'
   }
-
-  const snapshot = resolveToolState(
-    state,
-    paneKey,
-    extractToolFields(agentType, eventName, hookPayload),
-    { resetOnNewTurn: isNewTurnEvent(agentType, eventName) }
-  )
-
-  return normalizeAgentStatusPayload({
-    state: stateName,
-    prompt: resolvePrompt(state, paneKey, promptText, {
-      resetOnNewTurn: isNewTurnEvent(agentType, eventName)
-    }),
-    agentType,
-    model,
-    modelSwitchCommand,
-    toolName: snapshot.toolName,
-    toolInput: snapshot.toolInput,
-    interactivePrompt: snapshot.interactivePrompt,
-    lastAssistantMessage: snapshot.lastAssistantMessage,
-    lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
-    subagents,
-    composerDraft,
-    // Why: a compaction row and its settle carry one finish time, so the reply is announced once.
-    turnCompletedAt: hookPayload.turn_completed_at,
-    // Why: Pi reports a user-cancelled run as an ordinary end; the extension marks it.
-    interrupted: eventName === 'agent_end' && hookPayload.interrupted === true ? true : undefined,
-    mainAgent:
-      eventName === 'agent_end' && hookPayload.turn_failed === true
-        ? failedMainAgentStatus()
-        : undefined,
-    // Why: the extension ends a run whose session was replaced; that is not a completed turn.
-    ...(eventName === 'agent_end' && hookPayload.session_boundary === true
-      ? { sessionBoundary: true }
-      : {})
-  })
+  return isPiCompatibleAsk || isOmpApprovalRequest || isOmpPlanReview
+    ? 'blocked'
+    : isPiFinishedReplyUnsettled ||
+        eventName === 'before_agent_start' ||
+        eventName === 'agent_start' ||
+        eventName === 'tool_call' ||
+        eventName === 'tool_execution_start' ||
+        eventName === 'tool_execution_end' ||
+        eventName === 'message_end'
+      ? 'working'
+      : eventName === 'agent_end'
+        ? 'done'
+        : null
 }
 
 /** OMP posts session_start only before its first run: an idle row whose model picker can already switch (#26191). */

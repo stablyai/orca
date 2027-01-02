@@ -1,0 +1,43 @@
+/* The Pull request page's reading rhythm: 14px text on 22px lines, 12px between blocks, 24px above a section.
+   Heading sizes and colors stay the shared Markdown ones. */
+.native-chat-markdown.pull-request-markdown {
+  --chat-inline-code-size: var(--text-xs);
+  line-height: 22px;
+}
+
+.pull-request-markdown > :is(p, ul, ol) {
+  margin-block: 12px;
+}
+
+.pull-request-markdown > :is(ul, ol) > li + li {
+  margin-top: 8px;
+}
+
+.pull-request-markdown > :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 24px 8px;
+  line-height: 20px;
+}
+
+.pull-request-markdown > h1 {
+  line-height: 24px;
+}
+
+.pull-request-markdown > :is(h3, h4, h5, h6) {
+  margin-top: 16px;
+}
+
+.pull-request-markdown > :is(h1, h2, h3) + :is(h2, h3, h4) {
+  margin-top: 12px;
+}
+
+.pull-request-markdown > :is(h1, h2, h3, h4, h5, h6) + :is(p, ul, ol, div, pre, blockquote) {
+  margin-top: 0;
+}
+
+.pull-request-markdown > :first-child {
+  margin-top: 0;
+}
+
+.pull-request-markdown > :last-child {
+  margin-bottom: 0;
+}

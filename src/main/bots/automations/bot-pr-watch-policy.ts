@@ -1,6 +1,6 @@
 // Pure admission policy for persistent bot PR watches (caps, Draft fail-closed, ordering, takeover).
-import { createBotAuthorOverrideSet } from '../../../shared/source-control/review-comments/pr-bot-author-overrides'
-import { isBotPRComment } from '../../../shared/source-control/review-comments/pr-comment-audience'
+import { createBotAuthorOverrideSet } from '#shared/source-control/review-comments/pr-bot-author-overrides'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import {
   isWatchTerminal,
   PR_WATCH_INACTIVITY_CUTOFF_MS,
@@ -12,14 +12,14 @@ import {
   type BotPrWatchSafetyPause
 } from './bot-pr-watch-triggers'
 
-export type BotPrWatchSettings = { readonly prBotAuthorOverrides?: readonly string[] }
-export type BotPrWatchEventInput = {
+type BotPrWatchSettings = { readonly prBotAuthorOverrides?: readonly string[] }
+type BotPrWatchEventInput = {
   event: BotPrWatchEventKind
   actor?: string
   prHeadSha?: string | null
   occurredAt: number
 }
-export type BotPrWatchDecision =
+type BotPrWatchDecision =
   | { kind: 'wake'; patch: BotPrWatchPatch; markTerminal?: 'merged' | 'closed' }
   | { kind: 'drop'; reason: string; patch?: BotPrWatchPatch; markTerminal?: 'merged' | 'closed' }
   | {

@@ -1,16 +1,16 @@
-import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   isFreshNonDoneAgentStatus
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { getSyntheticAgentTerminalTitle } from '../../../../shared/agent-status/title/synthetic-agent-title'
-import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { getTuiAgentRestSignal } from '../../../../shared/agent-status/title/tui-agent-rest-signal'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { getSyntheticAgentTerminalTitle } from '#shared/agent-status/title/synthetic-agent-title'
+import { resolveTerminalTitlePolicyAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { getTuiAgentRestSignal } from '#shared/agent-status/title/tui-agent-rest-signal'
 import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { isOmpIdleStateTitle } from './omp-terminal-readiness'
 import {
@@ -48,7 +48,7 @@ export function hasExplicitIdleTitle(record: TuiIdleEvidenceRecord): boolean {
 }
 
 /** Session boundaries prove a new session awaits input; program OSC 7501 done also proves rest. Ordinary hook done belongs only to the authoritative hook lane. */
-export function hasFreshDoneFirstPartyStatus(
+function hasFreshDoneFirstPartyStatus(
   status: FirstPartyAgentStatus,
   staleAfterMs = AGENT_STATUS_STALE_AFTER_MS
 ): boolean {
@@ -83,7 +83,7 @@ export function nameOnlyIdleNeedsCorroboration(
 }
 
 /** Tier 3: a title-derived idle, usable only once the stream has also gone quiet. */
-export function hasSustainedTitleIdle(
+function hasSustainedTitleIdle(
   record: TuiIdleEvidenceRecord,
   agent: TuiAgent | null | undefined,
   quiescenceMs: number,
@@ -123,7 +123,7 @@ export function hasQuietOutput(
 /** Closed lanes require stronger rest evidence; after-paint lanes require agent output beyond shell echo; open unknown panes may settle without an output clock. */
 export type QuietForegroundLane = 'closed' | 'after-paint' | 'open'
 
-export function quietForegroundLaneForTerminalAgent(
+function quietForegroundLaneForTerminalAgent(
   agent: TerminalAgent | null | undefined
 ): QuietForegroundLane {
   if (!isTuiAgent(agent)) {
@@ -280,8 +280,13 @@ function rankTuiIdleEvidence(input: TuiIdleEvaluationInput): TuiIdleVerdict {
   ) {
     return WORKING
   }
+  // CodeBuddy sets its `✳ <topic>` title before its input box mounts; a launch waits for quiet paint (#86421).
+  const readyMayPrecedeInput = input.agent === 'codebuddy' && input.launchReadiness
   // Both settle at tier 1; prefer memoized title lookup over a multi-KB body scan.
-  if (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence()) {
+  if (
+    !readyMayPrecedeInput &&
+    (hasExplicitIdleTitle(input.record) || input.readPositiveBodyEvidence())
+  ) {
     return READY_STRONG
   }
   // Why beside the title lane, not after the veto: both are tier 1, and a first-party `done`

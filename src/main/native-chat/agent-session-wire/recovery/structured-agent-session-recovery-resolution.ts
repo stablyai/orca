@@ -6,15 +6,15 @@ import {
   isProvenAliveProbe,
   isProvenDeadProbe,
   type AgentSessionOwnerProbe
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { errorMessage } from '#shared/errors/error-message'
 import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../../provider-process/provider-process-supervisor'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 
-export type StructuredSessionRecoveryStopSignal = 'SIGTERM' | 'SIGKILL'
+type StructuredSessionRecoveryStopSignal = 'SIGTERM' | 'SIGKILL'
 
-export type StructuredSessionRecoveryResolutionDeps = {
+type StructuredSessionRecoveryResolutionDeps = {
   store: AgentSessionRecordStore
   probeRecord: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
   now: () => number

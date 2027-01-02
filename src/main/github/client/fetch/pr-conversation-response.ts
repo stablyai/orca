@@ -1,15 +1,13 @@
 import { githubBodyImageUrls, removeFailedGitHubBodyHtml } from '../../attachments/body-image-urls'
 import type { Nodes } from 'mdast'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { PRComment } from '../../../../shared/github/comments/comment-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import { mapGraphQLReactionGroups } from '../../comments/comment-reactions'
 import { hiddenCommentFields } from '../../comments/hidden-comment-fields'
-import {
-  tailDiffHunk,
-  tailOriginalDiffHunk
-} from '../../../../shared/github/comments/pr-comment-diff-hunk'
+import { tailDiffHunk, tailOriginalDiffHunk } from '#shared/github/comments/pr-comment-diff-hunk'
 import { restReviewCommentLocation } from './rest-review-comment-location'
+import { reviewRangeStart } from './review-range-start'
 import { viewerAuthorship } from '../../../source-control/comment-viewer-authorship'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
@@ -70,13 +68,13 @@ const threadSchema = lazyZodSchema(() =>
 const threadConnection = lazyZodSchema(() =>
   z.object({ nodes: z.array(threadSchema.nullable()), pageInfo })
 )
-export type PRConversationSources = {
+type PRConversationSources = {
   comments?: z.infer<typeof commentConnection>
   reviews?: z.infer<typeof commentConnection>
   reviewThreads?: z.infer<typeof threadConnection>
   reviewThreadsRead: boolean
 }
-export type PRReviewThread = z.infer<typeof threadSchema>
+type PRReviewThread = z.infer<typeof threadSchema>
 const envelopeSchema = lazyZodSchema(() =>
   z.object({
     data: z
@@ -218,6 +216,12 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
     for (const thread of threads.nodes.filter((node) => node !== null)) {
       // GitHub reports line 1 for a comment on the whole file.
       const onWholeFile = thread.subjectType === 'FILE'
+      const rangeStart = reviewRangeStart({
+        ...thread,
+        side: thread.diffSide,
+        startSide: thread.startDiffSide,
+        diffHunk: thread.rootHunk?.nodes[0]?.diffHunk
+      })
       for (const c of thread.comments.nodes.filter(hasDatabaseId)) {
         reviewComments.push(
           Object.assign(await mapGraphQLComment(c), {
@@ -228,7 +232,7 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
             isOutdated: onWholeFile ? thread.isOutdated === true : thread.line == null,
             side: thread.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT',
             line: onWholeFile ? undefined : (thread.line ?? thread.originalLine ?? undefined),
-            startLine: thread.startLine ?? thread.originalStartLine ?? undefined
+            ...rangeStart
           })
         )
       }

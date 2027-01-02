@@ -3,9 +3,9 @@ import {
   abortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { isWorktreeCreatePreparation } from '../../../../shared/worktree/creation/create-preparation'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/concurrency/abort-signal-reason'
+import { isWorktreeCreatePreparation } from '#shared/worktree/creation/create-preparation'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { annotateSparseCheckoutStatus, isTrueEmptyWorktreeListing } from './worktree-listing'
 import { canonicalWorktreePath } from './worktree-path-comparison'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'

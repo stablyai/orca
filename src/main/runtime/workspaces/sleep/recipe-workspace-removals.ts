@@ -16,8 +16,9 @@ import type { WorkspaceSleepCoordinator } from './workspace-sleep-runtime'
 type RecipeEnvironments = ReadonlyMap<string, RecipeEnvironmentDescription>
 
 /** What the host that provisions recipe VMs answers for their workspaces. */
-export type RecipeWorkspaceRemovalHooks = {
+type RecipeWorkspaceRemovalHooks = {
   owns(params: RecipeWorkspaceRemoveParams): boolean
+  trackRelayed(environmentId: string, sshTargetId?: string): (reply: unknown) => void
   remove(params: RecipeWorkspaceRemoveParams): Promise<RecipeWorkspaceRemoval>
   describe(hostId: string): RecipeEnvironments | Promise<RecipeEnvironments>
 }
@@ -39,6 +40,13 @@ export class RecipeWorkspaceRemovals {
     return this.hooks?.owns(params) ?? false
   }
 
+  trackRelayed(
+    environmentId: string,
+    sshTargetId?: string
+  ): ((reply: unknown) => void) | undefined {
+    return this.hooks?.trackRelayed(environmentId, sshTargetId)
+  }
+
   remove(params: RecipeWorkspaceRemoveParams): Promise<RecipeWorkspaceRemoval> {
     if (!this.hooks) {
       throw new Error('This Orca host cannot remove recipe workspaces.')
@@ -55,7 +63,12 @@ export class RecipeWorkspaceRemovals {
   removeVm<T>(
     worktreeId: string,
     hostId: string,
-    options: { force: boolean; runHooks: boolean; allowFailedArchiveHook: boolean },
+    options: {
+      force: boolean
+      runHooks: boolean
+      allowFailedArchiveHook: boolean
+      keepCompanionChanges: boolean
+    },
     remove: (destroyVm: <D>(destroy: () => Promise<D>) => Promise<D>) => Promise<T>
   ): Promise<T> {
     const host = parseExecutionHostId(hostId)
@@ -74,7 +87,8 @@ export class RecipeWorkspaceRemovals {
             force: options.force,
             runHooks: options.runHooks,
             allowUnverifiedPtyStop: options.force,
-            allowFailedArchiveHook: options.allowFailedArchiveHook
+            allowFailedArchiveHook: options.allowFailedArchiveHook,
+            keepCompanionChanges: options.keepCompanionChanges
           }),
           force: options.force,
           label: worktreeId

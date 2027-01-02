@@ -1,23 +1,23 @@
-import { getRepoHostIdentityForParts } from '../../../shared/repository/repo-host-identity'
-import { createRepoRowExecutionHostLookup } from '../../../shared/execution-host/worktree-execution-host-resolution'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeQueries } from './catalog/runtime-managed-worktree-queries'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import { resolveWorktreeHostRouting } from './catalog/worktree-launch-host-repo'
-import { findRuntimeWorkspaceFileOwner } from '../../../shared/file-access/runtime-workspace-file-owner'
-import { worktreeMetaIdentityKey } from '../../../shared/worktree/identity'
+import { findRuntimeWorkspaceFileOwner } from '#shared/file-access/runtime-workspace-file-owner'
+import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 
 export type FileTargetRequest =
   | { workspaceId: string; relativePath: string }
   | { absolutePath: string; executionHostId: ExecutionHostId; alias?: string }
 
-export type RuntimeWorkspaceFileTargetHost = {
+type RuntimeWorkspaceFileTargetHost = {
   getStore(): RuntimeStore | null
   listResolvedWorktrees(): Promise<ResolvedWorktree[]>
   peekResolvedWorktrees(): readonly ResolvedWorktree[] | undefined
@@ -78,7 +78,7 @@ export class RuntimeWorkspaceFileTargetLookup {
       }
       targets.set(`${target.executionHostId}\0${worktree.id}`, target)
     }
-    for (const folderWorkspace of this.host.getStore()?.getFolderWorkspaces?.() ?? []) {
+    for (const folderWorkspace of this.host.getStore()?.getFolderWorkspaces() ?? []) {
       try {
         const candidateConnectionId = this.host.resolveFolderWorkspaceConnectionId(folderWorkspace)
         const worktree = this.host.folderWorkspaceToResolvedWorktree(folderWorkspace)

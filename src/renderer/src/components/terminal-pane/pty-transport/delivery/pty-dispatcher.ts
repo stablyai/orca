@@ -43,6 +43,8 @@ export type PtyDataMeta = {
   droppedOutput?: boolean
   /** Main can't prove this chunk starts at escape-parser ground: inside an escape, or 'unknown' after bytes it never saw. */
   midEscape?: true | 'unknown'
+  /** A host image that arrived after this held chunk already shows the output up to here. */
+  coveredThroughSeq?: number
 }
 
 /** Sidecar PTY-data observers, invoked AFTER the primary handler so a side-effect-only watcher can't delay xterm rendering. */
@@ -52,7 +54,17 @@ const ptyExitSidecars = new Map<
   Set<(code: number, context: { hadPrimary: boolean }) => void>
 >()
 export const ptyWriteUnavailableHandlers = new Map<string, (inputClosed?: boolean) => void>()
+type HostReconnectHandlers = {
+  onDroppedInput: (droppedInputPtyIds: readonly string[]) => void
+  /** Returns the terminals it attaches in place; each repaints after its own attach. */
+  onReconnected: () => ReadonlySet<string>
+}
+let hostReconnectHandlers: HostReconnectHandlers | null = null
 let ptyDispatcherAttached = false
+
+export function setHostReconnectHandlers(handlers: HostReconnectHandlers | null): void {
+  hostReconnectHandlers = handlers
+}
 
 let pushListenerUnsubscribes: (() => void)[] = []
 
@@ -99,19 +111,26 @@ function attachPtyPushListeners(): void {
 }
 
 function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
-  const unsubscribeReset = window.api.pty.onDeliveryReset?.(() => {
+  const unsubscribeReset = window.api.pty.onDeliveryReset?.((restarted) => {
     resetProcessedPtyCharTotals()
     resetReceivedPtyCharTotals()
     resyncRendererPtyVisibilityClaims()
-    restorePtyModelsAfterPortReplacement()
+    // A restarted backend holds no terminal yet: onReconnected follows in this tick and attaches first.
+    if (!restarted) {
+      restorePtyModelsAfterPortReplacement()
+    }
   })
   if (unsubscribeReset) {
     unsubscribes.push(unsubscribeReset)
   }
+  const unsubscribeDroppedInput = window.api.pty.onDroppedReconnectInput?.((dropped) => {
+    hostReconnectHandlers?.onDroppedInput(dropped)
+  })
+  if (unsubscribeDroppedInput) {
+    unsubscribes.push(unsubscribeDroppedInput)
+  }
   const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
-    for (const recover of Array.from(ptyWriteUnavailableHandlers.values())) {
-      recover()
-    }
+    restorePtyModelsAfterPortReplacement(hostReconnectHandlers?.onReconnected())
   })
   if (unsubscribeReconnect) {
     unsubscribes.push(unsubscribeReconnect)
@@ -154,7 +173,9 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
         // Buffered exits carry their PTY lifetime because reused IDs can name a new shell (#16970).
         ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
         ...(payload.replacedByRestart === true ? { replacedByRestart: true } : {}),
+        ...(payload.sleptLate === true ? { sleptLate: true } : {}),
         ...(payload.hostLost === true ? { hostLost: true } : {}),
+        ...(payload.hostStopping === true ? { hostStopping: true } : {}),
         ...(primary ? { primary } : {}),
         sidecars: sidecars ? Array.from(sidecars) : []
       })

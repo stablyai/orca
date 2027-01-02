@@ -1,22 +1,14 @@
 import type { TerminalPasteRuntime } from './terminal-paste-model'
-import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId
-} from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 
-type TerminalPasteRuntimeTransport = {
-  getLocalSessionMetadata?: () =>
-    | {
-        cwd?: string
-        shellOverride?: string
-      }
-    | null
-    | undefined
-}
+type TerminalPasteRuntimeTransport = Pick<PtyTransport, 'getLocalSessionMetadata'>
 
 type ResolveTerminalPasteRuntimeArgs = {
   platform: NodeJS.Platform

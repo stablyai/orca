@@ -15,11 +15,18 @@ import {
   type PaletteDocument
 } from '../../../../../shared/palette-match/palette-document'
 import { preparePaletteQuery } from '../../../../../shared/palette-match/palette-query'
-import { openBotWorkspace, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import {
+  chatOpenedByBot,
+  openBotWorkspace,
+  useBotHomeWorkspaces,
+  useBots,
+  useBotsEnabled
+} from '@/lib/bot-catalog'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import {
   BotGroupRoomUnavailableError,
   openBotGroup,
+  roomOpenedByGroup,
   roomTab,
   roomTabIsElsewhere
 } from '@/lib/bot-group-catalog'
@@ -56,7 +63,7 @@ import {
   requestOpenedChatFocus
 } from './bot-palette-open-focus'
 import { useBotHostLabels } from '../hosts/use-bot-host-label'
-import { PaletteHostBadgeChip } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   getWorkspaceMarkerWindowKey,
@@ -65,6 +72,7 @@ import {
 import { botErrorMessage } from '../core/bot-presentation'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { useBotPurposes } from '../create/use-bot-purposes'
+import { isOthersBot } from '@/lib/bots/others-bot'
 
 const BOT_PALETTE_EMPTY_QUERY_CAP = 3
 const PALETTE_BOT_VIEW = { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' } as const
@@ -130,7 +138,8 @@ export function useBotPaletteSource({
           : (entry.group.latest?.at ?? homeActivityAt(entry.home))
     })
     // Waiting on you first, then newest activity, as the section reads with no query.
-    return arrangeBotSidebarEntries(entries, PALETTE_BOT_VIEW, activityOf).map((entry) => {
+    const open = entries.filter((entry) => entry.kind !== 'bot' || !isOthersBot(entry.bot))
+    return arrangeBotSidebarEntries(open, PALETTE_BOT_VIEW, activityOf).map((entry) => {
       const purpose = entry.kind === 'bot' ? (purposes.get(botRefKey(entry.bot)) ?? '') : ''
       const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
       const id = `${entry.kind}:${entry.id}`
@@ -313,6 +322,7 @@ function botRow(
         {markerWindowKey ? null : <BotPaletteUpNext bot={bot} />}
       </>
     ),
+    opensChat: () => chatOpenedByBot(bot),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
       let quiet = false
@@ -373,6 +383,7 @@ function groupRow(
         />
       </>
     ),
+    opensChat: () => roomOpenedByGroup(group),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
       // Focus the room that opened, including a restored thread.

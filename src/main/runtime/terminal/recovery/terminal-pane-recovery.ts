@@ -1,18 +1,18 @@
 // A pane whose relay lost its terminal, recreated in the workspace it runs in: a teammate's in their
 // own (`holder`), after its handle and expired lease prove nothing else took it.
-import { terminalLaunchFacts } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { RuntimeTerminalResolvePane } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { terminalLaunchFacts } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { RuntimeTerminalResolvePane } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   teammateOfPty,
   type RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { TerminalHandleRecord } from '../identity/terminal-handle-records'
 
-export type TerminalPaneRecoveryHost = {
+type TerminalPaneRecoveryHost = {
   getPaneKeyForHandle(handle: string): string | null
   getHandleRecord(handle: string): TerminalHandleRecord | undefined
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined

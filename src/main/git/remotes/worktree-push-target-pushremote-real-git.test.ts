@@ -1,26 +1,32 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { getRemoteFetchRefspecs } from '../refs/fork-remotes/fork-remote-refspec'
-import { composeWorktreeId } from '../../../shared/worktree/id'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { Store } from '../../persistence/loading-store/store'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,
   hasBranchConfigUsingRemote,
   type GitRemoteExec
 } from './worktree-push-target-cleanup'
+import { materializeWorktreePushTargetRemote } from './worktree-push-target-materialization'
 import { reconcileOrphanedPrRemotesWithExec } from './worktree-push-target-reconciliation'
 import { migrateForkRemoteRefspecsWithExec } from './worktree-push-target-refspec-migration'
-import { prepareWorktreePushTargetWithExec } from './worktree-push-target-setup'
+import {
+  configureCreatedWorktreePushTargetWithExec,
+  prepareWorktreePushTargetWithExec
+} from './worktree-push-target-setup'
 
 const execFileAsync = promisify(execFile)
 const tempPaths: string[] = []
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const path of tempPaths.splice(0)) {
     rmSync(path, { recursive: true, force: true })
   }
@@ -73,6 +79,49 @@ it('treats a remote that only a branch pushRemote points to as still in use', as
   ])
 })
 
+it('keeps a preserved branch tracking a differently named fork branch during migration', async () => {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-fork-upstream-')
+  git('symbolic-ref', 'HEAD', 'refs/heads/review')
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
+  git('remote', 'add', 'pr-alice', '.')
+  git('config', 'remote.pr-alice.orca-created', 'true')
+  git('update-ref', 'refs/remotes/pr-alice/topic', 'HEAD')
+  git('update-ref', 'refs/remotes/pr-alice/spare', 'HEAD')
+  git('branch', '--set-upstream-to=pr-alice/topic')
+
+  await migrateForkRemoteRefspecsWithExec(
+    repoPath,
+    'repo',
+    { getAllWorktreeMeta: () => ({}) },
+    execGit
+  )
+
+  const upstream = await execGit(['rev-parse', '--symbolic-full-name', 'HEAD@{u}'], repoPath)
+  expect(upstream.stdout.trim()).toBe('refs/remotes/pr-alice/topic')
+  expect((await execGit(['branch', '-r'], repoPath)).stdout.trim()).toBe('pr-alice/topic')
+  await expect(getRemoteFetchRefspecs(execGit, repoPath, 'pr-alice')).resolves.not.toContain(
+    '+refs/heads/*:refs/remotes/pr-alice/*'
+  )
+})
+
+it('keeps the default push remote after its last review worktree is removed', async () => {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-push-default-')
+  const remote = { remoteName: 'pr-alice', remoteUrl: 'https://github.com/alice/orca.git' }
+  git('remote', 'add', remote.remoteName, remote.remoteUrl)
+  git('config', 'remote.pushDefault', remote.remoteName)
+
+  await cleanupUnusedWorktreePushTargetRemoteWithExec(
+    repoPath,
+    composeWorktreeId('repo', join(repoPath, 'slot')),
+    { pushTarget: { ...remote, branchName: 'review', remoteCreated: true } },
+    { getAllWorktreeMeta: () => ({}) },
+    execGit
+  )
+
+  const { stdout } = await execGit(['remote'], repoPath)
+  expect(stdout.trim()).toBe('pr-alice')
+})
+
 it('narrows a reused fork remote only when Orca created it', async () => {
   const { repoPath, git, execGit } = createRealGitRepo('orca-reused-fork-')
   const wide = '+refs/heads/*:refs/remotes/fork/*'
@@ -114,6 +163,24 @@ it('narrows a reused fork remote only when Orca created it', async () => {
   await expect(getRemoteFetchRefspecs(execGit, repoPath, 'fork')).resolves.toEqual([
     '+refs/heads/a*:refs/remotes/fork/a*'
   ])
+})
+
+it('sets the remote upstream even when a tag and local branch share its short name', async () => {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-upstream-')
+  git('symbolic-ref', 'HEAD', 'refs/heads/review')
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
+  git('remote', 'add', 'origin', '.')
+  git('update-ref', 'refs/remotes/origin/feature', 'HEAD')
+  git('tag', 'origin/feature')
+  git('branch', 'origin/feature')
+
+  await configureCreatedWorktreePushTargetWithExec(execGit, repoPath, 'review', {
+    remoteName: 'origin',
+    branchName: 'feature'
+  })
+
+  const { stdout } = await execGit(['rev-parse', '--symbolic-full-name', '@{upstream}'], repoPath)
+  expect(stdout.trim()).toBe('refs/remotes/origin/feature')
 })
 
 it('counts a preserved branch that shares a tag name as existing', async () => {
@@ -175,3 +242,45 @@ it('keeps tracking refs when a new workspace claims the path before branch clean
   const refs = await execGit(['for-each-ref', '--format=%(refname)', 'refs/remotes'], repoPath)
   expect(refs.stdout.trim()).toBe('refs/remotes/pr-alice/next')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'keeps a shared fork remote for sibling worktrees while the fetch that added it hangs and fails',
+  async () => {
+    const { repoPath, git, execGit } = createRealGitRepo('orca-fork-siblings-')
+    const [started, gate] = [join(repoPath, 'started'), join(repoPath, 'gate')]
+    const branches = ['feature-a', 'feature-b']
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
+    for (const branch of ['stuck', 'stuck-twin', ...branches]) {
+      git('worktree', 'add', '--quiet', '-b', branch, join(repoPath, branch))
+    }
+    execFileSync('mkfifo', [started, gate])
+    const ssh = join(repoPath, 'ssh.sh')
+    writeFileSync(ssh, `#!/bin/sh\n: > '${started}'\ncat '${gate}'\nexit 1\n`, { mode: 0o755 })
+    vi.stubEnv('GIT_SSH_COMMAND', `'${ssh}'`)
+    git('config', 'ssh.variant', 'simple')
+    git('remote', 'add', 'origin', 'git@github.com:stablyai/orca.git')
+    const setUp = (branchName: string, folder = branchName) =>
+      materializeWorktreePushTargetRemote(join(repoPath, folder), {
+        remoteName: 'pr-alice-orca',
+        branchName,
+        remoteUrl: 'git@github.com:alice/orca.git'
+      })
+
+    const stuck = expect(setUp('stuck')).rejects.toThrow()
+    await readFile(started)
+    for (const branch of ['stuck', ...branches]) {
+      git('update-ref', `refs/remotes/pr-alice-orca/${branch}`, 'HEAD')
+    }
+    const twin = expect(setUp('stuck', 'stuck-twin')).rejects.toThrow()
+    await Promise.all(branches.map((branch) => setUp(branch)))
+    await writeFile(gate, '')
+    await Promise.all([stuck, twin])
+
+    expect((await execGit(['remote'], repoPath)).stdout).toBe('origin\npr-alice-orca\n')
+    for (const branchName of branches) {
+      const upstream = ['rev-parse', '--abbrev-ref', `${branchName}@{upstream}`]
+      expect((await execGit(upstream, repoPath)).stdout).toBe(`pr-alice-orca/${branchName}\n`)
+    }
+    await expect(execGit(['config', 'branch.stuck-twin.remote'], repoPath)).rejects.toThrow()
+  }
+)

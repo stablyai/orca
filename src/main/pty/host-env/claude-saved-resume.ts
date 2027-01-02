@@ -1,16 +1,16 @@
-import { ClaudeSessionContinuationTracker } from '../../../shared/agent-hook-listener/claude-session-continuation'
-import { isClaudeSessionId } from '../../../shared/agent-hook-listener/claude-job-state'
-import { normalizeAgentProviderSession } from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { isEquivalentPaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { ClaudeSessionContinuationTracker } from '#shared/agent-hook-listener/providers/claude/session-continuation/claude-session-continuation'
+import { isClaudeSessionId } from '#shared/agent-hook-listener/providers/claude/session-continuation/claude-job-state'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   claudeResumesBackgroundSession,
   probeRecentClaudeCliVersion
 } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { CLAUDE_CLI_FLAG_PROBE_BUDGET_MS } from '../../claude/cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeCommandAsync } from '../../codex-cli/command'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type {
   AgentSessionResumeClaim,
   AgentSessionResumeClaims
@@ -28,8 +28,9 @@ import {
  */
 export async function followMovedClaudeResume(
   runtime:
-    | (Pick<OrcaRuntimeService, 'getAgentRowsForProviderSession'> &
-        NonNullable<Parameters<typeof admitResumeSpawn>[0]>)
+    | (NonNullable<Parameters<typeof admitResumeSpawn>[0]> & {
+        parts: { agents: Pick<PaneAgentsPart, 'getAgentRowsForProviderSession'> }
+      })
     | undefined,
   claims: AgentSessionResumeClaims | undefined,
   args: ResumeSpawnArgs,
@@ -58,7 +59,7 @@ export async function followMovedClaudeResume(
     return null
   }
   // Another pane or a chat holding the moved session owns it; this pane keeps its saved one.
-  const heldElsewhere = runtime
+  const heldElsewhere = runtime.parts.agents
     .getAgentRowsForProviderSession('claude', moved)
     .some((row) => !isEquivalentPaneKey(row.paneKey, paneKey))
   // A restore still starting has no row yet, so claim before the next await.

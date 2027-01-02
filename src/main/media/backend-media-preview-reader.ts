@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { MAX_FILE_RANGE_READ_BYTES } from '../../shared/file-content/file-range-read'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { createMediaRangeResponse } from './media-range-response'
 
 /** Main-only control RPC method serving backend-owned `orca-media://` grants by range. */

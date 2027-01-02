@@ -22,13 +22,17 @@ function isRestorableFocusedElement(element: HTMLElement | null): element is HTM
 export function useModalReturnFocus(
   visible: boolean,
   {
-    preferCapturedElement = false
+    preferCapturedElement = false,
+    focusFrontTab
   }: {
     /**
      * Return to the opening element while it exists; store state cannot see floating panels or chat tabs.
      * `if-takes-typing` does so only for a text field.
+     * `only` never guesses another editor when the opening element is gone.
      */
-    preferCapturedElement?: boolean | 'if-takes-typing'
+    preferCapturedElement?: boolean | 'if-takes-typing' | 'only'
+    /** Called when the opening element is gone, instead of taking the first editor or terminal on the page. */
+    focusFrontTab?: () => void
   } = {}
 ): {
   captureReturnFocus: () => void
@@ -68,32 +72,44 @@ export function useModalReturnFocus(
     )
   }, [])
 
-  const focusFirstMatchingSurface = useCallback(
-    (selectors: string[]): void => {
+  // Wait two frames for dialog unmount and destination DOM to settle before focusing.
+  const afterClose = useCallback(
+    (focus: () => void): void => {
       cancelFrames()
       outerFrameRef.current = requestAnimationFrame(() => {
         outerFrameRef.current = null
         innerFrameRef.current = requestAnimationFrame(() => {
           innerFrameRef.current = null
-          for (const selector of selectors) {
-            const target = document.querySelector(selector) as HTMLElement | null
-            if (!target) {
-              continue
-            }
-            target.focus()
-            if (document.activeElement === target || target.contains(document.activeElement)) {
-              return
-            }
-          }
+          focus()
         })
       })
     },
     [cancelFrames]
   )
 
-  // Wait two frames for dialog unmount and destination DOM to settle before focusing.
+  const focusFirstMatchingSurface = useCallback(
+    (selectors: string[]): void =>
+      afterClose(() => {
+        for (const selector of selectors) {
+          const target = document.querySelector(selector) as HTMLElement | null
+          if (!target) {
+            continue
+          }
+          target.focus()
+          if (document.activeElement === target || target.contains(document.activeElement)) {
+            return
+          }
+        }
+      }),
+    [afterClose]
+  )
+
   const focusEditorSurface = useCallback((): void => {
     if (focusCapturedElement()) {
+      return
+    }
+    if (focusFrontTab) {
+      afterClose(focusFrontTab)
       return
     }
     focusFirstMatchingSurface([
@@ -101,7 +117,7 @@ export function useModalReturnFocus(
       '.rich-markdown-editor[contenteditable="true"]',
       '.markdown-preview'
     ])
-  }, [focusCapturedElement, focusFirstMatchingSurface])
+  }, [afterClose, focusCapturedElement, focusFirstMatchingSurface, focusFrontTab])
 
   const focusSimulatorSurface = useCallback((): void => {
     if (focusCapturedElement()) {
@@ -111,8 +127,12 @@ export function useModalReturnFocus(
   }, [focusCapturedElement, focusFirstMatchingSurface])
 
   const focusFallbackSurface = useCallback((): void => {
+    if (focusFrontTab) {
+      afterClose(focusFrontTab)
+      return
+    }
     focusFirstMatchingSurface(['.xterm-helper-textarea', '.monaco-editor textarea'])
-  }, [focusFirstMatchingSurface])
+  }, [afterClose, focusFirstMatchingSurface, focusFrontTab])
 
   const requestBrowserFocus = useCallback((detail: BrowserFocusRequestDetail): void => {
     queueBrowserFocusRequest(detail)
@@ -187,10 +207,16 @@ export function useModalReturnFocus(
         cancelFrames()
         focusTerminalTabSurface(action.tabId, action.leafId)
       } else if (action.kind === 'editor') {
-        focusEditorSurface()
+        if (preferCapturedElement !== 'only') {
+          focusEditorSurface()
+        }
       } else if (action.kind === 'simulator') {
         focusSimulatorSurface()
-      } else if (action.kind === 'surface' && preferCapturedElement !== true) {
+      } else if (
+        action.kind === 'surface' &&
+        preferCapturedElement !== true &&
+        preferCapturedElement !== 'only'
+      ) {
         focusFallbackSurface()
       }
       capturedElementRef.current = null

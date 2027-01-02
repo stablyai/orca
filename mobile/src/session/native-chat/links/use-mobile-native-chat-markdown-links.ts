@@ -3,34 +3,35 @@ import * as z from 'zod'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../../../../src/shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../../src/shared/file-access/wsl-paths'
-import { parseRoutableExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+} from '#shared/file-access/cross-platform-path'
+import { setsEqual } from '#shared/collections/sets-equal'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   githubReferenceRepo,
   type GitHubRepoReference
-} from '../../../../../src/shared/github/markdown/github-reference-links'
+} from '#shared/github/markdown/github-reference-links'
 import {
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
-} from '../../../../../src/shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import {
   createNativeChatFileLinkChecker,
   type NativeChatFileLinkExistence,
   type NativeChatFileLinkSnapshot
-} from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-existence'
-import { nativeChatRootName } from '../../../../../src/shared/native-chat/file-access/native-chat-root-name'
+} from '#shared/native-chat/file-access/native-chat-file-link-existence'
+import { nativeChatRootName } from '#shared/native-chat/file-access/native-chat-root-name'
 import {
   createPathExistenceBatch,
   requirePathExistenceResults
-} from '../../../../../src/shared/file-access/path-existence-batch'
-import { resolveTerminalFileLink } from '../../../../../src/shared/terminal/links/terminal-links'
-import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
+} from '#shared/file-access/path-existence-batch'
+import { resolveTerminalFileLink } from '#shared/terminal/links/terminal-links'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   useRecheckNativeChatFileLinksWhenSettled,
   type MobileMarkdownLinks
 } from '../../../components/markdown/links/mobile-markdown-links-context'
-import { BotItemNumberOpenContext } from '../../../bots/items/bot-item-open'
+import { BotItemNumberOpenContext, BotPanelOpenContext } from '../../../bots/items/bot-item-open'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
@@ -41,9 +42,9 @@ import type { ConnectionState } from '../../../transport/connection/connection-s
 import { fetchGithubRepoSlug } from '../../../source-control/review/github-operations/github-pr-rpc'
 import { githubPrRepoSlugSchema } from '../../../source-control/review/github-operations/github-pr-read-reply-schema'
 import { nativeChatRepoListRead } from '../../agent-launch/mobile-runtime-repo-operations'
-import { EMPTY_WORKSPACE_ROOTS, sameWorkspaceRootSet } from './known-workspace-roots'
+import { EMPTY_WORKSPACE_ROOTS } from './known-workspace-roots'
 
-export type MobileNativeChatFileLinkExistence = NativeChatFileLinkExistence & {
+type MobileNativeChatFileLinkExistence = NativeChatFileLinkExistence & {
   /** Updates cached workspace root keys in place without discarding files.pathsExist answers. */
   setKnownWorkspaceRoots: (roots: ReadonlySet<string>) => void
 }
@@ -168,7 +169,7 @@ export function createMobileNativeChatFileLinkExistence(
       return hostPaths.checks() ? rootName : undefined
     },
     setKnownWorkspaceRoots: (next) => {
-      if (sameWorkspaceRootSet(knownWorkspaceRoots, next)) {
+      if (setsEqual(knownWorkspaceRoots, next)) {
         return
       }
       knownWorkspaceRoots = next
@@ -315,9 +316,17 @@ export function useMobileNativeChatMarkdownLinks({
   }, [client, asksGithub, worktreeId, worktreeHostId])
 
   const openItem = useContext(BotItemNumberOpenContext)
+  const panel = useContext(BotPanelOpenContext)
   const linkedRepo = githubRepo && !linksBareGitHubReferences ? 'qualified-only' : githubRepo
   return useMemo(
-    () => ({ fileLinks, githubRepo: linkedRepo, openItem }),
-    [fileLinks, linkedRepo, openItem]
+    () => ({
+      fileLinks,
+      githubRepo: linkedRepo,
+      openItem,
+      openBotSettings:
+        panel &&
+        ((topic) => panel.open({ settings: { kind: 'work-choice', topic }, fromChat: true }))
+    }),
+    [fileLinks, linkedRepo, openItem, panel]
   )
 }

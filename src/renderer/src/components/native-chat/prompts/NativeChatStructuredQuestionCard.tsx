@@ -1,13 +1,14 @@
-import type { RefObject } from 'react'
-import type { AgentJournalQuestion } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionPromptResponse } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { useMemo, type RefObject } from 'react'
+import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import {
   structuredQuestionAnswers,
   structuredQuestionCard
-} from '../../../../../shared/native-chat/input/questions/structured-agent-question-card'
+} from '#shared/native-chat/input/questions/structured-agent-question-card'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
+import { nativeChatQuestionsAskedKey } from './native-chat-question-answer-draft'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   useNativeChatQuestionAttachments,
   type NativeChatQuestionAttachments,
@@ -23,6 +24,7 @@ type Props = {
   onCollapse?: () => void
   isSubmitting?: boolean
   shouldFocus?: boolean
+  takesFocusedKeys?: boolean
   answerInputRef?: RefObject<HTMLTextAreaElement | null>
   joinedAbove?: React.ReactNode
   attachTo?: NativeChatQuestionAttachTo
@@ -62,16 +64,24 @@ function StructuredQuestionCard({
   onCollapse,
   isSubmitting,
   shouldFocus,
+  takesFocusedKeys,
   answerInputRef,
   memoryKey,
   joinedAbove,
+  attachTo,
   attachments
 }: Props & { attachments?: NativeChatQuestionAttachments }): React.JSX.Element {
   const card = structuredQuestionCard(questions)
+  const asked = useMemo(() => nativeChatQuestionsAskedKey(questions), [questions])
   return (
     <NativeChatQuestionCard
       prompt={card.prompt}
       memoryKey={memoryKey}
+      savedAnswer={
+        attachTo && memoryKey !== undefined
+          ? { sessionId: attachTo.sessionId, promptKey: memoryKey, asked }
+          : undefined
+      }
       allowOther={card.allowOther}
       freeTextInputs={card.freeTextInputs}
       onAnswer={(selections) => {
@@ -84,6 +94,7 @@ function StructuredQuestionCard({
       onCollapse={onCollapse}
       isSubmitting={isSubmitting}
       shouldFocus={shouldFocus}
+      takesFocusedKeys={takesFocusedKeys}
       answerInputRef={answerInputRef}
       joinedAbove={joinedAbove}
       attachments={attachments}

@@ -12,7 +12,10 @@ import type {
   WorkspaceListItem,
   Worktree
 } from '../../worktree/workspace-list/workspace-list-types'
-import { getMobileWorkspaceLineageChildren } from '../../worktree/agent-lineage/mobile-workspace-lineage'
+import {
+  getMobileWorkspaceLineageChildren,
+  type MobileLineageScope
+} from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { SimpleMoreRow } from './SimpleSectionHeading'
 import {
@@ -100,7 +103,7 @@ export function useInactiveFolds(
     return { folded, counts, shownCounts }
   }, [enabled, sections, cutoff, unfolded, held, closingKey])
   const renderFooter = useCallback(
-    (section: Section) => {
+    (section: Section, indent?: number) => {
       const count = counts.get(section.key)
       if (!count) {
         return null
@@ -109,7 +112,14 @@ export function useInactiveFolds(
       const label = open
         ? t('homeWorkspaces.simple.showFewer', 'Show fewer')
         : t('homeWorkspaces.simple.more', '{{count}} more', { count })
-      return <SimpleMoreRow label={label} open={open} onPress={() => toggle(section.key)} />
+      return (
+        <SimpleMoreRow
+          label={label}
+          open={open}
+          indent={indent}
+          onPress={() => toggle(section.key)}
+        />
+      )
     },
     [counts, unfolded, t, toggle]
   )
@@ -132,10 +142,17 @@ export function useInactiveFolds(
  *  Parents resolve as the list nests them, folder workspaces included. */
 export function useChildrenNeedingYou(
   rows: readonly Worktree[],
-  keyOf: (row: Worktree) => string
+  keyOf: (row: Worktree) => string,
+  scopeOf?: (row: Worktree) => MobileLineageScope | undefined
 ): ReadonlyMap<string, number> {
   return useMemo(() => {
-    const childrenByParent = getMobileWorkspaceLineageChildren(rows)
+    const childrenByParent = getMobileWorkspaceLineageChildren(
+      rows,
+      undefined,
+      undefined,
+      undefined,
+      scopeOf
+    )
     const counts = new Map<string, number>()
     for (const row of rows) {
       const needing = (childrenByParent.get(getWorktreeRowIdentity(row)) ?? []).filter(
@@ -146,7 +163,7 @@ export function useChildrenNeedingYou(
       }
     }
     return counts
-  }, [rows, keyOf])
+  }, [rows, keyOf, scopeOf])
 }
 
 type PhaseOf = (section: Section, index: number) => FoldPhase

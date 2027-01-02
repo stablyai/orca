@@ -2,7 +2,7 @@ import {
   ABORT_TRUNCATED_CONTROL_STRING,
   buildSnapshotReplayPrologue,
   RESET_AFTER_BYTE_GAP
-} from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import type { HeadlessTerminalBuffer } from '../../../terminal/output/headless-terminal-snapshots'
 import { iterateTerminalOutputFrameChunks } from '../../terminal/terminal-output-frame-chunks'
 import {
@@ -67,7 +67,9 @@ async function queueFinalScreen(
     queueChunk(stream, chunk)
   }
   // Null once a new process reuses this PTY ID; the queued output still goes out.
-  const screen = await state.runtime.serializeMainTerminalBuffer(stream.ptyId).catch(() => null)
+  const screen = await state.runtime.parts.screens
+    .serializeMainTerminalBuffer(stream.ptyId)
+    .catch(() => null)
   if (!isMultiplexStreamAttached(state, stream)) {
     return
   }

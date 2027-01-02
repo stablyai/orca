@@ -2,18 +2,19 @@
 // card bot-to-bot requests leave, naming that computer, its outcome read from this Orca's own record.
 import { writeInChat } from '../../../../../bots/chats/bot-chat-status-line'
 import { isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
-import { isBotAnswer } from '../../../../../bots/groups/bot-group-remote-answers'
-import { parseBotAddress } from '../../../../../../shared/bot-roster'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { isBotAnswer } from '#shared/bots/groups/bot-group-room-mail'
+import { parseBotAddress } from '#shared/bot-roster'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import {
   botRequestCardBody,
   type BotRequestCard,
   type BotRequestCardReading
-} from '../../../../../../shared/bots/requests/bot-request-card'
+} from '#shared/bots/requests/bot-request-card'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { botRequestNoticePayload } from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
 import { clientAskReplies } from '../../../../orchestration/federation/client-asks/client-ask-replies'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Writes the card once the send settles: a chat's question or handoff only, never a terminal's. */
 export function clientAskCard(args: {
@@ -87,7 +88,7 @@ export function readClientAskOutcome(
   db: OrchestrationDb,
   messageId: string
 ): BotRequestCardReading {
-  const { question, replies } = clientAskReplies(db, messageId)
+  const { question, delivered, replies } = clientAskReplies(db, messageId)
   const mailIds = replies.map((reply) => reply.id)
   const named = replies.findLast((reply) => isBotAnswer(reply, messageId))
   const botName = named ? answerSenderName(named.payload) : null
@@ -96,6 +97,7 @@ export function readClientAskOutcome(
     answer: answer ?? null,
     mailIds,
     chatId: null,
+    ...(delivered ? { delivered } : {}),
     ...(botName ? { botName } : {})
   })
   const declined = replies.find((reply) => reply.id === `${messageId}_declined`)
@@ -109,9 +111,11 @@ export function readClientAskOutcome(
   // The newest answer: a result can follow the acceptance.
   const answer = question
     ? replies.findLast((reply) => isBotAnswer(reply, messageId))
-    : replies.at(-1)
+    : replies.findLast((reply) => reply.payload !== botRequestNoticePayload(messageId))
   if (answer) {
     return reading('answered', answer.body)
   }
-  return question && !question.open ? reading('unanswered', replies.at(-1)?.body) : reading(null)
+  return (question ? !question.open : replies.length > 0)
+    ? reading('unanswered', replies.at(-1)?.body)
+    : reading(null)
 }

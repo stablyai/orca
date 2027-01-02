@@ -1,9 +1,9 @@
-import type { PluginMarketplace } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { PLUGIN_IMAGE_MIME } from '../../../shared/plugins/images/plugin-image-format'
+import type { PluginMarketplace } from '#shared/plugins/catalog/plugin-marketplace'
+import { PLUGIN_IMAGE_MIME } from '#shared/plugins/images/plugin-image-format'
 import {
   PLUGIN_IMAGE_RULES,
   type PluginImageKind
-} from '../../../shared/plugins/images/plugin-image-fields'
+} from '#shared/plugins/images/plugin-image-fields'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import type { CheckedPluginImage } from '../media/plugin-image-read'
 import type {
@@ -31,7 +31,7 @@ const CATALOG_SESSION_IDLE_MS = 30_000
 // Why a pause: offline, every picture scrolled into view would otherwise start another Git read.
 const CATALOG_READ_RETRY_MS = 30_000
 
-export type CatalogImageSlot = { image: CatalogImage; kind: PluginImageKind }
+type CatalogImageSlot = { image: CatalogImage; kind: PluginImageKind }
 
 const slotsByCatalog = new WeakMap<PluginMarketplace, Map<string, Map<string, CatalogImageSlot>>>()
 

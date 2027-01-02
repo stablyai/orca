@@ -20,7 +20,7 @@ export function keepsRicherAgentModelListing(agent: string): boolean {
 
 export const EXPIRING_AGENT_MODEL_LISTING_TTL_MS = 15 * 60_000
 
-/** OpenCode providers, Claude's and Codex's account model lists, and Pi (shimmed installs or
+/** OpenCode providers, Claude's, Codex's and Grok's account model lists, and Pi (shimmed installs or
  *  extensions) can change their advertised models without touching watched local files, so their
  *  listings expire on a clock. opencode2 is the same CLI under its 2.x alias. */
 export function expiresAgentModelListing(agent: string): boolean {
@@ -29,7 +29,9 @@ export function expiresAgentModelListing(agent: string): boolean {
     agent === 'opencode2' ||
     agent === 'claude' ||
     agent === 'codex' ||
-    agent === 'pi'
+    agent === 'grok' ||
+    agent === 'pi' ||
+    agent === 'zcode'
   )
 }
 
@@ -56,6 +58,11 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
  *  model lacks rather than running at the agent's default. */
 export function confirmsListedEffortAtSend(agent: string): boolean {
   return agent === 'kiro' || agent === 'dsh'
+}
+
+/** Custom providers name their own levels. Only the selected model's live menu can validate one. */
+export function requiresLiveEffortOption(agent: string): boolean {
+  return agent === 'minimax-code'
 }
 
 export function usesInstalledAgentModelCatalog(agent: string, coherentCatalog?: boolean): boolean {

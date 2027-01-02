@@ -1,4 +1,5 @@
 import { parentPort } from 'node:worker_threads'
+import { readClaudeReusedChatWindowUsage } from '../../claude-usage/claude-reused-chat-window-usage'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
@@ -29,8 +30,9 @@ import {
   writeUsageSourceCache,
   type UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
+import { getUsageTimeZoneKey } from '../reporting/range-query/usage-calendar-range'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-usage-scan')
 
@@ -72,6 +74,13 @@ async function runRequest(
         : splitUsageCacheFile(request)))
     }
   }
+  if (request.operation === 'claudeChatTurn') {
+    return {
+      operation: 'claudeChatTurn',
+      session: await readClaudeReusedChatWindowUsage(request.turn, request.profileDirs)
+    }
+  }
+  request.sourceCache.timeZone = getUsageTimeZoneKey()
   return runScan(request, onFilesScanned)
 }
 

@@ -3,9 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
-import type { Bot } from '../../shared/bot-types'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
+import type { Bot } from '#shared/bot-types'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -143,6 +143,20 @@ describe('saving a live Telegram bot again', () => {
     })
     await host.start()
   }
+
+  // Who waits for it would go on while the next start connects it again.
+  it('does not pass for forgotten while its saved token stays', async () => {
+    await startConnected()
+    const { credentialStore } = host
+    vi.spyOn(credentialStore, 'deleteBot').mockRejectedValue(new Error('disk full'))
+    const all = vi.spyOn(credentialStore, 'deleteBotsForBot')
+    all.mockRejectedValue(new Error('disk full'))
+    await expect(host.forgetBot('bot-scout')).rejects.toThrow('disk full')
+    await expect(host.forgetBot('bot-scout')).rejects.toThrow('disk full')
+    all.mockRestore()
+    await host.forgetBot('bot-scout')
+    expect(await credentialStore.listBots()).toEqual([])
+  })
 
   it('sends a waiting reply once when the save lands while the outbox is being read', async () => {
     const reading = gate()

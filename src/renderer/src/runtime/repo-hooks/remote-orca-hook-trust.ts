@@ -1,17 +1,20 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { UiMutateOrcaHookTrustParams } from '../../../../shared/rpc-contract/client-ui/client-ui-hook-trust-params'
-import { applyOrcaHookTrustMutation } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-export { applyOrcaHookTrustMutation } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { UiMutateOrcaHookTrustParams } from '#shared/rpc-contract/client-ui/client-ui-hook-trust-params'
+import { applyOrcaHookTrustMutation } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+export { applyOrcaHookTrustMutation } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { renameProjectGroupHookTrustHost } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { sanitizeTrustedOrcaHooks } from '@/store/slices/ui/ui-slice-hydration-sanitizers'
 import { runtimeEnvironmentPairingId } from '../hosts/teammate-views/teammate-view-environment'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
@@ -105,6 +108,17 @@ export function reposForPairedHookTrustHost(
     : repos
 }
 
+/** The host files its own groups under `local`; only this app calls them `runtime:<id>`. */
+function readHostTrust(environmentId: string, value: unknown): PersistedTrustedOrcaHooks {
+  const host = toRuntimeExecutionHostId(environmentId)
+  return Object.fromEntries(
+    Object.entries(sanitizeTrustedOrcaHooks(value)).flatMap(([key, entry]) => {
+      const ours = renameProjectGroupHookTrustHost(key, LOCAL_EXECUTION_HOST_ID, host)
+      return ours === null ? [] : [[ours, entry]]
+    })
+  )
+}
+
 function notifyPairedTrustListeners(
   environmentId: string,
   trust: PersistedTrustedOrcaHooks | null
@@ -180,22 +194,17 @@ export async function readPairedHostOrcaHookTrust(
       pairing.assertCurrent()
     }
     const startWriteSeq = pairedTrustAdmittedWriteSeqByEnv.get(envId) ?? 0
-    const response = await callRuntimeRpc<{ ui?: { trustedOrcaHooks?: unknown } }>(
-      pairing.target,
-      'ui.get',
-      undefined,
-      {
-        timeoutMs: 15_000,
-        ...(options.signal ? { signal: options.signal } : {}),
-        ...(options.background ? { background: true } : {})
-      }
-    )
+    const response = await callRuntimeRpc(pairing.target, 'ui.get', undefined, {
+      timeoutMs: 15_000,
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.background ? { background: true } : {})
+    })
     pairing.assertCurrent()
     // Re-read after any write admitted while this read was in flight so revocations are never masked.
     if ((pairedTrustAdmittedWriteSeqByEnv.get(envId) ?? 0) !== startWriteSeq) {
       continue
     }
-    const trust = sanitizeTrustedOrcaHooks(response?.ui?.trustedOrcaHooks)
+    const trust = readHostTrust(envId, response?.ui?.trustedOrcaHooks)
     pairedTrustLatestByEnv.set(envId, trust)
     notifyPairedTrustListeners(envId, trust)
     return trust
@@ -210,7 +219,7 @@ export async function readPairedHostOrcaHookTrust(
 /** Mutate `trustedOrcaHooks` atomically on a paired server, falling back to serialized `ui.get`/`ui.set` on older hosts. */
 export function mutatePairedHostOrcaHookTrust(
   hostId: ExecutionHostId | null | undefined,
-  mutation: UiMutateOrcaHookTrustParams,
+  requested: UiMutateOrcaHookTrustParams,
   options: { pairing?: PairedHookTrustPairing } = {}
 ): Promise<PersistedTrustedOrcaHooks | null> {
   const pairing = options.pairing ?? capturePairedHookTrustPairing(hostId)
@@ -218,6 +227,19 @@ export function mutatePairedHostOrcaHookTrust(
     return Promise.resolve(null)
   }
   const envId = pairing.target.environmentId
+  const repoId = renameProjectGroupHookTrustHost(
+    requested.repoId,
+    toRuntimeExecutionHostId(envId),
+    LOCAL_EXECUTION_HOST_ID
+  )
+  if (repoId === null) {
+    // Sent as is, this app's own `local` group would read as one of the host's.
+    return Promise.reject(new Error('This folder group belongs to another host'))
+  }
+  const mutation = { ...requested, repoId }
+  // Older versions of this app filed and still read a group under its own name: revoke that too.
+  const mutations =
+    requested.action === 'clear' && repoId !== requested.repoId ? [requested, mutation] : [mutation]
   // Bump synchronously so any concurrent ui.get already in flight discards its pre-write snapshot.
   pairedTrustAdmittedWriteSeqByEnv.set(
     envId,
@@ -227,35 +249,32 @@ export function mutatePairedHostOrcaHookTrust(
   const next = prior.then(async () => {
     pairing.assertCurrent()
     try {
-      const saved = await callRuntimeRpc<{ ui?: { trustedOrcaHooks?: unknown } }>(
-        pairing.target,
-        'ui.mutateOrcaHookTrust',
-        mutation,
-        { timeoutMs: 15_000 }
-      )
+      let saved: { ui?: { trustedOrcaHooks?: unknown } } | undefined
+      for (const each of mutations) {
+        saved = await callRuntimeRpc(pairing.target, 'ui.mutateOrcaHookTrust', each, {
+          timeoutMs: 15_000
+        })
+      }
       return recordWrittenPairedTrust(
         envId,
-        sanitizeTrustedOrcaHooks(saved?.ui?.trustedOrcaHooks),
+        readHostTrust(envId, saved?.ui?.trustedOrcaHooks),
         pairing
       )
     } catch (error) {
-      if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+      if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_313)) {
         throw error
       }
       // Older paired servers lack `ui.mutateOrcaHookTrust`; fall back to a serialized read-modify-write.
-      const response = await callRuntimeRpc<{ ui?: { trustedOrcaHooks?: unknown } }>(
-        pairing.target,
-        'ui.get',
-        undefined,
-        { timeoutMs: 15_000 }
-      )
+      const response = await callRuntimeRpc(pairing.target, 'ui.get', undefined, {
+        timeoutMs: 15_000
+      })
       pairing.assertCurrent()
       const current = sanitizeTrustedOrcaHooks(response?.ui?.trustedOrcaHooks)
-      const updated = applyOrcaHookTrustMutation(current, mutation)
+      const updated = mutations.reduce(applyOrcaHookTrustMutation, current)
       if (updated === current) {
-        return recordWrittenPairedTrust(envId, current, pairing)
+        return recordWrittenPairedTrust(envId, readHostTrust(envId, current), pairing)
       }
-      const saved = await callRuntimeRpc<{ ui?: { trustedOrcaHooks?: unknown } }>(
+      const saved = await callRuntimeRpc(
         pairing.target,
         'ui.set',
         { trustedOrcaHooks: updated },
@@ -263,7 +282,7 @@ export function mutatePairedHostOrcaHookTrust(
       )
       return recordWrittenPairedTrust(
         envId,
-        sanitizeTrustedOrcaHooks(saved?.ui?.trustedOrcaHooks ?? updated),
+        readHostTrust(envId, saved?.ui?.trustedOrcaHooks ?? updated),
         pairing
       )
     }

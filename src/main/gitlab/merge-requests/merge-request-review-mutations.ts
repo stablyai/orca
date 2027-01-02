@@ -4,8 +4,8 @@ import type {
   GitLabMRInlineCommentInput,
   GitLabMRReviewersUpdateResult,
   MRComment
-} from '../../../shared/gitlab/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
+} from '#shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
 import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
@@ -14,11 +14,8 @@ import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { withProjectRef } from './merge-request-project-resolution'
-import {
-  codeHostFailure,
-  classifiedFailure
-} from '../../../shared/source-control/code-host-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 export async function addMRComment(
   repoPath: string,
@@ -40,7 +37,7 @@ export async function addMRComment(
         const { stdout } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'POST',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/notes`,
@@ -93,8 +90,8 @@ export async function addMRInlineComment(
     connectionId,
     projectRef,
     async (projectRef) => {
-      const body = input.body.trim()
-      if (!body) {
+      const { body } = input
+      if (!body.trim()) {
         return codeHostFailure('gitlab.commentBodyRequired')
       }
       await acquire()
@@ -113,7 +110,7 @@ export async function addMRInlineComment(
         const { stdout } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'POST',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/discussions?${position}`,
@@ -187,7 +184,7 @@ export async function resolveMRDiscussion(
         await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'PUT',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/discussions/${encodeURIComponent(trimmedDiscussionId)}`,
@@ -248,12 +245,13 @@ export async function updateMRReviewers(
         const { stdout } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'PUT',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`,
             '-f',
-            `reviewer_ids=${reviewerIds.join(',')}`
+            // An empty value doesn't clear on every GitLab; 0 is the documented "no reviewers".
+            `reviewer_ids=${reviewerIds.length ? reviewerIds.join(',') : '0'}`
           ],
           glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )

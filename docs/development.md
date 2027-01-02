@@ -28,6 +28,12 @@ The launcher (`src/main/orcad/launcher.cjs`) ships as written, without bundling,
   sudo zypper install -y gcc gcc-c++ make python3 xorg-x11-server-Xvfb xvfb-run libgtk-3-0 mozilla-nss libgbm1 libasound2
   ```
 
+  On Arch:
+
+  ```bash
+  sudo pacman -S --needed base-devel python xorg-server-xvfb gtk3 nss mesa alsa-lib
+  ```
+
   On openSUSE Leap 15 / SLES 15 (where default `gcc-c++` is GCC 7, too old for Node 24's C++20 requirement), also install `gcc13 gcc13-c++` (or newer) and export the matching compiler variables (for example `export CC=gcc-13 CXX=g++-13`) before running `pnpm install`, `pnpm test`, and `pnpm dev`.
 
 Re-run `pnpm -C mobile install --frozen-lockfile` whenever `mobile/pnpm-lock.yaml` changes.
@@ -60,6 +66,7 @@ pnpm dev:fresh [--keep] [--seed-from[=<profile dir>]]   # temporary profile, rem
 - Before a cross-architecture build (including `pnpm build:mac`, which builds x64 and arm64), run `pnpm install:release`.
 - On macOS, `pnpm build` and `pnpm build:native` build universal (arm64 + x86_64) Swift helpers, which need full Xcode. If the Command Line Tools are the active developer directory, run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer pnpm build` or `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`.
 - On Linux, `pnpm build`, `pnpm build:native`, and packaging need a running Docker daemon for the clipboard helper. For native Wayland development, run `pnpm build:native` before `pnpm dev`. See the [clipboard build guide](../native/wayland-clipboard/README.md#building-and-testing).
+- On Windows, `pnpm build` and `pnpm build:native` compile two Rust helpers (`native/windows-cli-launcher`, `native/windows-agent-hook`), so they need a Rust toolchain (`rustup`); `pnpm dev` does not. The version is pinned in `native/rust-toolchain.toml`.
 
 ## Scripts You Will Use
 
@@ -70,6 +77,7 @@ Run these from the repository root. Scripts for the phone app are in [`mobile/RE
 | `pnpm dev`                                   | Run the desktop app from source                                                                                            |
 | `pnpm dev:web`                               | Serve the web client's UI                                                                                                  |
 | `pnpm dev:fixtures`                          | Browse [component fixtures](./agents-md-refs/component-fixtures.md) in a browser                                           |
+| `pnpm dev:chat-lab`                          | Try the native chat in any state with a [simulated agent](../tests/tools/native-chat-lab/AGENTS.md)                        |
 | `pnpm fixtures:shot <id>`                    | Screenshot one fixture without starting the app                                                                            |
 | `pnpm test <file> --maxWorkers=2`            | Run one test file                                                                                                          |
 | `pnpm test:changed <dir> --maxWorkers=2`     | Run the tests your uncommitted changes affect                                                                              |

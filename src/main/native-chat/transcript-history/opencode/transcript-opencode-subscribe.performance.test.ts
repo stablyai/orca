@@ -7,7 +7,7 @@ import {
   appendOpenCodeSqliteTurn,
   writeOpenCodeSqliteDatabase
 } from '../../../ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-fixture'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   readOpenCodeTranscriptPage,
   readOpenCodeTranscriptSignal

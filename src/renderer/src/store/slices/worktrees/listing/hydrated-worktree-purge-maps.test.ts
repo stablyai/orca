@@ -4,10 +4,11 @@ import { createTestStore, seedStore } from '../../../testing/app-store-test-fixt
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/workspace/identity/workspace-scope'
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { noteLiveRepoCatalogApplied } from '../../../repos/saved-host-catalog-rows'
 import { makeWorktree } from '../worktree.test-fixture'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
@@ -16,6 +17,7 @@ import type { WorktreeRefreshResult } from './worktree-refresh-result'
 describe('purgeHydratedWorktrees', () => {
   it('purges dead worktree and folder keys from every session map but keeps live and uncovered remote keys', () => {
     const live = 'repoA::/a/live'
+    const kept = 'repoA::/a/kept'
     const staleActiveOnly = 'repoA::/a/stale-active-only'
     const staleAlias = 'repoA::/a/stale-alias'
     const uncoveredSsh = 'repo-hidden::/srv/app'
@@ -32,8 +34,10 @@ describe('purgeHydratedWorktrees', () => {
       folderWorkspaces: [{ id: 'live-folder' }],
       wslMovedProjects: [],
       detectedWorktreesByRepo: { repoA: { authoritative: true, worktrees: [{ id: live }] } },
-      tabsByWorktree: { [live]: [], [deletedFolder]: [] },
+      tabsByWorktree: { [live]: [], [kept]: [], [deletedFolder]: [] },
       unifiedTabsByWorktree: { [liveFolder]: [] },
+      // Open pinned websites belong to no worktree, so no listing can prove them gone.
+      browserTabsByWorktree: { [PINNED_WEBSITES_OWNER_ID]: [] },
       activeTabTypeByWorktree: { [live]: 'terminal', [staleActiveOnly]: 'editor' },
       contestedPrimaryHostBySessionKey: {
         [worktreeWorkspaceKey(staleAlias)]: 'local',
@@ -46,7 +50,9 @@ describe('purgeHydratedWorktrees', () => {
       {
         repoId: 'repoA',
         hostId: 'local',
-        refresh: { result: { authoritative: true, worktrees: [{ id: live }] } }
+        refresh: {
+          result: { authoritative: true, worktrees: [{ id: live }], keptWorktreeIds: [kept] }
+        }
       }
     ] as unknown as WorktreeRefreshResult[]
 

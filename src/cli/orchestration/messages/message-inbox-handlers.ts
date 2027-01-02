@@ -6,10 +6,7 @@ import {
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
-import {
-  formatMessageReadOnlyTag,
-  type OrchestrationMessageSummary as MessageSummary
-} from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import { formatMessageReadOnlyTag } from '../../../shared/orchestration/mailbox/orchestration-check-output'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -19,23 +16,25 @@ import { withReceiptNext } from '../receipt-next-text'
 import { printOrchestrationResult } from '../agent-view'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
     const { flags, client, cwd, json } = ctx
     await requirePeerMailCarrier(ctx)
     const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
-    const result = await callOrchestrationMutation<{
-      message: { id: string }
-      warnings?: { message: string }[]
-      next?: string
-    }>(client, flags, 'orchestration.reply', {
-      id: getRequiredStringFlag(flags, 'id'),
-      body: await readTextOrFileFlag(flags, cwd, 'body', true),
-      run: getOptionalStringFlag(flags, 'run'),
-      on: getOptionalStringFlag(flags, 'on'),
-      from
-    })
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.reply']>(
+      client,
+      flags,
+      'orchestration.reply',
+      {
+        id: getRequiredStringFlag(flags, 'id'),
+        body: await readTextOrFileFlag(flags, cwd, 'body', true),
+        run: getOptionalStringFlag(flags, 'run'),
+        on: getOptionalStringFlag(flags, 'on'),
+        from
+      }
+    )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (value) => ({
@@ -61,22 +60,26 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
 
   'orchestration inbox': async ({ flags, client, json }) => {
     const full = flags.has('full')
+    const id = getPresentStringFlag(flags, 'id')
     const run = getPresentStringFlag(flags, 'run')
     const pendingQuestions = flags.has('pending-questions')
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const terminal = terminalFlag
       ? await resolveRecipientReference(client, terminalFlag, { flag: '--terminal' })
       : undefined
-    const result = await client.call<{
-      messages: MessageSummary[]
-      count: number
-      otherMailboxes?: string[]
-    }>('orchestration.inbox', {
+    const result = await client.call('orchestration.inbox', {
+      ...(id ? { id } : {}),
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal,
       run,
       ...(pendingQuestions ? { pendingQuestions } : {})
     })
+    if (id && result.result.messages.some((message) => message.id !== id)) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This server ignores --id. Update Orca on it.'
+      )
+    }
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.
     if (run && result.result.messages.some((message) => message.run_id !== run)) {
       throw new RuntimeClientError(
@@ -140,16 +143,27 @@ function isShortId(value: unknown): boolean {
   return typeof value === 'string' && value.length <= 64
 }
 
-// inbox is history, not delivery: rows preview the body and keep only payload ids; check and --full print it whole.
+// inbox is history, not delivery: rows preview the body and keep of the payload only its ids, a report's
+// outcome and a question's options; check and --full print it whole.
 function inboxRowView(view: MessageView): MessageView {
   const { body, payload, ...rest } = view
-  const ids =
+  const kept =
     payload && typeof payload === 'object'
-      ? Object.entries(payload).filter(
-          ([key, value]) =>
-            /Ids?$/.test(key) &&
-            (isShortId(value) || (Array.isArray(value) && value.every(isShortId)))
-        )
+      ? Object.entries(payload).flatMap(([key, value]) => {
+          if (
+            key === 'options' &&
+            view.type === 'question' &&
+            Array.isArray(value) &&
+            value.length
+          ) {
+            const words = value.map((option) =>
+              previewBody(typeof option === 'string' ? option : JSON.stringify(option))
+            )
+            return [[key, words]]
+          }
+          const short = isShortId(value) || (Array.isArray(value) && value.every(isShortId))
+          return short && (/Ids?$/.test(key) || key === 'outcome') ? [[key, value]] : []
+        })
       : []
   return {
     ...rest,
@@ -158,7 +172,7 @@ function inboxRowView(view: MessageView): MessageView {
           body: previewBody(body)
         }
       : {}),
-    ...(ids.length ? { payload: Object.fromEntries(ids) } : {})
+    ...(kept.length ? { payload: Object.fromEntries(kept) } : {})
   }
 }
 

@@ -1,9 +1,9 @@
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { windowOwns } from '../person/person-workspace-target'
 import { paneLayoutEditIsNoOp, type HeadlessPaneLayoutEdit } from './headless-pane-layout-edit'
 
-export type PublishedHeadlessTabsHost = {
+type PublishedHeadlessTabsHost = {
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   publish(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
   hasAuthoritativeWindow(): boolean

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { resolveHeadUpstreamSource } from '../../repositories/head-upstream-source'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
@@ -11,7 +11,8 @@ import {
   persistWorktreeCreationBase,
   trackSameNameRemoteBase
 } from '../../../git/worktrees/creation/worktree-add'
-import { addMemberWorktreeOrUndo } from './task-folder-member-worktree-add'
+import { REMOVAL_STAT_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import { addMemberWorktree } from './task-folder-member-worktree-add'
 import { chosenRemoteDefaultBase, taskFolderBaseCandidates } from './task-folder-remote-base'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
@@ -74,6 +75,7 @@ export async function runTaskFolderGit(cwd: string, args: readonly string[]): Pr
 
 export async function isTaskFolderGitDirty(checkoutPath: string): Promise<boolean> {
   const status = await runTaskFolderGit(checkoutPath, [
+    ...REMOVAL_STAT_ARGS,
     'status',
     '--porcelain',
     '--untracked-files=normal',
@@ -249,12 +251,15 @@ export async function addTaskFolderGitMember(
   const base = await resolveTaskFolderMemberBaseRef(args)
   const upstream = !base && args.refreshRemoteBase ? await refreshedMemberUpstream(args) : undefined
   const startPoint = base ?? upstream
-  await addMemberWorktreeOrUndo({
+  const hookWarning = await addMemberWorktree({
     repoPath: args.repoPath,
     checkoutPath: args.checkoutPath,
     branch,
     startPoint
   })
+  if (hookWarning) {
+    args.onWarning?.(`${args.memberDisplayName}: ${hookWarning}`)
+  }
   const wslDistro = parseWslUncPath(args.checkoutPath)?.distro
   const options = wslDistro ? { wslDistro } : {}
   if (upstream) {

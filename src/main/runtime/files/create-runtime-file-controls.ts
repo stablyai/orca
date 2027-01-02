@@ -13,7 +13,7 @@ import {
 import { MobileMarkdownTabs } from './paths/runtime-markdown-tab-operations'
 import { RuntimeFileCommands } from './runtime-file-commands'
 
-export type RuntimeFileControls = {
+type RuntimeFileControls = {
   files: RuntimeFileCommands
   mobileMarkdownTabs: MobileMarkdownTabs
   tabListFiles: TabListFileOpen
@@ -73,7 +73,7 @@ function createFileCommands(
 }
 
 function createMobileMarkdownTabs(
-  { host, catalog, sessions, tabs, orchestration }: RuntimeCommandsDeps,
+  { host, catalog, sessions, tabs, orchestration, workspaces }: RuntimeCommandsDeps,
   targets: RuntimeWorkspaceFileTargets
 ): MobileMarkdownTabs {
   return new MobileMarkdownTabs({
@@ -82,6 +82,7 @@ function createMobileMarkdownTabs(
       (await catalog.resolveWorkspaceSelector(selector)).id,
     getSnapshot: (worktreeId) => tabs.mobileSessionTabsByWorktree.get(worktreeId),
     disk: {
+      beforeEditorSave: (path) => workspaces().beforeEditorSave(path),
       requireStore: () => host.requireStore(),
       getWorkspaceSessionForWorktree: (worktreeId) =>
         sessions.getWorkspaceSessionForWorktree(worktreeId),
@@ -93,9 +94,7 @@ function createMobileMarkdownTabs(
           params,
           undefined,
           undefined,
-          expectedPairingRevision === undefined
-            ? undefined
-            : { expectedEnvironmentPairingRevision: expectedPairingRevision }
+          { relayed: true, expectedEnvironmentPairingRevision: expectedPairingRevision }
         ),
       environmentPairingRevision: async (environmentId) =>
         (await orchestration.resolveOrchestrationWorkerServer(environmentId)).pairingRevision
@@ -109,7 +108,7 @@ function createTabListFileOpen(
 ): TabListFileOpen {
   return new TabListFileOpen(
     {
-      getBots: () => host.store?.getBots?.() ?? [],
+      getBots: () => host.store?.getBots() ?? [],
       resolveWorkspace: (selector) => catalog.resolveWorkspaceSelector(selector),
       openInWindow: (selector, { relativePath, mode, oldPath }) =>
         mode === 'diff'

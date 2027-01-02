@@ -4,7 +4,7 @@ import { access, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join as pathJoin } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { findSystemSshAsync } from './system-ssh-binary'
 
@@ -56,6 +56,7 @@ export function getControlSocketPath(
       configHost: target.configHost || '',
       host: target.host || '',
       port: target.port || 22,
+      portPinned: target.portPinned,
       user: target.username || '',
       proxyCommand: target.proxyCommand || '',
       jumpHost: target.jumpHost || '',

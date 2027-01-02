@@ -1,8 +1,8 @@
 // Consume pending paired-server `navigationIntent: 'follow'` intents when a layout frame draws the target tab.
 
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
   clearPendingFrameDrawnFollow,
   FRAME_DRAWN_FOLLOW_INTENT_TTL_MS,
@@ -11,6 +11,7 @@ import {
   workspaceFollowSelectionKey
 } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
+import { createDraftOverlay } from '../../status-transaction/draft-overlay'
 import type { AppState } from '../../types'
 import { terminalLayoutsPatch } from '../../workspace-layout/frames/frame-terminal-rows'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
@@ -27,7 +28,7 @@ export type FrameDrawnFollowedTabSelection = {
   leafId?: string
 }
 
-export type FrameDrawnFollowSelectionState = ActiveSurfaceSourceState &
+type FrameDrawnFollowSelectionState = ActiveSurfaceSourceState &
   Pick<
     AppState,
     | 'activeWorktreeId'
@@ -76,7 +77,10 @@ export function buildFrameDrawnTabSelectionPatch(
       )
     }
   }
-  const withGroup: FrameDrawnFollowSelectionState = { ...state, ...selected, ...layoutPatch }
+  const withGroup: FrameDrawnFollowSelectionState = createDraftOverlay(state, {
+    ...selected,
+    ...layoutPatch
+  })
   const surface = ownsGlobalSelection(state, worktreeId)
     ? buildActiveSurfacePatch(withGroup, worktreeId, targetGroup.id)
     : buildWorktreeActiveSurfacePatch(withGroup, worktreeId, targetGroup.id)
@@ -111,7 +115,11 @@ export function withPendingFrameDrawnFollowSelections(
   // Every pending follow: a frame that only splits a tab rebuilds no workspace.
   for (const intent of pendingFrameDrawnFollows()) {
     const { worktreeId } = intent
-    if (now - intent.recordedAt > FRAME_DRAWN_FOLLOW_INTENT_TTL_MS) {
+    const expired =
+      intent.expiresAt !== undefined
+        ? now >= intent.expiresAt
+        : now - intent.recordedAt > FRAME_DRAWN_FOLLOW_INTENT_TTL_MS
+    if (expired) {
       clearPendingFrameDrawnFollow(worktreeId)
       continue
     }
@@ -119,7 +127,7 @@ export function withPendingFrameDrawnFollowSelections(
       clearPendingFrameDrawnFollow(worktreeId)
       continue
     }
-    const candidateState: AppState = { ...before, ...next }
+    const candidateState: AppState = createDraftOverlay(before, next)
     const tab = resolveFrameDrawnFollowTab(
       candidateState,
       worktreeId,

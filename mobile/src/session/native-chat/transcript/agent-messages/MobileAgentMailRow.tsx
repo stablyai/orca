@@ -7,11 +7,13 @@ import {
   type ReactNode
 } from 'react'
 import { View } from 'react-native'
-import type { AgentMessageSender } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
-import { foldedMailSenderLabel } from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
-import { agentSenderIdentities } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
-import { workerActivityBadgeLabel } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import { foldedMailSenderLabel } from '#shared/agent-session/view/messages/folded-mail-card'
+import { agentSenderIdentities } from '#shared/orchestration/mailbox/agent-sender-resolution'
+import { workerActivityBadgeLabel } from '#shared/orchestration/workers/worker-activity-badge'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { useMobileAgentHostScope } from '../../../../agents/mobile-agent-host-context'
+import { useMobileRegisteredAgentLabelsVersion } from '../../../../agents/use-mobile-tui-agent-label'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   MobileNativeChatNotificationRow,
@@ -34,7 +36,7 @@ export const MAIL_TILE_AVATAR = NOTIFICATION_MARK
 export function MobileAgentMailRow({
   leading,
   badge,
-  count,
+  countLabel,
   title,
   preview,
   timestamp,
@@ -50,7 +52,8 @@ export function MobileAgentMailRow({
   leading: ReactNode
   /** The sender's live state on its logo. */
   badge?: MobileAgentMailBadge | null
-  count?: number
+  /** "12 messages", when the row stands for several. */
+  countLabel?: string
   title: string
   preview?: string | null
   timestamp: number | null
@@ -80,16 +83,11 @@ export function MobileAgentMailRow({
       : badge
         ? workerActivityBadgeLabel(badge, t)
         : null
-  const several = (count ?? 0) > 1
   return (
     <View testID={testID}>
       <MobileNativeChatNotificationRow
-        leading={
-          <MobileNativeChatEventIcon badge={badge} top={several}>
-            {leading}
-          </MobileNativeChatEventIcon>
-        }
-        count={count}
+        leading={<MobileNativeChatEventIcon badge={badge}>{leading}</MobileNativeChatEventIcon>}
+        countLabel={countLabel}
         title={title}
         preview={preview}
         trailing={waiting ? t('chat.agentMessage.row.notTakenYet', 'Not taken yet') : null}
@@ -141,6 +139,8 @@ export function useMobileAgentMailSenderNames(
   unnamed: string,
   dispatchId?: string
 ): string[] {
+  const hostScope = useMobileAgentHostScope()
+  useMobileRegisteredAgentLabelsVersion(hostScope)
   const source = useContext(MobileAgentMessageContext)
   const t = useMobileTranslation()
   const identities = collectSenderIdentities(senders, dispatchId)
@@ -160,7 +160,7 @@ export function useMobileAgentMailSenderNames(
     const next = senders.map((sender) =>
       foldedMailSenderLabel(
         sender,
-        resolveMobileAgentMessageName(source, sender, dispatchId, t),
+        resolveMobileAgentMessageName(source, sender, dispatchId, t, hostScope),
         unnamed
       )
     )
@@ -174,7 +174,7 @@ export function useMobileAgentMailSenderNames(
     }
     cached.current = next
     return next
-  }, [source, senders, unnamed, dispatchId, t])
+  }, [source, senders, unnamed, dispatchId, t, hostScope])
   return useSyncExternalStore(subscribe, read, read)
 }
 

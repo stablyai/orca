@@ -1,5 +1,5 @@
 import * as crypto from 'node:crypto'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ProfileStateDocument = {
   domain: string
@@ -17,7 +17,12 @@ export class ProfileStateDocumentCorruptionError extends Error {
   readonly code = 'corrupt-document' as const
   readonly domain: string | null
 
-  constructor(message: string, domain: string | null = null) {
+  constructor(
+    message: string,
+    domain: string | null = null,
+    readonly rowRevision?: number,
+    readonly actualRevision?: number
+  ) {
     super(message)
     this.name = 'ProfileStateDocumentCorruptionError'
     this.domain = domain

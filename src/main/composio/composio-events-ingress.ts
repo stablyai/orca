@@ -3,16 +3,16 @@
 // names (orca-bot-<id>) and that automation's own filter. Adding a bot never takes another's events.
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { matchesWebhookCall } from '../../../cloud/packages/connector-contract/src/webhook-matcher'
-import { automationWebhookTrigger } from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { WebhookWhere } from '../../shared/connector-webhook-contract'
+import { automationWebhookTrigger } from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { WebhookWhere } from '#shared/connector-webhook-contract'
 import { EXPIRED_EVENT } from './composio-api-answers'
 import { composioKeyEnvelopeFile } from './composio-key-store'
 import { ComposioSavedFile } from './composio-saved-file'
 
-export const COMPOSIO_USER_PATH = 'body.metadata.user_id'
+const COMPOSIO_USER_PATH = 'body.metadata.user_id'
 
 export type ComposioIngress = { automationId: string; hookId: string }
 const Saved = lazyZodSchema(() =>
@@ -45,6 +45,12 @@ export class ComposioIngressStore {
     // Every webhook call asks, so a file that can't be read must not hold up the other hooks.
     const { projects } = await this.saved.read().catch(() => ({ projects: {} }))
     return Object.values(projects).find((entry) => entry.hookId === hookId) ?? null
+  }
+
+  /** The automations whose hook takes the events of every bot here. */
+  async automationIds(): Promise<ReadonlySet<string>> {
+    const { projects } = await this.saved.read()
+    return new Set(Object.values(projects).map(({ automationId }) => automationId))
   }
 
   /** The project whose saved hook this is. */
@@ -89,7 +95,7 @@ export function composioTriggersOfRule(automation: Automation): string[] | null 
   return clause?.values ?? null
 }
 
-export type ComposioCallRoute =
+type ComposioCallRoute =
   | { kind: 'automation'; automationId: string }
   | { kind: 'expired'; accountId: string; app: string }
   | { kind: 'none' }

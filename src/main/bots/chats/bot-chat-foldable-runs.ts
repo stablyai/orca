@@ -1,6 +1,6 @@
 // The one place that decides which runs a bot's Chats list may fold; every client reads its answer.
-import { chatIsGoing } from '../../../shared/bots/chat-tree/bot-chat-tree'
-import type { BotChatHostTree } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+import { chatIsGoing } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotChatHostTree } from '#shared/bots/chat-tree/bot-chat-tree-model'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { JournalRunOnlyChat } from '../../native-chat/agent-session-journal/chat-reads/journal-sql-run-only-chats'
 import type { AgentSessionRecordReader } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -10,9 +10,8 @@ import type { BotChatBaseBuild, BotChatInputs } from '../chat-tree/bot-chat-tree
 async function readRunOnlyChats(
   sessionIds: readonly string[]
 ): Promise<Map<string, JournalRunOnlyChat>> {
-  const readers = getStructuredAgentSessionHost()?.deps.journalDatabase.readers
-  const result = await readers?.database({ kind: 'run-only-chats', sessionIds })
-  return new Map(result?.kind === 'run-only-chats' ? result.chats : [])
+  const journalDatabase = getStructuredAgentSessionHost()?.deps.journalDatabase
+  return (await journalDatabase?.readRunOnlyChats(sessionIds)) ?? new Map()
 }
 
 /** Marks the runs known to have ended well in a chat only they wrote in; an unknown one stays unmarked.

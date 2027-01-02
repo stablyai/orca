@@ -2,9 +2,9 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   parseRoutableExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
-import { admitsClaim } from '../../../shared/window-ownership/window-claim-mutations'
+} from '#shared/execution-host/execution-host'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { admitsClaim } from '#shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
@@ -18,13 +18,13 @@ import {
   type WindowOwnershipView,
   type WindowWorkspaceRef,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claims'
+import type { WorkspaceOwnerDiff } from '#shared/window-ownership/window-owner-resolution'
 import type {
   ClaimRefusalCode,
   ClaimTarget
-} from '../../../shared/window-ownership/window-ownership-contracts'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   WindowMembershipInput,
   WindowOwnershipCatalogPort,
@@ -174,6 +174,10 @@ export function currentOwnerOfClaim(
   return state.claimByItem.get(claimItemIdentity(claim)) ?? MAIN_WINDOW_KEY
 }
 
+type ClaimVerdict =
+  | { ok: true; claim: ClaimableWindowClaim }
+  | { ok: false; code: ClaimRefusalCode }
+
 export function validateWindowClaimRequest(
   claimsByWindow: ReadonlyMap<string, readonly WindowClaim[]>,
   ports: WindowOwnershipPorts,
@@ -181,123 +185,141 @@ export function validateWindowClaimRequest(
   target: ClaimTarget,
   findWorkspaceRow?: WindowOwnershipCatalogPort['findWorkspaceRow'],
   closingWindows?: ReadonlySet<string>
-): { ok: true; claim: ClaimableWindowClaim } | { ok: false; code: ClaimRefusalCode } {
+): ClaimVerdict {
   if (item.kind === 'group') {
     return { ok: false, code: 'group_unsupported' }
   }
   if (item.kind === 'project' && projectGroupIdFromRepoId(item.repoId) !== null) {
     return { ok: false, code: 'folder_project_unsupported' }
   }
-  const normalized = parseWindowClaim(item)
-  if (!normalized || normalized.kind === 'group') {
+  const claim = parseWindowClaim(item)
+  if (!claim || claim.kind === 'group') {
     return { ok: false, code: 'item_not_found' }
   }
-  const isFloatingClaim = isFloatingTerminalWindowClaim(normalized)
-  if (isFloatingClaim && target === 'new-window') {
-    // Floating terminal can only attach as a secondary claim on a live window, never open as a standalone window.
+  if (!targetTakesClaim(claimsByWindow, ports, claim, target, closingWindows)) {
     return { ok: false, code: 'invalid_target' }
   }
-  if (target !== 'new-window') {
-    if (
-      !target.windowKey ||
-      target.windowKey === MAIN_WINDOW_KEY ||
-      !ports.windows.isLive(target.windowKey) ||
-      closingWindows?.has(target.windowKey)
-    ) {
-      return { ok: false, code: 'invalid_target' }
-    }
-    const existingClaims = claimsByWindow.get(target.windowKey)
-    // A tab window holds only group claims.
-    if (existingClaims && isTabWindowClaims(existingClaims)) {
-      return { ok: false, code: 'invalid_target' }
-    }
-    if (isFloatingClaim) {
-      // Floating terminal may attach as an extra claim on any live secondary window that owns a primary item.
-      if (!existingClaims || existingClaims.length === 0) {
-        return { ok: false, code: 'invalid_target' }
-      }
-    } else if (
-      existingClaims &&
-      existingClaims.length > 0 &&
-      !admitsClaim(existingClaims, normalized)
-    ) {
-      return { ok: false, code: 'invalid_target' }
-    }
-  }
-  if (normalized.kind === 'project') {
+  if (claim.kind === 'project') {
     // Main owns no catalog for a paired server, so a miss there is not a removal.
-    return ports.catalog.hasProject(normalized.hostId, normalized.repoId) ||
-      parseRoutableExecutionHostId(normalized.hostId)?.kind === 'runtime'
-      ? { ok: true, claim: normalized }
+    return ports.catalog.hasProject(claim.hostId, claim.repoId) ||
+      parseRoutableExecutionHostId(claim.hostId)?.kind === 'runtime'
+      ? { ok: true, claim }
       : { ok: false, code: 'item_not_found' }
   }
-  if (normalized.kind === 'bot') {
-    const homeId = workspaceIdentityOf(normalized.hostId, normalized.homeWorkspaceKey)
-    for (const claims of claimsByWindow.values()) {
-      if (
-        claims.some(
-          (claim) =>
-            claim.kind === 'workspace' &&
-            workspaceIdentityOf(claim.hostId, claim.workspaceKey) === homeId
-        )
-      ) {
-        return { ok: false, code: 'invalid_target' }
-      }
-    }
-    if (
-      ports.catalog.hasBot &&
-      !ports.catalog.hasBot(normalized.hostId, normalized.homeWorkspaceKey, normalized.botId)
-    ) {
-      return { ok: false, code: 'item_not_found' }
-    }
-    const row = findWorkspaceRow
-      ? findWorkspaceRow(normalized.hostId, normalized.homeWorkspaceKey)
-      : ports.catalog.findWorkspaceRow(normalized.hostId, normalized.homeWorkspaceKey)
-    if (row.exists && row.isArchived) {
-      return { ok: false, code: 'workspace_archived' }
-    }
-    if (normalized.hostId === LOCAL_EXECUTION_HOST_ID && !row.exists) {
-      return { ok: false, code: 'item_not_found' }
-    }
-    return { ok: true, claim: normalized }
+  return claim.kind === 'bot'
+    ? validateBotClaim(claimsByWindow, ports.catalog, claim, findWorkspaceRow)
+    : validateWorkspaceClaim(claimsByWindow, ports.catalog, claim, findWorkspaceRow)
+}
+
+function targetTakesClaim(
+  claimsByWindow: ReadonlyMap<string, readonly WindowClaim[]>,
+  ports: WindowOwnershipPorts,
+  claim: ClaimableWindowClaim,
+  target: ClaimTarget,
+  closingWindows: ReadonlySet<string> | undefined
+): boolean {
+  // The floating terminal joins a live window that already has an item; it never opens one of its own.
+  const isFloating = isFloatingTerminalWindowClaim(claim)
+  if (target === 'new-window') {
+    return !isFloating
   }
-  const wsId = workspaceIdentityOf(normalized.hostId, normalized.workspaceKey)
+  if (
+    !target.windowKey ||
+    target.windowKey === MAIN_WINDOW_KEY ||
+    !ports.windows.isLive(target.windowKey) ||
+    closingWindows?.has(target.windowKey)
+  ) {
+    return false
+  }
+  const existingClaims = claimsByWindow.get(target.windowKey)
+  // A tab window holds only group claims.
+  if (existingClaims && isTabWindowClaims(existingClaims)) {
+    return false
+  }
+  if (!existingClaims || existingClaims.length === 0) {
+    return !isFloating
+  }
+  return isFloating || admitsClaim(existingClaims, claim)
+}
+
+/** Whether a window holds this workspace, either as a plain workspace or as the Home of a bot. */
+function isWorkspaceClaimedAs(
+  kind: 'workspace' | 'bot',
+  workspace: WorkspaceIdentity,
+  claimsByWindow: ReadonlyMap<string, readonly WindowClaim[]>
+): boolean {
   for (const claims of claimsByWindow.values()) {
     if (
       claims.some(
         (claim) =>
-          claim.kind === 'bot' && workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey) === wsId
+          claim.kind === kind &&
+          workspaceIdentityOf(
+            claim.hostId,
+            claim.kind === 'bot' ? claim.homeWorkspaceKey : claim.workspaceKey
+          ) === workspace
       )
     ) {
-      return { ok: false, code: 'invalid_target' }
+      return true
     }
   }
-  if (ports.catalog.isBotHome?.(normalized.hostId, normalized.workspaceKey)) {
+  return false
+}
+
+function validateBotClaim(
+  claimsByWindow: ReadonlyMap<string, readonly WindowClaim[]>,
+  catalog: WindowOwnershipCatalogPort,
+  claim: BotWindowClaim,
+  findWorkspaceRow: WindowOwnershipCatalogPort['findWorkspaceRow'] | undefined
+): ClaimVerdict {
+  const { hostId, homeWorkspaceKey } = claim
+  if (
+    isWorkspaceClaimedAs('workspace', workspaceIdentityOf(hostId, homeWorkspaceKey), claimsByWindow)
+  ) {
+    return { ok: false, code: 'invalid_target' }
+  }
+  if (catalog.hasBot && !catalog.hasBot(hostId, homeWorkspaceKey, claim.botId)) {
+    return { ok: false, code: 'item_not_found' }
+  }
+  const row = findWorkspaceRow
+    ? findWorkspaceRow(hostId, homeWorkspaceKey)
+    : catalog.findWorkspaceRow(hostId, homeWorkspaceKey)
+  if (row.exists && row.isArchived) {
+    return { ok: false, code: 'workspace_archived' }
+  }
+  if (hostId === LOCAL_EXECUTION_HOST_ID && !row.exists) {
+    return { ok: false, code: 'item_not_found' }
+  }
+  return { ok: true, claim }
+}
+
+function validateWorkspaceClaim(
+  claimsByWindow: ReadonlyMap<string, readonly WindowClaim[]>,
+  catalog: WindowOwnershipCatalogPort,
+  claim: Extract<Stage1WindowClaim, { kind: 'workspace' }>,
+  findWorkspaceRow: WindowOwnershipCatalogPort['findWorkspaceRow'] | undefined
+): ClaimVerdict {
+  const { hostId, workspaceKey } = claim
+  // A bot's Home moves only with its bot.
+  if (
+    isWorkspaceClaimedAs('bot', workspaceIdentityOf(hostId, workspaceKey), claimsByWindow) ||
+    catalog.isBotHome?.(hostId, workspaceKey)
+  ) {
     return { ok: false, code: 'invalid_target' }
   }
   const row = findWorkspaceRow
-    ? findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
-    : ports.catalog.findWorkspaceRow(normalized.hostId, normalized.workspaceKey)
+    ? findWorkspaceRow(hostId, workspaceKey)
+    : catalog.findWorkspaceRow(hostId, workspaceKey)
   // Main owns no catalog for a paired server, so a missing row there is not a removal (as for bots above).
-  if (
-    !row.exists &&
-    (row.isFloating || parseRoutableExecutionHostId(normalized.hostId)?.kind !== 'runtime')
-  ) {
+  if (!row.exists && (row.isFloating || parseRoutableExecutionHostId(hostId)?.kind !== 'runtime')) {
     return { ok: false, code: 'item_not_found' }
   }
   if (row.isArchived) {
     return { ok: false, code: 'workspace_archived' }
   }
-  if (
-    normalized.instanceId !== undefined &&
-    row.instanceId !== undefined &&
-    row.instanceId !== normalized.instanceId
-  ) {
-    return { ok: false, code: 'item_not_found' }
+  if (row.instanceId === undefined || row.instanceId === claim.instanceId) {
+    return { ok: true, claim }
   }
-  const claimWithInstance: ClaimableWindowClaim =
-    normalized.instanceId === undefined && row.instanceId !== undefined
-      ? { ...normalized, instanceId: row.instanceId }
-      : normalized
-  return { ok: true, claim: claimWithInstance }
+  return claim.instanceId === undefined
+    ? { ok: true, claim: { ...claim, instanceId: row.instanceId } }
+    : { ok: false, code: 'item_not_found' }
 }

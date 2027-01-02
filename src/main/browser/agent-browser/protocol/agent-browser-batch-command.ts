@@ -1,5 +1,5 @@
 import { BrowserError } from '../../browser-error'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // A dispatched command may have succeeded even if its reply is incomplete.
 export class UnreadableAgentBrowserReply extends BrowserError {
@@ -12,8 +12,7 @@ export class UnreadableAgentBrowserReply extends BrowserError {
   }
 }
 
-// agent-browser reads global options anywhere in argv and has no "--", so argv cannot carry
-// user values. `batch` parses commands from stdin without that scan.
+// Only some commands accept "--". Batch parses user values from stdin without scanning for global options.
 export const AGENT_BROWSER_BATCH_ARGS = ['batch', '--json'] as const
 
 export function agentBrowserBatchInput(...commands: readonly (readonly string[])[]): string {
@@ -27,6 +26,7 @@ export type AgentBrowserRunOptions = {
   cliArgv?: boolean
   onDispatch?: () => void
   onFreshLaunch?: (step: number) => void
+  onWarning?: (warning: string) => void
 }
 
 export type OnBrowserLaunch = (relaunched: boolean, step?: number) => void
@@ -36,7 +36,7 @@ type AgentBrowserBatchEntry = { result?: unknown }
 /** Parses --json output; Orca's own one-command batch reply becomes the single-command envelope. */
 export function parseAgentBrowserJsonOutput(
   stdout: string,
-  { cliArgv = false, onFreshLaunch }: AgentBrowserRunOptions = {},
+  { cliArgv = false, onFreshLaunch, onWarning }: AgentBrowserRunOptions = {},
   onBrowserLaunch?: OnBrowserLaunch
 ): AgentBrowserEnvelope {
   const parsed = JSON.parse(stdout)
@@ -54,6 +54,9 @@ export function parseAgentBrowserJsonOutput(
     }
   }
   const [entry] = parsed
+  if (typeof entry?.warning === 'string') {
+    onWarning?.(entry.warning)
+  }
   return withoutDaemonLifecycle(
     {
       success: entry?.success,
@@ -93,6 +96,11 @@ function withoutLifecycle(
   return rest
 }
 
+/** agent-browser reports success with this warning when the page kept the element's state; warnings are joined by newlines. */
+export function isAgentBrowserNoEffectWarning(warning: string): boolean {
+  return /^effect_not_observed:/m.test(warning)
+}
+
 /** Every snapshot form (plain, --full, --delta) answers with `snapshot`; annotated screenshots with `annotations`. */
 export function agentBrowserResultMintsRefs(data: unknown): boolean {
   if (Array.isArray(data)) {
@@ -108,9 +116,9 @@ export function agentBrowserResultMintsRefs(data: unknown): boolean {
   return 'snapshot' in data || ('annotations' in data && Array.isArray(data.annotations))
 }
 
-/** "Unknown ref" for a ref never issued; 0.39+ says "Stale ref for role=…" or "Could not locate element with role=…" once its element is gone. */
+/** "Unknown ref" for a ref never issued; 0.39+ says "Stale ref for role=…" or "Could not locate element with role=…" once its element is gone, and "Ref @eN is from a document that is no longer loaded" after navigation. */
 export function isAgentBrowserStaleRefError(message: string): boolean {
-  return /unknown ref|stale ref|ref not found|element not found: @e|could not locate element with role=/i.test(
+  return /unknown ref|stale ref|ref not found|element not found: @e|could not locate element with role=|is from a document that is no longer loaded/i.test(
     message
   )
 }

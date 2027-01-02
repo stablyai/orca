@@ -3,14 +3,14 @@ import {
   commandExecutable,
   confirmShellForegroundProcess
 } from '../../../providers/foreground/agent-process'
-import { getFreshShellForegroundSnapshot } from '../../../../shared/process-observation/tables/process-table-snapshot-reader'
+import { getFreshShellForegroundSnapshot } from '#shared/process-observation/tables/process-table-snapshot-reader'
 import {
   collectDescendantsFromIndex,
   getProcessTableIndex
-} from '../../../../shared/process-observation/tables/process-table-index'
-import { recognizeAgentProcessFromCommandLine } from '../../../../shared/agent-status/process/agent-process-recognition'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import type { TerminalProcessInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/process-observation/tables/process-table-index'
+import { recognizeAgentProcessFromCommandLine } from '#shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 /** The pane's agent (any agent when unknown) still alive under the shell, stopped or in the
  *  background, keeps its exit unproven; a stopped editor or another agent suspended before it does

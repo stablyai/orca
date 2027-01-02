@@ -74,6 +74,9 @@ export const CONNECTOR_LIMITS = {
   // Slack's rows, beside those: one per workspace the bot's app is in, together holding at most
   // maxBotMembers people (the bot's one Slack list, split by workspace).
   maxBotSlackWorkspaces: 8,
+  // Teams' rows, beside both: one per company the bot is in, together holding at most maxBotMembers
+  // people too. At every cap they add under 175 KB to a hello of maxHelloBots bots.
+  maxBotTeamsCompanies: 8,
   // Event rules of a machine's bot automations (five automations at their 20 each); at every cap
   // they add under 250 KB to a hello.
   maxHelloTriggers: 100,

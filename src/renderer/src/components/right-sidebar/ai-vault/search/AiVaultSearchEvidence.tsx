@@ -1,5 +1,6 @@
 import type React from 'react'
-import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSearchHit } from '#shared/ai-vault/search/ai-vault-search-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { conversationRoleLabel } from '../session-list/ai-vault-session-row-display'
 
@@ -46,7 +47,13 @@ export function highlightedSearchSnippet(snippet: string): React.ReactNode[] {
   return parts
 }
 
-export function AiVaultSearchEvidence({ hit }: { hit: AiVaultSearchHit }): React.JSX.Element {
+export function AiVaultSearchEvidence({
+  hit,
+  session
+}: {
+  hit: AiVaultSearchHit
+  session: AiVaultSession
+}): React.JSX.Element {
   const t = useTranslate()
   const evidence = hit.evidence
   let availability: string | null = null
@@ -63,13 +70,13 @@ export function AiVaultSearchEvidence({ hit }: { hit: AiVaultSearchHit }): React
   }
 
   return (
-    <div className="mt-0.5 min-w-0 text-[12px] leading-4 text-muted-foreground">
+    <div className="mt-0.5 min-w-0 text-xs leading-4 text-muted-foreground">
       {evidence ? (
         <div dir="auto" className="line-clamp-2 text-start [overflow-wrap:anywhere]">
-          <bdi className="font-medium text-foreground/80">
-            {conversationRoleLabel(evidence.role, t)}
-          </bdi>
-          <span>: {highlightedSearchSnippet(evidence.snippet)}</span>
+          {evidence.role !== 'assistant' ? (
+            <bdi>{conversationRoleLabel(evidence.role, t, session)}: </bdi>
+          ) : null}
+          {highlightedSearchSnippet(evidence.snippet)}
         </div>
       ) : (
         <div className="line-clamp-1">
@@ -79,7 +86,7 @@ export function AiVaultSearchEvidence({ hit }: { hit: AiVaultSearchHit }): React
           )}
         </div>
       )}
-      {availability ? <div className="line-clamp-1 text-[11px]">{availability}</div> : null}
+      {availability ? <div className="line-clamp-1 text-2xs">{availability}</div> : null}
     </div>
   )
 }

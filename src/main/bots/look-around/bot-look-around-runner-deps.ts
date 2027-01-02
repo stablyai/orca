@@ -1,4 +1,4 @@
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotAutomationSessions } from '../../automations/bot-automation-launch'
 import type { BackgroundRunPower, BackgroundRunStop } from '../automations/bot-background-run'
 import type { LookUsageLimit } from '../automations/bot-background-run-history'
@@ -7,7 +7,10 @@ import type { BotTurnWatch } from '../runs/bot-run-turn-watch'
 import type { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
 
 export type BotLookAroundRunnerDeps = {
+  /** Those it may start something in. */
   bots: () => readonly Bot[]
+  /** Also those that are being moved, whose runs a restart cut off all the same. */
+  allBots: () => readonly Bot[]
   store: Pick<BotLookAroundStore, 'get' | 'update'>
   /** Whether the bot has had a conversation; its looks start one interval after it first has. */
   hadConversation: (bot: Bot) => Promise<boolean>

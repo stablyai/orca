@@ -8,12 +8,12 @@ import {
   type HostInstance
 } from 'react-native'
 import { ExternalLink, MoreHorizontal, Pencil, Trash2 } from 'lucide-react-native'
-import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import { pressedStyle, spacing, type, type MobilePalette } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -37,10 +37,11 @@ import { PrMarkdown } from '../PrMarkdown'
 import { commentRelativeTime } from './pr-comment-relative-time'
 import { prCommentSeverity, type PrCommentSeverity } from './pr-comment-severity'
 import { prCommentPreview, type PrCommentPreview } from './pr-comment-preview'
+import type { PendingPrPost } from './use-pending-pr-posts'
 
 export { prCommentAuthorName, prCommentLocation }
 
-export type PRCommentRepoSlug = { owner: string; repo: string; host?: string }
+type PRCommentRepoSlug = { owner: string; repo: string; host?: string }
 
 // Stable hook callbacks, so a row re-renders only when its own thread changes.
 export type PrThreadActions = {
@@ -53,10 +54,11 @@ export type PrThreadActions = {
   isResolveBusy: (threadId: string) => boolean
   isEditBusy: (commentId: number) => boolean
   isDeleteBusy: (commentId: number) => boolean
-  // Where a reply to a comment waits until it is posted.
-  draftKey: (replyTo: number) => string | null
+  // Where a reply to a comment, or an edit of it, waits until it is posted.
+  draftKey: (commentId: number, edit?: 'edit') => string | null
   // The person's own new comments and replies, oldest first.
   postedIds: readonly number[]
+  pendingPosts: readonly PendingPrPost[]
   // Repo slug for the slug-addressed edit/delete RPCs; gates the affordances when absent.
   prRepo: PRCommentRepoSlug | null
 }
@@ -66,7 +68,7 @@ export type PrAskToFix = { label: string; onPress: () => void; busy: boolean; di
 export const PR_COMMENT_AVATAR = 32
 export const PR_COMMENT_INDENT = PR_COMMENT_AVATAR + spacing.md
 /** Where a comment's text starts on the page, and where the hairline under it starts. */
-export const PR_COMMENT_TEXT_INSET = LIST_ROW_PADDING + PR_COMMENT_INDENT
+const PR_COMMENT_TEXT_INSET = LIST_ROW_PADDING + PR_COMMENT_INDENT
 /** A touch target's real size; small controls reach it with negative margins, as pages ignore hitSlop. */
 export const PR_TOUCH_TARGET = 44
 const MORE_ICON = 18
@@ -84,7 +86,8 @@ export function PrThreadRow({
   onOpenFile,
   onOpenThread,
   askToFix,
-  atLine = false
+  atLine = false,
+  timeLabel
 }: {
   group: PRCommentGroup
   actions?: PrThreadActions
@@ -97,6 +100,8 @@ export function PrThreadRow({
   askToFix?: PrAskToFix
   /** Drawn under its own line in the diff: no file line (it would repeat the line), and the full comment. */
   atLine?: boolean
+  /** In place of the comment's age, e.g. "Sending…". */
+  timeLabel?: string
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -182,7 +187,7 @@ export function PrThreadRow({
               {prCommentAuthorName(root.author)}
             </Text>
             <Text style={styles.time} numberOfLines={1}>
-              {commentRelativeTime(root.createdAt, now, t)}
+              {timeLabel ?? commentRelativeTime(root.createdAt, now, t)}
             </Text>
           </View>
           {severity ? <SeverityWord severity={severity} /> : null}
@@ -215,6 +220,7 @@ export function PrThreadRow({
               submitLabel={t('common.save', 'Save')}
               submitting={actions.isEditBusy(root.id)}
               initialBody={root.body}
+              draftKey={actions.draftKey(root.id, 'edit')}
               onSubmit={async (body) => {
                 const ok = await actions.editComment(root.id, body)
                 if (ok) {
@@ -228,7 +234,7 @@ export function PrThreadRow({
           </View>
         ) : atLine ? (
           <View style={styles.markdown}>
-            <PrMarkdown content={root.body} url={root.url} />
+            <PrMarkdown content={root.body} imageUrls={root.bodyImageUrls} url={root.url} compact />
           </View>
         ) : preview ? (
           <Text style={styles.body} numberOfLines={BODY_LINES}>
@@ -347,7 +353,7 @@ export function PrCommentFileLink({
   )
 }
 
-export function severityColor(severity: PrCommentSeverity, colors: MobilePalette): string {
+function severityColor(severity: PrCommentSeverity, colors: MobilePalette): string {
   return severity === 'critical'
     ? colors.statusRed
     : severity === 'major'

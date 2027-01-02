@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { BundledSkillObserved } from '../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillObserved } from '#shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillFilesystem } from './bundled-skill-filesystem'
 import { isSkillsUpdaterCopy } from './bundled-skill-updater-lock'
 
@@ -15,7 +15,7 @@ function writtenDigestPath(homeDirectory: string, name: string, digest: string):
 }
 
 /** Whether some Orca build on this host installed `SKILL.md` text with this digest. */
-export async function wasBundledSkillDigestWritten(
+async function wasBundledSkillDigestWritten(
   filesystem: BundledSkillFilesystem,
   homeDirectory: string,
   name: string,

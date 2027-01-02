@@ -3,7 +3,7 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import type { z } from 'zod'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeCommands } from '../../../construction/runtime-commands-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../../../workspaces/creation/runtime-managed-worktree-create-types'
 import {
   hostQualifiedRepoSelector,
@@ -31,7 +31,7 @@ export function buildManagedWorktreeCreateArgs(
   origin?: Parameters<typeof terminalImageViewerSupported>[0] & {
     windowKey?: string
     callerScope?: { kind: string }
-    runtime?: Pick<OrcaRuntimeService, 'getUIState'>
+    runtime?: { parts: { commands: Pick<RuntimeCommands, 'getUIState'> } }
   }
 ): RuntimeManagedWorktreeCreateArgs {
   const viewerSupported = origin && terminalImageViewerSupported(origin)
@@ -74,7 +74,7 @@ export function buildManagedWorktreeCreateArgs(
     telemetrySource: params.telemetrySource,
     workspaceStatus: resolveWorkspaceStatusInput(
       params.workspaceStatus,
-      () => origin?.runtime?.getUIState().workspaceStatuses
+      () => origin?.runtime?.parts.commands.getUIState().workspaceStatuses
     ),
     manualOrder: params.manualOrder,
     ...(params.nestWorkspaces !== undefined ? { nestWorkspaces: params.nestWorkspaces } : {}),

@@ -1,20 +1,17 @@
-import { splitWorktreeIdForFilesystem, worktreeIdentityKey } from '../../../../shared/worktree/id'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { splitWorktreeIdForFilesystem, worktreeIdentityKey } from '#shared/worktree/id'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   buildWorktreeLineageChildrenIndex,
   getConnectedWorktreeLineageIds,
   projectResolvedWorktreeLineage,
   type WorktreeLineageChildrenIndex
-} from '../../../../shared/worktree/lineage/resolved-worktree-lineage'
-import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
+} from '#shared/worktree/lineage/resolved-worktree-lineage'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 import {
   createLocalProjectRuntimeLookup,
   type LocalProjectRuntimeLookup
@@ -111,12 +108,12 @@ function readScopedLineage(
   reads?: ScopedWorktreeReads
 ): ScopedLineageSnapshot {
   if (!reads) {
-    const lineageById = store.getAllWorktreeLineage?.() ?? {}
+    const lineageById = store.getAllWorktreeLineage()
     return { lineageById, childrenByParentId: buildWorktreeLineageChildrenIndex(lineageById) }
   }
   const state = batchStateFor(reads)
   if (!state.lineage) {
-    const lineageById = store.getAllWorktreeLineage?.() ?? {}
+    const lineageById = store.getAllWorktreeLineage()
     state.lineage = {
       lineageById,
       childrenByParentId: buildWorktreeLineageChildrenIndex(lineageById)
@@ -296,7 +293,7 @@ export function lineageConnectedRepos(
   store: Pick<RuntimeStore, 'getRepos' | 'getAllWorktreeLineage'>,
   repo: Repo
 ): Repo[] {
-  const lineageById = store.getAllWorktreeLineage?.() ?? {}
+  const lineageById = store.getAllWorktreeLineage()
   const repoIdOf = (id: string): string | undefined => splitWorktreeIdForFilesystem(id)?.repoId
   const seeds = Object.entries(lineageById)
     .flatMap(([childId, lineage]) => [childId, lineage.parentWorktreeId])

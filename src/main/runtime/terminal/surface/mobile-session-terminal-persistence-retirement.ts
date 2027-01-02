@@ -1,12 +1,12 @@
-import type { WorkspaceVisibleTabType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   pruneTabGroupLayoutAfterRetirement,
   repairMobileSessionTabGroupsAfterRetirement,
   type RetiredTerminalSurface
 } from './mobile-session-terminal-retirement'
-import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
-import { collectTerminalLayoutPaneLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { retireLeavesFromTerminalLayout } from '#shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
+import { collectTerminalLayoutPaneLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { rebaseWorkspaceSessionTerminalMembership } from './workspace-session-terminal-membership-authority'
 import type { MembershipRewrites } from './workspace-session-membership-rewrites'
 import { advanceTerminalTopologyRevision } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
@@ -56,7 +56,8 @@ function recordTerminalSurfaceRetirement(
 
 export function retireTerminalSurfaceFromPersistence(
   session: WorkspaceSessionState,
-  surface: RetiredTerminalSurface
+  surface: RetiredTerminalSurface,
+  equalize = false
 ): WorkspaceSessionState {
   const paneKey = `${surface.parentTabId}:${surface.leafId}`
   const boundIncarnationId = session.terminalPtyIncarnationsByPaneKey?.[paneKey]
@@ -80,7 +81,7 @@ export function retireTerminalSurfaceFromPersistence(
 
   const nextLayout =
     exactLeafInLayout && layout
-      ? retireLeavesFromTerminalLayout(layout, new Set([surface.leafId]))
+      ? retireLeavesFromTerminalLayout(layout, new Set([surface.leafId]), equalize)
       : null
   const removeParent = !nextLayout
   const nextTabsForWorktree = removeParent
@@ -135,7 +136,8 @@ export function retireTerminalSurfaceFromPersistence(
   const retainedGroupIds = new Set(repairedGroups?.map((group) => group.id) ?? [])
   const repairedGroupLayout = pruneTabGroupLayoutAfterRetirement(
     session.tabGroupLayouts?.[surface.worktreeId],
-    retainedGroupIds
+    retainedGroupIds,
+    equalize
   )
   const tabGroupLayouts = session.tabGroupLayouts ? { ...session.tabGroupLayouts } : undefined
   if (tabGroupLayouts) {

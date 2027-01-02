@@ -18,8 +18,8 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { cn } from '@/lib/class-names'
-import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
-import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
+import { openConnectorPageIn } from '@/lib/bots/connectors/connector-page-browser-open'
+import type { ConnectorBrowser } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 
@@ -160,7 +160,7 @@ export function ConnectorPageBrowserPicker({
   choices: readonly ConnectorBrowser[]
   className?: string
   size?: 'default' | 'sm' | 'xs'
-  variant?: 'outline' | 'default'
+  variant?: 'outline' | 'default' | 'ghost'
   autoFocus?: boolean
   disabled?: boolean
   ariaLabel?: string

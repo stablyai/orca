@@ -9,7 +9,7 @@ import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/id
 import { spawnProvider } from './launchd-daemon-session'
 import { explainMemory, measurePerformance } from './launchd-performance-proof'
 import { proveDelivery, proveTrust } from './launchd-jit-delivery-proof'
-import { proveOneStrike } from './launchd-one-strike-proof'
+import { proveKilledStart, proveOneCrash, proveOneStrike } from './launchd-one-strike-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
@@ -220,6 +220,12 @@ async function main(): Promise<void> {
     await proveOneStrike('hangs')
   } else if (phase === 'strike-planted') {
     await proveOneStrike('planted')
+  } else if (phase === 'killed-start') {
+    await proveKilledStart()
+  } else if (phase === 'crash-kill') {
+    await proveOneCrash('SIGKILL')
+  } else if (phase === 'crash-segv') {
+    await proveOneCrash('SIGSEGV')
   } else if (phase === 'cold-node') {
     await measureColdLaunch('node')
   } else if (phase === 'cold-bun-jit') {

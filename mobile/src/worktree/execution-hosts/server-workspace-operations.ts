@@ -2,14 +2,15 @@ import * as z from 'zod'
 import type {
   ExecutionHostHealth,
   ExecutionHostVmState
-} from '../../../../src/shared/execution-host/execution-host-health'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host-health'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeHostBlockedReason } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   MOBILE_RELAY_HOST_WORKTREES_METHOD,
   MOBILE_RELAY_HOSTS_LIST_METHOD,
   type MobileRelayHost,
   type MobileRelayHostRelay
-} from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { worktreeCatalogSchema } from '../catalog/worktree-catalog-reply-schema'
@@ -34,6 +35,11 @@ const RELAY = [
   'update-needed',
   'unavailable'
 ] as const satisfies readonly MobileRelayHostRelay[]
+const BLOCKED_REASONS = [
+  'access-revoked',
+  'server-replaced',
+  'incompatible'
+] as const satisfies readonly RuntimeHostBlockedReason[]
 
 const runtimeHostIdSchema = z.custom<`runtime:${string}`>(
   (value) => typeof value === 'string' && parseExecutionHostId(value)?.kind === 'runtime'
@@ -45,11 +51,13 @@ const relayHostSchema = z.looseObject({
   label: z.string(),
   health: z.enum(HEALTH).catch('error'),
   relay: z.enum(RELAY).catch('unavailable'),
+  blockedReason: z.enum(BLOCKED_REASONS).optional().catch(undefined),
   stoppedOnDesktop: z.literal(true).optional().catch(undefined),
   unavailableOnDesktop: z.literal(true).optional().catch(undefined),
   installationId: z.string().optional().catch(undefined),
   runtimeId: z.string().max(128).optional().catch(undefined),
   rowChanges: z.literal(true).optional().catch(undefined),
+  sleepAwareEmptyChats: z.literal(true).optional().catch(undefined),
   managedOverSsh: z.literal(true).optional().catch(undefined),
   vmState: z.enum(VM_STATES).optional().catch(undefined),
   wsl: z

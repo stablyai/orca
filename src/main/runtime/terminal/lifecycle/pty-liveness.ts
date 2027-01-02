@@ -1,9 +1,10 @@
+import { isSuccessor, type PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
 import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 
-export type TrackedPtyLiveness = { verdict: PtyLivenessVerdict; observedAt: number }
+type TrackedPtyLiveness = { verdict: PtyLivenessVerdict; observedAt: number }
 
-export type PtyLivenessHost = {
+type PtyLivenessHost = {
   hasPane(ptyId: string): boolean
   /** Contact is back: ask again whether the agent a hook reported still runs. */
   recheckAgentPresence(ptyId: string): Promise<unknown>
@@ -40,9 +41,12 @@ export class PtyLiveness {
     return this.verdicts.get(ptyId)?.verdict ?? null
   }
 
-  /** Lost host contact never proves exit; detached relay PTYs outlive their provider. */
-  markUnverifiable(ptyId: string, reason: string): void {
-    this.remember(ptyId, { status: 'unverifiable', reason })
+  /** Lost host contact never proves exit, nor revokes a certified one unless a successor lost it. */
+  markUnverifiable(ptyId: string, reason: string, incarnationId?: PtyIncarnationId | null): void {
+    const current = this.verdict(ptyId)
+    const exitStands =
+      current?.status === 'exited' && !isSuccessor(current.incarnationId, incarnationId)
+    this.remember(ptyId, exitStands ? current : { status: 'unverifiable', reason })
   }
 
   /** Fence positive host observations by sequence so slow inventory cannot overwrite newer lost-contact evidence. */

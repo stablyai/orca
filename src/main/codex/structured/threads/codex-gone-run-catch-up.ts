@@ -4,28 +4,28 @@
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalTurnBody,
   readAgentJournalTurn
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { isNativeLocalLocation as supportsCodexStructuredLocation } from '#shared/execution-host/execution-host'
 import {
   mergeCodexRolloutRateLimits,
   readTurnEnd,
   type CodexRolloutRateLimitsSnapshot
-} from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
-import type { JsonRecord } from '../../../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
+} from '#shared/agent-hook-listener/providers/codex/codex-turn-transcript'
+import type { JsonRecord } from '#shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import type { StructuredAgentSessionGoneRun } from '../../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type * as pending from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
 import { isPermanentJournalFailure } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
 import { CODEX_GONE_RUN_READ_TIMEOUT_MS } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import { readCodexGoneRunRolloutFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { codexLimitProof } from './codex-limit-proof'

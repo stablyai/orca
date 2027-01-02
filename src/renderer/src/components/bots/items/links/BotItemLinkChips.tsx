@@ -3,12 +3,14 @@
 // chips with no room go behind "+N", whose popover lists every link as full rows.
 import { FileText, GitPullRequest, Link2, Square } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItemLinkView } from '../../../../../../shared/bots/items/bot-items'
 import {
@@ -25,6 +27,7 @@ import {
   botChatTreeWorkerRunning,
   WorkerStateIcon
 } from '../../chat-tree/BotChatTreeWorkerRow'
+import { resolveBotChatTreeWorkerExecutionHostId } from '../../work/orchestration-worker-workspace-label'
 import { useWorkerStop, WorkerActivityDetails } from '../../work/WorkerActivityRow'
 import type { BotItemFileContext } from '../opening/bot-item-file-open'
 import { useBotItemFileContext } from './bot-item-link-context'
@@ -96,7 +99,8 @@ function LinkChips({
             key={row.key}
             inert={index >= shown}
             aria-hidden={index >= shown || undefined}
-            className="flex min-w-0 max-w-full"
+            // A GitHub chip sits in its hover card's span, which has to shrink with the list too.
+            className="flex min-w-0 max-w-full *:flex *:min-w-0"
           >
             <Chip
               bot={bot}
@@ -177,7 +181,8 @@ function WorkerChip({
           onLinkOpened()
         }
       : openWorker
-  const canStop = botChatTreeWorkerRunning(worker) && Boolean(worker.dispatchId)
+  const canStop =
+    botChatTreeWorkerRunning(worker) && Boolean(worker.dispatchId) && !botMemberReason(bot)
   const { stopping, stop } = useWorkerStop(worker.dispatchId ?? '', botTarget(bot), worker.title)
   return (
     <HoverCard openDelay={400} closeDelay={100}>
@@ -190,7 +195,11 @@ function WorkerChip({
             className="flex h-full min-w-0 items-center gap-1.5 rounded-md px-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 disabled:text-muted-foreground disabled:hover:bg-transparent"
           >
             <span className="flex size-3.5 shrink-0 items-center justify-center">
-              <WorkerStateIcon state={worker.state} />
+              {worker.idle ? (
+                <AgentStateDot state="idle" size="md" title={null} />
+              ) : (
+                <WorkerStateIcon state={worker.state} />
+              )}
             </span>
             <span className="min-w-0 truncate">{worker.title}</span>
           </button>
@@ -221,6 +230,7 @@ function WorkerChip({
           summary={worker.summary}
           chat={chat}
           workspaceId={worker.worktreeId ?? null}
+          workspaceExecutionHostId={resolveBotChatTreeWorkerExecutionHostId(worker, bot.hostId)}
         />
       </HoverCardContent>
     </HoverCard>

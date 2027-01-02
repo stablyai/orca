@@ -1,10 +1,10 @@
 import * as z from 'zod'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { THIS_COMPUTER_PATH } from '../../shared/connector-computer-contract'
-import { ORCA_CLOUD_PHONE_SIGN_IN_FLAG } from '../../shared/orca-profiles/orca-cloud-capabilities'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { THIS_COMPUTER_PATH } from '#shared/connectors/connector-computer-contract'
+import { ORCA_CLOUD_PHONE_SIGN_IN_FLAG } from '#shared/orca-profiles/orca-cloud-capabilities'
 import { requestConnector } from '../connector-cloud/connector-cloud-request'
 import { resolveConnectorOrigin } from '../connector-cloud/connector-origin'
-import { mainSessionFetch } from '../network/main-session-fetch'
+import { cloudSessionFetch } from '../network/main-session-fetch'
 import type { OrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-store'
 import { loadOrCreateHostInstallationId } from '../runtime/hosts/platform-probe/host-descriptor'
@@ -25,7 +25,7 @@ export async function leaveAccount(
   { apiBaseUrl }: Pick<OrcaCloudAuthConfig, 'apiBaseUrl'>,
   account: { userId: string } | undefined,
   session: OrcaCloudSession,
-  fetchImpl: typeof globalThis.fetch = mainSessionFetch
+  fetchImpl: typeof globalThis.fetch = cloudSessionFetch
 ): Promise<void> {
   if (session.capabilities?.flags?.[ORCA_CLOUD_PHONE_SIGN_IN_FLAG] !== true) {
     return

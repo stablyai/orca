@@ -7,6 +7,7 @@ import {
 import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { runAsWslMovedChat } from '../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
@@ -42,7 +43,9 @@ export async function codexProviderProbeCwd(
       (await deps.resolveWorkspacePath(record.location.workspaceId))
   )
   try {
-    const asleep = passive && (await blockedWslDistroForPath(cwd)) !== null
+    const asleep =
+      passive &&
+      (await runAsWslMovedChat(record.location, () => blockedWslDistroForPath(cwd))) !== null
     if (!asleep && (await stat(cwd)).isDirectory()) {
       return cwd
     }

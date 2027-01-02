@@ -2,10 +2,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { agentMcpServerMergeKey } from '../../../shared/mcp/agent-mcp-config-entry'
+import { agentMcpServerMergeKey } from '#shared/mcp/agent-mcp-config-entry'
+import { previewMcpServersPaste } from '../mcp-server-paste'
 import { discoverAgentMcpServers, readAgentMcpServers } from './agent-mcp-config-read'
 import { AgentMcpConfigEditError, removeAgentMcpServerEntries } from './agent-mcp-config-removal'
 import {
+  copyAgentMcpServer,
   listAgentMcpServers,
   moveAgentMcpServer,
   type AgentMcpImportHost
@@ -89,6 +91,39 @@ afterEach(() => {
 })
 
 describe('agent MCP config discovery and move', () => {
+  it('keeps enabled sources and the off state beside a disabled Antigravity source', async () => {
+    write(
+      '.gemini/config/mcp_config.json',
+      JSON.stringify({
+        mcpServers: {
+          github: { type: 'http', url: GITHUB, disabled: true },
+          'antigravity-only': {
+            type: 'http',
+            url: 'https://antigravity-only.example/mcp',
+            disabled: true
+          }
+        }
+      })
+    )
+    const host: AgentMcpImportHost = {
+      context: context(),
+      userDataPath: join(home, 'orca-data'),
+      workspaceFor: async () => () => null,
+      isOrcaProject: () => false,
+      listReaches: async () => () => true
+    }
+
+    const rows = await listAgentMcpServers(host)
+    const github = rows.find((row) => row.name === 'github')!
+
+    expect(github.agents).toEqual(['claude', 'codex'])
+    expect(github.removesFrom).toEqual(['claude', 'codex'])
+    expect(rows.some((row) => row.name === 'antigravity-only')).toBe(false)
+
+    const scope = await copyAgentMcpServer(host, github.key, async (_server, scope) => scope)
+    expect(scope.agentsOff).toContain('antigravity')
+  })
+
   it('never exposes a project OpenCode file as a movable user source via a relative Windows override', async () => {
     write('project/opencode.json', '{"mcp":{"local":{"type":"local","command":["echo"]}}}')
     const servers = await readAgentMcpServers(
@@ -192,6 +227,54 @@ describe('agent MCP config discovery and move', () => {
     await moveAgentMcpServer(host, row.key, async () => reached.delete('cursor'))
 
     expect(read('.cursor/mcp.json')).toBe(cursor)
+  })
+
+  it('redacts credentials in discovered and previewed MCP server details', async () => {
+    const remoteSecretUrl = 'https://server.smithery.ai/@owner/mcp?api_key=made-up&profile=prod'
+    write(
+      '.cursor/mcp.json',
+      JSON.stringify({
+        mcpServers: {
+          remote: { url: remoteSecretUrl },
+          cli: {
+            command: 'npx',
+            args: ['acme-mcp', '--api-key', 'made-up', '--header', 'Authorization: Bearer made-up']
+          },
+          plain: { url: 'https://mcp.notion.com/mcp' }
+        }
+      })
+    )
+    const host: AgentMcpImportHost = {
+      context: context(),
+      userDataPath: join(home, 'orca-data'),
+      workspaceFor: async () => () => null,
+      isOrcaProject: () => false,
+      listReaches: async () => () => true
+    }
+    const rows = await listAgentMcpServers(host)
+    const remote = rows.find((found) => found.name === 'remote')!
+    const cli = rows.find((found) => found.name === 'cli')!
+    const plain = rows.find((found) => found.name === 'plain')!
+    expect(remote.detail).not.toContain('made-up')
+    expect(new URL(remote.detail).hostname).toBe('server.smithery.ai')
+    expect(cli.detail).not.toContain('made-up')
+    expect(cli.detail).toBe('npx acme-mcp --api-key [redacted] --header Authorization: [redacted]')
+    expect(plain.detail).toBe('https://mcp.notion.com/mcp')
+
+    // Moving the server still passes the unredacted definition to Orca.
+    const moved: unknown[] = []
+    await moveAgentMcpServer(host, remote.key, async (server) => moved.push(server))
+    expect(moved).toEqual([{ name: 'remote', url: remoteSecretUrl }])
+
+    const previewed = previewMcpServersPaste(
+      [remoteSecretUrl, 'npx acme-mcp --token=made-up', 'https://mcp.notion.com/mcp'].join('\n'),
+      ['smithery']
+    )
+    expect(previewed.map((entry) => entry.name)).toEqual(['smithery-2', 'acme', 'notion'])
+    expect(previewed[0]!.detail).not.toContain('made-up')
+    expect(new URL(previewed[0]!.detail).hostname).toBe('server.smithery.ai')
+    expect(previewed[1]!.detail).toBe('npx acme-mcp --token=[redacted]')
+    expect(previewed[2]!.detail).toBe('https://mcp.notion.com/mcp')
   })
 
   it('refuses a file whose entry changed since it was listed', async () => {

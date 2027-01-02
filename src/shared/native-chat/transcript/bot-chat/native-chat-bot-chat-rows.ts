@@ -6,6 +6,7 @@
 import type { NativeChatMessage } from '../../native-chat-types'
 import {
   isAgentOwnItemStatusNote,
+  isBotItemLinkCommandNote,
   type BotItemNoteEntry,
   type BotItemNoteView
 } from '../../../bots/items/bot-item-note'
@@ -17,15 +18,16 @@ import {
 } from '../../bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 
-export type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept'
+type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept'
 
 /** Fold rule for every card kind: reports fold as updates; cards asking the owner to act stay. */
-export const NATIVE_CHAT_BOT_CARD_ROW_KIND: Record<NativeChatBotCardKind, 'update' | 'kept'> = {
+const NATIVE_CHAT_BOT_CARD_ROW_KIND: Record<NativeChatBotCardKind, 'update' | 'kept'> = {
   memoryUpdated: 'update',
   toolAdded: 'update',
   importDone: 'update',
   botRequest: 'update',
   sentSessionRequest: 'update',
+  sentFiles: 'kept',
   connectorOffer: 'kept',
   importPlan: 'kept',
   googleSetup: 'kept',
@@ -102,7 +104,7 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     if (nativeChatBotNoteAskedItems(note).length > 0) {
       return 'ask'
     }
-    return isAgentOwnItemStatusNote(note) ? 'update' : 'hidden'
+    return isAgentOwnItemStatusNote(note) || isBotItemLinkCommandNote(note) ? 'update' : 'hidden'
   }
   if (message.queued || message.automationRunNotStarted) {
     return 'kept'
@@ -143,5 +145,6 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     return 'update'
   }
   // A run that couldn't finish is a failure, which stays on its own row.
-  return notice.automationResult?.outcome === 'finished' ? 'update' : 'kept'
+  const outcome = notice.automationResult?.outcome
+  return outcome === 'finished' || outcome === 'sentHere' ? 'update' : 'kept'
 }

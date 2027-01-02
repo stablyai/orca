@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
-import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
 import type { Repo } from '#shared/repository/repo-types'
 import { findRepoForHost } from '../../../repos/repo-host-identity'
 import { reuseEqualCatalogRows } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
@@ -11,7 +11,7 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { toVisibleWorktree } from './worktree-catalog-visibility'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import type { WorktreeHostMatchOptions, RepoHostSummary } from './worktree-slice-types'
@@ -130,7 +130,7 @@ export function getProjectHostSetupForRepoHost(
   )
 }
 
-export const repoHostSummariesByRepos = new WeakMap<readonly Repo[], Map<string, RepoHostSummary>>()
+const repoHostSummariesByRepos = new WeakMap<readonly Repo[], Map<string, RepoHostSummary>>()
 
 export function getRepoHostSummaries(repos: readonly Repo[]): Map<string, RepoHostSummary> {
   const cached = repoHostSummariesByRepos.get(repos)
@@ -151,7 +151,7 @@ export function getRepoHostSummaries(repos: readonly Repo[]): Map<string, RepoHo
   return summaries
 }
 
-export function unhostedWorktreesMatchRefreshHost(
+function unhostedWorktreesMatchRefreshHost(
   state: { repos: readonly Repo[] },
   repoId: string,
   hostId: ExecutionHostId

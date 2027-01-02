@@ -22,7 +22,7 @@ import {
 } from './project-window-marker-model'
 import { pruneEmptyHostHeaders } from './popped-out-workspace-filter'
 
-export type SidebarWindowMarkerArgs = {
+type SidebarWindowMarkerArgs = {
   readonly rows: HostSectionRow[]
   readonly visibleWorktrees: readonly Worktree[]
   readonly groupBy: WorktreeGroupBy

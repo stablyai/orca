@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { KeyRound } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -8,7 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   BrowserPasswordSavePrompt,
   BrowserPasswordSavePromptAction
-} from '../../../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import {
   clearBrowserPasswordSavePrompt,
   useBrowserPasswordPageState
@@ -53,16 +54,23 @@ function BrowserPasswordSavePopover({
   const [open, setOpen] = useState(true)
   const [username, setUsername] = useState(savePrompt.username)
 
-  const respond = (action: BrowserPasswordSavePromptAction): void => {
+  const respond = async (action: BrowserPasswordSavePromptAction): Promise<void> => {
     clearBrowserPasswordSavePrompt(browserPageId)
-    void window.api.browserPasswords.respondSavePrompt({
-      promptId: savePrompt.promptId,
-      action,
-      username
-    })
+    const done = await window.api.browserPasswords
+      .respondSavePrompt({ promptId: savePrompt.promptId, action, username })
+      .catch(() => false)
+    if (!done && action === 'save') {
+      toast.error(t('settings.browser.passwords.form.unavailable', 'Could not save this password.'))
+    }
   }
   const host = hostOf(savePrompt.origin)
-  const isUpdate = savePrompt.mode === 'update'
+  const canEditUsername = savePrompt.mode === 'save' || Boolean(savePrompt.usernameEditable)
+  const resolvedUsername =
+    username === savePrompt.username || savePrompt.savedUsernames?.includes(username)
+      ? username
+      : username.trim()
+  const isUpdate =
+    !canEditUsername || (savePrompt.savedUsernames?.includes(resolvedUsername) ?? false)
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -87,7 +95,15 @@ function BrowserPasswordSavePopover({
         // Why: the offer opens by itself after a page load; typing on that page must stay there.
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <div className="space-y-3 p-3">
+        <form
+          className="space-y-3 p-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            // The address bar around this popover is a form too, and would navigate.
+            event.stopPropagation()
+            void respond('save')
+          }}
+        >
           <div className="space-y-1">
             <div className="text-sm font-medium text-foreground">
               {isUpdate
@@ -105,7 +121,7 @@ function BrowserPasswordSavePopover({
                 id={`browser-password-save-${savePrompt.promptId}`}
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
-                disabled={isUpdate}
+                disabled={!canEditUsername}
               />
             </div>
             <div className="space-y-1">
@@ -121,7 +137,7 @@ function BrowserPasswordSavePopover({
             {isUpdate ? (
               <span />
             ) : (
-              <Button type="button" variant="ghost" size="xs" onClick={() => respond('never')}>
+              <Button type="button" variant="ghost" size="xs" onClick={() => void respond('never')}>
                 {t('browser.passwords.savePrompt.never', 'Never for this site')}
               </Button>
             )}
@@ -130,18 +146,18 @@ function BrowserPasswordSavePopover({
                 type="button"
                 variant="secondary"
                 size="xs"
-                onClick={() => respond('dismiss')}
+                onClick={() => void respond('dismiss')}
               >
                 {t('browser.passwords.savePrompt.notNow', 'Not now')}
               </Button>
-              <Button type="button" size="xs" onClick={() => respond('save')}>
+              <Button type="submit" size="xs">
                 {isUpdate
                   ? t('browser.passwords.savePrompt.update', 'Update')
                   : t('browser.passwords.savePrompt.save', 'Save')}
               </Button>
             </div>
           </div>
-        </div>
+        </form>
       </PopoverContent>
     </Popover>
   )

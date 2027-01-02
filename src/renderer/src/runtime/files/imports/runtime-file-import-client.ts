@@ -1,6 +1,6 @@
 import { joinPath } from '@/lib/path'
-import type { ImportItemResult } from '../../../../../shared/file-import/filesystem-import-result'
-import { deconflictCopyName } from '../../../../../shared/file-import/import-copy-name'
+import type { ImportItemResult } from '#shared/file-import/filesystem-import-result'
+import { deconflictCopyName } from '#shared/file-import/import-copy-name'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
@@ -22,9 +22,10 @@ import {
   ensureRuntimeDropStagingIgnored,
   uploadRuntimeFileWithoutClobber
 } from './runtime-file-upload-client'
+import { RuntimeFolderUploadBatch } from './runtime-folder-upload-batch'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
+import { errorMessage } from '#shared/errors/error-message'
 
 export async function importExternalPathsToRuntime(
   context: RuntimeFileOperationArgs,
@@ -38,6 +39,8 @@ export async function importExternalPathsToRuntime(
     access?: LocalFileAccess
     /** Remote `.orca/drops` uploads: name an extensionless image by its bytes. */
     nameExtensionlessImages?: boolean
+    /** Skip nested symlinks inside directory sources instead of rejecting the whole folder. */
+    skipNestedSymlinks?: boolean
     /** A person dropped these: the first call may wake a host stopped idle. A drop is no user
      *  activation in Chromium, so the recent-gesture default would read it as automatic. */
     wake?: true
@@ -56,6 +59,7 @@ export async function importExternalPathsToRuntime(
     )
   }
 
+  const { worktreeId } = context
   const destinationArgs = getRemoteFileArgs(context, destinationDir)
   if (!destinationArgs) {
     throw new Error('Destination is outside the active runtime worktree')
@@ -89,7 +93,8 @@ export async function importExternalPathsToRuntime(
   importSession.assertCurrent()
   const staged = await window.api.fs.stageExternalPathsForRuntimeUpload({
     sourcePaths,
-    nameExtensionlessImages: options?.nameExtensionlessImages
+    nameExtensionlessImages: options?.nameExtensionlessImages,
+    skipNestedSymlinks: options?.skipNestedSymlinks
   })
   importSession.assertCurrent()
   const results: ImportItemResult[] = []
@@ -130,48 +135,57 @@ export async function importExternalPathsToRuntime(
         finalName,
         context.worktreePath
       )
-      for (const entry of source.entries) {
-        const entryRelativePath = joinRuntimeRelativePath(
-          destRelativePath,
-          entry.relativePath,
-          context.worktreePath
-        )
-        if (entry.kind === 'directory') {
-          await callRuntimeFileImportMutation(
-            importSession,
-            'files.createDirNoClobber',
-            withSshMutationExpectation(context, {
-              worktree: toRuntimeWorktreeSelector(context.worktreeId),
-              relativePath: entryRelativePath
-            }),
-            15_000
+      const batch = new RuntimeFolderUploadBatch()
+      try {
+        for (const entry of source.entries) {
+          const entryRelativePath = joinRuntimeRelativePath(
+            destRelativePath,
+            entry.relativePath,
+            context.worktreePath
           )
-          if (source.kind === 'directory' && entry.relativePath === '') {
-            createdDirectoryImportRoot = entryRelativePath
-          }
-          continue
-        }
-        await uploadRuntimeFileWithoutClobber(
-          importSession,
-          context.worktreeId,
-          entryRelativePath,
-          {
-            sourceRootPath: source.sourcePath,
-            entryRelativePath: entry.relativePath,
-            expected: {
-              byteLength: entry.byteLength,
-              inode: entry.inode,
-              deviceId: entry.deviceId,
-              modifiedAtMs: entry.modifiedAtMs
+          if (entry.kind === 'directory') {
+            batch.throwIfFailed()
+            await callRuntimeFileImportMutation(
+              importSession,
+              'files.createDirNoClobber',
+              withSshMutationExpectation(context, {
+                worktree: toRuntimeWorktreeSelector(context.worktreeId),
+                relativePath: entryRelativePath
+              }),
+              15_000
+            )
+            if (source.kind === 'directory' && entry.relativePath === '') {
+              createdDirectoryImportRoot = entryRelativePath
             }
-          },
-          context.expectedSshConnectionGeneration,
-          context.expectedSshTargetId,
-          context.expectedExecutionHostId ??
-            (context.expectedSshTargetId
-              ? `ssh:${encodeURIComponent(context.expectedSshTargetId)}`
-              : 'local')
-        )
+            continue
+          }
+          await batch.add(entry.byteLength, () =>
+            uploadRuntimeFileWithoutClobber(
+              importSession,
+              worktreeId,
+              entryRelativePath,
+              {
+                sourceRootPath: source.sourcePath,
+                entryRelativePath: entry.relativePath,
+                expected: {
+                  byteLength: entry.byteLength,
+                  inode: entry.inode,
+                  deviceId: entry.deviceId,
+                  modifiedAtMs: entry.modifiedAtMs
+                }
+              },
+              context.expectedSshConnectionGeneration,
+              context.expectedSshTargetId,
+              context.expectedExecutionHostId ??
+                (context.expectedSshTargetId
+                  ? `ssh:${encodeURIComponent(context.expectedSshTargetId)}`
+                  : 'local')
+            )
+          )
+        }
+      } finally {
+        // Rollback must not race an upload; an earlier file's failure replaces a later one.
+        await batch.settle()
       }
       reservedNames.add(finalName)
       results.push({
@@ -179,7 +193,10 @@ export async function importExternalPathsToRuntime(
         status: 'imported',
         destPath,
         kind: source.kind,
-        renamed: finalName !== source.name
+        renamed: finalName !== source.name,
+        ...(source.skippedSymlinkCount && source.skippedSymlinkCount > 0
+          ? { skippedSymlinkCount: source.skippedSymlinkCount }
+          : {})
       })
     } catch (error) {
       if (createdDirectoryImportRoot) {

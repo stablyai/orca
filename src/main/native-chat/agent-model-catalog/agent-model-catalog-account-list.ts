@@ -1,6 +1,6 @@
-import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
-import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
 import { agentModelCatalogListingKey } from './agent-model-catalog-listing-key'
 import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fingerprint'
@@ -84,7 +84,9 @@ export function readAccountList(
         ...(result.listingInProgress ? { listingInProgress: true as const } : {}),
         ...(result.unavailable?.reason === 'agentCommandNotRunnable'
           ? { unavailable: result.unavailable }
-          : {})
+          : result.unavailable || result.probeFailed
+            ? { probeFailed: true as const }
+            : {})
       }
     : result
 }

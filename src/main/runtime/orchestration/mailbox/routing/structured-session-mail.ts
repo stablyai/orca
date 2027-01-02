@@ -1,12 +1,12 @@
 import {
   isOrchestrationMessage,
   type AgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   OPERATOR_CLOSE_EXIT_CAUSE,
   type TerminalExitCause
-} from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { closedChatWorkersForSession } from '../../workers/lifecycle/chat-assignee'
@@ -17,7 +17,7 @@ import type { RuntimeMessageWaiter } from '../runtime-message-waiters'
 import type { OrchestrationStructuredMailboxPointerDelivery } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import { structuredSessionIdleEdgeMailboxes } from './structured-session-mail-target'
 
-export type StructuredSessionMailHost = {
+type StructuredSessionMailHost = {
   getPointerDelivery(): Pick<
     OrchestrationStructuredMailboxPointerDelivery<RuntimeMessageWaiter>,
     | 'onJournalActivity'
@@ -45,11 +45,16 @@ export class StructuredSessionMail {
   }
 
   /** Retry parked mail on working/idle edges; at idle re-derive owned mailboxes for workers and chats. */
-  onStatus(summary: { sessionId: string; status: 'working' | 'attention' | 'idle' | null }): void {
+  onStatus(summary: {
+    sessionId: string
+    status: 'working' | 'attention' | 'idle' | null
+    commandOnly?: true
+  }): void {
     // A repeat (a streamed revision republishes the same status) is nothing new to mail; what the
     // journal changes, the parked mail's own watch hears.
     const delivery = this.host.getPointerDelivery()
-    if (!delivery.statusChanged(summary.sessionId, summary.status)) {
+    const edge = summary.status === 'working' && summary.commandOnly ? 'command' : summary.status
+    if (!delivery.statusChanged(summary.sessionId, edge)) {
       return
     }
     try {
@@ -63,7 +68,9 @@ export class StructuredSessionMail {
     // Log failures without blocking the later first-turn workspace rename.
     try {
       if (summary.status === 'working') {
-        observeChatWorkerWorking(summary.sessionId, this.host.getTurnStopReportDeps())
+        if (!summary.commandOnly) {
+          observeChatWorkerWorking(summary.sessionId, this.host.getTurnStopReportDeps())
+        }
         // A working edge can follow a human answer, unblocking parked mail too.
         this.onJournalActivity(summary.sessionId)
         return

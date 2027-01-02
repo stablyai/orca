@@ -239,6 +239,10 @@ export type NativeChatBackgroundTaskBlock = {
   outputFile?: string
   /** Latest total tokens the provider reported FOR THIS TASK. */
   tokens?: number
+  /** A workflow run's agents that a usage limit stopped; its state can still read as done. */
+  usageLimitedAgents?: number
+  /** Turn receiving the quota-stopped run's notice. The task row itself stays on its launch turn. */
+  usageLimitTurnItemId?: string
   startedAt?: number
   /** Epoch ms the row latched terminal. */
   settledAt?: number
@@ -259,6 +263,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   goalCheckAnswer?: true
   /** Client projection: the original Claude invocation behind a shortened skill name. */
   skillInvocation?: { name: string; args: string }
+  /** The journal turn a structured row belongs to; absent when it has none or the host states none. */
+  turnItemId?: string
   /** The journal revision a structured row was saved at: a save bumps it, live text keeps it. */
   journalRevision?: number
   /** Stable dedup/list identity across re-reads and appends. */
@@ -300,6 +306,8 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   /** On a person's message typed on a paired computer under a named account; drawn only when that is
    *  not the viewer (`typistOtherThanViewer`). */
   typist?: PersonTypist
+  /** On a person's message surely typed at the chat's own computer. */
+  typedAtHost?: true
   /** Owning bot preserved when an item-mail card was edited before sending. */
   itemOwner?: BotItemOwner
   /** What the chat draws in place of its text, which stays the readable form copy and titles use:

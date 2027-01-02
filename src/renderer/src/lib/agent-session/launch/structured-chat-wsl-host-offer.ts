@@ -1,5 +1,6 @@
 // A chat refused in a Windows-opened WSL folder runs once its project moves onto a WSL host.
 
+import { wslHostAddProgressMessage } from '@/runtime/hosts/wsl/add-wsl-host-progress-text'
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -14,15 +15,19 @@ import {
   subscribeWslDistroHostRuns
 } from '@/runtime/hosts/wsl/wsl-host-offer-actions'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
+import {
+  dismissWslHostSetupFailure,
+  toastWslHostSetupFailure
+} from '@/runtime/hosts/wsl/wsl-host-setup-failure-actions'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
-import { openWslMoveDialogFor } from '@/components/wsl-move/wsl-move-entry'
+import { openWslMoveDialogFor } from '@/components/wsl-move/start-move/wsl-move-entry'
 import {
   findWslHostForDistro,
   wslMoveProjectOfWorkspace
-} from '@/components/wsl-move/wsl-move-scope-rows'
-import type { WslMoveRowRef } from '../../../../../shared/wsl-move/wsl-move-driver-types'
-import { wslSetVersion2Command } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+} from '@/components/wsl-move/start-move/wsl-move-scope-rows'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 /** Flat so a shallow-compared selector can return it. */
 export type WslHostChatOffer = {
@@ -35,15 +40,14 @@ export type WslHostChatOffer = {
   bridgeOffline?: true
 }
 
-export type WslHostChatAction = {
+type WslHostChatAction = {
   label: string
-  primary: true
   disabled: boolean
   onClick: () => void
 }
 
 /** This workspace's local WSL project, while this desktop can add WSL hosts; else null. */
-export type WslHostChatOfferState = Parameters<typeof readWslHostOfferGate>[0] & {
+type WslHostChatOfferState = Parameters<typeof readWslHostOfferGate>[0] & {
   repos: Parameters<typeof wslMoveProjectOfWorkspace>[0]['repos']
   folderWorkspaces?: Parameters<typeof wslMoveProjectOfWorkspace>[0]['folders']
   runtimeEnvironments: Parameters<typeof findWslHostForDistro>[0]
@@ -129,14 +133,13 @@ export function wslHostChatOfferAction(
         : t('components.native-chat.explicitChatWslRunAsHost', 'Run {{distro}} as a host', {
             distro: offer.distro
           }),
-    primary: true,
     disabled: settingUpNow,
     onClick: () => void runWslHostChatOffer(offer.hostReady, offer.distro, only)
   }
 }
 
 /** Resolves when this click's work is done; a click during a setup joins it and opens nothing. */
-export async function runWslHostChatOffer(
+async function runWslHostChatOffer(
   hostReady: boolean,
   distro: string,
   only: WslMoveRowRef
@@ -152,13 +155,26 @@ export async function runWslHostChatOffer(
   }
 }
 
+function setUpFailedTitle(distro: string): string {
+  return translate('wslMove.bridgePrompt.moveFailed', "Couldn't set up the {{distro}} host.", {
+    distro
+  })
+}
+
 async function setUpWslHostForChat(distro: string): Promise<boolean> {
-  const adding = toast.loading(
+  const failedKey = `wsl-chat-host-setup-failed:${distro.toLowerCase()}`
+  dismissWslHostSetupFailure(failedKey)
+  const hint = (): string =>
     translate(
       'auto.components.sidebar.AddWslHostFormPanel.addingHint',
       'Installing and starting the Orca server in the distro. The first time can take a minute.'
     )
-  )
+  const adding = toast.loading(hint())
+  const stopProgress = window.api.runtimeEnvironments?.wslHosts?.onAddProgress?.((progress) => {
+    if (progress.distro.toLowerCase() === distro.toLowerCase()) {
+      toast.loading(wslHostAddProgressMessage(progress) ?? hint(), { id: adding })
+    }
+  })
   try {
     const refusal = await runWslDistroAsHost(distro, {
       readWslHostsSetting: () => isWslHostsSettingOn(useAppStore.getState().settings),
@@ -166,14 +182,20 @@ async function setUpWslHostForChat(distro: string): Promise<boolean> {
       addWslHost: addWslHostDistro
     })
     if (refusal) {
-      toast.error(wslHostAddRefusalMessage(refusal))
+      toastWslHostSetupFailure(failedKey, setUpFailedTitle(distro), {
+        description: wslHostAddRefusalMessage(refusal),
+        failure: refusal
+      })
       return false
     }
     return true
   } catch (cause) {
-    toast.error(readIpcErrorDetail(cause) ?? String(cause))
+    toastWslHostSetupFailure(failedKey, setUpFailedTitle(distro), {
+      description: readIpcErrorDetail(cause) ?? String(cause)
+    })
     return false
   } finally {
+    stopProgress?.()
     toast.dismiss(adding)
   }
 }

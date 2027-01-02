@@ -1,9 +1,7 @@
 import { useRef, useState } from 'react'
-import type { GitStatusResult } from '#shared/git/status/git-status-types'
+import type { WorkspaceSpaceGitStatus } from '../decisions/workspace-space-decision-details'
 import { useAppStore } from '../../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getIndexedRepoMap } from '../../../../store/repos/repository-catalog-index'
-import { getIndexedWorktreeMap } from '../../../../store/slices/worktrees/listing/worktree-catalog-index'
 import type {
   WorkspaceSpaceSortDirection,
   WorkspaceSpaceSortKey
@@ -22,9 +20,7 @@ export function useWorkspaceSpaceManagerBindings() {
   const removeWorkspaceSpaceWorktrees = appStoreActions.removeWorkspaceSpaceWorktrees
   const removeWorktree = appStoreActions.removeWorktree
   const deleteStateByWorktreeId = useAppStoreKey('deleteStateByWorktreeId')
-  const repoMap = useAppStoreKey('repos', (repos) => getIndexedRepoMap(repos))
   const repos = useAppStoreKey('repos')
-  const worktreeMap = useAppStore((state) => getIndexedWorktreeMap(selectWorktreesByRepo(state)))
   const worktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
   const tabsByWorktree = useAppStoreKey('tabsByWorktree')
   const ptyIdsByTabId = useAppStoreKey('ptyIdsByTabId')
@@ -52,11 +48,19 @@ export function useWorkspaceSpaceManagerBindings() {
     Record<string, WorkspaceGitRefreshState>
   >({})
   const [gitStatusByWorktreeIdentity, setGitStatusByWorktreeIdentity] = useState<
-    Map<string, GitStatusResult>
+    Map<string, WorkspaceSpaceGitStatus>
   >(() => new Map())
   const gitStatusScanGenerationRef = useRef<number | null>(analysis?.scannedAt ?? null)
   const gitStatusByWorktreeIdentityRef = useRef(gitStatusByWorktreeIdentity)
-  const inFlightGitStatusRefreshes = useRef<Set<string>>(new Set())
+  const gitStatusRequests = useRef(
+    new Map<
+      string,
+      {
+        phase: 'pending' | 'ready' | 'failed' | 'missing-owner'
+        checkout?: WorkspaceSpaceGitStatus['checkout']
+      }
+    >()
+  )
 
   return {
     analysis,
@@ -68,9 +72,7 @@ export function useWorkspaceSpaceManagerBindings() {
     removeWorkspaceSpaceWorktrees,
     removeWorktree,
     deleteStateByWorktreeId,
-    repoMap,
     repos,
-    worktreeMap,
     worktreesByRepo,
     tabsByWorktree,
     ptyIdsByTabId,
@@ -107,6 +109,6 @@ export function useWorkspaceSpaceManagerBindings() {
     setGitStatusByWorktreeIdentity,
     gitStatusScanGenerationRef,
     gitStatusByWorktreeIdentityRef,
-    inFlightGitStatusRefreshes
+    gitStatusRequests
   }
 }

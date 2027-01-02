@@ -20,7 +20,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import type { FileSearchTarget } from './useFileSearchScope'
-import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchResult } from '#shared/file-search/code-search-types'
 import {
   isFileSearchRequestSnapshotCurrent,
   takeFileSearchRequestSnapshot
@@ -29,7 +29,7 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import { runWithFinally } from '@/lib/run-with-finally'
 
 const SEARCH_DEBOUNCE_MS = 300
-export const TEXT_SEARCH_MIN_QUERY_LENGTH = 2
+const TEXT_SEARCH_MIN_QUERY_LENGTH = 2
 const SEARCH_MAX_RESULTS = 2000
 
 /** One-character text scans of a large repo cost the most and fill the result cap with noise. */

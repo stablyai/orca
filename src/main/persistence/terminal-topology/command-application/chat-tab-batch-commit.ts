@@ -1,6 +1,6 @@
 // Commit a multi-partition chat-tab batch in one durable write with per-partition rollback.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import {
   applyChatTabBatchToSession,
@@ -23,7 +23,8 @@ export function applyChatTabBatch(
     hostId: WorkspaceSessionPartitionId
     steps: readonly BatchedChatTabStep[]
   }[],
-  context: TerminalTopologyCommitContext
+  context: TerminalTopologyCommitContext,
+  equalizeGroupSplits: boolean
 ): () => BatchableDurableProfileStateMutation<ChatTabBatchOutcome> {
   return traced<ChatTabBatchOutcome>(
     'apply_layout',
@@ -35,6 +36,7 @@ export function applyChatTabBatch(
           hostId,
           context.getSession(hostId),
           steps,
+          equalizeGroupSplits,
           heldLayouts?.of(hostId)
         )
       }))

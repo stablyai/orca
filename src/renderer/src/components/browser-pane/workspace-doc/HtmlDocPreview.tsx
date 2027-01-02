@@ -1,13 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { CollapsePresence } from '@/components/ui/collapse'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { Loader2 } from 'lucide-react'
 import type {
   DocPreviewFileFailure,
   DocPreviewFileFailureReason
-} from '../../../../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 import type { HtmlDocPreviewProps } from './html-doc-preview-props'
 import { BrowserGuestAnnotateOverlays } from '@/components/browser-pane/annotate/browser-guest-annotate-overlays'
 import { attachDocPreviewWebview } from './doc-preview-webview-attach'
 import { setBrowserGuestVisible } from '@/lib/browser/guest/browser-guest-activity'
+import { registerDocumentPreview } from '@/lib/browser/navigation/reopen-file-preview'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { isBrowserPageRendererRecoveryPending } from '@/lib/browser/guest/webview-registry'
 import {
   ensureDocPreviewGrant,
@@ -17,7 +21,10 @@ import {
 import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { resolveCommittedDocPreviewDocument } from './doc-preview-committed-document'
+import {
+  createDocPreviewLocationRestore,
+  resolveCommittedDocPreviewDocument
+} from './doc-preview-committed-document'
 import { openDocPreviewExternally, openDocPreviewSource } from './doc-preview-document-actions'
 import {
   DocPreviewDirectoryAccessBanner,
@@ -122,6 +129,16 @@ export function HtmlDocPreview({
     onHardReload: recovery.triggerManualRemint
   })
 
+  const readPreview = useLatestHandler(() => ({
+    webview: webviewRef.current,
+    entryUrl: grant?.url,
+    currentUrl: history.currentUrl,
+    reload: handleReload,
+    ready: state === 'ready' && !needsFreshGrant,
+    failed: needsFreshGrant && isActive
+  }))
+  useLayoutEffect(() => registerDocumentPreview(previewId, readPreview), [previewId, readPreview])
+
   const guestTools = useDocPreviewGuestTools({
     documentGeneration,
     previewId,
@@ -163,6 +180,14 @@ export function HtmlDocPreview({
     setGrant(null)
     resetHistory()
     releaseStaleDocPreviewGrant(previewId, grantRequestKey)
+    const locationRestore = createDocPreviewLocationRestore((entryUrl) => {
+      if (!disposed && webviewRef.current) {
+        loadFailed = false
+        resetDirectoryAccess()
+        setState('loading')
+        webviewRef.current.setAttribute('src', entryUrl)
+      }
+    })
     if (rec.waitIfNeeded(awaitingHost, grantRequest)) {
       return
     }
@@ -171,6 +196,7 @@ export function HtmlDocPreview({
       return
     }
     const onLoadStarted = (url: string, entryUrl: string): void => {
+      locationRestore.onLoadStarted(url, entryUrl)
       rec.noteNavigationStart(grantRequest, url, entryUrl)
       setDocumentGeneration((generation) => generation + 1)
       resetBrowserOverlayViewport()
@@ -181,14 +207,18 @@ export function HtmlDocPreview({
       setState('loading')
     }
     const onLoadStopped = (): void => {
+      if (locationRestore.shouldIgnoreLoadStop()) {
+        return
+      }
       // Why sync here too: a navigation's history entry is only committed once loading settles.
       syncHistory()
       if (!loadFailed) {
+        locationRestore.onLoadSettled()
         loadFailed = rec.handleLoadStopped(documentKey, setState, setFailureReason)
       }
     }
     const onLoadFailed = (event: Electron.DidFailLoadEvent): void => {
-      if (!event.isMainFrame || event.errorCode === -3) {
+      if (!event.isMainFrame || event.errorCode === -3 || locationRestore.onLoadFailed()) {
         return
       }
       loadFailed = true
@@ -215,6 +245,9 @@ export function HtmlDocPreview({
         setBlockedRequests(payload)
         return
       }
+      if (locationRestore.onLoadFailure(payload)) {
+        return
+      }
       if (payload.reason === 'authorization-required') {
         offerDirectoryAccess(payload)
         return
@@ -238,6 +271,7 @@ export function HtmlDocPreview({
         if (disposed || !containerRef.current) {
           return
         }
+        const initialUrl = locationRestore.beginAttach(handle)
         unsubscribeExternalLinks = subscribeDocPreviewExternalLinkConfirmation(confirm, {
           grantId: handle.grantId,
           owner: handle.location.owner,
@@ -247,7 +281,7 @@ export function HtmlDocPreview({
         const attached = attachDocPreviewWebview({
           previewId,
           container: containerRef.current,
-          url: handle.url,
+          url: initialUrl,
           ariaLabel: translate(
             'auto.components.editor.HtmlDocPreview.previewAriaLabel',
             'HTML preview'
@@ -258,10 +292,17 @@ export function HtmlDocPreview({
           onRenderProcessGone,
           onNavigated: syncHistory,
           onDocumentCommitted: (event) => {
+            appStoreActions.invalidateBrowserPageAnnotationGeometry(previewId)
             setBlockedRequests(null)
-            setCommittedUrl(event.url)
+            if (locationRestore.onDocumentCommitted(event.url)) {
+              setCommittedUrl(event.url)
+            }
           },
-          onMainFrameHttpStatus: (code, url) => rec.noteHttpStatus(code, url, handle.url),
+          onInPageNavigated: (event) => locationRestore.onInPageNavigated(event.url),
+          onMainFrameHttpStatus: (code, url) => {
+            rec.noteHttpStatus(code, url, handle.url)
+            locationRestore.onMainFrameHttpStatus(code, url)
+          },
           onViewportMessage: handleAnnotationViewportMessage,
           onTitleUpdated: (event) => {
             appStoreActions.updateBrowserPageState(previewId, { title: event.title })
@@ -328,7 +369,16 @@ export function HtmlDocPreview({
   })
   const feedbackBadgeRef = useDocPreviewZoom({ previewId, isActive, isActiveRef, webviewRef })
 
-  const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
+  const currentDocument = useMemo(
+    () =>
+      // A failed entry load is never committed, so committedUrl still names the page before it.
+      needsFreshGrant
+        ? previewDocument
+        : resolveCommittedDocPreviewDocument(previewDocument, grant, committedUrl),
+    [needsFreshGrant, previewDocument, grant, committedUrl]
+  )
+  const handleOpenSource = (): void => openDocPreviewSource(currentDocument)
+  const handleOpenExternally = (): void => openDocPreviewExternally(currentDocument)
 
   return (
     <div
@@ -346,14 +396,14 @@ export function HtmlDocPreview({
         onCopyPath={() =>
           void copyPathText(
             formatClipboardFilePath(
-              identity.absolutePath,
-              getOpenFileRevealOwner(useAppStore.getState(), previewDocument)
+              currentDocument.filePath,
+              getOpenFileRevealOwner(useAppStore.getState(), currentDocument)
             )
           )
         }
-        onCopyRelativePath={() => void copyPathText(relativePath)}
+        onCopyRelativePath={() => void copyPathText(currentDocument.relativePath)}
         onOpenSource={handleOpenSource}
-        onOpenExternally={() => openDocPreviewExternally(previewDocument)}
+        onOpenExternally={handleOpenExternally}
         elementTools={guestTools.elementTools}
         markupActive={guestTools.markup.isActive}
         onToggleMarkup={() => guestTools.toolSwitch.toggleTool('draw')}
@@ -362,26 +412,44 @@ export function HtmlDocPreview({
         shareControl={buildDocPreviewShareControl(filePath, grant?.location ?? null)}
       />
       {isUnavailable ? null : (
-        <DocPreviewNoticeStrips
-          downloadBlocked={downloadBlocked}
-          assetFailures={assetFailures}
-          blockedRequests={blockedRequests}
-          onOpenExternally={() =>
-            openDocPreviewExternally(
-              resolveCommittedDocPreviewDocument(previewDocument, grant, committedUrl)
-            )
-          }
-        />
+        <RecoverableRenderErrorBoundary
+          boundaryId="doc-preview.notices"
+          surface="overlay"
+          compact
+          resetKey={grantId}
+        >
+          <DocPreviewNoticeStrips
+            downloadBlocked={downloadBlocked}
+            assetFailures={assetFailures}
+            blockedRequests={blockedRequests}
+            onOpenExternally={handleOpenExternally}
+          />
+        </RecoverableRenderErrorBoundary>
       )}
-      {accessRequests.length > 0 && !isUnavailable ? (
-        <DocPreviewDirectoryAccessBanner
-          requests={accessRequests}
-          busy={accessRequestBusy}
-          worktreeRoot={grant?.location.requestBase ?? worktreeRoot}
-          onDismiss={dismissDirectoryAccess}
-          onAllow={allowDirectoryAccess}
-        />
-      ) : null}
+      {!isUnavailable && (
+        <RecoverableRenderErrorBoundary
+          boundaryId="doc-preview.directory-access"
+          surface="overlay"
+          compact
+          resetKey={grantId}
+        >
+          <CollapsePresence
+            key={grantId}
+            className="shrink-0"
+            value={accessRequests.length ? accessRequests : null}
+          >
+            {(requests) => (
+              <DocPreviewDirectoryAccessBanner
+                requests={requests}
+                busy={accessRequestBusy}
+                worktreeRoot={grant?.location.requestBase ?? worktreeRoot}
+                onDismiss={dismissDirectoryAccess}
+                onAllow={allowDirectoryAccess}
+              />
+            )}
+          </CollapsePresence>
+        </RecoverableRenderErrorBoundary>
+      )}
       <div className="relative flex min-h-0 flex-1 overflow-hidden" ref={containerRef}>
         <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
         <BrowserGuestAnnotateOverlays

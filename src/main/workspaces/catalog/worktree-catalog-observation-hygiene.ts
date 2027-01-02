@@ -1,8 +1,8 @@
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import type {
@@ -22,7 +22,7 @@ import {
   registerWorktreeRootsForRepo
 } from '../authorized-roots/registered-worktree-roots-cache'
 
-export type WorktreeCatalogHygieneClaim = Readonly<{
+type WorktreeCatalogHygieneClaim = Readonly<{
   generation: number
   authorizedRootsRevision: number
   hygieneDue: boolean
@@ -128,12 +128,13 @@ export function worktreeCatalogHygienePlan(
     },
     observed: (observation, announceListingChange) => {
       const worktrees = observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
-      // Changed listings invalidate hygiene conclusions even when native events were lost.
+      const witness = observation.witness
+      // Changed listings rearm hygiene on missed events, not on flights already carrying a due witness.
       const changed = recordLocalWorktreeListingForPruneGate(
         repo.id,
-        worktrees.map((worktree) => worktree.path)
+        worktrees.map((worktree) => worktree.path),
+        { rearmPrune: !witness?.hygieneDue }
       )
-      const witness = observation.witness
       if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
         return
       }

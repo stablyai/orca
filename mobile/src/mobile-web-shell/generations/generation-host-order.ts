@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { joinUri } from './generation-cache-uri'
 import type { GenerationFileSystem } from './generation-store-file-system'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 const HOST_INDEX_FILE_NAME = 'hosts.json'
 
@@ -20,7 +21,7 @@ export function createGenerationHostOrder(fs: GenerationFileSystem): GenerationH
   async function read(): Promise<readonly string[]> {
     // Index read failures lose eviction order only; the next activation rewrites it.
     const text = await fs.readText(indexUri).catch(() => null)
-    const parsed = text === null ? null : HostOrderSchema.safeParse(parseJson(text))
+    const parsed = text === null ? null : HostOrderSchema.safeParse(parseJsonOrNull(text))
     return parsed?.success === true ? parsed.data : []
   }
   async function write(order: readonly string[]): Promise<void> {
@@ -41,12 +42,4 @@ export function createGenerationHostOrder(fs: GenerationFileSystem): GenerationH
 
 export function withHostLast(order: readonly string[], hostKey: string): string[] {
   return [...order.filter((key) => key !== hostKey), hostKey]
-}
-
-export function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
 }

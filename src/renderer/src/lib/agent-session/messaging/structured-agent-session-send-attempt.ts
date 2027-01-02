@@ -1,10 +1,8 @@
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  AgentSessionHistoryResult,
-  AgentSessionMutationResult,
-  AgentSessionSendResult
-} from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionQueuedSendReceipt } from '../../../../../shared/agent-session/agent-session-wire'
 import {
   AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS,
   agentSessionWriteNoticeParts,
@@ -33,8 +31,19 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import {
+  BACKEND_RUNTIME_UNAVAILABLE_CODE,
+  isForwardedCoreDisconnect
+} from '#shared/backend/backend-document-ipc'
+import { toRemoteRuntimeClientErrorLike } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import { SHARED_BOT_HOST_ERRORS } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 // Only agentSession.send mutates; stops during earlier local/read-only work prove the request never went out.
+
+/** True when a local backend call failed because the backend process went away. */
+export function isLocalBackendUnavailable(error: unknown): boolean {
+  const like = toRemoteRuntimeClientErrorLike(error)
+  return like.code === BACKEND_RUNTIME_UNAVAILABLE_CODE || isForwardedCoreDisconnect(like.message)
+}
 
 const fences = new Map<string, number>()
 
@@ -58,11 +67,11 @@ async function knownFence(target: RuntimeClientTarget, sessionId: string): Promi
     return known
   }
   // Current hosts ignore it; an older host checks it, so read the one it serves now.
-  const history = await callStructuredAgentSession<AgentSessionHistoryResult>(
-    target,
-    'agentSession.history',
-    { sessionId, direction: 'tail', limit: 1 }
-  )
+  const history = await callStructuredAgentSession(target, 'agentSession.history', {
+    sessionId,
+    direction: 'tail',
+    limit: 1
+  })
   const fence = history.page.fence ?? (!history.ok ? history.fence : undefined)
   if (typeof fence !== 'number') {
     return null
@@ -71,14 +80,17 @@ async function knownFence(target: RuntimeClientTarget, sessionId: string): Promi
   return fence
 }
 
-export type StructuredAgentSessionSendAttempt =
+type StructuredAgentSessionSendAttempt =
   | {
       kind: 'answered'
       evidence: StructuredAgentSessionSendEvidence
       submission: AgentJournalSubmission | null
+      queuedState: AgentSessionQueuedSendReceipt['state'] | null
       cursor: AgentJournalCursor | null
       /** The refusal a thrown answer carried: what the host said, though it proves nothing. */
       thrownRefusal: AgentSessionWriteFailure | null
+      /** True when a local backend call failed because the backend went away. */
+      backendLost?: boolean
     }
   /** It failed before its request went out, so nothing was sent: why, in the composer's words. */
   | { kind: 'not-sent'; parts: AgentSessionWriteNoticePart[] }
@@ -174,6 +186,7 @@ export async function attemptStructuredAgentSessionSend(args: {
     expectedRuntimeFence: fence,
     body,
     ...(entry.delivery ? { delivery: entry.delivery } : {}),
+    ...(entry.writtenBehindTurn ? { writtenBehindTurn: true as const } : {}),
     ...(entry.options ? { options: entry.options } : {}),
     ...(entry.selection !== undefined ? { selection: entry.selection } : {}),
     ...(sendOptionsAgent ? { optionsAgent: sendOptionsAgent } : {}),
@@ -181,16 +194,25 @@ export async function attemptStructuredAgentSessionSend(args: {
     ...(entry.usageLimitContinuationOfTurnItemId
       ? { usageLimitContinuationOfTurnItemId: entry.usageLimitContinuationOfTurnItemId }
       : {})
-  })
-  type SendAnswer = AgentSessionMutationResult<AgentSessionSendResult>
+  }) satisfies RpcSendParamsExcept<'agentSession.send', 'targetSelection'>
+  // Its `targetSelection` is not checked: a saved pick's permission mode is any text.
   let answer: StructuredAgentSessionSendAnswer
   try {
     const result =
       target.kind === 'environment'
-        ? await callStructuredAgentSession<SendAnswer>(target, 'agentSession.send', params, {
-            skipCompatibilityCheck: true
-          })
-        : await callStructuredAgentSession<SendAnswer>(target, 'agentSession.send', params)
+        ? await callStructuredAgentSession<RpcResultByMethod['agentSession.send']>(
+            target,
+            'agentSession.send',
+            params,
+            {
+              skipCompatibilityCheck: true
+            }
+          )
+        : await callStructuredAgentSession<RpcResultByMethod['agentSession.send']>(
+            target,
+            'agentSession.send',
+            params
+          )
     answer = { kind: 'result', result }
   } catch (error) {
     // Re-pairing errors are raised before forwarding, proving the request never went out.
@@ -216,10 +238,16 @@ export async function attemptStructuredAgentSessionSend(args: {
     kind: 'answered',
     evidence: structuredAgentSessionSendEvidence(answer),
     submission: value && 'submission' in value ? value.submission : null,
+    queuedState: value && 'queued' in value ? value.queued.state : null,
     cursor: answer.kind === 'result' && answer.result.ok ? answer.result.cursor : null,
     thrownRefusal:
       answer.kind === 'thrown' && readAgentSessionErrorRefusal(answer.error)
         ? agentSessionThrownFailure(answer.error, answer.rpcCode)
-        : null
+        : null,
+    ...(answer.kind === 'thrown' &&
+    target.kind === 'local' &&
+    isLocalBackendUnavailable(answer.error)
+      ? { backendLost: true }
+      : {})
   }
 }

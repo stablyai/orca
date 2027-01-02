@@ -1,12 +1,13 @@
-import {
-  JIRA_PAYLOAD_CHUNK_CHARS,
-  JIRA_PAYLOAD_MAX_CHARS
-} from '../../../../../../shared/jira/jira-payload-stream'
+import { commentBodyKeepingBlockIndent } from '#shared/github/comments/comment-body-indent'
+import { JIRA_PAYLOAD_CHUNK_CHARS, JIRA_PAYLOAD_MAX_CHARS } from '#shared/jira/jira-payload-stream'
 import { notShared, defineMethod, defineStreamingMethod, type RpcContext } from '../../../core'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { JIRA_ATTACHMENT_IMAGE_METHODS } from './jira-attachment-image'
 import { JIRA_PROJECT_METHODS } from './jira-project-methods'
-import { JiraFavouriteFilterParams } from '../../../../../../shared/rpc-contract/jira/jira-favourite-filter-params'
+import { jiraStatusOptions } from './jira-refused-sites'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { JiraFavouriteFilterParams } from '#shared/rpc-contract/jira/jira-favourite-filter-params'
 import {
   AssignableUsers,
   GenerateIssueSummary,
@@ -21,7 +22,7 @@ import {
   SelectSite,
   SiteSelection,
   UserSearch
-} from '../../../../../../shared/rpc-contract/jira/jira-params'
+} from '#shared/rpc-contract/jira/jira-params'
 
 /** Emits a Jira result over RPC, normalizing it to the shape clients decode. */
 function emitJiraPayload(value: unknown, emit: (result: unknown) => void): void {
@@ -105,7 +106,7 @@ export const JIRA_METHODS = [
     params: SelectSite,
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.jiraSelectSite(params.siteId.trim())
+      return context.runtime.jiraSelectSite(params.siteId.trim(), jiraStatusOptions(context))
     }
   }),
   defineMethod({
@@ -113,14 +114,14 @@ export const JIRA_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'default-scope-host', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => runtime.jiraStatus()
+    handler: async (_params, context) => context.runtime.jiraStatus(jiraStatusOptions(context))
   }),
   defineMethod({
     name: 'jira.readStatus',
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => runtime.jiraReadStatus()
+    handler: async (_params, context) => context.runtime.jiraReadStatus(jiraStatusOptions(context))
   }),
   defineMethod({
     name: 'jira.testConnection',
@@ -193,16 +194,18 @@ export const JIRA_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: CreateIssue,
-    handler: async (params, { runtime }) =>
-      runtime.jiraCreateIssue({
-        siteId: params.siteId,
-        projectId: params.projectId.trim(),
-        issueTypeId: params.issueTypeId.trim(),
-        title: params.title.trim(),
-        description: params.description?.trim() || undefined,
-        customFields: params.customFields,
-        userFieldKeys: params.userFieldKeys
-      })
+    handler: (params, context) =>
+      rememberClientWrite('jira.createIssue', params.clientWriteId, context, async () =>
+        context.runtime.jiraCreateIssue({
+          siteId: params.siteId,
+          projectId: params.projectId.trim(),
+          issueTypeId: params.issueTypeId.trim(),
+          title: params.title.trim(),
+          description: params.description?.trim() || undefined,
+          customFields: params.customFields,
+          userFieldKeys: params.userFieldKeys
+        })
+      )
   }),
   defineMethod({
     name: 'jira.updateIssue',
@@ -217,8 +220,14 @@ export const JIRA_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: IssueComment,
-    handler: async (params, { runtime }) =>
-      runtime.jiraAddIssueComment(params.key.trim(), params.body.trim(), params.siteId)
+    handler: (params, context) =>
+      rememberClientWrite('jira.addIssueComment', params.clientWriteId, context, async () =>
+        context.runtime.jiraAddIssueComment(
+          params.key.trim(),
+          commentBodyKeepingBlockIndent(params.body),
+          params.siteId
+        )
+      )
   }),
   defineMethod({
     name: 'jira.issueComments',
@@ -250,7 +259,10 @@ export const JIRA_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: JiraFavouriteFilterParams,
-    handler: async (params, { runtime, signal }) =>
+    handler: async (
+      params,
+      { runtime, signal }
+    ): Promise<RpcResultByMethod['jira.listFavouriteFilters']> =>
       runtime.jiraListFavouriteFilters(params.siteId, signal)
   }),
   defineMethod({

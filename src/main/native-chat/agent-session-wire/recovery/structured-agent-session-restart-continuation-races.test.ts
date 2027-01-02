@@ -5,14 +5,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE,
+  AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
   AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import {
   closeTestAgentSessionRecordStores,
   openTestAgentSessionDatabase
@@ -81,6 +82,15 @@ describe('restart continuation abort and settlement race invariants', () => {
       ['chat-mid-settle-reject', 'rejected']
     ] as const) {
       const journal = await openChat(sessionId)
+      // An older failure's reason must not hide this refusal.
+      await journal.settleStartFailure({
+        startKey: 'older-start',
+        clientMessageId: null,
+        fence: 1,
+        ...agentSessionFailureWords(agentSessionFailureFact('startFailed'), {
+          surface: 'rejection'
+        })
+      })
       let racedOnce = false
       const originalResolve = journal.resolveDispatch.bind(journal)
       vi.spyOn(journal, 'resolveDispatch').mockImplementation(async (input, receipt) => {
@@ -165,6 +175,8 @@ describe('restart continuation abort and settlement race invariants', () => {
         expect(texts).not.toContain(AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE)
         if (commitKind === 'accepted') {
           expect(texts).toContain(AGENT_SESSION_RESTART_CONTINUATION_NOTE)
+        } else {
+          expect(texts).toContain(AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE)
         }
       }
     }

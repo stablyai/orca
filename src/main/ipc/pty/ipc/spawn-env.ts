@@ -2,9 +2,9 @@ import {
   isTerminalLeafId,
   makePaneKey,
   parseLegacyNumericPaneKey
-} from '../../../../shared/workspace-layout/stable-pane-id'
-import { isOpaqueRemintedPaneKey } from '../../../../shared/workspace-layout/pane-key-alias'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+} from '#shared/workspace-layout/stable-pane-id'
+import { isOpaqueRemintedPaneKey } from '#shared/workspace-layout/pane-key-alias'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { routesFreshSpawnsToLocalProvider } from '../../../pty/host-env/fresh-spawn-routing'
@@ -80,12 +80,12 @@ export async function assemblePtyIpcSpawnEnv(ctx: PtyIpcSpawnState): Promise<voi
     shouldPreAllocateTerminalHandle || sleptPaneHandle
       ? (ctx.preAdoptedStablePane?.owner.handle ??
         sleptPaneHandle ??
-        runtime?.createPreAllocatedTerminalHandle() ??
+        runtime?.parts.records.createPreAllocatedTerminalHandle() ??
         null)
       : null
   if (shouldRefreshAgentTeamsEnv && ctx.preAllocatedHandle && runtime) {
     // Agent Teams tokens are process-local; regenerate them for the new leader PTY.
-    const prepared = await runtime.claudeTeamLeads.prepareLeaderForHandle({
+    const prepared = await runtime.parts.crew.claudeTeamLeads.prepareLeaderForHandle({
       handle: ctx.preAllocatedHandle,
       baseEnv: ctx.baseEnv ?? {}
     })

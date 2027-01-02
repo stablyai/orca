@@ -1,3 +1,4 @@
+import { settleRejectedInput } from '../operations/structured-agent-session-operation-settlement'
 import {
   staleUsageLimitRefusal,
   staleUsageLimitRejection
@@ -12,7 +13,10 @@ import type {
   StructuredAgentSessionProviderChild,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
-import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
+import {
+  structuredAgentSessionPermissionRequiresAcquisition,
+  type StructuredAgentSessionDeliveryLoopDeps
+} from './structured-agent-session-delivery-loop-deps'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
@@ -95,13 +99,16 @@ export async function rejectUnreadyInput(
   quitting: boolean
 ): Promise<null> {
   if (
-    !quitting ||
     outcome.rejection?.kind === 'accountSwitchInProgress' ||
     outcome.rejection === staleUsageLimitRefusal
   ) {
     await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
-    settleRestartSelection(session, clientMessageId)
+  } else if (quitting) {
+    return null
+  } else {
+    await settleRejectedInput(session.journal, clientMessageId, fence, outcome, false)
   }
+  settleRestartSelection(session, clientMessageId)
   return null
 }
 
@@ -158,6 +165,20 @@ export async function assertStructuredAgentSessionInputReady(input: {
   const { deps, sessionId, session, binding, next, disposed, signal } = input
   const work = await deps.currentWork(sessionId)
   if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
+    refuseLiveInput()
+  }
+  const immediateMode = deps.immediatePermission?.(sessionId)
+  if (
+    immediateMode &&
+    (next.liveTurnId !== undefined
+      ? deps.adapter.permissionModeRequiresAcquisition?.(sessionId, immediateMode) === true
+      : structuredAgentSessionPermissionRequiresAcquisition(
+          deps.adapter,
+          sessionId,
+          binding.permissionMode,
+          immediateMode
+        ) && deps.adapter.permissionReplacementUnverifiable?.(sessionId) === true)
+  ) {
     refuseLiveInput()
   }
   const waits = await structuredAutomaticMailWaits(session.journal, next, work)

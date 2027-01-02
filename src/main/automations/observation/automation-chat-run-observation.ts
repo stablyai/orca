@@ -1,22 +1,23 @@
-import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionSendResult } from '../../../shared/agent-session/agent-session-wire'
-import { journalRowReplyText } from '../../../shared/agent-session/view/messages/antigravity-invented-user-turn'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionSendResult } from '#shared/agent-session/agent-session-wire'
+import { journalRowReplyText } from '#shared/agent-session/view/messages/antigravity-invented-user-turn'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { claudeUsageTurn } from './claude-automation-usage-turn'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { createAutomationOutputSnapshotBuffer } from '../launch/automation-launch'
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import {
   automationRunFailure,
   automationRunProviderDetail,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import {
   structuredAgentSessionFailureDetail,
   structuredAgentSessionTurnFailureDetail
-} from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
+} from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 
 export function resolveChatAutomationRun(
   snapshot: AgentJournalSnapshot,
@@ -97,9 +98,14 @@ function observationForResolvedRun(
     }
   }
   const outcome = readAgentJournalTurnOutcome(turn)
+  const claudeChatTurn =
+    outcome === 'success' && submission
+      ? claudeUsageTurn(turn, submission, turnItem.itemId, snapshot.items)
+      : undefined
   return {
     status: outcome === 'success' ? 'completed' : 'dispatch_failed',
     outputSnapshot: buffer.snapshot(),
+    ...(claudeChatTurn ? { claudeChatTurn } : {}),
     ...(outcome === 'success'
       ? { error: null }
       : automationRunFailure(

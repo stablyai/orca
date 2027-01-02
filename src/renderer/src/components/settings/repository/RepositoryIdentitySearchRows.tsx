@@ -3,13 +3,14 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { getDefaultRepoDisplayName } from '#shared/repository/repo-display-name'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
-import { getRepositoryIconSectionId } from './repository-settings-targets'
+import { getRepositoryIconSectionId } from '@/lib/settings/repository-settings-targets'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
@@ -76,6 +77,7 @@ export function RepositoryIdentitySearchRows(
           id={`repo-display-name-${repo.id}`}
           repoId={repo.id}
           storeValue={repo.displayName}
+          blankReplacement={getDefaultRepoDisplayName(repo)}
           onTextChange={(text) => updateSelectedRepo(repo.id, { displayName: text })}
           className="h-9 text-sm"
         />

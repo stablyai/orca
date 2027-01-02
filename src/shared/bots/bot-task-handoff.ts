@@ -25,9 +25,15 @@ export function botTaskAttachment(task: BotTask): WorkspaceAttachment {
 }
 
 function taskUrl(raw: string): URL | null {
-  const url = URL.canParse(raw) ? new URL(raw) : null
-  const web = url?.protocol === 'https:' || url?.protocol === 'http:'
-  return url && web && !url.username && !url.password ? url : null
+  // Not URL.canParse: phones load this module, and WebKit lacks it before iOS 17.
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return null
+  }
+  const web = url.protocol === 'https:' || url.protocol === 'http:'
+  return web && !url.username && !url.password ? url : null
 }
 
 /** Null for a task whose link or identifier can't be passed on safely. */

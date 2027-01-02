@@ -2,7 +2,7 @@ import { getNodeValue, parseTree, type Edit, type Node, type ParseError } from '
 import { hookDefinitionHasManagedCommand } from '../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import { findActiveJsonNode } from '../../mcp-servers/agent-configs/json-property-removal'
-import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   ANTIGRAVITY_REPAIRED_EVENTS,
   ANTIGRAVITY_HOOK_BUNDLE_NAME,
@@ -12,7 +12,7 @@ import {
   createAntigravityManagedCommandMatcher,
   resolveAntigravityManagedTimeoutSeconds
 } from './hooks-json-bundle'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function applyOrderedEdits(content: string, edits: readonly Edit[]): string {
   const sorted = [...edits].sort((a, b) => a.offset - b.offset)

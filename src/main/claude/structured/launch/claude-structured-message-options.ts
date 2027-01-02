@@ -1,3 +1,4 @@
+import type { ClaudeWorkMove } from '../../child-work/claude-running-step'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import { claudeBuildPermissionMode } from '../permissions/claude-plan-approval-mode'
@@ -17,6 +18,7 @@ import {
 } from '../permissions/claude-permission-mode-ladder'
 import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
 import { backgroundClaudeWorkForSteer } from '../turns/claude-steer-background-work'
+import { claudeModelCommand, readClaudeModelCommand } from '../turns/claude-model-command'
 import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
 import { ClaudeDispatchContentError } from '../dispatch/claude-structured-dispatch-content'
 import { claudeInputTarget, dispatchClaudeTurn } from '../dispatch/claude-structured-dispatch'
@@ -34,7 +36,11 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
+import {
+  claudeKeepsLevelUnderUltracode,
+  claudeTakesFlagSettings,
+  setClaudeStructuredOption
+} from './claude-structured-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   applyKeptClaudeModeOwed,
@@ -50,9 +56,20 @@ import {
 
 const defaultLogger = createStructuredAgentSessionLogger()
 
-async function applyModelOptions(
+export async function applyClaudeMessageOptions(
   session: ClaudeSession,
   options: AgentSessionExecutionOptions,
+  timeoutMs: number | undefined,
+  signal?: AbortSignal
+): Promise<void> {
+  await applyClaudeModelOptions(session, options, timeoutMs, signal)
+  await applyClaudeMessageMode(session, options, timeoutMs, signal)
+}
+
+/** What a reply or a /compact runs on; a /compact needs no permission mode. */
+export async function applyClaudeModelOptions(
+  session: ClaudeSession,
+  options: Pick<AgentSessionExecutionOptions, 'model' | 'effort' | 'ultracode' | 'fastMode'>,
   timeoutMs: number | undefined,
   signal?: AbortSignal
 ): Promise<void> {
@@ -60,10 +77,13 @@ async function applyModelOptions(
   const model = options.model
   // Claude owns the model after a refusal fallback until a pick, which is sent even if unchanged.
   const fallback = session.modelFallback
+  const commanded = session.commandedModel
   if (
     model &&
     (fallback?.picked ||
-      (session.appliedInputOptions.get('model') !== model && model !== fallback?.replaced))
+      (session.appliedInputOptions.get('model') !== model &&
+        model !== fallback?.replaced &&
+        (model === commanded?.model || !commanded?.replaced.includes(model))))
   ) {
     await waitForPromiseWithSignal(
       setClaudeStructuredOption(session, { key: 'model', value: model }, timeoutMs),
@@ -74,8 +94,35 @@ async function applyModelOptions(
   throwIfSignalAborted(signal)
   // Saved choices stay saved for a CLI that can apply them; this one runs on its own.
   const takesFlagSettings =
-    (options.effort !== undefined || options.fastMode !== undefined) &&
+    (options.effort !== undefined ||
+      options.ultracode !== undefined ||
+      options.fastMode !== undefined) &&
     (await claudeTakesFlagSettings(session))
+  throwIfSignalAborted(signal)
+  const ultracode = takesFlagSettings ? options.ultracode : undefined
+  // An older client turned it on as the level; a setting held from before would turn it back off.
+  if (
+    options.effort === 'ultracode' &&
+    ultracode === undefined &&
+    session.options.delete('ultracode')
+  ) {
+    session.appliedInputOptions.delete('ultracode')
+    session.appliedInputOptions.delete('effort')
+  }
+  // Before the level, whose write repeats it.
+  if (
+    ultracode !== undefined &&
+    session.appliedInputOptions.get('ultracode') !== ultracode &&
+    (await claudeKeepsLevelUnderUltracode(session))
+  ) {
+    await waitForPromiseWithSignal(
+      setClaudeStructuredOption(session, { key: 'ultracode', value: ultracode }, timeoutMs).catch(
+        (error: unknown) => keptCliRefusedFlagSettings(session, error)
+      ),
+      signal
+    )
+  }
+
   throwIfSignalAborted(signal)
   const effort = takesFlagSettings ? options.effort : undefined
   if (effort && session.appliedInputOptions.get('effort') !== effort) {
@@ -100,12 +147,12 @@ async function applyModelOptions(
   throwIfSignalAborted(signal)
 }
 
-async function applyMode(
+async function applyClaudeMessageMode(
   session: ClaudeSession,
   options: AgentSessionExecutionOptions,
   timeoutMs: number | undefined,
-  signal?: AbortSignal
-) {
+  signal: AbortSignal | undefined
+): Promise<void> {
   await waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), signal)
   if (options.interactionMode !== undefined) {
     if (options.interactionMode === 'plan') {
@@ -207,7 +254,7 @@ async function waitForClaudeStartupSettings(
 
 /** Claude starts a refused Full access chat in its own fallback; the chat's is Approve for me. A
  *  failed switch leaves the send to run as Claude stands (the next send tries again). */
-export async function applyClaudeFullAccessFallback(
+async function applyClaudeFullAccessFallback(
   session: ClaudeSession,
   timeoutMs: number | undefined,
   signal: AbortSignal | undefined
@@ -231,20 +278,23 @@ export async function dispatchClaudeMessage(
   input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0],
   timeoutOrDeps?: number | ClaudeDispatchDeps,
   loggerArg?: StructuredAgentSessionLogger
-): ReturnType<StructuredAgentSessionAdapter['dispatch']> {
+): ReturnType<typeof dispatchClaudeTurn> {
   const deps = typeof timeoutOrDeps === 'object' ? timeoutOrDeps : undefined
   const timeoutMs = typeof timeoutOrDeps === 'number' ? timeoutOrDeps : deps?.requestTimeoutMs
   const logger = loggerArg ?? deps?.logger ?? defaultLogger
   let ranOptions: Record<string, string> = {}
+  const command = readClaudeModelCommand(input.body)
   const outcome = await dispatchClaudeTurn(session, input, async (readSkill) => {
     try {
       input.signal?.throwIfAborted()
       input.onInputPreparation?.()
+      const picks = session.modelPicks
       let steers =
         session.translator?.openTurnHasInputWork === true &&
         input.body.from?.orchestration?.message !== 'mail-notice'
+      let moveWork: ClaudeWorkMove | undefined
       if (steers) {
-        await waitForPromiseWithSignal(
+        moveWork = await waitForPromiseWithSignal(
           backgroundClaudeWorkForSteer(session, input, logger),
           input.signal
         )
@@ -258,10 +308,10 @@ export async function dispatchClaudeMessage(
       const messageOptions = freshTurn ? input.executionOptions : undefined
       // Claude's refusal mode is no choice of the chat's, so any input moves it to the fallback.
       if (messageOptions && !readSkill) {
-        await applyModelOptions(session, messageOptions, timeoutMs, input.signal)
+        await applyClaudeModelOptions(session, messageOptions, timeoutMs, input.signal)
       }
       await (messageOptions !== undefined
-        ? applyMode(session, messageOptions, timeoutMs, input.signal)
+        ? applyClaudeMessageMode(session, messageOptions, timeoutMs, input.signal)
         : // A steer too: no input goes out in a looser mode than the one picked.
           waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), input.signal).then(
             () => applyClaudeFullAccessFallback(session, timeoutMs, input.signal)
@@ -269,7 +319,7 @@ export async function dispatchClaudeMessage(
       if (readSkill) {
         await readSkill(target)
         if (messageOptions) {
-          await applyModelOptions(session, messageOptions, timeoutMs, input.signal)
+          await applyClaudeModelOptions(session, messageOptions, timeoutMs, input.signal)
           await applyClaudeFullAccessFallback(session, timeoutMs, input.signal)
         }
       }
@@ -290,14 +340,23 @@ export async function dispatchClaudeMessage(
         }),
         input.signal
       )
+      const modelCommand =
+        command === null
+          ? undefined
+          : await waitForPromiseWithSignal(
+              claudeModelCommand(session, input, command, picks, timeoutMs),
+              input.signal
+            )
       input.signal?.throwIfAborted()
       await input.beforeDispatch?.()
       input.onExecutionSnapshot?.()
       ranOptions = claudeExecutionObservations(session)
       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
         delete ranOptions.model
+        // A `/model` message's init still names the model it replaces.
+        session.turnModelOwed = command === null
       }
-      return { steers }
+      return { moveWork: steers ? moveWork : undefined, ...(modelCommand ? { modelCommand } : {}) }
     } catch (error) {
       if (error instanceof ClaudeDispatchContentError) {
         throw error

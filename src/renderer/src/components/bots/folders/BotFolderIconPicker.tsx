@@ -5,14 +5,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { softMarkColors } from '../../../../../shared/repository/appearance/repo-badge-color'
+import { softMarkColors } from '#shared/repository/appearance/repo-badge-color'
 import { BotFolderColorRow } from './BotFolderColorRow'
-import {
-  sanitizeRepoMonogramText,
-  sanitizeRepoIcon
-} from '../../../../../shared/repository/appearance/repo-icon'
-import { suggestRepoMonogram } from '../../../../../shared/repository/appearance/repo-monogram'
+import { sanitizeRepoMonogramText, sanitizeRepoIcon } from '#shared/repository/appearance/repo-icon'
+import { suggestRepoMonogram } from '#shared/repository/appearance/repo-monogram'
 import { PICKER_CONTENT_CLASS, PICKER_SCROLL_CLASS } from '@/components/ui/picker-scroll-class'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { FolderGlyph, folderTint, getFolderIcons } from './BotFolderMenu'
 import type { BotFolder, FolderIcon } from './bot-sidebar-folders'
 
@@ -71,6 +69,7 @@ export function BotFolderIconPicker({
   const { icon, color } = appearance
   const [tab, setTab] = useState(tabOf(icon))
   const [draft, setDraft] = useState<string | null>(null)
+  const awayRef = useRef(false)
   const original = useRef<FolderIcon | null>(null)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState(false)
@@ -201,7 +200,12 @@ export function BotFolderIconPicker({
             <Input
               value={draft ?? letters}
               placeholder={suggestion ?? undefined}
-              onFocus={(event) => event.currentTarget.select()}
+              onFocus={(event) => {
+                if (!awayRef.current) {
+                  event.currentTarget.select()
+                }
+                awayRef.current = false
+              }}
               variant="monogram"
               style={markColors}
               aria-label={t('auto.components.repo.ProjectPeek.lettersInput', 'Up to 2 letters')}
@@ -213,7 +217,16 @@ export function BotFolderIconPicker({
                   select({ type: 'letters', text })
                 }
               }}
-              onBlur={() => setDraft(null)}
+              onBlur={(event) =>
+                runOnFieldLeave(
+                  event.currentTarget,
+                  () => {
+                    awayRef.current = false
+                    setDraft(null)
+                  },
+                  () => void (awayRef.current = true)
+                )
+              }
             />
             <span aria-hidden className="text-xs text-muted-foreground">
               {t('auto.components.repo.ProjectPeek.lettersInput', 'Up to 2 letters')}

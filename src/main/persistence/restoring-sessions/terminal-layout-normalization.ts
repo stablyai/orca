@@ -2,14 +2,14 @@ import { randomUUID } from 'node:crypto'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../shared/workspace-layout/terminal-tab-types'
-import { isTerminalLeafId } from '../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import {
   collectLayoutLeafIdsInOrder,
   firstLayoutLeafId
-} from '../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+} from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
-export type LayoutLeafNormalization = {
+type LayoutLeafNormalization = {
   snapshot: TerminalLayoutSnapshot
   changed: boolean
   leafIdByInputLeafId: Map<string, string>
@@ -21,7 +21,7 @@ export function isNormalizedTerminalLayoutSnapshot(snapshot: TerminalLayoutSnaps
   return normalizedSnapshots.has(snapshot)
 }
 
-export function collectLayoutLeafCounts(
+function collectLayoutLeafCounts(
   node: TerminalPaneLayoutNode,
   counts = new Map<string, number>()
 ): Map<string, number> {
@@ -45,7 +45,7 @@ export function cloneLayoutNode(node: TerminalPaneLayoutNode): TerminalPaneLayou
   }
 }
 
-export function cloneLayoutWithLeafIds(
+function cloneLayoutWithLeafIds(
   node: TerminalPaneLayoutNode,
   leafIdByInputLeafId: Map<string, string>,
   duplicatedInputLeafIds: Set<string>
@@ -65,7 +65,7 @@ export function cloneLayoutWithLeafIds(
   }
 }
 
-export function remapLeafRecordForPersistence(
+function remapLeafRecordForPersistence(
   source: Record<string, string> | undefined,
   leafIdByInputLeafId: Map<string, string>,
   duplicatedInputLeafIds: Set<string>
@@ -86,7 +86,7 @@ export function remapLeafRecordForPersistence(
   return Object.keys(next).length > 0 ? next : undefined
 }
 
-export function leafRecordEquivalent(
+function leafRecordEquivalent(
   left: Record<string, string> | undefined,
   right: Record<string, string> | undefined
 ): boolean {

@@ -1,9 +1,11 @@
+import { liveCodexRolloutPath } from '../../../../../../codex/history/resume/codex-rollout-layout'
+import { wslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type {
   OrchestrationWorkerReadResult,
   OrchestrationWorkerReadSource
-} from '../../../../../../../shared/orchestration/workers/orchestration-worker-output'
-import type { PtyLivenessVerdict } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../../../shared/orchestration/orchestration-session-caller-codes'
+} from '#shared/orchestration/workers/orchestration-worker-output'
+import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type {
@@ -20,7 +22,11 @@ import {
   readStructuredWorkerJournal,
   resolveStructuredWorkerForDispatch
 } from '../../structured-workers/orchestration-structured-worker-lifecycle'
-import { sourceChanged, workerTranscriptReadResult } from './worker-output'
+import {
+  liveWorkerTranscriptIdentity,
+  sourceChanged,
+  workerTranscriptReadResult
+} from './worker-output'
 
 export type ReleasedWorkerReadArgs = {
   db: OrchestrationDb
@@ -92,11 +98,27 @@ async function readReleasedTranscript(
     reference.processIncarnation ?? '',
     agent,
     sessionId,
-    transcript.filePath,
+    liveCodexRolloutPath(transcript.filePath),
     transcript.sourceFingerprint
   ])
   if (cursor && cursor.sourceIdentity !== sourceIdentity) {
-    throw sourceChanged()
+    // Release still reads the original bytes. Accept a live cursor only with the full live identity.
+    const { processIncarnation, providerSessionKey } = reference
+    if (!processIncarnation || !providerSessionKey) {
+      throw sourceChanged()
+    }
+    const liveIdentity = liveWorkerTranscriptIdentity(
+      {
+        agent,
+        processIncarnation,
+        providerSession: { key: providerSessionKey, id: sessionId },
+        connectionId: wslDistro ? wslHookRelayConnectionId(wslDistro) : null
+      },
+      transcript
+    )
+    if (cursor.sourceIdentity !== liveIdentity) {
+      throw sourceChanged()
+    }
   }
   return {
     ...workerTranscriptReadResult({

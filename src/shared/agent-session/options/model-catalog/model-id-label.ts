@@ -2,6 +2,8 @@ import { optionCatalogAgent } from '../option-catalog-agent'
 import { parseDshModelTuple } from './dsh-model-id'
 import { claudeVersionedFamily } from './legacy-agent-models'
 
+const OPENAI_O_NAME_PART = /^(?:4o|o[134])$/
+
 // Keep renderer session-option labels independent of the commit-message agent registry.
 export function labelFromModelId(id: string): string {
   const dshModel = parseDshModelTuple(id)?.[1]
@@ -27,6 +29,10 @@ export function labelFromModelId(id: string): string {
         }
         if (/^deepseek$/i.test(part)) {
           return 'DeepSeek'
+        }
+        // OpenAI's "o" is part of the name, not a size unit like 8b or 32k.
+        if (OPENAI_O_NAME_PART.test(part)) {
+          return part
         }
         return part.length <= 3 && /^\d/.test(part)
           ? part.toUpperCase()
@@ -64,6 +70,15 @@ export function hasWindowSuffix(model: string): boolean {
 export function withoutWindowSuffix(model: string): string {
   return model.replace(MODEL_WINDOW_SUFFIX, '')
 }
+
+/** How a refusal names the model a message asks for; empty when it asks for none. */
+export function askedModelLabel(agent: string, model: string | null | undefined): string {
+  return savedModelLabel(agent, withoutWindowSuffix(model ?? ''))
+}
+
+/** Whether a message with these options asks Claude for one of the models it refused. */
+export const asksRefusedModel = (refused?: readonly string[], options?: { model?: string }) =>
+  refused?.includes(askedModelLabel('claude', options?.model)) === true
 
 /** Window suffixes (`[1m]`) and casing do not change model identity. */
 export function baseModelId(model: string): string {

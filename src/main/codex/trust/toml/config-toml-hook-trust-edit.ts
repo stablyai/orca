@@ -7,16 +7,7 @@ import {
   parseCodexTrustKey,
   usesWindowsCodexPathSeparators
 } from '../identity/codex-trust-identity'
-import {
-  appendHookTrustText,
-  findAllHookTrustBlocks,
-  findHookTrustBlockRanges,
-  joinHookTrustDocument,
-  readHookTrustDocumentEnding,
-  replaceHookTrustSlots,
-  scanHookTrustDocument,
-  type HookTrustDocument
-} from './config-toml-hook-trust-blocks'
+import { findAllHookTrustBlocks, findHookTrustBlockRanges } from './config-toml-hook-trust-blocks'
 import {
   CODEX_HOOK_TRUST_KEY,
   escapeTomlBasicString
@@ -43,23 +34,61 @@ export function upsertHookTrustContent(
   if (entries.length === 0) {
     return prepared
   }
-  const document = scanHookTrustDocument(prepared)
-  const writes = entries.map((entry) => ({
-    keys: getTrustKeyWriteVariants(computeCodexTrustKey(entry)),
-    hash: getCodexTrustHashToWrite(entry),
-    enabled: entry.enabled
-  }))
-  for (const [index, write] of writes.entries()) {
-    if (!upsertTrustSlots(document, write.keys, write.hash, write.enabled)) {
-      return writes
-        .slice(index)
-        .reduce(
-          (updated, rest) => upsertTrustBlocks(updated, rest.keys, rest.hash, rest.enabled),
-          joinHookTrustDocument(document)
-        )
+  const existingTables = Map.groupBy(findAllHookTrustBlocks(prepared), ({ key }) =>
+    normalizeCodexHookTrustLookupKey(key)
+  )
+  const writes = new Map<string, { key: string; entry: CodexHookTrustWrite; enabled?: boolean }>()
+  for (const entry of entries) {
+    const key = computeCodexTrustKey(entry)
+    const lookupKey = normalizeCodexHookTrustLookupKey(key)
+    writes.set(lookupKey, { key, entry, enabled: entry.enabled ?? writes.get(lookupKey)?.enabled })
+  }
+  const edits: { start: number; end: number; text: string }[] = []
+  const added: string[] = []
+  for (const [lookupKey, { key, entry, enabled: explicitEnabled }] of writes) {
+    const tables = existingTables.get(lookupKey) ?? []
+    const hash = getCodexTrustHashToWrite(entry)
+    const enabled =
+      explicitEnabled ??
+      !tables.some((table) => isBlockDisabled(prepared.slice(table.start, table.end)))
+    if (tables.length === 0) {
+      added.push(
+        ...getTrustKeyWriteVariants(key).map((spelling) => buildTrustBlock(spelling, hash, enabled))
+      )
+      continue
+    }
+    const missing = new Set(getTrustKeyWriteVariants(key))
+    const kept = new Set(tables.filter((table) => missing.delete(table.key)))
+    const last = tables.at(-1)
+    for (const table of tables) {
+      // Every table stays where it is; an outdated spelling makes way for a missing one.
+      const [spelling] = kept.has(table) ? [table.key] : missing
+      missing.delete(spelling ?? '')
+      const current = prepared.slice(table.start, table.end)
+      const extra =
+        spelling !== undefined && table === last && missing.size > 0
+          ? [...missing].map((variant) => `\n\n${buildTrustBlock(variant, hash, enabled)}`).join('')
+          : ''
+      const text =
+        spelling === undefined
+          ? ''
+          : `${buildTrustBlock(spelling, hash, enabled)}${extra}${keepBlockSeparator(current)}`
+      if (text !== current) {
+        edits.push({ start: table.start, end: table.end, text })
+      }
     }
   }
-  return joinHookTrustDocument(document)
+  if (edits.length === 0) {
+    return appendHookTrustBlocks(prepared, added)
+  }
+  const chunks: string[] = []
+  let cursor = 0
+  for (const edit of edits.toSorted((left, right) => left.start - right.start)) {
+    chunks.push(prepared.slice(cursor, edit.start), edit.text)
+    cursor = edit.end
+  }
+  chunks.push(prepared.slice(cursor))
+  return appendHookTrustBlocks(chunks.join(''), added)
 }
 
 export function removeHookTrustContent(content: string, keys: readonly string[]): string {
@@ -144,80 +173,6 @@ function getAppendSeparator(ending: string): string {
   return ending.length === 0 || ending.endsWith('\n\n') ? '' : ending.endsWith('\n') ? '\n' : '\n\n'
 }
 
-// Same outcome as sequential upsertTrustBlocks calls; false asks the caller to continue with them.
-function upsertTrustSlots(
-  document: HookTrustDocument,
-  keys: readonly string[],
-  hash: string,
-  explicitEnabled?: boolean
-): boolean {
-  const normalizedKeys = new Set(keys.map(normalizeCodexHookTrustLookupKey))
-  const [slots, ...otherMatches] = [...normalizedKeys].flatMap((key) => {
-    const matched = document.slotsByKey.get(key)
-    return matched ? [matched] : []
-  })
-  if (!slots) {
-    const separator = getAppendSeparator(readHookTrustDocumentEnding(document))
-    const block = buildTrustBlocks(keys, hash, explicitEnabled ?? true)
-    appendHookTrustText(document, `${separator}${block}\n`)
-    return true
-  }
-  // Slots indexed under different lookup keys have no tracked relative order.
-  if (otherMatches.length > 0) {
-    return false
-  }
-  // Duplicates right after the first slot are dropped, so the gap that survives is the last one's.
-  let kept = slots[0]
-  for (let index = 1; index < slots.length && kept.next === slots[index]; index += 1) {
-    kept = slots[index]
-  }
-  const enabled = explicitEnabled ?? !slots.some((slot) => isBlockDisabled(slot.chunks.join('')))
-  const block = buildTrustBlocks(keys, hash, enabled)
-  return replaceHookTrustSlots(
-    document,
-    slots,
-    `${block}${keepBlockSeparator(kept.chunks.join(''))}`,
-    normalizedKeys
-  )
-}
-
-function upsertTrustBlocks(
-  content: string,
-  keys: readonly string[],
-  hash: string,
-  explicitEnabled?: boolean
-): string {
-  const ranges = findHookTrustBlockRanges(
-    content,
-    new Set(keys.map(normalizeCodexHookTrustLookupKey))
-  )
-  if (ranges.length === 0) {
-    return appendHookTrustBlocks(content, [buildTrustBlocks(keys, hash, explicitEnabled ?? true)])
-  }
-  const enabled =
-    explicitEnabled ??
-    !ranges.some((range) => isBlockDisabled(content.slice(range.start, range.end)))
-  const block = buildTrustBlocks(keys, hash, enabled)
-  let kept = ranges[0]
-  for (const range of ranges.slice(1)) {
-    if (range.start !== kept.end) {
-      break
-    }
-    kept = range
-  }
-  const separator = keepBlockSeparator(content.slice(kept.start, kept.end))
-  let cursor = 0
-  let deduped = ''
-  ranges.forEach((range, index) => {
-    deduped += content.slice(cursor, range.start)
-    if (index === 0) {
-      deduped += `${block}${separator}`
-    }
-    cursor = range.end
-  })
-  return deduped + content.slice(cursor)
-}
-
 // Keep the gap before the next table so rewriting an unchanged approval leaves the file unchanged.
 function keepBlockSeparator(replaced: string): string {
   const separator = replaced.slice(replaced.trimEnd().length)
@@ -228,10 +183,6 @@ function keepBlockSeparator(replaced: string): string {
 function isBlockDisabled(block: string): boolean {
   const enabledMatch = /^[ \t]*enabled[ \t]*=[ \t]*(true|false)[ \t\r]*(?:#.*)?$/m.exec(block)
   return enabledMatch?.[1] === 'false'
-}
-
-function buildTrustBlocks(keys: readonly string[], hash: string, enabled: boolean): string {
-  return keys.map((key) => buildTrustBlock(key, hash, enabled)).join('\n\n')
 }
 
 function buildTrustBlock(key: string, hash: string, enabled: boolean): string {

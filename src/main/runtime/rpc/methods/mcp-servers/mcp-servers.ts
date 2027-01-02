@@ -1,7 +1,7 @@
 // mcpServers.*: the host's own MCP server list, for any of the user's clients. Every change tells
 // the other clients to re-read.
 import { join } from 'node:path'
-import type { McpServer } from '../../../../../shared/mcp-servers/mcp-servers'
+import type { McpHostList, McpServer } from '#shared/mcp-servers/mcp-servers'
 import {
   McpServerAdd,
   McpServerConnect,
@@ -14,7 +14,7 @@ import {
   McpServerTarget,
   McpServerUpdate,
   McpServersList
-} from '../../../../../shared/rpc-contract/mcp-servers-params'
+} from '#shared/rpc-contract/mcp-servers-params'
 import { botToolProblems } from '../../../../bots/tools/bot-tools-host'
 import { listProjectBoundBotHomeKeys } from '../../../../bots/workspaces/bot-project-session-context'
 import { botToolsEpoch } from '../../../../bots/tools/bot-tools-revision'
@@ -40,10 +40,14 @@ import { withMcpAgentProblems } from '../../../../mcp-servers/mcp-agent-problems
 import { mcpServerConnection } from '../../../../mcp-servers/mcp-server-connection'
 import { sharedMcpProcesses } from '../../../../mcp-servers/shared-process/shared-mcp-processes'
 import { defineMethod, type RpcContext, notShared } from '../../core'
+import { requirePersonInteractionCaller } from '../../callers/require-person-caller'
 import { MCP_STALE_SESSIONS_METHOD } from './mcp-stale-sessions'
 import { toolsHomeFor } from '../bots/tools/bots-tools'
 import { problemsClient } from '../problems-client'
+import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { mcpServersOfPaste } from '../../../../mcp-servers/mcp-server-paste'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** The list's last epoch told to clients: concurrent calls that see the same write tell them once. */
 let announcedEpoch: number | null = null
@@ -70,11 +74,21 @@ export async function onHost<T>(
     const written = now !== epoch && now !== announcedEpoch
     if (changes === 'written' ? written : changes && done) {
       announcedEpoch = now
-      context.runtime.notifyMcpServersChanged()
+      context.runtime.parts.events.notifyMcpServersChanged()
       // A shared server removed, unshared or edited stops now, not on its next request.
       void sharedMcpProcesses.reconcile(folder).catch(() => {})
     }
   }
+}
+
+/** `onHost` for what only a person may change: the host's list and the agents' own MCP files. */
+export async function changeOnHost<T>(
+  context: RpcContext,
+  work: () => Promise<T>,
+  changes: true | 'written'
+): Promise<T> {
+  requirePersonInteractionCaller(context, 'change host MCP servers')
+  return onHost(context, work, changes)
 }
 
 export const changed = (server: McpServer) => ({ server })
@@ -86,11 +100,16 @@ export const MCP_SERVER_METHODS = [
     // A phone shows and edits the list of the host it names; gated on mcp-servers.v1.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServersList,
-    handler: (_params, context) =>
+    handler: (_params, context): Promise<RpcResultByMethod['mcpServers.list']> =>
       onHost(context, async () => {
         const list = withMcpAgentProblems(await readMcpHostList())
         const projectBoundBotHomeKeys = listProjectBoundBotHomeKeys(context.runtime)
-        return projectBoundBotHomeKeys.length > 0 ? { ...list, projectBoundBotHomeKeys } : list
+        return projectBoundBotHomeKeys.length > 0
+          ? ({ ...list, projectBoundBotHomeKeys } satisfies AddedReplyField<
+              McpHostList,
+              'projectBoundBotHomeKeys'
+            >)
+          : list
       })
   }),
   defineMethod({
@@ -98,24 +117,28 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerAdd,
-    handler: (params, context) =>
-      onHost(
-        context,
-        async () => {
-          const given =
-            'config' in params
-              ? [resolveBotToolInput(params.config)]
-              : mcpServersOfPaste(params.source, params.name)
-          // A name the user gave is refused when taken; a paste's own names move to a free one.
-          const nameGiven = 'config' in params || (params.name !== undefined && given.length === 1)
-          const servers = await addMcpServers(given, {
-            nameGiven,
-            signal: context.signal,
-            workspaces: params.workspaces
-          })
-          return { ...changed(servers[0]), servers }
-        },
-        'written'
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.add']> =>
+      rememberClientWrite('mcpServers.add', params.clientWriteId, context, () =>
+        changeOnHost(
+          context,
+          async () => {
+            const given =
+              'config' in params
+                ? [resolveBotToolInput(params.config)]
+                : mcpServersOfPaste(params.source, params.name)
+            // A name the user gave is refused when taken; a paste's own names move to a free one.
+            const nameGiven =
+              'config' in params || (params.name !== undefined && given.length === 1)
+            const servers = await addMcpServers(given, {
+              nameGiven,
+              // With a write id the caller can ask after a lost line, so the add outlives it.
+              signal: params.clientWriteId ? undefined : context.signal,
+              workspaces: params.workspaces
+            })
+            return { ...changed(servers[0]), servers }
+          },
+          'written'
+        )
       )
   }),
   defineMethod({
@@ -123,15 +146,16 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerTarget,
-    handler: (params, context) => onHost(context, () => mcpServerDetails(params.id))
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.details']> =>
+      onHost(context, () => mcpServerDetails(params.id))
   }),
   defineMethod({
     name: 'mcpServers.update',
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerUpdate,
-    handler: (params, context) =>
-      onHost(
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.update']> =>
+      changeOnHost(
         context,
         async () =>
           changed(
@@ -147,8 +171,8 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerTarget,
-    handler: (params, context) =>
-      onHost(
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.remove']> =>
+      changeOnHost(
         context,
         async () => {
           await removeMcpServer(params.id)
@@ -162,7 +186,7 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerProblems,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.problems']> =>
       onHost(context, async () => {
         const agent = params.agent ?? 'claude'
         const remote = params.scope === 'remote'
@@ -214,8 +238,8 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSetAgentEnabled,
-    handler: (params, context) =>
-      onHost(
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.setAgentEnabled']> =>
+      changeOnHost(
         context,
         async () =>
           changed(await setMcpServerAgentEnabled(params.id, params.agent, params.enabled)),
@@ -227,8 +251,8 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSetWorkspaces,
-    handler: (params, context) =>
-      onHost(
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.setWorkspaces']> =>
+      changeOnHost(
         context,
         async () =>
           changed(
@@ -242,8 +266,8 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSetSharedProcess,
-    handler: (params, context) =>
-      onHost(
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.setSharedProcess']> =>
+      changeOnHost(
         context,
         async () => changed(await setMcpServerSharedProcess(params.id, params.enabled)),
         'written'
@@ -256,10 +280,14 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: McpServerConnect,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.connect']> =>
       onHost(context, () =>
         mcpServerConnection(context.runtime, {
           ...params,
+          // The session Orca injected wins, so a read-only run can't pass as another by naming or omitting one.
+          ...(context.orchestrationCompatibilityEvidence?.agentSessionId
+            ? { callerSessionId: context.orchestrationCompatibilityEvidence.agentSessionId }
+            : {}),
           ...(context.pairedDeviceId !== undefined
             ? { pairedDeviceId: context.pairedDeviceId }
             : {})
@@ -273,7 +301,7 @@ export const MCP_SERVER_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSessions,
-    handler: (_params, context) =>
+    handler: (_params, context): Promise<RpcResultByMethod['mcpServers.sessions.restart']> =>
       onHost(context, () => context.runtime.parts.usageLimits.mcpStaleTerminals.restartIdle())
   })
 ]

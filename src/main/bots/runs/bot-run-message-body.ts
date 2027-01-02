@@ -1,10 +1,12 @@
 // The body of a message Orca sends a bot's session, and the run fields an automation run adds to it.
-import type { AutomationTriggeredBy } from '../../../shared/bots/access/bot-acts-for'
-import type { AutomationRunMessage } from '../../../shared/automations/automation-run-message'
+import type { AutomationTriggeredBy } from '#shared/bots/access/bot-acts-for'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
 import type { BotRunSend } from './bot-run-turn-watch'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionFirstMessage } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-store'
+import type { StructuredSessionTurn } from '../../runtime/orchestration/turn-delivery/send-agent-turn'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionFirstMessage } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 
 /** What Orca writes on an automation run's message: where what the bot learns came from, who did
  *  the event, and the run itself for the chat's row. */
@@ -20,8 +22,9 @@ export type BotRunFields = {
   messageId?: string
   /** Asked synchronously right before the prompt is sent; false withdraws it. */
   beforeDelivery?: () => boolean
-  /** The chat's journal took the prompt, so it runs even if the run's launch limit ends now. */
-  admitted?: (send: BotRunSend) => void
+  /** The chat's journal took the prompt, so it runs even if the run's launch limit ends now. That
+   *  journal is passed while the send holds the chat's lane. The promise never rejects. */
+  admitted?: (send: BotRunSend, journal?: AgentSessionJournal) => void | Promise<void>
 }
 
 /** Every send of a run's prompt asks this last: a withdrawn run (it already failed) sends nothing. */
@@ -41,18 +44,21 @@ export function botRunAdmission(
   sessionId: string,
   clientMessageId: string,
   body: Parameters<typeof agentSessionSendBodyFingerprint>[1]
-): { admitting?: () => void; admitted?: () => void } {
+): Pick<StructuredSessionTurn, 'admitting' | 'admitted'> {
   const admitted = run?.admitted
   return {
     ...(run?.beforeDelivery ? { admitting: stillWanted } : {}),
     ...(admitted
       ? {
-          admitted: () =>
-            admitted({
-              sessionId,
-              clientMessageId,
-              fingerprint: agentSessionSendBodyFingerprint(sessionId, body)
-            })
+          admitted: (journal) =>
+            admitted(
+              {
+                sessionId,
+                clientMessageId,
+                fingerprint: agentSessionSendBodyFingerprint(sessionId, body)
+              },
+              journal
+            )
         }
       : {})
   }

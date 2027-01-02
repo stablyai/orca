@@ -10,11 +10,28 @@ const REPEAT_SCAN_ENTRIES = 6
 // A fold changes only a count and time, so save it at most this often; background flush saves the rest.
 const REPEAT_PERSIST_INTERVAL_MS = 5 * 60_000
 
+// Compare only the heads of the two streams. A clock reset must never reorder either log.
+export function mergeConnectionHistory(
+  host: readonly ConnectionLogEntry[],
+  app: readonly ConnectionLogEntry[]
+): ConnectionLogEntry[] {
+  const merged: ConnectionLogEntry[] = []
+  let next = 0
+  for (const entry of host) {
+    while (next < app.length && app[next]!.ts < entry.ts) {
+      merged.push(app[next++]!)
+    }
+    merged.push(entry)
+  }
+  return merged.concat(app.slice(next))
+}
+
 const repeatKey = (entry: ConnectionLogEntry): string =>
   JSON.stringify([
     entry.level,
     entry.code,
     entry.path,
+    entry.verificationProbe,
     entry.message,
     entry.detail,
     entry.relayCloseCode,
@@ -53,7 +70,7 @@ export type ConnectionLogStore = {
   subscribe: (hostId: string, listener: () => void) => () => void
 }
 
-export type ConnectionLogPersistence = {
+type ConnectionLogPersistence = {
   load: (hostId: string) => Promise<readonly ConnectionLogEntry[]>
   save: (hostId: string, entries: readonly ConnectionLogEntry[]) => Promise<void>
 }
@@ -210,7 +227,6 @@ export function createConnectionLogStore(
             merged.push(redacted)
           }
         }
-        merged.sort((a, b) => a.ts - b.ts)
         trim(merged)
         entriesByHost.set(hostId, merged)
         hydratedHosts.add(hostId)

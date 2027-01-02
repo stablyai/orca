@@ -3,11 +3,12 @@ import { useAppStore } from '@/store/index'
 import {
   activationTreatsNoteAsFinished,
   isWorkspaceSleepRecord
-} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
-import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+} from '#shared/workspace/lifecycle/workspace-sleep'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import {
   isStrandedWorkspaceSleepRecord,
   recordPaneIsOwnedByPreservedPane,
@@ -82,11 +83,11 @@ function getAgentStatusTabId(entry: {
   return separatorIndex === -1 ? null : entry.paneKey.slice(0, separatorIndex)
 }
 
-function activeOrQueuedResumeClaimsProviderSession(
+function resumeClaimDisposition(
   record: SleepingAgentSessionRecord,
   state: ReturnType<typeof useAppStore.getState>,
   samePaneOwnsRecovery: boolean
-): boolean {
+): 'retain' | 'settle' | null {
   const worktreeTabIds = new Set(
     (state.tabsByWorktree[record.worktreeId] ?? []).map((tab) => tab.id)
   )
@@ -98,7 +99,7 @@ function activeOrQueuedResumeClaimsProviderSession(
     const tabId = getAgentStatusTabId(entry)
     const pane = parsePaneKey(entry.paneKey)
     if (
-      entry.agentType !== record.agent ||
+      conversationAgentOf(entry.agentType, entry.harness) !== record.agent ||
       !agentProviderSessionsEqual(record.agent, entry.providerSession, record.providerSession)
     ) {
       continue
@@ -114,14 +115,14 @@ function activeOrQueuedResumeClaimsProviderSession(
         state.terminalLayoutsByTabId[pane.tabId]
       )
     ) {
-      return true
+      return 'settle'
     }
     if (
       entry.state !== 'done' &&
       worktreeTabIds.has(tabId ?? '') &&
       entry.worktreeId === record.worktreeId
     ) {
-      return true
+      return 'settle'
     }
   }
 
@@ -135,7 +136,7 @@ function activeOrQueuedResumeClaimsProviderSession(
         record.providerSession
       )
     ) {
-      return true
+      return tabId === record.tabId ? 'retain' : 'settle'
     }
   }
 
@@ -146,10 +147,10 @@ function activeOrQueuedResumeClaimsProviderSession(
       claim.launchAgent === record.agent &&
       agentProviderSessionsEqual(record.agent, claim.providerSession, record.providerSession)
     ) {
-      return true
+      return tabId === record.tabId ? 'retain' : 'settle'
     }
   }
-  return false
+  return null
 }
 
 function providerSessionOwnedElsewhere(
@@ -202,6 +203,90 @@ function parkWorktreeResumeSweepUntilHostMirrorAnswers(
   parkUntilHostSessionMirrorHydrates(mirror.environmentId, worktreeId, replay)
 }
 
+/** What one sweep knows about the workspace before it goes through its records. */
+type ResumeSweep = {
+  hostAuthority: ReturnType<typeof resolveWorkspaceTerminalHostAuthority>
+  activeRecords: readonly SleepingAgentSessionRecord[]
+  activeClaimKeys: ReadonlySet<string>
+  claimRepresentativeByKey: ReturnType<typeof getClaimRepresentativeRecords>
+  /** Grows while the sweep launches. */
+  launchedClaimKeys: Set<string>
+}
+
+/** The workspace's records this sweep may act on, oldest first. */
+function collectSweepRecords(
+  state: ReturnType<typeof useAppStore.getState>,
+  worktreeId: string
+): SleepingAgentSessionRecord[] {
+  // Main resumes workspace sleep records in their own panes; only stranded ones get a fresh tab here.
+  return sleepingAgentRecordIndex
+    .entries(state.sleepingAgentSessionsByPaneKey, worktreeId)
+    .map(([, record]) => record)
+    .filter(
+      (record) =>
+        record.worktreeId === worktreeId &&
+        (!isWorkspaceSleepRecord(record) || isStrandedWorkspaceSleepRecord(record, state))
+    )
+    .sort((a, b) => a.capturedAt - b.capturedAt || a.updatedAt - b.updatedAt)
+}
+
+function prepareSweep(
+  state: ReturnType<typeof useAppStore.getState>,
+  hostAuthority: ResumeSweep['hostAuthority'],
+  worktreeRecords: readonly SleepingAgentSessionRecord[]
+): ResumeSweep {
+  // Why: a tab the user closed never returns, so its record is never a claim representative (the loop settles it) and does not outrank or clear a sibling of the same conversation.
+  const validRecords = worktreeRecords.filter(
+    (record) =>
+      !isInvalidWorktreeActivationRecord(record) &&
+      !recordTabWasClosed(record, state.closedTerminalTabTombstonesByTabId)
+  )
+  const activeRecords = validRecords.filter((record) => !sweepTreatsAsFinished(record))
+  return {
+    hostAuthority,
+    activeRecords,
+    activeClaimKeys: new Set(activeRecords.map(getProviderSessionClaimKey)),
+    // Why: a record this host may not resume must not outrank, and so delete, one it may.
+    claimRepresentativeByKey: getClaimRepresentativeRecords(
+      activeRecords.filter((record) => !sleepingRecordNamesAnotherExecutionHost(record, state))
+    ),
+    launchedClaimKeys: new Set()
+  }
+}
+
+/** Decides only; the sweep acts on the answer. 'keep' leaves the record for its pane or a later sweep. */
+function decideSweptRecord(
+  record: SleepingAgentSessionRecord,
+  claimKey: string,
+  state: ReturnType<typeof useAppStore.getState>,
+  sweep: ResumeSweep
+): 'keep' | 'settle' | 'launch' {
+  const isPaneOwned = recordPaneIsOwnedByPreservedPane(record, state)
+  if (sweepTreatsAsFinished(record)) {
+    // Completed hibernated agents are passive history; activation preserves display evidence without starting work.
+    return !isPaneOwned || sweep.activeClaimKeys.has(claimKey) ? 'settle' : 'keep'
+  }
+  const disposition = resumeClaimDisposition(record, state, isPaneOwned)
+  if (disposition) {
+    return disposition === 'retain' ? 'keep' : 'settle'
+  }
+  if (getCurrentPaneOwnedClaimKeys(sweep.activeRecords).has(claimKey)) {
+    return isPaneOwned ? 'keep' : 'settle'
+  }
+  if (
+    sweep.launchedClaimKeys.has(claimKey) ||
+    sweep.claimRepresentativeByKey.get(claimKey) !== record
+  ) {
+    return 'settle'
+  }
+  // Paired-runtime local rows cannot prove another client’s close versus rekey/pending handle (#21235); only the host authorizes writers. Mirror records represent their claim keys, suppressing native siblings.
+  if (isPaneOwned || sweep.hostAuthority === 'live' || isHostMirroredSleepingRecord(record)) {
+    return 'keep'
+  }
+  // Provider sessions span workspaces; stale record IDs must not relaunch a transcript owned by another record’s pane.
+  return providerSessionOwnedElsewhere(record, state) ? 'settle' : 'launch'
+}
+
 export function resumeSleepingAgentSessionsForWorktree(
   worktreeId: string,
   options?: ResumeSleepingAgentSessionsOptions
@@ -212,33 +297,8 @@ export function resumeSleepingAgentSessionsForWorktree(
   if (hostAuthority === 'unverifiable') {
     return 0
   }
-  // Main resumes workspace sleep records in their own panes; only stranded ones get a fresh tab here.
-  const worktreeRecords = sleepingAgentRecordIndex
-    .entries(state.sleepingAgentSessionsByPaneKey, worktreeId)
-    .map(([, record]) => record)
-    .filter(
-      (record) =>
-        record.worktreeId === worktreeId &&
-        (!isWorkspaceSleepRecord(record) || isStrandedWorkspaceSleepRecord(record, state))
-    )
-    .sort((a, b) => a.capturedAt - b.capturedAt || a.updatedAt - b.updatedAt)
-  // Why: a tab the user closed never returns, so its record is never a claim representative (the loop settles it) and does not outrank or clear a sibling of the same conversation.
-  const validWorktreeRecords = worktreeRecords.filter(
-    (record) =>
-      !isInvalidWorktreeActivationRecord(record) &&
-      !recordTabWasClosed(record, state.closedTerminalTabTombstonesByTabId)
-  )
-  const activeWorktreeRecords = validWorktreeRecords.filter(
-    (record) => !sweepTreatsAsFinished(record)
-  )
-  const activeClaimKeys = new Set(activeWorktreeRecords.map(getProviderSessionClaimKey))
-  // Why: a record this host may not resume must not outrank, and so delete, one it may.
-  const claimRepresentativeByKey = getClaimRepresentativeRecords(
-    activeWorktreeRecords.filter(
-      (record) => !sleepingRecordNamesAnotherExecutionHost(record, state)
-    )
-  )
-  const freshlyLaunchedClaimKeys = new Set<string>()
+  const worktreeRecords = collectSweepRecords(state, worktreeId)
+  const sweep = prepareSweep(state, hostAuthority, worktreeRecords)
 
   let launched = 0
   for (const record of worktreeRecords) {
@@ -273,50 +333,13 @@ export function resumeSleepingAgentSessionsForWorktree(
       parkWorktreeResumeSweepUntilHostMirrorAnswers(worktreeId, unhydratedMirror, options)
       continue
     }
-    const isPaneOwned = recordPaneIsOwnedByPreservedPane(record, currentState)
-    if (sweepTreatsAsFinished(record)) {
-      // Completed hibernated agents are passive history; activation preserves display evidence without starting work.
-      if (!isPaneOwned || activeClaimKeys.has(claimKey)) {
-        settleSweptRecord(record)
-      }
-      continue
-    }
-    if (activeOrQueuedResumeClaimsProviderSession(record, currentState, isPaneOwned)) {
-      // Clear stale main wake replays once this provider session is already queued in a fresh tab.
+    const decision = decideSweptRecord(record, claimKey, currentState, sweep)
+    if (decision === 'settle') {
       settleSweptRecord(record)
-      continue
-    }
-    const paneOwnedClaimKeys = getCurrentPaneOwnedClaimKeys(activeWorktreeRecords)
-    if (paneOwnedClaimKeys.has(claimKey)) {
-      if (!isPaneOwned) {
-        settleSweptRecord(record)
-      }
-      continue
-    }
-    if (freshlyLaunchedClaimKeys.has(claimKey)) {
-      settleSweptRecord(record)
-      continue
-    }
-    if (claimRepresentativeByKey.get(claimKey) !== record) {
-      settleSweptRecord(record)
-      continue
-    }
-    if (isPaneOwned) {
-      continue
-    }
-    // Paired-runtime local rows cannot prove another client’s close versus rekey/pending handle (#21235); only the host authorizes writers. Mirror records represent their claim keys, suppressing native siblings.
-    if (hostAuthority === 'live' || isHostMirroredSleepingRecord(record)) {
-      continue
-    }
-    // Provider sessions span workspaces; stale record IDs must not relaunch a transcript owned by another record’s pane.
-    if (providerSessionOwnedElsewhere(record, currentState)) {
-      settleSweptRecord(record)
-      continue
-    }
-    // Main keeps the record until the fresh tab's start is answered.
-    if (launchSleepingAgentSession(record, options)) {
+    } else if (decision === 'launch' && launchSleepingAgentSession(record, options)) {
+      // Main keeps the record until the fresh tab's start is answered.
       launched += 1
-      freshlyLaunchedClaimKeys.add(claimKey)
+      sweep.launchedClaimKeys.add(claimKey)
       clearPassiveCompletedRecordsForClaimKey(worktreeRecords, claimKey, record.paneKey)
     }
   }

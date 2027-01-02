@@ -7,20 +7,26 @@ import {
   adoptAgentSessionLaunchVerdict,
   type AgentSessionLaunchPlan
 } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { imageSendAttachments } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { resolveNewTabWindowsShell } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { resolveExecutionHostAgentStartupShell } from '@/runtime/hosts/platform/execution-host-facts'
 import {
   buildFolderWorkspaceLinkedStartupPlan,
   getFolderWorkspaceAgentLaunchFact,
+  getNewFolderWorkspaceProjectRuntime,
   resolveFolderWorkspaceLaunchDraft
 } from './folder-workspace-agent-startup'
 import { translate } from '@/i18n/i18n'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import type { SubmitFolderWorkspaceCreateParams } from './folder-workspace-composer-submit-input'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 type AgentStartupPlan = NonNullable<ReturnType<typeof buildAgentStartupPlan>>
+type LaunchPreferencesRequest = ReturnType<typeof ensureAgentLaunchPreferences>
+type LaunchPreferences = Awaited<LaunchPreferencesRequest>
 
 export type FolderWorkspaceLaunchPlan = {
   agentArgs: SubmitFolderWorkspaceCreateParams['agentArgs']
@@ -35,11 +41,54 @@ export type FolderWorkspaceLaunchPlan = {
   hostStartsTerminal: boolean
 }
 
+type FolderWorkspaceLaunchTarget = {
+  launchHost: ReturnType<typeof getFolderWorkspaceAgentLaunchFact>
+  shell: ReturnType<typeof resolveExecutionHostAgentStartupShell>
+}
+
+/** The machine and shell the agent would start on. */
+export function readFolderWorkspaceLaunchTarget({
+  projectGroup,
+  terminalWindowsShell
+}: SubmitFolderWorkspaceCreateParams): FolderWorkspaceLaunchTarget {
+  const projectRuntime = getNewFolderWorkspaceProjectRuntime(useAppStore.getState(), projectGroup)
+  const launchHost = getFolderWorkspaceAgentLaunchFact(
+    useAppStore.getState(),
+    readRuntimeStatuses(),
+    projectGroup,
+    projectRuntime
+  )
+  const shell = resolveExecutionHostAgentStartupShell(
+    launchHost,
+    resolveNewTabWindowsShell(terminalWindowsShell, projectGroup.parentPath, projectRuntime)
+  )
+  return { launchHost, shell }
+}
+
+/** Asks the host for its agent settings; undefined when the launch does not need them. */
+export function requestFolderWorkspaceLaunchPreferences({
+  projectGroup,
+  quickAgent,
+  settings,
+  runtimeEnvironmentId = null
+}: SubmitFolderWorkspaceCreateParams): LaunchPreferencesRequest | undefined {
+  return quickAgent && isTuiAgent(quickAgent) && settings
+    ? ensureAgentLaunchPreferences(useAppStore.getState(), {
+        kind: 'folder',
+        runtimeEnvironmentId,
+        executionHostId: getRepoExecutionHostId(projectGroup)
+      })
+    : undefined
+}
+
 /** Decides how the chosen agent starts in the new folder; throws when it cannot. */
-export async function planFolderWorkspaceLaunch(
-  params: SubmitFolderWorkspaceCreateParams
-): Promise<FolderWorkspaceLaunchPlan> {
+export function planFolderWorkspaceLaunch(
+  params: SubmitFolderWorkspaceCreateParams,
+  target: FolderWorkspaceLaunchTarget,
+  preferences: LaunchPreferences | undefined
+): FolderWorkspaceLaunchPlan {
   const { projectGroup, quickAgent, note, linkedWorkItem, launchChoice, launchInputs } = params
+  const { launchHost } = target
   const runtimeEnvironmentId = params.runtimeEnvironmentId ?? null
   const legacyInputs = params.legacyLaunchInputs ?? launchInputs
   const agentArgs = legacyInputs ? legacyInputs.agentArgs : params.agentArgs
@@ -47,12 +96,7 @@ export async function planFolderWorkspaceLaunch(
   const chatSessionOptions = launchInputs
     ? launchInputs.chatSessionOptions
     : params.chatSessionOptions
-  const launchHost = getFolderWorkspaceAgentLaunchFact(
-    useAppStore.getState(),
-    readRuntimeStatuses(),
-    projectGroup
-  )
-  const startupPlan = await buildTerminalStartupPlan(params, launchHost, {
+  const startupPlan = buildTerminalStartupPlan(params, target, preferences, {
     agentArgs,
     sessionOptions
   })
@@ -71,6 +115,9 @@ export async function planFolderWorkspaceLaunch(
           executionHostId: getRepoExecutionHostId(projectGroup)
         },
         prompt: draftPrompt ?? note,
+        ...(params.promptImages?.length
+          ? { promptAttachments: imageSendAttachments(params.promptImages) }
+          : {}),
         promptDelivery: draftPrompt ? ('draft' as const) : ('auto-submit' as const)
       }
     : null
@@ -104,23 +151,20 @@ export async function planFolderWorkspaceLaunch(
   return { agentArgs, sessionOptions, startupPlan, draftPrompt, chatPlan, hostStartsTerminal }
 }
 
-async function buildTerminalStartupPlan(
+function buildTerminalStartupPlan(
   params: SubmitFolderWorkspaceCreateParams,
-  launchHost: ReturnType<typeof getFolderWorkspaceAgentLaunchFact>,
+  { launchHost, shell }: FolderWorkspaceLaunchTarget,
+  preferences: LaunchPreferences | undefined,
   { agentArgs, sessionOptions }: Pick<FolderWorkspaceLaunchPlan, 'agentArgs' | 'sessionOptions'>
-): Promise<AgentStartupPlan | null> {
+): AgentStartupPlan | null {
   const { projectGroup, quickAgent, settings, linkedWorkItem, note, agentCmdOverrides, agentEnv } =
     params
-  const shell = resolveExecutionHostAgentStartupShell(launchHost, params.terminalWindowsShell)
-  const preferences =
-    quickAgent && settings
-      ? await ensureAgentLaunchPreferences(useAppStore.getState(), {
-          kind: 'folder',
-          runtimeEnvironmentId: params.runtimeEnvironmentId ?? null,
-          executionHostId: getRepoExecutionHostId(projectGroup)
-        })
-      : undefined
-  if (!quickAgent || launchHost.kind !== 'known' || !launchHost.platform) {
+  if (
+    !quickAgent ||
+    !isTuiAgent(quickAgent) ||
+    launchHost.kind !== 'known' ||
+    !launchHost.platform
+  ) {
     return null
   }
   const target = {

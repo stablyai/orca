@@ -8,7 +8,7 @@ export type PersistedStatusRef<R = string> = { statusRef: R; deliveryIds: string
 export type ActiveTurnSlot<M, R = string> = {
   readonly accountId: string
   readonly externalId: string
-  readonly stopToken: string
+  stopToken: string
   readonly meta: M
   readonly deliveryIds: string[]
   readonly startedAt: number

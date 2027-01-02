@@ -1,8 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import { mainProcessState as state } from '../../../startup/main-process-state'
 import { workspaceIdentityFor } from '../../../runtime/window-ownership/workspace-identity-resolution'
 import { appWindowByKey } from '../../../window/app-window-registry'
@@ -11,13 +8,15 @@ import { ownerOfWorkspaceBrowserPage } from '../../../runtime/window-ownership/w
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 
 /** Resolve a browser page (or outer browser tab) to its Orca workspace identity via browserManager or main's layout. */
-export function resolveWorkspaceForBrowserPage(browserPageId: string): WorkspaceIdentity | null {
+function resolveWorkspaceForBrowserPage(browserPageId: string): WorkspaceIdentity | null {
   const runtime = state.core.runtime
   const worktreeId = browserManager.getWorktreeIdForTab(browserPageId)
   if (worktreeId) {
-    return runtime ? runtime.resolveWorkspaceIdentity(worktreeId) : workspaceIdentityFor(worktreeId)
+    return runtime
+      ? runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
+      : workspaceIdentityFor(worktreeId)
   }
-  return runtime?.findWorkspaceForBrowserPage(browserPageId) ?? null
+  return runtime?.parts.tabs.findWorkspaceForBrowserPage(browserPageId) ?? null
 }
 
 /** Resolve the window key that owns a browser page; defaults to main when unmapped. */

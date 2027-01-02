@@ -1,4 +1,4 @@
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import { MAC_DEFERRED_STAGING_TIMEOUT_MS } from '../lifecycle/updater-state'
 import { abandonDeferredMacInstall } from '../mac-install/updater-mac-install'
@@ -27,7 +27,7 @@ export class MacStagingWatch {
         // Squirrel may still finish this attempt. Keep its version fenced until a native result.
         this.status.send({
           state: 'error',
-          failurePhase: 'download',
+          failurePhase: 'install',
           version,
           retryable: false,
           ...updaterCodedMessage('macStagingTimeout')

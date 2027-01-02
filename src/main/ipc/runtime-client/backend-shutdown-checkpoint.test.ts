@@ -1,13 +1,13 @@
 import { MessageChannel } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BackendPortRpc, type BackendPort } from '../../../shared/backend/backend-port-rpc'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
   BackendRuntimeControlInvokeParamsSchema
-} from '../../../shared/backend/backend-control-lane'
-import { BACKEND_RUNTIME_RPC_LIMITS } from '../../../shared/backend/backend-runtime-contract'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+} from '#shared/backend/backend-control-lane'
+import { BACKEND_RUNTIME_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import type {
   RendererShutdownCapture,
@@ -66,7 +66,7 @@ vi.mock('electron', () => ({
   Menu: {},
   Notification: class {}
 }))
-vi.mock('../../../shared/backend/desktop-core-owner-switch', () => ({
+vi.mock('#shared/backend/desktop-core-owner-switch', () => ({
   ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true,
   isDesktopCoreOwnerBackend: () => true
 }))
@@ -93,12 +93,9 @@ vi.mock('../../browser/hub/browser-hub-loader', () => ({
 vi.mock('../../updater/lifecycle/serve-supervisor-install-park', () => ({
   pendingServeSupervisorQuitCommit: () => Promise.resolve()
 }))
-vi.mock(
-  '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client',
-  () => ({
-    closeEnvironmentStore: () => Promise.resolve()
-  })
-)
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store-worker-client', () => ({
+  closeEnvironmentStore: () => Promise.resolve()
+}))
 vi.mock('../../telemetry/client', () => ({ shutdownTelemetry: () => Promise.resolve() }))
 vi.mock('../../observability/index', () => ({ shutdownObservability: () => Promise.resolve() }))
 
@@ -139,6 +136,7 @@ function createPairedCheckpointHarness(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const client = {
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (method: string, params: unknown, signal?: AbortSignal) =>
       mainRpc.call(method, params, signal)
   }
@@ -232,5 +230,63 @@ describe('createBackendShutdownCheckpointService', () => {
     } finally {
       pair.dispose()
     }
+  })
+
+  it('skips never-ready captures with no sessions without RPC, but still calls the backend for session captures, prior failures, or a once-ready backend', async () => {
+    const callRuntimeControl = vi.fn(async () => ({ ok: false }))
+    const deadClient = {
+      callRuntimeControl,
+      readRuntimeControl: vi.fn(async () => ({ ok: false }))
+    }
+    let neverReady = true
+    const service = createBackendShutdownCheckpointService(deadClient, 5_000, {
+      canSkipNeverReadyCheckpoint: () => neverReady
+    })
+
+    // Emergency degraded capture (no sessions, default activeView):
+    // answered ok without calling the backend so emergency defaults never overwrite saved state.
+    const degradedCapture: RendererShutdownCapture = {
+      sessions: [],
+      ui: { activeView: 'terminal' }
+    }
+    const skipped = service.stage(degradedCapture, MAIN_WINDOW_KEY)
+    expect(skipped.staged).toEqual({ ok: true })
+    await expect(skipped.durable).resolves.toEqual({ ok: true })
+    await expect(service.awaitPending()).resolves.toEqual({ ok: true })
+    expect(callRuntimeControl).not.toHaveBeenCalled()
+
+    // Any capture carrying a session entry must still go to the backend and fail when unavailable.
+    const sessionCapture: RendererShutdownCapture = {
+      sessions: [
+        {
+          state: {
+            activeRepoId: null,
+            activeWorktreeId: null,
+            activeTabId: null,
+            tabsByWorktree: {},
+            terminalLayoutsByTabId: {}
+          }
+        }
+      ],
+      ui: { activeView: 'terminal' }
+    }
+    const sessionResult = service.stage(sessionCapture, MAIN_WINDOW_KEY)
+    await expect(sessionResult.durable).resolves.toEqual({ ok: false })
+    expect(callRuntimeControl).toHaveBeenCalledTimes(1)
+
+    // After a prior failed save, even a session-less degraded capture is refused.
+    const afterFailure = service.stage(degradedCapture, MAIN_WINDOW_KEY)
+    await expect(afterFailure.durable).resolves.toEqual({ ok: false })
+    await expect(service.awaitPending()).resolves.toEqual({ ok: false })
+    expect(callRuntimeControl).toHaveBeenCalledTimes(2)
+
+    // A once-ready backend never skips.
+    const onceReadyService = createBackendShutdownCheckpointService(deadClient, 5_000, {
+      canSkipNeverReadyCheckpoint: () => false
+    })
+    neverReady = false
+    const refused = onceReadyService.stage(degradedCapture, MAIN_WINDOW_KEY)
+    await expect(refused.durable).resolves.toEqual({ ok: false })
+    expect(callRuntimeControl).toHaveBeenCalledTimes(3)
   })
 })

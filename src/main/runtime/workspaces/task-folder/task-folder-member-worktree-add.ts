@@ -1,22 +1,22 @@
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { runWorktreeAddWithMissingRegistrationRecovery } from '../../../git/worktrees/creation/worktree-add-missing-registration'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { refuseWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
-/** Callers register their rollback only after this returns, so a failed add undoes its own checkout and branch. */
-export async function addMemberWorktreeOrUndo(args: {
+/** Resolves to a warning when only the member's checkout hook failed. */
+export async function addMemberWorktree(args: {
   repoPath: string
   checkoutPath: string
   branch: string
   startPoint: string | undefined
-}): Promise<void> {
+}): Promise<string | undefined> {
   const { repoPath, checkoutPath, branch, startPoint } = args
   await refuseWslHostWindowsDrivePath(repoPath)
   const wslDistro = parseWslUncPath(repoPath)?.distro
   const repoOptions = wslDistro ? { wslDistro } : {}
   const { statPath } = getLocalWorktreePathAccess(repoOptions, checkoutPath)
-  await runWorktreeAddWithMissingRegistrationRecovery({
+  return runWorktreeAddWithMissingRegistrationRecovery({
     repoPath,
     worktreePath: checkoutPath,
     branch,

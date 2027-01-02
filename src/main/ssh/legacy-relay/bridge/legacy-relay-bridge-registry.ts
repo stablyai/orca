@@ -6,8 +6,8 @@ import type {
   LegacyRelayBridgeAttachResult,
   LegacyRelayBridgeCloseResult,
   LegacyRelayBridgedPane
-} from '../../../../shared/remote-runtime/relay/legacy-relay-bridge-contract'
-import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+} from '#shared/remote-runtime/relay/legacy-relay-bridge-contract'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import type { SshConnection } from '../../connection/ssh-connection'
 import { waitForSentinel } from '../handshake/ssh-relay-sentinel'
 import { LegacyRelayClient } from './legacy-relay-client'
@@ -235,7 +235,7 @@ function stillLeased(targetId: string, panes: LegacyRelayBridgedPane[]): LegacyR
 
 export async function attachLegacyRelayPane(
   ptyId: string,
-  replayInStream = false
+  replayInStream: boolean | ((ptyId: string, replay: string) => void) = false
 ): Promise<LegacyRelayBridgeAttachResult> {
   const targetId = parseAppSshPtyId(ptyId)?.connectionId
   const serves = targetId ? host?.leases(targetId).some(isBridgeableLease) : false
@@ -255,7 +255,9 @@ export async function attachLegacyRelayPane(
   const result = await bridge.attach(ptyId, (replay) => {
     hiddenOutput?.screenSent(ptyId)
     // Replay in stream order so screen clear cannot erase newer relay output.
-    if (replayInStream) {
+    if (typeof replayInStream === 'function') {
+      replayInStream(ptyId, replay)
+    } else if (replayInStream) {
       host?.onReplay(ptyId, replay)
     }
   })

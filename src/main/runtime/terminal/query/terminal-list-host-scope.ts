@@ -4,13 +4,13 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   toSshExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeTerminalSummary } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type TerminalListHostScopeHost = {
+type TerminalListHostScopeHost = {
   getStore(): RuntimeStore | null
   tryGetExecutionHostIdForWorktree(worktreeId: string): ExecutionHostId | null
 }
@@ -32,10 +32,10 @@ export class TerminalListHostScope {
       }
     }
     if (includeConfiguredHosts) {
-      for (const repo of this.host.getStore()?.getRepos?.() ?? []) {
+      for (const repo of this.host.getStore()?.getRepos() ?? []) {
         hostIds.add(getRepoExecutionHostId(repo))
       }
-      for (const folder of this.host.getStore()?.getFolderWorkspaces?.() ?? []) {
+      for (const folder of this.host.getStore()?.getFolderWorkspaces() ?? []) {
         if (folder.executionHostId) {
           hostIds.add(folder.executionHostId)
         } else if (folder.connectionId) {
@@ -89,7 +89,7 @@ export class TerminalListHostScope {
     if (scoped) {
       known.add(scoped)
       if (parseExecutionHostId(scoped)?.kind === 'runtime') {
-        for (const folder of this.host.getStore()?.getFolderWorkspaces?.() ?? []) {
+        for (const folder of this.host.getStore()?.getFolderWorkspaces() ?? []) {
           if (
             folder.executionHostId &&
             parseExecutionHostId(folder.executionHostId)?.kind === 'runtime' &&
@@ -104,7 +104,7 @@ export class TerminalListHostScope {
       const folderId = targetWorktreeId.slice('folder:'.length)
       const folder = this.host
         .getStore()
-        ?.getFolderWorkspaces?.()
+        ?.getFolderWorkspaces()
         .find((candidate) => candidate.id === folderId)
       if (
         folder?.executionHostId &&

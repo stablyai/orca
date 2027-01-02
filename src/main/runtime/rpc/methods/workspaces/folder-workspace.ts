@@ -1,7 +1,15 @@
+import { isAgentCommand } from '../../callers/agent-command'
+import { folderArchivePlaces, refuseStartInStoppedDistro } from './agent-start-stopped-distro'
 import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
-import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
+import {
+  isThreadHomeRequestOrGroup,
+  THREAD_HOME_REQUEST
+} from '../../../../../shared/folder-workspaces/thread-home'
+import { isThreadFolder } from '../../../repositories/thread-home'
+import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
 import { defineMethod, type RpcContext } from '../../core'
+import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { assertNotBotGroupHomeFolderWorkspace } from '../../../../bots/groups/bot-group-runtime'
@@ -16,15 +24,31 @@ import {
   FolderWorkspaceSelector,
   FolderWorkspaceUpdate
 } from '../../../../../shared/rpc-contract/workspaces/folder-workspace-params'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 function assertMobileCanChangeFolder({ runtime, clientKind }: RpcContext, id: string) {
   if (clientKind !== 'mobile') {
     return
   }
   const workspace = runtime.getVisibleFolderWorkspace(id)
-  if (!workspace || isThreadHomeRequestOrGroup(workspace.projectGroupId)) {
+  if (
+    !workspace ||
+    // Older threads share one folder, which a phone can't tell from a thread of its own.
+    (isThreadHomeRequestOrGroup(workspace.projectGroupId) &&
+      !isThreadFolder(workspace.id, workspace.folderPath))
+  ) {
     throw new Error('folder_workspace_not_found')
   }
+}
+
+function canStartWithoutProject(context: RpcContext, projectGroupId: string): boolean {
+  return (
+    isConsentDesktop(context) ||
+    (projectGroupId === THREAD_HOME_REQUEST &&
+      context.clientKind === 'mobile' &&
+      !context.plugin &&
+      isPersonCaller(context))
+  )
 }
 
 export const FOLDER_WORKSPACE_METHODS = [
@@ -32,7 +56,7 @@ export const FOLDER_WORKSPACE_METHODS = [
     name: 'folderWorkspace.list',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: (_params, { runtime }) => ({
       folderWorkspaces: runtime.listVisibleFolderWorkspaces()
@@ -55,17 +79,24 @@ export const FOLDER_WORKSPACE_METHODS = [
     // Also admits agent.launch's create-folder-workspace target; the host checks the group's setup trust itself.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: FolderWorkspaceCreate,
-    handler: async (params, context) => {
-      if (isThreadHomeRequestOrGroup(params.projectGroupId) && !isConsentDesktop(context)) {
+    handler: async ({ clientWriteId, ...params }, context) => {
+      if (
+        isThreadHomeRequestOrGroup(params.projectGroupId) &&
+        !canStartWithoutProject(context, params.projectGroupId)
+      ) {
         throw new Error('folder_workspace_project_group_not_found')
       }
       const viewerSupported = terminalImageViewerSupported(context)
-      return context.runtime.createFolderWorkspace({
-        ...params,
-        signal: context.signal,
-        creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
-        ...(viewerSupported !== undefined ? { terminalImageViewerSupported: viewerSupported } : {})
-      })
+      return rememberClientWrite('folderWorkspace.create', clientWriteId, context, () =>
+        context.runtime.createFolderWorkspace({
+          ...params,
+          signal: context.signal,
+          creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context),
+          ...(viewerSupported !== undefined
+            ? { terminalImageViewerSupported: viewerSupported }
+            : {})
+        })
+      )
     }
   }),
   defineMethod({
@@ -88,7 +119,7 @@ export const FOLDER_WORKSPACE_METHODS = [
                 ...params.updates,
                 workspaceStatus: resolveWorkspaceStatusInput(
                   workspaceStatus,
-                  () => context.runtime.getUIState().workspaceStatuses
+                  () => context.runtime.parts.commands.getUIState().workspaceStatuses
                 )
               },
           { requireUniqueId: params.requireUniqueId }
@@ -106,12 +137,20 @@ export const FOLDER_WORKSPACE_METHODS = [
     handler: async (params, context) => {
       const { runtime } = context
       assertMobileCanChangeFolder(context, params.folderWorkspaceId)
-      assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
+      assertNotBotGroupHomeFolderWorkspace(runtime.parts.orchestration, params.folderWorkspaceId)
+      if (params.runHooks && (await isAgentCommand(context))) {
+        await refuseStartInStoppedDistro('This workspace is in', async () =>
+          folderArchivePlaces(runtime, params.folderWorkspaceId)
+        )
+      }
       const remove = (beforeCallerStop?: BeforeCallerStop) =>
         runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
           requireUniqueId: params.requireUniqueId,
+          approvedArchiveHash: params.approvedArchiveHash,
           runHooks: params.runHooks,
           allowFailedArchiveHook: params.allowFailedArchiveHook,
+          deletingGroupId: params.deletingGroupId,
+          unsavedTextUnasked: true,
           ...(beforeCallerStop ? { beforeCallerStop } : {})
         })
       const outcome = await removeAnsweringCallerFirst(params, params.folderWorkspaceId, remove)

@@ -1,4 +1,4 @@
-import type { SourceControlLaunchActionId } from '../../../../../src/shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlLaunchActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   launchAgentInExistingWorkspace,
@@ -19,7 +19,7 @@ import {
   resolveMobileSourceControlLaunchAgent
 } from './mobile-source-control-launch-agent'
 import { readMobileRegisteredAgents } from '../../../session/native-chat/agent-session/use-mobile-registered-agent'
-import { projectSourceControlActionLaunch } from '../../../../../src/shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import { projectSourceControlActionLaunch } from '#shared/source-control/ai/recipes/source-control-action-launch-preferences'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { LaunchedAgentOpens } from '../../../session/agent-launch/launched-agent-opener'
 

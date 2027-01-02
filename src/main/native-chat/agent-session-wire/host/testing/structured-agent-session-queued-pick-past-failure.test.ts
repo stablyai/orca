@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
@@ -11,12 +11,13 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
 vi.mock(
-  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({ isAgentSessionProviderSwitchReleased: () => true })
 )
 
@@ -155,3 +156,57 @@ it.each(['interrupted', 'failed'] as const)(
     expect(dispatched(current, 'continue on Codex')).toHaveLength(1)
   }
 )
+
+// A rewind drops the failed turn and its pause, so a card only that pause holds would send itself.
+it('says a rewind keeps only the cards a restart holds, and then sends none of them', async () => {
+  const current = await createQueuedMessageTestRig({
+    restartable: true,
+    probeOwner: async () => ({ outcome: 'pid-absent' }),
+    rewind: async () => ({ ok: true })
+  })
+  rig = current
+  const working = await retryingTurn(current)
+  const older = await queue(current, 'before the restart')
+  await providerTurn(working, 'completed', 'failure')
+  await drained(current)
+  await current.crashRestartHostFromDisk()
+  await current.host.reconcileRestartLeases()
+  await current.host.conversation(SESSION)
+  const fence = () => current.store.getRecord(SESSION)!.lease.runtimeFence
+  const newer = current.send('behind the failure', 'queue-if-active', {
+    writtenBehindTurn: true,
+    fence: fence()
+  })
+  expect(await newer.result).toMatchObject({ ok: true, value: { queued: { messageId: newer.id } } })
+
+  const cards = async () => {
+    const read = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    return read.ok
+      ? read.page.queuedMessages?.map((card) => [
+          card.messageId,
+          card.queuePaused,
+          card.heldThroughRewind
+        ])
+      : undefined
+  }
+  expect(await cards()).toEqual([
+    [older, true, true],
+    [newer.id, true, undefined]
+  ])
+
+  expect(await current.deleteQueued(newer.id)).toMatchObject({ ok: true })
+  const fields = {
+    itemId: agentJournalSubmissionKey(working),
+    expectedEpoch: journal().cursor().epoch
+  }
+  const envelope = {
+    ...current.envelope(fields, 'agentSession.rewind', hostTestOperationId()),
+    expectedRuntimeFence: fence()
+  }
+  expect(
+    await current.host.mutations.rewind(QUEUED_RIG_CALLER, { envelope, ...fields })
+  ).toMatchObject({ ok: true })
+  await drained(current)
+  expect(await cards()).toEqual([[older, true, true]])
+  expect(current.dispatch).toHaveBeenCalledTimes(1)
+})

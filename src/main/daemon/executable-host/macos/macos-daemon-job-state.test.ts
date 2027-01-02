@@ -1,11 +1,11 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as TimersPromises from 'node:timers/promises'
 import type * as ProcessHost from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { setStagedBunAotHelperResolver } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { setStagedBunAotHelperResolver } from '#shared/runtime/desktop-bun-aot-runtime'
 import * as adoption from '../../launch/daemon-endpoint-adoption'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import {
@@ -13,6 +13,7 @@ import {
   getDaemonSocketPath,
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
+import * as codeIdentity from './daemon-mac-code-identity'
 import * as macBundle from './macos-daemon-bundle'
 import * as jitCopy from './macos-daemon-jit-copy'
 import * as launchJob from './macos-daemon-launch-job'
@@ -76,6 +77,22 @@ describe('on macOS', () => {
     )
   })
 
+  it('finds the parked app enclosing the running desktop core after an update', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'ShipIt-'))
+    const app = join(root, 'Orca.app')
+    try {
+      await mkdir(app)
+      vi.stubGlobal('process', Object.create(process, { type: { value: 'utility' } }))
+      vi.spyOn(codeIdentity, 'inspectMacProcessCodeIdentity').mockResolvedValue({
+        identity: 'parked',
+        executablePath: join(app, 'Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper')
+      })
+      await expect(macBundle.resolveRunningMacAppBundle()).resolves.toBe(await realpath(app))
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   describe('launching', () => {
     const owner = { pid: 4242, startedAtMs: 1_700_000_000_000, launchNonce: 'launch' }
     let directory: string
@@ -123,6 +140,18 @@ describe('on macOS', () => {
       )
     }
 
+    it('waits for a slow running Node host instead of losing its terminals at the next quit', async () => {
+      const readyAtMs = Date.now() + 40_000
+      const result = await launch(
+        () => RUNNING,
+        () => Date.now() >= readyAtMs
+      )
+
+      expect(result.kind).toBe('launched')
+      expect(callsTo('bootstrap')).toHaveLength(1)
+      expect(callsTo('bootout')).toHaveLength(0)
+    })
+
     it('kills a hung Bun job by its own nonce, then starts Node with a full startup budget', async () => {
       const runtimes: string[] = []
       setStagedBunAotHelperResolver(() => join(directory, 'host'))
@@ -141,7 +170,11 @@ describe('on macOS', () => {
         entryArgs: ['node']
       })
       let killed = false
-      const kill = vi.spyOn(process, 'kill').mockImplementation(() => (killed = true))
+      // Signal 0 only asks; a test that ran earlier in this worker may still be asking about its own group.
+      const ask = process.kill.bind(process)
+      const kill = vi
+        .spyOn(process, 'kill')
+        .mockImplementation((pid, signal) => (signal === 0 ? ask(pid, 0) : (killed = true)))
       let nodeOwner = { ...owner }
       vi.spyOn(DaemonClient.prototype, 'getDaemonIdentity').mockImplementation(() => nodeOwner)
       vi.spyOn(launchJob, 'buildMacDaemonLaunchJob').mockImplementation((options, bundle) => {
@@ -171,7 +204,7 @@ describe('on macOS', () => {
 
       expect(result.kind).toBe('launched')
       expect(runtimes).toEqual(['bun-jit', 'node'])
-      expect(kill.mock.calls).toEqual([[4242, 'SIGKILL']])
+      expect(kill.mock.calls.filter(([, signal]) => signal !== 0)).toEqual([[4242, 'SIGKILL']])
       await expect(readFile(getDaemonPidPath(directory))).rejects.toThrow('ENOENT')
       expect(callsTo('bootout')).toHaveLength(1)
       expect(callsTo('bootstrap')).toHaveLength(2)

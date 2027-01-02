@@ -7,14 +7,15 @@ import {
   jiraGetIssueForTarget,
   jiraUpdateIssueForTarget
 } from '@/runtime/jira/runtime-jira-detail-client'
-import type { JiraIssue, JiraMutationResult } from '../../../../../../shared/jira/jira-types'
+import type { JiraIssue, JiraMutationResult } from '#shared/jira/jira-types'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { JiraIssueMetadataBar, JiraIssueWorkspaceHeader } from './jira-issue-workspace-chrome'
 import { JiraIssueCommentComposer, JiraIssueWorkspaceContent } from './jira-issue-workspace-content'
 import { useJiraIssueWorkspaceActions } from './jira-issue-workspace-actions'
@@ -27,6 +28,7 @@ import { editedJiraIssueFields } from './jira-issue-workspace-hydration'
 import { enqueueJiraIssueMutation, jiraIssueRequestScope } from './jira-issue-mutation-queue'
 import { useJiraIssueMutationState } from './use-jira-issue-mutation-state'
 import { useJiraIssueWorkspaceData } from './use-jira-issue-workspace-data'
+import { useJiraIssueTitleDraft } from './use-jira-issue-title-draft'
 import { useJiraIssueCommentSubmission } from './use-jira-issue-comment-submission'
 import { appStoreActions } from '@/store/actions'
 type JiraIssueWorkspaceProps = {
@@ -43,6 +45,8 @@ export default function JiraIssueWorkspace({
   sourceContext
 }: JiraIssueWorkspaceProps): React.JSX.Element {
   const t = useTranslate()
+  // Closed, the sheet stays mounted, and must not start the bot listing.
+  const hasReachableBot = useHasReachableBot(useBotsEnabled() && issue !== null)
   const settings = useAppStoreKey('settings')
   const owner = useMemo(
     () => (sourceContext ? taskSourceRuntimeTarget(sourceContext) : defaultScopeHost(settings)),
@@ -69,18 +73,20 @@ export default function JiraIssueWorkspace({
     labelsSource,
     loadedRequestKeyRef,
     optimisticCommentsRef,
-    pendingField,
+    pendingFields,
     priorities,
     requestIdRef,
     setFullIssue,
     setLabelsDraft,
     setLabelsSource,
-    setPendingField,
-    setTitleDraft,
-    titleDraft,
+    setPendingFields,
     unsentComment
   } = useJiraIssueWorkspaceData({ issue, owner, requestKey })
   const displayed = fullIssue ?? issue
+  const { titleDraft, setTitleDraft, titleSaving, sendTitle } = useJiraIssueTitleDraft(
+    requestKey,
+    displayed?.title
+  )
   const siteId = displayed?.siteId ?? undefined
   const metadataKey = JSON.stringify([
     sourceContext ? getTaskSourceCacheScope(sourceContext) : owner,
@@ -101,7 +107,6 @@ export default function JiraIssueWorkspace({
     displayed,
     editedFieldsRef,
     setFullIssue,
-    setTitleDraft,
     setLabelsDraft,
     setLabelsSource,
     onStatusSettled: () => displayed && void loadTransitions(displayed, requestIdRef.current),
@@ -113,7 +118,7 @@ export default function JiraIssueWorkspace({
       updates: Parameters<typeof jiraUpdateIssueForTarget>[2],
       optimistic?: Partial<JiraIssue>
     ): Promise<JiraMutationResult> => {
-      if (!displayed || pendingField || !requestKey) {
+      if (!displayed || pendingFields.has(field) || !requestKey) {
         return {
           ok: false,
           error: translate(
@@ -122,7 +127,8 @@ export default function JiraIssueWorkspace({
           )
         }
       }
-      setPendingField(field)
+      // Changes to other fields wait in the issue's queue instead of being dropped.
+      setPendingFields((current) => new Set(current).add(field))
       const previous = displayed
       const requestId = requestIdRef.current
       for (const editable of optimistic ? editedJiraIssueFields(optimistic) : []) {
@@ -154,7 +160,7 @@ export default function JiraIssueWorkspace({
         return { ok: false, error: message }
       } finally {
         if (requestId === requestIdRef.current) {
-          setPendingField(null)
+          setPendingFields((current) => new Set([...current].filter((name) => name !== field)))
         }
       }
     },
@@ -162,12 +168,12 @@ export default function JiraIssueWorkspace({
       displayed,
       editedFieldsRef,
       patchJiraIssue,
-      pendingField,
+      pendingFields,
       mutationContextKey,
       owner,
       requestIdRef,
       requestKey,
-      setPendingField,
+      setPendingFields,
       siteId,
       sourceContext
     ]
@@ -178,6 +184,7 @@ export default function JiraIssueWorkspace({
     labelsDraft,
     labelsSource,
     setTitleDraft,
+    sendTitle,
     setLabelsDraft,
     setLabelsSource,
     mutateIssue
@@ -211,17 +218,19 @@ export default function JiraIssueWorkspace({
               displayed={displayed}
               issueLoading={issueLoading}
               onUse={onUse}
+              hasReachableBot={hasReachableBot}
               onClose={onClose}
             />
 
             <JiraIssueMetadataBar
               key={metadataKey}
               displayed={displayed}
-              pendingField={pendingField}
+              pendingFields={pendingFields}
               transitions={transitions}
               transitionsLoading={transitionsLoading}
               transitionsError={transitionsError}
               reloadTransitions={() => void loadTransitions(displayed, requestIdRef.current)}
+              issueScope={requestKey}
               priorities={priorities}
               sourceContext={sourceContext}
               owner={owner}
@@ -234,16 +243,18 @@ export default function JiraIssueWorkspace({
               imageTarget={owner}
               titleDraft={titleDraft}
               setTitleDraft={setTitleDraft}
+              titleSaving={titleSaving}
               labelsDraft={labelsDraft}
               setLabelsDraft={setLabelsDraft}
               handleSaveTitle={handleSaveTitle}
               handleSaveLabels={handleSaveLabels}
-              pendingField={pendingField}
+              pendingFields={pendingFields}
               comments={comments}
               commentsError={commentsError}
               commentsLoading={commentsLoading}
               retryComments={() => void loadComments(displayed, requestIdRef.current)}
               onUse={onUse}
+              hasReachableBot={hasReachableBot}
               actionItems={actionItems}
             />
 

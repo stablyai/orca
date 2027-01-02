@@ -2,15 +2,15 @@ import { selectTaskMembers } from './select-task-members'
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Store } from '../../../persistence/loading-store/store'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type {
   TaskFolderMemberCheckout,
   TaskFolderRecord
-} from '../../../../shared/project/task-folder/task-folder-types'
+} from '#shared/project/task-folder/task-folder-types'
 import {
   copyCompanionIncludedFiles,
   copyWorktreeIncludedFiles,
@@ -22,6 +22,7 @@ import {
   runTaskFolderGit,
   type TaskFolderRollbackItem
 } from './task-folder-git'
+import type { CompanionRepo } from '../../../workspaces/creation/worktree-create-candidates'
 import { linkNestedCompanion } from './link-nested-companion'
 import { assignUniqueSegments } from './member-folder-names'
 
@@ -44,20 +45,15 @@ export type ProjectMultiMemberWorktreePlan = {
 
 /** Returns a multi-member plan for Git-rooted projects with 2+ members, or plain-folder projects with 1+ Git member. */
 export function resolveProjectPrimaryMembersForWorktree(
-  store: {
-    getProjects?: Store['getProjects']
-    getProjectHostSetups?: Store['getProjectHostSetups']
-    getRepos?: Store['getRepos']
-    getRepo: Store['getRepo']
-  },
+  store: Pick<Store, 'getProjects' | 'getProjectHostSetups' | 'getRepos' | 'getRepo'>,
   repo: Repo,
   { selectedGitMemberIds }: { selectedGitMemberIds?: readonly string[] } = {}
 ): ProjectMultiMemberWorktreePlan | null {
   const anchorHostId = getRepoExecutionHostId(repo)
   const setup = store
-    .getProjectHostSetups?.()
+    .getProjectHostSetups()
     .find((entry) => entry.repoId === repo.id && (!entry.hostId || entry.hostId === anchorHostId))
-  const project = setup && store.getProjects?.().find((entry) => entry.id === setup.projectId)
+  const project = setup && store.getProjects().find((entry) => entry.id === setup.projectId)
   const members = selectTaskMembers(repo, project?.members, selectedGitMemberIds)
   const folderAnchor = isFolderRepo(repo)
   if (!project || !members || (!folderAnchor && members.length <= 1 && !selectedGitMemberIds)) {
@@ -74,7 +70,7 @@ export function resolveProjectPrimaryMembersForWorktree(
   for (const member of members) {
     const linkedRepo = member.repoId
       ? (store
-          .getRepos?.()
+          .getRepos()
           .find(
             (candidate) =>
               candidate.id === member.repoId && getRepoExecutionHostId(candidate) === anchorHostId
@@ -141,9 +137,17 @@ export function resolveProjectPrimaryMembersForWorktree(
   return { projectId: project.id, anchor, companions }
 }
 
-/** Git companions check out the anchor's branch name, so one repo's stored spelling must not shape it. */
-export function hasGitCompanion(plan: ProjectMultiMemberWorktreePlan | null): boolean {
-  return plan?.companions.some((companion) => companion.kind === 'git') === true
+/** Repos that check out the anchor's generated branch name, so it must suit them all; none for a chosen name. */
+export function companionsSharingBranchName(
+  plan: ProjectMultiMemberWorktreePlan | null,
+  request: { branchNameOverride?: string; memberBaseBranches?: Record<string, string> }
+): CompanionRepo[] {
+  return (request.branchNameOverride ? [] : (plan?.companions ?? []))
+    .filter((companion) => companion.kind === 'git')
+    .map(({ memberId, sourcePath, defaultBaseBranch }) => ({
+      path: sourcePath,
+      baseBranch: request.memberBaseBranches?.[memberId]?.trim() || defaultBaseBranch
+    }))
 }
 
 export async function materializeCompanionMembersForWorktree(args: {

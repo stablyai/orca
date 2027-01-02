@@ -1,5 +1,6 @@
 import type { ClipboardEvent, HTMLAttributes, ReactNode, Ref } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { copyNativeChatSelection } from '../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatJumpToLatest } from './viewport/scroll/NativeChatJumpToLatest'
 import {
@@ -58,6 +59,7 @@ export function NativeChatTranscriptViewport({
             container, so the scroller's 100cqi is its own outer width in every host. */}
         <div
           onCopy={copyNativeChatTranscriptSelection}
+          data-transcript-controls=""
           className="relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1 [container-type:inline-size]"
         >
           <div
@@ -73,6 +75,7 @@ export function NativeChatTranscriptViewport({
               {children}
             </NativeChatTranscriptScrollContext.Provider>
           </div>
+          {isMacPlatform() && <div data-native-chat-end-fade aria-hidden="true" />}
           {overlays}
           <NativeChatJumpToLatest visible={showJump} onJump={onJump} />
         </div>

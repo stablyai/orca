@@ -163,6 +163,8 @@ export type Worktree = {
   baseRef?: string
   /** Remote/branch Orca should publish review commits to when it created this worktree. */
   pushTarget?: GitPushTarget
+  /** Branch checked out when the review was linked; `pushTarget.localBranchName` wins over it. */
+  reviewLinkBranch?: string
   /** Path-derived worktree ids this worktree had before folder renames. */
   priorWorktreeIds?: string[]
   workspaceStatus?: WorkspaceStatus
@@ -308,4 +310,8 @@ export type DetectedWorktreeListResult = {
   removedInOrca?: string[]
   /** Archived without a checkout: they keep their unsaved texts until they are restored. */
   archivedInOrca?: string[]
+  /** Not listed, but not proven removed either: what is saved for them stays. */
+  keptWorktreeIds?: string[]
+  /** Window only: which host's listing named each kept one, since hosts can share a repo id. */
+  keptWorktreeIdsByHost?: Partial<Record<ExecutionHostId, string[]>>
 }

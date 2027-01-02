@@ -1,13 +1,11 @@
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { decodeWslBase64Payload } from '../../../codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader'
-import {
-  readWslDistroRunningState,
-  type WslDistroRunningState
-} from '../../../wsl/discovery/wsl-background-distro-gate'
 import { runWslProcess, type WslResult, type WslSpec } from '../../../wsl/execution/wsl-runner'
+import { usageReadError } from '../../service/target-usage-read-error'
+import { stoppedWslUsageReason } from '../../../wsl/discovery/wsl-stopped-usage-read'
 import { readCopilotCliUserCache } from './copilot-cli-config'
 import { fetchCopilotRateLimits, resolveCopilotUsage } from './copilot-fetcher'
 import { COPILOT_LOGIN_FIELDS_FUNCTIONS, parseCopilotLoginFields } from './copilot-wsl-login-fields'
@@ -19,7 +17,7 @@ const MAX_FILE_BYTES = 256 * 1024
 // Why one process: the sign-in's login and host fields and the CLI's usage cache return in one
 // wsl.exe call; nothing else in config.json leaves the distro. loginPath 'none' sources no
 // profile, so only the CLI's default $HOME locations are read.
-export const COPILOT_WSL_READ_SCRIPT = `
+const COPILOT_WSL_READ_SCRIPT = `
 ${COPILOT_LOGIN_FIELDS_FUNCTIONS}
 file_size() {
   stat -L -c %s -- "$1" 2>/dev/null || stat -L -f %z -- "$1" 2>/dev/null || echo ${MAX_FILE_BYTES + 1}
@@ -38,8 +36,8 @@ fi
 exit 0
 `
 
-export type CopilotWslDeps = {
-  runningState: (distro: string) => Promise<WslDistroRunningState>
+type CopilotWslDeps = {
+  stoppedReason: typeof stoppedWslUsageReason
   run: (
     spec: WslSpec
   ) => Promise<Pick<WslResult, 'code' | 'stdout' | 'timedOut' | 'outputTruncated'>>
@@ -47,7 +45,7 @@ export type CopilotWslDeps = {
 }
 
 const defaultDeps: CopilotWslDeps = {
-  runningState: (distro) => readWslDistroRunningState(distro),
+  stoppedReason: stoppedWslUsageReason,
   run: runWslProcess,
   resolve: resolveCopilotUsage
 }
@@ -107,27 +105,35 @@ function describeForDistro(
 }
 
 /**
- * The Copilot CLI account signed in inside one WSL distro and its AI credits. Null when the distro
- * is not running, so a usage read never boots it. AI credits belong to the GitHub account, so the
+ * The Copilot CLI account signed in inside one WSL distro and its AI credits. An error when the
+ * distro is not running, so a usage read never boots it. AI credits belong to the GitHub account, so the
  * quota is fetched with this computer's `gh` only when it is signed in to that same login;
  * otherwise the distro CLI's own cached snapshot (or an honest unavailable reading) is used.
  */
-export async function readWslCopilotUsage(
+async function readWslCopilotUsage(
   distro: string,
   signal: AbortSignal,
   deps: CopilotWslDeps = defaultDeps
 ): Promise<ProviderRateLimits | null> {
-  if ((await deps.runningState(distro)) !== 'running' || signal.aborted) {
-    return null
-  }
+  let stoppedReason: string | null = null
   const result = await deps.run({
     script: COPILOT_WSL_READ_SCRIPT,
     distro,
     loginPath: 'none',
     timeoutMs: 10_000,
     maxOutputBytes: 4 * MAX_FILE_BYTES,
-    signal
+    signal,
+    canStart: async () => {
+      stoppedReason = await deps.stoppedReason(distro, { startedAfter: performance.now() })
+      return stoppedReason === null
+    }
   })
+  if (signal.aborted) {
+    return null
+  }
+  if (stoppedReason !== null) {
+    return usageReadError('copilot', stoppedReason)
+  }
   if (result.code !== 0 || result.timedOut || result.outputTruncated) {
     throw new Error(`Could not read the GitHub Copilot CLI sign-in in WSL (${distro}).`)
   }

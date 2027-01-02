@@ -1,3 +1,4 @@
+import type { ClaudeWorkMove } from '../../child-work/claude-running-step'
 import * as dispatchInput from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { withClaudeMcpAppContext } from '../mcp-apps/claude-mcp-apps'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
@@ -10,6 +11,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import { admitClaudeModelCommand, type ClaudeModelCommand } from '../turns/claude-model-command'
 import type { ClaudeLateDispatchSettlement } from '../turns/claude-replay-turn-resolution'
 import {
   ClaudeDispatchContentError,
@@ -32,7 +34,10 @@ import {
   type SubmissionRejectionFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { claudeUserMessageWasProvablyUnwritten } from '../../sdk-transport/claude-agent-sdk-user-message-queue'
+import {
+  claudeUnwrittenUserMessageError,
+  claudeUserMessageWasProvablyUnwritten
+} from '../../sdk-transport/claude-agent-sdk-user-message-queue'
 import { AgentSessionPreDispatchError } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-operation-settlement'
 import * as optionErrors from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { ClaudeControlRequestError } from '../../sdk-transport/claude-agent-sdk-control-requests'
@@ -139,7 +144,11 @@ export async function dispatchClaudeTurn(
     body: AgentJournalMessageItem
     sentUuid?: string
   },
-  beforeDispatch?: (readSkill?: SkillReader) => Promise<{ steers: boolean }>
+  /** `moveWork` is set for a steer. */
+  beforeDispatch?: (readSkill?: SkillReader) => Promise<{
+    moveWork?: ClaudeWorkMove
+    modelCommand?: ClaudeModelCommand
+  }>
 ): Promise<AgentSessionDispatchOutcome> {
   let expanded: Awaited<ReturnType<typeof withClaudeMcpSkill>>
   try {
@@ -228,28 +237,57 @@ export async function dispatchClaudeTurn(
     })
   const prepareInput = beforeDispatch ?? readSkill
   const pending = { replay: prepareInput ? undefined : arm() }
+  let onceWritten = () => {}
   const authorize = prepareInput
     ? async () => {
         checkTarget()
         const prepared = beforeDispatch ? await beforeDispatch(readSkill) : await readSkill?.()
-        await admission.admitStructuredAgentSessionInput(input.admitFreshInput, () => {
-          checkTarget()
-          pending.replay = arm()
-          if (prepared?.steers) {
-            // `now` ends the running step at once; its open turn carries on with this message. It
-            // would also abort and restart Claude's compaction, so `next` joins the request after
-            // the summary. Read at commit, after admission's wait, so the write sees current state.
-            message.priority =
-              session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
-                ? 'next'
-                : 'now'
-            pending.replay.waiter.steers = true
+        const { moveWork, modelCommand } = prepared ?? {}
+        const checkConnection = () => {
+          if (session.connection.closed || session.connection.faulted) {
+            throw claudeUnwrittenUserMessageError(new Error('Claude connection closed'))
           }
-        })
+          checkTarget()
+        }
+        await admission.admitStructuredAgentSessionInput(
+          input.admitFreshInput,
+          () => {
+            checkConnection()
+            pending.replay = arm()
+            if (
+              modelCommand &&
+              admitClaudeModelCommand(session, modelCommand, pending.replay.waiter)
+            ) {
+              input.onModelCommandAdmitted?.()
+            }
+            if (moveWork) {
+              // `now` ends the running step at once; its open turn carries on with this message. `next`
+              // lets a step that would lose something end first. `now` would also abort and restart
+              // Claude's compaction, so `next` joins the request after the summary. Read at commit,
+              // after admission's wait, so the write sees current state.
+              const { step } = session.childWork
+              const waits = step.wouldLose(input.sentNow === true)
+              if (waits) {
+                onceWritten = () => step.endSooner(moveWork)
+              }
+              message.priority =
+                waits ||
+                (session.compacting &&
+                  claudeNextJoinsCompactedRequest(session.translator?.cliVersion))
+                  ? 'next'
+                  : 'now'
+              pending.replay.waiter.steers = true
+            }
+          },
+          checkConnection
+        )
       }
     : undefined
   try {
-    await session.connection.send(message, authorize)
+    await (authorize
+      ? session.connection.send(message, authorize)
+      : session.connection.send(message))
+    onceWritten()
   } catch (error) {
     const replay = pending.replay
     if (!replay) {
@@ -278,12 +316,13 @@ export async function dispatchClaudeTurn(
         return {
           state: 'rejected',
           ...claudeDispatchRejection(
-            agentSessionFailureFact(
-              'providerRejected',
-              error.cause instanceof ClaudeControlRequestError
-                ? { detail: providerDiagnostic(error.message, 'person') }
-                : {}
-            )
+            error.rejection ??
+              agentSessionFailureFact(
+                'providerRejected',
+                error.cause instanceof ClaudeControlRequestError
+                  ? { detail: providerDiagnostic(error.message, 'person') }
+                  : {}
+              )
           )
         }
       }

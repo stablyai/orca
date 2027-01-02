@@ -49,12 +49,7 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
         this.deps.catalog.folderWorkspaceToResolvedWorktree(workspace),
       resolveLaunchScope: (...args) =>
         this.deps.catalog.resolveTerminalWorkspaceLaunchScope(...args),
-      readSetupTrust: () =>
-        readUnattendedSetupTrustContext({
-          getCommittedTrustedOrcaHooks: () => this.deps.commands.getCommittedTrustedOrcaHooks(),
-          getUIState: () => this.deps.commands.getUIState(),
-          listRepos: () => this.deps.catalog.listRepos()
-        }),
+      readSetupTrust: () => readUnattendedSetupTrustContext(this.deps.commands, this.deps.catalog),
       waitForSetup: (handle, signal) => this.waitForSetupTerminalCompletion(handle, signal)
     },
     this.createdWorktreeTerminals
@@ -122,7 +117,10 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
     args: Parameters<typeof provisionWorktreeTerminals>[1],
     createdWorktree?: Worktree
   ): Promise<{ setupSpawned: boolean; setupTerminalHandle: string | null; failed?: true }> {
-    return provisionWorktreeTerminals(this.terminalProvisioningHost(createdWorktree), args)
+    return provisionWorktreeTerminals(
+      this.terminalProvisioningHost(createdWorktree, args.onProvisionedTerminal),
+      args
+    )
   }
 
   waitForSetupTerminalCompletion(
@@ -160,12 +158,18 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
     )
   }
 
-  private terminalProvisioningHost(createdWorktree?: Worktree): WorktreeTerminalProvisioningHost {
+  private terminalProvisioningHost(
+    createdWorktree?: Worktree,
+    onProvisionedTerminal?: (handle: string) => void
+  ): WorktreeTerminalProvisioningHost {
     const { host, records, ptyHost, launches, workers, workspaces } = this.deps
     return {
       canSpawn: () => Boolean(ptyHost.ptyController?.spawn),
-      createTerminal: (selector, options) =>
-        launches.createTerminal(selector, options, createdWorktree),
+      createTerminal: async (selector, options) => {
+        const terminal = await launches.createTerminal(selector, options, createdWorktree)
+        onProvisionedTerminal?.(terminal.handle)
+        return terminal
+      },
       setTabTitle: (handle, title) => workspaces.provisionedTabs.setTitle(handle, title),
       setTabColor: (handle, color) => workspaces.provisionedTabs.setColor(handle, color),
       getSetupTerminalTitle: () => host.inputs.getSetupTerminalTitle(),

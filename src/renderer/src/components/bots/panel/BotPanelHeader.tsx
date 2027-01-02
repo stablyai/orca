@@ -14,11 +14,12 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { updateBot } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
-import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotNow } from '../../../../../shared/bots/needs-you/bot-now'
 import { lookedDay } from '../../../../../shared/bots/look-around/bot-look-around'
@@ -26,7 +27,7 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import type { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from '../core/bot-presentation'
-import { setBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
+import { botSettingsKey, setBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotPictureButton } from '../avatars/BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from '../sidebar/rows/BotRowActivityLine'
@@ -43,7 +44,7 @@ import { appStoreActions } from '@/store/actions'
 type BotNowCounts = Pick<BotNow, 'needsYou' | 'working'>
 
 /** What the bot runs next, for the header's Idle line. */
-export type BotNextRun = { name: string; at: number }
+type BotNextRun = { name: string; at: number }
 
 /** Its automations, for the header's line while its own chat is quiet. */
 export type BotQuietFacts = {
@@ -156,7 +157,6 @@ export function BotPanelHeader({
   quiet = NOTHING_RUNS,
   picture,
   offline = false,
-  readOnly = false,
   search = null,
   filter = null
 }: {
@@ -167,14 +167,13 @@ export function BotPanelHeader({
   picture: ReturnType<typeof useBotPictureSetting>
   /** Its server is down: only the gear stays on, so its settings say what is unavailable. */
   offline?: boolean
-  /** A shared agent seen by a teammate: its settings and actions stay with its owner. */
-  readOnly?: boolean
   /** The Items search toggle, before the filter. */
   search?: React.ReactNode
   /** The Items filter, before the gear. */
   filter?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const readOnly = useBotAccess(bot) === 'use'
   const home = useAppStore((state) =>
     selectFolderWorkspaceOnHost(state, bot.folderWorkspaceId, bot.hostId)
   )
@@ -183,7 +182,7 @@ export function BotPanelHeader({
   const setRightSidebarTab = appStoreActions.setRightSidebarTab
   // Settings open in Activity's place, so the gear works from any tab showing this header.
   const openSettings = (): void => {
-    setBotSettingsPlace('panel', { botId: bot.id, page: null })
+    setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
     setRightSidebarTab('bot-activity')
   }
   // Running work is already said on the line under the name, so the picture's corner stays empty.
@@ -260,6 +259,7 @@ function BotPanelHeaderActions({
   const t = useTranslate()
   const moreLabel = t('bots.panel.more', 'More')
   const { sharing, setSharing, sharingOffered } = useBotPanelSharing()
+  const owner = useBotAccess(bot) === 'owner'
   return (
     <>
       <Tooltip>
@@ -293,7 +293,7 @@ function BotPanelHeaderActions({
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
-            {sharingOffered ? (
+            {owner && sharingOffered ? (
               <DropdownMenuItem onSelect={() => setSharing('people')}>
                 <UserPlus />
                 {t('bots.teamShare.shareWithTeammates', 'Share with teammates…')}
@@ -309,13 +309,15 @@ function BotPanelHeaderActions({
               {bot.paused ? <Play /> : <Pause />}
               {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setSharing('copy')}>
-              <Share2 />
-              {sharingOffered
-                ? t('bots.share.shareCopy', 'Send a copy…')
-                : t('bots.share.shareBot', 'Share bot…')}
-            </DropdownMenuItem>
-            {folderPath ? (
+            {owner ? (
+              <DropdownMenuItem onSelect={() => setSharing('copy')}>
+                <Share2 />
+                {sharingOffered
+                  ? t('bots.share.shareCopy', 'Send a copy…')
+                  : t('bots.share.shareBot', 'Share bot…')}
+              </DropdownMenuItem>
+            ) : null}
+            {owner && folderPath ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => void copyPathText(folderPath)}>

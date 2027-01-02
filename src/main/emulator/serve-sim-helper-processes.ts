@@ -1,10 +1,10 @@
 import { execFile } from 'node:child_process'
 import { platform } from 'node:os'
-import { commandContainsToken } from '../../shared/shell/command-resolution/command-token-scanner'
-import { iterateProcessOutputLines } from '../../shared/process-observation/process-output-field-scanner'
-import { PS_MAX_BUFFER_BYTES } from '../../shared/process-observation/tables/process-table-snapshot'
+import { commandContainsToken } from '#shared/shell/command-resolution/command-token-scanner'
+import { iterateProcessOutputLines } from '#shared/process-observation/process-output-field-scanner'
+import { PS_MAX_BUFFER_BYTES } from '#shared/process-observation/tables/process-table-snapshot'
 
-export type ServeSimHelperProcess = {
+type ServeSimHelperProcess = {
   pid: number
   command: string
 }
@@ -45,7 +45,7 @@ function isServeSimHelperCommand(command: string): boolean {
   )
 }
 
-export function parseServeSimHelperProcesses(psOutput: string): ServeSimHelperProcess[] {
+function parseServeSimHelperProcesses(psOutput: string): ServeSimHelperProcess[] {
   const helpers: ServeSimHelperProcess[] = []
   for (const line of iterateProcessOutputLines(psOutput)) {
     const match = /^\s*(\d+)\s+(.+)$/.exec(line)

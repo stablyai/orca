@@ -4,7 +4,7 @@ import {
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemStatus
-} from '../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
 import type { BotItemLinkInput } from './bot-items-input'
 import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
@@ -32,9 +32,27 @@ export class BotItemsTables {
     return row ? statusOf(row.status) : null
   }
 
-  byNumber(n: number): BotItemRecord | null {
-    const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`).get(n)
-    return row ? itemRecordOf(row) : null
+  /** The item that number names; said in the chat or item of a bot that moved here (`saidBy`), what it named
+   *  on the computer it was written on (bot-items-move.ts). */
+  byNumber(n: number, saidBy?: string): BotItemRecord | null {
+    const { item: columns } = this.columns
+    const row = this.db
+      .prepare(
+        saidBy === undefined
+          ? `SELECT ${columns} FROM items WHERE number = ?`
+          : `SELECT ${columns}, EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'item_old_numbers') AS moved
+             FROM (SELECT 1) LEFT JOIN items ON number = ?`
+      )
+      .get(n)
+    const item = row?.uid ? itemRecordOf(row) : null
+    if (saidBy === undefined || !row?.moved || item?.ownerBotId === saidBy) {
+      return item
+    }
+    const old = this.db
+      .prepare('SELECT uid FROM item_old_numbers WHERE bot_id = ? AND number = ?')
+      .get(saidBy, n)
+    // Gone from this computer, it is no other item.
+    return old ? this.get(String(old.uid)) : item
   }
 
   /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
@@ -126,6 +144,9 @@ export function assertBotItemAttach(
   links: readonly BotItemLinkInput[],
   startedBy: (dispatchId: string) => string | null
 ): void {
+  if (links.some((link) => link.kind === 'item' && link.ref === String(item.number))) {
+    throw new BotItemError('invalid_argument', `Item ${item.number} can't wait for itself.`)
+  }
   if (actor.kind === 'bot' && actor.botId !== item.ownerBotId) {
     const other = links.find(
       (link) => link.kind === 'dispatch' && startedBy(link.ref) !== actor.botId

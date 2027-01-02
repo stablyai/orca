@@ -1,8 +1,8 @@
 import type {
   AgentJournalCursor,
   AgentJournalItemIdentity
-} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalQueueReopenCause,
   JournalReopenFloor
@@ -14,6 +14,7 @@ import type {
   JournalShutdownCutInput,
   JournalCommandSettlementInput,
   JournalCommandOpenInput,
+  JournalHandoverClaimInput,
   JournalHandoverInput,
   JournalItemAppendInput,
   JournalItemAppendOptions,
@@ -37,7 +38,7 @@ import type { JournalWriterCommit } from '../writing/journal-writer-changes'
 import { isAssistantOutputWrite } from '../writing/journal-writer-command'
 import type { JournalOperationReceipt } from '../writing/journal-row-writer'
 import type { JournalWriterStep, JournalStepsResult } from '../writing/journal-writer-step'
-import type { StoppedHistoryDelivery } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import type { StoppedHistoryDelivery } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { JournalWriterSettled } from '../journal-sql-failure'
 import { restoreJournalSqlFailure } from '../journal-sql-failure'
 import { claimJournalAutomaticSubmission } from '../submissions/journal-sql-automatic-submission'
@@ -45,11 +46,11 @@ import type {
   JournalAutomaticAdmit,
   JournalAutomaticSelection
 } from '../journal-automatic-submission'
-import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { JournalRewindCut } from '../rewind/journal-domain-rewind-cut'
-import type { AgentSessionQueueBatch } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueueBatch } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { JournalCurrentWorkAuthority } from '../status/journal-observer-read'
 
 /**
@@ -223,9 +224,16 @@ export abstract class SqlJournalAppends {
     fence: number,
     capture: () => JournalCurrentWorkAuthority,
     receipt?: JournalOperationReceipt,
-    picksApply = false
+    picksApply = false,
+    teammatesMayRun = false
   ): Promise<AgentJournalCursor> {
-    const operation = { kind: 'queue-batch' as const, batch, clientMessageId, fence }
+    const operation = {
+      kind: 'queue-batch' as const,
+      batch,
+      clientMessageId,
+      fence,
+      ...(teammatesMayRun ? { teammatesMayRun: true as const } : {})
+    }
     return this.answerOf(
       this.write(picksApply ? { ...operation, picksApply: true } : operation, () => ({
         facts: { send: capture() },
@@ -271,10 +279,13 @@ export abstract class SqlJournalAppends {
 
   async prepareHandover(
     input: JournalHandoverInput
-  ): Promise<{ carried: StoppedHistoryDelivery | null; personal: boolean }> {
-    const { value } = await this.write({ kind: 'handover', input })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handover returns the delivery and admission from the same dispatch read.
-    return value as { carried: StoppedHistoryDelivery | null; personal: boolean }
+  ): Promise<{ carried: StoppedHistoryDelivery | null; personal: boolean; at: number }> {
+    return this.answerOf(this.write({ kind: 'handover', input }))
+  }
+
+  /** Marks the send handed over; false when this attempt was settled or withdrawn meanwhile. */
+  claimHandover(input: JournalHandoverClaimInput): Promise<boolean> {
+    return this.answerOf(this.write({ kind: 'handover', input }))
   }
 
   async openCommand(input: JournalCommandOpenInput): Promise<JournalCommandOpenResult> {

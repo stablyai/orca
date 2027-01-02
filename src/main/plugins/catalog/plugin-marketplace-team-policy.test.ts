@@ -2,19 +2,24 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import type { OrcaCloudCapabilities } from '#shared/orca-profiles/orca-cloud-capabilities'
 import {
   OFFICIAL_MARKETPLACE_GIT_SOURCE,
   pluginMarketplaceListingSchema
-} from '../../../shared/plugins/catalog/plugin-marketplace'
-import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalog/plugin-install-link'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '#shared/plugins/catalog/plugin-install-link'
 import { PluginMarketplaceService } from './plugin-marketplace-service'
 import { PluginMarketplaceStore } from './plugin-marketplace-store'
+import { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 
 it('protects managed catalogs from both governing teams and blocks excluded sources', async () => {
   const pluginsDataDir = await mkdtemp(join(tmpdir(), 'orca-plugin-policy-'))
   const store = new PluginMarketplaceStore(pluginsDataDir)
   const community = COMMUNITY_MARKETPLACE_GIT_SOURCE
+  const communitySsh443 = {
+    ...community,
+    url: 'ssh://git@ssh.github.com:443/StablyAI/orca-community-plugins.git'
+  }
   const member = { ...community, url: 'https://git.example.com/member/catalog.git' }
   const internal = {
     kind: 'git',
@@ -52,6 +57,7 @@ it('protects managed catalogs from both governing teams and blocks excluded sour
     expect(marketplace.allowsSource({ ...community, ref: 'member-branch' })).toBe(false)
 
     capabilities.flags['plugins.community'] = true
+    expect(marketplace.allowsSource(communitySsh443)).toBe(true)
     expect((await marketplace.listSources()).map(({ source }) => source.url)).toEqual([
       community.url,
       internal.url,
@@ -59,6 +65,13 @@ it('protects managed catalogs from both governing teams and blocks excluded sour
     ])
     capabilities.flags['plugins.community'] = false
     capabilities.flags['plugins.memberSources'] = true
+    expect(marketplace.allowsSource(communitySsh443)).toBe(false)
+    expect(
+      marketplace.allowsSource({
+        ...community,
+        url: 'ssh://git@ssh.github.com:22/stablyai/orca-community-plugins.git'
+      })
+    ).toBe(true)
     expect((await marketplace.listSources()).map(({ source }) => source.url)).toEqual([
       member.url,
       internal.url,
@@ -71,6 +84,14 @@ it('protects managed catalogs from both governing teams and blocks excluded sour
       community.url,
       member.url
     ])
+
+    await store.addSource({ ...internal, url: 'git@github.com:acme/catalog.git' })
+    expect(
+      await new PluginMarketplaceTeamPolicy().findRepeated(store, {
+        ...internal,
+        url: 'ssh://git@ssh.github.com:443/acme/catalog.git'
+      })
+    ).toBeUndefined()
   } finally {
     await rm(pluginsDataDir, { recursive: true, force: true })
   }

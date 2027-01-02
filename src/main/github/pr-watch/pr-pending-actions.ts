@@ -2,7 +2,7 @@ import type { JournalWriterCommit } from '../../native-chat/agent-session-journa
 // A finished call's PR obligations, saved in the transaction that commits the call, so a crash
 // between the call and its verification loses nothing and nothing older is ever replayed.
 
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
 import type { PRActionOutput } from './pr-action-output'
@@ -17,9 +17,9 @@ import { numberColumn, textColumn } from './pr-watch-sqlite-columns'
 import { hasPRChatActionFrom } from './pr-watch-tables'
 
 /** Workspace and repository resolution may still succeed until then. */
-export const PR_ACTION_RESOLVE_WINDOW_MS = 24 * 60 * 60_000
+const PR_ACTION_RESOLVE_WINDOW_MS = 24 * 60 * 60_000
 /** A push's PR-head check: git's two minutes, plus three for GitHub to show the push. */
-export const PR_ACTION_VERIFY_WINDOW_MS = 5 * 60_000
+const PR_ACTION_VERIFY_WINDOW_MS = 5 * 60_000
 
 /** `done`: verified (its action already saved) or terminal; the row ends when all are. */
 export type PRPendingObligation = (
@@ -225,7 +225,7 @@ export function deferPRPendingAction(
   ).run(nextAttemptAt, row.chatId, row.anchor.itemId)
 }
 
-export function deletePRPendingAction(db: Database.Database, row: PRPendingActionRow): void {
+function deletePRPendingAction(db: Database.Database, row: PRPendingActionRow): void {
   db.prepare('DELETE FROM pr_pending_actions WHERE chat_id = ? AND anchor_item_id = ?').run(
     row.chatId,
     row.anchor.itemId

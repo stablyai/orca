@@ -58,6 +58,8 @@ export type Env = {
   METRICS?: AnalyticsEngineDataset
   // Per-source limit on unauthenticated phone and host data upgrades (Rate Limiting binding).
   PREAUTH_LIMITER?: RateLimit
+  // Switches flipped without a deploy (phone-fallback-switch.ts). Unbound: every switch is off.
+  EDGE_SWITCHES?: KVNamespace
   // Phase 2 admin calls: the director's edge admin key (secret, not its lease key) and its public URL (iss).
   ADMIN_SIGNING_KEY?: string
   ADMIN_ISSUER?: string
@@ -69,6 +71,11 @@ export type Env = {
   ERASE_SIGNING_KEY?: string
   ERASE_SIGNING_KEY_NEXT?: string
   ERASE_ISSUER?: string
+  // Optional third signer for `list-hosts` only (support looking up one user's hosts). A key
+  // that is short or equal to another signer's is ignored, never a config error: this check runs on
+  // every request, and a support key must not be able to stop the relay.
+  LOOKUP_SIGNING_KEY?: string
+  LOOKUP_ISSUER?: string
   // Secret(s) shared with the ingress proxies (secret binding; comma-separated while rotating,
   // current first). Unset or malformed (see ingressConfig): ingress headers are ignored and every
   // request is treated as direct.
