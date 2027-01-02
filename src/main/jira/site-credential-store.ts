@@ -77,10 +77,6 @@ function emptySiteFile(): JiraSiteFile {
   }
 }
 
-export async function hasStoredToken(siteId: string): Promise<boolean> {
-  return tokenFileCache.has(siteId)
-}
-
 function normalizeSite(input: unknown): JiraSite | null {
   if (!input || typeof input !== 'object') {
     return null
