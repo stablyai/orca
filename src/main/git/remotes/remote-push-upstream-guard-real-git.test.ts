@@ -375,6 +375,19 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
       { remote: 'upstream', refspec: 'HEAD:refs/heads/main' }
     ],
     [
+      'pushes to the tracked origin branch of another name when push.default is upstream',
+      'config push.default upstream; switch -q -c my-fix origin/feature',
+      'target',
+      true,
+      { remote: 'origin', refspec: 'HEAD:refs/heads/feature' }
+    ],
+    [
+      'publishes instead of writing origin/main when push.default is upstream',
+      'config push.default upstream; switch -q -c my-fix origin/main; config branch.my-fix.base parent/main',
+      'first-publish',
+      false
+    ],
+    [
       'preserves feature branch publication to a separate fork via HEAD shortcut',
       'switch -q -c feat upstream/main; config branch.feat.pushRemote contributor; config branch.feat.base refs/remotes/upstream/main',
       'target',

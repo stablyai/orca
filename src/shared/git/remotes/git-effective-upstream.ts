@@ -160,9 +160,11 @@ async function resolveEffectiveGitUpstreamForBranch(
     }
 
     // Legacy worktrees tracked origin/main while publishing same-name branches; pull/sync must follow the existing publish branch.
+    // Not where Push goes to the tracked branch itself.
     if (
       configured.remoteName === 'origin' &&
-      (await remoteTrackingRefExists(runGit, configured.remoteName, currentBranchName))
+      (await remoteTrackingRefExists(runGit, configured.remoteName, currentBranchName)) &&
+      !(await resolveConfiguredBranchPushTarget(runGit, currentBranchName))
     ) {
       return {
         upstreamName: `${configured.remoteName}/${currentBranchName}`,

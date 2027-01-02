@@ -243,6 +243,13 @@ export async function resolveConfiguredPushRemote(
   return { remote: normalizedRemote, branchRemote: normalizedBranchRemote, isExplicitPushRemote }
 }
 
+/** Whether plain `git push` updates the branch this one tracks, whatever its name. */
+async function gitPushesToTrackedBranch(runGit: GitCommandRunner): Promise<boolean> {
+  const pushDefault = await getGitConfigValue(runGit, 'push.default')
+  // `tracking` is Git's old name for `upstream`.
+  return pushDefault === 'upstream' || pushDefault === 'tracking'
+}
+
 export async function canPushConfiguredMergeBranchTarget(
   runGit: GitCommandRunner,
   args: {
@@ -261,16 +268,17 @@ export async function canPushConfiguredMergeBranchTarget(
     return true
   }
   // branch.merge belongs to branch.remote; origin and upstream are base remotes, not contributor forks.
+  const isOrigin = pushRemote.remote === 'origin'
   if (
-    pushRemote.remote === 'origin' ||
+    (isOrigin && !(await gitPushesToTrackedBranch(runGit))) ||
     pushRemote.remote === 'upstream' ||
     pushRemote.branchRemote !== pushRemote.remote
   ) {
     return false
   }
-  // Guard default branches on other remotes unless a recorded base on a different remote marks a fork PR.
+  // Guard default branches unless a recorded base on a different remote marks a fork PR.
   return !(
-    !hasBaseRefOnDifferentRemote(baseRef, pushRemote.remote) &&
+    (isOrigin || !hasBaseRefOnDifferentRemote(baseRef, pushRemote.remote)) &&
     (await isRemoteDefaultBranch(runGit, pushRemote.remote, branchRef, { verifyRemoteHead }))
   )
 }
