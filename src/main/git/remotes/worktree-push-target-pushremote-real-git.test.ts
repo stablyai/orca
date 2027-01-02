@@ -250,7 +250,7 @@ it.skipIf(process.platform === 'win32')(
     const [started, gate] = [join(repoPath, 'started'), join(repoPath, 'gate')]
     const branches = ['feature-a', 'feature-b']
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
-    for (const branch of ['stuck', ...branches]) {
+    for (const branch of ['stuck', 'stuck-twin', ...branches]) {
       git('worktree', 'add', '--quiet', '-b', branch, join(repoPath, branch))
     }
     execFileSync('mkfifo', [started, gate])
@@ -259,8 +259,8 @@ it.skipIf(process.platform === 'win32')(
     vi.stubEnv('GIT_SSH_COMMAND', `'${ssh}'`)
     git('config', 'ssh.variant', 'simple')
     git('remote', 'add', 'origin', 'git@github.com:stablyai/orca.git')
-    const setUp = (branchName: string) =>
-      materializeWorktreePushTargetRemote(join(repoPath, branchName), {
+    const setUp = (branchName: string, folder = branchName) =>
+      materializeWorktreePushTargetRemote(join(repoPath, folder), {
         remoteName: 'pr-alice-orca',
         branchName,
         remoteUrl: 'git@github.com:alice/orca.git'
@@ -268,17 +268,19 @@ it.skipIf(process.platform === 'win32')(
 
     const stuck = expect(setUp('stuck')).rejects.toThrow()
     await readFile(started)
-    for (const branch of branches) {
+    for (const branch of ['stuck', ...branches]) {
       git('update-ref', `refs/remotes/pr-alice-orca/${branch}`, 'HEAD')
     }
-    await Promise.all(branches.map(setUp))
+    const twin = expect(setUp('stuck', 'stuck-twin')).rejects.toThrow()
+    await Promise.all(branches.map((branch) => setUp(branch)))
     await writeFile(gate, '')
-    await stuck
+    await Promise.all([stuck, twin])
 
     expect((await execGit(['remote'], repoPath)).stdout).toBe('origin\npr-alice-orca\n')
     for (const branchName of branches) {
       const upstream = ['rev-parse', '--abbrev-ref', `${branchName}@{upstream}`]
       expect((await execGit(upstream, repoPath)).stdout).toBe(`pr-alice-orca/${branchName}\n`)
     }
+    await expect(execGit(['config', 'branch.stuck-twin.remote'], repoPath)).rejects.toThrow()
   }
 )

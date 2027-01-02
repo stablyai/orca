@@ -86,7 +86,7 @@ export async function prepareWorktreePushTarget(
   )
   // Narrow legacy fork remotes opportunistically without adding migration latency to creation.
   if (store && repoId) {
-    void queueConfig(() => migrateForkRemoteRefspecs(repoPath, repoId, store, gitOptions))
+    void migrateForkRemoteRefspecs(repoPath, repoId, store, gitOptions, queueConfig)
   }
   return prepared
 }
@@ -113,6 +113,20 @@ export async function materializeWorktreePushTargetRemote(
     await trackReusedForkBranch(execGit, repoPath, remoteName, branchName)
     return true
   })
+  const key = `${configKey}::${remoteName}::${branchName}`
+  const existing = worktreePushTargetMaterializeInflight.get(key)
+  if (existing) {
+    // Join even when the remote already exists: a failed mint rolls it back, so its error must reach this caller.
+    await existing
+    return materializeWorktreePushTargetRemote(
+      repoPath,
+      target,
+      store,
+      repoId,
+      gitOptions,
+      worktree
+    )
+  }
   if (reused) {
     return adoptExistingForkRemoteForBranch(
       execGit,
@@ -122,20 +136,6 @@ export async function materializeWorktreePushTargetRemote(
       repoId,
       worktree,
       queueConfig
-    )
-  }
-  const key = `${configKey}::${remoteName}::${branchName}`
-  const existing = worktreePushTargetMaterializeInflight.get(key)
-  if (existing) {
-    // Join the mint of the same fork branch, then adopt it; a failed mint rolls back, so propagate its error.
-    await existing
-    return materializeWorktreePushTargetRemote(
-      repoPath,
-      target,
-      store,
-      repoId,
-      gitOptions,
-      worktree
     )
   }
   const promise = prepareWorktreePushTarget(
