@@ -117,11 +117,6 @@ function keepsUnclosedBackticks(runLength: number, prevCh: string, next: string)
   )
 }
 
-/** Normalize a CommonMark reference link label: trim, collapse internal whitespace, lowercase. */
-export function normalizeRefLabel(label: string): string {
-  return label.trim().replace(/\s+/g, ' ').toLowerCase()
-}
-
 /** Where the link or image whose label opens at `openBracket` ends, or -1 when it is plain text. */
 export function linkEndOf(
   text: string,
@@ -136,41 +131,31 @@ export function linkEndOf(
   if (nextCh === '(') {
     const meta = parenMeta.get(labelClose + 1)
     if (meta) {
-      if (meta.angle || meta.afterSpace === -1 || `"'(`.includes(text[meta.afterSpace])) {
-        return meta.close + 1
-      }
-    } else if (
-      labelClose + 2 > lastStopIndex &&
-      TRUNCATED_URL_TAIL.test(text.slice(labelClose + 2))
-    ) {
-      return text.length
+      return meta.angle || meta.afterSpace === -1 || `"'(`.includes(text[meta.afterSpace])
+        ? meta.close + 1
+        : -1
     }
+    const isCutOffUrl =
+      labelClose + 2 > lastStopIndex && TRUNCATED_URL_TAIL.test(text.slice(labelClose + 2))
+    return isCutOffUrl ? text.length : -1
   }
   if (!refDefs?.size) {
     return -1
   }
-  if (nextCh === '[') {
-    const refClose = closeBracket.get(labelClose + 1)
-    // `LINK_REF_DEF` keys cannot contain `]`, so only flat brackets (non-negative close) can match.
-    if (refClose !== undefined && refClose >= 0) {
-      if (refClose === labelClose + 2) {
-        return rawClose >= 0 &&
-          refDefs.has(normalizeRefLabel(text.slice(openBracket + 1, labelClose)))
-          ? refClose + 1
-          : -1
-      }
-      const refLabel = normalizeRefLabel(text.slice(labelClose + 2, refClose))
-      if (refLabel) {
-        return refDefs.has(refLabel) ? refClose + 1 : -1
-      }
-    }
-  }
-  if (rawClose < 0) {
+  const refClose = nextCh === '[' ? closeBracket.get(labelClose + 1) : labelClose
+  // `LINK_REF_DEF` keys cannot contain `]`, so only flat brackets (non-negative close) can match.
+  if (refClose === undefined || refClose < 0) {
     return -1
   }
-  return refDefs.has(normalizeRefLabel(text.slice(openBracket + 1, labelClose)))
-    ? labelClose + 1
-    : -1
+  // `[guide]` and `[guide][]` name their definition themselves; `[^1]` is a footnote mark.
+  const reusesLabel = refClose <= labelClose + 2
+  if (reusesLabel && (rawClose < 0 || text[openBracket + 1] === '^')) {
+    return -1
+  }
+  const refText = reusesLabel
+    ? text.slice(openBracket + 1, labelClose)
+    : text.slice(labelClose + 2, refClose)
+  return refDefs.has(refText.trim().toLowerCase()) ? refClose + 1 : -1
 }
 
 /** Skips a mid-line ATX heading mark (`##`..`######`); -1 when the hashes are text. */

@@ -15,7 +15,7 @@ import {
 } from './markdown-fence-scanner'
 import { createMarkdownIndentedCodeCursor } from './markdown-indented-code-cursor'
 import { findHtmlCommentEnd } from './markdown-plain-delimiters'
-import { normalizeRefLabel, stripInlineMarkdown } from './markdown-plain-inline'
+import { stripInlineMarkdown } from './markdown-plain-inline'
 import {
   appendProse,
   findTableRows,
@@ -49,10 +49,7 @@ export function markdownPlainText(
   for (let i = 0; i < blocks.length; i += 1) {
     const match = !blocks[i].isCode && !tableRows.has(i) ? LINK_REF_DEF.exec(blocks[i].text) : null
     if (match) {
-      const label = normalizeRefLabel(match[1])
-      if (label) {
-        refDefs.add(label)
-      }
+      refDefs.add(match[1].trim().toLowerCase())
     }
   }
   const parts: string[] = []

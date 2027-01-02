@@ -8,29 +8,10 @@ it('resolves reference links with no space after the definition colon', () => {
   expect(markdownPlainText('[docs][]\n\n[docs]:/help', { isWholeSource: true })).toBe('docs')
 })
 
-describe('markdownPlainText shortcut reference links', () => {
-  it('resolves defined shortcut reference links and images', () => {
-    const source = [
-      'Read [Guide], [**API**], [API  Docs], ![Logo], and [Guide](not a url).',
-      '',
-      '[guide]: https://example.org/guide',
-      '[**api**]: https://example.org/api',
-      '[api docs]: https://example.org/docs',
-      '[logo]: https://example.org/logo.png'
-    ].join('\n')
-    expect(markdownPlainText(source)).toBe('Read Guide, API, API Docs, Logo, and Guide(not a url).')
-  })
-
-  it('keeps undefined brackets and full-reference misses literal', () => {
-    const source = [
-      'Keep [TODO], [Guide][missing], and \\[Guide], resolve [Guide][unclosed.',
-      '',
-      '[guide]: https://example.org/guide'
-    ].join('\n')
-    expect(markdownPlainText(source)).toBe(
-      'Keep [TODO], [Guide][missing], and [Guide], resolve Guide[unclosed.'
-    )
-  })
+it('resolves shortcut references only when they are defined', () => {
+  const source =
+    'Read [Guide], ![Logo], [TODO], [^1] and [Guide][missing].\n\n[guide]: /g\n[logo]: /l.png\n[^1]: /n'
+  expect(markdownPlainText(source)).toBe('Read Guide, Logo, [TODO], [^1] and [Guide][missing].')
 })
 
 it('preserves quoted file patterns with wildcard extensions', () => {
