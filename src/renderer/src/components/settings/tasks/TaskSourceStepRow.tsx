@@ -53,7 +53,7 @@ export function TaskSourceStepRow({
   )
 }
 
-/** An open dialog and its typed key belong to one host and pairing: another one closes it. */
+/** An open dialog, its typed key and a pending answer belong to one host and pairing: another one closes it. */
 export function useHostDialogOpen(hostKey: string | undefined) {
   const [open, setOpen] = useState(false)
   const [shownHostKey, setShownHostKey] = useState(hostKey)
@@ -66,14 +66,10 @@ export function useHostDialogOpen(hostKey: string | undefined) {
 
 /** Adds or manages a tracker's key, or retries a picked host that gave no answer. */
 export function TrackerAccessButton(props: {
-  /** Undefined while the app's own store answers for the host. */
   picked: IntegrationCardConnection<unknown, never, never, unknown> | undefined
   connected: boolean
-  addLabel: string
-  manageLabel: string
-  className?: string
-  onAdd: () => void
-  onManage: () => void
+  children: ReactNode
+  onClick: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { picked, connected } = props
@@ -84,16 +80,13 @@ export function TrackerAccessButton(props: {
       type="button"
       size="sm"
       variant={connected ? 'outline' : 'default'}
-      className={props.className}
       hidden={unreachable && !picked?.canRecheck}
       disabled={unreachable ? picked?.rechecking : blocked}
-      onClick={unreachable ? picked?.recheck : connected ? props.onManage : props.onAdd}
+      onClick={unreachable ? picked?.recheck : props.onClick}
     >
       {unreachable
         ? t('auto.components.settings.TasksPane.retryConnection', 'Try again')
-        : connected
-          ? props.manageLabel
-          : props.addLabel}
+        : props.children}
     </Button>
   )
 }

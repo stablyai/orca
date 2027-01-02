@@ -41,17 +41,13 @@ export type LinearApiKeyDialogHost = {
   connect: (apiKey: string) => Promise<LinearConnectResult>
 }
 
-/** Where the picked host keeps its key; this computer's own wording when none is picked. */
 export function linearKeyStorageCopy(
   host: LinearApiKeyDialogHost | undefined,
   t: Translate
 ): React.ReactNode {
   return host?.remote
     ? hostNameLine(
-        (name) =>
-          t('taskProviders.linear.hostKeyStorage', 'This key is stored on {{host}}', {
-            host: name
-          }),
+        (name) => t('taskProviders.linear.hostKeyStorage', 'This key is stored on {{host}}', name),
         host.label
       )
     : t(

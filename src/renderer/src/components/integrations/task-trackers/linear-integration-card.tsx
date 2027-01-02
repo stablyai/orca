@@ -58,8 +58,7 @@ export function LinearIntegrationCard({
   const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
-  // This computer's Linear access is the app's own (Tasks shows it). A server, the default one too,
-  // is read and changed by its own id and pairing.
+  // A server, the default one too, is read and changed by its own id and pairing.
   const ownedByApp = !picked || (picked.kind === 'local' && defaultHost.kind === 'local')
   const ofDefault = useDefaultHostLinearConnection()
   const ofPicked = usePickedHostLinearConnection(

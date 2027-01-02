@@ -27,7 +27,7 @@ export function useTaskSourceProviderReadiness(
   const jiraStatus = useAppStoreKey('jiraStatus')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
-  const picked = usePickedIntegrationConnections()
+  const { linear, jira } = usePickedIntegrationConnections()
   const defaultLinearConnected = useLinearProviderConnected()
   const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
@@ -51,18 +51,15 @@ export function useTaskSourceProviderReadiness(
   const reviewChecking = !reviewUnavailable && review.statuses.ghStatus === 'checking'
   const githubConnected = !reviewUnavailable && review.statuses.ghStatus === 'connected'
   const gitlabConnected = !reviewUnavailable && review.statuses.glabStatus === 'connected'
-  const jiraChecking = picked.jira
-    ? picked.jira.checking
-    : jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked
-  const jiraConnected = !jiraChecking && hasUsableJiraAccess(picked.jira?.status ?? jiraStatus)
-  const jiraUnavailable = Boolean(picked.jira?.unreachableNote)
-  const linearChecking = picked.linear
-    ? picked.linear.checking
-    : linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
-  const linearConnected = picked.linear
-    ? hasUsableLinearAccess(picked.linear.status)
-    : defaultLinearConnected
-  const linearUnavailable = Boolean(picked.linear?.unreachableNote)
+  const jiraChecking =
+    jira?.checking ?? (jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked)
+  const jiraConnected = !jiraChecking && hasUsableJiraAccess(jira?.status ?? jiraStatus)
+  const jiraUnavailable = Boolean(jira?.unreachableNote)
+  const linearChecking =
+    linear?.checking ??
+    (linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked)
+  const linearConnected = linear ? hasUsableLinearAccess(linear.status) : defaultLinearConnected
+  const linearUnavailable = Boolean(linear?.unreachableNote)
   // Normalization returns a new array, so memoize by provider contents.
   const visibleProvidersKey = visibleProviders.join(',')
 

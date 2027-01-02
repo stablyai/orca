@@ -26,8 +26,15 @@ import {
 } from '../../settings/host-scope/use-host-setting'
 import { hostNameLine, settingsHostSentenceName } from '../../settings/host-scope/SettingsHostBadge'
 import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
-import { getEnvironmentRuntimeIdentityKey } from '@/runtime/hosts/observations/provider-runtime-context'
-import { integrationWriteCapability } from './integration-card-connection'
+import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  integrationWriteCapability,
+  isSameHost,
+  predatesWriteList
+} from './integration-card-connection'
 
 const LOCAL_HOST_KEY = 'local'
 
@@ -39,10 +46,8 @@ type HostRead<Status> =
 type ShownRead<Status> = { hostKey: string; read: HostRead<Status> } | null
 
 export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg, DisconnectArg> = {
-  /** Changes when the picked host does; state made for one host must not outlive it. */
+  /** Changes when the picked host does, not when it reconnects; state made for one host must not outlive it. */
   hostKey: string
-  /** `hostKey` without its reconnects, which an open dialog outlives. */
-  pairingKey: string
   hostLabel: string
   remote: boolean
   status: Status
@@ -74,8 +79,8 @@ export type HostIntegrationAdapter<
 > = {
   integration?: HostOwnedIntegration
   refreshOnReconnect?: boolean
-  /** Re-reads the app's own copy of the access when it describes the changed host. */
-  afterChange?: (hostIdentity: string) => void
+  /** Applies a confirmed change to the app's own copy of its default host's access, then reads it again. */
+  afterChange?: (contextKey: string, change: (status: Status) => Status) => void
   notConnected: Status
   readStatus: (
     target: RuntimeClientTarget,
@@ -149,6 +154,13 @@ export function useHostIntegrationConnection<
     read: integrationWriteCapability(adapter.integration),
     updateFailedMessage: ''
   })
+  // The default server took keys from here before it could list its writes, and still does.
+  const isDefault = (settings: Parameters<typeof defaultScopeHost>[0]): boolean =>
+    isSameHost(defaultScopeHost(settings), target)
+  const defaultEnvironmentId = useAppStoreKey('settings', isDefault) ? environmentId : null
+  const isOldDefault = useRuntimeHostStatusSelector(defaultEnvironmentId, (entry) =>
+    predatesWriteList(adapter.integration, entry?.status?.appVersion)
+  )
   const [read, setRead] = useState<ShownRead<Status>>(null)
   // Same fence as the host-setting hook's `generation`: `issued` numbers each status read so only
   // the latest is shown; `visit` drops every answer for a host the card has left.
@@ -195,11 +207,13 @@ export function useHostIntegrationConnection<
       }
       return current
     }
-    const answered = change.finally(() =>
-      adapter.afterChange?.(getEnvironmentRuntimeIdentityKey(environmentId))
-    )
-    return answered.then(
+    return change.then(
       async (answer) => {
+        const samePairing = readPairingRevision() === pairingRevision
+        if (samePairing && isDefault(useAppStore.getState().settings)) {
+          const contextKey = getEnvironmentRuntimeContextKey(environmentId)
+          adapter.afterChange?.(contextKey, (status) => after(answer, status))
+        }
         if (!settled()) {
           return answer
         }
@@ -265,7 +279,8 @@ export function useHostIntegrationConnection<
   // This computer (and a paired browser's own server) is changed as before: only another host
   // has to say first that it checks who asks.
   const gated = gatedEnvironmentId !== null
-  const acceptsWrites = !gated || (writes.setting.state === 'ready' && writes.setting.value)
+  const acceptsWrites =
+    !gated || (writes.setting.state === 'ready' && (writes.setting.value || isOldDefault))
   /** The pairing a change may be sent under, or why none is sent. */
   const admit = (): { pin: IntegrationHostWritePin | undefined } | string => {
     if (unreachable || writesPending) {
@@ -283,8 +298,7 @@ export function useHostIntegrationConnection<
     }
   }
   return {
-    hostKey,
-    pairingKey,
+    hostKey: pairingKey,
     hostLabel,
     remote: environmentId !== null,
     // Nothing of the host is shown, or testable, until it has said whether it takes changes.
@@ -297,11 +311,11 @@ export function useHostIntegrationConnection<
           'This server is no longer saved, so nothing can be shown for it. Choose another host at the top of Settings.'
         )
       : unreachable
-        ? hostNameLine((host) => adapter.hostUnreachable(t, host), hostLabel, !environmentId)
+        ? hostNameLine(({ host }) => adapter.hostUnreachable(t, host), hostLabel, !environmentId)
         : null,
     writeBlockedNote:
-      gated && writes.setting.state === 'ready' && !writes.setting.value
-        ? hostNameLine((host) => adapter.updateHostToChange(t, host), hostLabel)
+      writes.setting.state === 'ready' && !acceptsWrites
+        ? hostNameLine(({ host }) => adapter.updateHostToChange(t, host), hostLabel)
         : null,
     rechecking: out > 0,
     recheck: (options) => {

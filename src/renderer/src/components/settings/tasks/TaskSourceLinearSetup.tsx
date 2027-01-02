@@ -62,17 +62,15 @@ export function TaskSourceLinearSetup({
             <TrackerAccessButton
               picked={picked}
               connected={connected}
-              manageLabel={t(
-                'auto.components.settings.TaskSourceLinearSetup.manageAccess',
-                'Manage keys'
-              )}
-              addLabel={t(
-                'auto.components.settings.TaskSourceLinearSetup.addAccess',
-                'Add Linear access'
-              )}
-              onManage={onOpenIntegrations}
-              onAdd={() => setDialogOpen(true)}
-            />
+              onClick={connected ? onOpenIntegrations : () => setDialogOpen(true)}
+            >
+              {connected
+                ? t('auto.components.settings.TaskSourceLinearSetup.manageAccess', 'Manage keys')
+                : t(
+                    'auto.components.settings.TaskSourceLinearSetup.addAccess',
+                    'Add Linear access'
+                  )}
+            </TrackerAccessButton>
           }
         >
           {picked?.unreachableNote ? null : connected ? (
@@ -153,7 +151,6 @@ export function TaskSourceLinearSetup({
       </ol>
 
       <LinearApiKeyDialog
-        // A typed key and a pending answer belong to the host the dialog was opened for.
         key={picked?.hostKey}
         host={picked?.dialogHost}
         open={dialogOpen}

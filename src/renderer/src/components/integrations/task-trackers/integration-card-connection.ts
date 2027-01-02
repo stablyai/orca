@@ -4,6 +4,7 @@ import type { LinearConnectResult } from '../../../../../shared/rpc-contract/lin
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { isRemoteServerOlderThanClientVersion } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   hostAcceptsIntegrationWrite,
   type HostOwnedIntegration
@@ -26,6 +27,12 @@ const NO_WRITE_GATE = (): boolean => true
 export function integrationWriteCapability(integration?: HostOwnedIntegration) {
   return integration ? READ_INTEGRATION_WRITES[integration] : NO_WRITE_GATE
 }
+
+// The first releases that list these in `hostSettingWrites`; earlier ones take keys without saying so.
+const FIRST_TO_LIST_WRITES = { linear: '1.4.291', jira: '1.4.295', bitbucket: null }
+
+export const predatesWriteList = (integration?: HostOwnedIntegration, version?: string): boolean =>
+  isRemoteServerOlderThanClientVersion(version, integration && FIRST_TO_LIST_WRITES[integration])
 
 /** What an integration card shows and changes, whichever host owns it. */
 export type IntegrationCardConnection<

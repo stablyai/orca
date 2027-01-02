@@ -14,6 +14,13 @@ import {
   linearTestConnectionForTarget
 } from '@/runtime/linear/runtime-linear-account-client'
 import { withoutLinearAccountWorkspaces } from '@/store/slices/linear/linear-cache'
+import { getLinearReadScope } from '@/store/slices/linear/linear-slice-scope'
+import { publishLinearAccountStatus } from '@/store/slices/linear/linear-slice-status-actions'
+import {
+  clearJiraInflightRequests,
+  EMPTY_JIRA_READ_CACHES,
+  jiraStatusUpdate
+} from '@/store/slices/jira/jira-read-coordination'
 import type { JiraConnectArgs, JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
@@ -86,10 +93,15 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
 > = {
   integration: 'linear',
   refreshOnReconnect: true,
-  afterChange: (host) => {
-    if (useAppStore.getState().linearStatusContextKey?.startsWith(`${host}#`)) {
-      void appStoreActions.checkLinearConnection(true)
+  afterChange: (contextKey, change) => {
+    const { linearStatus, linearStatusContextKey, settings } = useAppStore.getState()
+    // The read below can fail, and a removed account must not outlast that.
+    if (linearStatusContextKey === contextKey) {
+      const scope = getLinearReadScope(settings)
+      const next = change(linearStatus)
+      publishLinearAccountStatus(useAppStore.setState, useAppStore.getState, scope, next)
     }
+    void appStoreActions.checkLinearConnection(true)
   },
   notConnected: { connected: false, viewer: null },
   readStatus: linearStatusOfHost,
@@ -130,10 +142,14 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
 > = {
   integration: 'jira',
   refreshOnReconnect: true,
-  afterChange: (host) => {
-    if (useAppStore.getState().jiraStatusContextKey?.startsWith(`${host}#`)) {
-      void appStoreActions.checkJiraConnection()
+  afterChange: (contextKey, change) => {
+    const { jiraStatus, jiraStatusContextKey } = useAppStore.getState()
+    if (jiraStatusContextKey === contextKey) {
+      const next = change(jiraStatus)
+      clearJiraInflightRequests()
+      useAppStore.setState((s) => jiraStatusUpdate(s, contextKey, next, EMPTY_JIRA_READ_CACHES))
     }
+    void appStoreActions.checkJiraConnection()
   },
   notConnected: { connected: false, viewer: null },
   readStatus: jiraStatusForTarget,
@@ -187,7 +203,7 @@ function toPickedCardConnection<
 ): IntegrationCardConnection<Status, TestArg, DisconnectArg, DialogHost> {
   return {
     // A removed host closes its open dialog like a host switch does.
-    hostKey: hostScope.available ? host.pairingKey : 'unavailable',
+    hostKey: hostScope.available ? host.hostKey : 'unavailable',
     status: host.status,
     checking: host.checking,
     connected: host.unreachableNote === null && host.status.connected,

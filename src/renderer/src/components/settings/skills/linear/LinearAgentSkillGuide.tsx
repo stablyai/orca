@@ -25,7 +25,6 @@ type LinearSetupReadiness = TaskProviderReadiness & {
 type LinearAgentSkillGuideProps = {
   readiness: LinearSetupReadiness
   onOpenTaskSources: () => void
-  /** Why the picked host's access cannot be read or changed, in place of the step's description. */
   connectNote?: ReactNode
   connectAction: ReactNode
   renderSkillRow: (title: string, description: string) => ReactNode
@@ -174,7 +173,7 @@ export function LinearAgentSkillGuide({
                 )}
             </p>
           </div>
-          {connectAction}
+          <div className="ml-auto shrink-0">{connectAction}</div>
         </div>
 
         <div className="flex items-start gap-3 py-3">

@@ -22,7 +22,10 @@ import { useAppStore } from '@/store/index'
 import { installWebPreloadApi } from '@/web/web-preload-api'
 import { JiraIntegrationCard } from './jira-integration-card'
 import { LinearIntegrationCard } from './linear-integration-card'
-import { usePickedHostLinearConnection } from './task-tracker-host-adapters'
+import {
+  usePickedHostJiraConnection,
+  usePickedHostLinearConnection
+} from './task-tracker-host-adapters'
 
 type Scope = ReturnType<typeof resolveSettingsHostScope>
 const SIGNED_IN = { connected: true, viewer: null, workspaces: [] }
@@ -32,13 +35,14 @@ const SERVERS = ['build', 'gpu']
 /** Every request that left the page: where to, what, and what it carried. */
 let sent: { to: string; method: string; carried: string }[]
 let linearStatus: () => unknown
+let answers: Record<string, () => unknown>
 
 beforeEach(() => {
   sent = []
   linearStatus = () => SIGNED_OUT
   installWebPreloadApi()
   Reflect.deleteProperty(window, '__ORCA_WEB_CLIENT__')
-  const answers: Record<string, () => unknown> = {
+  answers = {
     'status.get': () => createCompatibleRuntimeStatusResponse().result,
     'settings.get': () => ({ settings: { hostSettingWrites: ['linear', 'jira'] } }),
     'linear.status': () => linearStatus(),
@@ -213,4 +217,68 @@ it('asks no server while the page that shows the answers is not open', async () 
 
   view.rerender(page('tasks', 'gpu'))
   await waitFor(() => expect(asked('gpu')).toBe(1))
+})
+
+const usePickedTrackers = (scope: Scope) => ({
+  linear: usePickedHostLinearConnection(scope),
+  jira: usePickedHostJiraConnection(scope)
+})
+const jiraKey = {
+  siteUrl: 'https://made-up.example',
+  email: 'me@made-up.example',
+  apiToken: 'made-up-key'
+}
+
+it.each([
+  ['the default on a version before the list', 'build', '1.4.290', ['linear', 'jira']],
+  ['the default on the first version that lists Linear', 'build', '1.4.291', ['jira']],
+  ['the default on the first version that lists Jira', 'build', '1.4.295', []],
+  ['the default on an unknown version', 'build', undefined, []],
+  ['another server on a version before the list', 'gpu', '1.4.290', []]
+] as const)(
+  'sends a key to a server that does not list its writes only when it is %s',
+  async (_case, server, appVersion, taken) => {
+    answers['settings.get'] = () => ({ settings: {} })
+    const status = { ...createCompatibleRuntimeStatusResponse(server).result, appVersion }
+    act(() => useAppStore.getState().setRuntimeEnvironmentStatus(server, { status, checkedAt: 1 }))
+    const scope = serverScope(server)
+    const { result } = renderHook(() => usePickedTrackers(scope))
+    await waitFor(() => expect(result.current.linear.checking).toBe(false))
+    await waitFor(() => expect(result.current.jira.checking).toBe(false))
+    await act(async () => {
+      await result.current.linear.dialogHost?.connect('made-up-key')
+      await result.current.jira.dialogHost?.connect(jiraKey)
+    })
+    expect(sent.filter((request) => request.carried.includes('made-up-key'))).toEqual(
+      taken.map((name) => expect.objectContaining({ to: server, method: `${name}.connect` }))
+    )
+  }
+)
+
+it('forgets a removed account of the default server when the read after it fails', async () => {
+  const account = { id: 'acme', siteUrl: 'https://made-up.example', displayName: 'Me' }
+  linearStatus = () => ({ ...SIGNED_IN, workspaces: [account], activeWorkspaceId: 'acme' })
+  answers['jira.status'] = () => ({ ...SIGNED_IN, sites: [account], activeSiteId: 'acme' })
+  await act(async () => {
+    await appStoreActions.checkLinearConnection()
+    await appStoreActions.checkJiraConnection()
+  })
+  const scope = serverScope('build')
+  const { result } = renderHook(() => usePickedTrackers(scope))
+  await waitFor(() => expect(result.current.linear.connected).toBe(true))
+  await waitFor(() => expect(result.current.jira.connected).toBe(true))
+  expect(useAppStore.getState().linearStatus.connected).toBe(true)
+  expect(useAppStore.getState().jiraStatus.connected).toBe(true)
+
+  const fail = () => {
+    throw new Error('offline')
+  }
+  linearStatus = fail
+  answers['jira.status'] = fail
+  await act(async () => {
+    await result.current.linear.disconnect('acme')
+    await result.current.jira.disconnect('acme')
+  })
+  expect(useAppStore.getState().linearStatus).toMatchObject({ connected: false, workspaces: [] })
+  expect(useAppStore.getState().jiraStatus).toMatchObject({ connected: false, sites: [] })
 })

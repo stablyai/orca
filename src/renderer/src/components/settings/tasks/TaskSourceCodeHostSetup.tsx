@@ -9,10 +9,8 @@ export function CodeHostSetupSteps(
   props: ConnectStepProps & {
     providerLabel: string
     unavailable?: boolean
-    /** Why a picked host gave no answer. */
     unavailableNote?: ReactNode
     onOpenIntegrations: () => void
-    /** Undefined when a retry cannot reach anything, such as a server that is no longer saved. */
     onRetryConnection?: () => void
   }
 ): React.JSX.Element {

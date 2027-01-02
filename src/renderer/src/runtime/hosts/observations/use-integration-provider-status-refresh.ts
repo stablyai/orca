@@ -30,7 +30,8 @@ export function useIntegrationProviderStatusRefresh(
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const { expectedPreflightContextKey, storePreflightRuntimeKey } = useAppStore(
     useShallow((s) => {
-      const context = getLocalPreflightContext(s)
+      // Called on every store write, so a page that shows no review status must not work it out.
+      const context = reviewHostScope?.available === false ? undefined : getLocalPreflightContext(s)
       return {
         expectedPreflightContextKey: localPreflightContextKey(context),
         storePreflightRuntimeKey: context?.runtimeContextKey

@@ -33,11 +33,11 @@ const HOST_NAME_PLACE = '\u0000'
 
 /** `line` with the computer's name as a badge; the word before it stays with the badge when the line wraps. */
 export function hostNameLine(
-  line: (host: string) => string,
+  line: (name: { host: string }) => string,
   name: string,
   here = false
 ): React.JSX.Element {
-  const [before, after] = line(HOST_NAME_PLACE).split(HOST_NAME_PLACE)
+  const [before, after] = line({ host: HOST_NAME_PLACE }).split(HOST_NAME_PLACE)
   const words = before.trimEnd()
   const lastWord = words.lastIndexOf(' ') + 1
   return (

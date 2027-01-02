@@ -119,9 +119,7 @@ export function JiraConnectDialog({
   const credentialStorageCopy = host?.remote
     ? hostNameLine(
         (name) =>
-          t('taskProviders.jira.hostTokenStorage', 'This token is stored on {{host}}', {
-            host: name
-          }),
+          t('taskProviders.jira.hostTokenStorage', 'This token is stored on {{host}}', name),
         host.label
       )
     : jiraCredentialStorageCopy(!host && remoteRuntime, t)

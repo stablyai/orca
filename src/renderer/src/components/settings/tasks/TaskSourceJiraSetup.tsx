@@ -28,11 +28,12 @@ export function JiraSetupSteps(
             <TrackerAccessButton
               picked={picked}
               connected={props.connected}
-              manageLabel={t('auto.components.settings.TasksPane.manageJira', 'Manage keys')}
-              addLabel={t('auto.components.settings.TasksPane.addJira', 'Add Jira access')}
-              onManage={props.onOpenIntegrations}
-              onAdd={() => setDialogOpen(true)}
-            />
+              onClick={props.connected ? props.onOpenIntegrations : () => setDialogOpen(true)}
+            >
+              {props.connected
+                ? t('auto.components.settings.TasksPane.manageJira', 'Manage keys')
+                : t('auto.components.settings.TasksPane.addJira', 'Add Jira access')}
+            </TrackerAccessButton>
           }
         />
         <TaskSourceShowInTasksStep
@@ -44,7 +45,6 @@ export function JiraSetupSteps(
         />
       </ol>
       <JiraConnectDialog
-        // Typed credentials and a pending answer belong to the host the dialog was opened for.
         key={picked?.hostKey}
         host={picked?.dialogHost}
         open={dialogOpen}

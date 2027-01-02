@@ -190,7 +190,8 @@ export function ConnectIntegrationsList({
   const reviewCardProps = { hostScope: cardHostScope, pickedPreflight }
   const defaultStatus = useIntegrationConnectionStatus()
   const pickedIsDefault =
-    isWebClient || (activeHostScope.available && isSameHost(activeHostScope.target, defaultHost))
+    // A default server is read by its own id and pairing, like any other, so the steps and the cards agree.
+    isWebClient || (defaultHost.kind === 'local' && isSameHost(activeHostScope.target, defaultHost))
   const pickedLinear = usePickedHostLinearConnection(
     pickedIsDefault ? NO_PICKED_HOST : activeHostScope
   )

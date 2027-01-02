@@ -82,9 +82,9 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
   )
-  const connectionChecking = picked
-    ? picked.checking
-    : linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked
+  const connectionChecking =
+    picked?.checking ??
+    (linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked)
 
   const renderSkillRow = (title: string, description: string): React.JSX.Element => (
     <AgentSkillSetupPanel
@@ -128,15 +128,12 @@ export function LinearAgentSkillPane(): React.JSX.Element {
           <TrackerAccessButton
             picked={picked}
             connected={linearConnected}
-            manageLabel={t(
-              'auto.components.settings.LinearAgentSkillGuide.manageKeys',
-              'Manage keys'
-            )}
-            addLabel={t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
-            className="ml-auto shrink-0"
-            onManage={openIntegrationSettings}
-            onAdd={() => setLinearKeyDialogOpen(true)}
-          />
+            onClick={linearConnected ? openIntegrationSettings : () => setLinearKeyDialogOpen(true)}
+          >
+            {linearConnected
+              ? t('auto.components.settings.LinearAgentSkillGuide.manageKeys', 'Manage keys')
+              : t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
+          </TrackerAccessButton>
         }
         renderSkillRow={renderSkillRow}
       />
@@ -171,7 +168,6 @@ export function LinearAgentSkillPane(): React.JSX.Element {
       </p>
 
       <LinearApiKeyDialog
-        // A typed key and a pending answer belong to the host the dialog was opened for.
         key={picked?.hostKey}
         host={picked?.dialogHost}
         open={linearKeyDialogOpen}
