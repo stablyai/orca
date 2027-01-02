@@ -105,7 +105,7 @@ export class MobileChatForkCreation {
     ) {
       throw new Error('chat_fork_runtime_incompatible')
     }
-    // A cut this create made is its own until the terminal takes it; a failed preflight removes it.
+    // A cut this create made is its own until its terminal's spawn is dispatched; a failure before then removes it.
     let cutCopyPath: string | undefined
     const preflight = await (async () => {
       try {
@@ -210,12 +210,10 @@ export class MobileChatForkCreation {
     const seed = `${clientIdentity}\0${worktreeId}\0${mutationId}`
     const releaseThrottle =
       windowId !== null ? (desktop.holdRendererPublication?.(windowId) ?? (() => {})) : () => {}
+    let dispatched = false
     try {
-      const created = await this.host.createOwnedTerminal(
-        list,
-        opts.activate !== false,
-        phoneAnchor,
-        {
+      const created = await this.host
+        .createOwnedTerminal(list, opts.activate !== false, phoneAnchor, {
           // The phone user's own fork.
           wslUserAct: true,
           ...startup,
@@ -229,9 +227,17 @@ export class MobileChatForkCreation {
           viewMode: 'terminal',
           supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
           presentation: 'background',
-          signal: opts.signal
-        }
-      )
+          signal: opts.signal,
+          onPtySpawnDispatched: () => {
+            dispatched = true
+          }
+        })
+        .catch(async (error: unknown) => {
+          if (cutCopyPath && !dispatched) {
+            await rm(cutCopyPath, { force: true }).catch(() => undefined)
+          }
+          throw error
+        })
       if (windowId === null) {
         return created
       }
