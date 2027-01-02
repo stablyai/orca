@@ -65,7 +65,7 @@ export async function watchAndDeliverBotRun({
       target: {
         runsIn,
         resultsTo,
-        letBotReact: automation.bot?.letBotReact === true,
+        letBotReact: automation.bot?.resultsTo !== 'thread' && automation.bot?.letBotReact === true,
         ...(threadPost ? { threadPost } : {})
       },
       sessionId: send.sessionId,

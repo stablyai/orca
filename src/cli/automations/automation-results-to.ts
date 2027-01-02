@@ -63,7 +63,7 @@ export function formatAutomationResultsTo(
     return `results to: ${placeText(resultsTo)}${closed}`
   }
   if (resultsTo === 'thread') {
-    return "results to: each event's thread, pull request or issue (a reply); the bot's Chat when the event has none"
+    return `results to: each event's thread, pull request or issue (a reply); ${home} when the event has none`
   }
   if (resultsTo === 'none') {
     const closed = inChat ? closedChatText(inChat, thisChat, false, home) : ''
