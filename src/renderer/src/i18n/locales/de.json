@@ -16894,6 +16894,8 @@
         "PluginContributionActionPanel": {
           "open": "Panel öffnen",
           "openName": "Panel öffnen: {{value0}}",
+          "openPage": "Seite öffnen",
+          "openPageName": "Seite öffnen: {{value0}}",
           "needsWorkspace": "Benötigt einen geöffneten Arbeitsbereich"
         },
         "PluginContributionActionSyntax": {
@@ -16943,7 +16945,7 @@
           "typeIconTheme": "Dateisymbol-Design",
           "typeSyntax": "Syntaxhervorhebung",
           "typeInstructions": "Agent-Anweisungen",
-          "typePanel": "Seitenleisten-Panel",
+          "typePanel": "Panel",
           "typeWorker": "Hintergrundcode",
           "adds": "Ergänzungen für Orca",
           "replaces": "Ersetzt dein Tastenkürzel für {{value0}}",
@@ -16955,6 +16957,7 @@
           "retry": "Erneut versuchen",
           "customEditor": "Editor",
           "panel": "Seitenleisten-Panel",
+          "page": "Ganze Seite",
           "recipe": "Maschinenrezept",
           "logs": "Protokolle",
           "copyLogs": "Kopieren",
@@ -23094,6 +23097,7 @@
       "ZoomOverlay": {
         "uiZoom": "Oberflächenzoom",
         "editorZoom": "Editorzoom",
+        "chatZoom": "Chatzoom",
         "terminalZoom": "Terminalzoom"
       },
       "issueCopy": {
@@ -23774,11 +23778,12 @@
         "startNoAnswerStep": "Prüfe, ob er überlastet ist, und sende deine Nachricht dann erneut.",
         "startNoAnswerHint": "Unter Linux antwortet möglicherweise sein Benutzerdienst (systemd) nicht.",
         "startServiceRestarted": "Der Hintergrunddienst von Orca wurde neu gestartet, während dieser Chat startete.",
+        "startModelProviderMissing": "{{agent}} kann den Modell-Provider dieses Chats nicht finden. Füge ihn wieder zu config.toml hinzu oder starte einen neuen Chat.",
         "startServerLog": "Mehr steht im Serverprotokoll logs/orcad.trace.ndjson im Datenordner von Orca auf diesem Computer.",
         "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
         "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
         "autoPermissionUnavailable": "{{agent}} bietet „Genehmigen lassen“ auf diesem Computer oder in diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
-        "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
+        "conversationOpenElsewhere": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort und versuche es erneut.",
         "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
         "sessionSignInChanged": "Die Anmeldeeinstellung hat sich geändert. Deshalb wird dieser Chat in einer neuen Antigravity-Unterhaltung fortgesetzt.",
         "sessionModels": "Die verfügbaren Antigravity-Modelle passten nicht zur bisherigen Unterhaltung. Deshalb wird dieser Chat in einer neuen Unterhaltung fortgesetzt.",
@@ -25207,7 +25212,7 @@
       "fork": {
         "action": "Ab dieser Antwort abzweigen",
         "lockedAction": "Chat abzweigen",
-        "lockedHint": "Oder zweige den Chat ab der letzten Antwort ab und sende deine Nachricht im neuen Chat.",
+        "lockedHint": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort oder zweige ihn ab.",
         "pending": "Chat wird abgezweigt…",
         "checking": "Es wird geprüft, ob dieser Chat abgezweigt werden kann…",
         "tooltip": "Ab dieser Antwort abzweigen. Der neue Chat enthält diese vollständige Antwort bis zum Ende des Durchgangs.",
@@ -25652,7 +25657,7 @@
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",
-        "waitingOn": "Wartet auf Genehmigung ({{computer}})"
+        "waitingForApproval": "Wartet auf Genehmigung"
       },
       "dock": {
         "label": "Nachrichtenfeld und Abfragen"
@@ -25877,6 +25882,7 @@
       "botRequest": {
         "notSentTo": "Nicht gesendet an",
         "asked": "Anfrage an",
+        "answered": "hat geantwortet",
         "handedTo": "Übergeben an",
         "paused": "{{bot}} ist pausiert.",
         "botsOff": "Bots sind ausgeschaltet.",
@@ -29415,8 +29421,19 @@
       "switch": "Wechseln",
       "usageOnly": "Nur Nutzung",
       "openBrowser": "Browser öffnen",
-      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst.",
-      "googleCode": "Code von Google eingeben"
+      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst."
+    },
+    "googleSignIn": {
+      "title": "Bei Antigravity anmelden",
+      "openDetail": "Melde dich mit Google an und füge dann den Code ein, den Google dir gibt.",
+      "continue": "Mit Google fortfahren",
+      "opening": "Google wird geöffnet…",
+      "pasteTitle": "Code einfügen",
+      "pasteDetail": "Google zeigt ihn an, sobald du angemeldet bist.",
+      "verifyDetail": "Antigravity prüft deinen Code.",
+      "openAgain": "Google erneut öffnen",
+      "failedTitle": "Anmeldung nicht abgeschlossen",
+      "retry": "Erneut versuchen"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -32503,6 +32520,7 @@
         "expired": "Der Code ist abgelaufen.",
         "denied": "Die Anmeldung wurde auf GitHub abgebrochen.",
         "failed": "GitHub war nicht erreichbar.",
+        "notSaved": "Orca konnte das Konto nicht speichern.",
         "open": "GitHub öffnen",
         "newCode": "Neuen Code anfordern",
         "copyCode": "Code kopieren",
@@ -35282,6 +35300,8 @@
       "openFileFailed": "Der Ordner von {{name}} konnte nicht geöffnet werden.",
       "accountChecking": "Wird geprüft…",
       "noHome": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden. Sie bleiben in seinem Ordner unter {{path}}.",
+      "noHomeShared": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden.",
+      "notYours": "Du kannst die Einstellungen von {{name}} nicht ändern.",
       "unreadOffline": "{{file}} lässt sich öffnen, sobald {{host}} wieder erreichbar ist.",
       "itemsStale": {
         "days": "{{days}} Tage",
@@ -36630,7 +36650,8 @@
       "everyone": "Alle, die {{name}} haben",
       "note": "Sie können alles lesen und mitschreiben.",
       "share": "Chat teilen",
-      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden"
+      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden",
+      "ended": "„{{title}}“ wird nicht mehr mit dir geteilt."
     }
   },
   "plugins": {
@@ -37242,6 +37263,12 @@
       "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat",
       "home": "Der Home-Chat eines verwalteten Agenten kann nicht gelöscht werden"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Plugin-Seiten",
+    "more": "Weitere Plugin-Seiten",
+    "moveOutOfMore": "Aus „Weitere“ herausnehmen",
+    "description": "Seite des Plugins {{name}}"
   },
   "activityBar": {
     "moveUp": "Nach oben verschieben",

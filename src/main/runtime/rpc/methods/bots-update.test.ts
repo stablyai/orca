@@ -94,7 +94,7 @@ describe('bots.update Project binding authorization', () => {
         { botId: 'bot-1', updates: { projectIds: ['proj-a', 'proj-b'] } },
         context({ caller: DESKTOP_RPC_CALLER, callerScope })
       )
-    ).rejects.toThrow(REFUSAL)
+    ).rejects.toThrow('Only your owner changes your Who can ask or permissions, in Orca.')
   })
 
   it('refuses a project binding change asked by a joined teammate in the bot chat', async () => {
