@@ -3199,7 +3199,7 @@
       "modeAuto": "Installieren",
       "modeOffDescription": "Keine Prüfungen im Hintergrund. Jederzeit manuell prüfbar.",
       "modeNotifyDescription": "Prüft im Hintergrund und benachrichtigt dich, sobald ein Update bereit ist.",
-      "modeAutoDescription": "Lädt geeignete Updates herunter und startet zur Installation automatisch neu.",
+      "modeAutoDescription": "Lädt geeignete Updates herunter. Klicke auf „Zum Aktualisieren neu starten“, um sie zu installieren.",
       "teamDisabled": "Von deinem Team deaktiviert",
       "teamRequired": "Von deinem Team vorgeschrieben"
     },
