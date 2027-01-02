@@ -1,5 +1,9 @@
 // Whether this computer is signed in to the tools a bot works as its owner with: gh, git, and a Linear key.
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { isAbsolute } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import type { LocalSignIns } from '#shared/bots/connectors/bot-connectors-view'
 import { personsGit } from '#shared/bots/connectors/persons-git-login'
 import {
@@ -90,19 +94,39 @@ export function readGhSignIn(): Promise<LocalSignIns['gh']> {
 
 let gitLogin: { read: Promise<boolean>; at: number } | null = null
 
-/** Whether a helper of git's here has a login for GitHub. Asks nobody and not GitHub, so one that no
- *  longer works counts too; an SSH key can't be told without asking GitHub, and doesn't. */
+/** Whether git here has a login for GitHub of its own: a helper's, or an SSH key. Asks nobody and not
+ *  GitHub, so a login that no longer works counts too. */
 export function hasGitLogin(): Promise<boolean> {
   const now = Date.now()
   if (!gitLogin || now - gitLogin.at >= GH_SIGN_IN_FRESH_MS) {
-    const read = personsGit('fill', 'protocol=https\nhost=github.com\n\n', {
-      anywhere: true,
-      timeoutMs: GIT_LOGIN_TIMEOUT_MS
-    }).then(
-      (login) => login !== null,
-      () => false
-    )
-    gitLogin = { read, at: now }
+    gitLogin = { read: askGitLogin().catch(() => false), at: now }
   }
   return gitLogin.read
+}
+
+async function askGitLogin(): Promise<boolean> {
+  const request = 'protocol=https\nhost=github.com\n\n'
+  const login = await personsGit('fill', request, {
+    anywhere: true,
+    timeoutMs: GIT_LOGIN_TIMEOUT_MS
+  })
+  return login !== null || (await hasSshLogin())
+}
+
+/** SSH has been to GitHub, and its settings name a key that is there, or an agent. Keys aren't read. */
+async function hasSshLogin(): Promise<boolean> {
+  const ask = (program: string, ...args: string[]) =>
+    runProcess({ program, args, timeoutMs: GIT_LOGIN_TIMEOUT_MS })
+  if ((await ask('ssh-keygen', '-F', 'github.com')).code !== 0) {
+    return false
+  }
+  const settings = (await ask('ssh', '-G', 'git@github.com')).stdout
+  const agent = /^identityagent (.+)$/m.exec(settings)?.[1].trim()
+  if (agent && agent !== 'none') {
+    return true
+  }
+  const keys = [...settings.matchAll(/^identityfile (.+)$/gm)].map(([, file]) =>
+    file.trim().replace(/^(?:~|%d)(?=\/)/, homedir())
+  )
+  return keys.some((file) => isAbsolute(file) && existsSync(file))
 }
