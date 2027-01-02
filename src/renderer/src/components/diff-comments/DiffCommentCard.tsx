@@ -66,7 +66,13 @@ export function DiffCommentCard({
   const t = useTranslate()
   // Zone cards live in separate React roots, so subscribe directly to language changes.
   useUiLanguageRevision()
-  const [isCollapsed, setIsCollapsed] = useState(isResolved === true)
+  const resolved = isResolved === true
+  const [prevResolved, setPrevResolved] = useState(resolved)
+  const [isCollapsed, setIsCollapsed] = useState(resolved)
+  if (prevResolved !== resolved) {
+    setPrevResolved(resolved)
+    setIsCollapsed(resolved)
+  }
   const [startedEdit, setStartedEdit] = useState(false)
   const {
     body: unsentEdit,

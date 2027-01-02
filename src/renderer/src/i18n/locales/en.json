@@ -21131,7 +21131,8 @@
             "cad3384faa": "Edit note",
             "508ee678a5": "Open in browser",
             "noteAuthorFallback": "Note",
-            "sentMeta": "sent"
+            "sentMeta": "sent",
+            "resolved": "Resolved"
           },
           "DiffCommentPopover": {
             "2b3ce6d394": "Cancel",
