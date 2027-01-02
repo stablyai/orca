@@ -159,7 +159,11 @@ function findCreationCoveringWorktree(
   worktreeId: string,
   opts?: WorktreeActivationOptions
 ): string | null {
-  const creationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId)
+  const creationId = findPendingWorktreeCreationId(
+    state.pendingWorktreeCreations,
+    worktreeId,
+    opts?.executionHostId
+  )
   if (!creationId || opts?.worktreeCreationId === creationId) {
     return null
   }

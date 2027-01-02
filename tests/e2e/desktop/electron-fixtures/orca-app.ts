@@ -11,6 +11,7 @@ import {
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { watchReactLoops } from './react-loops'
 import { closeElectronAppForE2E } from './electron-process-shutdown'
 import { recordElectronShutdownTiming } from './electron-shutdown-timing'
@@ -70,16 +71,20 @@ const ORCA_E2E_SLOWMO_MS = ((): number => {
 
 async function removeUserDataDirAfterShutdown(userDataDir: string): Promise<void> {
   const started = performance.now()
+  const removeProfile = process.platform === 'win32' ? removeTree : removeProfileWithRetries
+  await removeProfile(userDataDir)
+  recordElectronShutdownTiming('profile-removal', started)
+}
+
+async function removeProfileWithRetries(userDataDir: string): Promise<void> {
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       rmSync(userDataDir, { recursive: true, force: true })
-      recordElectronShutdownTiming('profile-removal', started)
       return
     } catch (error) {
       if (attempt === 4) {
         throw error
       }
-      // Windows profile handles may outlive process exit; retry removal without masking the flow result.
       await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)))
     }
   }
