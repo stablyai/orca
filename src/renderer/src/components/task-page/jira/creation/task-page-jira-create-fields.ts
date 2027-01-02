@@ -57,136 +57,49 @@ export function getJiraCreateAllowedValueLabel(
   return value.name ?? value.value ?? value.id ?? 'Option'
 }
 
-export function getJiraCreateAllowedValueKey(
-  value: NonNullable<JiraCreateField['allowedValues']>[number]
-): string {
-  return value.id ?? value.value ?? value.name ?? ''
-}
-
-type JiraCreateAllowedOption = {
-  key: string
-  label: string
-  option: NonNullable<JiraCreateField['allowedValues']>[number]
-}
-
-export function getJiraCreateAllowedOptions(field: JiraCreateField): JiraCreateAllowedOption[] {
-  const seen = new Set<string>()
-  const options: JiraCreateAllowedOption[] = []
-  for (const option of field.allowedValues ?? []) {
-    const key = getJiraCreateAllowedValueKey(option)
-    if (!key || seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-    options.push({ key, label: getJiraCreateAllowedValueLabel(option), option })
-  }
-  return options
-}
-
 export function isJiraMultiSelectCreateField(field: JiraCreateField): boolean {
-  return field.schema?.type === 'array' && getJiraCreateAllowedOptions(field).length > 0
-}
-
-export function findJiraCreateAllowedValue(field: JiraCreateField, draftValue: string) {
-  const allowed = field.allowedValues
-  if (!allowed?.length) {
-    return undefined
-  }
-  // Prefer id over value/name so a display label matching another option's id cannot shadow it.
   return (
-    allowed.find((value) => value.id === draftValue) ??
-    allowed.find((value) => value.value === draftValue) ??
-    allowed.find((value) => value.name === draftValue)
+    field.schema?.type === 'array' &&
+    Boolean(field.allowedValues?.some((option) => option.id ?? option.value ?? option.name))
   )
 }
 
-function appendUniqueAllowedOption(
-  out: NonNullable<JiraCreateField['allowedValues']>,
-  seen: Set<string>,
-  option: NonNullable<JiraCreateField['allowedValues']>[number] | undefined
-): void {
-  if (!option) {
-    return
-  }
-  const key = getJiraCreateAllowedValueKey(option)
-  if (!key || seen.has(key)) {
-    return
-  }
-  seen.add(key)
-  out.push(option)
+export function findJiraCreateAllowedValue(field: JiraCreateField, draftValue: string) {
+  return field.allowedValues?.find((value) => {
+    return value.id === draftValue || value.value === draftValue || value.name === draftValue
+  })
 }
 
-export function resolveJiraMultiSelectOptions(
+/** Returns offered options matching a JSON array of keys stored by the multi-select picker. */
+export function getSelectedJiraCreateOptions(
   field: JiraCreateField,
-  draftValue: string,
-  { allowPartial = false }: { allowPartial?: boolean } = {}
+  draftValue: string
 ): NonNullable<JiraCreateField['allowedValues']> {
-  const trimmed = draftValue.trim()
-  if (!trimmed || !isJiraMultiSelectCreateField(field)) {
+  if (!draftValue || !isJiraMultiSelectCreateField(field)) {
     return []
   }
-  const seen = new Set<string>()
-  const resolved: NonNullable<JiraCreateField['allowedValues']> = []
-  if (trimmed.startsWith('[')) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed)
-      if (Array.isArray(parsed) && parsed.every((entry) => typeof entry === 'string')) {
-        for (const entry of parsed) {
-          const match = findJiraCreateAllowedValue(field, entry.trim())
-          if (!match && !allowPartial) {
-            return []
-          }
-          appendUniqueAllowedOption(resolved, seen, match)
-        }
-        return resolved
-      }
-    } catch {
-      // Fall through to literal option matching for non-JSON values.
-    }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(draftValue)
+  } catch {
+    return []
   }
-  // Match the whole string before splitting so option names containing commas stay intact.
-  const exact = findJiraCreateAllowedValue(field, trimmed)
-  if (exact) {
-    appendUniqueAllowedOption(resolved, seen, exact)
-    return resolved
+  if (!Array.isArray(parsed)) {
+    return []
   }
-  for (const part of trimmed.split(',')) {
-    const candidate = part.trim()
-    if (!candidate) {
-      continue
-    }
-    const match = findJiraCreateAllowedValue(field, candidate)
-    if (!match && !allowPartial) {
-      return []
-    }
-    appendUniqueAllowedOption(resolved, seen, match)
-  }
-  return resolved
-}
-
-export function serializeJiraMultiSelectValues(keys: readonly string[]): string {
-  const unique: string[] = []
-  const seen = new Set<string>()
-  for (const raw of keys) {
-    const key = raw.trim()
-    if (!key || seen.has(key)) {
-      continue
-    }
-    seen.add(key)
-    unique.push(key)
-  }
-  return unique.length > 0 ? JSON.stringify(unique) : ''
+  const selectedKeys = new Set(parsed.filter((entry): entry is string => typeof entry === 'string'))
+  return (field.allowedValues ?? []).filter((option) => {
+    const key = option.id ?? option.value ?? option.name ?? ''
+    return key !== '' && selectedKeys.has(key)
+  })
 }
 
 export function hasValidJiraCreateFieldValue(field: JiraCreateField, draftValue: string): boolean {
   if (isJiraMultiSelectCreateField(field)) {
-    return resolveJiraMultiSelectOptions(field, draftValue).length > 0
+    return getSelectedJiraCreateOptions(field, draftValue).length > 0
   }
   if (field.schema?.type === 'array') {
     return draftValue.split(',').some((part) => part.trim().length > 0)
-  }
-  if (field.allowedValues?.length) {
-    return Boolean(findJiraCreateAllowedValue(field, draftValue.trim()))
   }
   return draftValue.trim().length > 0
 }
@@ -207,22 +120,17 @@ export function keepOfferedJiraChoices(
       continue
     }
     if (isJiraMultiSelectCreateField(field)) {
-      const serialized = serializeJiraMultiSelectValues(
-        resolveJiraMultiSelectOptions(field, value, { allowPartial: true }).map(
-          getJiraCreateAllowedValueKey
-        )
+      const keys = getSelectedJiraCreateOptions(field, value).map(
+        (option) => option.id ?? option.value ?? option.name ?? ''
       )
-      if (serialized) {
-        kept[field.key] = serialized
+      if (keys.length > 0) {
+        kept[field.key] = JSON.stringify(keys)
       }
     } else if (field.schema?.type === 'array') {
       kept[field.key] = value
     } else {
       const choice = findJiraCreateAllowedValue(field, value.trim())
-      const key = choice ? getJiraCreateAllowedValueKey(choice) : ''
-      if (key) {
-        kept[field.key] = key
-      }
+      kept[field.key] = choice?.id ?? choice?.value ?? choice?.name ?? ''
     }
   }
   return kept
@@ -257,10 +165,10 @@ function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: string): 
     return { key: trimmed }
   }
   if (isJiraMultiSelectCreateField(field)) {
-    const selected = resolveJiraMultiSelectOptions(field, trimmed)
+    const selected = getSelectedJiraCreateOptions(field, trimmed)
     return selected.length > 0
       ? selected.map((option) =>
-          getJiraCreateOptionPayload(option, getJiraCreateAllowedValueKey(option))
+          getJiraCreateOptionPayload(option, option.id ?? option.value ?? option.name ?? '')
         )
       : undefined
   }
@@ -272,8 +180,7 @@ function buildJiraCreateFieldValue(field: JiraCreateField, draftValue: string): 
     return parts.length > 0 ? parts : undefined
   }
   if (field.allowedValues?.length) {
-    const choice = findJiraCreateAllowedValue(field, trimmed)
-    return choice ? getJiraCreateOptionPayload(choice, trimmed) : undefined
+    return getJiraCreateOptionPayload(findJiraCreateAllowedValue(field, trimmed), trimmed)
   }
   if (field.schema?.type === 'number') {
     const numberValue = Number(trimmed)

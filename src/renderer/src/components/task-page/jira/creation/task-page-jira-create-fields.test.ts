@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { JiraCreateField } from '#shared/jira/jira-types'
 import {
   buildJiraCreateSubmission,
+  getSelectedJiraCreateOptions,
   hasValidJiraCreateFieldValue,
-  keepOfferedJiraChoices,
-  serializeJiraMultiSelectValues
+  keepOfferedJiraChoices
 } from './task-page-jira-create-fields'
 
 const componentsField: JiraCreateField = {
@@ -13,8 +13,8 @@ const componentsField: JiraCreateField = {
   required: true,
   schema: { type: 'array', items: 'component' },
   allowedValues: [
-    { id: '10001', name: 'API, Backend' },
-    { id: '10002', name: 'Web' }
+    { id: '10001', name: 'API, Core' },
+    { id: '10002', name: 'Backend' }
   ]
 }
 
@@ -25,50 +25,40 @@ const labelsField: JiraCreateField = {
   schema: { type: 'array', items: 'string' }
 }
 
-describe('Jira create multi-choice fields', () => {
-  it('submits canonical option IDs and keeps comma-containing option names intact', () => {
-    const serialized = serializeJiraMultiSelectValues(['10001', '10002', '10001'])
-    expect(buildJiraCreateSubmission([componentsField], { components: serialized })).toEqual({
-      customFields: { components: [{ id: '10001' }, { id: '10002' }] },
-      userFieldKeys: undefined
-    })
+describe('Jira array create fields', () => {
+  it('reads a JSON key list once for validation, retention, and canonical payloads', () => {
+    const draft = JSON.stringify(['10001', '10001', '10002'])
 
-    expect(buildJiraCreateSubmission([componentsField], { components: 'API, Backend' })).toEqual({
-      customFields: { components: [{ id: '10001' }] },
-      userFieldKeys: undefined
-    })
-  })
-
-  it('rejects invalid multi-choice text and empty comma-only values', () => {
-    expect(hasValidJiraCreateFieldValue(componentsField, 'Unknown, Missing')).toBe(false)
-    expect(
-      buildJiraCreateSubmission([componentsField], { components: 'Unknown, Missing' })
-    ).toEqual({ customFields: undefined, userFieldKeys: undefined })
-    expect(hasValidJiraCreateFieldValue(labelsField, ' , ')).toBe(false)
-    expect(buildJiraCreateSubmission([labelsField], { labels: 'api, backend' })).toEqual({
-      customFields: { labels: ['api', 'backend'] },
-      userFieldKeys: undefined
+    expect(getSelectedJiraCreateOptions(componentsField, draft).map((item) => item.id)).toEqual([
+      '10001',
+      '10002'
+    ])
+    expect(hasValidJiraCreateFieldValue(componentsField, draft)).toBe(true)
+    expect(buildJiraCreateSubmission([componentsField], { components: draft })).toEqual({
+      customFields: {
+        components: [{ id: '10001' }, { id: '10002' }]
+      }
     })
   })
 
-  it('retains only valid multi-choice IDs when project or issue type fields change', () => {
-    const nextProjectComponents: JiraCreateField = {
-      ...componentsField,
-      allowedValues: [
-        { id: '10001', name: 'API, Backend' },
-        { id: '20003', name: 'Mobile' }
-      ]
-    }
+  it('rejects non-JSON drafts and drops removed keys when options change', () => {
+    expect(hasValidJiraCreateFieldValue(componentsField, 'API, Core')).toBe(false)
+    expect(hasValidJiraCreateFieldValue(componentsField, JSON.stringify(['99999']))).toBe(false)
     expect(
-      keepOfferedJiraChoices([nextProjectComponents], {
-        components: JSON.stringify(['10001', '10002'])
+      keepOfferedJiraChoices([componentsField], {
+        components: JSON.stringify(['10001', '99999'])
       })
-    ).toEqual({ components: JSON.stringify(['10001']) })
+    ).toEqual({
+      components: JSON.stringify(['10001'])
+    })
+  })
 
-    expect(
-      keepOfferedJiraChoices([nextProjectComponents], {
-        components: JSON.stringify(['10002'])
-      })
-    ).toEqual({})
+  it('keeps free-text array fields comma-separated', () => {
+    expect(hasValidJiraCreateFieldValue(labelsField, 'backend, urgent')).toBe(true)
+    expect(buildJiraCreateSubmission([labelsField], { labels: 'backend, urgent' })).toEqual({
+      customFields: {
+        labels: ['backend', 'urgent']
+      }
+    })
   })
 })
