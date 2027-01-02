@@ -14,6 +14,7 @@ export const getBrowserExtensionsSearchEntry = createLocalizedCatalog((): Settin
     ['settings.browser.extensions.keywordExtension', 'extension'],
     ['settings.browser.extensions.keywordChrome', 'chrome'],
     ['settings.browser.extensions.keywordUnpacked', 'unpacked'],
+    ['settings.browser.extensions.keywordDeveloperMode', 'developer mode'],
     ['settings.browser.extensions.keywordPassword', 'password manager']
   ]),
   targetSectionId: 'browser-extensions'
