@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
+import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import type { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_HANDLERS } from '../orchestration-handlers'
 import { getOptionalStructuredMessagePayload } from './message-payload'
@@ -22,6 +23,8 @@ vi.mock('@orca/process-host', async (importOriginal) => ({
   runProcessSync: ({ args }: { args: string[] }) => {
     const [distro, name, exec, program, ...rest] = args
     expect([distro, name, exec]).toEqual(['-d', 'Ubuntu', '--exec'])
+    // BusyBox realpath fails on `--`.
+    expect(rest).not.toContain('--')
     const { status, stdout } = spawnSync(program, rest, { encoding: 'utf8' })
     return { code: status, stdout }
   }
@@ -147,6 +150,7 @@ describe('--report-path through a link followed by ..', () => {
       mkdirSync(join(base, 'work'))
       mkdirSync(join(base, 'store/job/sub'), { recursive: true })
       symlinkSync(join(base, 'store/job/sub'), join(base, 'work/link'))
+      symlinkSync('/usr', join(base, 'work/top'))
       Object.defineProperty(process, 'platform', { value: 'win32' })
       vi.stubEnv('ORCA_CLI_WSL_DISTRO', 'Ubuntu')
       const cwd = toWindowsWslUncPath(`${base}/work`, 'Ubuntu')
@@ -154,6 +158,10 @@ describe('--report-path through a link followed by ..', () => {
       expect(sentPath(`${base}/work/link/../report.md`, cwd)).toBe(`${base}/store/job/report.md`)
       expect(sentPath('link/../report.md', cwd)).toBe(`${base}/store/job/report.md`)
       expect(sentPath(`${base}/gone/../report.md`, cwd)).toBe(`${base}/report.md`)
+      // Joined with a second slash, this would name a Windows network share.
+      expect(resolveCallerFilePath('top/../srv/report.md', cwd)).toBe(
+        toWindowsWslUncPath('/srv/report.md', 'Ubuntu')
+      )
     } finally {
       rmSync(base, { recursive: true, force: true })
     }
