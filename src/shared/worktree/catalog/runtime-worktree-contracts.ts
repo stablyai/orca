@@ -157,6 +157,7 @@ export type RuntimeWorktreePsSummary = {
   /** Host-derived workspace kinds. Missing defaultBranch retains reader guesses; other missing flags show the row.
    * Older hosts omit these facts. */
   defaultBranch?: boolean
+  folderRoot?: true
   automationCreated?: true
   /** The bot this workspace is under (its workers made it, or it was handed to it). Old hosts omit it. */
   bot?: string

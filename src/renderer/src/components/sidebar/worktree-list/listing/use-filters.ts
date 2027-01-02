@@ -27,7 +27,8 @@ import {
   isAutomationGeneratedWorkspace,
   isCliCreatedWorkspace,
   isDefaultBranchWorkspace,
-  isDetachedHeadWorkspace
+  isDetachedHeadWorkspace,
+  isFolderRootWorkspace
 } from '../../../../../../shared/worktree/visibility/workspace-kinds'
 import { getFolderWorkspaceExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 import {
@@ -63,6 +64,11 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
   hideDefaultBranchWorkspace: ({ state, worktree, repo }) => {
     if (isDefaultBranchWorkspace(worktree, repo)) {
       state.setHideDefaultBranchWorkspace(false)
+    }
+  },
+  hideFolderRootWorkspaces: ({ state, worktree, repo }) => {
+    if (isFolderRootWorkspace(worktree, repo)) {
+      state.setHideFolderRootWorkspaces(false)
     }
   },
   hideAutomationGeneratedWorkspaces: ({ state, worktree }) => {

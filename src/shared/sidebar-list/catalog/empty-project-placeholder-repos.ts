@@ -5,7 +5,10 @@ import {
   type HiddenProjects
 } from '../../project/catalog/hidden-projects'
 import type { Worktree } from '../../worktree/types'
-import { isDefaultBranchWorkspace } from '../../worktree/visibility/workspace-kinds'
+import {
+  isDefaultBranchWorkspace,
+  isFolderRootWorkspace
+} from '../../worktree/visibility/workspace-kinds'
 import type { WorktreeGroupBy } from '../row-types'
 
 /** Projects shown by a header alone, each with the listed registration that header acts on. */
@@ -18,9 +21,11 @@ export function getEmptyProjectPlaceholderRepos(args: {
   filterRepoIds: readonly string[]
   sweepsSleepingMainWorktrees: boolean
   hideDefaultBranchWorkspace: boolean
+  hideFolderRootWorkspaces: boolean
   /** The checkout's own registration; two hosts can share a repo id. */
   repoOf: (worktree: Worktree) => Repo | undefined
   isDefaultBranch?: (worktree: Worktree, repo: Repo) => boolean
+  isFolderRoot?: (worktree: Worktree, repo: Repo) => boolean
   /** Over every loaded repo row: a filter id with no listed copy is ignored, as the row filter does. */
   hiddenProjects: HiddenProjects
   /** Repos whose checkout a VM create in progress has not adopted; its pending row stands for them. */
@@ -30,9 +35,13 @@ export function getEmptyProjectPlaceholderRepos(args: {
     return new Map()
   }
 
-  const { repoOf, isDefaultBranch = isDefaultBranchWorkspace } = args
+  const {
+    repoOf,
+    isDefaultBranch = isDefaultBranchWorkspace,
+    isFolderRoot = isFolderRootWorkspace
+  } = args
   let listedRepos: ReadonlySet<Repo> | undefined
-  const listsOnlyDefaultBranches = (repoWorktrees: readonly Worktree[]): boolean => {
+  const listsOnlyHiddenRoots = (repoWorktrees: readonly Worktree[]): boolean => {
     listedRepos ??= new Set(args.repos)
     let listsAny = false
     for (const worktree of repoWorktrees) {
@@ -40,7 +49,10 @@ export function getEmptyProjectPlaceholderRepos(args: {
       if (!ownRepo || !listedRepos.has(ownRepo) || worktree.isArchived) {
         continue
       }
-      if (!isDefaultBranch(worktree, ownRepo)) {
+      const hiddenRoot =
+        (args.hideDefaultBranchWorkspace && isDefaultBranch(worktree, ownRepo)) ||
+        (args.hideFolderRootWorkspaces && isFolderRoot(worktree, ownRepo))
+      if (!hiddenRoot) {
         return false
       }
       listsAny = true
@@ -72,7 +84,8 @@ export function getEmptyProjectPlaceholderRepos(args: {
       repo.projectGroupId != null ||
       (!args.sweepsSleepingMainWorktrees &&
         (repoWorktrees.some((worktree) => worktree.isBare) ||
-          (args.hideDefaultBranchWorkspace && listsOnlyDefaultBranches(repoWorktrees))))
+          ((args.hideDefaultBranchWorkspace || args.hideFolderRootWorkspaces) &&
+            listsOnlyHiddenRoots(repoWorktrees))))
     ) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()

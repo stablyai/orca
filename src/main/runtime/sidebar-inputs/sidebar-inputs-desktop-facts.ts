@@ -39,6 +39,7 @@ export const SIDEBAR_VIEW_UI_FIELDS = [
   'projectOrderBy',
   'hideSleepingWorkspaces',
   'hideDefaultBranchWorkspace',
+  'hideFolderRootWorkspaces',
   'alwaysShowDefaultBranchWorkspace',
   'hideAutomationGeneratedWorkspaces',
   'hideCliCreatedWorkspaces',

@@ -115,6 +115,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'showSleepingWorkspaces',
   'showInactiveWorkspaces',
   'hideDefaultBranchWorkspace',
+  'hideFolderRootWorkspaces',
   'hideAutomationGeneratedWorkspaces',
   'hideCliCreatedWorkspaces',
   'hideDetachedHeadWorkspaces',

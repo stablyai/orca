@@ -41,6 +41,10 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
       'hostScreen.workspaceOptionsSheet.hideDefaultBranch',
       'Hide default branch'
     ),
+    hideFolderRootWorkspaces: t(
+      'hostScreen.workspaceOptionsSheet.hideFolderRoots',
+      'Hide folder roots'
+    ),
     hideAutomationGeneratedWorkspaces: t(
       'hostScreen.workspaceOptionsSheet.hideAutomationWorkspaces',
       'Hide automation-created'

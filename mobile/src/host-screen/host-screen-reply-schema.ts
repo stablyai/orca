@@ -122,6 +122,7 @@ export const hostViewSettingsSchema = z
       sortBy: salvagedOptional('sortBy', z.enum(WORKSPACE_SORT_BY_ARMS)),
       hideSleepingWorkspaces: salvagedOptional('hideSleepingWorkspaces', z.boolean()),
       hideDefaultBranchWorkspace: salvagedOptional('hideDefaultBranchWorkspace', z.boolean()),
+      hideFolderRootWorkspaces: salvagedOptional('hideFolderRootWorkspaces', z.boolean()),
       hideAutomationGeneratedWorkspaces: salvagedOptional(
         'hideAutomationGeneratedWorkspaces',
         z.boolean()

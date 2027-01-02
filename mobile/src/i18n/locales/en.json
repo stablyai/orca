@@ -1355,6 +1355,7 @@
       "hideSleeping": "Hide sleeping",
       "exceptDefaultBranch": "Except default branch",
       "hideDefaultBranch": "Hide default branch",
+      "hideFolderRoots": "Hide folder roots",
       "filters": "Filters",
       "localMac": "Local Mac",
       "localWindows": "Local Windows",

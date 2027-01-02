@@ -1,7 +1,10 @@
 import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
 import { isRepoHiddenFromProjects } from '../../project/catalog/hidden-projects'
-import { isDefaultBranchWorkspace } from '../../worktree/visibility/workspace-kinds'
+import {
+  isDefaultBranchWorkspace,
+  isFolderRootWorkspace
+} from '../../worktree/visibility/workspace-kinds'
 import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-creator-visibility'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import {
@@ -23,7 +26,8 @@ export function getHiddenMainCheckouts({
   defaultHostId,
   hiddenDevices,
   botListed,
-  isDefaultBranch = isDefaultBranchWorkspace
+  isDefaultBranch = isDefaultBranchWorkspace,
+  isFolderRoot = isFolderRootWorkspace
 }: {
   /** The listed registrations, one per shown host. */
   repos: readonly Repo[]
@@ -37,6 +41,7 @@ export function getHiddenMainCheckouts({
   /** Checkouts a Bots section lists instead of their project. */
   botListed: ReadonlySet<string> | undefined
   isDefaultBranch?: (worktree: Worktree, repo: Repo) => boolean
+  isFolderRoot?: (worktree: Worktree, repo: Repo) => boolean
 }): Worktree[] {
   if (repos.length === 0) {
     return []
@@ -51,7 +56,7 @@ export function getHiddenMainCheckouts({
     return (
       worktreesByRepo[repo.id]?.filter(
         (worktree) =>
-          isDefaultBranch(worktree, repo) &&
+          (isDefaultBranch(worktree, repo) || isFolderRoot(worktree, repo)) &&
           getWorktreeExecutionHostId(worktree, repoOf(worktree), defaultHostId) === repoHostId &&
           !visible.has(getWorktreeHostIdentity(worktree)) &&
           !botListed?.has(getWorktreeHostIdentity(worktree)) &&

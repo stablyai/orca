@@ -167,6 +167,9 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   if (typeof raw.hideDefaultBranchWorkspace === 'boolean') {
     out.hideDefaultBranchWorkspace = raw.hideDefaultBranchWorkspace
   }
+  if (typeof raw.hideFolderRootWorkspaces === 'boolean') {
+    out.hideFolderRootWorkspaces = raw.hideFolderRootWorkspaces
+  }
   if (typeof raw.hideAutomationGeneratedWorkspaces === 'boolean') {
     out.hideAutomationGeneratedWorkspaces = raw.hideAutomationGeneratedWorkspaces
   }

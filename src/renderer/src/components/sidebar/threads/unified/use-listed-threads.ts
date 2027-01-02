@@ -487,6 +487,7 @@ export function useListedThreads(
       filterRepoIds,
       sweepsSleepingMainWorktrees: false,
       hideDefaultBranchWorkspace: false,
+      hideFolderRootWorkspaces: false,
       repoOf,
       defaultHostId: LOCAL_EXECUTION_HOST_ID
     })

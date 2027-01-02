@@ -83,6 +83,7 @@ function sidebarRowIds(state: AppState): string[] {
     ptyIdsByTabId: null,
     worktreeIdsWithLiveAgent: new Set(),
     hideDefaultBranchWorkspace: false,
+    hideFolderRootWorkspaces: false,
     hideAutomationGeneratedWorkspaces: false,
     hideCliCreatedWorkspaces: false,
     hideDetachedHeadWorkspaces: false,

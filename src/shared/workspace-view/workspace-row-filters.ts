@@ -23,6 +23,7 @@ export const WORKSPACE_ROW_FILTER_UI_FIELDS = {
   hideSleepingWorkspaces: 'hideSleepingWorkspaces',
   alwaysShowDefaultBranchWorkspace: 'alwaysShowDefaultBranchWorkspace',
   hideDefaultBranchWorkspace: 'hideDefaultBranchWorkspace',
+  hideFolderRootWorkspaces: 'hideFolderRootWorkspaces',
   hideAutomationGeneratedWorkspaces: 'hideAutomationGeneratedWorkspaces',
   hideCliCreatedWorkspaces: 'hideCliCreatedWorkspaces',
   hideDetachedHeadWorkspaces: 'hideDetachedHeadWorkspaces',
@@ -41,6 +42,7 @@ export const NO_WORKSPACE_ROW_FILTERS: WorkspaceRowFilters = {
   hideSleepingWorkspaces: false,
   alwaysShowDefaultBranchWorkspace: true,
   hideDefaultBranchWorkspace: false,
+  hideFolderRootWorkspaces: false,
   hideAutomationGeneratedWorkspaces: false,
   hideCliCreatedWorkspaces: false,
   hideDetachedHeadWorkspaces: false,
@@ -63,6 +65,7 @@ export type WorkspaceRowFactReader<Row> = {
   hostId: (row: Row) => ExecutionHostId | null
   isOtherClient: (row: Row) => boolean
   isDefaultBranch: (row: Row) => boolean
+  isFolderRoot: (row: Row) => boolean
   isAutomationCreated: (row: Row) => boolean
   isCliCreated: (row: Row) => boolean
   isDetachedHead: (row: Row) => boolean
@@ -92,6 +95,7 @@ const KIND_READERS: Record<
   <Row>(read: WorkspaceRowFactReader<Row>, row: Row) => boolean
 > = {
   defaultBranch: (read, row) => read.isDefaultBranch(row),
+  folderRoot: (read, row) => read.isFolderRoot(row),
   automationCreated: (read, row) => read.isAutomationCreated(row),
   cliCreated: (read, row) => read.isCliCreated(row),
   detachedHead: (read, row) => read.isDetachedHead(row)

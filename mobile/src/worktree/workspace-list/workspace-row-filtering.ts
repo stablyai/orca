@@ -43,6 +43,7 @@ export function phoneHiddenRowChecks(
 ): {
   isHidden: (w: Worktree) => boolean
   isShownDefaultBranch: (w: Worktree) => boolean
+  isShownFolderRoot: (w: Worktree) => boolean
   isFolderProjectAnchor?: (w: Worktree) => boolean
 } {
   const rowRef = (w: Worktree): HiddenProjectRowRef => ({
@@ -54,6 +55,7 @@ export function phoneHiddenRowChecks(
   return {
     isHidden,
     isShownDefaultBranch: (w) => isDefaultBranchRow(w) && !isHidden(w),
+    isShownFolderRoot: (w) => w.folderRoot === true && !isHidden(w),
     ...(isFolderProjectAnchor
       ? { isFolderProjectAnchor: (w: Worktree) => isFolderProjectAnchor(rowRef(w)) }
       : {})
@@ -115,6 +117,7 @@ function phoneRowFacts(
     hostId: (w) => resolveWorktreeHostId(w, repoHostIdByRepoId),
     isOtherClient: (w) => w.desktopOtherClient === true,
     isDefaultBranch: isDefaultBranchRow,
+    isFolderRoot: (w) => w.folderRoot === true,
     isAutomationCreated: (w) => w.automationCreated === true,
     isCliCreated: (w) => w.cliCreated === true,
     isDetachedHead: (w) => w.detachedHead === true,

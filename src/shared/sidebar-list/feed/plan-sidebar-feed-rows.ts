@@ -39,7 +39,10 @@ import type { HostSectionOption } from '../hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '../row-types'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import { getHiddenMainCheckouts } from '../selection/hidden-main-checkouts'
-import { isDefaultBranchWorkspace } from '../../worktree/visibility/workspace-kinds'
+import {
+  isDefaultBranchWorkspace,
+  isFolderRootWorkspace
+} from '../../worktree/visibility/workspace-kinds'
 import { feedPendingCreations } from './feed-pending-creations'
 import { indexFeedWorktrees } from './feed-worktree-lookups'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
@@ -119,6 +122,7 @@ export function planSidebarFeedRows(
   const rankByIdentity = new Map(rankedIdentities.map((identity, rank) => [identity, rank]))
   const factsOf = (worktree: Worktree) => byIdentity.get(getWorktreeHostIdentity(worktree))?.facts
   const isDefaultBranch = (worktree: Worktree) => factsOf(worktree)?.defaultBranch === true
+  const isFolderRoot = (worktree: Worktree) => factsOf(worktree)?.folderRoot === true
   const pairedDeviceIdsByEnvironment = feedPairedDeviceIdsByEnvironment(domains)
   const projectWindowScope = extras.projectWindowScope
   const isTabScope = projectWindowScope?.kind === 'tab'
@@ -169,6 +173,7 @@ export function planSidebarFeedRows(
       isOtherClient: (worktree) =>
         isWorkspaceOwnedBySomeoneElse(worktree, pairedDeviceIdsByEnvironment),
       isDefaultBranch,
+      isFolderRoot,
       isAutomationCreated: (worktree) => factsOf(worktree)?.automationCreated === true,
       isCliCreated: (worktree) => factsOf(worktree)?.cliCreated === true,
       isDetachedHead: (worktree) => factsOf(worktree)?.detachedHead === true,
@@ -245,9 +250,11 @@ export function planSidebarFeedRows(
         filterRepoIds: view.filters.filterRepoIds,
         sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees(view.filters),
         hideDefaultBranchWorkspace: view.filters.hideDefaultBranchWorkspace,
+        hideFolderRootWorkspaces: view.filters.hideFolderRootWorkspaces,
         repoOf: index.repoOf,
         // The row filter's own reader, so a header stands in exactly for the rows it hid.
         isDefaultBranch,
+        isFolderRoot,
         hiddenProjects
       })
   const hostScoped = projectWindowScope
@@ -303,7 +310,9 @@ export function planSidebarFeedRows(
             botListed,
             // Feed rows drop HEAD and the VM checkout mode, so the host's own fact decides; older hosts omit it.
             isDefaultBranch: (worktree, repo) =>
-              factsOf(worktree)?.defaultBranch ?? isDefaultBranchWorkspace(worktree, repo)
+              factsOf(worktree)?.defaultBranch ?? isDefaultBranchWorkspace(worktree, repo),
+            isFolderRoot: (worktree, repo) =>
+              factsOf(worktree)?.folderRoot ?? isFolderRootWorkspace(worktree, repo)
           })
         : undefined,
     hostScoped

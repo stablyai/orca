@@ -20,7 +20,12 @@ import type { WorkspaceRow } from '../feed-facts/workspace-rows'
 export type SidebarFeedRowFacts = Partial<
   Pick<
     WorkspaceRow,
-    'defaultBranch' | 'automationCreated' | 'cliCreated' | 'detachedHead' | 'creatorProvenance'
+    | 'defaultBranch'
+    | 'folderRoot'
+    | 'automationCreated'
+    | 'cliCreated'
+    | 'detachedHead'
+    | 'creatorProvenance'
   >
 >
 
@@ -90,7 +95,14 @@ function readFeedRow(
   // The identity's host, not the owner: a local row whose metadata names no host keeps `|id`.
   const hostId = getExecutionHostIdFromWorktreeHostIdentity(identity)
   const owner = parseExecutionHostId(ownerHostId)
-  const { defaultBranch, automationCreated, cliCreated, detachedHead, creatorProvenance } = row
+  const {
+    defaultBranch,
+    folderRoot,
+    automationCreated,
+    cliCreated,
+    detachedHead,
+    creatorProvenance
+  } = row
   // The inline edge the lineage projection reads off a resolved row (worktree-lineage-projection.ts).
   const worktree: Worktree & { lineage: WorktreeLineage | null } = {
     id,
@@ -136,7 +148,14 @@ function readFeedRow(
   return {
     identity,
     worktree,
-    facts: { defaultBranch, automationCreated, cliCreated, detachedHead, creatorProvenance },
+    facts: {
+      defaultBranch,
+      folderRoot,
+      automationCreated,
+      cliCreated,
+      detachedHead,
+      creatorProvenance
+    },
     folderWorkspace: row.kind === 'folder' ? folderWorkspaceOf(worktree, ownerHostId) : null,
     ...(row.crossStoreParent ? { crossStoreParent: row.crossStoreParent } : {}),
     ...(row.workspaceLineage ? { workspaceLineage: row.workspaceLineage } : {}),

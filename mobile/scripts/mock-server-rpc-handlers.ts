@@ -236,6 +236,7 @@ export function handleRequest(
             sortBy: 'recent',
             hideSleepingWorkspaces: false,
             hideDefaultBranchWorkspace: false,
+            hideFolderRootWorkspaces: false,
             filterRepoIds: [],
             collapsedGroups: [],
             trustedOrcaHooks: {}

@@ -109,6 +109,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     filterRepoIds: args.filterRepoIds,
     sweepsSleepingMainWorktrees: args.sweepsSleepingMainWorktrees,
     hideDefaultBranchWorkspace: args.hideDefaultBranchWorkspace,
+    hideFolderRootWorkspaces: args.hideFolderRootWorkspaces,
     repoOf: repoOfWorktree,
     defaultHostId
   })

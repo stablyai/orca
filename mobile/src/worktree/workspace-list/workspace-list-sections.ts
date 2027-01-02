@@ -141,16 +141,23 @@ export function buildMobileWorkspacePlan({
     )
   const filtered = listRows(filters, search)
   const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
-  // Same Recent ranking as the desktop: a hidden default-branch checkout's chats still count.
+  // Same Recent ranking as the desktop: a hidden default branch or folder root's chats still count.
   let activityOnlyItems: Worktree[] = []
   if (
     groupMode === 'repo' &&
     projectCatalog.projectOrderBy === 'recent' &&
-    filters.hideDefaultBranchWorkspace
+    (filters.hideDefaultBranchWorkspace || filters.hideFolderRootWorkspaces)
   ) {
     const listed = new Set(filtered)
-    activityOnlyItems = listRows({ ...filters, hideDefaultBranchWorkspace: false }).filter(
-      (w) => !listed.has(w) && hiddenRows.isShownDefaultBranch(w)
+    activityOnlyItems = listRows({
+      ...filters,
+      hideDefaultBranchWorkspace: false,
+      hideFolderRootWorkspaces: false
+    }).filter(
+      (w) =>
+        !listed.has(w) &&
+        ((filters.hideDefaultBranchWorkspace && hiddenRows.isShownDefaultBranch(w)) ||
+          (filters.hideFolderRootWorkspaces && hiddenRows.isShownFolderRoot(w)))
     )
   }
   const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))

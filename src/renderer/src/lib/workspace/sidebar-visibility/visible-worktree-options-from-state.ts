@@ -51,6 +51,7 @@ export function buildVisibleWorktreeOptionsFromState(
     thisWindowKey,
     hidePoppedOutWorkspaces: state.hidePoppedOutWorkspaces === true && actsAsMain,
     hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
+    hideFolderRootWorkspaces: state.hideFolderRootWorkspaces,
     hideAutomationGeneratedWorkspaces: state.hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces: state.hideDetachedHeadWorkspaces,

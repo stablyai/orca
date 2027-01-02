@@ -193,6 +193,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     // A project's own window needs no stand-in header.
     hideDefaultBranchWorkspace:
       !projectWindowScope && effectiveFilterState.hideDefaultBranchWorkspace,
+    hideFolderRootWorkspaces: !projectWindowScope && effectiveFilterState.hideFolderRootWorkspaces,
     visibleWorkspaceHostIds: effectiveFilterState.visibleWorkspaceHostIds,
     workspaceHostScope: effectiveFilterState.workspaceHostScope,
     ignoreHiddenProjects: isTabScope,

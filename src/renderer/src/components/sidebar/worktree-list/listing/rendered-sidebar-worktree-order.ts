@@ -220,6 +220,7 @@ export function computeRenderedSidebarRows(
           alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace
         }),
         hideDefaultBranchWorkspace: state.hideDefaultBranchWorkspace,
+        hideFolderRootWorkspaces: state.hideFolderRootWorkspaces,
         repoOf,
         hiddenProjects,
         pendingVmRepoIds: readHiddenVmCheckouts().repoIds

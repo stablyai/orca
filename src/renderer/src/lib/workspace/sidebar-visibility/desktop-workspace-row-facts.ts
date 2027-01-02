@@ -10,7 +10,8 @@ import {
   isAutomationGeneratedWorkspace,
   isCliCreatedWorkspace,
   isDefaultBranchWorkspace,
-  isDetachedHeadWorkspace
+  isDetachedHeadWorkspace,
+  isFolderRootWorkspace
 } from '../../../../../shared/worktree/visibility/workspace-kinds'
 import { isWorkspaceOwnedBySomeoneElse } from '../../../../../shared/workspace-view/workspace-creator-visibility'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -72,6 +73,8 @@ export function buildDesktopWorkspaceRowFactReader(
       isWorkspaceOwnedBySomeoneElse(worktree, inputs.pairedDeviceIdsByEnvironment),
     isDefaultBranch: (worktree) =>
       isDefaultBranchWorkspace(worktree, inputs.repoMap.get(worktree.repoId)),
+    isFolderRoot: (worktree) =>
+      isFolderRootWorkspace(worktree, inputs.repoMap.get(worktree.repoId)),
     isAutomationCreated: isAutomationGeneratedWorkspace,
     isCliCreated: isCliCreatedWorkspace,
     isDetachedHead: isDetachedHeadWorkspace,

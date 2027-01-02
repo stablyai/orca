@@ -116,6 +116,7 @@ const WORKSPACE_VIEW_OPTIONS = [
     label: 'Except default branch'
   },
   { key: 'hideDefaultBranchWorkspace', section: 'filters', label: 'Hide default branch' },
+  { key: 'hideFolderRootWorkspaces', section: 'filters', label: 'Hide folder roots' },
   {
     key: 'hideAutomationGeneratedWorkspaces',
     section: 'filters',
@@ -161,6 +162,7 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   // Why: the exemption only bites while sleeping workspaces are being swept.
   alwaysShowDefaultBranchWorkspace: (context) => context.hideSleepingWorkspaces,
   hideDefaultBranchWorkspace: () => true,
+  hideFolderRootWorkspaces: () => true,
   hideAutomationGeneratedWorkspaces: () => true,
   hideCliCreatedWorkspaces: () => true,
   // Why the current value: an active filter must stay reachable to turn it off.

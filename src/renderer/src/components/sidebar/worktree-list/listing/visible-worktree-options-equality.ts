@@ -31,6 +31,7 @@ export function haveSameVisibleOptions(
     a.relayedWslCopies === b.relayedWslCopies &&
     a.unusedBareStores === b.unusedBareStores &&
     a.hideDefaultBranchWorkspace === b.hideDefaultBranchWorkspace &&
+    a.hideFolderRootWorkspaces === b.hideFolderRootWorkspaces &&
     a.hideAutomationGeneratedWorkspaces === b.hideAutomationGeneratedWorkspaces &&
     a.hideCliCreatedWorkspaces === b.hideCliCreatedWorkspaces &&
     a.hideDetachedHeadWorkspaces === b.hideDetachedHeadWorkspaces &&

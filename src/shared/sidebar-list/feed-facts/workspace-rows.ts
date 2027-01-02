@@ -102,6 +102,7 @@ export const WorkspaceRowSchema = lazyZodSchema(() =>
     linkedGitLabIssue: z.number().nullable(),
     linkedItems: WorkspaceAttachmentsSchema,
     defaultBranch: z.boolean(),
+    folderRoot: z.literal(true).optional(),
     automationCreated: z.literal(true).optional(),
     automationName: z.string().optional(),
     cliCreated: z.literal(true).optional(),
