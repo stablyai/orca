@@ -247,15 +247,15 @@ export async function callAgentLaunch(
     // An older host drops a level outside the built-in list without a word.
     checkModelPreferences({ agent: launch.agent, ...launch.sessionOptions })
   }
+  // Even explicit chat can fall back to a terminal when the host cannot check chat support.
   if (
     launch.agent === 'codex' &&
-    launch.surface !== 'chat' &&
     launch.sessionOptions?.effort === 'none' &&
     !capabilities.includes(AGENT_LAUNCH_CODEX_EFFORT_NONE_RUNTIME_CAPABILITY)
   ) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'This Orca host cannot start Codex in a terminal with effort none. Update Orca on the execution host, or pass --surface chat.'
+      'This Orca host may drop --effort none when starting Codex in a terminal, including when chat falls back to one. Update Orca on the execution host.'
     )
   }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {
