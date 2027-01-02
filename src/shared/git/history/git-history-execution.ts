@@ -274,15 +274,21 @@ export async function loadGitHistoryFromExecutor(
         refs === 'head' && !pinned ? undefined : `${historyRevisions.join('\n')}\n`
       )
     try {
-      const { stdout } = pinned
-        ? await readLog(GIT_HISTORY_READ_AHEAD).catch((error: unknown) => {
-            // Very long commit messages can fit one page but not the read-ahead.
-            if (/\bmaxBuffer\b/i.test(String(error))) {
-              return readLog(limit)
-            }
-            throw error
-          })
-        : await readLog(limit)
+      const readAhead = pinned?.readAheadLimit ?? GIT_HISTORY_READ_AHEAD
+      const { stdout } =
+        pinned && readAhead >= 2 * limit
+          ? await readLog(readAhead).catch((error: unknown) => {
+              if (/\bmaxBuffer\b/i.test(String(error))) {
+                // Retry just this page and ask for less next time, even if two reads finish out of order.
+                pinned.readAheadLimit = Math.min(
+                  pinned.readAheadLimit ?? readAhead,
+                  Math.floor(readAhead / 2)
+                )
+                return readLog(limit)
+              }
+              throw error
+            })
+          : await readLog(limit)
       parsed = parseGitHistoryLog(stdout)
     } catch (error) {
       if (
