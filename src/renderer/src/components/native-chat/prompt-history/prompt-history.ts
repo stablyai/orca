@@ -131,17 +131,22 @@ export function rememberSentPrompt(
     // Read after the prompt itself is safe, which must not wait for its files.
     void Promise.all([readPastedTexts(pastedTextFiles), saved]).then(([pastedTexts]) =>
       change(profileId, (prompts) => {
+        const at = prompts.findIndex((prompt) => prompt.id === sent.id)
+        // Sent again, removed or cleared while its files were read.
+        if (at === -1) {
+          return prompts
+        }
         const full = { ...sent, pastedTexts }
         const text = sentPromptText(full)
         // A paste used again has a new id, so only its text shows that it was sent before.
-        return prompts.flatMap((prompt) =>
-          prompt.id === sent.id
-            ? [full]
-            : sentPromptText(prompt) === text &&
-                sameNativeChatComposerDraftImages(prompt.draft.images, images)
-              ? []
-              : [prompt]
-        )
+        const isSentBefore = (prompt: SentPrompt): boolean =>
+          sentPromptText(prompt) === text &&
+          sameNativeChatComposerDraftImages(prompt.draft.images, images)
+        return [
+          ...prompts.slice(0, at),
+          full,
+          ...prompts.slice(at + 1).filter((prompt) => !isSentBefore(prompt))
+        ]
       })
     )
   }
