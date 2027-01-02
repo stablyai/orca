@@ -186,7 +186,13 @@ async function run(): Promise<void> {
   if (command === 'pair') {
     await writeOrcadActivationRecord(
       options,
-      withActivatedVersion(emptyOrcadActivationRecord(), bun, null, new Date(), '1.4.329')
+      withActivatedVersion(
+        emptyOrcadActivationRecord(),
+        bun,
+        null,
+        new Date(),
+        process.env.PROBE_APP_VERSION ?? '1.4.329'
+      )
     )
     const paired = await recordOrcadRuntimePair(options, { bun, node, bunRuntime: '1.5.0' })
     say({ paired, active: (await readOrcadActivationRecord(options)).active })

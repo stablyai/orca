@@ -35,21 +35,26 @@ const whatOf = (command: string): string =>
 // Where this desktop stops itself, like a laptop that goes to sleep: before the first command under its new lock,
 // before the command that starts the server, or right after that command has ended and before it waits for the port.
 // `publish`: before an update writes down the server that now runs. `repair`: once the server with damaged files is known
-// to be stopped, before the first command of its reinstall. `promote`: before the command that replaces its files.
+// to be stopped, before the first command of its reinstall and before any timer of that command runs. `promote`: before the command that replaces its files.
 const pauseAt = process.env.PROBE_PAUSE
 let holderAsked = false
 let resumed = false
 let firstAfter = false
-let reinstalling = false
-/** Every line the product logs. */
-export const logged = (text: string): void => {
-  reinstalling ||= text.includes('missing or altered; installing them again')
-}
 const pause = (what: string, head: string): void => {
   say('paused-at', { point: pauseAt, what, head })
   process.kill(process.pid, 'SIGSTOP')
   resumed = true
   say('resumed')
+}
+/** Every line the product logs. */
+export const logged = (text: string): void => {
+  if (
+    pauseAt === 'repair' &&
+    !resumed &&
+    text.includes('missing or altered; installing them again')
+  ) {
+    pause('reinstall', '')
+  }
 }
 type Sent = { what: string; held: boolean; at: number }
 /** Called right before the command's text leaves this desktop. */
@@ -63,7 +68,6 @@ const sending = (command: string): Sent => {
     ((pauseAt === 'lock' && holderAsked && !isHolder && fenced) ||
       (pauseAt === 'launch' && holderAsked && what === 'start') ||
       (pauseAt === 'publish' && holderAsked && /mv -f \S+ \S*orcad-active\.json/u.test(command)) ||
-      (pauseAt === 'repair' && reinstalling) ||
       (pauseAt === 'promote' && command.includes('promote_dir "$payload"')))
   const held = stop || (firstAfter && fenced)
   firstAfter &&= !held

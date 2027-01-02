@@ -1,5 +1,5 @@
 // One connect, or one click on Update, of one desktop with a given app version. Every step is the product's own.
-// Usage: switch.cjs connect|update-with-copy|update <user> <pairing file> <server port> <local port> <data dir>
+// Usage: switch.cjs connect|update-with-copy|update|update-anyway <user> <pairing file> <server port> <local port> <data dir>
 import { logged } from './sent'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -178,7 +178,11 @@ async function main(): Promise<void> {
       // As on a desktop that fetched the Bun server for another host.
       await downloadBunLinuxServer(arch)
     }
-    const result = await updateManagedOrcadEnvironment(data, { selector: ENV })
+    const result = await updateManagedOrcadEnvironment(data, {
+      selector: ENV,
+      // Open terminals hold an update back until the user insists.
+      force: action === 'update-anyway'
+    })
     say('outcome', { outcome: JSON.parse(homeless(JSON.stringify(result))) })
   }
   say('done')

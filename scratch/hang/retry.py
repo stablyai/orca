@@ -75,6 +75,7 @@ class Retry(Case):
         self.launches, self.over = f'{self.home}/fake/launches.log', threading.Event()
         self.seen, self.extra, self.spun = [], [], []
 
+    app = {}
     def prepare(self):
         self.install()
         sh(f'install -d -o {self.user} {self.home}/fake')
@@ -95,7 +96,7 @@ exec /usr/bin/nohup "$@"
         with open(f'{self.home}/.bashrc', 'w') as f:
             f.write(f'{QUIET}export PATH={self.home}/fake:$PATH\n')
         sh(f'chmod 755 {self.home}/fake/nohup; chown {self.user}: {self.home}/.bashrc')
-        self.note('pair', **self.drive('pair'))
+        self.note('pair', **self.drive('pair', **self.app))
 
     def drive(self, *args, **env):
         return super().drive(*args, PROBE_SERVER_PORT=str(self.port), **env)
@@ -581,8 +582,8 @@ def active_server(case):
 
 def lose_lock(case, other, limit, drop=False):
     """Waits until `other` has stopped itself and its start lock has no holder left."""
-    if not wait(lambda: other.last('paused-at') or other.last('one-start'), limit, 0.02) or not other.last('paused-at'):
-        raise RuntimeError(f"the other desktop never came to that point: {other.last('one-start')}")
+    if not wait(lambda: other.last('paused-at') or other.last('one-start') or other.last('outcome'), limit, 0.02) or not other.last('paused-at'):
+        raise RuntimeError(f"the other desktop never came to that point: {other.last('one-start') or other.last('outcome')}")
     root = f'{case.home}/{FENCE}/.install-lock'
     token, holder = read(f'{root}/.orca-fence-owner').strip(), int(read(f'{root}/.holder-pid'))
     case.note('asleep', cause='drop' if drop else 'holder', token=token, holder=holder, holder_alive=bool(started(holder)), marked=read(f'{root}/.holder-flock'),
@@ -633,6 +634,8 @@ def reinstalled(case, kind, point):
         os.kill(case.first, signal.SIGTERM)
         if not wait(lambda: started(case.first) is None, 40):
             raise RuntimeError('the first server did not stop')
+        # The last thing an install leaves; without it the next install empties the folder first.
+        sh(f'install -o {case.user} -m 644 /dev/null {case.slot}/.install-complete')
         path = f'{case.slot}/{program}'
         os.rename(path, f'{case.home}/kept')
         case.note('damaged', program=program, slot=os.listdir(case.slot))
@@ -662,18 +665,21 @@ def reinstalled(case, kind, point):
 def updating(case, cause):
     """An update to the next version falls asleep when the new server runs and only the record is left to write; another desktop takes the lock and finishes; the first goes on."""
     def body():
+        # Last run by the version before, or the host refuses the update as older.
+        case.app = {'PROBE_APP_VERSION': os.environ['PROBE_V1']}
         case.prepare()
         case.first_server()
         before = case.daemons()
-        d = case.desktop()
-        case.connected(d)
+        d = Desktop(case, 'a', next(NEXT) + 500, case.pairing, extra=CARRIES)
+        case.desktops.append(d)
+        case.connected(d, 240)
         case.ticks = -1
         helper(case, lambda: case.watch('none', 0))
         port = 2223 if cause == 'holder' else 2224
         follow_sshd(case, port)
         number = next(NEXT) + 500
         env = {'PROBE_APP_VERSION': os.environ['PROBE_V2'], 'ORCA_ORCAD_TEMPLATE_PATH': '/rel/template2', 'ORCA_BUN_LINUX_SERVER_URL': 'http://127.0.0.1:8099/bun2.tar.zst', 'ORCA_BUN_LINUX_SERVER_ARM64_URL': 'http://127.0.0.1:8099/bun2.tar.zst'}
-        other = Desktop(case, 'starter', number, case.pairing, port, 'publish', env, ('switch.cjs', 'update'))
+        other = Desktop(case, 'starter', number, case.pairing, port, 'publish', env, ('switch.cjs', 'update-anyway'))
         case.procs.append(other.process)
         lose_lock(case, other, 300, cause == 'drop')
         back = bring_up(case, d)
