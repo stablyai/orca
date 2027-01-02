@@ -145,7 +145,14 @@ export async function patchBotAutomationUpdate(
     )
   )
   if (bot) {
-    await assertCodeAccess(lookups.gitHubState, bot, patch.on, current.on)
+    // Another bot can listen in other accounts, so what was saved for the last one says nothing of it.
+    const moved = bot.id !== current.bot.botId
+    await assertCodeAccess(
+      lookups.gitHubState,
+      bot,
+      patch.on ?? (moved ? current.on : undefined),
+      moved ? [] : current.on
+    )
   }
   // Whoever changes what is posted there must see the place, also one the edit keeps; outside Slack
   // another bot must reach it too.

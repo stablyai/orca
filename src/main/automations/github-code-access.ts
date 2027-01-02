@@ -1,7 +1,7 @@
 // Events GitHub sends only to an app that may read code, which each account approves for itself.
 import type { AutomationEventTrigger } from '#shared/automation-event-triggers'
 import { needsReleases } from '#shared/automation-github-triggers'
-import { gitHubOn, type ConnectorGitHubState } from '#shared/connector-bot-github-contract'
+import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
 import type { Bot } from '#shared/bot-types'
 
 /**
@@ -29,9 +29,8 @@ export async function assertCodeAccess(
     )
   }
   const removed = bot.github?.removedInstallationIds ?? []
-  const all = (gitHubOn(state) ? state.installations : []).filter(
-    (entry) => !removed.includes(entry.installationId)
-  )
+  // Not by the linked account: a bot's own computer in the cloud is told its installations without one.
+  const all = state.installations.filter((entry) => !removed.includes(entry.installationId))
   for (const rule of rules) {
     const places = 'in' in rule ? (rule.in ?? []) : []
     // A ref (github:<installation>:<repo>), or owner/name where no cloud could look it up.
