@@ -3,31 +3,7 @@
     "group": "exit",
     "arch": "x64",
     "server": "patched",
-    "part": "pilot3",
-    "rounds": 1,
-    "names": ""
-  },
-  {
-    "group": "keep",
-    "arch": "x64",
-    "server": "patched",
-    "part": "pilot3",
-    "rounds": 1,
-    "names": ""
-  },
-  {
-    "group": "hang",
-    "arch": "x64",
-    "server": "patched",
-    "part": "pilot3",
-    "rounds": 1,
-    "names": ""
-  },
-  {
-    "group": "hard",
-    "arch": "x64",
-    "server": "published",
-    "part": "pilot3",
+    "part": "diagnose",
     "rounds": 1,
     "names": ""
   },
@@ -35,32 +11,8 @@
     "group": "exit",
     "arch": "arm64",
     "server": "patched",
-    "part": "pilot3",
+    "part": "diagnose",
     "rounds": 1,
     "names": ""
-  },
-  {
-    "group": "keep",
-    "arch": "arm64",
-    "server": "patched",
-    "part": "pilot3",
-    "rounds": 1,
-    "names": ""
-  },
-  {
-    "group": "hang",
-    "arch": "arm64",
-    "server": "patched",
-    "part": "pilot3",
-    "rounds": 1,
-    "names": ""
-  },
-  {
-    "group": "slow",
-    "arch": "x64",
-    "server": "patched",
-    "part": "pilot3",
-    "rounds": 1,
-    "names": "sshfs-small+disk-read+lock-lease+tmpfs-starved"
   }
 ]

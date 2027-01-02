@@ -103,6 +103,7 @@ async function run(): Promise<void> {
     })
   } else if (command === 'wake') {
     // What the desktop does each time the host does not answer; its failure count lives in this process.
+    // The desktop asks a silent host again after 5 s at the earliest (VERDICT_REUSE_MS).
     const wakes: object[] = []
     for (let n = 0; n < Number(rest[0] ?? 1); n += 1) {
       const started = Date.now()
@@ -119,6 +120,7 @@ async function run(): Promise<void> {
       if (wake.outcome === 'started') {
         break
       }
+      await new Promise((resolve) => setTimeout(resolve, Number(rest[1] ?? 0)))
     }
     say({ wakes })
   } else if (command === 'exec') {

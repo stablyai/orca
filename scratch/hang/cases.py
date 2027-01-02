@@ -346,7 +346,7 @@ def give_up(case):
         wait(lambda: not case.alive(), 40)
         case.note('stopped', alive=case.alive(), lock=os.path.exists(f'{case.data}/orcad.lock'), daemons=daemons())
         open(f'{case.home}/block', 'w').close()
-        seen, stop = [], threading.Event()
+        seen, touched, stop = [], [], threading.Event()
         def watch():
             last = None
             while not stop.is_set():
@@ -355,15 +355,18 @@ def give_up(case):
                 up = pid and os.path.exists(f'/proc/{pid}') and read(f'/proc/{pid}/stat').rpartition(') ')[2][0] != 'Z'
                 try: lock = json.loads(read(f'{case.data}/orcad.lock')).get('pid')
                 except (OSError, ValueError): lock = None
+                try: at = round(os.stat(f'{case.data}/orcad.lock').st_mtime, 1)
+                except OSError: at = None
+                if not touched or touched[-1][1] != at: touched.append([round(time.time(), 1), at])
                 now = (pid, bool(up), lock, tuple(daemons()))
                 if now != last:
                     seen.append([round(time.time(), 1), *now]); last = now
                 time.sleep(0.5)
         watcher = threading.Thread(target=watch); watcher.start()
-        case.note('wakes', **case.drive('wake', '5'))
+        case.note('wakes', **case.drive('wake', '16', '5000'))
         stop.set(); watcher.join()
         ticks = [int(x) for x in read(f'{case.home}/ticks').split()]
-        case.note('gave-up', seen=seen, daemons_before=before, daemons_after=daemons(), ticks=len(ticks), last_tick_ago=round(time.time() - ticks[-1], 1),
+        case.note('gave-up', seen=seen, lock_written=touched, daemons_before=before, daemons_after=daemons(), ticks=len(ticks), last_tick_ago=round(time.time() - ticks[-1], 1),
                   longest_gap=max(b - a for a, b in zip(ticks, ticks[1:])), log=[l for l in case.log_tail(400) if 'publish' in l or 'shutdown' in l or 'without stopping' in l][-12:])
     guarded(case, body)
 
