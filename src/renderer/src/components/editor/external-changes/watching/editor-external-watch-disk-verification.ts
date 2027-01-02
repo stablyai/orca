@@ -10,6 +10,7 @@ import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signa
 import {
   clearSelfWrite,
   getRecentSelfWrite,
+  hasRecentSelfWrite,
   type RecentSelfWrite
 } from '@/lib/editor/external-changes/editor-self-write-registry'
 import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
@@ -20,7 +21,9 @@ export type EditorExternalWatchNotification = {
   worktreeId: string
   worktreePath: string
   relativePath: string
+  connectionId: string | undefined
   runtimeEnvironmentId: string | null
+  access?: EditorExternalWatchTarget['access']
   allowLocalWindowsWslAliases?: true
   /** Set when a single-file watch reported this change; `worktreePath` is then the file's folder. */
   documentPath?: string
@@ -73,9 +76,23 @@ function armExternalReload(notification: EditorExternalWatchNotification): void 
     const latest = pendingExternalReloads.get(key)
     pendingExternalReloads.delete(key)
     if (latest) {
-      notifyEditorExternalFileChange(latest)
+      compareNewlyUnsavedTabs(latest)
+      notifyEditorExternalFileChange(withoutUnsavedTabs(latest))
     }
   }, EXTERNAL_RELOAD_DEBOUNCE_MS)
+}
+
+/** A tab first edited after the event was clean when the watch compared the unsaved ones. */
+function compareNewlyUnsavedTabs(notification: EditorExternalWatchNotification): void {
+  const newlyUnsaved = getOpenFilesForExternalFileChange(
+    useAppStore.getState().openFiles,
+    notification
+  ).filter((file) => file.isDirty && !hasRecentSelfWrite(file.filePath, file.runtimeEnvironmentId))
+  scheduleEditorChangedOnDiskMark(
+    notification,
+    notification,
+    newlyUnsaved.map((file) => file.id)
+  )
 }
 
 type EchoVerificationRead = ReturnType<typeof readEditorRuntimeFileContent>

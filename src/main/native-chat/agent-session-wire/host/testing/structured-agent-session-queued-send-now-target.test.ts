@@ -11,8 +11,10 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import {
   hostTestOperationId,
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION
+  HOST_TEST_SESSION as SESSION,
+  hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
+import { liveInputNotDelivered } from '../../providers/structured-agent-session-dispatch-input'
 import { publishedQueue } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
@@ -78,6 +80,51 @@ it('never steers a pick into the running turn; it switches once the turn ends', 
   await current.settleAccepted(running, 'running')
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+})
+
+it('returns only the unwritten retry while the next message goes through', async () => {
+  const current = await createQueuedMessageTestRig()
+  rig = current
+  const warm = await current.workingSend()
+  await eventually(async () => expect((await current.submission(warm))?.handedOverAt).toBeDefined())
+  await current.settleAccepted(warm, 'warm')
+  const release = Promise.withResolvers<void>()
+  const retry = Promise.withResolvers<void>()
+  current.dispatch
+    .mockResolvedValueOnce(liveInputNotDelivered())
+    .mockImplementationOnce(async () => {
+      retry.resolve()
+      await release.promise
+      return liveInputNotDelivered()
+    })
+  const { id, result } = current.send('send this once')
+  await result
+  await eventually(async () => expect(await card(current, id)).toMatchObject({ state: 'returned' }))
+  const original = await card(current, id)
+  const retryId = hostTestOperationId()
+  const press = current.sendNow(id, retryId)
+  await retry.promise
+  const later = current.send('next', 'queue-if-active')
+  await later.result
+  release.resolve()
+  await press
+  await eventually(async () =>
+    expect((await current.submission(retryId))?.dispatchState).toBe('rejected')
+  )
+  expect(await card(current, id)).toMatchObject({
+    state: 'returned',
+    position: original!.position,
+    body: original!.body
+  })
+  await eventually(async () =>
+    expect((await current.handoff(later.id))?.handedOverAt).toBeDefined()
+  )
+  expect(await current.queuePause()).toBeNull()
+  await current.settleAccepted(await current.handoffId(later.id), 'later')
+  await current.sendNow(id)
+  await eventually(async () => expect((await current.handoff(id))?.handedOverAt).toBeDefined())
+  await current.settleAccepted(await current.handoffId(id), 'retry')
+  expect(await current.drafts()).toEqual([])
 })
 
 async function refusedCard(

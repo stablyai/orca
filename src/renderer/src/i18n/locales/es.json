@@ -15834,7 +15834,7 @@
           "typeIconTheme": "Tema de iconos de archivo",
           "typeSyntax": "Resaltado de sintaxis",
           "typeInstructions": "Instrucciones para agentes",
-          "typePanel": "Panel lateral",
+          "typePanel": "Panel",
           "typeWorker": "Código en segundo plano",
           "adds": "Añade a Orca",
           "replaces": "Sustituye tu atajo de {{value0}}",
@@ -22107,6 +22107,7 @@
       "ZoomOverlay": {
         "uiZoom": "Zoom de la interfaz",
         "editorZoom": "Zoom del editor",
+        "chatZoom": "Zoom del chat",
         "terminalZoom": "Zoom del terminal"
       },
       "issueCopy": {
@@ -22694,7 +22695,7 @@
         "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
         "codexSystemHomeMissing": "Faltaba la carpeta del inicio de sesión de Codex CLI cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
         "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o con esta cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
-        "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
+        "conversationOpenElsewhere": "Este chat está abierto en otra aplicación, terminal o chat. Ciérralo allí e inténtalo de nuevo.",
         "conversationHeldByOrcaServer": "El servidor de Codex propio de Orca aún tiene abierta esta conversación. Cierra tus otros chats de Codex, espera unos dos minutos e inténtalo de nuevo.",
         "sessionSignInChanged": "Cambió la configuración de inicio de sesión, así que este chat continúa en una nueva conversación de Antigravity.",
         "sessionModels": "Los modelos disponibles en Antigravity no coincidían con la conversación anterior de este chat, así que el chat continúa en una nueva.",
@@ -24166,6 +24167,7 @@
       "botRequest": {
         "notSentTo": "No enviado a",
         "asked": "Le preguntó a",
+        "answered": "respondió",
         "handedTo": "Se lo pasó a",
         "paused": "{{bot}} está en pausa.",
         "botsOff": "Los bots están desactivados.",
@@ -24206,7 +24208,7 @@
       "fork": {
         "action": "Crear una rama desde esta respuesta",
         "lockedAction": "Crear rama del chat",
-        "lockedHint": "O crea una rama desde la última respuesta y envía tu mensaje en el chat nuevo.",
+        "lockedHint": "Este chat está abierto en otra aplicación, terminal o chat. Ciérralo allí o crea una rama.",
         "pending": "Creando una rama de este chat…",
         "checking": "Comprobando si se puede crear una rama de este chat…",
         "tooltip": "Crear una rama desde esta respuesta. El nuevo chat incluye esta respuesta completa, hasta el final de su turno.",
@@ -24659,7 +24661,7 @@
         "notConnected": "No estaba conectado",
         "pairedComputer": "Equipo emparejado",
         "waitingForYou": "Esperándote",
-        "waitingOn": "Esperando aprobación en {{computer}}"
+        "waitingForApproval": "Esperando aprobación"
       },
       "dock": {
         "label": "Cuadro de mensaje y solicitudes"
@@ -28670,6 +28672,18 @@
       "openBrowser": "Abrir navegador",
       "approveAccess": "Orca añade la cuenta cuando autorizas el acceso."
     },
+    "googleSignIn": {
+      "title": "Iniciar sesión en Antigravity",
+      "openDetail": "Inicia sesión con Google y luego pega el código que te dé.",
+      "continue": "Continuar con Google",
+      "opening": "Abriendo Google…",
+      "pasteTitle": "Pega tu código",
+      "pasteDetail": "Google lo muestra una vez que inicias sesión.",
+      "verifyDetail": "Antigravity está comprobando tu código.",
+      "openAgain": "Volver a abrir Google",
+      "failedTitle": "No se completó el inicio de sesión",
+      "retry": "Reintentar"
+    },
     "mistralVibe": {
       "title": "Mistral Vibe",
       "description": "Muestra tu presupuesto mensual de Vibe Code con la misma sesión que usas en la CLI de vibe.",
@@ -29159,6 +29173,10 @@
     "stalledDetail": "Orca recargó la ventana tras un fallo, pero nunca terminó de cargar.",
     "crashLoopDetail": "Orca intentó recuperarse {{recoveryCount}} veces seguidas sin éxito.",
     "driverFallback": "Si eso no ayuda, la causa suele ser un controlador de gráficos.",
+    "childrenEndedDetail": "Es posible que un programa de seguridad o la aplicación que abrió Orca esté cerrando los procesos de Orca.",
+    "childrenEndedRestart": "Reinicia Orca. Si eso no ayuda, sal de Orca y ábrelo desde el menú Inicio. Al reiniciar se cerrarán todas las ventanas de Orca.",
+    "childrenEndedRestartFailed": "No se pudo reiniciar Orca. Sal de Orca y ábrelo desde el menú Inicio.",
+    "childrenEndedReopen": "Sal de Orca y ábrelo desde el menú Inicio.",
     "genericDetail": "A menudo es un problema del controlador de gráficos o de la instalación. Recarga para reintentar, o sal y vuelve a iniciar Orca.",
     "title": "Orca sigue sin poder cargarse",
     "stalledMessage": "La ventana de la app dejó de responder mientras se recargaba tras un fallo.",
@@ -33304,6 +33322,7 @@
         "expired": "El código caducó.",
         "denied": "Se canceló el inicio de sesión en GitHub.",
         "failed": "No se pudo contactar con GitHub.",
+        "notSaved": "Orca no pudo guardar la cuenta.",
         "open": "Abrir GitHub",
         "newCode": "Obtener un código nuevo",
         "copyCode": "Copiar código",
@@ -36097,6 +36116,8 @@
       "openFileFailed": "No se pudo abrir la carpeta de {{name}}.",
       "accountChecking": "Comprobando…",
       "noHome": "No se puede abrir aquí el alma y la memoria de {{name}}. Permanecen en su carpeta en {{path}}.",
+      "noHomeShared": "No se puede abrir aquí el alma y la memoria de {{name}}.",
+      "notYours": "No puedes cambiar los ajustes de {{name}}.",
       "unreadOffline": "{{file}} se abrirá cuando {{host}} vuelva.",
       "itemsStale": {
         "days": "{{days}} días",
@@ -37460,7 +37481,8 @@
       "everyone": "Todos los que tienen {{name}}",
       "note": "Pueden leerlo todo y escribir en él.",
       "share": "Compartir chat",
-      "failed": "No se pudo cambiar con quién se comparte este chat"
+      "failed": "No se pudo cambiar con quién se comparte este chat",
+      "ended": "«{{title}}» ya no se comparte contigo."
     }
   },
   "plugins": {

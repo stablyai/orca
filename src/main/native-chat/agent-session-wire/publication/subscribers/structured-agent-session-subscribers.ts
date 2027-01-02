@@ -184,6 +184,14 @@ export class AgentSessionSubscribers {
   compacting = (sessionId: string): boolean =>
     this.activity(sessionId)?.text === NATIVE_CHAT_COMPACTING_ACTIVITY
 
+  /** Live activity ends with the agent's process, which sends no clear when it dies. */
+  forgetActivity = (sessionId: string): boolean => this.activityBySession.delete(sessionId)
+
+  retrying(sessionId: string, turnId?: string) {
+    const activity = this.activityBySession.get(sessionId)
+    return activity?.turnId === turnId ? activity?.retry?.kind : undefined
+  }
+
   publish(
     sessionId: string,
     journal: AgentSessionJournal,
@@ -195,6 +203,7 @@ export class AgentSessionSubscribers {
       return
     }
     const wasCompacting = this.compacting(sessionId)
+    const last = this.activityBySession.get(sessionId)
     rememberLatestPerSession(this.activityBySession, sessionId, activity)
     if (activity?.retry) {
       this.retryObservers.get(sessionId)?.forEach((onRetry) => onRetry())
@@ -202,7 +211,11 @@ export class AgentSessionSubscribers {
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
       this.hooks.onJournalPublished?.(sessionId, journal, renewActivity)
-    } else if (this.compacting(sessionId) !== wasCompacting) {
+    } else if (
+      this.compacting(sessionId) !== wasCompacting ||
+      activity?.retry?.kind !== last?.retry?.kind ||
+      (activity?.retry && activity.turnId !== last?.turnId)
+    ) {
       // The shared status says it too.
       this.hooks.onJournalPublished?.(sessionId, journal, false)
     }

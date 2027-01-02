@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { Collapse, CollapsePresence } from '@/components/ui/collapse'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useHostBots } from '@/lib/bot-catalog'
@@ -112,12 +112,10 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
 }
 
-/** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */
 function BotActivityForBot({ bot }: { bot: Bot }): React.JSX.Element {
-  const readOnly = useSharedBotHostOf(bot.hostId) !== null
-  return readOnly ? (
+  return useBotAccess(bot) === 'use' ? (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BotActivityTab bot={bot} readOnly />
+      <BotActivityTab bot={bot} />
     </div>
   ) : (
     <BotActivityOrSettings bot={bot} />
@@ -153,14 +151,9 @@ function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
   )
 }
 
-function BotActivityTab({
-  bot,
-  readOnly = false
-}: {
-  bot: Bot
-  readOnly?: boolean
-}): React.JSX.Element {
+function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
+  const access = useBotAccess(bot)
   const activityRead = useBotActivityAuthorityRead(bot)
   // Its server is down: the panel shows the last read with its actions off until it's back.
   const hostDown = useBotHostDown(bot.hostId)
@@ -254,7 +247,7 @@ function BotActivityTab({
   const hostBots = useHostBots(bot.hostId, newOwnerId !== undefined)
   const itemBot = hostBots.find((each) => each.id === newOwnerId) ?? bot
   const checkItemOwner = useGroupItemOwnerCheck(
-    readOnly ? null : openUid,
+    access === 'owner' ? openUid : null,
     itemBot,
     false,
     setMovedTo,
@@ -371,7 +364,6 @@ function BotActivityTab({
             quiet={quiet}
             picture={picture}
             offline={offline}
-            readOnly={readOnly}
             search={canSearch || search.open ? <BotItemsSearchButton search={search} /> : null}
             filter={
               list.read && (list.read.items.length > 0 || personPick) ? (
@@ -391,7 +383,7 @@ function BotActivityTab({
           </Collapse>
         </div>
       </BotPanelStickyHeader>
-      {/* Items act for a teammate as for the owner; only the agent's settings stay the owner's. */}
+      {/* Items act for a teammate as for the owner; only the agent's settings may not. */}
       <fieldset
         disabled={offline}
         className={`contents ${search.open ? BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`}
@@ -442,13 +434,16 @@ function BotActivityTab({
         />
         {!search.searching ? (
           <>
-            <BotProjectContextChip
-              bot={bot}
-              readOnly={readOnly || offline}
-              onOpenBotSettings={() =>
-                setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
-              }
-            />
+            {/* It reads the project's details from this person's own list. */}
+            {access === 'owner' ? (
+              <BotProjectContextChip
+                bot={bot}
+                readOnly={offline}
+                onOpenBotSettings={() =>
+                  setBotSettingsPlace('panel', { botKey: botSettingsKey(bot), page: null })
+                }
+              />
+            ) : null}
             <BotUpcomingSection
               bot={bot}
               rows={automationRows}

@@ -172,7 +172,10 @@ function holdUnsent(
   const batch = selected
     .filter(({ submission, attemptSequence }) =>
       unrun
-        ? isUnansweredHandedOverSubmission(submission) &&
+        ? (isUnansweredHandedOverSubmission(submission) ||
+            (unrun !== true &&
+              unrun.only !== undefined &&
+              isQueuedAgentJournalSubmission(submission))) &&
           (unrun === true || journalSubmissionSelected(unrun, () => result.cursor)(submission))
         : isQueuedAgentJournalSubmission(submission) &&
           (hold.cause === 'hostRestarted'
