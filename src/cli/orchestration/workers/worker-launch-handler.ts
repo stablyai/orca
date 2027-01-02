@@ -90,7 +90,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       repo,
       baseBranch: on
         ? baseBranch
-        : await resolveCallerHeadBaseBranch(baseBranch, repo, cwd, client),
+        : await resolveCallerHeadBaseBranch(baseBranch, { repo }, cwd, client),
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getPresentNonBlankStringFlag(flags, 'setup'),

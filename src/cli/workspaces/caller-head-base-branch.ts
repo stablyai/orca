@@ -1,18 +1,47 @@
+import { runProcess } from '@orca/process-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
+import type { CliRepoTarget } from './worktree-project-target'
 
-// HEAD or its short form @, alone or with steps back such as ~2 and ^.
-const HEAD_REVISION = /^(?:HEAD|@)((?:[~^]\d*)*)$/
+// HEAD or its short form @, alone or as the start of a revision such as HEAD~2.
+const HEAD_REVISION = /^(?:HEAD|@)(?:$|[~^@{])/
 
-async function readCallerWorktree(cwd: string, client: RuntimeClient) {
+async function readGit(cwd: string, ...args: string[]): Promise<string | undefined> {
+  const { code, stdout } = await runProcess({ program: 'git', args, cwd })
+  return code === 0 ? stdout.trim() : undefined
+}
+
+async function isCallerInProject(
+  target: Partial<CliRepoTarget>,
+  cwd: string,
+  client: RuntimeClient
+): Promise<boolean> {
   try {
-    const worktree = await resolveCurrentWorktreeSelector(cwd, client)
-    return (await client.call('worktree.show', { worktree })).result.worktree
+    const selector = await resolveCurrentWorktreeSelector(cwd, client)
+    const { worktree } = (await client.call('worktree.show', { worktree: selector })).result
+    if (!target.repo) {
+      return true
+    }
+    const { repo } = (
+      await client.call('repo.show', {
+        repo: target.repo,
+        repoHostId: normalizeExecutionHostId(target.repoHostId) ?? undefined
+      })
+    ).result
+    return (
+      repo.id === worktree.repoId &&
+      getRepoExecutionHostId(repo) === (worktree.hostId ?? LOCAL_EXECUTION_HOST_ID)
+    )
   } catch (error) {
-    // Run outside of any Git workspace.
-    if (error instanceof RuntimeClientError && error.code === 'selector_not_found') {
-      return undefined
+    // No Git workspace here, or a project that the creation itself will refuse.
+    if (error instanceof RuntimeClientError && error.code.startsWith('selector_')) {
+      return false
     }
     throw error
   }
@@ -20,24 +49,28 @@ async function readCallerWorktree(cwd: string, client: RuntimeClient) {
 
 /**
  * HEAD is the commit of the folder a command runs in. The host looks refs up in the project's main checkout, where HEAD
- * is another commit, so it gets the branch or commit of the caller's own workspace instead.
+ * is another commit, so it gets the caller's own branch or commit instead. In another project HEAD stays that project's.
+ *
+ * Git answers here, not the host: its list of workspaces may be older than the caller's last commit.
  */
 export async function resolveCallerHeadBaseBranch(
   baseBranch: string | undefined,
-  repo: string | undefined,
+  target: Partial<CliRepoTarget>,
   cwd: string,
   client: RuntimeClient
 ): Promise<string | undefined> {
-  const steps = baseBranch && HEAD_REVISION.exec(baseBranch)?.[1]
-  const caller =
-    steps === undefined || client.isRemote ? undefined : await readCallerWorktree(cwd, client)
-  // In another project HEAD can only be that project's own.
   if (
-    !caller ||
-    (repo && (await client.call('repo.show', { repo })).result.repo.id !== caller.repoId)
+    !baseBranch ||
+    !HEAD_REVISION.test(baseBranch) ||
+    client.isRemote ||
+    !(await isCallerInProject(target, cwd, client))
   ) {
     return baseBranch
   }
-  const branch = caller.branch?.replace(/^refs\/heads\//, '')
-  return !steps && branch ? branch : `${caller.head}${steps}`
+  const isHeadItself = baseBranch === 'HEAD' || baseBranch === '@'
+  return (
+    (isHeadItself ? await readGit(cwd, 'symbolic-ref', '--quiet', 'HEAD') : undefined) ??
+    (await readGit(cwd, 'rev-parse', '--verify', '--quiet', `${baseBranch}^{commit}`)) ??
+    baseBranch
+  )
 }

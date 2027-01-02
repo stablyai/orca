@@ -157,7 +157,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     await assertGitLabLinkFlagProjectsMatch(flags, client, repoTarget)
     const baseBranch = await resolveCallerHeadBaseBranch(
       getPresentNonBlankStringFlag(flags, 'base-branch'),
-      repoTarget.repo,
+      cwdContext.repoId ? {} : repoTarget,
       cwd,
       client
     )
