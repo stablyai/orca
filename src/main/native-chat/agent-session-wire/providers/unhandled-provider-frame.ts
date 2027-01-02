@@ -1,3 +1,4 @@
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -25,6 +26,7 @@ import { errorMessage } from '#shared/errors/error-message'
 
 export type UnhandledProviderFrameJournalItem = {
   body: AgentJournalPlainStatusItem
+  identity?: AgentJournalItemIdentity
   turnScope?: AgentJournalTurnScope
   refusedPrompt?: true
   /** Failures/warnings/hook refusals bypass timeline row caps. */
@@ -105,9 +107,14 @@ function codexHookOutcomeRow(payload: unknown): AgentJournalPlainStatusItem | nu
 }
 
 /** A PostCompact hook's message to the person; other successful hooks stay silent. */
-function codexCompactHookWarningRow(payload: unknown): AgentJournalPlainStatusItem | null {
-  const run = isPlainRecord(payload) && isPlainRecord(payload.run) ? payload.run : null
-  if (run?.eventName !== 'postCompact' || run.status !== 'completed') {
+function codexCompactHookWarningRow(
+  payload: unknown
+): Pick<UnhandledProviderFrameJournalItem, 'body' | 'identity'> | null {
+  if (!isPlainRecord(payload) || !isPlainRecord(payload.run)) {
+    return null
+  }
+  const { threadId, turnId, run } = payload
+  if (run.eventName !== 'postCompact' || run.status !== 'completed') {
     return null
   }
   const entries: unknown[] = Array.isArray(run.entries) ? run.entries : []
@@ -117,10 +124,16 @@ function codexCompactHookWarningRow(payload: unknown): AgentJournalPlainStatusIt
   })
   return warnings.length > 0
     ? {
-        kind: 'status',
-        tone: 'warning',
-        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
-        text: warnings.join('\n')
+        body: {
+          kind: 'status',
+          tone: 'warning',
+          presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+          text: warnings.join('\n')
+        },
+        identity: {
+          provider: 'orca',
+          clientMessageId: `compact-hook:codex:${JSON.stringify([threadId, turnId, run.id, run.startedAt])}`
+        }
       }
     : null
 }
@@ -163,7 +176,8 @@ export function unhandledProviderFrameJournalItem(
       ? codexCompactHookWarningRow(payload)
       : null
   if (compactWarning) {
-    return { body: compactWarning, classification: 'timeline-substantive' }
+    // A reconnect replays the notification, so the hook's run names the row.
+    return { ...compactWarning, classification: 'error-surface' }
   }
   const hookPrompt =
     provider === 'codex' && kind === 'item:hookPrompt' ? codexHookPromptRow(payload) : null
