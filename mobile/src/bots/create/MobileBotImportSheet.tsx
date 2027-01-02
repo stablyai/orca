@@ -3,7 +3,6 @@
 import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { ScrollView, View, type HostInstance, type ScrollViewInstance } from 'react-native'
 import { Ellipsis, Plus } from 'lucide-react-native'
-import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import {
   BottomDrawer,
   OptionPager,
@@ -206,7 +205,6 @@ export function MobileBotImportSheet(props: {
               }
             })}
       />
-      <SheetTopFade list={page} />
       <ScrollView
         ref={page}
         style={styles.page}
