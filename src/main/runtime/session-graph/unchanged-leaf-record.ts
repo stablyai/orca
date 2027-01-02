@@ -3,7 +3,7 @@
 import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { buildSyncedLeafRecord, type SyncLeafRecordInput } from './sync-leaf-record'
-import { isMainLayoutCacheOracleEnabled } from '../terminal/surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../persistence/terminal-topology/layout-cache-oracle-gate'
 import {
   verifyLeafKeyCache,
   verifyLeafRecordReuse
@@ -21,6 +21,7 @@ type CarriedTailField =
   | 'tailRedrawCursor'
   | 'tailTruncated'
   | 'tailLinesTotal'
+  | 'tailCutLineNumbers'
   | 'waitBlockedAt'
   | 'lastAgentStatus'
   | 'lastAgentStatusObservedLive'
@@ -47,6 +48,7 @@ const VALUE_DEFAULT_TAIL_FIELDS = [
   'tailPendingAnsi',
   'tailTruncated',
   'tailLinesTotal',
+  'tailCutLineNumbers',
   'lastAgentStatusObservedLive'
 ] as const satisfies readonly CarriedTailField[]
 

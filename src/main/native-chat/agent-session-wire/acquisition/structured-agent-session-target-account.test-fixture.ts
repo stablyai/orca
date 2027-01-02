@@ -108,6 +108,7 @@ export async function captureSpawn(
       publish: () => {},
       deliver: () => {},
       emit: () => {},
+      recordExitEnding: () => {},
       handleExit: () => {},
       finishClose: () => {},
       settleExit: async () => {}

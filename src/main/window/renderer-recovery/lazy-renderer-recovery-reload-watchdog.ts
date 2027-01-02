@@ -7,8 +7,9 @@ type WatchdogArgs = Parameters<typeof createRendererRecoveryReloadWatchdog>[0]
 
 type WatchdogLoad = Promise<RendererRecoveryReloadWatchdog | null>
 
-export type LazyRendererRecoveryReloadWatchdog = {
+type LazyRendererRecoveryReloadWatchdog = {
   load: () => WatchdogLoad
+  deferLaunchForLowCommitPrompt: RendererRecoveryReloadWatchdog['deferLaunchForLowCommitPrompt']
   notifyDocumentLoaded: () => void
   clear: () => void
   notifySystemResume: () => void
@@ -53,6 +54,8 @@ export function createLazyRendererRecoveryReloadWatchdog(
 
   return {
     load,
+    deferLaunchForLowCommitPrompt: (launch) =>
+      instance?.deferLaunchForLowCommitPrompt(launch) ?? false,
     notifyDocumentLoaded: () => instance?.notifyDocumentLoaded(),
     clear: () => {
       cleared = true

@@ -9,8 +9,7 @@ import {
 import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
-import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,6 +21,8 @@ import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-o
 import { useSendTaskToBotRequest } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
+import { PluginSetupMount } from '@/components/bots/plugin-chat/PluginSetupMount'
+import { AccountLinkMount } from '@/components/bots/connectors/AccountLinkMount'
 import { TeamsSetupMount } from '@/components/bots/teams/TeamsSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
@@ -42,7 +43,7 @@ import {
   RightSidebarPanelLoadingState
 } from '@/components/right-sidebar/RightSidebarPanelLoadingState'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
-import { useGitHubInstallMountWanted } from '@/lib/bot-github-install-presence'
+import { useGitHubInstallMountWanted } from '@/lib/bots/connectors/bot-github-install-presence'
 
 const HandToBotFlow = lazy(() =>
   import('../components/bots/hand-to-bot/HandToBotFlow').then((module) => ({
@@ -111,7 +112,7 @@ export function SharedBotPendingPageHost(): React.JSX.Element | null {
  * Eager lightweight right-sidebar chrome shown while the full RightSidebar chunk resolves:
  * keeps header drag region, close button, resize handle, and panel-specific loading state interactive.
  */
-export function RightSidebarLoadingFallback({
+function RightSidebarLoadingFallback({
   layout,
   onResizingChange,
   onRetry
@@ -124,13 +125,9 @@ export function RightSidebarLoadingFallback({
   const savedWidth = useAppStoreKey('rightSidebarWidth')
   const bot = useRightSidebarActivityBot(true)
   const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot })
-  const { effectiveTab } = useRightSidebarTabSelection(items)
+  const { effectiveTab, awaitsWorkspace } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
-  const creatingWorktree = useAppStoreFields(
-    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations', 'startPages'],
-    selectPendingCreationShown
-  )
-  const panel = pendingBot ? 'bot-chats' : creatingWorktree ? null : effectiveTab
+  const panel = pendingBot ? 'bot-chats' : awaitsWorkspace ? null : effectiveTab
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   const isFolderWorkspace = items.activeFolderWorkspaceKey !== null
   useEffect(() => {
@@ -317,7 +314,9 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
       <SlackSetupMount />
       <DiscordSetupMount />
       <TeamsSetupMount />
+      <AccountLinkMount />
       <TelegramSetupMount />
+      <PluginSetupMount />
       <GitHubInstallMountGate />
     </>
   )

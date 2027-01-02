@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { ParamsThen } from '#shared/rpc-contract/rpc-typed-call'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -78,7 +79,7 @@ async function callRuleRpc(
   try {
     return await client.call<unknown>(method, params, { timeoutMs, ...options })
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_307)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         method === 'workspaceCleanup.applyRules' ? UNSUPPORTED_WRITE_MSG : UNSUPPORTED_MSG

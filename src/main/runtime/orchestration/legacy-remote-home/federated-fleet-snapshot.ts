@@ -1,12 +1,12 @@
 import { groupFederatedDispatches } from './federated-fleet-host-groups'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { ORCHESTRATION_FEDERATION_FLEET_SNAPSHOT_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   refreshOrchestrationFleetLivenessAttention,
   type FleetDurableWorker,
   type OrchestrationFleetPage
-} from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { projectFleetNextAction } from '../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { projectFleetNextAction } from '#shared/orchestration/fleet/orchestration-fleet-worker-projection'
 import { getOrchestrationPeerCapabilityCache } from '../federation/orchestration-peer-capability-cache'
 import { liveFederatedHomeAutoReleaseAt } from '../terminal-authority/release/worker-terminal-ownership'
 import type { FederatedDispatchObservationFence } from '../legacy-remote/federated-dispatch-observation-fence'
@@ -17,6 +17,7 @@ import type { RuntimeOrchestrationPart } from '../runtime-orchestration-part'
 import { resolvePinnedFederatedServer } from './pinned-federated-server'
 import { applyConfirmedFederatedReleaseHomeProjection } from './federated-worker-release'
 import type { FederatedFleetObservation } from '#shared/rpc-contract/orchestration/orchestration-rpc-results'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 /** How many paired servers are asked at once. */
 export const FLEET_HOST_CONCURRENCY = 4
@@ -135,7 +136,7 @@ export async function readFederatedFleetSnapshots(args: {
         error: null
       }
     } catch (caught) {
-      if (caught instanceof OrchestrationError && caught.code === 'method_not_found') {
+      if (isMethodMissing(caught, HOSTS_BEFORE.v1_4_199)) {
         cache.remember(
           first.peer_fingerprint,
           observedCapabilityEpoch ?? captureEpoch ?? 'unknown',
@@ -268,7 +269,7 @@ export function applyFederatedFleetObservations(
   }
 }
 
-export function refreshFleetWorkerVerdict(
+function refreshFleetWorkerVerdict(
   worker: OrchestrationFleetPage['workers'][number],
   durable: ReadonlyMap<string, FleetDurableWorker>
 ): void {

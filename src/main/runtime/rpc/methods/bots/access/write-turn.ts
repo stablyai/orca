@@ -1,3 +1,5 @@
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotWriteTurn } from '../../../../../bots/access/bot-owner-writes'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -8,8 +10,10 @@ import { readBotTurn } from '../../orchestration/messaging/bot-recipient'
 export async function readBotWriteTurn(
   runtime: OrcaRuntimeService,
   callerSessionId: string | undefined,
-  pairedDeviceId: string | undefined
-): Promise<BotWriteTurn | null> {
+  pairedDeviceId: string | undefined,
+  /** The turn this message is about to open, instead of the running one. */
+  opening?: AgentJournalMessageItem
+): Promise<(BotWriteTurn & { bot: Bot }) | null> {
   if (!callerSessionId || pairedDeviceId !== undefined || !runtime.parts.bots.records.enabled()) {
     return null
   }
@@ -20,7 +24,8 @@ export async function readBotWriteTurn(
   const { turn, conversation } = await readBotTurn(
     runtime,
     runtime.parts.orchestration.getOrchestrationDb(),
-    callerSessionId
+    callerSessionId,
+    opening
   )
   return { bot, turn, inConversation: conversation !== null }
 }

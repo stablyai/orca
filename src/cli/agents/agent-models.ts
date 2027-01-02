@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { z } from 'zod'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -6,6 +7,9 @@ import { readAgentSessionUnavailable } from '#shared/agent-session/failures/agen
 import { installedAgentRefusal } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '#shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { resolveCustomAcpAgentSelector } from '#shared/acp/custom-acp-agents'
+import { AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { finishedListingIds } from '#shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
@@ -27,7 +31,7 @@ import {
   getRequiredWorktreeSelector,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
-import { parseCliAgent } from './agent-launch-request'
+import { getAgentLaunchCapabilities } from './agent-launch-request'
 import { readInstalledAgents } from './installed-agents'
 
 const CatalogHostStatus = z.object({
@@ -84,14 +88,66 @@ async function modelWorkspace({ flags, client, cwd }: HandlerContext) {
   return response
 }
 
-async function modelCatalogRequest(
-  ctx: HandlerContext,
-  agent: TuiAgent
-): Promise<{ method: CatalogMethod; params: Record<string, unknown>; runtimeId: string }> {
+type CatalogRequest = {
+  agent: string
+  method: CatalogMethod
+  params: Record<string, unknown>
+  runtimeId: string
+}
+
+/** Custom ACP chats start only on the connected host, so its session catalog answers for them. */
+async function customAcpModelRequest(ctx: HandlerContext, typed: string): Promise<CatalogRequest> {
+  const capabilities = await getAgentLaunchCapabilities(ctx.client)
+  if (!capabilities?.includes(AGENT_LAUNCH_CUSTOM_ACP_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      `"${typed}" is not a built-in agent. To list models for a custom ACP agent, update Orca on the connected host.`
+    )
+  }
+  const workspace = await modelWorkspace(ctx)
+  const worktree = workspace?.result.worktree
+  const onHost = !worktree || parseRoutableExecutionHostId(worktree.hostId)?.kind === 'local'
+  const installed = onHost ? await readInstalledAgents(ctx.client, worktree) : undefined
+  const match = resolveCustomAcpAgentSelector(installed?.result.customAcpAgents ?? [], typed)
+  if (!installed || !match.ok) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      !match.ok && match.ambiguous
+        ? match.error
+        : `No agent "${typed}" to list models for here. Find IDs with \`orca agent installed\`. A custom ACP agent lists models only in workspaces on the connected Orca host, not over SSH, in WSL or on another server.`
+    )
+  }
+  const agent = match.entry.id
+  return {
+    agent,
+    method: 'agentSession.modelCatalog',
+    params: {
+      agent,
+      waitForListing: true,
+      ...(worktree ? { worktree: `id:${worktree.id}` } : {})
+    },
+    runtimeId: installed._meta.runtimeId
+  }
+}
+
+async function modelCatalogRequest(ctx: HandlerContext, agent: TuiAgent): Promise<CatalogRequest> {
+  if (!getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences) {
+    throw new RuntimeClientError(
+      'capability_unsupported',
+      `Agent ${agent} does not support --model at launch.`
+    )
+  }
+  if (!isNativeChatAgent(agent)) {
+    throw new RuntimeClientError(
+      'capability_unsupported',
+      `The host model catalog does not support discovery for ${agent}.`
+    )
+  }
   const workspace = await modelWorkspace(ctx)
   if (workspace) {
     const { worktree } = workspace.result
     return {
+      agent,
       method: 'preflight.agentModels',
       params: { agent, worktreeId: worktree.id, worktreeHostId: worktree.hostId },
       runtimeId: workspace._meta.runtimeId
@@ -103,6 +159,7 @@ async function modelCatalogRequest(
     throw new RuntimeClientError(refusal.code, refusal.message, refusal.data)
   }
   return {
+    agent,
     method: 'agentSession.modelCatalog',
     params: { agent, waitForListing: true },
     runtimeId: _meta.runtimeId
@@ -259,10 +316,9 @@ async function listAllAgentModels(ctx: HandlerContext): Promise<void> {
         return listedCatalog(agent, response.result)
       } catch (error) {
         if (
-          error instanceof RuntimeClientError &&
-          (error.code === 'method_not_found' ||
-            error.code === 'incompatible_runtime' ||
-            error.code === 'runtime_unavailable')
+          isMethodMissing(error, HOSTS_BEFORE.v1_4_288) ||
+          (error instanceof RuntimeClientError &&
+            (error.code === 'incompatible_runtime' || error.code === 'runtime_unavailable'))
         ) {
           throw error
         }
@@ -281,27 +337,17 @@ export const AGENT_MODEL_HANDLERS: Record<string, CommandHandler> = {
         await listAllAgentModels(ctx)
         return
       }
-      const agent = parseCliAgent(getRequiredStringFlag(flags, 'agent'))
-      if (!getAgentSessionOptionLaunchCatalog(agent)?.supportsWorkerLaunchPreferences) {
-        throw new RuntimeClientError(
-          'capability_unsupported',
-          `Agent ${agent} does not support --model at launch.`
-        )
-      }
-      if (!isNativeChatAgent(agent)) {
-        throw new RuntimeClientError(
-          'capability_unsupported',
-          `The host model catalog does not support discovery for ${agent}.`
-        )
-      }
-      const { method, params, runtimeId } = await modelCatalogRequest(ctx, agent)
+      const typed = getRequiredStringFlag(flags, 'agent')
+      const { agent, method, params, runtimeId } = isTuiAgent(typed)
+        ? await modelCatalogRequest(ctx, typed)
+        : await customAcpModelRequest(ctx, typed)
       const response = await readModelCatalogResponse(client, method, params, runtimeId)
       const result = listedCatalog(agent, response.result)
       printResult({ ...response, result }, json, ({ models }) =>
         models.map(formatModelRow).join('\n')
       )
     } catch (error) {
-      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_288)) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'Update Orca on the connected host and the workspace host to list agent models.'

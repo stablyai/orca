@@ -168,7 +168,7 @@ function getLiveProcessGoneMetrics(): LiveProcessGoneMetrics {
 
 // Retain whole-app history: gone-time process metrics may contain only survivors.
 
-export const PROCESS_METRICS_PRE_GONE_SAMPLE_INTERVAL_MS = 60_000
+const PROCESS_METRICS_PRE_GONE_SAMPLE_INTERVAL_MS = 60_000
 
 type PreGoneSampledProcess = {
   pid: number
@@ -196,7 +196,7 @@ function sampledProcessIdentities(metrics: ProcessMetricLike[]): PreGoneSampledP
   return processes
 }
 
-export function samplePreGoneProcessMetrics(nowMs: number = Date.now()): void {
+function samplePreGoneProcessMetrics(nowMs: number = Date.now()): void {
   try {
     const metrics = app.getAppMetrics()
     const details = collectProcessGoneMetricDetails(metrics)

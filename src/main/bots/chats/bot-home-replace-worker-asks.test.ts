@@ -44,10 +44,9 @@ function setup() {
   let onNotify: ((to: string, type: string) => void) | undefined
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: replacement and worker-ask notices read only these members.
   const runtime = {
-    botItems: { existingStore: async () => null },
-    listAutomations: () => [],
     parts: {
-      bots: { records: { list: () => [bot] } },
+      commands: { automations: { list: () => [] } },
+      bots: { botItems: { existingStore: async () => null }, records: { list: () => [bot] } },
       orchestration: {
         getExistingOrchestrationDb: () => db,
         getOrchestrationDb: () => db,
@@ -480,6 +479,7 @@ it('applies a shared hold taken before lazy reconciler start until released', as
   const release = holds.hold(`session:${OLD_HOME}`)
   const told: string[] = []
   const reconciler = new QuestionReconciler(db, {
+    readable: () => true,
     holds,
     reads: {
       liveSession: (root) => root,

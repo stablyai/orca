@@ -1,6 +1,8 @@
 import { useGitHubTextareaImages } from '@/components/github/use-github-textarea-images'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
+import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { replaceTextareaText } from '@/lib/text-input/replace-textarea-text'
 import { useTranslate } from '@/i18n/use-translate'
 import React, { useCallback, useId, useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
@@ -61,13 +63,20 @@ export function MentionTextarea({
   const insertMention = useCallback(
     (option: MentionOption): void => {
       const textarea = textareaRef.current
-      const caret = textarea?.selectionStart ?? value.length
-      const query = textarea ? findMentionQuery(value, caret) : mentionQuery
+      // The box writes every line break as \n, while a text from GitHub can hold \r\n.
+      const text = textarea?.value ?? value
+      const caret = textarea?.selectionStart ?? text.length
+      const query = textarea ? findMentionQuery(text, caret) : mentionQuery
       if (!query) {
         return
       }
-      const next = insertMentionLogin(value, caret, query, option.login, mentionOptions)
-      onValueChange(next.value)
+      const next = insertMentionLogin(text, caret, query, option.login, mentionOptions)
+      // Letters the login starts with stay as typed, so Undo leaves the caret after them.
+      const start = option.login.startsWith(query.query) ? caret : query.atIndex
+      const end = next.caret + text.length - next.value.length
+      if (!textarea || !replaceTextareaText(textarea, next.value, start, end)) {
+        onValueChange(next.value)
+      }
       setMentionQuery(null)
       requestAnimationFrame(() => {
         textarea?.focus()
@@ -100,6 +109,8 @@ export function MentionTextarea({
               type="button"
               onMouseDown={(event) => {
                 event.preventDefault()
+                // Ends an open IME word; else the next typed letters replace part of the login.
+                textareaRef.current?.blur()
                 insertMention(option)
               }}
               className={cn(
@@ -146,12 +157,22 @@ export function MentionTextarea({
         }}
         onClick={(event) => syncMentionQuery(event.currentTarget)}
         onKeyUp={(event) => {
-          if (!['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key)) {
+          // Releasing the submit shortcut must not reopen the list it closed.
+          const releasesModifier = event.key === 'Meta' || event.key === 'Control'
+          if (
+            !['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].includes(event.key) &&
+            !(releasesModifier && mentionQuery === null)
+          ) {
             syncMentionQuery(event.currentTarget)
           }
         }}
         onBlur={() => setMentionQuery(null)}
         onKeyDown={(event) => {
+          if (isScreenSubmitShortcut(event)) {
+            setMentionQuery(null)
+            onKeyDown?.(event)
+            return
+          }
           if (showSuggestions && (suggestions.length > 0 || event.key === 'Escape')) {
             if (event.key === 'ArrowDown') {
               event.preventDefault()

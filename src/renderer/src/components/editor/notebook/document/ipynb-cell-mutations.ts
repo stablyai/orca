@@ -1,6 +1,7 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 import { editIpynbJson, type CellEdits } from './ipynb-json-edit'
+import { getIpynbCellKey } from './ipynb-source-drafts'
 
 type NotebookSource = string | ParsedIpynb
 
@@ -35,14 +36,6 @@ function rawCellIndex(notebook: ParsedIpynb, index: number): number {
   return raw
 }
 
-export function updateIpynbCellSource(
-  content: NotebookSource,
-  index: number,
-  source: string
-): string {
-  return updateIpynbCellSources(content, [{ index, source }])
-}
-
 export function updateIpynbCellSources(
   content: NotebookSource,
   updates: { index: number; source: string }[]
@@ -68,8 +61,9 @@ export function updateIpynbCellKind(
   kind: IpynbCellKind
 ): string {
   const notebook = readNotebook(content)
+  const cell = notebook.cells[index]
   // Why: converting a cell's type mutates its content and metadata, so it requires editable permission.
-  if (notebook.cells[index]?.editable === false) {
+  if (cell?.editable === false || cell?.kind === kind) {
     return notebook.sourceText
   }
   const changes =
@@ -81,7 +75,10 @@ export function updateIpynbCellKind(
   return editIpynbJson(notebook, edits)
 }
 
-function newCell(notebook: ParsedIpynb, kind: IpynbCellKind): Record<string, unknown> {
+function newCell(
+  notebook: ParsedIpynb,
+  kind: IpynbCellKind
+): Record<string, unknown> & { id?: string } {
   return {
     cell_type: kind,
     ...(notebook.nbformatMinor >= 5 ? { id: createBrowserUuid() } : {}),
@@ -94,13 +91,17 @@ function newCell(notebook: ParsedIpynb, kind: IpynbCellKind): Record<string, unk
 export function insertIpynbCell(
   content: NotebookSource,
   index: number,
-  kind: IpynbCellKind
+  kind: IpynbCellKind,
+  onInserted?: (cellKey: string) => void
 ): string {
   const notebook = readNotebook(content)
   const at = notebook.visibleIndices[Math.max(index, 0)]
-  return editIpynbJson(notebook, [], (cells, format) => {
-    cells.splice(at ?? cells.length, 0, format(newCell(notebook, kind)))
+  const cell = newCell(notebook, kind)
+  const next = editIpynbJson(notebook, [], (cells, format) => {
+    cells.splice(at ?? cells.length, 0, format(cell))
   })
+  onInserted?.(getIpynbCellKey({ id: cell.id ?? null, kind }, index))
+  return next
 }
 
 /** Where a cell of an earlier version is now; null when it is gone or has no id of its own. */
@@ -229,18 +230,6 @@ function storeRun({ outputs, executionCount }: RunUpdate) {
     ),
     execution_count: executionCount
   }
-}
-
-export function updateIpynbCellRun(
-  content: NotebookSource,
-  index: number,
-  outputs: Record<string, unknown>[],
-  executionCount: number | null
-): string {
-  const notebook = readNotebook(content)
-  const edits: CellEdits = []
-  edits[rawCellIndex(notebook, index)] = storeRun({ index, outputs, executionCount })
-  return editIpynbJson(notebook, edits)
 }
 
 export function updateIpynbCellRuns(content: NotebookSource, updates: RunUpdate[]): string {

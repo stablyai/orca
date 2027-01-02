@@ -88,19 +88,21 @@ export function AutomationAdvancedRows({
             }
           />
         ) : null}
-        <PickerRow
-          key="setup"
-          label={t('automations.mobile.setupScript', 'Setup script')}
-          value={draft.setupDecision}
-          options={[
-            { value: 'inherit', label: t('automations.mobile.setupProject', 'Project default') },
-            { value: 'run', label: t('automations.mobile.setupRun', 'Run') },
-            { value: 'skip', label: t('automations.mobile.setupSkip', 'Skip') }
-          ]}
-          present={present}
-          disabled={disabled}
-          onSelect={(setupDecision) => change({ setupDecision, setupDecisionEdited: true })}
-        />
+        {draft.workspaceMode === 'new_per_run' ? (
+          <PickerRow
+            key="setup"
+            label={t('automations.mobile.setupScript', 'Setup script')}
+            value={draft.setupDecision}
+            options={[
+              { value: 'inherit', label: t('automations.mobile.setupProject', 'Project default') },
+              { value: 'run', label: t('automations.mobile.setupRun', 'Run') },
+              { value: 'skip', label: t('automations.mobile.setupSkip', 'Skip') }
+            ]}
+            present={present}
+            disabled={disabled}
+            onSelect={(setupDecision) => change({ setupDecision, setupDecisionEdited: true })}
+          />
+        ) : null}
         {draft.workspaceMode === 'existing' ? (
           <ListRow
             key="reuse"
@@ -193,11 +195,12 @@ function withSaved(presets: number[], saved: number): number[] {
     : presets
 }
 
-/** Every zone the WebView knows, by city under its region, plus a saved one it doesn't. */
+/** Every zone the WebView knows, by city under its region, plus UTC and a saved one it doesn't. */
 function timeZoneOptions(current: string): PickerOption[] {
   const zones =
     typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
-  return (zones.includes(current) ? zones : [current, ...zones]).map((zone) => {
+  const withUtc = zones.includes('UTC') ? zones : ['UTC', ...zones]
+  return (withUtc.includes(current) ? withUtc : [current, ...withUtc]).map((zone) => {
     const parts = zone.split('/')
     return {
       value: zone,

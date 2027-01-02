@@ -1,3 +1,4 @@
+import type { Bot } from '#shared/bot-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -7,8 +8,11 @@ import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/co
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { hoverRow } from '../../../../component-fixtures/hover-row'
+import { fixtureCos } from '../../../../component-fixtures/fixture-bot-panel'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
 import { subscribeThroughCall } from '../../../../component-fixtures/fixture-runtime-subscribe'
+import { finishCustomSnooze } from '../snooze/custom-snooze-request'
+import { SidebarLoadingBoundary } from '../../SidebarLoadingStatus'
 import SidebarWorkspaceOptionsMenu from '../../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import {
   ARCHIVED,
@@ -20,10 +24,12 @@ import {
   PROJECT_GROUPS,
   REPOS,
   search,
+  SNOOZE_RECORDS,
+  SNOOZED,
   TERMINAL,
   WORKTREES
 } from './unified-thread-list-fixture-data'
-import { ARCHIVED_GROUP_KEY } from './unified-thread-rows'
+import { ARCHIVED_GROUP_KEY, SNOOZED_GROUP_KEY } from './unified-thread-rows'
 import UnifiedThreadList from './UnifiedThreadList'
 import { NO_UNIFIED_THREADS, useUnifiedThreads } from './unified-threads-store'
 
@@ -31,6 +37,8 @@ type Options = {
   /** The thread in front; without one the workspace in front has none. */
   front?: string
   openArchived?: boolean
+  /** Snoozed threads, and one that woke. */
+  snoozed?: 'folded' | 'open'
   /** More finished threads than Done has room for. */
   manyDone?: boolean
   /** A thread titled only by its agent. */
@@ -41,6 +49,8 @@ type Options = {
   /** The thread without a project is on another computer as well. */
   twoComputers?: boolean
   empty?: boolean
+  /** Tabs and workspaces are still being restored. */
+  restoring?: boolean
   width?: number
   height?: number
   /** What the pointer rests on. */
@@ -81,6 +91,7 @@ const PR_CACHE = Object.fromEntries(
 
 function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): void {
   stubBots([])
+  finishCustomSnooze(null)
   Reflect.set(window.api.runtime, 'subscribe', subscribeThroughCall)
   const front = OPEN_THREADS.find((thread) => thread.tab.id === options.front)
   const worktreeId = front?.worktree.id ?? search.id
@@ -92,12 +103,15 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
       : REPOS.map((repo) => ({ ...repo, projectGroupId: groupOf[repo.id] ?? null })),
     worktreesByRepo: empty ? {} : WORKTREES,
     prCache: PR_CACHE,
-    projectGroups: grouped ? PROJECT_GROUPS : [FOLDER_GROUP],
+    projectGroups: empty ? [] : grouped ? PROJECT_GROUPS : [FOLDER_GROUP],
     folderWorkspaces: empty ? [] : [FOLDER],
     collapsedGroups: new Set([
       ...(options.openArchived ? [ARCHIVED_GROUP_KEY] : []),
+      ...(options.snoozed === 'open' ? [SNOOZED_GROUP_KEY] : []),
       ...(options.folded ?? []).map((id) => `threads:project:repo:${id}`)
     ]),
+    workspaceSessionReady: !options.restoring,
+    startupWorktreeRefreshCompleted: !options.restoring,
     activeView: 'terminal',
     activeWorktreeId: worktreeId,
     activeWorkspaceKey: worktreeWorkspaceKey(worktreeId),
@@ -133,31 +147,51 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
     }
   })
   const far: ExecutionHostId = 'runtime:devbox'
+  const threads = empty
+    ? []
+    : [
+        ...OPEN_THREADS.map((thread) =>
+          options.unnamed && thread.tab.id === 'totals'
+            ? { ...thread, paneTitle: '✳ Claude Code' }
+            : thread
+        ),
+        ...(grouped ? [NO_PROJECT_THREAD] : []),
+        ...(options.twoComputers
+          ? [
+              {
+                ...NO_PROJECT_THREAD,
+                paneKey: 'launch-far',
+                worktree: { ...NO_PROJECT_THREAD.worktree, hostId: far }
+              }
+            ]
+          : [])
+      ]
+  const terminals = view?.plainTerminals && !empty ? [TERMINAL] : []
   useUnifiedThreads.setState({
     ...NO_UNIFIED_THREADS,
-    actions: { open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} },
-    threadPanes: new Set(OPEN_THREADS.map((thread) => thread.paneKey)),
-    threads: empty
-      ? []
-      : [
-          ...OPEN_THREADS.map((thread) =>
-            options.unnamed && thread.tab.id === 'totals'
-              ? { ...thread, paneTitle: '✳ Claude Code' }
-              : thread
-          ),
-          ...(grouped ? [NO_PROJECT_THREAD] : []),
-          ...(options.twoComputers
-            ? [
-                {
-                  ...NO_PROJECT_THREAD,
-                  paneKey: 'launch-far',
-                  worktree: { ...NO_PROJECT_THREAD.worktree, hostId: far }
-                }
-              ]
-            : [])
-        ],
+    actions: {
+      open: () => {},
+      archive: () => {},
+      restore: () => {},
+      remove: () => {},
+      snooze: async () => true,
+      wake: () => {}
+    },
+    threadPanes: new Map(
+      [...threads, ...terminals, ...SNOOZED].map((thread) => [thread.paneKey, 'open'])
+    ),
+    ...(options.snoozed
+      ? {
+          snoozed: SNOOZED.map((thread) => ({
+            thread,
+            until: SNOOZE_RECORDS.get(thread.paneKey)?.snoozedUntil ?? 0
+          })),
+          records: SNOOZE_RECORDS
+        }
+      : {}),
+    threads,
     closed: empty ? [] : CLOSED,
-    terminals: view?.plainTerminals && !empty ? [TERMINAL] : [],
+    terminals,
     archived: empty
       ? []
       : options.manyDone
@@ -174,14 +208,21 @@ function list(view: Partial<UnifiedSidebarView>, options: Options = {}) {
   return defineFixture({
     width: options.width ?? 300,
     setup: () => seed({ workspaces: false, ...view }, options),
-    interact: options.hover ? (frame) => hoverRow(frame, options.hover ?? '') : undefined,
+    interact: options.hover
+      ? (frame) => hoverRow(frame, options.hover ?? '')
+      : options.restoring
+        ? // The indicator waits before it shows.
+          () => new Promise((resolve) => setTimeout(resolve, 400))
+        : undefined,
     render: () => (
       <div
         className="flex flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
         style={{ height: options.height ?? 900 }}
       >
         <ConfirmationDialogProvider>
-          <UnifiedThreadList />
+          <SidebarLoadingBoundary section="threads">
+            <UnifiedThreadList />
+          </SidebarLoadingBoundary>
         </ConfirmationDialogProvider>
       </div>
     )
@@ -190,6 +231,10 @@ function list(view: Partial<UnifiedSidebarView>, options: Options = {}) {
 
 export const byProject = list({}, { front: 'totals', openArchived: true, height: 1080 })
 export const flat = list({ threadGroupBy: 'none', plainTerminals: true }, { front: 'totals' })
+export const terminalHover = list(
+  { threadGroupBy: 'none', plainTerminals: true },
+  { width: 238, hover: `[data-thread-list-row="${TERMINAL.paneKey}"] [data-thread-target]` }
+)
 export const byStatus = list(
   { threadGroupBy: 'agent-status', plainTerminals: true },
   { front: 'totals', height: 1080 }
@@ -200,6 +245,31 @@ export const doneScrolls = list(
   {},
   { front: 'totals', openArchived: true, manyDone: true, height: 640 }
 )
+export const snoozedFolded = list({}, { front: 'totals', snoozed: 'folded', height: 760 })
+export const snoozedOpen = list({}, { front: 'totals', snoozed: 'open', height: 1000 })
+/** Both sections share the bottom half, however long one of them is. */
+export const snoozedAndDone = list(
+  {},
+  { front: 'totals', snoozed: 'open', openArchived: true, manyDone: true, height: 900 }
+)
+
+async function openSnooze(frame: HTMLElement, pane: string): Promise<void> {
+  const row = frame.querySelector(`[data-thread-list-row="${pane}"]`)
+  row
+    ?.querySelector('[data-activity-thread-control]')
+    ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+  await new Promise((resolve) => setTimeout(resolve, 500))
+}
+export const snoozeMenu = {
+  ...list({}, { front: 'totals', height: 760 }),
+  width: 420,
+  interact: (frame: HTMLElement) => openSnooze(frame, 'launch-currency')
+}
+export const wokeMenu = {
+  ...list({}, { front: 'totals', snoozed: 'folded', height: 760 }),
+  width: 420,
+  interact: (frame: HTMLElement) => openSnooze(frame, 'launch-guide')
+}
 export const unnamedThread = list({}, { front: 'totals', unnamed: true, height: 480 })
 export const narrow = list({ plainTerminals: true }, { front: 'totals', width: 220 })
 export const grouped = list({}, { front: 'totals', grouped: true, height: 1080 })
@@ -211,6 +281,10 @@ export const twoComputers = list(
 export const frontPastCap = list({}, { front: 'oldest' })
 export const currentWorkspace = list({})
 export const workspaceHoverCard = list({}, { hover: '[data-thread-target][aria-current]' })
+export const workingThreadHoverCard = list(
+  {},
+  { front: 'totals', hover: '[aria-label^="Fix the failing totals"]', height: 480 }
+)
 export const folded = list({}, { folded: ['orca', 'shop'], height: 480 })
 export const doneOpen = list({}, { openArchived: true, folded: ['orca', 'shop'], height: 640 })
 export const fewerParts = list(
@@ -218,12 +292,15 @@ export const fewerParts = list(
   { front: 'totals' }
 )
 export const empty = list({}, { empty: true, height: 240 })
+export const restoringEmpty = list({}, { empty: true, restoring: true, height: 240 })
+export const restoringSome = list({}, { front: 'totals', restoring: true, height: 480 })
 
-function menu(view: Partial<UnifiedSidebarView> | null) {
+function menu(view: Partial<UnifiedSidebarView> | null, bots: Bot[] = []) {
   return defineFixture({
     width: 340,
     setup: () => {
       seed(view)
+      stubBots(bots)
       useAppStore.setState({ hideDefaultBranchWorkspace: true })
     },
     render: () => (
@@ -244,4 +321,5 @@ function menu(view: Partial<UnifiedSidebarView> | null) {
 export const optionsOff = menu(null)
 export const optionsCards = menu({ workspaces: true })
 export const optionsThreads = menu({ workspaces: false })
+export const optionsThreadsBots = menu({ workspaces: false }, [fixtureCos])
 export const optionsThreadsUngrouped = menu({ workspaces: false, threadGroupBy: 'none' })

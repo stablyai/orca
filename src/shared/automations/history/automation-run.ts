@@ -1,5 +1,6 @@
 import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
+import type { AutomationBotResultsTo } from '../../automation-bot-target'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/access/bot-acts-for'
 import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
@@ -198,6 +199,8 @@ export type AutomationRun = {
   event?: AutomationRunEvent
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
   triggeredBy?: AutomationTriggeredBy
+  /** Where its result goes: the automation's choice as the run was made. Older hosts omit it. */
+  resultsTo?: AutomationBotResultsTo
   /** The chat that manually started this run, notified once if it blocks or goes quiet. */
   startedBy?: AutomationRunStarter
   /** Keys of the earlier events folded into it, oldest first, so a resend of any is known. */

@@ -7,9 +7,13 @@ import type { Nodes, Root } from 'mdast'
 const RAW_TEXT_TAG =
   /<(?=\/?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)[\t\n\f\r />])/gi
 
+export function escapeRawTextTags(html: string): string {
+  return html.replace(RAW_TEXT_TAG, '&lt;')
+}
+
 function filterRawTextTags(node: Nodes): void {
   if (node.type === 'html') {
-    node.value = node.value.replace(RAW_TEXT_TAG, '&lt;')
+    node.value = escapeRawTextTags(node.value)
   } else if ('children' in node) {
     node.children.forEach(filterRawTextTags)
   }

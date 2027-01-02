@@ -87,6 +87,18 @@ export const store = createStore<{
   sessions: Record<string, NotebookKernelSession & { binding: NotebookBinding }>
 }>(() => ({ environments: loadEnvironments(), sessions: {} }))
 
+// Another window saved a choice: read it, or this window's next save would drop it.
+window.addEventListener('storage', ({ key }) => {
+  if (key === ENVIRONMENTS_STORAGE_KEY) {
+    // A live kernel, or one waiting on ipykernel setup, still uses the Python chosen here.
+    const inUse = Object.entries(store.getState().environments).filter(([filePath]) => {
+      const { status, setup } = getSession(filePath)
+      return status !== 'off' || setup
+    })
+    store.setState({ environments: { ...loadEnvironments(), ...Object.fromEntries(inUse) } })
+  }
+})
+
 /** Every session's binding by kernel, so a kernel frame finds its notebook without a scan. */
 const bindingsByKernel = new Map<string, NotebookBinding>()
 
@@ -171,13 +183,13 @@ export function useNotebookKernelState(filePath: string) {
 }
 
 export function useCellRun(
-  filePath: string,
+  filePath: string | null,
   key: string
 ): { run: CellRun | undefined; queued: boolean } {
   return useStore(
     store,
     useShallow((state) => {
-      const session = state.sessions[filePath] ?? IDLE_SESSION
+      const session = state.sessions[filePath ?? ''] ?? IDLE_SESSION
       return { run: session.runs[key], queued: session.queue.some((cell) => cell.key === key) }
     })
   )
@@ -189,11 +201,11 @@ export function uncommittedRuns(session: NotebookKernelSession): [string, CellRu
 }
 
 /** Runs to write now; display updates alone wait until the kernel goes idle. */
-export function useUncommittedRunKeys(filePath: string): string[] {
+export function useUncommittedRunKeys(filePath: string | null): string[] {
   return useStore(
     store,
     useShallow((state) => {
-      const session = state.sessions[filePath] ?? IDLE_SESSION
+      const session = state.sessions[filePath ?? ''] ?? IDLE_SESSION
       const runs = uncommittedRuns(session)
       // Why: a display can update many times a second, and each write rebuilds the whole document.
       return runs.some(([, run]) => !run.displays) || runningCellKey(session) === null

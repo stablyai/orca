@@ -2,6 +2,7 @@
 // one write, so a slow admission never holds the pull: an ask from an always-allowed server is
 // admitted after the acknowledgment; one from any other server (unset or switch off) waits behind
 // that server's prompt; one for no active agent is declined.
+import { sharedHostOwner } from './paired-server-display-name'
 import { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
@@ -42,12 +43,6 @@ export type PulledItem = {
   payload: string
 }
 
-export const PAIRED_SERVER_ITEM_KINDS: ReadonlySet<string> = new Set([
-  'client_ask',
-  'client_reply',
-  'client_ask_withdraw'
-])
-
 function isSettled(db: OrchestrationDb, conversationId: string, messageId: string): boolean {
   return (
     db.db
@@ -78,7 +73,7 @@ function declineBody(machine: string, to: string, reason: PairedServerDeclineRea
 
 /** Its asker hears it was declined or unpaired by the reply route, so a question settles by its id.
  *  The notice's id follows the ask's, so a replayed import queues no second one. */
-export function declinePairedServerAsk(
+function declinePairedServerAsk(
   runtime: { parts: { host: Pick<RuntimeHostPart, 'readMachineName'> } },
   db: OrchestrationDb,
   ask: { conversationId: string; messageId: string; to: string; subject: string },
@@ -236,7 +231,7 @@ function decideAsk(
     if (listPairedServerAsks(db, { state: 'card', serverKey: asks.serverKey }).length === 1) {
       notifyPairedServerCardsChanged(runtime, [bot.id])
     } else {
-      runtime.notifyBotsChanged({ kinds: ['chats'] })
+      runtime.parts.bots.notifyBotsChanged({ kinds: ['chats'] })
     }
   }
 }
@@ -285,6 +280,8 @@ export async function importPairedServerItem(
           threadId: threadId ?? undefined,
           peerFingerprint: asks.pairing,
           environmentId: asks.environmentId,
+          // A reply here answers what this agent wrote back, never a request of its own.
+          ...(asks.sharedHost ? { teammateAsker: sharedHostOwner(asks.environmentId) } : {}),
           senderSnapshot: peerMailSenderSnapshot(mail.senderLabel, sender, {
             ownInstallationId: getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())
               ?.installationId,

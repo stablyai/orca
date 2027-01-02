@@ -1,20 +1,23 @@
 // How a company's row reads: from the cloud's answer, or what was saved here until it comes.
 import { translate } from '@/i18n/i18n'
-import type { BotTeamsView } from '@/lib/bot-teams-state'
+import type { BotTeamsView } from '@/lib/bots/connectors/bot-teams-state'
 import type { Bot, BotTeamsLink } from '#shared/bot-types'
 import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
-import { botTeamsErrorMessage } from './bot-teams-copy'
+import { botTeamsErrorMessage, teamsNeedsOwnerNote } from './bot-teams-copy'
+import { teamsOwnerCounts } from './teams-setup-step'
 
-export type TeamsCardFace = {
+type TeamsCardFace = {
   description: string
   status: BotConnectorStatus | null
   /** The row's own button. */
   next: 'finish' | 'retry' | null
   /** What its page says, over the button that opens the setup, while something is left to do. */
   problem: string | null
+  /** What the bot's owner has to do there; without it nobody gets an answer. */
+  ownerNote: string | null
   needsOwner: boolean
   /** Teams is surely on and the company is there: without it a row offers Disconnect alone. */
   ready: boolean
@@ -37,11 +40,13 @@ export function teamsCardFace(
   const { name } = bot
   const ready = live !== undefined
   const face = (
-    said: Partial<Omit<TeamsCardFace, 'company' | 'needsOwner' | 'ready'>>
+    said: Partial<Omit<TeamsCardFace, 'company' | 'needsOwner' | 'ownerNote' | 'ready'>>
   ): TeamsCardFace => ({
     description: '',
     status: null,
     problem: null,
+    ownerNote:
+      live?.needsOwner && teamsOwnerCounts(live.state, bot) ? teamsNeedsOwnerNote(bot).short : null,
     ...said,
     next: ready || said.next === 'retry' ? (said.next ?? null) : null,
     reachable: ready && said.reachable === true,
@@ -83,6 +88,14 @@ export function teamsCardFace(
   }
   switch (company.state) {
     case 'installed':
+      if (live?.needsOwner) {
+        // Not a teammate's to act on, so it asks nothing of them in their lists.
+        return face({
+          status: bot.shareViewer ? { ...attention, tone: 'neutral' } : attention,
+          next: bot.shareViewer ? null : 'finish',
+          reachable: true
+        })
+      }
       return face({
         description: bot.shareViewer
           ? translate('bots.teams.connection.connected', 'connected')

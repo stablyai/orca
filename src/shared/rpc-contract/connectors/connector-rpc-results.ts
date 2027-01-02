@@ -1,4 +1,17 @@
 import type {
+  BotGitHubConnectStart,
+  BotGitHubConnectUsed,
+  BotGitHubConnectState
+} from '../../bots/connectors/bot-github-connect'
+import type { BotGitHubSignIn } from '../../bots/connectors/bot-github-sign-in'
+import type { BotResultPlaces } from '../../bots/connectors/bot-result-places'
+import type {
+  ConnectorPluginClaim,
+  ConnectorPluginRefusal,
+  ConnectorPluginSignIn,
+  ConnectorPluginState
+} from '../../connector-bot-plugin-contract'
+import type {
   ConnectorDiscordDisconnectResponse,
   ConnectorDiscordGuildsResponse,
   ConnectorDiscordInstallResponse,
@@ -38,7 +51,8 @@ import type {
   ConnectorBotTeamsNameResponse,
   ConnectorBotTeamsPeopleResponse,
   ConnectorBotTeamsRemoveResponse,
-  ConnectorBotTeamsSetupResponse
+  ConnectorBotTeamsSetupResponse,
+  TeamsOffered
 } from '#shared/connector-bot-teams-contract'
 import type {
   ConnectorTelegramCheckPrivacyResult,
@@ -104,9 +118,15 @@ export type ConnectorRpcResults = {
   'bots.discord.people': BotSlackResult<ConnectorDiscordPeopleResponse>
   'bots.discord.setDefaultBot': BotSlackResult<undefined>
   'bots.discord.unlink': BotSlackResult<undefined>
+  'bots.github.cancelConnect': null
+  'bots.github.connectAccount': BotGitHubConnectStart
+  'bots.github.connectState': BotGitHubConnectState
+  'bots.github.disconnectAccount': null
   'bots.github.setDefaultBot': BotSlackResult<undefined>
+  'bots.github.signIn': BotGitHubSignIn
   'bots.github.state': BotSlackResult<ConnectorGitHubState>
   'bots.github.unlink': BotSlackResult<undefined>
+  'bots.github.useAccount': BotGitHubConnectUsed
   'bots.github.users': BotSlackResult<ConnectorGitHubUsersResponse>
   'bots.imessage.setup': BotSlackResult<IMessageSetupAnswer>
   'bots.lark.cancelQr': BotSlackResult<undefined>
@@ -130,6 +150,7 @@ export type ConnectorRpcResults = {
   'bots.linear.unlink': BotSlackResult<undefined>
   'bots.links.list': BotSlackResult<ConnectorLinksResponse>
   'bots.links.unlink': BotSlackResult<undefined>
+  'bots.resultPlaces': BotResultPlaces
   'bots.slack.adoptApp': BotSlackResult<undefined>
   'bots.slack.forgetGrant': BotSlackResult<undefined>
   'bots.slack.handOff': BotSlackResult<ConnectorBotSlackHandOffResponse>
@@ -139,6 +160,18 @@ export type ConnectorRpcResults = {
   'bots.slack.setPostAs': BotSlackResult<ConnectorBotSlackPostAsResponse | undefined>
   'bots.slack.setUpApp': BotSlackResult<ConnectorBotSlackViaOrcaResponse>
   'bots.slack.state': BotSlackResult<ConnectorBotSlackStateResponse>
+  'bots.plugin.claimState': BotSlackResult<ConnectorPluginClaim | null>
+  'bots.plugin.connect': BotSlackResult<
+    ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn
+  >
+  'bots.plugin.signIn': BotSlackResult<
+    ConnectorPluginClaim | ConnectorPluginRefusal | ConnectorPluginSignIn
+  >
+  'bots.plugin.stopSignIn': BotSlackResult<undefined>
+  'bots.plugin.disconnect': BotSlackResult<undefined>
+  'bots.plugin.people': BotSlackResult<ConnectorTelegramPeopleResult>
+  'bots.plugin.retry': BotSlackResult<undefined>
+  'bots.plugin.state': BotSlackResult<ConnectorPluginState>
   'bots.telegram.cancelPairing': BotSlackResult<undefined>
   'bots.telegram.checkPrivacy': BotSlackResult<ConnectorTelegramCheckPrivacyResult>
   'bots.telegram.claimState': BotSlackResult<ConnectorTelegramClaimResult>
@@ -146,7 +179,10 @@ export type ConnectorRpcResults = {
   'bots.telegram.connectToken': BotSlackResult<ConnectorTelegramClaimResult>
   'bots.telegram.disconnect': BotSlackResult<undefined>
   'bots.telegram.exportDiagnostics': BotSlackResult<ConnectorTelegramDiagnosticsResult>
-  'bots.teams.offered': BotSlackResult<undefined>
+  'bots.teams.offered': BotSlackResult<TeamsOffered | undefined>
+  'bots.teams.redeem': BotSlackResult<ConnectorLinkedAccount>
+  'bots.teams.cancel': BotSlackResult<undefined>
+  'bots.teams.wait': ConnectorTripWait
   'bots.teams.state': BotSlackResult<{ companies: ConnectorBotTeamsCompany[] }>
   'bots.teams.setUp': BotSlackResult<Partial<ConnectorBotTeamsSetupResponse> & ConnectorTripStart>
   'bots.teams.disconnect': BotSlackResult<ConnectorBotTeamsRemoveResponse | undefined>
@@ -162,7 +198,7 @@ export type ConnectorRpcResults = {
   'connector.leaveThread': { ok: true; already?: true }
   'connector.postOwner': {
     status: 'queued'
-    source: 'lark' | 'telegram' | 'imessage'
+    source: 'lark' | 'telegram' | 'imessage' | 'plugin'
     place: string
   }
   'connector.react': { ok: true }

@@ -13,7 +13,7 @@ import {
 } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { showClosedUnsavedFilesToast } from './closed-unsaved-files-toast'
 
 const guest = vi.hoisted(() => ({ tried: new Array<string>(), refuses: new Set<string>() }))

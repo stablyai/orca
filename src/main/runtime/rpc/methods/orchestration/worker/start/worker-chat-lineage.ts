@@ -1,12 +1,11 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isInBotHome } from '../../../../../../bots/workspaces/bot-home-membership'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
 } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { RuntimeBotsPart } from '../../../../../agent-session/runtime-bots-part'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
 import {
@@ -21,15 +20,16 @@ export function startsInChatLineage(
     typeof resolveDispatchCreator
   >[0],
   db: OrchestrationDb,
-  params: { from?: string; retryOf?: string; chatLineage?: true },
+  params: { from?: string; retryOf?: string; chatLineage?: true; withoutGitHub?: true },
   caller: OrchestrationEntryCaller | undefined,
   followUpOf?: string
 ): boolean {
   if (isInBotHome(runtime.parts.bots.records, sessionCallerOf(caller))) {
     return true
   }
-  // A paired Orca's start continues its lineage here; nobody else can claim one.
-  if (params.chatLineage === true && caller?.kind === 'peer') {
+  // A paired Orca's start continues its lineage here; nobody else can claim one. Without GitHub is only
+  // for chats, whatever that Orca remembers of this one's abilities.
+  if ((params.chatLineage === true || params.withoutGitHub === true) && caller?.kind === 'peer') {
     return true
   }
   // A retry or follow-up of a lineage worker stays in it, whoever sends it.
@@ -52,6 +52,7 @@ export function decideStartMode(
     from?: string
     retryOf?: string
     chatLineage?: true
+    withoutGitHub?: true
   },
   caller: OrchestrationEntryCaller | undefined,
   followUp: { of: string } | undefined
@@ -85,7 +86,9 @@ export function lineageModeForResolvedAgent(
 /** A lineage start that had to take a terminal says why on its item too, where its owner looks.
  *  An explicit `--terminal` reuse fell back from nothing (and may name a chat), so it notes nothing. */
 export async function noteTerminalFallbackOnItem(
-  runtime: { botItems: Pick<OrcaRuntimeService['botItems'], 'store' | 'changed'> },
+  runtime: {
+    parts: { bots: { botItems: Pick<RuntimeBotsPart['botItems'], 'store' | 'changed'> } }
+  },
   start: { itemUid?: string; chatLineage: boolean; terminal?: string },
   receipt: unknown
 ): Promise<void> {
@@ -100,12 +103,12 @@ export async function noteTerminalFallbackOnItem(
     return
   }
   const text = `Worker dispatch:${parsed.data.dispatchId} started in a terminal. ${parsed.data.mode.detail}`
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   await store.orcaComment(start.itemUid, text, 'worker-start')
   // Open item views re-read on change, as for any other item write.
   const record = await store.get(start.itemUid)
   if (record) {
-    runtime.botItems.changed([record])
+    runtime.parts.bots.botItems.changed([record])
   }
 }
 

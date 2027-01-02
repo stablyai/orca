@@ -11,11 +11,12 @@ import {
   getInitialAutoManagedWorkspaceName,
   getInitialGitHubPrStartPointSelection
 } from './composer-decisions'
+import { useSetupChoiceStop } from './workspace-setup/use-setup-choice-stop'
 
 export function useComposerAsyncState(
   groups: Pick<
     ComposerGroups,
-    'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
+    'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
   const {
@@ -27,7 +28,7 @@ export function useComposerAsyncState(
     initialRepoId
   } = groups.composerTargetStore
   const { selectedRepo } = groups.runtimeTargetSelection
-  const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
+  const { initialLinkedWorkItemSeed, name, note, setName, setNote } = groups.sourceContextState
 
   const [creating, setCreating] = useState(false)
 
@@ -37,14 +38,7 @@ export function useComposerAsyncState(
 
   const [advancedOpen, setAdvancedOpen] = useState(false)
 
-  // A pending request (non-zero) opens Advanced and brings the Run/Skip choice into view once; the
-  // choice clears it after revealing so a later remount (project switch) cannot replay it.
-  const [setupChoiceRevealRequest, setSetupChoiceRevealRequest] = useState(0)
-  const revealSetupChoice = useCallback(() => {
-    setAdvancedOpen(true)
-    setSetupChoiceRevealRequest((current) => current + 1)
-  }, [])
-  const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
+  const setupChoiceStop = useSetupChoiceStop(groups, setAdvancedOpen)
 
   const [initialAutoName] = useState(() =>
     initialChoices
@@ -73,6 +67,16 @@ export function useComposerAsyncState(
     nameRef.current = name
     noteRef.current = note
   }, [name, note])
+
+  /** The refs keep the old text, so a source picked in the same tick can still replace it. */
+  const clearAutoFilledText = useCallback((): void => {
+    if (nameRef.current === lastAutoNameRef.current) {
+      setName('')
+    }
+    if (noteRef.current === lastAutoNoteRef.current) {
+      setNote('')
+    }
+  }, [setName, setNote])
 
   // Retain PR checkout intent while async refs resolve; lazy state accepts null without repeatedly seeding during render.
   const [initialSmartGitHubPrStartPointSelection] =
@@ -118,9 +122,8 @@ export function useComposerAsyncState(
     setCreateMultiple,
     advancedOpen,
     setAdvancedOpen,
-    setupChoiceRevealRequest,
-    revealSetupChoice,
-    clearSetupChoiceReveal,
+    ...setupChoiceStop,
+    clearAutoFilledText,
     lastAutoNameRef,
     branchAutoNameRef,
     lastAutoNoteRef,

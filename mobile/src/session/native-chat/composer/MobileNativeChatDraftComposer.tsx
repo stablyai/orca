@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Text, View } from 'react-native'
-import { structuredAgentSessionComposerSnapshot } from '../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { structuredAgentSessionComposerSnapshot } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { stylesSheet } from '../mobile-native-chat-view-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'

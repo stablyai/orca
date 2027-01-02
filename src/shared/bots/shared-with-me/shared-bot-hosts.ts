@@ -2,8 +2,9 @@
 // a host the app reaches over Orca Relay by its own environment id.
 import type { SharedHostLink } from '../../remote-runtime/relay/client/shared-host-relay-link'
 import type { AgentCard } from '../sharing/agent-card-contract'
+import type { BotOwnerLeft } from '../sharing/bot-share-role'
 
-export type SharedBotHostLink = SharedHostLink
+type SharedBotHostLink = SharedHostLink
 
 /** Off for now: a shared host that is away reads as a paired server that is away (no send, nothing
  *  held). Every held path reads this; the held code stays for when it comes back. */
@@ -53,6 +54,10 @@ export type SharedBotHostView = {
   holds: boolean
   /** This device's held messages the cloud still reports, oldest first. */
   held: SharedBotHeldView[]
+  /** It is no longer shared, and still shown until removed here. */
+  ended?: true
+  /** Its owner left the team that has it, and its host refuses everyone who has it through the team for now. */
+  ownerLeaving?: BotOwnerLeft
 }
 
 /** A share as a device lists it, with how that device reaches it; nothing holds while held sends

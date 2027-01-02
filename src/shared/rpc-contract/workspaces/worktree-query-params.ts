@@ -103,7 +103,9 @@ export const WorktreePsParams = lazyZodSchema(() =>
     acceptRowDelta: z.literal(true).optional(),
     supportsWorktreeVisibilitySourceDefaults: z.literal(true).optional(),
     // Opt-in: wait lookups read screens and probe PTYs, too costly for pollers; older hosts omit agentWait.
-    includeAgentWait: z.literal(true).optional()
+    includeAgentWait: z.literal(true).optional(),
+    // CLI text needs the reporting host's freshness verdict even on rows without children.
+    includeAgentObservation: z.literal(true).optional()
   })
 )
 
@@ -129,7 +131,8 @@ export const MatchFolderWorkspaces = lazyZodSchema(() => z.literal(true).optiona
 
 export const WorktreeShow = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    matchFolderWorkspaces: MatchFolderWorkspaces
+    matchFolderWorkspaces: MatchFolderWorkspaces,
+    hostId: OptionalExecutionHostId
   })
 )
 

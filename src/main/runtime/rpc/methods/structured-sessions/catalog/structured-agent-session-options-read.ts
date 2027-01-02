@@ -1,16 +1,21 @@
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { runAsWslMovedChat } from '../../../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import {
+  AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY,
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 // options reads at-rest records/catalogs or the live provider; modelCatalog reads stored/start-published facts without waiting on attach.
 // Older hosts return method_not_found (mobile may see forbidden); clients retain static seeds.
 
-import { defineMethod } from '../../../core'
+import { defineMethod, type RpcContext } from '../../../core'
 import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { isFloatingWorkspaceSelector } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
+import type {
+  AgentModelCatalogReadParams,
+  AgentModelCatalogService
+} from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-listing-waiters'
 import {
   requireInstalledStructuredHost,
@@ -46,12 +51,46 @@ import { readPickedAgentCommands } from './structured-agent-session-picked-comma
 import { refreshModelRequirementsInBackground } from '../../../../../agent-cli-update/agent-cli-model-requirements'
 import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+import {
+  catalogWithoutCodexProviderModels,
+  isCodexProviderModelId
+} from '#shared/agent-session/options/model-catalog/codex-provider-model'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
+
+/** Finding which list applies reads config files, which a slow disk or network home can stall. */
+const SAVED_ROWS_WAIT_MS = 300
+
+const readSavedRows = (
+  catalog: AgentModelCatalogService,
+  request: AgentModelCatalogReadParams
+): Promise<AgentSessionModelCatalogResult> =>
+  catalog.prepareSaved({ ...request, deadline: Date.now() + SAVED_ROWS_WAIT_MS })
+
+/** The first read after a restart hands over the saved list while the agent lists again. */
+async function readWithSavedRows(
+  catalog: AgentModelCatalogService,
+  request: AgentModelCatalogReadParams
+): Promise<AgentSessionModelCatalogResult> {
+  const answer = await catalog.demandAndRead(request)
+  if (answer.origin !== 'unknown' || answer.unavailable || !answer.listingInProgress) {
+    return answer
+  }
+  const saved = await readSavedRows(catalog, request)
+  return saved.origin === 'unknown' ? answer : { ...saved, listingInProgress: true }
+}
 
 type CommandAdds<Field extends keyof AgentSessionSlashCommand> = AddedReplyField<
   AgentSessionSlashCommand,
   Field
 >
+
+function clientReadsCodexProviderModels(ctx: RpcContext): boolean {
+  return (
+    ctx.clientKind === undefined ||
+    ctx.clientCapabilities?.includes(AGENT_SESSION_CODEX_PROVIDER_MODELS_CLIENT_CAPABILITY) === true
+  )
+}
 
 function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessionSlashCommand {
   const {
@@ -101,7 +140,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.handoffStatus',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: HandoffStatusParams,
     handler: async (params, ctx) =>
       (await requireInstalledStructuredHost(ctx, params.sessionId)).handoffStatus(params.sessionId)
@@ -110,7 +149,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.commands',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: CommandsParams,
     handler: async (
       { sessionId, pickedAgent },
@@ -132,7 +171,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.options',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: OptionsParams,
     handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.options']> => {
       const readsWithoutModel = clientReadsOptionsWithoutModel(ctx)
@@ -143,6 +182,12 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         ...options,
         sessionNeverStarted: conversation?.neverStarted
       } satisfies RpcResultByMethod['agentSession.options']
+      if (conversation?.provider === 'codex' && !clientReadsCodexProviderModels(ctx)) {
+        result.models = result.models.filter(
+          ({ id }) => id === result.current.model || !isCodexProviderModelId(id)
+        )
+        result.listedModelIds = result.listedModelIds?.filter((id) => !isCodexProviderModelId(id))
+      }
       if (result.current.model === undefined && !readsWithoutModel) {
         return {
           ...result,
@@ -160,7 +205,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.modelCatalog',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: ModelCatalogParams,
     // Session reads may build the host; session-less terminal reads must not open unused structured journals.
     handler: async (
@@ -238,16 +283,21 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const demands = !waits && !params.savedOnly && !follows
         const result = host
           ? await host.reads.readModelCatalog(request)
-          : demands
-            ? await catalog.demandAndRead(request)
-            : await catalog.read(request)
+          : params.savedOnly
+            ? await readSavedRows(catalog, request)
+            : demands
+              ? await readWithSavedRows(catalog, request)
+              : await catalog.read(request)
         return follows ? { ...result, listingInProgress: true } : result
       }
-      const listing = await runAsWslMovedChat(record?.location, read)
+      const result = await runAsWslMovedChat(record?.location, read)
+      const readsProviderModels = params.agent !== 'codex' || clientReadsCodexProviderModels(ctx)
+      const listing = readsProviderModels ? result : catalogWithoutCodexProviderModels(result)
       const own = record?.provider === params.agent ? record : null
       // Preserve a reopened chat's own model even if unlisted; new-chat reads instead seed the next picker.
       return !coherent &&
         own &&
+        (readsProviderModels || !isCodexProviderModelId(own.options?.model ?? '')) &&
         worktree === undefined &&
         finishedListingIds(listing) &&
         listing.origin !== 'unknown'

@@ -24,8 +24,8 @@ export type UsageWorktreeRef = {
   displayName: string
 }
 
-function getDefaultUsageWorktreeLabel(pathValue: string): string {
-  return basename(pathValue)
+function usageWorktreeRef(worktreeId: string, path: string, displayName: string): UsageWorktreeRef {
+  return { worktreeId, path, displayName: displayName || basename(path) }
 }
 
 export type UsageFolderWorkspaceRef = Pick<
@@ -48,79 +48,62 @@ export type UsageWorktreeSource = {
   getAllWorktreeMeta: () => Record<string, UsageWorktreeMeta>
   /** Worktrees seen before, removed ones included, keyed by id with their display names. */
   getRememberedWorktreeDisplayNames: () => ReadonlyMap<string, string>
+  getRememberedTaskFolderRoots?: () => ReadonlyMap<string, string>
   /** Resolves once remembered worktrees are read; attribution before that would drop removed ones. */
   whenLoaded: () => Promise<void>
 }
 
-export function loadKnownUsageWorktreesByRepo(
-  store: Pick<
-    UsageWorktreeSource,
-    | 'getAllWorktreeMeta'
-    | 'getRememberedWorktreeDisplayNames'
-    | 'getFolderWorkspaces'
-    | 'getProjectGroups'
-  >,
-  repos: Repo[]
-): Map<string, UsageWorktreeRef[]> {
-  const localRepos = repos.filter((repo) => !getRepoRoutingConnectionId(repo))
-  const localReposById = new Map<string, Repo>()
+/** Worktrees by repo or folder workspace; a path belongs to whichever claimed it first. */
+type KnownWorktrees = {
+  byOwner: Map<string, UsageWorktreeRef[]>
+  claimedPaths: Set<string>
+}
+
+/** Every local repo's own folder, and how to add its other worktrees. */
+function startWithRepoFolders(localRepos: readonly Repo[]) {
+  const reposById = new Map<string, Repo>()
   for (const repo of localRepos) {
-    const repoId = repo.id
     // Preserve the first match if corrupt state repeats a repo id.
-    if (!localReposById.has(repoId)) {
-      localReposById.set(repoId, repo)
+    if (!reposById.has(repo.id)) {
+      reposById.set(repo.id, repo)
     }
   }
-  const worktreesByRepo = new Map<string, UsageWorktreeRef[]>()
+  const byOwner = new Map<string, UsageWorktreeRef[]>()
   const seenPathsByRepo = new Map<string, Set<string>>()
-
   for (const repo of localRepos) {
-    worktreesByRepo.set(repo.id, [
-      {
-        worktreeId: getRepoMainWorktreeId(repo),
-        path: repo.path,
-        displayName: repo.displayName || getDefaultUsageWorktreeLabel(repo.path)
-      }
+    byOwner.set(repo.id, [
+      usageWorktreeRef(getRepoMainWorktreeId(repo), repo.path, repo.displayName)
     ])
     seenPathsByRepo.set(repo.id, new Set([repo.path]))
   }
-
   const claimedPaths = new Set(localRepos.map((repo) => canonicalWorktreePath(repo.path)))
+
   const addWorktree = (worktreeId: string, displayName: string, remembered: boolean): void => {
     const parsed = splitWorktreeId(worktreeId)
-    if (!parsed) {
-      return
-    }
-    const repo = localReposById.get(parsed.repoId)
+    const repo = parsed && reposById.get(parsed.repoId)
     if (!repo) {
       return
     }
-    const worktreePath = isFolderRepo(repo)
+    const path = isFolderRepo(repo)
       ? (splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? parsed.worktreePath)
       : parsed.worktreePath
-    const seenPaths = seenPathsByRepo.get(parsed.repoId)
-    const canonicalPath = canonicalWorktreePath(worktreePath)
+    const seenPaths = seenPathsByRepo.get(repo.id)
+    const canonicalPath = canonicalWorktreePath(path)
     // Live rows claim paths first, so a reused path is never credited to a removed worktree.
-    if (seenPaths?.has(worktreePath) || (remembered && claimedPaths.has(canonicalPath))) {
+    if (seenPaths?.has(path) || (remembered && claimedPaths.has(canonicalPath))) {
       return
     }
-    seenPaths?.add(worktreePath)
+    seenPaths?.add(path)
     claimedPaths.add(canonicalPath)
-    worktreesByRepo.get(parsed.repoId)?.push({
-      worktreeId,
-      path: worktreePath,
-      displayName: displayName || getDefaultUsageWorktreeLabel(worktreePath)
-    })
+    byOwner.get(repo.id)?.push(usageWorktreeRef(worktreeId, path, displayName))
   }
+  return { byOwner, claimedPaths, addWorktree }
+}
 
-  // Background analytics must not spawn git scans that re-touch macOS protected folders.
-  const liveMeta = store.getAllWorktreeMeta()
-  const liveEntries = Object.entries(liveMeta)
-  for (const [worktreeId, meta] of liveEntries) {
-    addWorktree(worktreeId, meta.displayName, false)
-  }
-
-  // Live folder workspaces claim paths ahead of removed worktrees so reused paths attribute live.
+function addFolderWorkspaces(
+  { byOwner, claimedPaths }: KnownWorktrees,
+  store: Pick<UsageWorktreeSource, 'getFolderWorkspaces' | 'getProjectGroups'>
+): void {
   const projectGroupsById = new Map(
     (store.getProjectGroups?.() ?? []).map((group) => [group.id, group])
   )
@@ -137,24 +120,20 @@ export function loadKnownUsageWorktreesByRepo(
     }
     const folderKey = folderWorkspaceKey(workspace.id)
     const canonicalPath = canonicalWorktreePath(workspace.folderPath)
-    if (claimedPaths.has(canonicalPath) || worktreesByRepo.has(folderKey)) {
-      continue
+    if (!claimedPaths.has(canonicalPath) && !byOwner.has(folderKey)) {
+      claimedPaths.add(canonicalPath)
+      byOwner.set(folderKey, [usageWorktreeRef(folderKey, workspace.folderPath, workspace.name)])
     }
-    claimedPaths.add(canonicalPath)
-    worktreesByRepo.set(folderKey, [
-      {
-        worktreeId: folderKey,
-        path: workspace.folderPath,
-        displayName: workspace.name || getDefaultUsageWorktreeLabel(workspace.folderPath)
-      }
-    ])
   }
+}
 
+/** Adds the folder a task ran in, when it ran on this computer. */
+function taskFolderAdder({ byOwner, claimedPaths }: KnownWorktrees, repos: Repo[]) {
   const owners = createRepoRowExecutionHostLookup(repos)
-  for (const [worktreeId, meta] of liveEntries) {
+  return (worktreeId: string, meta: UsageWorktreeMeta): void => {
     const root = meta.taskFolderRoot?.trim()
     if (!root) {
-      continue
+      return
     }
     const repoId = splitWorktreeId(worktreeId)?.repoId
     const repo = repoId && owners.byHost(repoId, LOCAL_EXECUTION_HOST_ID)
@@ -163,26 +142,60 @@ export function loadKnownUsageWorktreesByRepo(
       !isRepoOnCatalogHost(repo) ||
       (meta.hostId ? meta.hostId !== LOCAL_EXECUTION_HOST_ID : owners.rowsFor(repo.id).length !== 1)
     ) {
-      continue
+      return
     }
     const canonicalPath = canonicalWorktreePath(root)
     if (!claimedPaths.has(canonicalPath)) {
       claimedPaths.add(canonicalPath)
-      worktreesByRepo.get(repo.id)?.push({
-        worktreeId,
-        path: root,
-        displayName: meta.displayName || getDefaultUsageWorktreeLabel(root)
+      byOwner.get(repo.id)?.push(usageWorktreeRef(worktreeId, root, meta.displayName))
+    }
+  }
+}
+
+/** Live folders claim their paths before removed worktrees do, so a reused path counts for the live one. */
+export function loadKnownUsageWorktreesByRepo(
+  store: Pick<
+    UsageWorktreeSource,
+    | 'getAllWorktreeMeta'
+    | 'getRememberedWorktreeDisplayNames'
+    | 'getRememberedTaskFolderRoots'
+    | 'getFolderWorkspaces'
+    | 'getProjectGroups'
+  >,
+  repos: Repo[]
+): Map<string, UsageWorktreeRef[]> {
+  const known = startWithRepoFolders(repos.filter((repo) => !getRepoRoutingConnectionId(repo)))
+
+  // Background analytics must not spawn git scans that re-touch macOS protected folders.
+  const liveMeta = store.getAllWorktreeMeta()
+  const liveEntries = Object.entries(liveMeta)
+  for (const [worktreeId, meta] of liveEntries) {
+    known.addWorktree(worktreeId, meta.displayName, false)
+  }
+  addFolderWorkspaces(known, store)
+  const addTaskFolder = taskFolderAdder(known, repos)
+  for (const [worktreeId, meta] of liveEntries) {
+    addTaskFolder(worktreeId, meta)
+  }
+
+  const names = store.getRememberedWorktreeDisplayNames()
+  for (const [worktreeId, displayName] of names) {
+    if (!Object.hasOwn(liveMeta, worktreeId)) {
+      known.addWorktree(worktreeId, displayName, true)
+    }
+  }
+  // Live paths and actual checkout paths take precedence over former Task Folder roots.
+  for (const [worktreeId, root] of store.getRememberedTaskFolderRoots?.() ?? []) {
+    const displayName = names.get(worktreeId)
+    if (displayName !== undefined && !Object.hasOwn(liveMeta, worktreeId)) {
+      addTaskFolder(worktreeId, {
+        displayName,
+        taskFolderRoot: root,
+        hostId: LOCAL_EXECUTION_HOST_ID
       })
     }
   }
-
-  for (const [worktreeId, displayName] of store.getRememberedWorktreeDisplayNames()) {
-    if (!Object.hasOwn(liveMeta, worktreeId)) {
-      addWorktree(worktreeId, displayName, true)
-    }
-  }
-
-  return worktreesByRepo
+  return known.byOwner
 }
 
 /** The repo/worktree catalog a usage service attributes sessions against, read from its host's store. */

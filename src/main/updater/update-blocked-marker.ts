@@ -2,6 +2,7 @@ import { readFile, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { windowsLocalAppDataRoot } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { recordUpdaterOutcome } from './lifecycle/updater-state'
 import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
 
 /** Written by config/nsis/orca-process-check.nsh when a silent install gives up. */
@@ -12,7 +13,8 @@ function updateBlockedMarkerPath(): string {
 /** Reports once that a silent install gave up blocked, then clears its marker. */
 export async function reportUpdateBlockedMarker(
   markerPath: string = updateBlockedMarkerPath(),
-  record: typeof recordUpdaterLifecycle = recordUpdaterLifecycle
+  record: typeof recordUpdaterLifecycle = recordUpdaterLifecycle,
+  recordOutcome: typeof recordUpdaterOutcome = recordUpdaterOutcome
 ): Promise<void> {
   let marker: string
   try {
@@ -34,6 +36,13 @@ export async function reportUpdateBlockedMarker(
       message: 'A silent update installed nothing: a process from the install folder kept running'
     }
   )
+  recordOutcome({
+    stage: 'install',
+    // The installer does not record who started it.
+    trigger: 'unknown',
+    result: 'deferred',
+    reason: 'blocked_by_process'
+  })
   // A marker that cannot be deleted reports again on the next launch.
   await unlink(markerPath).catch(() => {})
 }

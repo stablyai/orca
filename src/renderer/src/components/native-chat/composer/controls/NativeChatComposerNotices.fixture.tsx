@@ -1,5 +1,16 @@
+import { i18n } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatComposerNotices } from './NativeChatComposerNotices'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { structuredAgentSessionStartFailureRowIdentity } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { useNativeChatStartFailureNotice } from '../../messages/notices/use-native-chat-start-failure-notice'
 import { structuredSessionNotices } from '../../messages/notices/native-chat-structured-session-notices'
 import { structuredAgentSessionReadFailureNotice } from '../../messages/notices/structured-agent-session-read-failure-notice'
 
@@ -201,9 +212,7 @@ function movedProject(width: number, hostListsIt = true) {
             composerError: null,
             movedProject: {
               chat: { distro: 'Ubuntu' },
-              action: hostListsIt
-                ? { label: 'New chat there', primary: true, onClick: () => {} }
-                : undefined
+              action: hostListsIt ? { label: 'New chat there', onClick: () => {} } : undefined
             }
           })}
         />
@@ -216,7 +225,7 @@ export const movedProjectWide = movedProject(720)
 export const movedProjectNarrow = movedProject(360)
 export const movedProjectNotListed = movedProject(720, false)
 
-function runWslAsHost(width: number) {
+function runWslAsHost(width: number, distro = 'Ubuntu') {
   return defineFixture({
     width,
     render: () => (
@@ -226,7 +235,7 @@ function runWslAsHost(width: number) {
             launch: { lifecycle: 'failed', failure: null, retry: () => {} },
             agentLabel: 'Claude',
             wslHostOffer: {
-              distro: 'Ubuntu',
+              distro,
               projectKind: 'repo',
               projectId: 'project',
               hostReady: false
@@ -242,3 +251,109 @@ function runWslAsHost(width: number) {
 
 export const wslAsHost = runWslAsHost(720)
 export const wslAsHostNarrow = runWslAsHost(352)
+export const wslAsHostLongName = runWslAsHost(296, 'Ubuntu-24.04-Development-Workspace')
+
+/** The line of a chat that was deleted on the other computer. */
+function MovedChatCopy(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <NativeChatComposerNotices
+      notices={[
+        {
+          key: 'chat-move',
+          kind: 'move',
+          text: t('components.native-chat.move.deleted', 'This chat was deleted on {{computer}}.', {
+            computer: 'studio-server'
+          }),
+          action: {
+            label: t('components.native-chat.move.continueInCopy', 'Continue in a copy'),
+            wraps: true,
+            onClick: () => {}
+          }
+        }
+      ]}
+    />
+  )
+}
+
+export const movedChatCopyWide = defineFixture({ width: 720, render: () => <MovedChatCopy /> })
+// The box of three panes side by side.
+export const movedChatCopyNarrowFrench = defineFixture({
+  width: 240,
+  interact: async () => {
+    await i18n.changeLanguage('fr')
+  },
+  render: () => (
+    <div className="w-[172px]">
+      <MovedChatCopy />
+    </div>
+  )
+})
+
+const startFailureRow: AgentJournalRenderItem = {
+  itemId: agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity('fixture')),
+  revision: 0,
+  sequence: 2,
+  observedAt: 1,
+  body: {
+    kind: 'status',
+    tone: 'error',
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('startFailed', {
+        detail: {
+          text: 'Antigravity lost track of its models. Send your message again to restart it and continue this chat.',
+          audience: 'person'
+        }
+      }),
+      { surface: 'row', agentName: 'Antigravity' }
+    )
+  }
+}
+const nextMessage: AgentJournalRenderItem = {
+  itemId: 'fixture-next-message',
+  revision: 0,
+  sequence: 3,
+  observedAt: 2,
+  body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Try again' }] }
+}
+const NO_SUBMISSIONS: readonly AgentJournalSubmission[] = []
+const fixtureHost = { hostLabel: null, remoteHost: false }
+
+function StartFailure({
+  items,
+  phase = null
+}: {
+  items: readonly AgentJournalRenderItem[]
+  phase?: 'starting' | 'ready' | null
+}) {
+  const notice = useNativeChatStartFailureNotice({
+    live: { items, submissions: NO_SUBMISSIONS },
+    phase,
+    agentName: 'Antigravity',
+    host: fixtureHost
+  })
+  return (
+    <div className="native-chat-appearance p-4">
+      <NativeChatComposerNotices notices={notice ? [notice] : []} />
+    </div>
+  )
+}
+
+export const startFailure = defineFixture({
+  width: 720,
+  render: () => <StartFailure items={[startFailureRow]} />
+})
+
+export const startFailureNarrow = defineFixture({
+  width: 320,
+  render: () => <StartFailure items={[startFailureRow]} />,
+  interact: async (frame) => {
+    frame.querySelector<HTMLElement>('button[aria-expanded]')?.click()
+  }
+})
+
+/** The next message went through, so nothing is left to say. */
+export const startFailureRecovered = defineFixture({
+  width: 720,
+  render: () => <StartFailure items={[startFailureRow, nextMessage]} />
+})

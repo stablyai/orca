@@ -7,7 +7,7 @@ const QUIET_MARGIN_MS = 1000
 // Silence this long sits between words, so a stream ended there cuts none in two.
 const PAUSE_SECONDS = 0.15
 
-export type LiveDecodeUpdate =
+type LiveDecodeUpdate =
   /** Text since the last commit, which may still change. */
   | { type: 'partial'; text: string }
   /** The speaker went quiet: `text` is new since the last commit, and `covered` (stream position) accounts for it. */

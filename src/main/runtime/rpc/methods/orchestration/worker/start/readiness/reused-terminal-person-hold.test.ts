@@ -10,9 +10,13 @@ import {
   WORKTREE_ID
 } from '../../../../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { bindPaneFirst } from '../../../../../../terminal/layout/bind-first-pane.test-fixture'
+import {
+  claudeTerminalHost,
+  stubClaudeRows
+} from '../../../../../../../providers/foreground/process-rows.test-support'
 import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
-import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
 import { OrcaRuntimeService } from '../../../../../../orca-runtime'
@@ -22,7 +26,7 @@ import { handOverWhenReady } from './placed-worker-readiness'
 import { awaitWorkerAgentInBackground } from './worker-start-background-readiness'
 import { cancelWorkerStartWait } from './worker-start-waits'
 import { createWorkerTerminalBinder } from '../placement/worker-placement-topology'
-import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../../../../shared/orchestration/workers/worker-auto-close'
+import { WORKER_AUTO_CLOSE_GRACE_MS } from '#shared/orchestration/workers/worker-auto-close'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { stopSingleWorker } from '../../stop/single-worker-stop'
 
@@ -36,6 +40,8 @@ const CLAUDE_REST_TITLE = '\x1b]0;\u2733 Claude Code\x07'
 const CLAUDE_REST = '\x1b[H\x1b[2J\x1b[20;1H\u276f '
 const CLAUDE_QUESTION =
   '\x1b[H\x1b[2J  Which color do you prefer?\r\n  \u276f 1. Red\r\n    2. Blue\r\n  Enter to select \u00b7 Esc to cancel'
+const CLAUDE_REWIND_MENU =
+  '\x1b[H\x1b[2J  \u276f 1. Restore code and conversation\r\n    2. Never mind\r\n  enter to confirm \u00b7 esc to go back'
 const SETUP = {
   requested: 'not_applicable',
   effective: 'not_applicable',
@@ -368,6 +374,26 @@ it('never types into a question that only an aged hook row still reports', async
   expect(worker.write).toHaveBeenCalled()
 })
 
+/** Codex 0.180 in a 100x30 terminal, with a side chat beside the conversation. */
+const codexWithSideChat = (keyboardIn: 'conversation' | 'side chat') => {
+  const composer = (column: number, focused: boolean) =>
+    `\x1b[28;${column + 2}HGPT-6.1-Sol medium · ~/scratch\x1b[26;${column}H${focused ? '\x1b[1m›\x1b[22m ' : '›'}`
+  const main = composer(1, keyboardIn === 'conversation')
+  const side = composer(65, keyboardIn === 'side chat')
+  const rule = Array.from({ length: 30 }, (_, row) => `\x1b[${row + 1};64H│`).join('')
+  return `\x1b[?1049h\x1b[H\x1b[2J${rule}\x1b[1;66HSide chat ×                   +  ›${keyboardIn === 'side chat' ? main + side : side + main}`
+}
+
+it("never types a brief into Codex's side chat, and hands it over once the conversation has the keyboard", async () => {
+  const worker = await followUp(codexWithSideChat('side chat'), true, 'codex', 'done')
+  await vi.advanceTimersByTimeAsync(40 * 60_000)
+  expect(worker.state()).toBe('starting')
+  expect(worker.write).not.toHaveBeenCalled()
+  await worker.paint(codexWithSideChat('conversation'))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(briefsTyped(worker)).toBe(1)
+})
+
 it('waits out a draft left longer than the mail hold, then types the brief once', async () => {
   const worker = await followUp(QUESTION)
   await vi.advanceTimersByTimeAsync(DEADLINE_MS - 60_000)
@@ -473,6 +499,50 @@ it('types the brief once after Esc closes a Claude question, which moves no hook
   await vi.advanceTimersByTimeAsync(35 * 60_000)
   expect(worker.write).not.toHaveBeenCalled()
   await worker.paint(CLAUDE_REST)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(briefsTyped(worker)).toBe(1)
+})
+
+it.each(['all', 'part'])(
+  'never types the brief into a menu open in a resting Claude, holding %s of its screen',
+  async (held) => {
+    const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_REWIND_MENU, true, 'claude', 'done')
+    let hostScreen = CLAUDE_REWIND_MENU
+    if (held === 'part') {
+      vi.spyOn(worker.runtime.parts.screens, 'prefersProviderSnapshot').mockReturnValue(true)
+      Object.assign(worker.runtime.parts.ptyHost.ptyController ?? {}, {
+        serializeProviderBuffer: async () => ({
+          data: hostScreen,
+          cols: 100,
+          rows: 30,
+          seq: worker.runtime.parts.output.getPtyOutputSequence(PTY_ID)
+        })
+      })
+    }
+    await vi.advanceTimersByTimeAsync(35 * 60_000)
+    expect(worker.write).not.toHaveBeenCalled()
+    hostScreen = CLAUDE_REST
+    await worker.paint(CLAUDE_REST)
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+    expect(briefsTyped(worker)).toBe(1)
+  }
+)
+
+it('waits out an editor the person opened from Claude, then types the brief once', async () => {
+  const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_QUESTION, true, 'claude', 'waiting')
+  const { ptyHost } = worker.runtime.parts
+  ptyHost.setPtyController({
+    ...ptyHost.ptyController!,
+    ...claudeTerminalHost(PTY_ID, 'mailbox-incarnation')
+  })
+  stubClaudeRows('open')
+  worker.postHook('done')
+  await worker.paint('\x1b[?1049h\x1b[H\x1b[2Jhalf a thought\r\n~\x1b[H')
+  await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
+  expect(worker.state()).toBe('starting')
+  expect(worker.handOver).not.toHaveBeenCalled()
+  stubClaudeRows()
+  await worker.paint(`\x1b[?1049l${CLAUDE_REST}`)
   await vi.advanceTimersByTimeAsync(DEADLINE_MS)
   expect(briefsTyped(worker)).toBe(1)
 })

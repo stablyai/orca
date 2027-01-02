@@ -5,8 +5,8 @@ import {
   type LayoutMapLike
 } from './detect-option-as-alt'
 import { classifyInputSourceId } from './input-source-id'
-import type { KeyboardLayoutSnapshot } from '../../../../shared/keybindings/keyboard-layout-snapshot'
-import type { KeyboardLayoutChangeEvent } from '../../../../shared/keybindings/keyboard-layout-events'
+import type { KeyboardLayoutSnapshot } from '#shared/keybindings/keyboard-layout-snapshot'
+import type { KeyboardLayoutChangeEvent } from '#shared/keybindings/keyboard-layout-events'
 
 type NavigatorWithKeyboard = Navigator & {
   keyboard?: {
@@ -21,7 +21,7 @@ type KeyboardLayoutChangeSubscriber = (
   callback: (event?: KeyboardLayoutChangeEvent) => void
 ) => () => void
 
-export type OptionAsAltProbe = {
+type OptionAsAltProbe = {
   /** Start unknown until the first probe settles; notify on category changes. */
   getCurrent: () => DetectedLayoutCategory
   subscribe: (listener: Listener) => () => void
@@ -84,7 +84,7 @@ function defaultInputSourceIdReader(): InputSourceIdReader {
   }
 }
 
-export function createOptionAsAltProbe(
+function createOptionAsAltProbe(
   win: Window = window,
   options: CreateProbeOptions = {}
 ): OptionAsAltProbe {

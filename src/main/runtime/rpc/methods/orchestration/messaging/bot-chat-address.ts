@@ -47,6 +47,8 @@ export async function routeBotMail(
     params: { chat?: string; item?: string; files?: string[] }
     /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
     attachments?: readonly string[]
+    /** Refuses the chat `--chat` or `--item` leads to, before anything is stored. */
+    requireChat?: (chat: OrcaSessionAddress) => Promise<void>
   }
 ): Promise<{ to: string; body?: string } | { receipt: BotSendReceipt }> {
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
@@ -61,8 +63,11 @@ export async function routeBotMail(
   const chat = input.homeOnceClosed
     ? await chatUnlessClosed(context.runtime, input.to, rawChat)
     : rawChat
-  const mail = await withItemMailFiles(context.runtime, input, chat)
   const newChat = chat === BOT_NEW_CHAT
+  if (input.requireChat && chat !== undefined && !newChat) {
+    await input.requireChat(await botChatAddress(context.runtime, input.to, chat))
+  }
+  const mail = await withItemMailFiles(context.runtime, input, chat)
   let to = mail.to
   if (newChat) {
     assertNewChatAddress(to, mail.params.type)
@@ -128,7 +133,7 @@ async function chatForItem(
     )
   }
   const bot = addressedBot(runtime, to, '--item', item)
-  const record = await resolveItem(runtime.botItems.store(), item)
+  const record = await resolveItem(runtime.parts.bots.botItems.store(), item)
   if (record.ownerBotId === statusSender?.id) {
     return undefined
   }

@@ -15,7 +15,10 @@ import {
 import { googleSetupBlocker } from '../../../../../../shared/google/google-setup-blocker'
 import { googleBotAsk } from '../../../../../../shared/google/google-bot-connect-state'
 import { botTurns } from '../../../../../bots/runs/bot-automation-sessions'
-import { hostGoogleBotState } from '../../../../../bots/connectors/bot-google-access'
+import {
+  hostGoogleBotState,
+  savedBotGoogleAccess
+} from '../../../../../bots/connectors/bot-google-access'
 import { BOT_TOKEN_ENDED, botOfToken } from '../../../../../bots/access/bot-of-caller'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
@@ -73,7 +76,7 @@ export function whose(
 ): { botId: string; actor: GoogleSetupActor } {
   const { runtime } = context
   runtime.parts.bots.records.assertEnabled()
-  if (params.callerSessionId && runtime.lookAround.botOfLook(params.callerSessionId)) {
+  if (params.callerSessionId && runtime.parts.bots.lookAround.botOfLook(params.callerSessionId)) {
     throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
   }
   const caller = botOfToken(runtime, params.botToken, context.pairedDeviceId)
@@ -140,6 +143,7 @@ export async function withBlocker(context: RpcContext, botId: string, read?: Goo
   const run = reconcileGoogleSetupFinishedOutside(
     !read || current?.id === read.id ? current : read,
     google,
+    savedBotGoogleAccess(context.runtime, botId),
     chat
   )
   const blocker = googleSetupBlocker({

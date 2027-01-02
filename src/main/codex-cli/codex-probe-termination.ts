@@ -5,10 +5,10 @@ import {
 
 // Hard-killing during rotating-token refresh can invalidate auth.json; request shutdown, then allow a bounded drain.
 
-export const CODEX_PROBE_SHUTDOWN_DRAIN_MS = 5_000
+const CODEX_PROBE_SHUTDOWN_DRAIN_MS = 5_000
 const HARD_KILL_EXIT_WAIT_MS = 1_000
 
-export type TerminatableProbeChild = {
+type TerminatableProbeChild = {
   pid?: number
   exitCode: number | null
   signalCode?: NodeJS.Signals | null
@@ -19,7 +19,7 @@ export type TerminatableProbeChild = {
   stdin?: { end: () => void } | null
 }
 
-export type TerminateCodexProbeOptions = {
+type TerminateCodexProbeOptions = {
   drainMs?: number
   hardKillWaitMs?: number
   platform?: NodeJS.Platform

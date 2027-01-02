@@ -27,6 +27,7 @@ import type { QuestionReconcilerInstall } from '../orchestration/mailbox/questio
 import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { Late } from '../parts/late'
 import type { RuntimeProjects } from '../repositories/runtime-projects-contract'
+import type { ChatTabs } from '../session-tabs/chat/chat-tabs-contract'
 import type { StructuredChatHost } from '../session-tabs/chat/structured-chat-host-contract'
 import type { TerminalInput } from '../terminal/input/terminal-input-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
@@ -87,7 +88,10 @@ export type RuntimeBots = {
     ) => void
   }
   /** Null in `orca serve` and in builds without cloud auth. */
-  getConnectorCloud(): Pick<ConnectorCloud, 'cloudFeatures'> | null
+  getConnectorCloud(): Pick<
+    ConnectorCloud,
+    'cloudFeatures' | 'signedInAccount' | 'call' | 'awaitsFirstAnswer'
+  > | null
   announceBotWorkerProgress(dispatchId: string): void
   /** The bot whose home a worktree is, or whose home it sits under (its agents work for that bot). */
   botOfWorkspace(worktreeId: string): string | null
@@ -119,54 +123,8 @@ export type RuntimeBotsDeps = {
     | 'restoredMailRedrive'
   >
   chatHost: Late<StructuredChatHost, 'ensureStructuredAgentSessionHost'>
-  commands: Late<RuntimeCommands, 'automation' | 'automations'>
+  chats: Late<ChatTabs, 'structuredAgentSessionLaunchContinuation'>
+  commands: Late<RuntimeCommands, 'automationController' | 'automations'>
   workspaceRemoval: Late<WorkspaceRemoval, 'teammateWorkspaceEnding'>
   projects: Late<RuntimeProjects, 'projectGroups' | 'worktreeLineage'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_BOTS_API = [
-  'agentOrchestrationByPaneKey',
-  'botAccessWatch',
-  'botChatTreeIndex',
-  'botChatTreeWorkers',
-  'botCloudAuth',
-  'botItems',
-  'botLinkedSkillsFolderOfHome',
-  'botShares',
-  'botWork',
-  'connectorGitHubInstallations',
-  'getConnectorCloud',
-  'getExternalConversationSeam',
-  'getSlackMirror',
-  'holdQuestionSession',
-  'imessageHost',
-  'inAutomationLane',
-  'larkHost',
-  'larkHostLifecycle',
-  'lookAround',
-  'markBotThreadSeen',
-  'notifyBotAccessRequestsChanged',
-  'notifyBotGroupsChanged',
-  'notifyBotShareHostKeyReady',
-  'notifyBotsChanged',
-  'notifyConnectorStatusChanged',
-  'notifyProjectBoundBotMcpScopesChanged',
-  'notifySharedBotsChanged',
-  'onBotShareHostKeyReady',
-  'onBotsWritten',
-  'onConversationLinked',
-  'onConversationUnlinked',
-  'pairedBotRosters',
-  'phoneAccess',
-  'questionReconciler',
-  'readBotWorkspacePlace',
-  'redriveVerifiedGroupMail',
-  'resolveActorBotOwner',
-  'serveOrcaProfile',
-  'setBotShareClient',
-  'setConnectorCloud',
-  'telegramHost',
-  'telegramHostLifecycle',
-  'unsettledBotSessions'
-] as const

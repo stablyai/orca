@@ -8,6 +8,7 @@ import {
   type AgentLaunchProfileSettings
 } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
+import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
 import {
   isAgentStatusHooksEnabledForAgent,
@@ -57,7 +58,7 @@ export function hermesSettingsNamedProfile(settings: AgentLaunchProfileSettings)
 
 /** The HERMES_HOME these settings' own launch env pins, which a chat's account binding reads first. */
 function hermesLaunchEnvHome(settings: AgentLaunchProfileSettings): string | undefined {
-  return resolveTuiAgentLaunchEnv('hermes', settings).HERMES_HOME
+  return expandHomeEnv(resolveTuiAgentLaunchEnv('hermes', settings)).HERMES_HOME
 }
 
 /** The home Hermes launches with these settings run from: the absolute HERMES_HOME their env pins,

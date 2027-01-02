@@ -17,6 +17,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { setWorkerStopTurnProven } from '../../runtime/orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { RpcContext } from '../../runtime/rpc/core'
@@ -102,7 +103,17 @@ describe('orca bot chats close', () => {
     const beforeTabGoes: { run?: () => Promise<unknown> } = {}
     const runtime = asRuntime({
       parts: {
-        bots: { records: { list: () => bots, assertEnabled: () => {} } },
+        bots: {
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          getExternalConversationSeam: () => ({
+            linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
+          }),
+          botItems: {
+            itemWrites: new BotItemWriteRevisions(),
+            existingStore: async () => asyncItemsRemote(store)
+          },
+          records: { list: () => bots, assertEnabled: () => {} }
+        },
         records: {
           teammateOfTerminalHandle: (handle: string) =>
             handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null
@@ -138,17 +149,8 @@ describe('orca bot chats close', () => {
             await beforeTabGoes.run?.()
             return { hostList: true }
           }
-        }
-      },
-      listAutomations: () => automations,
-      listAutomationRuns: () => [],
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      getExternalConversationSeam: () => ({
-        linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
-      }),
-      botItems: {
-        itemWrites: new BotItemWriteRevisions(),
-        existingStore: async () => asyncItemsRemote(store)
+        },
+        commands: { automations: { list: () => automations, listRuns: () => [] } }
       }
     })
     /** Runs the command from `from` (else the owner's own terminal): each chat's status or reason. */
@@ -192,9 +194,7 @@ describe('orca bot chats close', () => {
     d.db
       .prepare('INSERT INTO open_bot_requests (from_handle, message_id) VALUES (?, ?)')
       .run(formatOrcaSessionAddress(TASK_CHAT), 'msg-open')
-    expect(await close([TASK_CHAT])).toEqual([
-      'It has running workers, unread mail or an unanswered request.'
-    ])
+    expect(await close([TASK_CHAT])).toEqual([expect.stringContaining('an unfinished task')])
     d.db.prepare("DELETE FROM open_bot_requests WHERE message_id = 'msg-open'").run()
 
     const item = addOpenItem(store, 'bot-2100', TASK_CHAT)
@@ -224,6 +224,51 @@ describe('orca bot chats close', () => {
       'already-closed'
     ])
     expect(place(TASK_CHAT)).toBe('closed')
+  })
+
+  function stoppingWorkerRun(d: OrchestrationDb) {
+    const run = d.runs.createRun({
+      objective: 'signup page',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: TASK_CHAT
+    })
+    const { dispatch } = d.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: d.tasks.createTask({ runId: run.id, spec: 'check the signup page' }).id,
+      startOptions: {}
+    })
+    d.db.exec("UPDATE worker_dispatches SET state = 'ready'")
+    d.workerStops.beginWorkerStop(dispatch.id, 'epoch')
+    return { runId: run.id, dispatchId: dispatch.id }
+  }
+  const OWES = expect.stringContaining('an unfinished task')
+
+  it('closes a chat whose worker is proven stopped, and Home takes its Run over', async () => {
+    const { r, d, close } = await setup()
+    const { runId, dispatchId } = stoppingWorkerRun(d)
+    expect(await close([TASK_CHAT])).toEqual([OWES])
+    d.workerStops.settleWorkerStop(dispatchId)
+
+    // Its own turn hit a limit and continues once Orca has switched its account.
+    vi.spyOn(r.host.usageLimitContinue, 'readCleanupUsageLimitWait').mockResolvedValueOnce(
+      'waiting'
+    )
+    expect(await close([TASK_CHAT])).toEqual([
+      'It is working, has a message waiting, or waits for an answer.'
+    ])
+    expect(await close([TASK_CHAT])).toEqual(['closed'])
+    expect(d.runs.getRun(runId)?.coordinator_orca_session_id).toBe(HOME)
+  })
+
+  it('leaves a chat open when its stopped worker may still finish its turn', async () => {
+    const { d, close } = await setup()
+    const { dispatchId } = stoppingWorkerRun(d)
+    setWorkerStopTurnProven(d, dispatchId, false)
+    d.workerStops.settleWorkerStop(dispatchId)
+    expect(d.workerDispatches.getWorkerDispatch(dispatchId)?.state).toBe('abandoned')
+    expect(await close([TASK_CHAT])).toEqual([OWES])
   })
 
   it('only closes the tab of a chat that answers another app, which still takes mail', async () => {

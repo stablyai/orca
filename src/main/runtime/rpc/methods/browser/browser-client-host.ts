@@ -106,7 +106,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
         ? AbortSignal.any([signal, initializationLifetime.signal])
         : initializationLifetime.signal
       try {
-        runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
+        runtime.parts.events.subscriptions.register(subscriptionId, cleanup, connectionId)
         signal?.addEventListener('abort', cleanup, { once: true })
         if (signal?.aborted) {
           cleanup()
@@ -132,7 +132,10 @@ export const BROWSER_CLIENT_HOST_METHODS = [
             ? { fileChannelProtocolVersion: handle.lease.fileChannelProtocolVersion }
             : {})
         })
-        if (params.pageCommandProtocolVersion) {
+        const ledger = params.pageCommandProtocolVersion
+          ? registry.requireCommandResultLedger(handle.lease)
+          : undefined
+        if (ledger) {
           releaseCommandDelivery = registry.attachCommandDelivery(
             {
               authorityEpoch: handle.lease.authorityEpoch,
@@ -143,8 +146,11 @@ export const BROWSER_CLIENT_HOST_METHODS = [
             emit
           )
         }
+        const isClosing = (id: string, generation: number) =>
+          ledger?.hasOutstandingPageClose(id, generation) ?? false
         // Adopt surviving client guests before recovery, which only reconciles records the runtime already knows.
         const adoption = await adoptRuntimeBrowserClientPagesFromInventory({
+          isClosing,
           lease: handle.lease,
           authority: registry,
           pages,
@@ -167,6 +173,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           authority: registry,
           pages,
           pagePlacementsAtAttach,
+          isClosing,
           notifyPageList: (page) => runtime.parts.browser.notifyBrowserPageList(page),
           releaseUnrecoverablePage: (page) =>
             releaseRuntimeBrowserClientPageRecord(

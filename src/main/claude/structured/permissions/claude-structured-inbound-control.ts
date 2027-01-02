@@ -1,4 +1,4 @@
-import { isAgentFullAccessBlocked } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import type {
   CanUseTool,
   ElicitationResult,
@@ -42,7 +42,7 @@ import {
   claudePermissionSubject
 } from './claude-permission-presentation'
 
-export type ClaudePermissionCallbackDeps = {
+type ClaudePermissionCallbackDeps = {
   sessionId: string
   prompts: ClaudePromptRegistry
   emit: (event: ClaudeStructuredSessionEvent) => void
@@ -153,7 +153,7 @@ function awaitClaudePromptAnswer<R extends ClaudePromptReply>(
 }
 
 /** Malformed requests are denied; provider cancellation forgets the callback without replying. */
-export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDeps): {
+function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDeps): {
   canUseTool: CanUseTool
   onUserDialog: OnUserDialog
   onElicitation: OnElicitation

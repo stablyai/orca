@@ -1,5 +1,6 @@
-// An ask a paired server's agent sent an agent here is admitted as the owner's own mail, through
-// the peer-mail bot path, once allowed or approved; the waiting row goes in the admission's write.
+// An ask a paired server's agent sent an agent here is admitted through the peer-mail bot path, once
+// allowed or approved, as the owner's own mail, or as that of whoever shared the server's agent with
+// them; the waiting row goes in the admission's write.
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
 import { ClientAskPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -15,7 +16,7 @@ import {
 } from '../../db/federation/paired-server-asks-store'
 import { declineHeldPairedServerAsk, safeJson } from './paired-server-ask-import'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
-import { pairedServerLabel } from './paired-server-display-name'
+import { pairedServerLabel, sharedHostOwner } from './paired-server-display-name'
 
 // Admissions running now, by message id, so two answers or two passes never admit one ask twice.
 const admitting = new Set<string>()
@@ -43,8 +44,12 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   const server = await runtime.parts.orchestration
     .resolveOrchestrationWorkerServer(row.environment_id)
     .catch(() => null)
-  const serverName = server ? toSafeDisplayLine(pairedServerLabel(server).name) : ''
-  const stripBotIdentity = !server || server.sharedHost === true
+  // Whose ask it is can't be told while the server can't be read: it waits for the next pass.
+  if (!server) {
+    return
+  }
+  const serverName = toSafeDisplayLine(pairedServerLabel(server).name)
+  const stripBotIdentity = server.sharedHost === true
   const verifiedHostId = stripBotIdentity
     ? undefined
     : knownServerAsksSupport(runtime, server)?.serverInstallationId
@@ -70,11 +75,11 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
         verifiedHostId,
         teammate: stripBotIdentity
       }),
-      // Asks a server sends this computer are admitted as its own bot mail is, whoever's they are.
       null,
       {
         environmentId: row.environment_id,
         serverName,
+        ...(stripBotIdentity ? { sharedBy: sharedHostOwner(row.environment_id) } : {}),
         alsoOnAdmitted: () => {
           if (dropped) {
             return
@@ -91,7 +96,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       // Only an agent's bot takes these; anything else is declined.
       decline()
     } else {
-      runtime.notifyBotsChanged({ kinds: ['chats'], botIds: [row.bot_id] })
+      runtime.parts.bots.notifyBotsChanged({ kinds: ['chats'], botIds: [row.bot_id] })
     }
   } catch (error) {
     if (error instanceof AskNoLongerAdmitted) {

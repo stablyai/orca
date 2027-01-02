@@ -1,5 +1,4 @@
 import type { BotLinkOpenTarget } from '#shared/bots/links/bot-link-open-target'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
@@ -12,9 +11,9 @@ import { chatAssigneeSessionId } from '../../runtime/orchestration/workers/lifec
 import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
-type AuthorityRuntime = Pick<OrcaRuntimeService, 'getExternalConversationSeam'> & {
+type AuthorityRuntime = {
   parts: {
-    bots: Pick<RuntimeBotsPart, 'records'>
+    bots: Pick<RuntimeBotsPart, 'records' | 'getExternalConversationSeam'>
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
   }
 }
@@ -35,7 +34,9 @@ export function assertBotLinkOpenAuthority(
   ) {
     return refuse()
   }
-  const linked = runtime.getExternalConversationSeam()?.linkedChat(guard.conversation, guard.botId)
+  const linked = runtime.parts.bots
+    .getExternalConversationSeam()
+    ?.linkedChat(guard.conversation, guard.botId)
   const record = readAgentSessionRecordStore()?.getRecord(guard.sessionId)
   if (
     !linked ||

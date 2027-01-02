@@ -8,6 +8,8 @@ export class MobileEndpointNudgeRouter {
   // Reads can settle out of order; a result older than the last applied one is stale.
   private readsStarted = 0
   private lastAppliedRead = 0
+  // A move onto Wi-Fi read while backgrounded, where the arrival cannot schedule a probe; replayed on return.
+  private arrivalPending = false
   // Avoids duplicating the network check when setForeground(true) and app-resume fire in the same tick.
   private foregroundCheckThisTick = false
 
@@ -95,6 +97,9 @@ export class MobileEndpointNudgeRouter {
       // Non-LAN networks (cellular, Android VPN without IPv4) all map to null, so still re-check path memory.
       if (network === null) {
         this.args.onNetworkChange()
+      } else if (this.arrivalPending && this.args.isForeground()) {
+        this.arrivalPending = false
+        this.args.onLocalNetworkArrival()
       }
       return
     }
@@ -102,8 +107,10 @@ export class MobileEndpointNudgeRouter {
     this.args.onNetworkChange()
     this.args.onNetworkMoved?.()
     if (network === null) {
+      this.arrivalPending = false
       this.args.scheduleDirectProbe()
     } else {
+      this.arrivalPending = !this.args.isForeground()
       this.args.onLocalNetworkArrival()
     }
   }

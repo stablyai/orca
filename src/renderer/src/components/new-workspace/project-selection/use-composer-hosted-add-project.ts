@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type RefObject } from 'react'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { AddRepoDialogHostedController } from '@/components/sidebar/project-admission/host-selection/use-add-repo-hosted-controller'
 
@@ -12,7 +12,7 @@ export function useComposerHostedAddProject({
 }: {
   nameInputRef?: RefObject<HTMLInputElement | null>
   defaultHostId?: ExecutionHostId | null
-  selectAddedProjectRepo: (repoId: string) => void
+  selectAddedProjectRepo: (repoId: string, hostId?: ExecutionHostId) => void
   selectAddedProjectGroup: (projectGroupId: string) => boolean | Promise<boolean>
 }): {
   addProjectOpen: boolean
@@ -49,8 +49,8 @@ export function useComposerHostedAddProject({
   )
 
   const handleProjectAdded = useCallback(
-    (repoId: string): void => {
-      selectAddedProjectRepo(repoId)
+    (repoId: string, hostId?: ExecutionHostId): void => {
+      selectAddedProjectRepo(repoId, hostId)
       // Direct local folder picks never open a dialog surface, so focus the name field explicitly too.
       requestAnimationFrame(() => nameInputRef?.current?.focus())
     },

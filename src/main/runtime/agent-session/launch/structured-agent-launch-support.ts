@@ -37,7 +37,6 @@ import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-p
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { agentSessionInstallCommand } from '../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 
 export type LaunchEnvironmentSettings = Pick<
   GlobalSettings,
@@ -96,14 +95,13 @@ export async function observeStructuredAgentLaunch(
     return { status: 'missing', version: null }
   }
   const input = {
+    agent,
     program: launch.command,
     prefixArgs: [...launch.prefixArgs, ...(check.versionArgs ?? [])],
     cwd: await once(),
     env: launch.env
   }
-  const key = createHash('sha256')
-    .update(JSON.stringify([agent, input]))
-    .digest('hex')
+  const key = createHash('sha256').update(JSON.stringify(input)).digest('hex')
   const recent = reuseRecent ? recentReady.get(key) : undefined
   if (recent && performance.now() - recent.at < READY_REUSE_MS) {
     return recent.checked
@@ -158,14 +156,11 @@ export async function structuredAgentLaunchAdmission(
     if (release?.status === 'cwdAccessDenied') {
       return { supported: false, workspaceAccessDenied: true }
     }
-    // Why only with Install: elsewhere a missing CLI's refusal is the answer, e.g. an OpenCode 2
-    // resume then falls back to `opencode`.
-    const offersInstall =
-      release?.status === 'missing' &&
-      admitMissingCli &&
-      agentSessionInstallCommand(agent, process.platform) !== null
     return {
-      supported: release === null || launchableRelease(release) || offersInstall,
+      supported:
+        release === null ||
+        launchableRelease(release) ||
+        (release.status === 'missing' && admitMissingCli),
       ...(release?.status === 'ready' ? { installedVersion: release.version } : {})
     }
   } catch (error) {

@@ -1,13 +1,13 @@
-import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
-import type { RemoteForegroundEvidence } from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
-import { getCheapProcessTableSnapshot } from '../../../shared/process-observation/tables/cheap-process-table-snapshot-reader'
+import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
+import type { RemoteForegroundEvidence } from '#shared/terminal/pty/foreground/foreground-process-evidence'
+import { getCheapProcessTableSnapshot } from '#shared/process-observation/tables/cheap-process-table-snapshot-reader'
 import { buildPaneProcessFingerprint } from '../../providers/foreground/posix-pane-fingerprint'
 import {
   getCommandTokenPathBasename,
   getFirstCommandToken
-} from '../../../shared/shell/command-resolution/command-token-scanner'
-import { getProcessTableIndex } from '../../../shared/process-observation/tables/process-table-index'
-import type { ProcessTableRow } from '../../../shared/process-observation/tables/process-table-snapshot'
+} from '#shared/shell/command-resolution/command-token-scanner'
+import { getProcessTableIndex } from '#shared/process-observation/tables/process-table-index'
+import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import type { Session } from '../sessions/session'
 import { readForegroundGroupMembers } from './terminal-host-foreground-group-identity'
 

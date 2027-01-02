@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { SidebarLoadingStatus } from '../../SidebarLoadingStatus'
+import { LoadingMarker, SidebarLoadingBoundary } from '../../SidebarLoadingStatus'
 import {
   ProjectsShortcutContext,
   useProjectsShortcutGate
@@ -13,18 +13,18 @@ export { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 const UnifiedThreadsHost = lazyWithPreload(() => import('./UnifiedThreadsHost'))
 const UnifiedThreadList = lazyWithPreload(() => import('./UnifiedThreadList'))
 
-/** Stays mounted across sidebar toggles, so one owner records the thread history. */
-export function UnifiedThreads(props: { visible: boolean; onOpen: () => void }): React.JSX.Element {
+/** Keep recording thread history and notifications on pages without a sidebar. */
+export const UnifiedThreads = memo(function UnifiedThreads(): React.JSX.Element {
   return (
     <RecoverableRenderErrorBoundary
       boundaryId="sidebar.unifiedThreads"
       surface="sidebar"
       fallback={() => null}
     >
-      <UnifiedThreadsHost.WithFallback {...props} recoveryEnabled fallback={null} />
+      <UnifiedThreadsHost.WithFallback recoveryEnabled fallback={null} />
     </RecoverableRenderErrorBoundary>
   )
-}
+})
 
 export function ThreadListSection({
   visible,
@@ -44,13 +44,15 @@ export function ThreadListSection({
   return (
     <ProjectsShortcutContext.Provider value={collapseShortcut}>
       <RecoverableRenderErrorBoundary boundaryId="sidebar.unifiedThreadList" surface="sidebar">
-        <UnifiedThreadList.WithFallback
-          recoveryEnabled={visible}
-          visible={visible}
-          collapseTarget={collapseTarget}
-          onRevealReady={handleRevealReady}
-          fallback={<SidebarLoadingStatus section="workspaces" delayMs={350} />}
-        />
+        <SidebarLoadingBoundary section="threads">
+          <UnifiedThreadList.WithFallback
+            recoveryEnabled={visible}
+            visible={visible}
+            collapseTarget={collapseTarget}
+            onRevealReady={handleRevealReady}
+            fallback={<LoadingMarker active={visible} />}
+          />
+        </SidebarLoadingBoundary>
       </RecoverableRenderErrorBoundary>
     </ProjectsShortcutContext.Provider>
   )

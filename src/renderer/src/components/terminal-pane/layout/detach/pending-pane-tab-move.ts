@@ -12,10 +12,14 @@ import {
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 const movingLeaves = new Set<string>()
+
+export function isPaneTabMovePending(leafId: string): boolean {
+  return movingLeaves.has(leafId)
+}
 
 /** Both kinds of tab drop must wait for the previous transfer of the same pane to settle. */
 export function holdPaneTabMove(

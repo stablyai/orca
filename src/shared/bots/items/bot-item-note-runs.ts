@@ -1,6 +1,6 @@
-// How a chat draws item changes: the item mail the bot reads stays hidden, the agent's note that
-// only links workers to items joins those workers' Started rows next to it, the agent's own item
-// status notes and asks stay, and owner/teammate comments and moves leave the chat.
+// How a chat draws item changes: item mail stays hidden, Orca's worker-link notes join their Started
+// rows (only `orca bot item link` draws one on its own), the agent's own item status notes and asks stay,
+// and owner/teammate comments and moves leave the chat.
 import type { AgentJournalItemBody } from '../../agent-session/journal/agent-session-journal-types'
 import { orchestrationMailNotice } from '../../agent-session/journal/agent-session-message-source'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
@@ -10,6 +10,7 @@ import { nativeChatBotNoteAskedItems } from '../../native-chat/transcript/bot-ch
 import { isBotItemMailSource } from './bot-item-owner'
 import {
   isAgentOwnItemStatusNote,
+  isBotItemLinkCommandNote,
   type BotItemNoteItem,
   type BotItemNoteView
 } from './bot-item-note'
@@ -50,8 +51,7 @@ function keepsNote(note: BotItemNoteView): boolean {
 
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
 export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
-  messages: T,
-  turnKeys: readonly (string | undefined)[] = []
+  messages: T
 ): T | NativeChatMessage[] {
   if (!messages.some((message) => message.botItemNote || isBotItemMail(message))) {
     return messages
@@ -62,12 +62,7 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
       ? hidden(message)
       : message
   )
-  joinWorkerLinksToStarts(out, turnKeys)
-  for (const [index, row] of out.entries()) {
-    if (row.botItemNote && !keepsNote(row.botItemNote)) {
-      out[index] = hidden(messages[index]!)
-    }
-  }
+  joinWorkerLinksToStarts(out)
   return out
 }
 
@@ -94,57 +89,32 @@ function linkedDispatches(message: NativeChatMessage): string[] | null {
   return ids
 }
 
-/** Matched by Dispatch id, never by name. A link line joins each worker's Started row ("Started X for
- *  item") when that row is in its own turn or next to it, nothing drawn between, on either side; a
- *  link far from its start, another chat's or the owner's, or one naming a worker this chat never
- *  started keeps its own line. */
-function joinWorkerLinksToStarts(
-  out: NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[]
-): void {
-  const startsById = new Map<string, number[]>()
+/** Orca's own links join their Started rows wherever those are, and never draw alone. A link command's
+ *  note always keeps its own line, whatever history is loaded around it. */
+function joinWorkerLinksToStarts(out: NativeChatMessage[]): void {
+  const startById = new Map<string, number>()
   out.forEach((message, index) => {
     const id = message.agentStart ? message.agentStartDispatchId : undefined
-    if (id) {
-      startsById.set(id, [...(startsById.get(id) ?? []), index])
+    if (id && !startById.has(id)) {
+      startById.set(id, index)
     }
   })
-  if (startsById.size === 0) {
-    return
-  }
   const joins = new Map<number, BotItemNoteItem[]>()
   out.forEach((message, index) => {
     const ids = linkedDispatches(message)
-    if (!ids) {
+    if (!ids || isBotItemLinkCommandNote(message.botItemNote!)) {
       return
     }
-    const turn = turnKeys[index]
-    const nearby = (start: number): boolean => {
-      if (turn !== undefined && turnKeys[start] === turn) {
-        return true
+    for (const id of ids) {
+      const start = startById.get(id)
+      if (start === undefined) {
+        continue
       }
-      // The link may land just before its start, whose card the host appends a moment later.
-      for (let between = Math.min(start, index) + 1; between < Math.max(start, index); between++) {
-        const middle = out[between]!
-        if (
-          !rowDrawsNothing(middle) &&
-          !(middle.botItemNote && nativeChatBotNoteAskedItems(middle.botItemNote).length === 0)
-        ) {
-          return false
-        }
-      }
-      return true
-    }
-    const joined = ids.map((id) => ({ id, start: startsById.get(id)?.find(nearby) }))
-    if (joined.some(({ start }) => start === undefined)) {
-      return
-    }
-    for (const { id, start } of joined) {
       const items = linkedItems(message.botItemNote!, `${DISPATCH_REF}${id}`)
-      const kept = (joins.get(start!) ?? []).filter(
+      const kept = (joins.get(start) ?? []).filter(
         (item) => !items.some((linked) => linked.uid === item.uid)
       )
-      joins.set(start!, [...kept, ...items])
+      joins.set(start, [...kept, ...items])
     }
     out[index] = hidden(message)
   })

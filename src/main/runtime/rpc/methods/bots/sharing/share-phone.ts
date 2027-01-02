@@ -18,6 +18,7 @@ import { sharedHostPhoneGrants } from '../../../../../bots/shared-with-me/runtim
 import { defineMethod, type RpcContext } from '../../../core'
 import { SHARE_SELF } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { teamSharingOn } from '../../../../../bots/team-share/team-sharing-switch'
+import { MEMBER_OWN } from '../../../callers/rpc-method-callers'
 
 /** The calling teammate computer's share device: refused to a phone's own key and to anyone else. */
 function shareComputer(context: RpcContext): string {
@@ -62,7 +63,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     // Reached only through the share allowlist; never granted to a paired client.
     permission: 'pairing-admin',
     share: SHARE_SELF,
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_OWN },
     params: BotShareProvisionPhoneParams,
     handler: async (params, context) => {
       const devices = context.runtime.parts.host.botShareDevices
@@ -76,7 +77,7 @@ export const BOT_SHARE_PHONE_METHODS = [
     name: BOT_SHARE_REVOKE_PHONE_METHOD,
     permission: 'pairing-admin',
     share: SHARE_SELF,
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_OWN },
     params: BotShareRevokePhoneParams,
     handler: async ({ deviceId }, context) => {
       const revoked =

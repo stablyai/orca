@@ -1,7 +1,7 @@
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { claudePermissionModeFor } from '../structured/launch/claude-structured-permission-options'
 import {
   claudeInPlan,
@@ -163,7 +163,7 @@ export async function sendKeptPickMadeLeavingPlan(
  *  the replay has shown whether the agent is in Plan. The launch-seeded choices are forgotten, so
  *  that message writes them. */
 export function noteKeptClaudeReattach(session: ClaudeSession): void {
-  for (const key of ['model', 'effort', 'fastMode']) {
+  for (const key of ['model', 'effort', 'ultracode', 'fastMode']) {
     session.appliedInputOptions.delete(key)
   }
   const launched = session.launchIntent?.permissionMode

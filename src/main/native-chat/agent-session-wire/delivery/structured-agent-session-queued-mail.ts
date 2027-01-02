@@ -3,14 +3,17 @@ import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { SqlJournalQueuedMessages } from '../../agent-session-journal/store/journal-sql-queued-messages'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isOrchestrationMessage } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type { QueuedMessageOwed } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import {
+  QueuedMessageNotOwedError,
+  type QueuedMessageOwed
+} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 
 type OwedDeps = Pick<StructuredAgentSessionHostDeps, 'queuedAgentMessageOwed'>
 
 /** A mail or Task card asks whether it is still owed when it is handed over; anything else always is,
  *  and never waits on orchestration's records to be read. */
-export function queuedMessageOwed(
+function queuedMessageOwed(
   deps: OwedDeps,
   sessionId: string,
   body: AgentJournalMessageItem
@@ -33,18 +36,32 @@ export function admitQueuedMessage(
 ): (() => QueuedMessageOwed) | undefined {
   const owed = queuedMessageOwed(deps, sessionId, body)
   if (!owed || owed() !== 'stale') {
-    deps.assertQueuedMessageAllowed?.(sessionId, messageId)
+    deps.assertQueuedMessageAllowed?.(sessionId, messageId, body.typedBy)
   }
   return owed
 }
 
-/** A card whose turn ended for good returns as stopped; any other refusal is held as a failed send. */
+/** A card whose turn ended for good returns as stopped, and one whose author lost the chat is taken back;
+ *  any other refusal is held as a failed send. */
 export function settleRefusedQueuedCard(
-  queuedMessages: Pick<SqlJournalQueuedMessages, 'hold' | 'returnStopped'>,
+  queuedMessages: Pick<SqlJournalQueuedMessages, 'hold' | 'returnStopped' | 'withdraw'>,
   messageId: string,
   error: unknown
 ): Promise<unknown> {
+  if (error instanceof QueuedMessageNotOwedError && error.owed === 'stale') {
+    return queuedMessages.withdraw([messageId], undefined, true)
+  }
   return error instanceof BotFailureError && error.data.botFailure.code === 'groupTurnInactive'
     ? queuedMessages.returnStopped([messageId])
     : queuedMessages.hold({ messageIds: [messageId], reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED })
+}
+
+/** Whether a card may have to wait for a stopped distro, which only Windows has. */
+export async function hasQueuedAgentMail(
+  queuedMessages: Pick<SqlJournalQueuedMessages, 'list'>
+): Promise<boolean> {
+  return (
+    process.platform === 'win32' &&
+    (await queuedMessages.list()).some(({ body }) => isOrchestrationMessage(body.from))
+  )
 }

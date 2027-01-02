@@ -4,6 +4,8 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import { Button } from '@/components/ui/button'
 import { getDiffCommentLineMetaLabel } from './diff-comment-line-meta-label'
 import { useTranslate } from '@/i18n/use-translate'
+import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useActiveEditorTransientDraft } from './active-diff-comment-drafts'
@@ -13,6 +15,9 @@ import {
   useUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { takeInterruptedNoteEditCaret, trackNoteEditFocus } from './note-edit-focus'
+import { fitNoteField, refitNoteField } from './note-field-height'
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 
 // Render note cards in per-zone React roots; keep persisted DiffComment names while UI says Note to distinguish PR review comments.
 
@@ -25,22 +30,17 @@ type Props = {
   quote?: string
   body: string
   sentAt?: number
+  /** Set on GitHub review comments, whose body is Markdown; a note is plain text. */
   author?: string
-  createdAtLabel?: string
+  postedAt?: string
   url?: string
+  bodyImageUrls?: Record<string, string>
   onDelete?: () => void
   // Monaco zones do not auto-measure; notify the decorator when wrapping/growth needs a new heightInPx.
   onContentResize?: () => void
   observeRenderedSize?: boolean
   onSubmitEdit?: (body: string) => Promise<boolean>
   headerActions?: ReactNode
-}
-
-function resizeDiffCommentTextarea(textarea: HTMLTextAreaElement): boolean {
-  const previousHeight = textarea.style.height
-  textarea.style.height = 'auto'
-  textarea.style.height = `${Math.min(textarea.scrollHeight, 240)}px`
-  return textarea.style.height !== previousHeight
 }
 
 export function DiffCommentCard({
@@ -52,8 +52,9 @@ export function DiffCommentCard({
   body,
   sentAt,
   author,
-  createdAtLabel,
+  postedAt,
   url,
+  bodyImageUrls,
   onDelete,
   onContentResize,
   observeRenderedSize,
@@ -64,7 +65,6 @@ export function DiffCommentCard({
   // Zone cards live in separate React roots, so subscribe directly to language changes.
   useUiLanguageRevision()
   const [startedEdit, setStartedEdit] = useState(false)
-  const editTextKey = `note-edit:${editKey}`
   const {
     body: unsentEdit,
     edited,
@@ -72,7 +72,7 @@ export function DiffCommentCard({
     setBody: setUnsentEdit,
     send,
     discard: discardEdit
-  } = useUnsentReviewText(editTextKey)
+  } = useUnsentReviewText(editKey)
   const editing = startedEdit || edited
   const draft = edited ? unsentEdit : body
   const cardRef = useRef<HTMLDivElement | null>(null)
@@ -94,7 +94,7 @@ export function DiffCommentCard({
       return
     }
     restoringEditRef.current = false
-    resizeDiffCommentTextarea(el)
+    fitNoteField(el)
     const caret = takeInterruptedNoteEditCaret(editKey)
     if (caret && document.activeElement === document.body) {
       el.focus({ preventScroll: true })
@@ -128,6 +128,7 @@ export function DiffCommentCard({
     // Initial Monaco estimates miss narrow-pane wrapping; observe actual card height in both diff layouts.
     const observer = new ResizeObserver(() => {
       settleRestoredEdit()
+      refitNoteField(textareaRef.current)
       notifyResize()
     })
     observer.observe(card)
@@ -158,7 +159,7 @@ export function DiffCommentCard({
     if (!el) {
       return
     }
-    resizeDiffCommentTextarea(el)
+    fitNoteField(el)
     if (startedEditRef.current) {
       takeInterruptedNoteEditCaret(editKey)
       el.focus()
@@ -171,11 +172,11 @@ export function DiffCommentCard({
     return () => {
       stopTracking()
       // Saved, cancelled or unchanged: no edit is left to come back to.
-      if (!hasUnsentReviewText(editTextKey)) {
+      if (!hasUnsentReviewText(editKey)) {
         takeInterruptedNoteEditCaret(editKey)
       }
     }
-  }, [editKey, editTextKey, editing, settleRestoredEdit])
+  }, [editKey, editing, settleRestoredEdit])
 
   const handleCancel = (): void => {
     setStartedEdit(false)
@@ -186,10 +187,16 @@ export function DiffCommentCard({
   const canSubmit = edited && !submitting && trimmedDraft.length > 0 && trimmedDraft !== body
   const lineLabel =
     label === undefined ? getDiffCommentLineMetaLabel({ lineNumber, startLine }, t) : label
+  const postedAgo = useNowSnapshot(
+    60_000,
+    () => (postedAt === undefined ? null : formatUiRelativeTimeFromDate(postedAt)),
+    postedAt !== undefined
+  )
   const metaText = [
     author || t('auto.components.diff.comments.DiffCommentCard.noteAuthorFallback', 'Note'),
-    lineLabel,
-    createdAtLabel ||
+    // Breaks before "line 52", never inside it.
+    lineLabel?.replaceAll(' ', '\u00a0'),
+    postedAgo ||
       (sentAt ? t('auto.components.diff.comments.DiffCommentCard.sentMeta', 'sent') : null)
   ]
     .filter(Boolean)
@@ -319,7 +326,7 @@ export function DiffCommentCard({
                 // The typed text alone keeps the box open now, so a save closes it in every split.
                 setStartedEdit(false)
                 // Why: rich-review layout measures every note; skip it when this card stayed put.
-                if (resizeDiffCommentTextarea(e.currentTarget)) {
+                if (fitNoteField(e.currentTarget)) {
                   onContentResizeRef.current?.()
                 }
               }}
@@ -361,8 +368,16 @@ export function DiffCommentCard({
               </Button>
             </div>
           </div>
-        ) : (
+        ) : author === undefined ? (
           <div className="orca-diff-comment-body">{body}</div>
+        ) : (
+          <CommentMarkdown
+            content={body}
+            bodyImageUrls={bodyImageUrls}
+            variant="document"
+            extension={gitHubEmojiMarkdown}
+            className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
+          />
         )}
       </div>
     </div>

@@ -121,9 +121,7 @@ async function classifyEndpoint(
 type RelayEndpointProbeReading = 'idle' | 'holds-work' | 'unverifiable'
 
 /** `idle`: a socket nothing holds, or a relay proven to hold nothing but its own services. */
-export function readRelayEndpointProbe(
-  incumbent: RelayEndpointIncumbent
-): RelayEndpointProbeReading {
+function readRelayEndpointProbe(incumbent: RelayEndpointIncumbent): RelayEndpointProbeReading {
   if (incumbent.verdict === 'exited') {
     return incumbent.socketPresent ? 'idle' : 'unverifiable'
   }

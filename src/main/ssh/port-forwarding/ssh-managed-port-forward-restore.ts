@@ -11,7 +11,7 @@ const restoredOn = new Map<string, { conn: SshConnection; generation: number; at
 // Each RPC triggers a restore; with system SSH every attempt is a new login, so pace them.
 const RESTORE_MIN_INTERVAL_MS = 30_000
 
-export type ManagedHostPortForwardRestoreOptions = {
+type ManagedHostPortForwardRestoreOptions = {
   /** The managed server's tunnel is up, which proves the host is served even before a status lands. */
   tunnelUp?: boolean
 }

@@ -4,9 +4,9 @@ import { toast } from 'sonner'
 import { TeamsIcon } from '@/components/icons/TeamsIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
-import { refreshBotTeams, useBotTeams } from '@/lib/bot-teams-state'
+import { refreshBotTeams, useBotTeams, useTeamsOffer } from '@/lib/bots/connectors/bot-teams-state'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
-import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
+import { openConnectorPageByDefault } from '@/lib/bots/connectors/connector-page-browser-open'
 import type { Bot, BotTeamsLink } from '#shared/bot-types'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
@@ -21,7 +21,6 @@ import { BotTeamsNotes } from './BotTeamsNotes'
 import { useTeamsName } from './use-teams-name'
 import {
   hasTeamsRoom,
-  maySetUpTeams,
   openTeamsLeftover,
   openTeamsSetup,
   openTeamsUpdate
@@ -93,8 +92,11 @@ export function BotTeamsCard({
   })
   const { name } = bot
   const { actionUrl, state } = face.company
-  const { shown, read } = useTeamsName(bot, link.companyId, face.reachable)
-  const maySetUp = face.ready && maySetUpTeams(bot)
+  const { shown, filesNeedUpdate, read } = useTeamsName(bot, link.companyId, face.reachable)
+  const offer = useTeamsOffer(bot.hostId, false)
+  const maySetUp = face.ready && offer.status === 'on' && offer.setUp
+  // Without its owner's sign-in it answers nobody, so nothing says how to ask it.
+  const answers = face.reachable && !face.ownerNote
   const openSetup = (): void => void openTeamsSetup(bot, link.companyId)
   const howToAsk = t(
     'bots.teams.howToAsk',
@@ -108,7 +110,11 @@ export function BotTeamsCard({
   }
   const update = {
     label: t('bots.teams.update.button', 'Update in Teams'),
-    onClick: () => void openTeamsUpdate(bot, link.companyId),
+    onClick: () =>
+      void openTeamsUpdate(bot, link.companyId, {
+        oldName: shown === 'old',
+        files: filesNeedUpdate
+      }),
     listOnly: true
   }
   const retry = {
@@ -136,7 +142,7 @@ export function BotTeamsCard({
           ? retry
           : face.next === 'finish' && maySetUp
             ? finish
-            : shown === 'old'
+            : shown === 'old' || filesNeedUpdate
               ? update
               : null
       }
@@ -146,7 +152,11 @@ export function BotTeamsCard({
           problem={
             face.problem
               ? {
-                  text: face.problem,
+                  // Whoever can't sign in is told who can.
+                  text:
+                    state === 'allowed' && face.ready && !maySetUp
+                      ? botTeamsErrorMessage('owner_sets_up', hostName)
+                      : face.problem,
                   button: maySetUp
                     ? {
                         label:
@@ -159,7 +169,18 @@ export function BotTeamsCard({
                 }
               : null
           }
-          oldName={shown === 'old' ? update : null}
+          ownerNote={
+            face.ownerNote
+              ? {
+                  text: face.ownerNote,
+                  // Over a problem's button, which opens the same setup, a second one is too many.
+                  button: maySetUp && !bot.shareViewer && !face.problem ? finish : undefined
+                }
+              : null
+          }
+          update={shown === 'old' || filesNeedUpdate ? update : null}
+          oldName={shown === 'old'}
+          files={filesNeedUpdate}
           onUpdated={shown === 'updated' ? read : null}
           unreadableTeams={face.company.unreadableTeams}
         />
@@ -168,7 +189,7 @@ export function BotTeamsCard({
       people={people}
       body={
         <>
-          {face.reachable ? (
+          {answers ? (
             <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
               <p className="mb-3 text-xs leading-5 text-muted-foreground">
                 <BotHowToAsk text={howToAsk} />
@@ -184,7 +205,7 @@ export function BotTeamsCard({
           : null
       }
       link={
-        face.reachable
+        answers
           ? {
               label: t('bots.teams.openInTeams', 'Open in Teams'),
               onClick: () => void openConnectorPageByDefault('cloud', bot, actionUrl ?? TEAMS_URL)

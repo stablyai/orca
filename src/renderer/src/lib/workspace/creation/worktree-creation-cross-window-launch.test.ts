@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
@@ -20,15 +20,16 @@ import {
 import type {
   OwnershipWorktreeCreationLaunchPayload,
   OwnershipWorktreeCreationPreparePayload
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/window-ownership/window-ownership-contracts'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation,
   type WorktreeCreationRequest
 } from './pending-worktree-creation'
 import { crossWindowHandoffStagingScopeKey } from './worktree-creation-cross-window-input-sync'
+import { executeWorktreeCreation } from './worktree-creation-flow-execute'
 import { dispatchWorktreeCreationInOwnerWindow } from './worktree-creation-cross-window-launch'
 import { launchCreatedWorktreeFromCrossWindowPayload } from './worktree-creation-flow-launch'
 
@@ -48,7 +49,8 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/runtime/window-ownership/window-ownership-created-elsewhere-toast', () => ({
-  dispatchCreatedWorkspaceAgentLaunch: mocks.dispatch
+  dispatchCreatedWorkspaceAgentLaunch: mocks.dispatch,
+  resolveCreatedWorkspaceOtherOwner: () => TARGET
 }))
 
 vi.mock('@/lib/agent-session/structured-agent-session-provisional-tab', () => ({
@@ -188,6 +190,64 @@ afterEach(() => {
 })
 
 describe('cross-window worktree creation native chat handoff', () => {
+  it.each([
+    { outcome: 'hands the chat over without Setup', launches: 1 },
+    { outcome: 'starts no chat and keeps the VM once cancelled', cancelled: true, launches: 0 },
+    { outcome: 'starts no chat in a deleted workspace', deletion: 'done', launches: 0 },
+    { outcome: 'keeps the chat of a refused delete', deletion: 'refused', launches: 1 }
+  ])('waits for Setup to end, then $outcome', async ({ cancelled, deletion, launches }) => {
+    const creationId = 'cw-waits-for-setup'
+    const request = makeRequest({
+      executionHostId: 'local',
+      quickPrompt: 'Read the config',
+      ephemeralVmRuntimeId: 'vm-1'
+    })
+    const payloads: OwnershipWorktreeCreationLaunchPayload[] = []
+    const setupEnd = Promise.withResolvers<{ started: boolean }>()
+    const runSetupBeforeChat = vi.fn(() => setupEnd.promise)
+    const destroyVm = vi.fn(async () => undefined)
+    vi.stubGlobal('window', {
+      api: {
+        worktrees: { runSetupBeforeChat },
+        ephemeralVm: { attachWorkspace: async () => undefined, cleanup: destroyVm }
+      }
+    })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    seedWorktreeStore(makePending(creationId, request))
+    useAppStore.setState({
+      createWorktree: async () => ({
+        worktree: makeWorktree({ id: WT_ID, repoId: REPO_ID, path: '/repo/feature' }),
+        setup: { runnerScriptPath: '/repo/setup.sh', envVars: {}, waitForAgentStartup: true }
+      })
+    })
+    installTwoWindowDispatchMock({ onLaunchPayload: (payload) => payloads.push(payload) })
+    installOwnerWindowTabStub({ sessionId: 'session-1', tabId: 'chat-1', onPlan: () => {} })
+
+    const creation = executeWorktreeCreation(creationId, request)
+    await vi.waitFor(() => expect(runSetupBeforeChat).toHaveBeenCalledOnce())
+    expect(mocks.dispatch).not.toHaveBeenCalled()
+    if (cancelled) {
+      useAppStore.getState().removePendingWorktreeCreation(creationId)
+    }
+    if (deletion) {
+      useAppStore.getState().markWorktreesDeleting([{ id: WT_ID, hostId: 'local' }])
+    }
+    setupEnd.resolve({ started: true })
+    if (deletion) {
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(mocks.dispatch).not.toHaveBeenCalled()
+      useAppStore.setState({
+        deleteStateByWorktreeId: {},
+        ...(deletion === 'done' ? { worktreesByRepo: { [REPO_ID]: [] } } : {})
+      })
+    }
+    await creation
+
+    expect(payloads.map(({ setup }) => setup)).toEqual(Array(launches).fill(undefined))
+    expect(useAppStore.getState().pendingWorktreeCreations).toEqual({})
+    expect(destroyVm).not.toHaveBeenCalled()
+  })
+
   it('detaches owner-private staged files on failure without touching creator drafts or browser files', async () => {
     const creationId = 'cw-failed-cleanup'
     const sourceScope = pendingCreationChatDraftScopeKey(creationId)

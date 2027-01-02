@@ -21,6 +21,7 @@ import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../runtime/workspaces/catalog/workspace-selector-candidates'
 import type * as WorktreeScanCache from '../../../git/worktrees/catalog/worktree-scan-cache'
+import { holdInFlightWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { proveWslMoveTerminalsExited } from './wsl-move-exit-proof'
 import { quiesceWslMove, sleepUntilPaused } from './wsl-move-quiesce'
@@ -83,7 +84,7 @@ const slept = (path: string): WorkspaceSleepOutcome => ({
   receipts: [local]
 })
 
-function sleep(
+async function sleep(
   outcomes: WorkspaceSleepOutcome[],
   facts: {
     repo?: Partial<Repo>
@@ -104,7 +105,12 @@ function sleep(
     addedAt: 0,
     ...facts.repo
   }
-  return wslMoveSleepFailures(outcomes, {
+  // Its telemetry codes never decide whether a move goes on.
+  const {
+    missingWorkspaceReason: _code,
+    terminalStopCause: _cause,
+    ...result
+  } = await wslMoveSleepFailures(outcomes, {
     store: { getRepos: () => [repo], getWorktreeMeta: (worktreeId) => facts.meta?.[worktreeId] },
     refreshTerminals: facts.refreshTerminals ?? (async () => true),
     hasLiveTerminal: facts.hasLiveTerminal ?? (() => false),
@@ -113,6 +119,7 @@ function sleep(
     distroRunningState: facts.distroRunningState ?? (async () => 'unverifiable'),
     stopChats: facts.stopChats ?? (() => Promise.reject(new Error('no chat host')))
   })
+  return result
 }
 const NO_HINTS = { hints: [], unreadablePaneKeys: [], noCwdPaneKeys: [], staleCwdPaneKeys: [] }
 const PAUSED = { failedWorktreeIds: [] }
@@ -124,6 +131,14 @@ const refused = (path: string, pauseReason = 'workspace_not_found') => ({
 describe('a saved worktree Sleep cannot find', () => {
   it('is skipped when its folder is gone', async () => {
     await expect(sleep([notFound(join(root, 'deleted'))])).resolves.toEqual(PAUSED)
+  })
+
+  it('refuses while Orca is creating it, before its folder is there', async () => {
+    const path = join(root, 'creating')
+    const created = await holdInFlightWorktreeCreate('repo-1', path)
+    await expect(sleep([notFound(path)])).resolves.toEqual(refused(path))
+    created()
+    await expect(sleep([notFound(path)])).resolves.toEqual(PAUSED)
   })
 
   it('leaves a missing folder to the later exit check when the terminals cannot be listed', async () => {
@@ -387,6 +402,7 @@ function quiesce(
         activeDispatchIds: []
       }),
       sleepWorkspaces,
+      listPanes: () => [],
       livePtyIds: () => [],
       captureRestoreHints: () => Promise.resolve(NO_HINTS),
       proveExited: (scope) =>
