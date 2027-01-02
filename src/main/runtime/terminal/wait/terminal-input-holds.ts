@@ -77,10 +77,7 @@ export class TerminalInputHolds {
     if (this.isClaudeSubagentOpen(ptyId, agent)) {
       return 'open-subagent'
     }
-    // A wrapper can hide Codex from the process list. Its hook may veto typing, never authorize it.
-    const codex =
-      agent === 'codex' || (agent === null && this.currentHookRow(ptyId)?.agentType === 'codex')
-    if ((codex && isCodexInputElsewhere(this.screens, ptyId)) || this.host.editors.isOpen(ptyId)) {
+    if (this.isCodexInputElsewhere(ptyId, agent) || this.host.editors.isOpen(ptyId)) {
       return 'overlay'
     }
     return this.mailGuard.readDeliveryScreenHold(ptyId, agent)
@@ -93,14 +90,18 @@ export class TerminalInputHolds {
     return row?.agentType === 'pi' ? row.composerDraft : undefined
   }
 
-  /** Whether a person opened a menu, or Claude's transcript, that typed text and Enter would act on.
-   *  Fetches Claude's screen first where main holds only part of it. */
-  async readMenuOpen(ptyId: string): Promise<boolean> {
+  /** Whether typed text and Enter would reach something a person opened, not the input box: a menu, Claude's
+   *  transcript or subagent view, Codex's side views. Fetches Claude's screen first where main holds only part. */
+  async readInputCovered(ptyId: string): Promise<boolean> {
     const agent = this.host.getRecipientAgent(ptyId)
     if (agent === 'claude') {
       await this.trustedScreens.catchUp(ptyId)
     }
-    return this.isMenuOpen(ptyId, agent)
+    return (
+      this.isMenuOpen(ptyId, agent) ||
+      this.isClaudeSubagentOpen(ptyId, agent) ||
+      this.isCodexInputElsewhere(ptyId, agent)
+    )
   }
 
   /** Whether the pane's agent waits for an editor a person opened from it, for its prompt or another file. */
@@ -180,6 +181,13 @@ export class TerminalInputHolds {
       this.host.getLastAgentStatus(ptyId) === 'idle' &&
       showsOpenCodexMenu(this.screens.readCaughtUpRuled(ptyId))
     )
+  }
+
+  /** A wrapper can hide Codex from the process list. Its hook may veto typing, never authorize it. */
+  private isCodexInputElsewhere(ptyId: string, agent: TerminalAgent | null): boolean {
+    const codex =
+      agent === 'codex' || (agent === null && this.currentHookRow(ptyId)?.agentType === 'codex')
+    return codex && isCodexInputElsewhere(this.screens, ptyId)
   }
 
   /** Typed wake lines would land in the Claude subagent transcript its agent-view plugin shows. */

@@ -25,6 +25,8 @@ const opencode = (text: string): string =>
 // pi-zentui frames Pi's editor and draws the model inside it.
 const pi = (text: string): string =>
   `\x1b[?2004h\x1b[2J\x1b[H● Ready.\r\n${RULE}\r\n| ${text}\x1b7\r\n|\r\n| GPT-5.5\r\n${RULE}\r\n~/repo\x1b8`
+// Claude's /model menu, cut to two models.
+const claudeMenu = `\x1b[?2004h\x1b[2J\x1b[H● Ready.\r\n${'▔'.repeat(80)}\r\n  Select model\r\n\r\n    1. Opus (default)  Opus 5.6\r\n  ❯ 2. Fable           Fable 5.2\r\n\r\n  ↑/↓ to navigate · enter to save · esc to cancel\x1b[?25l`
 const composers = { claude, opencode, pi }
 const rightOfCursor = (text: string): string => `\x1b7${text}\x1b8`
 
@@ -50,6 +52,8 @@ it.each<{
     idleScreen: claude('').replace('❯ ', '!\u00a0'),
     pastes: false
   },
+  // Regression: the Enter after a task chose the highlighted model, and the task was lost.
+  { agent: 'claude', holds: 'nothing under an open menu', idleScreen: claudeMenu, pastes: false },
   { agent: 'claude', holds: 'nothing', idleScreen: claude(''), pastes: true },
   {
     agent: 'claude',

@@ -13,7 +13,7 @@ import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
 import {
   agentComposerProvablyOccupied,
   composerOccupiedRefusal,
-  editorOpenRefusal
+  inputCoveredRefusal
 } from './occupied-agent-composer'
 import type {
   RuntimeVisibleTerminalState,
@@ -39,6 +39,8 @@ type AgentPromptPermissionGuardsHost = {
   readReportedDraft(ptyId: string, agent: TerminalAgent | null): boolean | undefined
   /** Whether a person writes in an editor the agent opened, which the prompt would be typed into. */
   readEditorOpen(ptyId: string): Promise<boolean>
+  /** Whether a person opened a menu or another view there, which would take the prompt and its Enter. */
+  readInputCovered(ptyId: string): Promise<boolean>
   /** A mail notice is being typed into this pane now. */
   hasMailFlight(ptyId: string): boolean
 }
@@ -94,7 +96,7 @@ export class AgentPromptPermissionGuards {
       options.refuseComposerDraft &&
       (await waitForAgentPromptPromise(this.host.readEditorOpen(ptyId), admissionSignal))
     ) {
-      throw editorOpenRefusal(handle)
+      throw inputCoveredRefusal(handle)
     }
     let baseline = this.host.getActivity(handle, ptyId)
     if (needsCatchUp(null, baseline)) {
@@ -115,6 +117,13 @@ export class AgentPromptPermissionGuards {
       }
     }
     assertSafe(baseline)
+    // A CLI send may be meant for the menu itself.
+    if (
+      options.refuseComposerDraft === true &&
+      (await waitForAgentPromptPromise(this.host.readInputCovered(ptyId), admissionSignal))
+    ) {
+      throw inputCoveredRefusal(handle)
+    }
     return {
       baseline,
       checkSafe: () => {

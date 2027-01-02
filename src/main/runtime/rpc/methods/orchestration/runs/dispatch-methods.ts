@@ -14,7 +14,7 @@ import {
   resolveDispatchCliTarget
 } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
-import { isEditorOpenRefusal } from '../../../../terminal/input/occupied-agent-composer'
+import { isInputCoveredRefusal } from '../../../../terminal/input/occupied-agent-composer'
 import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
 import {
   injectRejectedError,
@@ -262,7 +262,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           // Unknown delivery may still be running; keep Dispatch open for its report or explicit abandon.
           if (!(err instanceof OrchestrationError && err.code === 'operation_unknown')) {
             db.dispatchCompletion.failDispatch(ctx.id, errorMessage(err), {
-              uncounted: isEditorOpenRefusal(err)
+              uncounted: isInputCoveredRefusal(err)
             })
           }
           throw err

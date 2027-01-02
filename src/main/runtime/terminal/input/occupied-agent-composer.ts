@@ -35,15 +35,15 @@ export function composerOccupiedRefusal(handle: string): OrchestrationError {
   )
 }
 
-/** The agent's own box may be empty under the editor, so nothing here tells the sender to clear it. */
-class AgentEditorOpenRefusal extends OrchestrationError {}
+/** The agent's own box may be empty under what covers it, so nothing here tells the sender to clear it. */
+class AgentInputCoveredRefusal extends OrchestrationError {}
 
-export function editorOpenRefusal(handle: string): OrchestrationError {
-  return new AgentEditorOpenRefusal(COMPOSER_OCCUPIED, `Input refused by ${handle}.`)
+export function inputCoveredRefusal(handle: string): OrchestrationError {
+  return new AgentInputCoveredRefusal(COMPOSER_OCCUPIED, `Input refused by ${handle}.`)
 }
 
-export function isEditorOpenRefusal(error: unknown): boolean {
-  return error instanceof AgentEditorOpenRefusal
+export function isInputCoveredRefusal(error: unknown): boolean {
+  return error instanceof AgentInputCoveredRefusal
 }
 
 /** Thrown before a prompt's first write, so nothing was typed. */
