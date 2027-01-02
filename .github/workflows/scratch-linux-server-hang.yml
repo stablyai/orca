@@ -1,11 +1,11 @@
 name: Scratch Linux server hang
 on:
   push:
-    branches: [nwparker/scratch-linux-server-hang]
+    branches: [nwparker/scratch-linux-server-hang, nwparker/scratch-linux-server-handover]
 permissions:
   contents: read
 concurrency:
-  group: scratch-linux-server-hang
+  group: scratch-linux-server-hang-${{ github.ref_name }}
   cancel-in-progress: true
 jobs:
   driver:
@@ -31,6 +31,7 @@ jobs:
           retention-days: 14
   # The published release's own source plus self-exit.patch, built as publish-bun-linux-server.yml builds it.
   patched:
+    needs: driver
     strategy:
       fail-fast: false
       matrix:
@@ -87,7 +88,9 @@ jobs:
           compression-level: 0
           retention-days: 14
   waits:
+    needs: driver
     strategy:
+      max-parallel: 2
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
@@ -102,7 +105,7 @@ jobs:
     needs: [driver, patched, waits]
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: ${{ github.ref_name == 'nwparker/scratch-linux-server-handover' && 4 || 8 }}
       matrix:
         include: ${{ fromJSON(needs.driver.outputs.matrix) }}
     name: ${{ matrix.group }} ${{ matrix.arch }} ${{ matrix.server }} ${{ matrix.part }}
