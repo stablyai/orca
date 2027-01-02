@@ -34019,6 +34019,7 @@
     "row": {
       "runsOn": "Em execução em {{host}}",
       "noLongerShared": "Não está mais compartilhado",
+      "belongsTo": "Pertence a {{name}}",
       "disconnected": "Desconectado",
       "hostFull": "Limite de conexões atingido",
       "idle": "Inativo",

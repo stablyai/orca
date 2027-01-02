@@ -52,6 +52,7 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   createdAt: 'goes',
   chatStartedAt: 'goes',
   chatAgent: 'goes',
+  pastOwners: 'goes',
   chatSessionId: 'chat',
   homePermissionFollowed: 'chat',
   shares: 'chat',
@@ -77,6 +78,7 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   deleting: 'here',
   // Only in answers, never saved.
   workChoiceDefaults: 'here',
+  belongsTo: 'here',
   shareViewer: 'here'
 }
 const goes = (field: string) =>

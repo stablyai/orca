@@ -33498,6 +33498,7 @@
       "delete": "刪除 bot",
       "runsOn": "在 {{host}} 上執行",
       "noLongerShared": "已停止分享",
+      "belongsTo": "屬於 {{name}}",
       "disconnected": "已中斷連線",
       "hostFull": "已達到連線上限",
       "idle": "閒置",

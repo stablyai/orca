@@ -24,7 +24,7 @@ import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-cha
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
 import { NativeChatAgentMessageSenders } from '../agent-senders/NativeChatAgentMessageSenders'
 import { NativeChatConnectorAskerTag } from '../../NativeChatConnectorAskerTag'
-import { NativeChatTypedByTag, useOtherPersonTypist } from '../../NativeChatTypedByTag'
+import { NativeChatTypedByTag, useMessageTypist } from '../../NativeChatTypedByTag'
 import {
   NativeChatSlackMirrorPostLine,
   NativeChatSlackMirrorTag,
@@ -153,7 +153,7 @@ export function NativeChatUserMessageRow({
   // settling, with or without a delivery notice, and so does a sending or not-sent row.
   const replyable = deliveryNotice === undefined && !temporary
   const slackPost = useNativeChatSlackMirrorPost(message.id)
-  const typist = useOtherPersonTypist(message.typist)
+  const typist = useMessageTypist(message)
   // A bot request's answer shows on its card, not as a mailbox pointer.
   const folded = useFoldedIntoBotRequest(from)
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)

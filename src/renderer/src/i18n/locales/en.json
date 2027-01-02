@@ -32334,6 +32334,7 @@
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
       "noLongerShared": "No longer shared",
+      "belongsTo": "Belongs to {{name}}",
       "permissionNeeded": "Permission needed",
       "deleteDescriptionNoPath": "Its folder stays on {{host}}, with its soul and memory."
     },

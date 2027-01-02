@@ -7,12 +7,14 @@ import {
   NativeChatSlackMirrorContext,
   type NativeChatSlackMirror
 } from './slack-mirror/native-chat-slack-mirror'
+import { ChatPastOwnersContext } from './NativeChatTypedByTag'
 import { NativeChatUserMessageRow } from './messages/rows/NativeChatUserMessageRow'
 import { NativeChatQueuedMessageCard } from './queue/NativeChatQueuedMessageCard'
 
 // The fixture window has no Orca sign-in, so the host's comparison (`own: false`) decides.
 const SAM = { name: 'Sam Lee', accountId: 'sam', own: false, computer: "Sam's MacBook Pro" }
 const MIRRORED = 'm-mirrored'
+const PAST_OWNERS = [{ accountId: 'maya', name: 'Maya Lind', until: 1_763_400_000_000 }]
 
 const link: ExternalConversationLink = {
   source: 'slack',
@@ -137,5 +139,21 @@ export const transcript = defineFixture({
         />
       </ul>
     </Frame>
+  )
+})
+
+/** A bot that got a new owner on the same computer: what was typed there before is the old one's. */
+export const newOwner = defineFixture({
+  width: 720,
+  render: () => (
+    <ChatPastOwnersContext.Provider value={PAST_OWNERS}>
+      <Frame>
+        <Row value={message('n-1', 'Send the weekly numbers to #finance every Monday.')} />
+        <Row value={message('n-2', 'Use the new template.', { typist: SAM })} />
+        <Row
+          value={message('n-3', 'Also add the open invoices.', { timestamp: 1_763_500_000_000 })}
+        />
+      </Frame>
+    </ChatPastOwnersContext.Provider>
   )
 })

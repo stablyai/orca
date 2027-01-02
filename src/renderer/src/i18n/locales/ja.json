@@ -33753,6 +33753,7 @@
       "delete": "ボットを削除",
       "runsOn": "{{host}} で実行",
       "noLongerShared": "共有は解除されました",
+      "belongsTo": "{{name}} さんのボット",
       "disconnected": "切断済み",
       "hostFull": "接続数の上限に達しました",
       "idle": "アイドル",

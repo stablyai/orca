@@ -220,8 +220,14 @@ export class BotController {
 
   /** The list with what a client needs to draw it as this host's own sidebar does. */
   listing(): { bots: Bot[]; botsEnabled: boolean; hideBotCreatedWorkspaces: boolean } {
+    const others = new Map(this.deps.getStore()?.parts.bots.getBotOldOwners())
     return {
-      bots: this.list(),
+      bots:
+        others.size > 0
+          ? this.list().map((bot) =>
+              others.has(bot.id) ? { ...bot, belongsTo: others.get(bot.id)!.name } : bot
+            )
+          : this.list(),
       botsEnabled: this.enabled(),
       hideBotCreatedWorkspaces: this.deps.getStore()?.getUI?.().hideBotCreatedWorkspaces !== false
     }

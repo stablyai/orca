@@ -32905,6 +32905,7 @@
     "row": {
       "runsOn": "{{host}} üzerinde çalışıyor",
       "noLongerShared": "Artık paylaşılmıyor",
+      "belongsTo": "Sahibi: {{name}}",
       "disconnected": "Bağlantı kesildi",
       "hostFull": "Bağlantı sınırına ulaşıldı",
       "connecting": "Bağlanıyor…",

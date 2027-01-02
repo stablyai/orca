@@ -77,7 +77,7 @@ export function botOldOwners(
   /** Only where that hand-over still stands. On disk, or all as it was. `given`: its links are the new owner's. */
   const save = (
     botId: string,
-    { moveId, to }: BotOldOwner,
+    { moveId, to, accountId, name, at }: BotOldOwner,
     row?: BotOldOwner,
     given?: { mark?: BotMark | undefined }
   ) =>
@@ -95,7 +95,8 @@ export function botOldOwners(
           bots.saveBotOfferRow('botMark', botId, given.mark)
         }
         if (bot) {
-          saved.saveBot(withBotLinkOwner(bot, to))
+          const pastOwners = [...(bot.pastOwners ?? []), { accountId, name, until: at }]
+          saved.saveBot({ ...withBotLinkOwner(bot, to), pastOwners })
         }
         await persistBotStore(saved)
       } catch (error) {
@@ -245,6 +246,7 @@ export function botOldOwners(
         }
         return made
       })
+      deps().notifyBotsWritten(false)
       return async () => {
         for (const { id, row, before } of begun) {
           await (before ? save(id, row, before) : end(id, row))

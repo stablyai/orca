@@ -104,10 +104,11 @@ async function office() {
 // A bot that works as its old owner for somebody else, or for two people at once.
 describe('a bot that gets a new owner on the same computer', () => {
   it('rests until the cloud has given it and what was open for the old owner is closed', async () => {
-    const { id, cloud, owners, again, holder, rests, closeOldOwner, store } = await office()
+    const { id, cloud, owners, again, holder, rests, closeOldOwner, store, bots } = await office()
     cloud.account = 'lea'
     owners.settle()
     await vi.waitFor(() => expect(again).toHaveLength(1))
+    expect(bots.listing().bots[0]?.belongsTo).toBe('Maya Lind')
     const { moveId } = owners.of(id)!
     const asked = [
       `/v1/connector/bots/${id}/take-overs/${moveId}`,
@@ -124,6 +125,11 @@ describe('a bot that gets a new owner on the same computer', () => {
     close()
     await vi.waitFor(() => expect(rests()).toBe(false))
     expect(store.parts.bots.getBotMarks()).toEqual([[id, { account: 'lea', mark: 'lea-1' }]])
+    const [bot] = bots.listing().bots
+    expect([bot?.belongsTo, bot?.pastOwners]).toEqual([
+      undefined,
+      [{ accountId: 'maya', name: 'Maya Lind', until: expect.any(Number) }]
+    ])
   })
 
   it('finishes after a restart, without asking the cloud for what it has', async () => {

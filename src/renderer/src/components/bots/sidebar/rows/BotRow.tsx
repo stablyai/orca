@@ -168,7 +168,7 @@ export function BotRow({
         }
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
-        dimmed={bot.paused || offline}
+        dimmed={bot.paused || offline || bot.belongsTo !== undefined}
         actionsDisabled={offline || access === 'use'}
         dragHandle={dragHandle}
         beginRename={beginRename}
@@ -197,9 +197,11 @@ export function BotRow({
           ) : null
         }
         line={
-          sharedHost?.ended ? (
+          sharedHost?.ended || bot.belongsTo !== undefined ? (
             <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
-              {t('bots.row.noLongerShared', 'No longer shared')}
+              {bot.belongsTo === undefined
+                ? t('bots.row.noLongerShared', 'No longer shared')
+                : t('bots.row.belongsTo', 'Belongs to {{name}}', { name: bot.belongsTo })}
             </span>
           ) : (
               isMarker
