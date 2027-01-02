@@ -8,7 +8,8 @@ import {
   BOT_SHARE_LEVELS,
   BotShareViewerRoleFields,
   botShareOwnLevel,
-  type BotShareLevel
+  type BotShareLevel,
+  type BotTeam
 } from './bot-share-role'
 import { isPlainRecord } from '../../validation/plain-record'
 
@@ -262,12 +263,13 @@ export function withBotSharesEmailed(
  * An invite signed in as an Orca account, applied to the list as the host has it now: null when
  * the share is gone or no longer that email's (removed while the cloud resolved it). An account
  * already on the list by hand keeps its own share, and the invite goes; an Admin's invite to a Member
- * also leaves one from the team as it is. A repeat for the account share, by
+ * also leaves one from the team as it is, answered or not. A repeat for the account share, by
  * its account, gives it the name it carries. The same list back: nothing to write.
  */
 export function withBotShareResolved(
   shares: readonly BotShare[],
-  resolved: { shareId: string; email: string; accountId: string; name?: string }
+  resolved: { shareId: string; email: string; accountId: string; name?: string },
+  team?: BotTeam
 ): readonly BotShare[] | null {
   const share = shares.find((entry) => entry.shareId === resolved.shareId)
   // A repeat names a share resolved before the cloud sent names. Matched by account, not email:
@@ -283,6 +285,10 @@ export function withBotShareResolved(
       entry.kind === 'account' && entry.accountId === resolved.accountId
   )
   const membersByAdmin = share.addedBy !== undefined && botShareOwnLevel(share) === 'member'
+  const inTeam = team?.people.some(({ accountId }) => accountId === resolved.accountId)
+  if (!theirs && membersByAdmin && inTeam) {
+    return shares.filter((entry) => entry !== share)
+  }
   if (theirs && (botShareOwnLevel(theirs) || membersByAdmin)) {
     // Asked twice by the owner: the higher level counts. One who declined is asked again at the level shown.
     const kept =
