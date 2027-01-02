@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { getDshHome } from './dsh-home'
 import {
   applyManagedDshPatch,
   findManagedDshPatchRegion,
@@ -73,5 +76,22 @@ describe('findManagedDshPatchRegion', () => {
 
     expect(applyOrFail(installed)).toContain('apiKeyEnv')
     expect(removeManagedDshPatch(installed).text).toContain('apiKeyEnv')
+  })
+})
+
+describe('getDshHome', () => {
+  it('falls back to ~/.dsh for relative DSH_HOME and keeps absolute overrides', () => {
+    const fallback = join(homedir(), '.dsh')
+    const custom = resolve(homedir(), 'custom-dsh')
+    try {
+      vi.stubEnv('DSH_HOME', '.dsh')
+      expect(getDshHome()).toBe(fallback)
+      vi.stubEnv('DSH_HOME', '../custom-dsh')
+      expect(getDshHome()).toBe(fallback)
+      vi.stubEnv('DSH_HOME', `  ${custom}  `)
+      expect(getDshHome()).toBe(custom)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })
