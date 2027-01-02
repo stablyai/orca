@@ -338,7 +338,7 @@ export function useMobileNativeChatRowSlide(
 export class MobileNativeChatTurnEndMark extends Component<{
   scope: string
   turnEnds: number
-  mark: () => void
+  mark: () => unknown
 }> {
   getSnapshotBeforeUpdate(previous: { scope: string; turnEnds: number }): null {
     if (previous.scope === this.props.scope && previous.turnEnds !== this.props.turnEnds) {

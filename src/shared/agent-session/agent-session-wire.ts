@@ -135,6 +135,8 @@ export type AgentSessionHistoryPage = {
   /** Names the subagents with rows on the page whose roster row is older than it; bounded.
    *  Absent from older hosts, and when every such roster row is on the page. */
   subagentRoster?: AgentSessionSubagentRosterEntry[]
+  /** The latest people who asked through a chat app, by id as tagged; bounded. Absent from older hosts. */
+  askers?: { id: string; name?: string }[]
   /** As of the page's read; a client applies it only from a page that replaces its state. */
   latestTurn?: AgentSessionLatestTurn | null
 } & AgentSessionCurrentWorkFields
@@ -308,6 +310,9 @@ export type AgentSessionStatusSummary = {
   /** The chat's source, null when not a fork; current hosts always send it, making the naming
    *  fields authoritative even while unnamed. Older hosts omit it. */
   forkedFrom?: AgentSessionForkNaming | null
+  /** The host's record shows no name, turn, clear or rewind. Older hosts omit it, so its absence
+   *  does not prove use. */
+  unused?: true
   /** Why the host could not name this chat, kept in memory only while the chat still has the
    *  name the failed run would have replaced. Absent from older hosts; older clients ignore it. */
   namingError?: AgentSessionNamingError
@@ -341,7 +346,7 @@ export type AgentSessionConversationName = {
   namingError?: AgentSessionNamingError
   /** The chat's agent, so an older fork can title itself from an unnamed source no longer open. */
   agent?: AgentSessionStatusSummary['agent']
-} & Pick<AgentSessionStatusSummary, 'conversationNameSource' | 'forkedFrom'>
+} & Pick<AgentSessionStatusSummary, 'conversationNameSource' | 'forkedFrom' | 'unused'>
 
 /** Retain projections after child eviction; idle remains idle. Tabs decide list membership, never this feed. */
 export type AgentSessionStatusEvent =

@@ -1,3 +1,4 @@
+import { watchBotHandoffLimits } from './bot-handoff-limits'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { mailTakerKey, sessionMailTaker } from '../../orchestration/db/messages/mail-taker'
 import {
@@ -46,7 +47,11 @@ export class AgentQuestionChecks {
       subscribePanes: (listener) => agents.agentTransitions.subscribe(listener)
     })
     this.reconciler = installed.reconciler
-    this.stop = installed.stop
+    const stopLimits = watchBotHandoffLimits(this.deps.host.service, db)
+    this.stop = () => {
+      stopLimits()
+      installed.stop()
+    }
   }
 
   private partyReads(): Omit<QuestionPartyReads, 'chatRunning'> {

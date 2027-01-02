@@ -733,7 +733,7 @@ it('recovers lost move answers, including when the destination moved on and was 
   expect(source.getRecord(sessionId)).toBeNull()
   await restart()
   const locked = await store(a)
-  expect(await locked.moveChat(lock)).toBe('locked')
+  expect(locked.chatMove(sessionId)?.cut ?? (await locked.moveChat(lock))).toBe('locked')
   await expect(locked.setConversationName(sessionId, 'late')).rejects.toThrow(
     'execution_owner_reconciling'
   )
@@ -755,9 +755,11 @@ it('recovers lost move answers, including when the destination moved on and was 
   await restart()
   const retry = await store(a)
   expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('released')
-  expect(await retry.moveChat({ ...lock, identity })).toBe('locked')
+  const cut = { work: { kind: broke.kind, id: 't' }, latestUserItemId: null, clientMessageId: 'c' }
+  expect(await retry.moveChat({ ...lock, identity, cut })).toBe('locked')
   expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('changed')
   await restart()
+  expect((await store(a)).chatMove(sessionId)?.cut).toEqual(cut)
   await install(a, b, identity, copy)
   await restart()
   const middle = await store(b)

@@ -8,7 +8,7 @@ import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-
 import { keepReturnedFile } from '../../session/tabs/pending-session-selection'
 import { useSessionLeaveGuard } from '../../session/session-leave-guard'
 import { useLeaveSession } from '../../session/use-leave-session'
-import { markdownTabSave } from './mobile-markdown-tab-operations'
+import { markdownTabRead, markdownTabSave } from './mobile-markdown-tab-operations'
 import { dropMarkdownTabDraft } from '../../drafts/document-edit-draft-rows'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { DirtyMarkdownDraft } from './session-document-state'
@@ -120,16 +120,15 @@ export function useMobileSessionMarkdownActions(
 
   const leaveSession = useLeaveSession(scope.route)
 
-  // The sheet's Copy and Discard both settle the phone's drafts, so none is offered back next time.
-  const leaveSessionDroppingDrafts = useCallback(
+  // Given up in the sheet, so none is offered back next time.
+  const dropMarkdownDrafts = useCallback(
     (drafts: readonly DirtyMarkdownDraft[]) => {
       for (const draft of drafts) {
         dropMarkdownTabDraft(draftScope, draft.tabId)
         scopeRef.current.tabApplication.forgetIndexedMarkdownDraft(draft.tabId)
       }
-      leaveSession()
     },
-    [draftScope, leaveSession]
+    [draftScope]
   )
 
   /** Whether Back would leave at once, with nothing unsaved to ask about first. */
@@ -149,7 +148,7 @@ export function useMobileSessionMarkdownActions(
         return
       }
       Keyboard.dismiss()
-      scopeRef.current.documents.setLeaveDrafts(dirtyDrafts)
+      scopeRef.current.documents.setUnsavedNotes({ drafts: dirtyDrafts, proceed: leaveSession })
     },
     [getDirtyMarkdownDrafts, holdLeaveForDictation, leaveSession]
   )
@@ -194,7 +193,10 @@ export function useMobileSessionMarkdownActions(
 
   // Resolves true only when this save landed and nothing newer replaced it, so Leave can trust it.
   const saveMarkdownTab = useCallback(
-    async (tab: Extract<MobileSessionTab, { type: 'markdown' }>): Promise<boolean> => {
+    async (
+      tab: Extract<MobileSessionTab, { type: 'markdown' }>,
+      overwrite = false
+    ): Promise<boolean> => {
       if (!client) {
         return false
       }
@@ -223,11 +225,15 @@ export function useMobileSessionMarkdownActions(
         })
       })
       triggerSelection()
+      const target = { worktree: `id:${scopeRef.current.route.worktreeId}`, tabId: tab.id }
       try {
+        // Why re-read: the save still refuses a change made after the one being overwritten.
+        const baseVersion = overwrite
+          ? markdownTabRead.interpret(await markdownTabRead.request(client, target)).version
+          : current.baseVersion
         const response = await markdownTabSave.request(client, {
-          worktree: `id:${scopeRef.current.route.worktreeId}`,
-          tabId: tab.id,
-          baseVersion: current.baseVersion,
+          ...target,
+          baseVersion,
           content: current.localContent
         })
         const result = markdownTabSave.interpret(response)
@@ -263,6 +269,7 @@ export function useMobileSessionMarkdownActions(
         return true
       } catch (error) {
         triggerError()
+        const conflict = error instanceof Error && error.message === 'conflict'
         const message = markdownSaveErrorMessage(error)
         if (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
           return false
@@ -276,7 +283,12 @@ export function useMobileSessionMarkdownActions(
             ...existing,
             localRevision: (existing.localRevision ?? 0) + 1,
             saving: false,
-            saveError: message || translate('session.useMarkdownActions.saveFailed', 'Save failed')
+            ...(conflict
+              ? { conflict: true }
+              : {
+                  saveError:
+                    message || translate('session.useMarkdownActions.saveFailed', 'Save failed')
+                })
           })
         })
         return false
@@ -293,7 +305,7 @@ export function useMobileSessionMarkdownActions(
     getDirtyMarkdownDrafts,
     canLeaveSession,
     leaveSession,
-    leaveSessionDroppingDrafts,
+    dropMarkdownDrafts,
     requestLeaveSession,
     discardMarkdownLocalContent,
     confirmDiscardMarkdown,

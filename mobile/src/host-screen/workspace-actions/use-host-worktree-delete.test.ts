@@ -11,6 +11,8 @@ import {
 import { mountFixture } from '../../test-support/mount-fixture'
 import { markRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { acceptedRowWrites } from '../../worktree/catalog/accepted-row-writes'
+import { markRowDelete, rowDeletes, withoutDeletedRows } from '../../worktree/catalog/row-deletes'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
 import { useHostWorktreeDelete } from './use-host-worktree-delete'
@@ -30,8 +32,6 @@ const row = mountFixture<Worktree>({
 let connected: boolean
 let connectedAt: number
 let fake: FakeRpcClient
-let rows: Worktree[]
-let taken: (boolean | 'deleted')[]
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let renderer: ReactTestRenderer | undefined
 let replaceClient: () => void
@@ -40,8 +40,6 @@ let drawElsewhere: () => void
 beforeEach(() => {
   connected = true
   connectedAt = 1
-  rows = [row]
-  taken = []
   fake = createFakeRpcClient()
   const client: RpcClient = {
     ...fake,
@@ -53,26 +51,19 @@ beforeEach(() => {
       return fake.sendRequest(...args)
     }
   }
-  const setRows = (next: Worktree[] | ((list: Worktree[]) => Worktree[])) => {
-    rows = typeof next === 'function' ? next(rows) : next
-  }
   const state = mountFixture<HostScreenState>({
     clientRef: { current: client },
     desktopRepos: [{ id: 'repo-1' }],
     serverWorkspaces: { hosts: [], worktrees: [] },
-    setActionError: () => {},
-    setLastKnownWorktrees: () => {},
-    setWorktrees: setRows
+    setActionError: () => {}
   })
-  type Props = {
-    client: RpcClient
-    onRowTaken?: (row: Worktree, isTaken: boolean | 'deleted') => void
-  }
+  type Props = { client: RpcClient; listElsewhere: boolean }
   const Screen = (props: Props) => {
     deletes = useHostWorktreeDelete({
       ...props,
       clientForRow: () => client,
       fetchWorktrees: async () => {},
+      hostId: 'mac',
       state
     })
     return null
@@ -84,17 +75,21 @@ beforeEach(() => {
     replaceClient = () =>
       renderer?.update(createElement(Screen, { ...props, client: { ...client } }))
   }
-  mount({ client })
+  mount({ client, listElsewhere: false })
   drawElsewhere = () => {
     act(() => renderer?.unmount())
-    mount({ client, onRowTaken: (_row, isTaken) => taken.push(isTaken) })
+    mount({ client, listElsewhere: true })
   }
 })
 
 afterEach(() => {
   act(() => renderer?.unmount())
+  markRowDelete('mac', row, 'failed')
 })
 
+/** What the computer's list shows of the one row it still has. */
+const listed = (writesSeen?: number) =>
+  withoutDeletedRows([row], rowDeletes().get('mac'), writesSeen)
 const sent = () => fake.requests.map((request) => request.method)
 const settle = (step: () => void) =>
   act(async () => {
@@ -107,7 +102,7 @@ const pressDelete = () => settle(() => void deletes.handleDeleteWorktree(row))
 
 function expectNothingDeleted(): void {
   expect(sent()).not.toContain('worktree.rm')
-  expect(rows).toEqual([row])
+  expect(listed()).toEqual([row])
   expect(deletes.deleteFailure?.message).toBe(UNREACHABLE)
 }
 
@@ -179,16 +174,14 @@ it('does not delete when the connection was replaced during Delete Anyway', asyn
   connectedAt = 2
   await reply(2, { archiveTrust: null })
   expect(sent()).toEqual(['repo.hooks', 'worktree.rm', 'repo.hooks'])
-  expect(rows).toEqual([row])
+  expect(listed()).toEqual([row])
   expect(deletes.deleteFailure?.message).toBe(UNREACHABLE)
 })
 
-// Home hides the row by this alone, so a failure that says nothing would look like a finished delete.
-it('gives a taken row back when the computer refuses the delete', async () => {
-  drawElsewhere()
+it('gives the row back when the computer refuses the delete', async () => {
   await pressDelete()
   await reply(0, { archiveTrust: null })
-  expect(taken.at(-1)).toBe(true)
+  expect(listed(acceptedRowWrites())).toEqual([])
   await settle(() =>
     fake.requests[1].resolve({
       id: '1',
@@ -196,27 +189,29 @@ it('gives a taken row back when the computer refuses the delete', async () => {
       error: { code: 'worktree_busy', message: 'Git is busy' }
     })
   )
-  expect(taken.at(-1)).toBe(false)
+  expect(listed()).toEqual([row])
   expect(deletes.deleteFailure?.message).toBe('Git is busy')
 })
 
-it('hands an accepted delete to the list, which may still show that it failed', async () => {
-  drawElsewhere()
+it('hides an accepted delete until a list read after it, which may show that it failed', async () => {
   await pressDelete()
   await reply(0, { archiveTrust: null })
+  const before = acceptedRowWrites()
   await reply(1, { removed: false, removing: true })
-  expect(taken.at(-1)).toBe('deleted')
+  expect(listed(before)).toEqual([])
+  expect(listed(acceptedRowWrites())).toEqual([row])
 })
 
-it('gives a taken row back when a replaced connection leaves its script prompt behind', async () => {
-  drawElsewhere()
+it.each([
+  ['a replaced connection leaves its script prompt behind', () => replaceClient()],
+  ['its script prompt goes with the screen', () => renderer?.unmount()]
+])('gives the row back when %s', async (_case, leave) => {
   await pressDelete()
   await reply(0, SCRIPT)
   await reply(1, { ui: { trustedOrcaHooks: {} } })
-  expect(taken.at(-1)).toBe(true)
-  await settle(replaceClient)
-  expect(taken.at(-1)).toBe(false)
-  expect(deletes.archiveTrustRequest).toBeNull()
+  expect(listed()).toEqual([])
+  await settle(leave)
+  expect(listed()).toEqual([row])
   expect(sent()).not.toContain('worktree.rm')
 })
 
@@ -287,7 +282,7 @@ it.each([
     await settle(() => void deletes.approveArchiveTrust(false))
     await answer()
     expect(sent()).toEqual(['repo.hooks', 'ui.get', 'repo.hooks'])
-    expect(rows).toEqual([row])
+    expect(listed()).toEqual([row])
     // The computer answered, so it was not out of reach.
     expect(deletes.deleteFailure?.message).toBe('Failed to trust archive script.')
   }

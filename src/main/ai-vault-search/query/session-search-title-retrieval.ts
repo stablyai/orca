@@ -30,7 +30,7 @@ const TITLE_INDEX =
 
 type NarrowRow = Pick<SessionRow, 'id' | 'agent' | 'session_id' | 'title' | 'cwd' | 'file_path'>
 
-export type TitleMatches = {
+type TitleMatches = {
   /** Sessions to list even without a message hit: every named one, then the newest by title. */
   sessions: SessionRow[]
   /** The lookup stopped at its share or its read budget, so more sessions may match by title. */

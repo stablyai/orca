@@ -4,15 +4,11 @@ import {
   prCount,
   prFlag,
   prNullableText,
-  prText
+  prText,
+  signedImageUrls
 } from '../source-control/review/github-operations/github-pr-entity-reply-schema'
 
 // Require unguarded consumer fields and salvage guarded members; reuse session combinators to keep absence semantics aligned.
-
-/** Where a private picture can be read for a while, by the address in the text. */
-export function signedImageUrls(name: string) {
-  return salvagedOptional(name, z.record(z.string(), z.string()))
-}
 
 // Comments need id/body; reactions require only count because GitHub and GitLab disagree on content vocabulary.
 const detailCommentSchema = z.looseObject({

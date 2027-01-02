@@ -21,7 +21,7 @@ const getCommonMark = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
 
 /** What the decision reads: the cloud's last hello answer, and this computer's item numbers (null
  *  when they can't be read, which links none). */
-export type ConnectorItemLinkFacts = {
+type ConnectorItemLinkFacts = {
   cloudFeatures: ReadonlySet<string> | null
   known: () => Promise<((number: number) => boolean) | null>
 }

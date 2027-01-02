@@ -68,7 +68,7 @@ export function useProjectTargetActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const { setCreateError, smartSourceSelectionRef } = groups.asyncComposerState
+  const { clearAutoFilledText, setCreateError, smartSourceSelectionRef } = groups.asyncComposerState
   const { reset: resetSparseCheckout } = groups.sparseCheckout
   const { handleRepoChange } = groups.targetChangeActions
 
@@ -88,9 +88,10 @@ export function useProjectTargetActions(
       setLinkedPR(null)
       setLinkedGitLabIssue(null)
       setLinkedGitLabMR(null)
-      if (linkedWorkItem && !shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
+      if (!shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
         setLinkedWorkItem(null)
         setLinkedTaskSourceContext(null)
+        clearAutoFilledText()
       }
       resetSparseCheckout()
       setBaseBranch(undefined)
@@ -104,6 +105,7 @@ export function useProjectTargetActions(
       setStartFromResetHint(null)
     },
     [
+      clearAutoFilledText,
       linkedWorkItem,
       setRepoId,
       setSelectedProjectGroupId,

@@ -1,4 +1,5 @@
-const CONTROL = 'a, button, [tabindex]'
+const TEXT_FIELD = 'input, textarea, [contenteditable="true"]'
+const CONTROL = `a, button, [tabindex], ${TEXT_FIELD}`
 // A finger that moves further than this is scrolling or dragging, not tapping.
 const TAP_SLOP_PX = 10
 // iOS can take a third of a second to turn a tap into its click.
@@ -59,6 +60,11 @@ export function startOpeningWhatWasPressed(): void {
       origin.dispatchEvent(
         new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX, clientY })
       )
+      // A field takes the focus on mousedown, and that went to what the lift landed on. After the click, so an
+      // editor that puts its own caret where it was tapped still does.
+      if (control instanceof HTMLElement && control.matches(TEXT_FIELD)) {
+        control.focus({ preventScroll: true })
+      }
     },
     { capture: true }
   )

@@ -24,6 +24,7 @@ import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { mobileNativeChatHoldsUnsent } from '../native-chat/composer/drafts/mobile-native-chat-unsent'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { MobileSessionOtherWorkspaces } from './MobileSessionOtherWorkspaces'
 import {
@@ -92,7 +93,7 @@ export function MobileSessionSidebar({
   const { client, presentedConnState } = controller.connection
   const { activeSessionTabId } = controller.tabState
   const { switchSessionTab } = controller.tabSwitching
-  const { handleCloseSessionTab } = controller.closeActions
+  const { askAboutUnsavedNote, handleCloseSessionTab } = controller.closeActions
   const { handleOpenNewTab, createTabBusy } = controller.panelRoutes
   const { statusDot } = controller.presentation
   const stopConfirm = useMobileSessionTabStopConfirm(
@@ -102,7 +103,8 @@ export function MobileSessionSidebar({
   )
   const pick = (tab: MobileSessionTabSummary['tab']) => {
     const pending = controller.selection.pendingSelectionRef.current
-    if (tab.id !== activeSessionTabId) {
+    // A new tab still opening covers the current one, which then has to come back.
+    if (tab.id !== activeSessionTabId || controller.presentation.pendingTabCovers) {
       switchSessionTab(tab, { wakeWslDistro: true })
     } else if (
       (tab.type === 'terminal' || tab.type === 'agent-session') &&
@@ -119,16 +121,28 @@ export function MobileSessionSidebar({
     }
   }
   // Stable for the memoized tab list; each call runs this render's handlers.
-  const latest = useRef({ pick, ask: stopConfirm.ask, close: handleCloseSessionTab })
+  const handlers = {
+    pick,
+    ask: stopConfirm.ask,
+    askNote: askAboutUnsavedNote,
+    close: handleCloseSessionTab
+  }
+  const latest = useRef(handlers)
   useEffect(() => {
-    latest.current = { pick, ask: stopConfirm.ask, close: handleCloseSessionTab }
+    latest.current = handlers
   })
   const onPick = useCallback((tab: MobileSessionTabSummary['tab']) => latest.current.pick(tab), [])
   const closeTab = useCallback<typeof handleCloseSessionTab>(
     (tab, closingTogether) => latest.current.close(tab, closingTogether),
     []
   )
+  const askNote = useCallback<typeof askAboutUnsavedNote>((tab) => latest.current.askNote(tab), [])
   const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, tabs)
+  const holdsUnsent = useCallback(
+    (tab: MobileSessionTabSummary['tab']) =>
+      mobileNativeChatHoldsUnsent({ hostId, worktreeId }, tab.id),
+    [hostId, worktreeId]
+  )
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
   const createDisabled = createTabBusy || presentedConnState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
@@ -224,6 +238,7 @@ export function MobileSessionSidebar({
           <MobileSessionSidebarPlaces controller={controller} sidebar={sidebar} />
           <MobileSessionSidebarTabs
             activeSessionTabId={activeSessionTabId}
+            askAboutUnsavedNote={askNote}
             handleCloseSessionTab={closeTab}
             tabs={tabs}
             now={now}
@@ -231,6 +246,7 @@ export function MobileSessionSidebar({
             onPick={onPick}
             onStopTabs={onStopTabs}
             keepsRunningOnClose={keepsRunningOnClose}
+            holdsUnsent={holdsUnsent}
             onCurrentLayout={revealCurrent}
           />
           <MobileSessionOtherWorkspaces

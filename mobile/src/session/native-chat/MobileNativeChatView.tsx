@@ -8,6 +8,7 @@ import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mob
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
+import { MobileBotPausedContext } from './use-mobile-paused-bot'
 import { nativeChatTaskListPredecessors } from '#shared/native-chat/input/task-lists/native-chat-task-list-history'
 import {
   MobileNativeChatDisclosureContext,
@@ -77,6 +78,7 @@ export function MobileNativeChatView({
   status,
   error,
   readFailedFinally = false,
+  onRetryRead,
   clearing = false,
   agent,
   sessionLive,
@@ -182,7 +184,8 @@ export function MobileNativeChatView({
   const tail = useMobileNativeChatTailFollow({
     hasItems: data.length > 0,
     scopeKey: sendSurfaceId,
-    turnLive: agentWorking === true
+    turnLive: agentWorking === true,
+    turnJournal
   })
   const { jumpToTail, sendWithPin, recordScrollMetrics, scrollMayLoadEarlier } = tail
 
@@ -274,6 +277,7 @@ export function MobileNativeChatView({
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
+  const botPaused = useContext(MobileBotPausedContext)
   const drawsChangedFilesCard = showsTurnDiffs && turnBot === null
   const firstScreen = useMobileBotFirstScreen(
     messages,
@@ -352,6 +356,7 @@ export function MobileNativeChatView({
     readMark,
     awaitingInput,
     liveLine: turns.liveLine,
+    promptCardState,
     gapAbove: turns.footerGap,
     agent,
     onToggleReasoning: turns.onToggleReasoning,
@@ -370,7 +375,9 @@ export function MobileNativeChatView({
     t,
     turnIndicator?.afterStop
   )
-  const emptyStateView = emptyState ? <MobileNativeChatEmptyStateView copy={emptyState} /> : null
+  const emptyStateView = emptyState ? (
+    <MobileNativeChatEmptyStateView copy={emptyState} onRetry={onRetryRead} />
+  ) : null
 
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
@@ -414,7 +421,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
-          sendDisabled={!structuredActivityUi && hasPrompt}
+          sendDisabled={botPaused || (!structuredActivityUi && hasPrompt)}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}

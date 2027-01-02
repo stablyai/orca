@@ -6,8 +6,11 @@ export const UNDER_BAR = '--under-bar'
 /** On a chat's scroller while it reaches up under the bar; it opens at its end, so it says so itself. */
 export const CHAT_UNDER = 'chatUnderBar'
 export const CHAT_UNDER_EVENT = 'chatunderbar'
-/** The padding a list had of its own, and the box that moves up: the list, or the one clipping it. */
-const stretched = new WeakMap<HTMLElement, { own: number; box: HTMLElement }>()
+/** The padding a list had of its own, the box that moves up (the list, or the one clipping it), and how far it is up. */
+type Stretch = { own: number; box: HTMLElement; by: number }
+const stretches = new WeakMap<HTMLElement, Stretch>()
+
+export const isChat = (list: HTMLElement): boolean => 'chatEndAnchored' in list.dataset
 
 const isScroller = (node: HTMLElement): boolean =>
   node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)
@@ -30,7 +33,7 @@ export function listFor(target: EventTarget | null, bar: HTMLElement): HTMLEleme
   for (let node: Element | null = target; node && node !== screen; node = node.parentElement) {
     if (node instanceof HTMLElement && isScroller(node)) {
       // A chat stretches its own box, once its header is right above it.
-      return 'chatEndAnchored' in node.dataset && !(CHAT_UNDER in node.dataset) ? null : node
+      return isChat(node) && !(CHAT_UNDER in node.dataset) ? null : node
     }
   }
   return null
@@ -83,46 +86,53 @@ export function headerOf(bar: HTMLElement, list: HTMLElement): Header {
   }
 }
 
-function stretch(
-  list: HTMLElement,
-  height: number,
-  { own, box }: { own: number; box: HTMLElement }
-) {
-  box.style.marginTop = `${-height}px`
+function stretch(list: HTMLElement, height: number, kept: Stretch) {
+  kept.by = height
+  kept.box.style.marginTop = `${-height}px`
   // Where the refresh spinner stands: under the bar, not behind it.
-  box.style.setProperty(UNDER_BAR, `${height}px`)
-  list.style.paddingTop = `${own + height}px`
+  kept.box.style.setProperty(UNDER_BAR, `${height}px`)
+  list.style.paddingTop = `${kept.own + height}px`
   list.style.scrollPaddingTop = `${height}px`
 }
 
-/** Runs `list` under `bar`; null where it can't, and the bar stays opaque over it. */
-export function runListUnder(list: HTMLElement, bar: HTMLElement): Header | null {
-  const header = headerOf(bar, list)
-  if (CHAT_UNDER in list.dataset) {
-    header.boxes.at(-1)?.style.setProperty('z-index', '1')
-    return header
-  }
-  if (stretched.has(list)) {
-    return header
+function stretchOf(list: HTMLElement, bar: HTMLElement): Stretch | null {
+  const known = stretches.get(list)
+  if (known) {
+    return known
   }
   const box = boxUnder(list, bar)
   if (!box) {
     return null
   }
-  const kept = { own: Number.parseFloat(getComputedStyle(list).paddingTop) || 0, box }
-  stretched.set(list, kept)
-  stretch(list, bar.offsetHeight + header.above, kept)
-  // The list comes later in the page, so its rows would paint over a header with no layer of its own.
-  header.boxes.at(-1)?.style.setProperty('z-index', '1')
-  return header
+  const own = Number.parseFloat(getComputedStyle(list).paddingTop) || 0
+  const kept = { own, box, by: 0 }
+  stretches.set(list, kept)
+  return kept
 }
 
-/** The bar changed height, e.g. a filter row came in. */
-export function refitListUnder(list: HTMLElement, bar: HTMLElement): Header {
-  const header = headerOf(bar, list)
-  const kept = stretched.get(list)
-  if (kept) {
-    stretch(list, bar.offsetHeight + header.above, kept)
+/** Puts the list up behind the bar, or back below it once something stands between them; true while it is up. */
+function stretchToReach(list: HTMLElement, bar: HTMLElement, above: number): boolean {
+  const kept = stretchOf(list, bar)
+  if (!kept) {
+    return false
   }
+  const laidTop = kept.box.getBoundingClientRect().top + kept.by
+  const touching = Math.abs(laidTop - bar.getBoundingClientRect().bottom) <= TOUCHING_PX
+  const height = touching ? bar.offsetHeight + above : 0
+  if (height !== kept.by) {
+    stretch(list, height, kept)
+  }
+  return touching
+}
+
+/** Runs `list` under `bar`; null where it can't, and the bar stays opaque over it. */
+export function fitListUnder(list: HTMLElement, bar: HTMLElement): Header | null {
+  const header = headerOf(bar, list)
+  const under = isChat(list) ? CHAT_UNDER in list.dataset : stretchToReach(list, bar, header.above)
+  if (!under) {
+    return null
+  }
+  // The list comes later in the page, so its rows would paint over a header with no layer of its own.
+  header.boxes.at(-1)?.style.setProperty('z-index', '1')
   return header
 }

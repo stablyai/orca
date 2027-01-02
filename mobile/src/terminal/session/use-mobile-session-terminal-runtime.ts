@@ -8,7 +8,6 @@ import type { PendingSessionSelection } from '../../session/tabs/pending-session
 import { hostOs } from '../../platform/host-os'
 import { useState, useRef, useCallback, useSyncExternalStore } from 'react'
 import type { TerminalFrame } from '../webview/terminal-webview-messages'
-import type { Keyboard } from 'react-native'
 import type { MobileTextInputHandle } from '../../platform/text-input/text-input-handle'
 import { useFocusEffect } from 'expo-router'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -80,10 +79,6 @@ export function useMobileSessionTerminalRuntime(
   const handleLiveInputSendFailure = useCallback((failure: TerminalLiveInputFailure) => {
     onLiveInputSendFailureRef.current(failure)
   }, [])
-  const sessionTabActionSheetKeyboardHideSubRef = useRef<ReturnType<
-    typeof Keyboard.addListener
-  > | null>(null)
-  const sessionTabActionSheetRequestSeqRef = useRef(0)
   // The terminal a dictation started in, so its words land there after a switch.
   const dictationRouteContextRef = useRef<{ readonly handle: string } | null>(null)
   const terminalUnsubsRef = useRef<Map<string, () => void>>(new Map())
@@ -285,8 +280,6 @@ export function useMobileSessionTerminalRuntime(
       markdownSaveInFlightRef
     },
     deferredActions: {
-      sessionTabActionSheetKeyboardHideSubRef,
-      sessionTabActionSheetRequestSeqRef,
       delayedActionTimersRef
     }
   }

@@ -268,7 +268,7 @@
 26 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387); +1 only when AGENTS.md changed: rename its finished copy into place; rmSync became removeTreeKeepingLinkTargetsSync; a copy is renamed before it is deleted
 2 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 6 -> 5): one small marker save per managed-home resource copy, never per keystroke or stream chunk
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
-10 src/main/codex/configuration/homes/codex-pane-account-registry.ts
+9 src/main/codex/configuration/homes/codex-pane-account-registry.ts
 3 src/main/codex/configuration/homes/codex-real-home-path.ts
 2 src/main/codex/configuration/homes/codex-runtime-home-launch-preparation.ts # +1: the deferred config mirror now runs here from data (it was a closure built in runtime-home-service-*); main runs it only when the trust worker did not
 1 src/main/codex/configuration/homes/codex-stale-pane-accounts.ts
@@ -619,23 +619,11 @@
 6 src/main/kimi/hook-service.ts
 8 src/main/kiro/hook-service.ts
 5 src/main/kiro/standalone-hooks.ts
-15 src/main/linear/accounts/linear-account-client.ts
+14 src/main/linear/accounts/linear-account-client.ts
 1 src/main/linear/accounts/linear-legacy-viewer-store.ts
 1 src/main/linear/accounts/linear-login-store.ts
 10 src/main/linear/accounts/linear-token-store.ts
 10 src/main/linear/accounts/linear-workspace-registry.ts
-1 src/main/linear/custom-views/linear-custom-view-queries.ts
-1 src/main/linear/issues/context/issue-context-resolution.ts
-1 src/main/linear/issues/issue-relation-write.ts
-2 src/main/linear/issues/linear-issue-comments.ts
-1 src/main/linear/issues/linear-issue-listing.ts
-2 src/main/linear/issues/linear-issue-lookups.ts
-2 src/main/linear/issues/linear-issue-mutations.ts
-2 src/main/linear/issues/linear-issue-write-support.ts
-1 src/main/linear/projects/linear-project-collection-read.ts
-3 src/main/linear/projects/linear-project-queries.ts
-1 src/main/linear/projects/linear-project-team-queries.ts
-5 src/main/linear/teams/linear-team-queries.ts
 6 src/main/macos-permissions/macos-tcc-prompt-notice.ts
 5 src/main/managed-data-accounts/credential-capture.ts
 1 src/main/managed-data-accounts/profile-removal.ts
@@ -1516,6 +1504,7 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
+4 src/main/startup/backend-connection-lifecycle.ts # moved unchanged from main-process-ready-backend.ts (12 -> 8): backend exit profile check before restart and desktop-core-owner ready/unavailable lifecycle hooks
 1 src/main/startup/backend-native-ipc.ts # Registers the same deferred diagnostic preview as normal mode. No file access at registration.
 9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
@@ -1532,7 +1521,7 @@
 2 src/main/startup/main-observability-hang-reporting.ts # moved unchanged from main-process-observers.ts (one-shot startup observability and previous-hang reporting)
 1 src/main/startup/main-process-preflight-failure.ts
 25 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution; +1 one-shot pre-ready macOS update-restart sentinel
-12 src/main/startup/main-process-ready-backend.ts # first HTTP marker sync moved from main-process-ready-foundation.ts + backend exit profile check before restart + one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
+8 src/main/startup/main-process-ready-backend.ts # first HTTP marker sync moved from main-process-ready-foundation.ts + one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner quit hook (4 connection-lifecycle hooks moved to backend-connection-lifecycle.ts)
 9 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
@@ -1547,7 +1536,7 @@
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
-10 src/main/startup/pty-startup/main-process-pty-startup.ts
+9 src/main/startup/pty-startup/main-process-pty-startup.ts
 4 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net -2 across quit/crashpad); Node exit hook requires sync /proc reads (#18200)
 5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts

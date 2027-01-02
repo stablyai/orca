@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { KeyboardAvoidingView, Text, View } from 'react-native'
 import { GitPullRequest, Sparkles } from 'lucide-react-native'
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
@@ -17,6 +17,7 @@ import { prSheetStylesSheet } from '../pull-request/pr-tab-styles'
 import { PrThreadCode } from '../pull-request/comments/PrThreadCode'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
+import { placePickedLines, type PickedLines } from '../diff-state/mobile-diff-line-changes'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useActionError } from '../../../query/offline-refusal'
@@ -37,8 +38,9 @@ export function MobileDiffReviewRangeSheet({
   const styles = useThemedStyles(mobileDiffReviewStylesSheet)
   const prSheetStyles = useThemedStyles(prSheetStylesSheet)
   const t = useMobileTranslation()
+  const { picked } = range
   // Only the file the lines were picked in; another file's lines never take this note.
-  const item = controller.currentItem?.key === range.itemKey ? controller.currentItem : null
+  const item = controller.currentItem?.key === picked.itemKey ? controller.currentItem : null
   const closeSheet = controller.closeSheet
   useEffect(() => {
     if (!item) {
@@ -50,24 +52,38 @@ export function MobileDiffReviewRangeSheet({
   const [busy, setBusy] = useState(false)
   const [postError, setPostError] = useActionError(controller.connState === 'connected')
   const body = controller.composerBody.trim()
-  const onGitHub = gitHubCommentRange(controller.github, item, range) !== null
+  // An agent's edit moves the lines while the note is written, or takes them away: then it has nowhere to go.
+  const { diffState } = controller
+  const placed = useMemo(
+    () => (diffState.kind === 'ready' ? placePickedLines(picked, diffState.lines) : null),
+    [diffState, picked]
+  )
+  const lines = placed ?? picked
+  const linesGone = item !== null && placed === null
+  const onGitHub = gitHubCommentRange(controller.github, item, lines) !== null
   const toGitHub = onGitHub && destination === 'github'
   // GitHub stopped taking these lines (the branch moved, say): Send waits for the agent row, never posts elsewhere.
   const gitHubGone = destination === 'github' && !onGitHub
   const title =
-    range.startLine === range.line
-      ? t('components.diffReviewDrawers.rangeLine', 'Line {{line}}', { line: range.line })
+    lines.startLine === lines.line
+      ? t('components.diffReviewDrawers.rangeLine', 'Line {{line}}', { line: lines.line })
       : t('components.diffReviewDrawers.rangeLines', 'Lines {{startLine}}–{{line}}', {
-          startLine: range.startLine,
-          line: range.line
+          startLine: lines.startLine,
+          line: lines.line
         })
-  const send = () => {
+  // The note whose save just lost its answer, so the computer may hold it.
+  const [unanswered, setUnanswered] = useState<{ id: string; body: string } | null>(null)
+  const send = (byItself = false) => {
+    if (!item || !placed) {
+      return
+    }
     setBusy(true)
     setPostError(null)
-    const sent =
-      toGitHub && item
+    setUnanswered(null)
+    const sent: Promise<{ ok: true } | { ok: false; error: string | null; unansweredId?: string }> =
+      toGitHub
         ? controller
-            .commentOnGitHub({ item, startLine: range.startLine, line: range.line, body })
+            .commentOnGitHub({ item, startLine: placed.startLine, line: placed.line, body })
             .then((posted) => {
               if (posted.ok) {
                 controller.clearSavedNote(body)
@@ -76,17 +92,36 @@ export function MobileDiffReviewRangeSheet({
               }
               return posted
             })
-        : controller.sendRange(range, terminals ?? undefined)
+        : controller.sendRange(range, placed, terminals ?? undefined)
     void sent
       .then((result) => {
         if (result.ok) {
-          controller.clearLines(range)
+          controller.clearLines(picked)
         } else {
           setPostError(result.error)
+          // Send goes on by itself once per tap, so nothing can keep it going.
+          if (result.unansweredId && !byItself) {
+            setUnanswered({ id: result.unansweredId, body })
+          }
         }
       })
       .finally(() => setBusy(false))
   }
+  const canSend = body !== '' && !gitHubGone && item !== null && !linesGone
+  // The notes read since the connection came back hold it, so Send goes on from there.
+  const landed =
+    canSend &&
+    !toGitHub &&
+    controller.connState === 'connected' &&
+    unanswered?.body === body &&
+    controller.screenState.kind === 'ready' &&
+    controller.screenState.comments.some(({ id }) => id === unanswered.id)
+  const goOn = useEffectEvent(() => send(true))
+  useEffect(() => {
+    if (landed) {
+      goOn()
+    }
+  }, [landed])
   return (
     <KeyboardAvoidingView behavior={hostOs() === 'ios' ? 'padding' : undefined}>
       <SheetHeader
@@ -100,13 +135,13 @@ export function MobileDiffReviewRangeSheet({
         trailing={{
           label: t('components.diffReviewDrawers.send', 'Send'),
           symbol: 'send',
-          onPress: send,
+          onPress: () => send(),
           busy,
-          disabled: !body || gitHubGone || !item
+          disabled: !canSend
         }}
       />
       <View style={prSheetStyles.body}>
-        <PrThreadCode lines={quotedLines(controller, range)} />
+        <PrThreadCode lines={quotedLines(picked, lines.line - picked.line)} />
         <TextField
           value={controller.composerBody}
           onChangeText={controller.setComposerBody}
@@ -119,7 +154,16 @@ export function MobileDiffReviewRangeSheet({
           accessibilityLabel={title}
           style={styles.rangeField}
         />
-        {postError ? <Text style={prSheetStyles.error}>{postError}</Text> : null}
+        {linesGone ? (
+          <Text style={prSheetStyles.error}>
+            {t(
+              'components.diffReviewDrawers.rangeGone',
+              'These lines have changed. Close this and pick them again. Your note is kept.'
+            )}
+          </Text>
+        ) : postError ? (
+          <Text style={prSheetStyles.error}>{postError}</Text>
+        ) : null}
         {onGitHub || gitHubGone ? (
           <View>
             <SectionHeader title={t('components.diffReviewDrawers.sendTo', 'Send to')} first />
@@ -169,26 +213,23 @@ export function MobileDiffReviewRangeSheet({
   )
 }
 
+/** The code as it was picked, `shift` lines further down now. */
 function quotedLines(
-  controller: Props['controller'],
-  range: { startLine: number; line: number }
+  { lines, startLine, line: endLine }: PickedLines,
+  shift: number
 ): DiffHunkLine[] {
-  const { diffState } = controller
-  if (diffState.kind !== 'ready') {
-    return []
-  }
-  return diffState.lines
+  return lines
     .filter(
       (line) =>
         line.kind !== 'delete' &&
         line.newLineNumber !== undefined &&
-        line.newLineNumber >= range.startLine &&
-        line.newLineNumber <= range.line
+        line.newLineNumber >= startLine &&
+        line.newLineNumber <= endLine
     )
     .slice(0, MAX_QUOTED_LINES)
     .map((line, index) => ({
       index,
-      number: line.newLineNumber ?? null,
+      number: line.newLineNumber === undefined ? null : line.newLineNumber + shift,
       sign: line.kind === 'add' ? '+' : ' ',
       text: line.text
     }))

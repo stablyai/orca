@@ -121,7 +121,8 @@ it('keeps nothing of a task that was sent', async () => {
 it('brings a task back when the app was closed during its create', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: 0 })
   try {
-    await sendTask()
+    const { sent } = await sendTask()
+    await sent.ask()
     const app = await launchApp()
     app.recoverCutOffSends(row)
     await app.save()
@@ -134,6 +135,14 @@ it('brings a task back when the app was closed during its create', async () => {
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('brings a task back at once when the app was closed before the computer was asked', async () => {
+  await sendTask()
+  const app = await launchApp()
+  app.recoverCutOffSends(row)
+  await app.save()
+  expect(saved()).toEqual({ prompt: 'fix the bug', note: 'urgent' })
 })
 
 it('merges a failed send with newer saved text after an unreadable row recovers', async () => {

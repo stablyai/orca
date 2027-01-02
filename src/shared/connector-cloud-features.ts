@@ -188,6 +188,10 @@ export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
  *  comes with the command that saves its picture. */
 export const CONNECTOR_TEAMS_READ_FEATURE = 'teams.read'
 
+/** Listed by a host that shows and answers a person's Request access from Teams, so its list of requests
+ *  has them too. Said from the first hello where a bot is in Teams: a restart leaves none out. */
+export const CONNECTOR_TEAMS_ACCESS_REQUESTS_FEATURE = 'access.requests.teams'
+
 /** What a cloud must list before a thread of the source can be left. One that offers Teams at all
  *  can. */
 const LEAVE_THREAD_CLOUD_FEATURES = {

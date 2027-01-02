@@ -13,6 +13,8 @@ export type MarkdownDocState =
       stale?: boolean
       saving?: boolean
       saveError?: string
+      /** The computer's file changed under these edits, so only Overwrite can save them. */
+      conflict?: true
       /** Changes only on phone edits and saves, not host metadata updates. */
       localRevision?: number
       readOnlyReason?: string
@@ -37,4 +39,10 @@ export type DirtyMarkdownDraft = {
   tabId: string
   title: string
   content: string
+}
+
+/** Notes with unsaved words that something would throw away; `proceed` does it once they are saved or given up. */
+export type UnsavedNotes = {
+  drafts: readonly DirtyMarkdownDraft[]
+  proceed: () => void
 }

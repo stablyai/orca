@@ -1,4 +1,5 @@
 // A bot automation run's turn: started before its prompt is sent, it ends when the run's own turn does.
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -27,6 +28,10 @@ import {
   resolveRunBackgroundWork,
   type BackgroundWaitScope
 } from './bot-run-background-work'
+import {
+  createLimitFollower,
+  type LimitContinuationHost
+} from '../../automations/observation/limit-continuation'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
@@ -45,9 +50,11 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd =
+export type BotTurnEnd = { followedLimit?: true } & (
   | {
       outcome: AgentJournalTurnOutcome
+      turnItemId?: string
+      shared?: boolean
       message: string
       error?: string
       /** The provider's redacted words behind a failed turn. */
@@ -62,6 +69,7 @@ export type BotTurnEnd =
       interrupted?: true
     }
   | { unavailable: BotRunUnavailable }
+)
 
 /** The message a run sent, which names the turn it started, and its body's fingerprint, which a
  *  queued card keeps until it is edited. */
@@ -191,6 +199,7 @@ async function readRunTurn(
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
   return {
     outcome,
+    ...(outcome === 'failure' ? { turnItemId: sent.itemId, shared } : {}),
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
       ? {
@@ -245,6 +254,7 @@ function batchChangesTurnEvidence(
 
 type WatchOptions = {
   waitForBackgroundWork?: boolean
+  followsLimit?: LimitContinuationHost
   power?: Pick<BackgroundRunPower, 'awakeNow'>
   backgroundWaitLimitMs?: number
 }
@@ -342,8 +352,18 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         disposeJournal = () => {}
         journalChanged.dispose()
         bgWait.stop()
+        stopLimit?.()
         unsubscribe()
       }
+      const followed = options?.followsLimit
+      const limit = followed && createLimitFollower(followed, send.sessionId)
+      let shared = false
+      const stopLimit = followed?.usageLimitContinue.onDispositionChange((id) => {
+        if (!id || id === send.sessionId) {
+          changes += 1
+          wake()
+        }
+      })
       const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
       try {
         while (!ended) {
@@ -361,7 +381,29 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             bgWait.arm(end)
             undecidedIn = end.undecidedIn
           } else if (end && !ended) {
-            return end
+            const next =
+              limit && 'outcome' in end && end.outcome === 'failure'
+                ? await waitForPromiseWithSignal(
+                    limit.after(end.turnItemId, send.clientMessageId),
+                    abort.signal
+                  )
+                : null
+            if (limit && (ended || before !== seen())) {
+              continue
+            }
+            if (next && next !== 'waiting') {
+              shared ||= 'shared' in end && end.shared === true
+              const { clientMessageId, payloadFingerprint: fingerprint } = next
+              send = { ...send, clientMessageId, fingerprint }
+              continue
+            }
+            if (next !== 'waiting') {
+              const result =
+                shared && 'outcome' in end && end.outcome === 'success'
+                  ? unavailable('shared')
+                  : end
+              return limit?.followed ? { ...result, followedLimit: true } : result
+            }
           }
           while (!ended && seen() === before) {
             await new Promise<void>((resolve) => (wake = resolve))

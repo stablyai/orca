@@ -3634,6 +3634,10 @@
     },
     "projects": {
       "showCheckouts": "Show checkouts for {{name}}",
+      "thisComputer": "This computer",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} more",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Choose a project to edit repositories, secrets, hooks and workspace defaults."
     },
@@ -3884,19 +3888,6 @@
           "repack": "repack",
           "maintenance": "maintenance",
           "disk": "disk"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "Keep local network access in terminals",
-        "description": "Stops terminals on this Mac from losing your local network after an Orca update or crash.",
-        "copy": "Without this, terminals on this Mac can lose your local network (“No route to host”) after Orca updates or its terminal service crashes. Turning it on or off applies after you restart the terminal service. That ends running sessions; quitting Orca isn’t enough.",
-        "restartBanner": "Restart the terminal service to apply the change. This ends running sessions.",
-        "restart": "Restart terminals",
-        "kw": {
-          "localNetwork": "local network",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
         }
       },
       "unifiedSidebar": {
@@ -6717,7 +6708,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub is still computing this pull request merge status",
+              "a80132573b": "GitHub is checking whether this pull request can be merged. Refresh to check again.",
               "f958920f3a": "Checking",
               "9bd983ce8f": "GitHub says this PR can merge, but checks are still running",
               "4e2507176b": "Checks pending",
@@ -23818,6 +23809,7 @@
         "waitForWorkerTask": "Try again after that task ends.",
         "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
         "settleEarlierMessage": "Wait for your earlier message to go through, or retry it.",
+        "botPaused": "This bot is paused.",
         "queueTooLarge": "Too much text is waiting in the queue.",
         "shrinkQueue": "Delete a queued message, or wait for one to go through, then try again.",
         "messageTooLarge": "It is over the 256 KB limit for one message.",
@@ -25721,7 +25713,8 @@
         "rewindStays": "Messages already in Slack stay there.",
         "switch": "Post this chat to Slack",
         "tooltipOff": "Your messages stay in Orca",
-        "tooltipOn": "Your messages and {{bot}}'s replies also post to this Slack thread"
+        "tooltipOn": "Your messages and {{bot}}'s replies also post to this Slack thread",
+        "changeFailed": "Couldn't change Slack posting. Try again."
       },
       "typedBy": {
         "anotherComputer": "another computer",
@@ -26118,7 +26111,15 @@
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
       },
-      "loadingLatestMessages": "Loading latest messages…"
+      "loadingLatestMessages": "Loading latest messages…",
+      "terminalInstall": {
+        "installing": "Installing {{agent}}",
+        "terminal": "Installs in a terminal.",
+        "pairedTerminal": "Installs in a terminal on the computer running this chat.",
+        "website": "Opens {{agent}}'s website.",
+        "orCheckCommand": "Or check its Command in Settings › Agents",
+        "checkCommand": "Check its Command in Settings › Agents"
+      }
     },
     "tab": {
       "bar": {
@@ -37745,6 +37746,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Switch back to chat on the original computer or remove the bot mentions to send.",
     "searchingFor": "Searching for “{{query}}”…",
     "chatWith": "Chat with {{name}}",
     "messageContact": "Message {{name}}",
@@ -37884,10 +37886,20 @@
     "description": "Choose a workspace on the same host."
   },
   "pullRequestSidebar": {
+    "changes": "Changes",
     "checksPassed": "{{count}} passed",
+    "couldNotLoadChanges": "Couldn't load changed files",
     "couldNotLoadChecks": "Couldn't load checks",
+    "loadingChangedFiles": "Loading changed files",
     "loadingChecks": "Loading checks",
+    "noChangedFiles": "No changed files",
     "noChecksYet": "No checks yet",
-    "openOnProvider": "Open on {{provider}}"
+    "openOnProvider": "Open on {{provider}}",
+    "retry": "Retry",
+    "statusChangeFailed": "Couldn't change status",
+    "statusRefreshFailed": "Couldn't refresh status",
+    "writePermissionDenied": "You don't have permission to change this {{review}}.",
+    "writeUnreachable": "Can't reach {{host}}.",
+    "writeFailureDetails": "Details"
   }
 }

@@ -108,6 +108,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   spacer: { flex: 1 },
   // No inset of its own, so the label starts on the note's text edge.
   quiet: {
+    flexShrink: 1,
     minHeight: 48,
     minWidth: 44,
     justifyContent: 'center'

@@ -7,7 +7,7 @@ import type { LegacyRelayBridgeHost } from './legacy-relay-bridge-registry'
 import type { LegacyRelayTargetBridge } from './legacy-relay-target-bridge'
 
 /** Exits are keyed by bridge instance, so a replaced bridge's exit never counts for the next. */
-export type MoveRetryBridge = Pick<LegacyRelayTargetBridge, 'snapshot'>
+type MoveRetryBridge = Pick<LegacyRelayTargetBridge, 'snapshot'>
 
 /** Bridges with a relay-proven exit since their last pane publication; disposed ones drop out. */
 const exitedSincePublish = new WeakMap<MoveRetryBridge, string>()
@@ -37,7 +37,7 @@ export function settleBridgedExits(bridge: MoveRetryBridge, servesNone: () => bo
   }
 }
 
-export type BridgedMoveRetryDeps = {
+type BridgedMoveRetryDeps = {
   /** Connected, and unmoved only because the bridge served relay terminals. */
   waitingOnBridgedTerminals: (targetId: string) => boolean
   connectInFlight: (targetId: string) => Promise<unknown> | undefined

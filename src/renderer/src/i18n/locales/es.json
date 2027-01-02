@@ -2388,6 +2388,10 @@
     },
     "projects": {
       "showCheckouts": "Mostrar checkouts de {{name}}",
+      "thisComputer": "Este equipo",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} más",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Elige un proyecto para editar repositorios, secretos, hooks y valores predeterminados de los espacios de trabajo."
     },
@@ -2643,19 +2647,6 @@
           "repack": "repack",
           "maintenance": "mantenimiento",
           "disk": "disco"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "Mantener el acceso a la red local en los terminales",
-        "description": "Evita que los terminales de este Mac pierdan tu red local tras una actualización o un fallo de Orca.",
-        "copy": "Sin esta opción, los terminales de este Mac pueden perder tu red local («No route to host») cuando Orca se actualiza o falla su servicio de terminales. Activarla o desactivarla se aplica al reiniciar el servicio de terminales. Eso finaliza las sesiones en curso; salir de Orca no basta.",
-        "restartBanner": "Reinicia el servicio de terminales para aplicar el cambio. Esto finaliza las sesiones en curso.",
-        "restart": "Reiniciar terminales",
-        "kw": {
-          "localNetwork": "red local",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
         }
       },
       "unifiedSidebar": {
@@ -5477,7 +5468,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub todavía está calculando el estado de merge de este pull request",
+              "a80132573b": "GitHub está comprobando si este pull request se puede fusionar. Actualiza para volver a comprobarlo.",
               "f958920f3a": "Verificando",
               "9bd983ce8f": "GitHub dice que este PR se puede fusionar, pero los checks siguen en ejecución",
               "4e2507176b": "Checks pendientes",
@@ -9253,9 +9244,9 @@
             "226d1e7773": "Progreso",
             "a702bc08d4": "Punto",
             "b4a7101fe1": "Círculo",
-            "1a9383112b": "Conductor Progress",
-            "caebe3c10f": "Conductor Review",
-            "895f381714": "Conductor Done",
+            "1a9383112b": "Conductor Progreso",
+            "caebe3c10f": "Conductor Revisión",
+            "895f381714": "Conductor Hecho",
             "caabd5ca85": "Zinc",
             "7adb43ecf0": "Rosa",
             "ddf25b6262": "Esmeralda",
@@ -22721,6 +22712,7 @@
         "waitForBackgroundTasks": "Espera a que terminen las tareas en segundo plano.",
         "messagesUnsettled": "Un mensaje que enviaste antes todavía no está confirmado.",
         "settleEarlierMessage": "Espera a que se entregue tu mensaje anterior o vuelve a enviarlo.",
+        "botPaused": "Este bot está en pausa.",
         "queueTooLarge": "Hay demasiado texto esperando en la cola.",
         "shrinkQueue": "Elimina un mensaje de la cola o espera a que se entregue uno y vuelve a intentarlo.",
         "messageTooLarge": "Supera el límite de 256 KB por mensaje.",
@@ -25063,6 +25055,14 @@
       "movedProjectChat": {
         "text": "Este proyecto se movió al host {{distro}}, así que los chats nuevos empiezan allí.",
         "open": "Nuevo chat allí"
+      },
+      "terminalInstall": {
+        "installing": "Instalando {{agent}}",
+        "terminal": "Se instala en un terminal.",
+        "pairedTerminal": "Se instala en un terminal del equipo que ejecuta este chat.",
+        "website": "Abre el sitio web de {{agent}}.",
+        "orCheckCommand": "O revisa su Comando en Ajustes › Agentes",
+        "checkCommand": "Revisa su Comando en Ajustes › Agentes"
       }
     },
     "tab": {
@@ -38428,6 +38428,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Vuelve al chat en el equipo original o quita las menciones de bots para enviar.",
     "searchingFor": "Buscando «{{query}}»…",
     "chatWith": "Chatear con {{name}}",
     "messageContact": "Enviar mensaje a {{name}}",
@@ -38569,10 +38570,20 @@
     "description": "Elige un espacio de trabajo del mismo host."
   },
   "pullRequestSidebar": {
+    "changes": "Cambios",
     "checksPassed": "Aprobados: {{count}}",
+    "couldNotLoadChanges": "No se pudieron cargar los archivos modificados",
     "couldNotLoadChecks": "No se pudieron cargar los checks",
+    "loadingChangedFiles": "Cargando archivos modificados",
     "loadingChecks": "Cargando checks",
+    "noChangedFiles": "No hay archivos modificados",
     "noChecksYet": "Aún no hay checks",
-    "openOnProvider": "Abrir en {{provider}}"
+    "openOnProvider": "Abrir en {{provider}}",
+    "retry": "Reintentar",
+    "statusChangeFailed": "No se pudo cambiar el estado",
+    "statusRefreshFailed": "No se pudo actualizar el estado",
+    "writePermissionDenied": "No tienes permiso para modificar esta solicitud de revisión ({{review}}).",
+    "writeUnreachable": "No se puede conectar con {{host}}.",
+    "writeFailureDetails": "Detalles"
   }
 }

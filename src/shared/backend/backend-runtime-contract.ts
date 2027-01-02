@@ -1,3 +1,4 @@
+import { savedBrowserTabsSchema } from './backend-saved-browser-tabs'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
 import {
   DesktopNoticeSchema,
@@ -5,6 +6,7 @@ import {
   NotificationEventSchema
 } from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
+import { MOBILE_RELAY_STATUSES } from '../remote-runtime/relay/mobile-relay-status'
 import { z } from 'zod'
 import { backendTeamRulesSchema } from './backend-team-rules-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -267,6 +269,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       paneKey: z.string(),
       ids: z.array(z.string()).readonly().optional()
     }),
+    savedBrowserTabsSchema,
     z.object({ op: z.literal('appMetrics') }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({
@@ -280,6 +283,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
         z.object({ kind: z.literal('quit') })
       ])
     }),
+    z.object({ op: z.literal('plugin'), action: z.unknown() }),
     backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),
@@ -342,6 +346,43 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('bunAotRuntime'), path: z.string().nullable(), held: z.boolean() }),
+    z.object({
+      op: z.literal('mobile'),
+      action: z.discriminatedUnion('kind', [
+        z.object({
+          kind: z.literal('status'),
+          status: z.enum(MOBILE_RELAY_STATUSES),
+          cellUrl: z.string().optional(),
+          clockOffsetMs: z.number().optional()
+        }),
+        z.object({
+          kind: z.literal('pairing'),
+          notification: z.discriminatedUnion('kind', [
+            z.object({
+              kind: z.literal('cli-offer-created'),
+              deviceId: z.string(),
+              scope: z.enum(['mobile', 'runtime']),
+              createdAt: z.number()
+            }),
+            z.object({
+              kind: z.literal('device-paired'),
+              deviceId: z.string(),
+              scope: z.enum(['mobile', 'runtime']),
+              deviceName: z.string(),
+              source: z.enum(['loopback', 'private', 'tailnet', 'public', 'relay']),
+              pairedAt: z.number(),
+              viaAccount: z.literal(true).optional()
+            })
+          ])
+        }),
+        z.object({ kind: z.literal('refused') }),
+        z.object({
+          kind: z.literal('open'),
+          target: z.enum(['background', 'pairing']),
+          environmentId: z.string().min(1).max(256).optional()
+        })
+      ])
+    }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
       op: z.literal('window'),

@@ -170,7 +170,7 @@ export function installLockReleaseGate(lockDir: string, owner: InstallLockOwnerF
 
 /** Pieces of the POSIX steal for a probed-gone holder; all empty without proof, so the steal
  * stays byte-identical to builds without flock-backed locks. */
-export type HolderStealParts = {
+type HolderStealParts = {
   check: string
   gate: string
   claimCheck: string

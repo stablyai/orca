@@ -2318,6 +2318,10 @@
     },
     "projects": {
       "showCheckouts": "{{name}}의 체크아웃 표시",
+      "thisComputer": "이 컴퓨터",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "외 {{count}}대",
+      "checkoutsOnMachines": "체크아웃 {{count}}개: {{machines}}",
       "scripts": "스크립트",
       "overviewDescription": "저장소, 시크릿, 훅, 워크스페이스 기본값을 수정할 프로젝트를 선택하세요."
     },
@@ -2568,19 +2572,6 @@
           "repack": "repack",
           "maintenance": "유지 관리",
           "disk": "디스크"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "터미널의 로컬 네트워크 접근 유지",
-        "description": "Orca 업데이트나 비정상 종료 후 이 Mac의 터미널이 로컬 네트워크에 연결하지 못하는 문제를 막습니다.",
-        "copy": "이 설정을 끄면 Orca가 업데이트되거나 터미널 서비스가 비정상 종료된 후 이 Mac의 터미널이 로컬 네트워크에 연결하지 못할 수 있습니다(“No route to host”). 켜거나 끈 설정은 터미널 서비스를 다시 시작해야 적용됩니다. 다시 시작하면 실행 중인 세션이 종료되며, Orca를 종료하는 것만으로는 적용되지 않습니다.",
-        "restartBanner": "변경 사항을 적용하려면 터미널 서비스를 다시 시작하세요. 실행 중인 세션이 종료됩니다.",
-        "restart": "터미널 다시 시작",
-        "kw": {
-          "localNetwork": "로컬 네트워크",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "터미널"
         }
       },
       "unifiedSidebar": {
@@ -5381,7 +5372,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub는 여전히 이 PR 병합 상태를 계산하고 있습니다.",
+              "a80132573b": "GitHub에서 이 PR을 병합할 수 있는지 확인하고 있습니다. 다시 확인하려면 새로 고치세요.",
               "f958920f3a": "확인 중",
               "9bd983ce8f": "GitHub에서는 이 PR을 병합할 수 있다고 하지만 체크가 아직 실행 중입니다.",
               "4e2507176b": "체크 대기 중",
@@ -22492,6 +22483,7 @@
         "waitForBackgroundTasks": "백그라운드 작업이 끝날 때까지 기다리세요.",
         "messagesUnsettled": "앞서 보낸 메시지가 아직 확인되지 않았습니다.",
         "settleEarlierMessage": "앞서 보낸 메시지가 전달될 때까지 기다리거나 다시 시도하세요.",
+        "botPaused": "이 봇은 일시 중지되었습니다.",
         "queueTooLarge": "대기열에 기다리는 텍스트가 너무 많습니다.",
         "shrinkQueue": "대기 중인 메시지를 삭제하거나 전달될 때까지 기다린 후 다시 시도하세요.",
         "messageTooLarge": "메시지 하나의 한도인 256KB를 초과합니다.",
@@ -24784,6 +24776,14 @@
           "budgetLimited": "예산에 도달함",
           "complete": "달성됨"
         }
+      },
+      "terminalInstall": {
+        "installing": "{{agent}} 설치 중",
+        "terminal": "터미널에서 설치됩니다.",
+        "pairedTerminal": "이 채팅을 실행하는 컴퓨터의 터미널에서 설치됩니다.",
+        "website": "{{agent}} 웹사이트를 엽니다.",
+        "orCheckCommand": "또는 설정 › 에이전트에서 명령을 확인하세요",
+        "checkCommand": "설정 › 에이전트에서 명령을 확인하세요"
       }
     },
     "tab": {
@@ -37728,6 +37728,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "보내려면 원래 컴퓨터의 채팅으로 다시 전환하거나 bot 멘션을 제거하세요.",
     "searchingFor": "“{{query}}” 검색 중…",
     "chatWith": "{{name}}와 채팅",
     "messageContact": "{{name}}에게 메시지 보내기",
@@ -37865,10 +37866,20 @@
     "description": "같은 호스트의 워크스페이스를 선택하세요."
   },
   "pullRequestSidebar": {
+    "changes": "변경 사항",
     "checksPassed": "{{count}}개 통과",
+    "couldNotLoadChanges": "변경된 파일을 불러오지 못했습니다",
     "couldNotLoadChecks": "체크를 불러오지 못했습니다",
+    "loadingChangedFiles": "변경된 파일 불러오는 중",
     "loadingChecks": "체크 불러오는 중",
+    "noChangedFiles": "변경된 파일 없음",
     "noChecksYet": "아직 체크가 없습니다",
-    "openOnProvider": "{{provider}}에서 열기"
+    "openOnProvider": "{{provider}}에서 열기",
+    "retry": "다시 시도",
+    "statusChangeFailed": "상태를 변경하지 못했습니다",
+    "statusRefreshFailed": "상태를 새로고침하지 못했습니다",
+    "writePermissionDenied": "이 {{review}}을 변경할 권한이 없습니다.",
+    "writeUnreachable": "{{host}}에 연결할 수 없습니다.",
+    "writeFailureDetails": "세부 정보"
   }
 }

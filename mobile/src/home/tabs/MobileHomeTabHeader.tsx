@@ -83,7 +83,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   column: { width: '100%', alignSelf: 'center', paddingHorizontal: layout.screenInset },
   row: {
-    height: NAV_BAR_HEIGHT,
+    // Taller only for a title at the largest text sizes.
+    minHeight: NAV_BAR_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

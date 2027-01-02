@@ -6,7 +6,7 @@ import type { SttRecognizerInit } from './stt-recognizer'
 /** Electron reports it as the utility process's name when it exits. */
 export const STT_UTILITY_PROCESS_NAME = 'Orca Speech'
 
-export const STT_WORKER_EXITED_ERROR = 'The speech engine stopped unexpectedly. Try again.'
+export { STT_WORKER_EXITED_ERROR } from '#shared/speech/dictation/host-dictation-error-messages'
 export const STT_WORKER_HUNG_ERROR = 'The speech engine stopped responding. Try again.'
 
 export type SttWorkerRequest =
@@ -33,6 +33,7 @@ export class SttWorkerChildProcess extends EventEmitter implements SttWorkerProc
     private readonly child: {
       send(message: SttWorkerRequest): void
       kill(): void
+      waitForExit?(): Promise<number>
       sendPort?(message: SttWorkerRequest, port: MessagePortMain): void
     }
   ) {
@@ -58,7 +59,7 @@ export class SttWorkerChildProcess extends EventEmitter implements SttWorkerProc
     if (!this.exited) {
       this.child.kill()
     }
-    return this.exit.promise
+    return this.child.waitForExit?.() ?? this.exit.promise
   }
 
   receiveMessage(message: unknown): void {

@@ -81,6 +81,9 @@ export function ErrorBoundary(props: ErrorBoundaryProps) {
   return <NativeScreenRecovery {...props} onHome={() => void props.retry()} />
 }
 
+// A link that starts the app opens over Home, so Back goes there and not out of the app.
+export const unstable_settings = { anchor: 'index' }
+
 // Keep splash visible until React content is ready to avoid a blank frame.
 SplashScreen.preventAutoHideAsync()
 // Batch splash-blocking appearance and UI language reads into one AsyncStorage.multiGet query.

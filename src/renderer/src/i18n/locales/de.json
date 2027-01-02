@@ -3648,6 +3648,10 @@
     },
     "projects": {
       "showCheckouts": "Checkouts für {{name}} anzeigen",
+      "thisComputer": "Dieser Computer",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} weitere",
+      "checkoutsOnMachines": "{{count}} Checkouts: {{machines}}",
       "scripts": "Skripte",
       "overviewDescription": "Wähle ein Projekt, um Repositorys, Secrets, Hooks und Arbeitsbereich-Standards zu bearbeiten."
     },
@@ -3898,19 +3902,6 @@
           "repack": "repack",
           "maintenance": "Wartung",
           "disk": "Festplatte"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "Lokalen Netzwerkzugriff in Terminals behalten",
-        "description": "Verhindert, dass Terminals auf diesem Mac nach einem Orca-Update oder Absturz den Zugriff auf dein lokales Netzwerk verlieren.",
-        "copy": "Ohne diese Option können Terminals auf diesem Mac den Zugriff auf dein lokales Netzwerk verlieren („No route to host“), nachdem Orca aktualisiert wurde oder der Terminaldienst abgestürzt ist. Das Ein- oder Ausschalten wird erst nach einem Neustart des Terminaldienstes wirksam. Dabei enden laufende Sitzungen; Orca zu beenden reicht nicht aus.",
-        "restartBanner": "Starte den Terminaldienst neu, um die Änderung anzuwenden. Laufende Sitzungen werden dabei beendet.",
-        "restart": "Terminals neu starten",
-        "kw": {
-          "localNetwork": "lokales netzwerk",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
         }
       },
       "unifiedSidebar": {
@@ -6703,7 +6694,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub ermittelt noch den Merge-Status dieses Pull Requests",
+              "a80132573b": "GitHub prüft, ob dieser Pull Request gemergt werden kann. Zum erneuten Prüfen aktualisieren.",
               "f958920f3a": "Wird geprüft",
               "9bd983ce8f": "Laut GitHub ist ein Merge dieses PRs möglich, aber es laufen noch Checks",
               "4e2507176b": "Checks ausstehend",
@@ -23804,6 +23795,7 @@
         "waitForBackgroundTasks": "Warten, bis die Hintergrundaufgaben abgeschlossen sind.",
         "messagesUnsettled": "Eine zuvor gesendete Nachricht ist noch nicht bestätigt.",
         "settleEarlierMessage": "Warten, bis die vorherige Nachricht übermittelt wurde, oder sie erneut senden.",
+        "botPaused": "Dieser Bot ist pausiert.",
         "queueTooLarge": "In der Warteschlange befindet sich zu viel Text.",
         "shrinkQueue": "Eine Nachricht aus der Warteschlange löschen oder warten, bis eine Nachricht übermittelt wurde, und anschließend erneut versuchen.",
         "messageTooLarge": "Sie überschreitet das Limit von 256 KB pro Nachricht.",
@@ -26104,6 +26096,14 @@
       "movedProjectChat": {
         "text": "Dieses Projekt wurde auf den {{distro}}-Host verschoben, daher starten neue Chats dort.",
         "open": "Neuer Chat dort"
+      },
+      "terminalInstall": {
+        "installing": "{{agent}} wird installiert",
+        "terminal": "Wird in einem Terminal installiert.",
+        "pairedTerminal": "Wird in einem Terminal auf dem Computer installiert, auf dem dieser Chat läuft.",
+        "website": "Öffnet die Website von {{agent}}.",
+        "orCheckCommand": "Oder den Befehl unter Einstellungen › Agenten prüfen",
+        "checkCommand": "Den Befehl unter Einstellungen › Agenten prüfen"
       }
     },
     "tab": {
@@ -37745,6 +37745,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Wechsle zurück zum Chat auf dem ursprünglichen Computer oder entferne die Bot-Erwähnungen, um zu senden.",
     "searchingFor": "Suche nach „{{query}}“…",
     "chatWith": "Mit {{name}} chatten",
     "messageContact": "Nachricht an {{name}}",
@@ -37884,10 +37885,20 @@
     "description": "Wähle einen Arbeitsbereich auf demselben Host."
   },
   "pullRequestSidebar": {
+    "changes": "Änderungen",
     "checksPassed": "{{count}} bestanden",
+    "couldNotLoadChanges": "Geänderte Dateien konnten nicht geladen werden",
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
+    "loadingChangedFiles": "Geänderte Dateien werden geladen",
     "loadingChecks": "Checks werden geladen",
+    "noChangedFiles": "Keine geänderten Dateien",
     "noChecksYet": "Noch keine Checks",
-    "openOnProvider": "Auf {{provider}} öffnen"
+    "openOnProvider": "Auf {{provider}} öffnen",
+    "retry": "Erneut versuchen",
+    "statusChangeFailed": "Status konnte nicht geändert werden",
+    "statusRefreshFailed": "Status konnte nicht aktualisiert werden",
+    "writePermissionDenied": "Du hast keine Berechtigung, diesen {{review}} zu ändern.",
+    "writeUnreachable": "{{host}} ist nicht erreichbar.",
+    "writeFailureDetails": "Details"
   }
 }

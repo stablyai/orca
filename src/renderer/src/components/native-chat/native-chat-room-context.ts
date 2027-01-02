@@ -42,6 +42,9 @@ export const NativeChatBotMentionTargetContext = createContext<
   (id: string, server?: string, client?: string) => NativeChatBotMentionTarget | null | undefined
 >(() => undefined)
 
+// A launch can accept pasted bot tokens before the roster arrives or while its picker is held.
+export const NativeChatLaunchHostContext = createContext<string | null>(null)
+
 export const NativeChatBotChatRoomContext = createContext<NativeChatBotChatRoom | undefined>(
   undefined
 )

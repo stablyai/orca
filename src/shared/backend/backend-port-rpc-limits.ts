@@ -13,6 +13,7 @@ export type BackendChannelLimits = {
 }
 
 export type BackendPortRpcCallOptions = {
+  transfer?: MessagePort
   idleExempt?: boolean
   /** Keep one replaceable window table behind the bounded control queue. */
   windowVisibility?: boolean

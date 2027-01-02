@@ -73,7 +73,7 @@ function findPwsh(options: WindowsPowerShellResolveOptions): string | null {
   return firstPreview
 }
 
-export function getWindowsCmdPath(env: NodeJS.ProcessEnv = process.env): string {
+function getWindowsCmdPath(env: NodeJS.ProcessEnv = process.env): string {
   const comspec = readWindowsEnv([env], ['ComSpec', 'COMSPEC'])
   if (comspec) {
     return comspec

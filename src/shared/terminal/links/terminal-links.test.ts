@@ -5,7 +5,7 @@ import {
   isPathInsideWorktree,
   toWorktreeRelativePath
 } from './terminal-links'
-import { readingsAt } from './terminal-file-link-readings.test-support'
+import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 describe('terminal path helpers', () => {
   it('keeps the whole Node stack frame location across punctuation in a folder name', () => {
@@ -42,6 +42,14 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the padded line in a Python configparser error', () => {
+    const text =
+      "configparser.DuplicateOptionError: While reading from 'settings.ini' [line  3]: option 'port' in section 'server' already exists"
+    expect(readingsAt(text, text.indexOf('settings.ini'))).toEqual([
+      { pathText: 'settings.ini', line: 3, column: null }
+    ])
+  })
+
   it('opens a pip requirement error at the line before the path', () => {
     expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
       { pathText: 'requirements.txt', line: 3, column: null }
@@ -74,6 +82,31 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('offers a relative folder with spaces whole, but guesses nothing in a list of paths', () => {
+    const paths = (text: string) => allReadings(text).map(({ pathText }) => pathText)
+    expect(paths('temp/My Folder/')).toEqual(['temp/My', 'Folder/', 'temp/My Folder/'])
+    expect(paths('see: docs\\My Old Notes\\.')).toContain('docs\\My Old Notes\\')
+    expect(paths('temp/My Folder/. a.md')).toEqual(
+      expect.arrayContaining(['temp/My Folder/', 'temp/My Folder/. a.md'])
+    )
+    for (const list of [
+      'src/ lib/ dist/',
+      'bin/a lib/b/ c/',
+      'src/*.a lib/',
+      'bin/a@ lib/',
+      'bin/a -o out/',
+      'a/b */',
+      'temp/My Folder/..'
+    ]) {
+      expect(paths(list).filter((path) => path.includes(' '))).toEqual([])
+    }
+    expect(readingsAt('temp/My Folder/ line 12', 8)).toContainEqual({
+      pathText: 'temp/My Folder/',
+      line: null,
+      column: null
+    })
+  })
+
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
     const pathText = 'D:\\demo\\check.ps1'
     const links = (text: string) => extractTerminalFileLinks(text, true)
@@ -84,6 +117,18 @@ describe('terminal path helpers', () => {
     expect(links(`所在位置 ${pathText}:3:7 字符: 5`)).toMatchObject([
       { pathText, line: 3, column: 7 }
     ])
+  })
+
+  it('reads the line in Simplified Chinese .NET Framework and PowerShell stack traces', () => {
+    const locations = (text: string): string[] =>
+      extractTerminalFileLinks(text, true).map((link) => `${link.pathText}|${link.line}`)
+    expect(locations('   在 Orders.Load(String id) 位置 c:\\app\\Program.cs:行号 33')).toContain(
+      'c:\\app\\Program.cs|33'
+    )
+    expect(locations('在 Copy-Build、C:\\app\\deploy.ps1 中: 第 27 行')).toContain(
+      'C:\\app\\deploy.ps1|27'
+    )
+    expect(locations('在 C:\\app\\deploy.ps1 中: 第 3 章')).toContain('C:\\app\\deploy.ps1|null')
   })
 
   it('reads the line R prints after `#`, but not when letters follow it', () => {
@@ -248,6 +293,7 @@ describe('terminal path helpers', () => {
     ['C:\\src\\Program.cs(12,25): error CS0103: no such name', 4, 'C:\\src\\Program.cs', 12, 25],
     ['src/a.cs(7): warning CS0168: unused', 3, 'src/a.cs', 7, null],
     ['C:\\My App\\src\\a.cs(5,2): warning CS0168', 4, 'C:\\My App\\src\\a.cs', 5, 2],
+    ['位置 C:\\My App\\a.cs:行号 12', 7, 'C:\\My App\\a.cs', 12, null],
     ['see notes.txt (12)', 5, 'notes.txt', null, null],
     ['app/(shop)/page.tsx', 2, 'app/(shop)/page.tsx', null, null],
     ['foo.ts(12) bar', 2, 'foo.ts', null, null],

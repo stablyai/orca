@@ -1403,7 +1403,7 @@
         "optionShared": "Partagé",
         "keywordRepo": "dépôt",
         "keywordIsolate": "isoler",
-        "optionSharedTooltip": "Les nouveaux onglets utilisent le profil par défaut (ou celui choisi sous Session & Cookies).",
+        "optionSharedTooltip": "Les nouveaux onglets utilisent le profil par défaut (ou celui choisi sous « Session et cookies »).",
         "optionRepo": "Par dépôt",
         "repoProfileLabel": "Dépôt : {{name}}",
         "optionWorktree": "Par espace de travail",
@@ -3172,6 +3172,10 @@
     },
     "projects": {
       "showCheckouts": "Afficher les checkouts pour {{name}}",
+      "thisComputer": "Cet ordinateur",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} de plus",
+      "checkoutsOnMachines": "{{count}} checkouts : {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Choisissez un projet pour modifier ses dépôts, secrets, hooks et réglages par défaut des espaces de travail."
     },
@@ -3427,19 +3431,6 @@
           "repack": "repack",
           "maintenance": "maintenance",
           "disk": "disque"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "Conserver l’accès au réseau local dans les terminaux",
-        "description": "Évite que les terminaux de ce Mac perdent votre réseau local après une mise à jour ou un plantage d’Orca.",
-        "copy": "Sans cette option, les terminaux de ce Mac peuvent perdre votre réseau local (« No route to host ») après une mise à jour d’Orca ou un plantage de son service de terminaux. L’activation ou la désactivation s’applique après le redémarrage du service de terminaux. Cela met fin aux sessions en cours ; quitter Orca ne suffit pas.",
-        "restartBanner": "Redémarrez le service de terminaux pour appliquer la modification. Cela met fin aux sessions en cours.",
-        "restart": "Redémarrer les terminaux",
-        "kw": {
-          "localNetwork": "réseau local",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
         }
       },
       "unifiedSidebar": {
@@ -4471,7 +4462,7 @@
         "permissionDenied": "Autorisation refusée."
       },
       "worktreeJumpNavigation": {
-        "filteredNotice": "Cet arbre de travail est masqué par les filtres de la barre latérale. L'espace de travail a été ouvert, mais il n'est pas affiché dans « Espaces de travail »."
+        "filteredNotice": "Ce worktree est masqué par les filtres de la barre latérale. L'espace de travail a été ouvert, mais il n'est pas affiché dans « Espaces de travail »."
       },
       "file": {
         "preview": {
@@ -6261,7 +6252,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub calcule encore le statut de merge de cette pull request",
+              "a80132573b": "GitHub vérifie si cette pull request peut être fusionnée. Actualisez pour vérifier à nouveau.",
               "f958920f3a": "Vérification",
               "9bd983ce8f": "GitHub indique que cette PR peut merger, mais des vérifications sont encore en cours",
               "4e2507176b": "Vérifications en attente",
@@ -10206,7 +10197,7 @@
           "a4c2d8f1b0": "Masquer les worktrees externes ?",
           "6e91b3c4d2": "Les worktrees externes ne seront plus affichés dans la barre latérale ni dans cette liste pour {{value0}}, y compris ceux créés ultérieurement.",
           "1f8a5d9e73": "Vous pourrez réactiver cela plus tard depuis les paramètres du projet.",
-          "8c0b2e7a41": "Paramètres des arbres de travail",
+          "8c0b2e7a41": "Paramètres des worktrees",
           "5d1c9f0a82": "Annuler",
           "3b7e4a1c96": "Masquer les worktrees externes"
         },
@@ -10980,11 +10971,11 @@
           "64898ecdab": "Créer",
           "7b649a578a": "Création…",
           "4399c77caa": "Par défaut",
-          "bc44903d30": "Session & cookies",
+          "bc44903d30": "Session et cookies",
           "7a366a05e1": "Routage des liens",
           "549f28cf10": "Ajouter un profil",
           "e25fd16b91": "Moteur de recherche par défaut",
-          "ddd634b250": "Session & cookies",
+          "ddd634b250": "Session et cookies",
           "f36182ff2f": "Nouveau profil de navigateur"
         },
         "BrowserProfileRow": {
@@ -13253,7 +13244,7 @@
             "f0eb09ce09": "Routage des liens",
             "e2e32ba6da": "Libellés localhost des worktrees",
             "5a70844e54": "Moteur de recherche par défaut",
-            "f1da035bcb": "Session & cookies",
+            "f1da035bcb": "Session et cookies",
             "f6de9e25a0": "Zoom par défaut",
             "1c2aff8f82": "Page d'accueil par défaut"
           },
@@ -19602,7 +19593,7 @@
                 "checklist": {
                   "localized": {
                     "copy": {
-                      "62bac8f43c": "Travaillez dans 2 arbres de travail différents à la fois. Chacun est isolé (même dans le même projet). Parfait pour travailler sur 2 fonctionnalités à la fois.",
+                      "62bac8f43c": "Travaillez dans 2 worktrees différents à la fois. Chacun est isolé (même dans le même projet). Parfait pour travailler sur 2 fonctionnalités à la fois.",
                       "908898c3ee": "Utiliser le navigateur d'Orca",
                       "43781563c3": "Parcourez votre application Web sans quitter Orca. Capturez n'importe quel élément et envoyez sa source exacte et ses styles à un agent en un seul clic.",
                       "29aa2c2077": "Activer les notifications",
@@ -23505,6 +23496,7 @@
         "waitForBackgroundTasks": "Attendez la fin des tâches en arrière-plan.",
         "messagesUnsettled": "Un message que vous avez envoyé plus tôt n'est pas encore confirmé.",
         "settleEarlierMessage": "Attendez que votre message précédent soit transmis, ou renvoyez-le.",
+        "botPaused": "Ce bot est en pause.",
         "queueTooLarge": "Trop de texte est en attente dans la file.",
         "shrinkQueue": "Supprimez un message de la file, ou attendez qu'un message soit transmis, puis réessayez.",
         "messageTooLarge": "Votre message dépasse la limite de 256 Ko.",
@@ -25847,6 +25839,14 @@
       "movedProjectChat": {
         "text": "Ce projet a été déplacé vers l’hôte {{distro}}, les nouveaux chats y démarrent donc.",
         "open": "Nouveau chat là-bas"
+      },
+      "terminalInstall": {
+        "installing": "Installation de {{agent}}",
+        "terminal": "S’installe dans un terminal.",
+        "pairedTerminal": "S’installe dans un terminal sur l’ordinateur qui exécute cette conversation.",
+        "website": "Ouvre le site web de {{agent}}.",
+        "orCheckCommand": "Ou vérifiez sa Commande dans Paramètres › Agents",
+        "checkCommand": "Vérifiez sa Commande dans Paramètres › Agents"
       }
     },
     "tab": {
@@ -26229,7 +26229,7 @@
         "capabilities": {
           "startWorkspaceFromIssue": "Démarrez un espace de travail à partir de n'importe quel ticket ou pull request GitHub, pré-rempli avec son titre et son contexte",
           "browseIssues": "Parcourez les issues et les pull requests GitHub dans la vue Tâches sans quitter Orca",
-          "reviewStatus": "Consultez l’état de l’issue, l’état de la revue et les vérifications CI sur chaque arbre de travail",
+          "reviewStatus": "Consultez l’état de l’issue, l’état de la revue et les vérifications CI sur chaque worktree",
           "managePullRequests": "Lisez, commentez et fusionnez les pull requests sans quitter Orca"
         }
       },
@@ -27471,7 +27471,7 @@
       "undoCreateKeptContent": "L’annulation a conservé « {{name}} », car du contenu a été ajouté après sa création.",
       "fileMoveFailed": "Impossible de déplacer « {{name}} ».",
       "fileRenameFailed": "Impossible de renommer « {{name}} ».",
-      "worktreeCreateFailed": "Impossible de créer l’arbre de travail.",
+      "worktreeCreateFailed": "Impossible de créer le worktree.",
       "missingBaseBranchHelp": "Créez un premier commit (par exemple sur main), ou sélectionnez une branche existante dans « Créer à partir de », puis réessayez.",
       "baseBranchLookupFailedTitle": "Impossible de déterminer la branche de base",
       "baseBranchLookupFailedMessage": "Git a échoué ou a expiré lors de la recherche de la branche de base par défaut de ce dépôt.",
@@ -30333,7 +30333,7 @@
       "branches": "Branches"
     },
     "branchChoice": {
-      "title": "Branche pour cet arbre de travail",
+      "title": "Branche pour ce worktree",
       "existing": "Branche existante",
       "existingHint": "Les nouveaux commits sont ajoutés à cette branche.",
       "new": "Nouvelle branche",
@@ -30769,7 +30769,7 @@
       "errorDescription": "Fermez puis rouvrez Espace pour réessayer."
     },
     "metric": {
-      "linkedWorktrees": "Arbres de travail liés"
+      "linkedWorktrees": "Worktrees liés"
     },
     "scan": {
       "moreErrors": "{{value0}} autres erreurs d'analyse"
@@ -30777,7 +30777,7 @@
     "delete": {
       "pending": "La suppression est en cours.",
       "unmanaged": "Cet espace de travail n'est plus géré par Orca.",
-      "main": "L'arbre de travail principal est protégé.",
+      "main": "Le worktree principal est protégé.",
       "folder": "Les projets de dossier sont protégés.",
       "unavailable": "Cet espace de travail est protégé ou indisponible."
     },
@@ -38428,6 +38428,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Revenez au chat sur l’ordinateur d’origine ou retirez les mentions de bots pour envoyer.",
     "searchingFor": "Recherche de « {{query}} »…",
     "chatWith": "Discuter avec {{name}}",
     "messageContact": "Envoyer un message à {{name}}",
@@ -38569,10 +38570,20 @@
     "description": "Choisissez un espace de travail du même hôte."
   },
   "pullRequestSidebar": {
+    "changes": "Modifications",
     "checksPassed": "Réussies : {{count}}",
+    "couldNotLoadChanges": "Impossible de charger les fichiers modifiés",
     "couldNotLoadChecks": "Impossible de charger les vérifications",
+    "loadingChangedFiles": "Chargement des fichiers modifiés",
     "loadingChecks": "Chargement des vérifications",
+    "noChangedFiles": "Aucun fichier modifié",
     "noChecksYet": "Aucune vérification pour le moment",
-    "openOnProvider": "Ouvrir sur {{provider}}"
+    "openOnProvider": "Ouvrir sur {{provider}}",
+    "retry": "Réessayer",
+    "statusChangeFailed": "Impossible de modifier le statut",
+    "statusRefreshFailed": "Impossible d’actualiser le statut",
+    "writePermissionDenied": "Vous n’avez pas l’autorisation de modifier cette {{review}}.",
+    "writeUnreachable": "Impossible de joindre {{host}}.",
+    "writeFailureDetails": "Détails"
   }
 }

@@ -180,7 +180,7 @@ async function finalizeStagedPayload(options: PublishOptions, payload: string): 
   await verifyLocalInstallArtifacts(conn, host, payload, installModel, signal)
 }
 
-export async function publishStagedRemotePosixInstall(options: PublishOptions): Promise<void> {
+async function publishStagedRemotePosixInstall(options: PublishOptions): Promise<void> {
   const { conn, host, remoteDir, installModel, owner, signal } = options
   const stageName = `${REMOTE_STAGE_PREFIX}${owner.token}`
   const stageDir = joinRemotePath(host, remoteDir, stageName)

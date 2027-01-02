@@ -3,7 +3,6 @@ import { useCallback, useRef } from 'react'
 import { Keyboard } from 'react-native'
 import { translate } from '../../../i18n/mobile-i18n'
 import { triggerError } from '../../../platform/haptics/haptics'
-import { measuredSoftKeyboardHeight } from '../../../platform/keyboard/keyboard-occlusion'
 import type { createTerminalLiveAccessoryInput } from '../../live-input/terminal-live-accessory-input'
 import { sendTerminalLiveAccessoryRawBytes } from '../../live-input/terminal-live-accessory-raw-send'
 import {
@@ -33,7 +32,6 @@ export function useMobileSessionTerminalSendActions(
     | 'streams'
     | 'selection'
     | 'liveInput'
-    | 'deferredActions'
     | 'feedback'
     | 'nativeChat'
     | 'terminalWebview'
@@ -57,14 +55,11 @@ export function useMobileSessionTerminalSendActions(
     handleLiveInputSubmit,
     canSend
   } = scope.liveInput
-  const { sessionTabActionSheetKeyboardHideSubRef, sessionTabActionSheetRequestSeqRef } =
-    scope.deferredActions
   const { getSendCompletionGeneration } = scope.nativeChat
-  const { scheduleDelayedAction, showToast, refusesInputWhileReconnecting } = scope.feedback
+  const { showToast, refusesInputWhileReconnecting } = scope.feedback
   const { terminalScrollOnUserInput } = scope.hostSettings
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   const predictiveSeqRef = useRef(0)
-  const TERMINAL_KEYBOARD_DISMISS_ACTION_SHEET_FALLBACK_MS = 450
 
   const dismissSoftwareKeyboard = useCallback(() => {
     dismissTerminalKeyboard({
@@ -255,52 +250,9 @@ export function useMobileSessionTerminalSendActions(
   )
   sendLiveTerminalInputRef.current = sendLiveTerminalInput
 
-  const clearSessionTabActionSheetKeyboardListener = useCallback(() => {
-    sessionTabActionSheetKeyboardHideSubRef.current?.remove()
-    sessionTabActionSheetKeyboardHideSubRef.current = null
-  }, [])
-
-  const openAfterKeyboardDismiss = useCallback(
-    (open: () => void) => {
-      // Wait for keyboard dismissal before opening the sheet or queued refocus can race under it.
-      sessionTabActionSheetRequestSeqRef.current += 1
-      const requestSeq = sessionTabActionSheetRequestSeqRef.current
-      clearSessionTabActionSheetKeyboardListener()
-      let didOpen = false
-      const openAfterDismiss = () => {
-        if (didOpen || requestSeq !== sessionTabActionSheetRequestSeqRef.current) {
-          return
-        }
-        didOpen = true
-        clearSessionTabActionSheetKeyboardListener()
-        open()
-      }
-
-      clearTerminalLiveInputFocusTimer(liveInputFocusTimerRef)
-
-      if ((measuredSoftKeyboardHeight() ?? 0) <= 0) {
-        liveInputRef.current?.blur()
-        Keyboard.dismiss()
-        openAfterDismiss()
-        return
-      }
-
-      sessionTabActionSheetKeyboardHideSubRef.current = Keyboard.addListener(
-        'keyboardDidHide',
-        openAfterDismiss
-      )
-      liveInputRef.current?.blur()
-      Keyboard.dismiss()
-      scheduleDelayedAction(openAfterDismiss, TERMINAL_KEYBOARD_DISMISS_ACTION_SHEET_FALLBACK_MS)
-    },
-    [clearSessionTabActionSheetKeyboardListener, scheduleDelayedAction]
-  )
-
   return {
     handleAccessoryKey,
     sendLiveTerminalInput,
-    clearSessionTabActionSheetKeyboardListener,
-    openAfterKeyboardDismiss,
     dismissSoftwareKeyboard,
     dismissKeyboardAfterAgentSend,
     bindLiveInputField,

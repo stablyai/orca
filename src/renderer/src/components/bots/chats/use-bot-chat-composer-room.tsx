@@ -56,7 +56,7 @@ export function useBotChatComposerRoom(
 ): NativeChatBotChatRoom | undefined {
   const t = useTranslate()
   const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
-  const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null, 'roster')
+  const bots = useBots(useBotsEnabled() && hostId !== null, 'roster')
   // On a paired server: the bots of every host here its agents can message list after its own.
   const clientHosts = usePairedServerClientHosts(hostId)
   const listed = useMemo(() => {
@@ -176,8 +176,7 @@ export function BotChatRoom({
   )
 }
 
-/** A bot's chat's `@` room for what writes to that chat from outside it, such as an item's comment
- *  box: the bot's workspace and host stand in for the chat tab's. */
+/** The host supplies the bot roster even before a new chat has a workspace or session. */
 export function BotWorkspaceChatRoom({
   workspaceId,
   hostId,

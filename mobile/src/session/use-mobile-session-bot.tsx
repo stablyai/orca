@@ -72,7 +72,7 @@ export function useMobileSessionBot(
   const { showToast } = scope.feedback
   const { getSendCompletionGeneration } = scope.nativeChat
   const { showCreateTabDrawer, botItemsPageSlot } = scope.sheets
-  const { canDockItems, activePanel, setActivePanel } = scope.screenLayout
+  const { canDockItems, dockedPanel, setActivePanel } = scope.screenLayout
   const { handlePanelTap } = scope.panelRoutes
   const executionHost = useWorkspaceExecutionHost()
   const botsOnPhone = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
@@ -96,7 +96,7 @@ export function useMobileSessionBot(
   const hostUpdateLine = useHostUpdateToast().message
   // Where the docked Items page shows; a pushed one carries its own. Closed, the next opens on the list.
   const [botPanel, setBotPanel] = useState<BotPanelOpen>(ITEMS_LIST)
-  if (activePanel !== 'items' && botPanel !== ITEMS_LIST) {
+  if (dockedPanel !== 'items' && botPanel !== ITEMS_LIST) {
     setBotPanel(ITEMS_LIST)
   }
   const refreshRouteBot = routeBot?.refresh
@@ -316,15 +316,16 @@ export function useMobileSessionBot(
     if (!showCreateTabDrawer || !client || !sideChatsKey || !routeBotAgent) {
       return
     }
-    let live = true
-    void readHostNewChatAgents(client, routeBotAgent).then((agents) => {
-      if (live) {
-        setAgentChoices({ client, key: sideChatsKey, agents })
-      }
-    })
-    return () => {
-      live = false
-    }
+    const reading = new AbortController()
+    void readHostNewChatAgents(client, routeBotAgent, reading.signal).then(
+      (agents) => {
+        if (!reading.signal.aborted) {
+          setAgentChoices({ client, key: sideChatsKey, agents })
+        }
+      },
+      () => undefined
+    )
+    return () => reading.abort()
   }, [showCreateTabDrawer, client, sideChatsKey, routeBotAgent])
   const hostAgents =
     agentChoices?.client === client && agentChoices.key === sideChatsKey

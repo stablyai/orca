@@ -26,7 +26,7 @@ const TERMINAL_PERMISSION_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason>
   'codex-hooks-review-prompt'
 ])
 
-export type AutomationRunWaitingChatHost = {
+type AutomationRunWaitingChatHost = {
   currentWork(
     sessionId: string,
     options?: { signal?: AbortSignal }
@@ -40,7 +40,7 @@ export type AutomationRunWaitingChatHost = {
   ): Pick<AgentSessionStatusSummary, 'updatedAt' | 'backgroundTasks' | 'children'> | undefined
 }
 
-export type AutomationRunWaitingTerminals = {
+type AutomationRunWaitingTerminals = {
   parts: {
     records: { getTerminalHandleForPaneKey(paneKey: string): string | null }
     input: {
@@ -51,7 +51,7 @@ export type AutomationRunWaitingTerminals = {
   }
 }
 
-export type AutomationRunWaitingDeps = {
+type AutomationRunWaitingDeps = {
   terminals?: AutomationRunWaitingTerminals
   getChatHost?: () => AutomationRunWaitingChatHost | null
   now?: () => number
@@ -170,7 +170,7 @@ async function deriveTerminalRunWaiting(
 }
 
 /** Derive live wait state for a non-final run; read-only and never fails the listing. */
-export async function deriveAutomationRunWaiting(
+async function deriveAutomationRunWaiting(
   run: ReadonlyAutomationRun,
   deps: AutomationRunWaitingDeps = {}
 ): Promise<AutomationRunWaiting | undefined> {

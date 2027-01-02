@@ -157,6 +157,11 @@ const FILES_REPAIR_SQL =
     'claude_harness_title_files_version',
     `sessions.agent = 'claude' AND sessions.title LIKE '<%'`
   ) +
+  // Claude sessions titled with a teammate's status JSON.
+  sessionFilesRepairSql(
+    'claude_teammate_status_title_files_version',
+    `sessions.agent = 'claude' AND sessions.title LIKE '{%'`
+  ) +
   // Handed-off sessions titled with the opening of Orca's hand-off prompt.
   sessionFilesRepairSql(
     'handed_off_title_files_version',

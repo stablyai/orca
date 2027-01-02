@@ -23,7 +23,7 @@ export const isSlackConversation = (conversation: { source: string } | null | un
   conversation?.source === 'slack'
 
 /** A review's notes as Slack shows them; their paths are repo paths, which stay. */
-export function slackReview(review: ConnectorReview): ConnectorReview {
+function slackReview(review: ConnectorReview): ConnectorReview {
   return {
     ...review,
     comments: review.comments.map((note) => ({

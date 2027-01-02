@@ -31,13 +31,13 @@ const RUST_PROXY_CONNECT_FAILURE =
 
 const failedPacProxyUntil = new Map<string, number>()
 
-export type CodexHostProxyAttempt = {
+type CodexHostProxyAttempt = {
   env: NodeJS.ProcessEnv
   routeKey: string | null
   isDirect: boolean
 }
 
-export type CodexHostProxyPlan = {
+type CodexHostProxyPlan = {
   attempts: readonly CodexHostProxyAttempt[]
   fromSystemProxyLookup?: boolean
 }
@@ -103,7 +103,7 @@ export function shouldRetryCodexPacProxyFailure(error: string | null): boolean {
   return shouldRetrySystemProxyConnectionFailure(error) || RUST_PROXY_CONNECT_FAILURE.test(error)
 }
 
-export async function runCodexRpcAttempts(
+async function runCodexRpcAttempts(
   plan: CodexHostProxyPlan,
   signal: AbortSignal | undefined,
   runAttempt: (env: NodeJS.ProcessEnv) => Promise<ProviderRateLimits | null>

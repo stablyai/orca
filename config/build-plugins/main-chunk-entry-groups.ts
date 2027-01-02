@@ -171,11 +171,13 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend', priority: 24 },
   { name: 'packed-backend-deferred', priority: 23.95 },
   { name: 'packed-backend-plugin-startup', priority: 23.92 },
+  { name: 'packed-backend-lazy-plugin-catalog', priority: 23.915 },
   // Above every lazy domain so none of them is required by it.
   { name: PACKED_BACKEND_AGENT_SESSION_CHUNK, priority: 23.91 },
   { name: PACKED_BACKEND_ORCHESTRATION_DB_CHUNK, priority: 23.905 },
   // Above every lazy domain: in the workspace domain the runner would load every other domain with it.
   { name: PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK, priority: 23.9025 },
+  { name: 'packed-backend-lazy-browser-shared', priority: 23.901 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({

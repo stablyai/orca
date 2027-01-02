@@ -234,7 +234,7 @@ export function NativeChatStructuredSessionStatus(props: {
         elsewhere={elsewhere}
         onOpenElsewhere={elsewhereOpen}
         incomplete={backgroundTasks.incomplete}
-        unavailable={!feed.available}
+        unavailable={!feed.available && !feed.retryingInitialStartup}
         tasks={backgroundTasks.tasks}
         settledTasks={backgroundTasks.settledTasks}
         {...(childViews ? { childViews, childRowContext } : {})}

@@ -55,7 +55,12 @@ export function SheetFillPage({ children }: { children: ReactNode }) {
 }
 
 /** Keeps a page's SheetHeader, and so its Back, at the top of that scroll view over what scrolls under it. */
-type SheetPageBar = { inset: number; dividerOpacity: Animated.AnimatedInterpolation<number> }
+type SheetPageBar = {
+  inset: number
+  dividerOpacity: Animated.AnimatedInterpolation<number>
+  /** In a sheet sized to its content, which is glass; one as tall as the screen is solid. */
+  onGlass?: boolean
+}
 export const SheetPageBarContext = createContext<SheetPageBar | null>(null)
 
 export function useSheetPageTop(title: string): void {

@@ -78,7 +78,7 @@ export class RuntimeFileReads {
     }
 
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    const content = await readLocalMobileFile(filePath, store, options)
+    const { content, size } = await readLocalMobileFile(filePath, store, options)
     const truncated = truncateMobileFilePreview(content)
 
     return {
@@ -86,7 +86,8 @@ export class RuntimeFileReads {
       relativePath,
       content: truncated.content,
       truncated: truncated.truncated,
-      byteLength: truncated.byteLength
+      // Why: a truncated read only holds the first 512 KB; the note shows the file's real size.
+      byteLength: truncated.truncated ? size : truncated.byteLength
     }
   }
 
@@ -308,9 +309,9 @@ async function readLocalMobileFile(
   filePath: string,
   store: RuntimeStore,
   options: RuntimeReadOptions
-): Promise<string> {
+): Promise<{ content: string; size: number }> {
   // Bound preview reads so large files cannot block the WebSocket.
-  const { bytes } = await readLocalRuntimeFilePrefix(
+  const { bytes, size } = await readLocalRuntimeFilePrefix(
     filePath,
     store,
     MOBILE_FILE_READ_MAX_BYTES + 1,
@@ -320,7 +321,7 @@ async function readLocalMobileFile(
   if (isBinaryBuffer(bytes)) {
     throw new Error('binary_file')
   }
-  return bytes.toString('utf8')
+  return { content: bytes.toString('utf8'), size }
 }
 
 export async function readLocalRuntimeFilePrefix(

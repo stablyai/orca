@@ -154,7 +154,7 @@ export async function stopCodexLeaseWriter(
       writerOptions.quietOnly([...lease.threads, ...lease.abandonedThreads])
     )
   }
-  // Opens that answer from here on are abandoned (lease.ts), so none outlives the chat.
+  // Opens that answer from here on are abandoned (codex-shared-server-lease.ts), so none outlives the chat.
   await turns.waitUntil(
     () => lease.pendingOpens.size === 0 && !turns.anyStartPending([...lease.threads]),
     requestTimeoutMs

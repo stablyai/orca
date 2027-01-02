@@ -1,5 +1,5 @@
 // What a workspace teammate (a share caller whose Orca works in the agent's workspaces) is listed: the
-// one place that scopes every list and stream to `agentWorkspaceSet`, the agent's home and its workers'
+// one place that scopes every list and stream to the `AgentWorkspaceSet`, the agent's home and its workers'
 // worktrees. It narrows what the host lists, never what it lets them do there; the owner gets null.
 import {
   agentHasWorkspace,
@@ -7,6 +7,10 @@ import {
 } from '../../runtime/workspaces/process-listing/agent-workspace-set'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
+import type { AgentActivityOrchestrationResult } from '#shared/rpc-contract/agent-activity/agent-activity-params'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import { chatWorkspaceOf } from './teammate-client-events'
 import {
   openTracker,
@@ -68,6 +72,70 @@ function teammateWorkspaceListsOf(set: AgentWorkspaceSet) {
       }
     }
   }
+}
+
+/** The host's worker nesting for the panes and chats in the agent's workspaces; null for anyone but a
+ *  workspace teammate. It names no revision: those workspaces can change while the nesting doesn't. */
+export async function teammateAgentOrchestration(
+  context: Pick<RpcContext, 'callerScope' | 'runtime'>
+): Promise<AgentActivityOrchestrationResult | null> {
+  const { catalog, crew, records } = context.runtime.parts
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const revision = catalog.worktreeCatalog.revision()
+    const lists = await teammateWorkspaceLists(context)
+    if (!lists) {
+      return null
+    }
+    // A workspace taken off the agent during the scan is still in this set.
+    if (catalog.worktreeCatalog.revision() !== revision) {
+      continue
+    }
+    const isTheirs = (paneKey: string): boolean => {
+      const sessionId = chatPaneKeySessionId(paneKey)
+      const workspaceId = sessionId
+        ? chatWorkspaceOf(sessionId)
+        : records.getTerminalWorktreeIdForPaneKey(paneKey)
+      return !!workspaceId && lists.has(toWireWorkspaceId(workspaceId))
+    }
+    const answer = crew.readAgentOrchestrationSince()
+    if (!answer.unchanged) {
+      return {
+        contexts: nestingOnly(answer.contexts, isTheirs),
+        ...(answer.restoredContexts
+          ? { restoredContexts: nestingOnly(answer.restoredContexts, isTheirs) }
+          : {})
+      }
+    }
+  }
+  // An empty answer would clear the reader's nesting; a failed read keeps it and is asked again.
+  throw new Error('workspaces_changed')
+}
+
+/** The edges with both ends in the share, without titles, names or handles: a worker there can have
+ *  been started from the owner's other work. */
+function nestingOnly(
+  contexts: Record<string, AgentStatusOrchestrationContext>,
+  isTheirs: (paneKey: string) => boolean
+): Record<string, AgentStatusOrchestrationContext> {
+  const theirs = (paneKey: string | undefined) =>
+    paneKey !== undefined && isTheirs(paneKey) ? paneKey : undefined
+  const edges: Record<string, AgentStatusOrchestrationContext> = {}
+  for (const [paneKey, context] of Object.entries(contexts)) {
+    const parentPaneKey = theirs(context.parentPaneKey)
+    const restoredParentPaneKey = theirs(context.restoredParentPaneKey)
+    if (!isTheirs(paneKey) || (!parentPaneKey && !restoredParentPaneKey)) {
+      continue
+    }
+    edges[paneKey] = {
+      taskId: context.taskId,
+      dispatchId: context.dispatchId,
+      // Without it a reader takes a finished worker for a running one.
+      ...(context.dispatchStatus ? { dispatchStatus: context.dispatchStatus } : {}),
+      ...(parentPaneKey ? { parentPaneKey } : {}),
+      ...(restoredParentPaneKey ? { restoredParentPaneKey } : {})
+    }
+  }
+  return edges
 }
 
 /** A tab stream's scope for a workspace teammate, once the set is read: the home's own tabs, its

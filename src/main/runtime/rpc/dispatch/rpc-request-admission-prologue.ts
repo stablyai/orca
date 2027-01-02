@@ -6,7 +6,10 @@ import type {
   RpcResponse,
   RpcStreamingMethod
 } from '../core'
-import { reportAgentShareFailure } from '../../../telemetry/agent-share-failure'
+import {
+  AgentShareFailureStreaks,
+  reportAgentShareFailure
+} from '../../../telemetry/agent-share-failure'
 import { errorResponse } from '../responses/rpc-response'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { orchestrationMigrationFence } from '../orchestration/compatibility/orchestration-contract-fence'
@@ -55,6 +58,9 @@ import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
 const HOST_WINDOW_REFUSAL =
   "A teammate's pages and navigation stay on their own computer, never on the host's window."
 
+// Reported once per method and app run: a teammate's Orca repeats some calls while it is connected.
+const refusedMethods = new AgentShareFailureStreaks()
+
 type RpcRequestAdmissionDeps = {
   runtime: OrcaRuntimeService
   registry: RpcRegistry
@@ -80,7 +86,12 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   )
   if (denial) {
     if (callerScope.kind === 'bot-share') {
-      reportAgentShareFailure({ stage: 'admission_refused', reason: 'method_not_found' })
+      // Only a name this host knows is sent; any other is the caller's own text.
+      refusedMethods.report(method?.name ?? '', {
+        stage: 'admission_refused',
+        reason: 'method_not_found',
+        ...(method ? { method: method.name } : {})
+      })
       if (callerScope.paused) {
         const data = { reason: BOT_TEAM_PAUSED }
         return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial, data))
@@ -139,7 +150,8 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         method.name,
         admitted.params,
         request.orchestrationCompatibilityEvidence?.agentSessionId ?? request.memberCheckChat,
-        options
+        options,
+        request.orchestrationCompatibilityEvidence
       )
       // Names nobody: the bot may repeat it where people outside the team read.
       const data = { reason: BOT_MEMBER_REFUSED, admins: [] }
