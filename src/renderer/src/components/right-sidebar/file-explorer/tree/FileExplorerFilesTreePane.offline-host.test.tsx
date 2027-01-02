@@ -35,7 +35,7 @@ function renderPane(rows: TreeNode[], shownDirCache: Record<string, DirCache>): 
     selection: { selectedPaths: none },
     paneState: {
       scrollRef: { current: null },
-      fileDropOwnerRef: { current: null },
+      fileImport: { dropOwnerRef: { current: null } },
       statusByRelativePath: new Map(),
       folderStatusByRelativePath: new Map(),
       deletion: { deleteShortcutLabel: '' },

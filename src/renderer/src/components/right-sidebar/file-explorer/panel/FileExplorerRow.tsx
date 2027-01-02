@@ -63,6 +63,8 @@ export type FileExplorerRowProps = {
   onRequestDelete: () => void
   onCollapseFolderSubtree: () => void
   onFindInFolder: () => void
+  /** Web client only: picks browser files to upload into this folder. */
+  onUploadFiles?: () => void
   onMoveDrop: (sourcePath: string, destDir: string) => void
   onDragTargetChange: (dir: string | null) => void
   onDragSourceChange: (path: string | null) => void
@@ -109,6 +111,7 @@ export function FileExplorerRow({
   onRequestDelete,
   onCollapseFolderSubtree,
   onFindInFolder,
+  onUploadFiles,
   onMoveDrop,
   onDragTargetChange,
   onDragSourceChange,
@@ -330,6 +333,7 @@ export function FileExplorerRow({
           onCollapseFolderSubtree={onCollapseFolderSubtree}
           onFindInFolder={onFindInFolder}
           getRow={() => menuRowRef.current}
+          onUploadFiles={onUploadFiles}
         />
       ) : null}
     </ContextMenu>
