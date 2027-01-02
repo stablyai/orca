@@ -551,9 +551,12 @@ export class BotController {
           await this.deps.filesystem.removeTree(folderPath)
         }
         store.removeBot(bot)
-        const mark = store.parts.bots.getBotOfferRow('botMark', bot.id)
+        const account = this.deps.connectorCloud?.()?.signedInAccount()
+        const mark =
+          store.parts.bots.getBotOfferRow('botMark', bot.id) ?? (account && { account, mark: '' })
         if (mark) {
-          // The cloud keeps a bot that ever moved until it hears that a person deleted it.
+          // The cloud keeps a bot that ever moved until it hears that a person deleted it. Without a
+          // mark it may have one that this computer hasn't heard of, and names it then.
           store.parts.bots.saveBotOfferRow('botMark', bot.id, { ...mark, deleted: true })
         }
       })
