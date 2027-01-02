@@ -278,6 +278,9 @@ function GitHubTaskRow({
               color={getGitHubLabelColor(item.labelColors, label)}
             />
           ))}
+          {item.labels.length > 3 ? (
+            <span className="text-[11px]">+{item.labels.length - 3}</span>
+          ) : null}
         </div>
       </div>
 
