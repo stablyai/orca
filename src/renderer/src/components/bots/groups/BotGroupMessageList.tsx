@@ -34,10 +34,12 @@ import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
+import { BotGroupPeerAsk } from './BotGroupPeerAsk'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
 import { botGroupRowHolds, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
+import { settledBotGroupAsks } from '#shared/bots/groups/bot-group-settled-asks'
 import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { Bot } from '#shared/bot-types'
 import { resolveRemoteMemberInCatalog } from '#shared/bots/groups/bot-group-roster'
@@ -164,15 +166,19 @@ export function BotGroupMessageList({
     (index: number) => (messages[index] ? rowKey(messages[index]) : index),
     [messages]
   )
+  const settledAsks = useMemo(() => settledBotGroupAsks(messages), [messages])
   const estimateSize = useCallback(
     (index: number) => {
       const message = messages[index]
       if (!message) {
         return 140
       }
+      if (settledAsks.has(message.id)) {
+        return 66
+      }
       return 120 + message.turns.length * 180 + (message.remoteAsks?.length ?? 0) * 80
     },
-    [messages]
+    [messages, settledAsks]
   )
   const rangeExtractor = useBotGroupMessageRange(messages, scrollRef, isVisible, findActive)
   const restoredAnchorKeyRef = useRef<string | null>(null)
@@ -368,7 +374,27 @@ export function BotGroupMessageList({
         }
         const line =
           message.author.kind === 'bot' && message.turns.length === 1 ? message : undefined
+        const isPeerAsk = line?.requester?.answerFolds === true
         const previousEnd = virtualItems[position - 1]?.end ?? scrollMargin
+        const turns = message.turns.map((turn) => (
+          <BotGroupTurn
+            key={turn.operationId}
+            hostId={hostId}
+            groupId={groupId}
+            threadId={threadId}
+            turn={turn}
+            line={isPeerAsk ? undefined : line}
+            tabId={tabId}
+            isVisible={isVisible}
+            files={fileContexts.get(turn.botId) ?? null}
+            roomLinks={roomLinks}
+            roomRows={roomRows}
+            session={sessions.get(turn.sessionId)}
+            onStop={onStop}
+            onReply={onReply}
+            scrollMessageToTop={scrollMessageToTop}
+          />
+        ))
         return (
           <Fragment key={item.key}>
             <div aria-hidden style={{ height: Math.max(0, item.start - previousEnd) }} />
@@ -391,25 +417,18 @@ export function BotGroupMessageList({
                 ) : line ? null : (
                   <BotGroupPeerRequestLine message={message} />
                 )}
-                {message.turns.map((turn) => (
-                  <BotGroupTurn
-                    key={turn.operationId}
-                    hostId={hostId}
-                    groupId={groupId}
-                    threadId={threadId}
-                    turn={turn}
-                    line={line}
-                    tabId={tabId}
-                    isVisible={isVisible}
-                    files={fileContexts.get(turn.botId) ?? null}
-                    roomLinks={roomLinks}
-                    roomRows={roomRows}
-                    session={sessions.get(turn.sessionId)}
-                    onStop={onStop}
-                    onReply={onReply}
-                    scrollMessageToTop={scrollMessageToTop}
-                  />
-                ))}
+                {isPeerAsk ? (
+                  <BotGroupPeerAsk
+                    message={message}
+                    settled={settledAsks.has(message.id)}
+                    findActive={findActive}
+                    readerAtEnd={readerAtEnd}
+                  >
+                    {turns}
+                  </BotGroupPeerAsk>
+                ) : (
+                  turns
+                )}
                 {message.remoteAsks?.map((ask) => (
                   <BotGroupRemoteAsk
                     key={ask.requestId}

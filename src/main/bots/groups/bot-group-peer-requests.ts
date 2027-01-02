@@ -232,6 +232,7 @@ export function reserveGroupMailTurn(
       )
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
+  const answerFolds = mails.every((mail) => mail.type === 'question')
   // A reply's subject only names the question before it.
   const words = quotedWords(
     mails
@@ -271,7 +272,8 @@ export function reserveGroupMailTurn(
             id: requester.id,
             name: requester.name,
             ...(told ? { told: true } : {}),
-            ...(words ? { words } : {})
+            ...(words ? { words } : {}),
+            ...(answerFolds ? { answerFolds: true as const } : {})
           }
         }
       : {}),

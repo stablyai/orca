@@ -168,7 +168,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
         name: z.string(),
         told: z.literal(true).optional(),
         /** What it wrote, as one plain line; older hosts save none. */
-        words: z.string().optional().catch(undefined)
+        words: z.string().optional().catch(undefined),
+        /** A question whose asker was told that the answer folds away once it has written its own. */
+        answerFolds: z.literal(true).optional().catch(undefined)
       })
       .optional(),
     /** The member whose reply this follow-up turn reads, on the asker's own mail turn. */

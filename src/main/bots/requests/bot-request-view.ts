@@ -248,7 +248,10 @@ export function botRequestView(
 // True wherever the asker is: a terminal and some chats have no card at all.
 const FOLDED_ANSWER =
   'In an Orca chat, the answer shows as a folded line at most, until someone opens it.'
-const ANSWER_NEXT = `${FOLDED_ANSWER} Keep your reply short and concise.`
+const ROOM_FOLDED_ANSWER =
+  'The room folds the answer under your question once you have written yours, until someone opens it.'
+const SHORT_REPLY = 'Keep your reply short and concise.'
+const ANSWER_NEXT = `${FOLDED_ANSWER} ${SHORT_REPLY}`
 
 /** The sender's receipt line once the request is sent. */
 export function botRequestSentNext(record: BotRequestRecord, questionLinked = false): string {
@@ -258,7 +261,7 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
   }
   if (record.group) {
     return record.purpose === 'question'
-      ? `${bot} answers you by mail, which wakes you; the room shows its answer on ${bot}'s turn, so finish the job with it without repeating it.`
+      ? `${bot} answers you by mail, which wakes you. ${ROOM_FOLDED_ANSWER}`
       : `${bot} has it now; the room shows its answer on ${bot}'s turn when it comes. Tell the asker in one line that ${bot} has it.`
   }
   if (record.purpose === 'question' || questionLinked) {
@@ -290,7 +293,7 @@ export function botAnswerView(
   const inRoom = `The room already shows this answer on ${record.toBotName}'s turn, so don't repeat, quote or summarize it.`
   const next = shownInRoom
     ? record.purpose === 'question'
-      ? `${inRoom} Finish the job with it. ${ONLY_WHATS_NEW}`
+      ? `${ROOM_FOLDED_ANSWER} ${SHORT_REPLY}`
       : `${inRoom} ${ONLY_WHATS_NEW}`
     : record.purpose === 'question'
       ? owners
