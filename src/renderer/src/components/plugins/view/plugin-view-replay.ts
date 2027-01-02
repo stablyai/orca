@@ -1,4 +1,3 @@
-import { parsePluginDeclarativeTree } from '../../../../../shared/plugins/declarative/plugin-declarative-tree'
 import type {
   PluginViewReply,
   PluginViewRequest
@@ -68,16 +67,13 @@ export async function replayPluginPanel(
   request: Extract<PluginViewRequest, { kind: 'replay-panel' }>
 ): Promise<PluginViewReply> {
   const { requestId, replay } = request
-  const parsed = parsePluginDeclarativeTree(replay.tree)
-  if (!parsed.ok) {
-    return fail(requestId, 'invalid_tree', parsed.error)
-  }
+  // Main validated the scenario; parsing its normalized placeholders again would drop their reasons.
   const wantDark = replay.colorScheme === undefined ? null : replay.colorScheme === 'dark'
   // panelWidth null: the person's right sidebar keeps its own width.
   usePluginViewCaptureStore.getState().begin({ panelWidth: null, dark: wantDark })
   const width = Math.min(replay.width ?? currentPanelWidth(), window.innerWidth)
   replays += 1
-  usePluginShotReplayStore.getState().show({ tree: parsed.tree, width, id: replays })
+  usePluginShotReplayStore.getState().show({ tree: replay.tree, width, id: replays })
   if (!(await waitForSurface(replay.timeoutMs))) {
     return fail(requestId, NOT_DRAWN, 'Orca did not draw the scenario preview in time.')
   }
