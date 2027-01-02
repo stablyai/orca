@@ -5,6 +5,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { readOrcadSlotProcess } from '../activation/orcad-interrupted-start'
+import { orcadLaunchBlockedCause } from '../activation/orcad-launch-blocked'
 import { isOrcadLaunchFailure } from '../activation/orcad-launch-failure'
 import { orcadSlotDir, type OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
@@ -81,7 +82,8 @@ async function startInItsPlace(
     )
   try {
     const wake = await start().catch(async (error: unknown) => {
-      if (!isOrcadLaunchFailure(error)) {
+      // A server that hung in its event loop kept its lock fresh: the host then refuses to launch at all.
+      if (!isOrcadLaunchFailure(error) && !orcadLaunchBlockedCause(error)?.retry) {
         throw error
       }
       await new Promise((resolve) => setTimeout(resolve, LOCK_EXPIRY_MS))
