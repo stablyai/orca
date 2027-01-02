@@ -20,6 +20,8 @@ export const BotTeamSchema = lazyZodSchema(() =>
     ownerId: z.string().min(1),
     /** When `people` was read. */
     readAt: z.number(),
+    /** Its shares say who had full access through it before there were levels; absent until they do. */
+    levels: z.literal(true).optional().catch(undefined),
     /** When the team first said its owner isn't on it; absent after a good read. */
     notOnItSince: z.number().optional(),
     /** Everybody on it but the owner, as last read. */

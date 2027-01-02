@@ -1,9 +1,12 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { Bot } from '#shared/bot-types'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { recordedAutomationHome } from '../../bots/access/bot-conversation-acts-for'
+import { BotShareRoles } from '../../bots/team-share/bot-share-roles'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -121,13 +124,15 @@ describe('the chat a bot automation precheck runs as', () => {
       return target as unknown as AutomationRunTargetResult
     }
     const check = (access: string, share = { ...ALICE_SHARE, shareId: 'team-t1-alice' }) => {
+      const roles = new BotShareRoles({
+        file: () => join(tmpdir(), 'no-teams-here.json'),
+        bots: () => [{ id: BOT.id, shares: [share] }],
+        changed: () => {}
+      })
+      const shareRoles = Object.assign(roles, { accessOf: () => access, roleNow: () => access })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only whether they have the bot is read.
       const runtime = {
-        parts: {
-          bots: {
-            records: { shareRoles: { accessOf: () => access, roleNow: () => access } }
-          }
-        }
+        parts: { bots: { records: { shareRoles } } }
       } as unknown as OrcaRuntimeService
       const options = botAutomationServiceOptions(runtime)
       return runAutomationRequestPrecheck(

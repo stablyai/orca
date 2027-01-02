@@ -17,6 +17,7 @@ import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import {
   botShareJoined,
   botShareUsable,
+  isFromBeforeLevels,
   type BotAccountShare,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
@@ -156,6 +157,18 @@ export class BotShareRoles {
     const access = this.accessOf(person)
     const hadMembers = atStart.size > 0 || this.hasMembers(person.botId)
     return atStart.has(person.accountId) || (access !== 'full' && (access !== 'none' || hadMembers))
+  }
+
+  /** Whether they had full access before there were levels, and have no level of their own since. A team
+   *  saved without `levels` is as it was then. */
+  hadFullAccess(person: Person): boolean {
+    const share = this.shareOf(person)
+    if (!share || isFromBeforeLevels(share)) {
+      return share !== undefined
+    }
+    const team = this.teamOf(person.botId)
+    const role = team && !team.levels && this.teamRoleOf(share, team)
+    return !botShareOwnLevel(share) && botShareJoined(share) && !!role && role !== 'member'
   }
 
   /** `roleOf` where it is certain: absent for who has the bot through a team that can't be read. */
@@ -532,16 +545,19 @@ export class BotShareRoles {
     if (this.unreadable) {
       return { access: 'paused', role: 'member' }
     }
-    // A share of an earlier time the team had this bot gives nothing.
-    const onIt =
-      team && share.shareId.startsWith(teamShareIdPrefix(team.key))
-        ? team.people.find(({ accountId }) => accountId === person.accountId)
-        : undefined
-    const role = onIt && (released ? 'member' : onIt.role)
+    const inTeam = team && this.teamRoleOf(share, team)
+    const role = inTeam && (released ? 'member' : inTeam)
     if (!role || this.isPaused(person.botId)) {
       return role ? { access: 'paused', role } : { access: 'none' }
     }
     return { access: role === 'member' ? 'member' : 'full', role }
+  }
+
+  /** Absent for a share of an earlier time the team had this bot: it gives nothing. */
+  private teamRoleOf(share: BotAccountShare, team: BotTeam): TeamRole | undefined {
+    return share.shareId.startsWith(teamShareIdPrefix(team.key))
+      ? team.people.find(({ accountId }) => accountId === share.accountId)?.role
+      : undefined
   }
 
   /** What they have the bot by now. */

@@ -132,7 +132,13 @@ export class BotTeamEveryone {
           throw new Error('Couldn’t read who is on the team. Try again.')
         }
         const people = teamInOrder([], read.people)
-        const team: BotTeam = { ...active, key: randomUUID(), readAt: read.at, people }
+        const team: BotTeam = {
+          ...active,
+          key: randomUUID(),
+          levels: true,
+          readAt: read.at,
+          people
+        }
         if (offeredTeamShares(this.bot(botId).shares ?? [], team).leftOut > 0) {
           throw new Error(`${active.teamName} has too many people.`)
         }
@@ -151,6 +157,7 @@ export class BotTeamEveryone {
 
   private async syncNow(): Promise<void> {
     const { records } = this.deps
+    await this.markFullAccess()
     // Off, sharing keeps everything as it is stored.
     if (!this.deps.sharingOn()) {
       return
@@ -167,8 +174,43 @@ export class BotTeamEveryone {
     }
   }
 
+  /** Before a team saved without levels is read again: its roles of then say who had full access. */
+  private async markFullAccess(): Promise<void> {
+    const { records } = this.deps
+    const { shareRoles } = records
+    for (const { id, shares = [] } of records.list()) {
+      const team = shareRoles.teamOf(id)
+      if (!team || team.levels) {
+        continue
+      }
+      const had = new Set(
+        shares.flatMap((share) =>
+          share.kind === 'account' &&
+          !botShareOwnLevel(share) &&
+          shareRoles.hadFullAccess({ botId: id, accountId: share.accountId })
+            ? [share.shareId]
+            : []
+        )
+      )
+      if (had.size > 0) {
+        await records.update(id, (saved) => ({
+          shares: saved.shares?.map((share) =>
+            share.kind === 'account' && had.has(share.shareId)
+              ? { ...share, teamGaveFull: true }
+              : share
+          )
+        }))
+      }
+      await shareRoles.saveTeams(() => {
+        const now = shareRoles.teamOf(id)
+        return new Map(now?.key === team.key ? [[id, { ...now, levels: true as const }]] : [])
+      })
+    }
+  }
+
   private async apply(seen: SeenTeam, read: TeamListRead): Promise<void> {
     const { shareRoles } = this.deps.records
+    await this.markFullAccess()
     if (shareRoles.readable()) {
       // An Off may still be on its way to the disk; the list must not bring that team back.
       await shareRoles.saveTeams(() => this.changesOf(seen, read))
