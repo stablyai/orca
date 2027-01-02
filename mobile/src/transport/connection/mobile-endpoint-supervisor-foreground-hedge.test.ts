@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import { RELAY_FOREGROUND_HEDGE_MS } from '../relay/mobile-relay-background-grace'
 import { RELAY_OPENING_HEDGE_MS } from '../relay/relay-opening-hedge'
@@ -308,5 +310,59 @@ describe('foreground relay hedge and direct probe preemption', () => {
     } finally {
       supervisor.stop()
     }
+  })
+
+  async function expectStaleRelayDialReplaced(
+    resume: (supervisor: MobileEndpointSupervisor) => void
+  ): Promise<void> {
+    vi.useFakeTimers()
+    const logical = new FakeLogicalClient('reconnecting', 'lan')
+    const stalled = new FakeRelaySession('connecting')
+    const failed = new FakeRelaySession(
+      'disconnected',
+      new RelayOuterError(MOBILE_RELAY_CLOSE_CODE.PEER_DROPPED)
+    )
+    const recovered = new FakeRelaySession('connected')
+    const openRelay = vi
+      .fn<MobileEndpointSupervisorDependencies['openRelay']>()
+      .mockReturnValueOnce(stalled)
+      .mockReturnValueOnce(failed)
+      .mockReturnValueOnce(recovered)
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({ openRelay, directUnavailable: true })
+    )
+    const started = supervisor.start()
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(openRelay).toHaveBeenCalledTimes(1)
+
+      await vi.advanceTimersByTimeAsync(2_100)
+      resume(supervisor)
+      await vi.advanceTimersByTimeAsync(0)
+      await started
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(stalled.close).toHaveBeenCalled()
+      expect(openRelay).toHaveBeenCalledTimes(2)
+      expect(failed.close).toHaveBeenCalled()
+
+      // The replacement failed; recovery must still schedule a retry.
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(openRelay).toHaveBeenCalledTimes(3)
+      expect(logical.getState()).toBe('connected')
+    } finally {
+      supervisor.stop()
+    }
+  }
+
+  it('replaces a stale relay dial on an app-resume nudge and retries a failed replacement', async () => {
+    await expectStaleRelayDialReplaced((supervisor) => supervisor.nudge('app-resume'))
+  })
+
+  it('replaces a stale relay dial on a foreground transition and retries a failed replacement', async () => {
+    await expectStaleRelayDialReplaced((supervisor) => supervisor.setForeground(true))
   })
 })

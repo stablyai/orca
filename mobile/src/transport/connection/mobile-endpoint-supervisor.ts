@@ -31,6 +31,10 @@ import type { MobileRelayEndpoint } from '#shared/remote-runtime/relay/mobile-re
 import { MobileRelayBackgroundGrace, type RelayHedge } from '../relay/mobile-relay-background-grace'
 import type { MobileEndpointCredentialRotator } from './mobile-endpoint-credential-rotator'
 
+// A relay dial predating app resume can survive a suspended socket without a close event; replace it
+// after the direct path's 2s stale-dial window instead of waiting out a relay dial stage budget.
+const RELAY_STALE_FOREGROUND_DIAL_MS = 2_000
+
 export class MobileEndpointSupervisor {
   private bundle: MobileRelayCredentialBundle | null = null
   private stopped = false
@@ -42,6 +46,7 @@ export class MobileEndpointSupervisor {
   private readonly dialAbort = createDialAbortController()
   private readonly nudgeRouter: MobileEndpointNudgeRouter
   private relayRotationPending = false
+  private relayDialStartedAt: number | null = null
   private lastDemandAt = Number.NEGATIVE_INFINITY
   private unsubscribeState: (() => void) | null = null
   private readonly hysteresis = new MobileEndpointHysteresis()
@@ -171,16 +176,26 @@ export class MobileEndpointSupervisor {
   }
 
   private isActive = (): boolean => !this.stopped && this.backgroundGrace.isForeground()
-  nudge = (reason: ForegroundNudgeReason): void => this.nudgeRouter.nudge(reason)
+  nudge = (reason: ForegroundNudgeReason): void => {
+    if (reason === 'app-resume') {
+      this.abortStaleRelayDialOnResume()
+    }
+    this.nudgeRouter.nudge(reason)
+  }
   setHeld = (held: boolean): void => this.relayReconnect.setHeld(held)
 
   private clearQueuedWork(): void {
     this.dialAbort.abortAll()
+    this.relayDialStartedAt = null
+    this.pendingReplace = false
     this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
     this.pendingHedge = null
   }
 
   setForeground(foreground: boolean, fromBackground = true): void {
+    if (foreground) {
+      this.abortStaleRelayDialOnResume()
+    }
     if (!foreground) {
       this.clearQueuedWork()
     }
@@ -220,6 +235,24 @@ export class MobileEndpointSupervisor {
     } else if (hedge) {
       this.hedgeForegroundResume(hedge)
     }
+  }
+
+  private abortStaleRelayDialOnResume(): void {
+    if (this.stopped || this.operationOwner !== 'relay' || this.relayDialStartedAt === null) {
+      return
+    }
+    if (this.logical.getState() === 'connected') {
+      return
+    }
+    if (this.dependencies.now() - this.relayDialStartedAt < RELAY_STALE_FOREGROUND_DIAL_MS) {
+      return
+    }
+    this.relayDialStartedAt = null
+    this.logRelay('restarting stale relay dial after app resume')
+    // Reuse the queued-replacement replay so the redial owns its failure retries.
+    this.pendingReplace = true
+    this.replaceQueuedBehindRecovery = true
+    this.dialAbort.abortAll()
   }
 
   private hedgeForegroundResume(pending: RelayHedge): void {
@@ -271,6 +304,7 @@ export class MobileEndpointSupervisor {
       return
     }
     this.operationOwner = 'relay'
+    this.relayDialStartedAt = this.dependencies.now()
     this.replaceQueuedBehindRecovery = this.recoveryQueuedBehindOperation = false
     const startEpoch = this.dialAbort.epoch()
     const isCancelled = () => this.dialAbort.epoch() !== startEpoch
@@ -298,6 +332,7 @@ export class MobileEndpointSupervisor {
       ;({ retryAfterOperation, withdrewWithoutDial } = outcome)
     } finally {
       this.operationOwner = 'none'
+      this.relayDialStartedAt = null
       if (forceReplacement && this.relayRotationPending && this.isActive()) {
         this.leaseRotation.armRetry(this.relayReconnect.retryDelayMs(5000))
       }
