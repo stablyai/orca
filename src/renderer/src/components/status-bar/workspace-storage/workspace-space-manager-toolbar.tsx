@@ -23,8 +23,10 @@ export function WorkspaceSpaceManagerToolbar({
     allVisibleSelected,
     deleteSelected,
     hasRows,
+    isInitialScan,
     onlyDeletable,
     query,
+    rows,
     selectedDeletableIds,
     selectedReclaimableBytes,
     selectSortKey,
@@ -168,6 +170,47 @@ export function WorkspaceSpaceManagerToolbar({
           </Button>
         </div>
       ) : null}
+
+      {hasRows && !isInitialScan && (query.trim() !== '' || onlyDeletable) ? (
+        <WorkspaceSpaceFilterSummary rows={rows} />
+      ) : null}
     </>
+  )
+}
+
+function summarizeMatchingWorkspaces(rows: WorkspaceSpaceManagerModel['rows']) {
+  let scannedCount = 0
+  let measuredBytes = 0
+  for (const row of rows) {
+    if (row.status === 'ok') {
+      scannedCount += 1
+      measuredBytes += row.sizeBytes
+    }
+  }
+  return { scannedCount, measuredBytes }
+}
+
+function WorkspaceSpaceFilterSummary({
+  rows
+}: {
+  rows: WorkspaceSpaceManagerModel['rows']
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { scannedCount, measuredBytes } = summarizeMatchingWorkspaces(rows)
+  const size = rows.length > 0 && scannedCount === 0 ? '—' : formatBytes(measuredBytes)
+  return (
+    <p role="status" className="text-xs text-muted-foreground">
+      {scannedCount === rows.length
+        ? t(
+            'workspaceSpace.filterSummary.measured',
+            'Matching workspaces: {{matchingCount}} · Measured size: {{size}}',
+            { matchingCount: rows.length, size }
+          )
+        : t(
+            'workspaceSpace.filterSummary.partial',
+            'Matching workspaces: {{matchingCount}} · {{scannedCount}} scanned · Measured size: {{size}}',
+            { matchingCount: rows.length, scannedCount, size }
+          )}
+    </p>
   )
 }

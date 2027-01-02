@@ -30200,6 +30200,10 @@
   },
   "workspaceSpace": {
     "folder": "folder",
+    "filterSummary": {
+      "measured": "Matching workspaces: {{matchingCount}} · Measured size: {{size}}",
+      "partial": "Matching workspaces: {{matchingCount}} · {{scannedCount}} scanned · Measured size: {{size}}"
+    },
     "table": {
       "lastActive": "Last active",
       "actions": "Actions"
