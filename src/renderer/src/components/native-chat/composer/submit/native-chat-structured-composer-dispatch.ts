@@ -1,5 +1,4 @@
 import {
-  agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,
   type AgentSessionInteractionCommand
 } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -17,6 +16,7 @@ import {
   structuredAgentSessionBlocksTooLarge
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
+  hasLeadingSkill,
   SkillRefLimitError,
   structuredAgentSessionSendBody
 } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -28,6 +28,13 @@ import { imageReferencesToPromptMarkers } from '#shared/native-chat/transcript/i
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import type { StructuredAgentSessionSendRequest } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
+
+import { projectNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
+import {
+  promptHasInteractionModeSkill,
+  promptSkillRefs
+} from '../editor/native-chat-prompt-document'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 /** The prompt a structured send carries: image chips become `[Image #N]`, numbered by their
  *  attachment order in this message. */
@@ -41,20 +48,46 @@ export function nativeChatStructuredPrompt(
   )
 }
 
-export function classifyNativeChatStructuredSubmission(
-  agent: AgentType,
+export function resolveSkillRefs(
   text: string,
-  pickedModeSkill: boolean,
-  transport: NativeChatStructuredComposerTransport
-): { hostCommand: boolean; interactionPrefix: AgentSessionInteractionCommand | null } {
+  draft: NativeChatComposerDraft | undefined,
+  typedSkill?: (text: string) => { name: string; path?: string } | undefined
+): AgentJournalSkillRef[] {
+  const refs = promptSkillRefs(draft?.document)
+  const typed = typedSkill?.(text)
+  if (typed?.path && !refs.some((ref) => ref.name === typed.name)) {
+    refs.push({ name: typed.name, path: typed.path })
+  }
+  return refs
+}
+
+export function prepareNativeChatStructuredSubmission(
+  agent: AgentType,
+  input: string,
+  draft: NativeChatComposerDraft,
+  transport: NativeChatStructuredComposerTransport,
+  typedSkill?: (text: string) => { name: string; path?: string } | undefined
+): {
+  text: string
+  pickedModeSkill: boolean
+  hostCommand: boolean
+  interactionPrefix: AgentSessionInteractionCommand | null
+} {
+  const text = projectNativeChatPastedText(input, draft.pastedTextFiles)
+  const pickedModeSkill = promptHasInteractionModeSkill(agent, text, draft.document)
+  const pickedSkill =
+    agent === 'codex' && hasLeadingSkill(text, resolveSkillRefs(text, draft, typedSkill))
   const parsed =
     !pickedModeSkill && transport.optionSnapshot.some((entry) => entry.id === 'interactionMode')
       ? parseAgentSessionInteractionCommand(agent, text)
       : null
   return {
+    text,
+    pickedModeSkill,
     interactionPrefix: parsed !== null && parsed.prompt !== '' ? parsed : null,
     hostCommand:
       !pickedModeSkill &&
+      !pickedSkill &&
       isStructuredAgentSessionHostCommand(
         text,
         transport.threadGoal !== undefined,
@@ -100,11 +133,9 @@ export async function dispatchNativeChatStructuredComposerText(
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
   const { interactionModeCommand, ...sendIntent } = intent
   if (!interactionModeCommand) {
-    const pickedModeSkill =
-      agentSessionInteractionCommand('codex', prompt) !== null &&
-      skills.some((skill) => prompt.trimEnd().toLowerCase() === `/${skill.name}`.toLowerCase())
+    const pickedSkill = hasLeadingSkill(prompt, skills)
     // A sent command releases the draft now, as a pending message does; a refusal hands it back.
-    const { handled, ...command } = pickedModeSkill
+    const { handled, ...command } = pickedSkill
       ? { handled: false, accepted: false, error: null }
       : await transport.dispatchCommand(prompt, onPending)
     // Commands already reveal at keypress; messages reveal unless admitted as queued cards.

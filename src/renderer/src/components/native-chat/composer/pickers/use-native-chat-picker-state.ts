@@ -1,3 +1,4 @@
+import { typedCodexSkill } from '#shared/native-chat/input/composer/native-chat-typed-skill'
 import { useNativeChatPickerContext } from './use-native-chat-picker-context'
 import type {
   applyNativeChatMention as applyMention,
@@ -17,7 +18,7 @@ import {
 } from 'react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+import { getNativeChatComposerProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 
 import {
   deriveComposerAutocomplete,
@@ -45,6 +46,7 @@ export type NativeChatPickerState = {
   autocomplete: ComposerAutocomplete
   listboxId: string
   retrySkills: () => void
+  typedSkill: (text: string) => ReturnType<typeof typedCodexSkill>
   classifySend: (draft: string) => NativeChatSendClassification
   /** Same answer as classifySend, with no telemetry. */
   peekSendClassification: (draft: string) => NativeChatSendClassification
@@ -61,6 +63,7 @@ export type NativeChatPickerState = {
 
 export function useNativeChatPickerState(args: {
   agent: AgentType
+  structured?: boolean
   terminalTabId: string
   /** A launch panel's workspace, whose skills it lists before any tab exists. */
   launchWorktreeId?: string
@@ -92,6 +95,7 @@ export function useNativeChatPickerState(args: {
 }): NativeChatPickerState {
   const {
     agent,
+    structured = false,
     terminalTabId,
     launchWorktreeId,
     launchHostId,
@@ -115,7 +119,10 @@ export function useNativeChatPickerState(args: {
     setCaret,
     setActiveSuggestion
   } = args
-  const profile = useMemo(() => getNativeChatAgentProfile(agent), [agent])
+  const profile = useMemo(
+    () => getNativeChatComposerProfile(agent, structured),
+    [agent, structured]
+  )
   const disabledRef = useRef(disabled)
   useLayoutEffect(() => {
     disabledRef.current = disabled
@@ -124,7 +131,8 @@ export function useNativeChatPickerState(args: {
   const discovery = useNativeChatSkills(
     agent,
     terminalTabId,
-    skillPickerTriggered,
+    skillPickerTriggered ||
+      (!disabled && profile?.slashSkillPicker === true && /^\/[^\s/]+\s/u.test(draft)),
     launchWorktreeId,
     launchHostId,
     launchRepoId
@@ -295,18 +303,15 @@ export function useNativeChatPickerState(args: {
     skillOriginRef.current = null
     onSkillOriginChange(null)
   }, [onSkillOriginChange])
-  const isPickedSkill = useCallback(
-    (value: string) => readSkillOrigin(value) !== null,
-    [readSkillOrigin]
-  )
   return {
     autocomplete,
     listboxId,
     retrySkills: discovery.retry,
+    typedSkill: (text) => typedCodexSkill(text, profile, pickerCommands, discovery, sessionSkills),
     classifySend,
     peekSendClassification,
     clearSkillOrigin,
-    isPickedSkill,
+    isPickedSkill: (value) => readSkillOrigin(value) !== null,
     completeItem,
     completeMention,
     dismiss,

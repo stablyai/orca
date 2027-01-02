@@ -1,3 +1,5 @@
+import { codexPickedSkillText } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { promptSkillRefs } from '../editor/native-chat-prompt-document'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { recoverUnsentSlashDraft } from './recover-unsent-slash-draft'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -89,6 +91,7 @@ export function useNativeChatPtyComposerSend(args: {
   readTerminalDraft?: ReadTerminalDraft
   resolveTarget: () => NativeChatResolvedTarget | null
   classifySend: NativeChatPickerState['classifySend']
+  typedSkill?: NativeChatPickerState['typedSkill']
   onOptimisticSend?: (text: string, imagePaths?: string[], recovery?: boolean) => string | undefined
   optimisticSendOutcome?: NativeChatOptimisticSendOutcome
   onSlashCommand?: (command: string, output?: string) => void
@@ -121,7 +124,8 @@ export function useNativeChatPtyComposerSend(args: {
       if (!target) {
         return false
       }
-      const classification = retry ? 'chat' : args.classifySend(text)
+      const typed = retry ? undefined : args.typedSkill?.(text)
+      const classification = retry || typed ? 'chat' : args.classifySend(text)
       if (classification === 'command' && answerNativeChatCommandInComposer(args)) {
         return false
       }
@@ -132,6 +136,13 @@ export function useNativeChatPtyComposerSend(args: {
       text = retry
         ? resolveNativeChatPastedText(args.draftScopeKey, text)
         : serializeNativeChatAgentReferences(text, submitted.document, submitted.pastedTextFiles)
+      if (!retry && args.agent === 'codex') {
+        const skills = promptSkillRefs(submitted.document)
+        if (typed?.path) {
+          skills.push({ name: typed.name, path: typed.path })
+        }
+        text = codexPickedSkillText(text, skills)
+      }
       // Quoted once into the sent text; a retry resends that text and never reads the current reply.
       const route = nativeChatPtySendRoute(classification, imagePaths.length)
       // Only a message carries the reply; a real command keeps it for the next message.

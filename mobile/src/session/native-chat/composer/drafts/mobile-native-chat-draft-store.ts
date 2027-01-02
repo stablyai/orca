@@ -108,6 +108,10 @@ export function forgetMobileNativeChatSkillOrigin(draftKey: string, token: strin
   if (current?.skillOrigin !== token) {
     return
   }
+  updateMobileNativeChatDraftInputs(draftKey, (inputs) => ({
+    ...inputs,
+    skills: inputs.skills.filter((skill) => `/${skill.name}` !== token)
+  }))
   writeMobileNativeChatDraft(draftKey, { ...current, skillOrigin: undefined })
   saveMobileNativeChatDraft(draftKey, 'deferred')
 }

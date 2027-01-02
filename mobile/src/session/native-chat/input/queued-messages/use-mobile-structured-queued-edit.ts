@@ -175,7 +175,12 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
     if (mobileQueuedEditSaveHeld(edit, args.imagesCapable)) {
       return false
     }
-    const fields = serializeMobileQueuedEdit(edit, args.imagesCapable, args.skillsCapable)
+    const fields = serializeMobileQueuedEdit(
+      edit,
+      args.imagesCapable,
+      args.skillsCapable,
+      args.chatAgent
+    )
     const desired = queuedMessageWithEdit(edit.body, fields)
     if (!desired.ok) {
       // The card leaving the queue closes this edit; until then the host keeps holding the message.
@@ -212,6 +217,7 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
   }, [
     args.imagesCapable,
     args.skillsCapable,
+    args.chatAgent,
     close,
     mutate,
     onActionResolved,
@@ -257,7 +263,7 @@ export function useMobileStructuredQueuedEdit(args: MobileStructuredQueuedEditAr
     shown &&
     queuedMessageWithEdit(
       shown.body,
-      serializeMobileQueuedEdit(shown, args.imagesCapable, args.skillsCapable)
+      serializeMobileQueuedEdit(shown, args.imagesCapable, args.skillsCapable, args.chatAgent)
     )
   const editor: MobileQueuedMessageInlineEditor | undefined =
     shown?.scope === sessionKey && typed

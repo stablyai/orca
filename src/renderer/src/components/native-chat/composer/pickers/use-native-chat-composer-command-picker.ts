@@ -90,6 +90,7 @@ export function useNativeChatComposerCommandPicker(
   const listed = useNativeChatPickerState({
     ...pickerArgs,
     agent: menuAgent,
+    structured: Boolean(structuredTransport),
     ...(mode === 'launch'
       ? {
           launchWorktreeId: structuredTransport?.worktreeId,

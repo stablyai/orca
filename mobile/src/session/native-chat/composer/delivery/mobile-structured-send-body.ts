@@ -1,5 +1,6 @@
 import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
+  codexPickedSkillText,
   SkillRefLimitError,
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
@@ -22,6 +23,18 @@ type PreparedMobileStructuredSendBody =
       ok: false
       reason: 'skill-limit' | 'empty' | 'too-large'
     }
+
+export function mobileStructuredMessageText(
+  agent: string | null,
+  text: string,
+  objective: string | null,
+  fallbackSkills: readonly AgentJournalSkillRef[] = []
+): string {
+  if (objective !== null) {
+    return `/goal ${objective}`
+  }
+  return agent === 'codex' ? codexPickedSkillText(text, fallbackSkills) : text
+}
 
 export function prepareMobileStructuredSendBody(
   text: string,

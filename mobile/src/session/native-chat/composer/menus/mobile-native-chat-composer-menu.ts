@@ -1,8 +1,13 @@
+import { typedCodexSkill } from '../../../../../../src/shared/native-chat/input/composer/native-chat-typed-skill'
+import {
+  readMobileNativeChatSkillOrigin,
+  recordMobileNativeChatSkillPick
+} from '../drafts/mobile-native-chat-draft-store'
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import {
   getAgentAnsweredNativeChatCommands,
-  getNativeChatAgentProfile,
+  getNativeChatComposerProfile,
   type NativeChatAgentProfile
 } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
 import { nativeChatPickerScannedSkills } from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
@@ -103,7 +108,7 @@ export function mobileComposerCatalog({
       )
     : classified
   return {
-    profile: getNativeChatAgentProfile(agent),
+    profile: getNativeChatComposerProfile(agent, Boolean(structured)),
     commands,
     discovery,
     sessionSkills: nativeChatSessionSkills(agent, reported)
@@ -172,9 +177,11 @@ export function mobileComposerSkillTokens(catalog: MobileComposerCatalog): Reado
       catalog.commands,
       nativeChatPickerScannedSkills(catalog.profile, catalog.discovery.skills),
       '',
-      catalog.profile?.skillPrefix ?? '/',
+      catalog.profile?.slashSkillPicker ? '/' : (catalog.profile?.skillPrefix ?? '/'),
       catalog.sessionSkills,
-      Infinity
+      Infinity,
+      '/',
+      { slashSkillPicker: catalog.profile?.slashSkillPicker }
     ).flatMap((item) => (item.kind === 'skill' ? [item.token] : []))
   )
 }
@@ -191,6 +198,37 @@ export function narrowedMenuItems(
 ): NativeChatPickerItem[] {
   const narrowed = kind ? items.filter((item) => item.kind === kind) : []
   return narrowed.length > 0 ? narrowed : items
+}
+
+export function recordTypedSkill(
+  value: string,
+  catalog: MobileComposerCatalog,
+  sendSurfaceId: string,
+  terminal: boolean
+): void {
+  if (readMobileNativeChatSkillOrigin(sendSurfaceId)) {
+    return
+  }
+  const skill = typedCodexSkill(
+    value,
+    catalog.profile,
+    catalog.commands,
+    catalog.discovery,
+    catalog.sessionSkills
+  )
+  if (skill) {
+    recordMobileNativeChatSkillPick(sendSurfaceId, skill, terminal)
+  }
+}
+
+export function mobileLeadingSkill(
+  value: string,
+  tokens: ReadonlySet<string>,
+  catalog: MobileComposerCatalog,
+  origin?: string | null
+): string | null {
+  const leading = leadingSkillToken(value, tokens)
+  return catalog.profile?.slashSkillPicker && leading !== origin ? null : leading
 }
 
 export function leadingSkillToken(draft: string, skillTokens: ReadonlySet<string>): string | null {

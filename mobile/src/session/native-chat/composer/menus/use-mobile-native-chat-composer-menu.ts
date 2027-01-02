@@ -21,7 +21,7 @@ import {
   draftAfterSkillEdit,
   fileOnlyMentionRows,
   narrowedMenuItems,
-  leadingSkillToken,
+  mobileLeadingSkill,
   mobileComposerSkillTokens,
   openFileMenuEdit,
   roomMentionRows,
@@ -46,6 +46,7 @@ type MenuKind = 'skill' | 'command'
 // Keep a picked skill’s leading token atomic in both draft text and field rendering.
 export function useMobileNativeChatComposerMenu(input: {
   value: string
+  skillOrigin?: string | null
   /** The images its `[Image #N]` name, and the draft they are in. */
   attached?: { draft: string | null | undefined; images: readonly { id: string }[] }
   onChangeText: (text: string) => void
@@ -68,8 +69,8 @@ export function useMobileNativeChatComposerMenu(input: {
   onSlashMenuDemand?: (open: boolean) => void
   /** A picked skill; a send carries its file while its token stays, and treats a leading one as chat. */
   onPickSkill?: (skill: Extract<ComposerMenuRow, { kind: 'skill' }>, atCommand: boolean) => void
-  /** An Orca command row was picked; it outranks an earlier skill pick of the same token. */
-  onPickOrcaCommand?: (token: string) => void
+  /** A command pick outranks an earlier skill pick of the same token. */
+  onPickCommand?: (token: string) => void
   editing?: boolean
   interactionModeSupported?: boolean
   admitsInteractionMode?: (mode: AgentSessionInteractionMode) => boolean
@@ -98,7 +99,7 @@ export function useMobileNativeChatComposerMenu(input: {
     hostSetsGoals: input.goalMode?.hostSetsGoals
   })
   const skillTokens = useMemo(() => mobileComposerSkillTokens(catalog), [catalog])
-  const skillToken = leadingSkillToken(value, skillTokens)
+  const skillToken = mobileLeadingSkill(value, skillTokens, catalog, input.skillOrigin)
   const setDraft = (next: string): void => {
     if (!next.startsWith('/')) {
       setMenuKind(null)
@@ -183,9 +184,8 @@ export function useMobileNativeChatComposerMenu(input: {
     () => void ((skillsTriggered || leadingSkillTriggered) && onNeedSkills?.()),
     [onNeedSkills, skillsTriggered, leadingSkillTriggered]
   )
-  const openedBots = input.mentionBots?.opened
   const botsOpen = mention !== null && !roomMentions && !isFileOnlyMention && !drillOpen
-  useEffect(() => openedBots?.(botsOpen), [openedBots, botsOpen])
+  useEffect(() => input.mentionBots?.opened?.(botsOpen), [input.mentionBots, botsOpen])
   const mentionQuery =
     mention && !roomMentions ? botMenu.fileQuery(mention, isFileOnlyMention) : null
   useEffect(
@@ -210,8 +210,8 @@ export function useMobileNativeChatComposerMenu(input: {
     if (row.kind === 'command' && input.refuseCommand?.(row.token)) {
       return
     }
-    if (row.kind === 'command' && row.orcaOwned) {
-      input.onPickOrcaCommand?.(row.token)
+    if (row.kind === 'command' && (row.orcaOwned || agent === 'codex')) {
+      input.onPickCommand?.(row.token)
     }
     const enterGoalMode = input.goalMode?.enter
     const changeMode = input.onPickInteractionMode
@@ -313,6 +313,7 @@ export function useMobileNativeChatComposerMenu(input: {
     /** This chat's own commands, which the + sheet reads for /compact and /goal. */
     commands: catalog.commands,
     skillToken,
+    catalog,
     skillCount: skillTokens.size,
     rows,
     submit: () => {

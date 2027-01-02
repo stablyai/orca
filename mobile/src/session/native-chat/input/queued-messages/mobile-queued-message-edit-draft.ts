@@ -18,7 +18,10 @@ import {
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentJournalSubmission } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { pickedSkillsInText } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  codexPickedSkillText,
+  pickedSkillsInText
+} from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   queuedEditKeptImages,
   queuedEditStanding,
@@ -198,12 +201,13 @@ export function closeMobileQueuedEditDraft(
 export function serializeMobileQueuedEdit(
   edit: MobileQueuedEditDraft,
   imagesCapable = false,
-  skillsCapable = false
+  skillsCapable = false,
+  chatAgent?: string
 ) {
   const inputs = readMobileNativeChatDraftInputs(edit.scopeKey)
   return {
     text: nativeChatTextWithFileReferences(
-      edit.text,
+      chatAgent === 'codex' ? codexPickedSkillText(edit.text, inputs.skills) : edit.text,
       inputs.files.flatMap(({ path }) => (path ? [{ path }] : []))
     ),
     ...(imagesCapable
@@ -295,6 +299,7 @@ export type MobileStructuredQueuedEditArgs = {
   enabled: boolean
   imagesCapable?: boolean
   skillsCapable?: boolean
+  chatAgent?: string
   deleteFingerprintCapable?: boolean
   composerScopeKey?: string | null
   messages: readonly AgentSessionQueuedMessage[] | null

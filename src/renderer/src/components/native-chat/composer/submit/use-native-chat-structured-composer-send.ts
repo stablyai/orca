@@ -14,10 +14,6 @@ import {
   forgetRemovedNativeChatStagedFiles
 } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
-import {
-  promptHasInteractionModeSkill,
-  promptSkillRefs
-} from '../editor/native-chat-prompt-document'
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { ImeDeferredSubmission } from '../editor/use-deferred-ime-clear'
 import { completeNativeChatStructuredUserAction } from './native-chat-structured-user-action'
@@ -28,7 +24,8 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
-  classifyNativeChatStructuredSubmission,
+  resolveSkillRefs,
+  prepareNativeChatStructuredSubmission,
   dispatchNativeChatStructuredComposerText,
   nativeChatStructuredSendFailureNotice
 } from './native-chat-structured-composer-dispatch'
@@ -49,10 +46,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { nativeChatComposerDraftLeftAfterSend } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
-import {
-  admitNativeChatPastedText,
-  projectNativeChatPastedText
-} from '../../paste/native-chat-composer-pasted-text-references'
+import { admitNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 
 export type UseNativeChatStructuredComposerSendArgs = {
   agent: AgentType
@@ -63,6 +57,7 @@ export type UseNativeChatStructuredComposerSendArgs = {
   composingSubmissionRef?: RefObject<ImeDeferredSubmission | null>
   /** The picker's reading of the text: a command, the chat's or the agent's, never carries a reply. */
   classifySend: NativeChatPickerState['classifySend']
+  typedSkill?: NativeChatPickerState['typedSkill']
   clearSkillOrigin: () => void
   setDraft: (value: string) => void
   setCaret: (caret: number) => void
@@ -83,6 +78,7 @@ export function useNativeChatStructuredComposerSend({
   isComposing,
   composingSubmissionRef,
   classifySend,
+  typedSkill,
   clearSkillOrigin,
   setDraft,
   setCaret
@@ -104,14 +100,15 @@ export function useNativeChatStructuredComposerSend({
       }
       const submitted = readNativeChatComposerDraft(draftScopeKey)
       const submittedText = text
-      text = projectNativeChatPastedText(text, submitted.pastedTextFiles)
-      const pickedModeSkill = promptHasInteractionModeSkill(agent, text, submitted.document)
-      const { hostCommand, interactionPrefix } = classifyNativeChatStructuredSubmission(
+      const prepared = prepareNativeChatStructuredSubmission(
         agent,
         text,
-        pickedModeSkill,
-        structuredTransport
+        submitted,
+        structuredTransport,
+        typedSkill
       )
+      const { hostCommand, interactionPrefix, pickedModeSkill } = prepared
+      text = prepared.text
       if (interactionPrefix && pendingModeScopeRef.current === draftScopeKey) {
         return false
       }
@@ -271,7 +268,7 @@ export function useNativeChatStructuredComposerSend({
         structuredTransport,
         text,
         attachments,
-        promptSkillRefs(submission.draft?.document),
+        resolveSkillRefs(submittedText, submission.draft, typedSkill),
         {
           ...intent,
           ...(structuredTransport.sessionPending ? { onLaunchAbandoned: returnDraft } : {}),
@@ -327,6 +324,7 @@ export function useNativeChatStructuredComposerSend({
     [
       agent,
       classifySend,
+      typedSkill,
       clearSkillOrigin,
       draftScopeKey,
       imageAttachments,

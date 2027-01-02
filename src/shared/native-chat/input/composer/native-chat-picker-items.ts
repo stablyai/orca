@@ -104,8 +104,9 @@ export function buildNativeChatPickerItems(
   limit?: number,
   /** `$` matches skill names only, so a shell word like `$CODEX_HOME` never hits a description. */
   trigger: '/' | '$' = '/',
-  acceptsCommandText?: (text: string) => boolean
+  options: { acceptsCommandText?: (text: string) => boolean; slashSkillPicker?: true } = {}
 ): NativeChatPickerItem[] {
+  const { acceptsCommandText, slashSkillPicker } = options
   // Only shared sigils collide: /review and $review remain separate.
   const sharedSigil = skillSigil === '/'
   // Before Claude classifies its catalog, a skill arrives as an unclassified command carrying its hint.
@@ -143,7 +144,8 @@ export function buildNativeChatPickerItems(
           ? sanitizePickerText(command.argumentHint, 80)
           : undefined,
         ...(command.aliases ? { aliases: command.aliases } : {}),
-        skillCollision: sharedSigil && !command.orcaOwned && skillNames.has(command.name),
+        skillCollision:
+          sharedSigil && !slashSkillPicker && !command.orcaOwned && skillNames.has(command.name),
         ...(command.orcaOwned ? { orcaOwned: true as const } : {}),
         ...(command.insertOnPick ? { insertOnPick: true as const } : {}),
         ...(command.builtin ? { builtin: true as const } : {})
@@ -154,8 +156,14 @@ export function buildNativeChatPickerItems(
   )
   const skillItems = rankItems(
     mergedSkills
-      .filter((skill) => !(sharedSigil && commandNames.has(skill.name)))
-      .map((item, index) => ({ item, stableOrder: index })),
+      .filter((skill) => slashSkillPicker || !(sharedSigil && commandNames.has(skill.name)))
+      .map((item, index) => ({
+        item:
+          slashSkillPicker && !item.path && item.sources[0]
+            ? { ...item, path: item.sources[0].skillFilePath }
+            : item,
+        stableOrder: index
+      })),
     query,
     trigger === '/'
   )

@@ -6,9 +6,10 @@ import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-
 import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileAgentHostScope } from '../../../../agents/mobile-agent-host-context'
-import type {
-  StructuredAgentSessionSendControl,
-  StructuredAgentSessionTargetSelection
+import {
+  hasLeadingSkill,
+  type StructuredAgentSessionSendControl,
+  type StructuredAgentSessionTargetSelection
 } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
@@ -43,6 +44,7 @@ import * as sendCopy from './use-mobile-native-chat-unconfirmed-sends'
 import { timeoutForDeadline } from '../../agent-session/mobile-structured-agent-session-rpc'
 import { reportMobileMessageTooLong } from './mobile-message-too-long'
 import {
+  mobileStructuredMessageText,
   prepareMobileStructuredSendBody,
   type StructuredMobileSendAttachment
 } from './mobile-structured-send-body'
@@ -53,6 +55,7 @@ async function tryMobileStructuredHostGoal(args: {
   text: string
   sendAttachments: readonly StructuredMobileSendAttachment[]
   hasAttachments: boolean
+  pickedSkill: boolean
   intent: MobileNativeChatSendIntent | undefined
   willSwitchAgent: boolean
   currentFence: number | null
@@ -73,6 +76,7 @@ async function tryMobileStructuredHostGoal(args: {
   // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.
   const typedGoal =
     hasAttachments &&
+    !args.pickedSkill &&
     Boolean(setGoalObjective) &&
     !intent?.message &&
     !willSwitchAgent &&
@@ -211,7 +215,9 @@ export function useMobileStructuredSendWithOutcome(args: {
       }
       const sendAttachments = attachments ?? []
       const hasAttachments = Boolean(sendAttachments.length || images?.length)
+      const skills = hostSupport?.sendSkills ? (pickedSkills ?? []) : []
       const goal = await tryMobileStructuredHostGoal({
+        pickedSkill: agent === 'codex' && hasLeadingSkill(text, pickedSkills ?? []),
         text,
         sendAttachments,
         hasAttachments,
@@ -224,11 +230,13 @@ export function useMobileStructuredSendWithOutcome(args: {
         return goal.outcome
       }
       const { objective } = goal
-      const messageText = objective === null ? text : `/goal ${objective}`
+      const fallback = skills.length ? [] : pickedSkills
+      const messageText = mobileStructuredMessageText(agent, text, objective, fallback)
       const parsedInteraction =
         objective === null && !intent?.message && !willSwitchAgent && currentFence !== null
           ? parseAgentSessionInteractionCommand(agent ?? '', messageText)
           : null
+      const pickedSkill = hasLeadingSkill(messageText, skills)
       const pickedModeSkill =
         parsedInteraction !== null &&
         (intent?.skillOrigin?.toLowerCase() === parsedInteraction.token ||
@@ -238,6 +246,7 @@ export function useMobileStructuredSendWithOutcome(args: {
           ) === true)
       const interactionModePrefix =
         parsedInteraction?.prompt &&
+        !pickedSkill &&
         !pickedModeSkill &&
         controller.snapshot.some((entry) => entry.id === 'interactionMode')
           ? parsedInteraction
@@ -272,6 +281,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         })
       // A command needs the chat's fence; without one (its host away) the words go as a message.
       const commandOutcome =
+        pickedSkill ||
         pickedModeSkill ||
         intent?.message ||
         willSwitchAgent ||
@@ -285,10 +295,9 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (interactionModePrefix && commandPending.current) {
         return 'rejected'
       }
-      const skills = a.hostSupport?.sendSkills === true ? (pickedSkills ?? []) : []
       const prepared = prepareMobileStructuredSendBody(
         interactionModePrefix ? interactionModePrefix.prompt : messageText,
-        sendAttachments,
+        attachments ?? [],
         skills
       )
       if (!prepared.ok) {

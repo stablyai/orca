@@ -256,7 +256,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     })
 
     // What every send does to the box once it takes the draft.
-    const draftEdits = { setDraft, setCaret, clearSkillOrigin: picker.clearSkillOrigin }
+    const { clearSkillOrigin, typedSkill, classifySend } = picker
+    const draftEdits = { setDraft, setCaret, clearSkillOrigin, typedSkill, classifySend }
     const sendStructured = useNativeChatStructuredComposerSend({
       agent,
       draftScopeKey,
@@ -264,7 +265,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       structuredTransport,
       isComposing: imeEnterGesture.isComposing,
       composingSubmissionRef,
-      classifySend: picker.classifySend,
       ...draftEdits
     })
 
@@ -284,7 +284,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       launchDraft: launchSeed?.launchDraft,
       launchDraftResolved: launchSeed?.launchDraftResolved === true,
-      classifySend: picker.classifySend,
       onOptimisticSend,
       optimisticSendOutcome,
       terminalTabId

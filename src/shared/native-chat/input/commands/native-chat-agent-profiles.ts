@@ -9,6 +9,8 @@ import {
 
 export type NativeChatAgentProfile = {
   skillPrefix: '$' | '/'
+  /** The chat picker inserts slash skill references while the agent still accepts its own sigil. */
+  slashSkillPicker?: true
   /** OpenCode 2 reads OpenCode's folders, so this can differ from the agent. */
   skillSourceOwner: AgentType
   /** The agent reports and invokes each skill under this prefix, e.g. Pi's `skill:<name>`. */
@@ -50,6 +52,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   Partial<Record<AgentType, NativeChatAgentProfile | null>> = {
   codex: {
     skillPrefix: '$',
+    slashSkillPicker: true,
     skillSourceOwner: 'codex',
     // App-server has no slash parser; the model owns goal tools and receives /goal objectives as prose.
     textDrivenCommands: ['goal']
@@ -248,6 +251,17 @@ export function getNativeChatAgentProfile(
   agent: AgentType | null | undefined
 ): NativeChatAgentProfile | null {
   return agent ? (NATIVE_CHAT_AGENT_PROFILES[agent] ?? null) : null
+}
+
+/** Terminal sessions use the CLI's own skill syntax. */
+export function getNativeChatComposerProfile(
+  agent: AgentType | null | undefined,
+  structured: boolean
+): NativeChatAgentProfile | null {
+  const profile = getNativeChatAgentProfile(agent)
+  return !structured && profile?.slashSkillPicker
+    ? { ...profile, slashSkillPicker: undefined }
+    : profile
 }
 
 /** Shared catalog for send/collision/envelope classification; Grok remains skills-only until its command catalog is verified. */
