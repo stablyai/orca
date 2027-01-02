@@ -38,7 +38,6 @@ export class SessionScannerServiceSearch {
   private enabled = false
   private epoch = 0
   private activeEpoch = 0
-  private initialSweepActive = false
   private coldCatchupPending = false
   private coldCatchupTimedOut = false
   private instance: SessionSearchInstance | null = null
@@ -64,7 +63,6 @@ export class SessionScannerServiceSearch {
       .catch((error: unknown) => {
         console.warn('[ai-vault-search]', error)
         if (this.epoch === epoch) {
-          this.initialSweepActive = false
           this.coldCatchupPending = false
           this.coldCatchupTimedOut = false
           this.onSearchState?.({
@@ -113,9 +111,6 @@ export class SessionScannerServiceSearch {
         }
       },
       onStatusSettled: (status) => {
-        if (status.lastSweepCompletedAt !== null) {
-          this.initialSweepActive = false
-        }
         this.coldCatchupPending = false
         this.coldCatchupTimedOut = false
         if (this.activeEpoch === this.epoch) {
@@ -128,12 +123,10 @@ export class SessionScannerServiceSearch {
       }
     })
     this.activeEpoch = epoch
-    this.initialSweepActive = init.settings.enabled
     this.coldCatchupPending = init.settings.enabled
     this.coldCatchupTimedOut = false
     await this.instance.apply(init.settings)
     if ((!init.settings.enabled || !this.instance.running) && this.epoch === epoch) {
-      this.initialSweepActive = false
       this.coldCatchupPending = false
       this.coldCatchupTimedOut = false
       this.onSearchState?.({
@@ -179,9 +172,7 @@ export class SessionScannerServiceSearch {
     }
     if (request.operation === 'searchReconcile') {
       await withinSessionSearchDeadline(
-        this.transition.then(() =>
-          this.instance?.reconcile(signal, { joinInitialSweep: this.initialSweepActive })
-        ),
+        this.transition.then(() => this.instance?.reconcile(signal)),
         signal
       )
       return { operation: 'searchReconcile', value: null }
@@ -250,7 +241,6 @@ export class SessionScannerServiceSearch {
   }
 
   private async closeInstance(): Promise<void> {
-    this.initialSweepActive = false
     this.coldCatchupPending = false
     this.coldCatchupTimedOut = false
     const retired = this.instance?.close()

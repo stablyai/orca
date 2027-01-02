@@ -246,7 +246,8 @@ export class SessionSearchIndexer {
     this.sweepNext = false
     this.drainNext = false
     this.passing = true
-    this.runningFull = full
+    // Only scheduled sweeps bypass quiet stat reuse; drain passes must not satisfy fresh checks.
+    this.runningFull = scheduled
     this.options.onPassStarted?.()
     let settled = false
     let queueFullSweep = false

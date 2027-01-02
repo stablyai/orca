@@ -7,6 +7,14 @@ import {
 } from '../ai-vault/scan-service/session-scanner-service-spawn'
 import type { SessionSearchService } from './session-search-service'
 
+function startReconcile(run: () => Promise<void>): Promise<void> {
+  try {
+    return Promise.resolve(run())
+  } catch (error) {
+    return Promise.reject(error)
+  }
+}
+
 /** Forward to the database-owning child, preserving query failures for the caller. */
 export function createChildSessionSearchService(
   calls = {
@@ -15,6 +23,7 @@ export function createChildSessionSearchService(
     reconcile: reconcileSessionSearchInService
   }
 ): SessionSearchService {
+  let inFlightReconcile: Promise<void> | null = null
   return {
     search: (request, hostScope) => calls.search(request, hostScope),
     status: async (): Promise<AiVaultSearchStatus> => {
@@ -24,9 +33,18 @@ export function createChildSessionSearchService(
         return unavailableSessionSearchStatus()
       }
     },
-    reconcile: async () => {
-      // A failed freshness wait leaves results stale; the next search reports availability.
-      await calls.reconcile().catch(() => undefined)
+    reconcile: () => {
+      if (!inFlightReconcile) {
+        const pending = startReconcile(() => calls.reconcile()).finally(() => {
+          if (inFlightReconcile === pending) {
+            inFlightReconcile = null
+          }
+        })
+        // Observe late rejections when all callers already timed out before settlement.
+        void pending.catch(() => undefined)
+        inFlightReconcile = pending
+      }
+      return inFlightReconcile
     }
   }
 }

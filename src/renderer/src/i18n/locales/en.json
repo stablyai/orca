@@ -28633,7 +28633,9 @@
       },
       "consentTranscriptIndex": "Search matches session details and message previews. To search full conversations, enable full-text search (indexes local transcripts, unredacted). Paired devices can search them too.",
       "noMatchesToShow": "No matching sessions to show.",
-      "titleMatchesOnly": "No full-text matches. Showing sessions whose title or details match."
+      "titleMatchesOnly": "No full-text matches. Showing sessions whose title or details match.",
+      "refreshing": "Checking for recent changes…",
+      "catchingUp": "Recent changes may not appear yet."
     }
   },
   "sessionHistory": {

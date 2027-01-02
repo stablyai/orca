@@ -108,7 +108,7 @@ export async function searchSessionService(
       ? { kind: 'resolved' as const, paths: [''] }
       : hostScope
   const freshness =
-    request.freshness === 'wait-until-current'
+    request.freshness === 'wait-until-current' && request.cursor === undefined
       ? await reconcileWithin(current, freshnessTimeoutMs)
       : false
   const result = AiVaultSearchResponseSchema.parse(
@@ -162,9 +162,13 @@ async function reconcileWithin(current: SessionSearchService, timeoutMs: number)
     return await Promise.race([
       Promise.resolve()
         .then(() => current.reconcile())
-        .then(() => false),
+        .then(
+          () => false,
+          () => true
+        ),
       new Promise<boolean>((resolve) => {
         timer = setTimeout(() => resolve(true), timeoutMs)
+        timer.unref?.()
       })
     ])
   } finally {

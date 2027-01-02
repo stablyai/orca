@@ -96,8 +96,12 @@ export async function searchAllExecutionHosts(
 
 /** Every leg answers in the merged order; the cursor and debug are this merge's own. */
 function legRequest(request: AiVaultSearchRequest, sort: MergedSort): AiVaultSearchRequest {
-  const { cursor: _cursor, debug: _debug, ...rest } = request
-  return { ...rest, filters: { ...request.filters, sort } }
+  const { cursor, debug: _debug, freshness, ...rest } = request
+  return {
+    ...rest,
+    ...(cursor === undefined && freshness !== undefined ? { freshness } : {}),
+    filters: { ...request.filters, sort }
+  }
 }
 
 function newHostWalk(leg: SessionSearchHostLeg, request: AiVaultSearchRequest): HostWalk {
@@ -141,8 +145,9 @@ async function fetchHostPage(walk: HostWalk, entry: MergedSearchCursorEntry | nu
   let response: AiVaultSearchResponse
   try {
     const { cursor } = walk
+    const { freshness: _freshness, ...continuationRequest } = walk.request
     response = await withLegTimeout(
-      walk.leg.search(cursor === null ? walk.request : { ...walk.request, cursor }),
+      walk.leg.search(cursor === null ? walk.request : { ...continuationRequest, cursor }),
       walk.leg.timeoutMs
     )
   } catch (error) {

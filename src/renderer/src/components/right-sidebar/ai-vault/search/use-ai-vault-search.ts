@@ -51,39 +51,122 @@ type SearchPage = {
   loading: boolean
 }
 
+const sortedAgentKey = (agents: readonly string[]) => [...new Set(agents)].sort().join('\0')
+
+function buildSearchScopeKey(
+  request: AiVaultSearchRequest | null,
+  scope: ExecutionHostScope | null,
+  policyKey: string,
+  agentKey?: string
+): string | null {
+  if (!request || !scope) {
+    return null
+  }
+  const { agents, ...rest } = request.filters ?? {}
+  const filterKey = agentKey ?? (agents ? sortedAgentKey(agents) : '*')
+  return JSON.stringify([
+    scope,
+    policyKey,
+    request.query,
+    request.scope ?? null,
+    filterKey,
+    rest,
+    request.within ?? null
+  ])
+}
+
+function outboundSearchRequest(
+  request: AiVaultSearchRequest,
+  cursor?: string,
+  fresh = false
+): AiVaultSearchRequest {
+  const { cursor: _cursor, freshness: _freshness, ...base } = request
+  return cursor ? { ...base, cursor } : fresh ? { ...base, freshness: 'wait-until-current' } : base
+}
+
+function nextSearchPage(
+  previous: SearchPage | null,
+  identity: SearchIdentity,
+  response: AiVaultSearchResponse,
+  append: boolean
+): SearchPage {
+  const earlier = append && previous?.identity === identity ? previous : null
+  const results = response.kind === 'results' ? response.hits : null
+  return {
+    identity,
+    hits: results ? (earlier ? appendSearchPage(earlier.hits, results) : results) : [],
+    received: {
+      hits: (earlier?.received.hits ?? false) || (results?.length ?? 0) > 0,
+      text:
+        (earlier?.received.text ?? false) ||
+        (results?.some((hit) => hit.evidence !== null) ?? false)
+    },
+    response,
+    error: false,
+    loading: false
+  }
+}
+
 export function useAiVaultSearch(
   request: AiVaultSearchRequest | null,
   scope: ExecutionHostScope | null,
   policyKey: string,
   debounceMs = 250,
   /** Sends one page if it is still wanted then; memoize it, since a new one searches again. */
-  send?: AiVaultSearchSend
+  send?: AiVaultSearchSend,
+  userAgentFilterKey?: string
 ) {
   const associations = useAiVaultAssociationObservation(request ? scope : null)
   const [page, setPage] = useState<SearchPage | null>(null)
   const [revision, setRevision] = useState(0)
+  const [catchingUpKey, setCatchingUpKey] = useState<string | null>(null)
+  const [refreshingKey, setRefreshingKey] = useState<string | null>(null)
   const loadPage = useRef<((cursor: string) => void) | null>(null)
+  const runFresh = useRef<(() => void) | null>(null)
+  const carryFreshRef = useRef<string | null>(null)
+  const searchKey = useMemo(
+    () => buildSearchScopeKey(request, scope, policyKey, userAgentFilterKey),
+    [request, scope, policyKey, userAgentFilterKey]
+  )
   const identity = useMemo(
     () => ({ request, scope, policyKey, revision }),
     [request, scope, policyKey, revision]
   )
 
+  useEffect(
+    () => () => {
+      carryFreshRef.current = null
+      setCatchingUpKey(null)
+      setRefreshingKey(null)
+    },
+    [searchKey]
+  )
+
   useEffect(() => {
     const { request, scope } = identity
-    if (!request || !scope) {
+    if (!request || !scope || !searchKey) {
       return
     }
     let cancelled = false
     let pending = false
-    let followUp = false
+    let pendingFresh = false
+    let followUp: 'indexed' | 'fresh' | null = null
     let started = false
+    let timer: ReturnType<typeof setTimeout> | undefined
     const searchSessions: AiVaultSearchSend = send ?? window.api.aiVault.searchSessions
     const isWanted = (): boolean => !cancelled
-    async function run(cursor?: string) {
-      if (pending || cancelled || !request || !scope) {
+    async function run(cursor?: string, fresh = false, keepRefreshing = false) {
+      if (cancelled || !request || !scope || !searchKey) {
+        return
+      }
+      if (pending) {
+        if (fresh && !pendingFresh) {
+          followUp = 'fresh'
+        }
         return
       }
       pending = true
+      pendingFresh = fresh
       started = true
       const revision = associations.getSnapshot()
       const isCurrent = () => !cancelled && revision === associations.getSnapshot()
@@ -92,36 +175,33 @@ export function useAiVaultSearch(
         previous?.identity === identity ? { ...previous, error: false, loading: true } : previous
       )
       try {
-        let response = await searchSessions({ ...request, cursor }, scope, isWanted)
+        let response = await searchSessions(
+          outboundSearchRequest(request, cursor, fresh),
+          scope,
+          isWanted
+        )
         let append = Boolean(cursor)
+        if (cancelled) {
+          return
+        }
+        if (fresh && response.kind === 'results') {
+          setCatchingUpKey(response.truncated.freshness ? searchKey : null)
+        }
         if (!isCurrent()) {
           return
         }
         if (response.kind === 'stale-cursor') {
           append = false
-          response = await searchSessions(request, scope, isWanted)
+          response = await searchSessions(outboundSearchRequest(request), scope, isWanted)
         }
         if (!isCurrent()) {
           return
         }
-        setPage((previous) => {
-          const earlier = append && previous?.identity === identity ? previous : null
-          const results = response.kind === 'results' ? response.hits : null
-          return {
-            identity,
-            hits: results ? (earlier ? appendSearchPage(earlier.hits, results) : results) : [],
-            received: {
-              hits: (earlier?.received.hits ?? false) || (results?.length ?? 0) > 0,
-              text:
-                (earlier?.received.text ?? false) ||
-                (results?.some((hit) => hit.evidence !== null) ?? false)
-            },
-            response,
-            error: false,
-            loading: false
-          }
-        })
+        setPage((previous) => nextSearchPage(previous, identity, response, append))
       } catch {
+        if (!cancelled && fresh) {
+          setCatchingUpKey(searchKey)
+        }
         if (isCurrent()) {
           setPage((previous) => ({
             identity,
@@ -134,33 +214,55 @@ export function useAiVaultSearch(
           }))
         }
       } finally {
+        const holdRefreshing = pendingFresh || keepRefreshing
         pending = false
+        pendingFresh = false
         if (followUp && !cancelled) {
-          followUp = false
-          void run()
+          const nextFresh = followUp === 'fresh'
+          followUp = null
+          void run(undefined, nextFresh, holdRefreshing || nextFresh)
+        } else if (holdRefreshing && !cancelled) {
+          carryFreshRef.current = null
+          setRefreshingKey((previous) => (previous === searchKey ? null : previous))
         }
       }
     }
     loadPage.current = (cursor) => void run(cursor)
+    runFresh.current = () => {
+      clearTimeout(timer)
+      carryFreshRef.current = searchKey
+      setRefreshingKey(searchKey)
+      void run(undefined, true)
+    }
     const stop = associations.subscribe(() => {
       if (!started) {
         return
       }
-      if (pending) {
-        followUp = true
-      } else {
+      if (!pending) {
         void run()
+        return
+      }
+      if (followUp === null) {
+        followUp = 'indexed'
       }
     })
-    const timer = setTimeout(() => void run(), debounceMs)
+    if (carryFreshRef.current === searchKey) {
+      void run(undefined, true)
+    } else {
+      timer = setTimeout(() => void run(), debounceMs)
+    }
     return () => {
       cancelled = true
-      followUp = false
+      followUp = null
       stop()
       loadPage.current = null
+      runFresh.current = null
       clearTimeout(timer)
+      if (carryFreshRef.current !== searchKey) {
+        setRefreshingKey((previous) => (previous === searchKey ? null : previous))
+      }
     }
-  }, [identity, associations, debounceMs, send])
+  }, [identity, associations, debounceMs, send, searchKey])
 
   // Leaving search drops its hits so returning cannot revive another request's results or cursor.
   if (page && !(request && scope)) {
@@ -187,12 +289,18 @@ export function useAiVaultSearch(
       aiVaultSearchQueryHasWords(shown.identity.request?.query ?? ''),
     error: current?.error ?? false,
     loading: Boolean(request && scope && (!current || current.loading)),
+    refreshing: searchKey !== null && refreshingKey === searchKey,
+    catchingUp: searchKey !== null && catchingUpKey === searchKey,
     removeHit: (hit: AiVaultSearchHit) =>
       setPage(
         (previous) =>
           previous && { ...previous, hits: previous.hits.filter((entry) => entry !== hit) }
       ),
-    retry: () => setRevision((value) => value + 1),
+    refresh: () => runFresh.current?.(),
+    retry: () => {
+      carryFreshRef.current = null
+      setRevision((value) => value + 1)
+    },
     loadMore: () => {
       if (current?.response?.kind === 'results' && current.response.page.cursor) {
         loadPage.current?.(current.response.page.cursor)
@@ -236,8 +344,14 @@ export function useAiVaultPanelSearch(
   {
     sort,
     submitted,
-    allAgentsSelected = false
-  }: { sort: AiVaultSearchSort; submitted: boolean; allAgentsSelected?: boolean }
+    allAgentsSelected = false,
+    agentFilter
+  }: {
+    sort: AiVaultSearchSort
+    submitted: boolean
+    allAgentsSelected?: boolean
+    agentFilter?: { agents: readonly AiVaultAgent[]; disabledAgents: readonly AiVaultAgent[] }
+  }
 ) {
   const settings = useAppStoreKey('settings', (settings) => settings?.aiVaultSearch)
   const policy = resolveAiVaultSearchSettings({ aiVaultSearch: settings })
@@ -264,15 +378,30 @@ export function useAiVaultPanelSearch(
   const titleOnly =
     scope !== null && scope !== ALL_EXECUTION_HOSTS_SCOPE && titleOnlyScope === scope
   const searching = hasQuery && !needsLocalConsent && !titleOnly
+  const canonicalAgentsKey = sortedAgentKey(agents)
+  const canonicalAgents = useMemo<AiVaultAgent[]>(
+    () => (canonicalAgentsKey ? canonicalAgentsKey.split('\0') : []),
+    [canonicalAgentsKey]
+  )
+  const filterAgents = allAgentsSelected ? null : canonicalAgents
+  const userAgentFilterKey = agentFilter
+    ? JSON.stringify([
+        allAgentsSelected,
+        sortedAgentKey(agentFilter.agents),
+        sortedAgentKey(agentFilter.disabledAgents)
+      ])
+    : allAgentsSelected
+      ? '*'
+      : canonicalAgentsKey
   // Callers must memoize within; new objects restart the search before it can settle.
   const request = useMemo(() => {
-    if (!(searching && scope && agents.length > 0)) {
+    if (!(searching && scope && canonicalAgents.length > 0)) {
       return null
     }
     // Tab names live on this client only, so it tells the host which sessions they match.
-    const namedSessions = terminalSessionsNamed(trimmed, host, agents)
+    const namedSessions = terminalSessionsNamed(trimmed, host, canonicalAgents)
     const filters = {
-      ...(allAgentsSelected ? {} : { agents: [...agents] }),
+      ...(filterAgents ? { agents: filterAgents } : {}),
       ...(sort === 'relevance' ? {} : { sort })
     }
     return {
@@ -281,8 +410,15 @@ export function useAiVaultPanelSearch(
       ...(within ? { within } : {}),
       ...(namedSessions.length > 0 ? { namedSessions } : {})
     }
-  }, [searching, scope, agents, allAgentsSelected, trimmed, within, sort, host])
-  const search = useAiVaultSearch(request, scope, policyKey, undebouncedFor ? 0 : undefined)
+  }, [searching, scope, canonicalAgents, filterAgents, trimmed, within, sort, host])
+  const search = useAiVaultSearch(
+    request,
+    scope,
+    policyKey,
+    undebouncedFor ? 0 : undefined,
+    undefined,
+    userAgentFilterKey
+  )
   const hostSearchOff =
     search.response?.kind === 'unavailable' &&
     TITLE_ONLY_UNAVAILABLE_REASONS.has(search.response.reason)

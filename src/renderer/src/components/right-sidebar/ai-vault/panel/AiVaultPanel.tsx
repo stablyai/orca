@@ -248,7 +248,8 @@ export default function AiVaultPanel({
     {
       sort: searchSort,
       submitted: querySubmitted,
-      allAgentsSelected: searchFilter.allAgentsSelected
+      allAgentsSelected: searchFilter.allAgentsSelected,
+      agentFilter: { agents, disabledAgents }
     }
   )
   const { searching, searchHits } = search
@@ -382,6 +383,7 @@ export default function AiVaultPanel({
       <AiVaultPanelHeader
         query={query}
         searching={searching}
+        refreshing={searching && search.refreshing}
         loading={searching ? search.loading : loading}
         activeWorktreePath={activeWorktreePath}
         activeProjectKey={activeProjectKey}
@@ -408,7 +410,7 @@ export default function AiVaultPanel({
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
         onSessionLimitChange={setSessionLimit}
         onReset={() => resetViewOptions(allAvailableAgents)}
-        onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}
+        onRefresh={() => (searching ? search.refresh() : void refresh({ force: true }))}
       />
 
       {stripProgress ? <AiVaultScanProgressStrip {...stripProgress} /> : null}
@@ -437,6 +439,7 @@ export default function AiVaultPanel({
         noAgents={effectiveAgents.length === 0}
         listed={counts.all > 0}
         listIncomplete={refreshing && !searching}
+        returnFocusRef={searchInputRef}
       >
         {hiddenByKind ? (
           <EmptySessionKind sessionKind={sessionKind} onSessionKindChange={setSessionKind} />
@@ -457,7 +460,7 @@ export default function AiVaultPanel({
               collapsedGroups={collapsedGroups}
               loading={searching ? search.loading : loading}
               scopePending={!searching && scopePending}
-              scanProgressShown={stripProgress !== null}
+              scanProgressShown={searching || stripProgress !== null}
               sessionsCount={searching ? filteredSessions.length : loadedCount}
               filteredSessionsCount={filteredSessions.length}
               noAgentsSelected={effectiveAgents.length === 0}
