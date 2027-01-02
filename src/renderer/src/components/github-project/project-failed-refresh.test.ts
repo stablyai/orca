@@ -2,12 +2,14 @@
 // A refresh that fails must never take away what someone is typing into a project cell.
 import { createElement } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { registerWorkspaceHttpLinkBrowserOpener } from '@/lib/browser/navigation/http-link-routing'
 import { useAppStore } from '@/store/index'
 import type { GhAuthDiagnostic } from '#shared/github/accounts/auth-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { projectRelationsTableFixture } from '#shared/github/projects/project-relations.test-fixture'
 import type {
   GetProjectViewTableResult,
@@ -178,6 +180,34 @@ it('keeps a half-typed cell while copying the login command and retrying signed 
   await screen.findByText('You’re not signed in to GitHub via `gh`.')
 
   expect(document.activeElement).toBe(input)
+  expect(input.value).toBe('half-typed note')
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('opens Docs outside Orca so a half-typed cell stays open', async () => {
+  const openedInOrca: string[] = []
+  const openedOutside: string[] = []
+  registerWorkspaceHttpLinkBrowserOpener(async ({ url }) => void openedInOrca.push(url))
+  onTestFinished(() => registerWorkspaceHttpLinkBrowserOpener(null))
+  Object.assign(window.api, {
+    shell: { openUrl: async (url: string) => void openedOutside.push(url) }
+  })
+  window.api.gh.diagnoseAuth = async () => ({ ...diagnostic, ghAvailable: false })
+  useAppStore.setState((state) => ({
+    activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+    settings: { ...state.settings!, openLinksInApp: true }
+  }))
+  await openProject()
+  const input = await typeInCell('old note', 'Notes', 'half-typed note')
+  failure = { type: 'auth_required', message: 'gh missing' }
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+
+  await screen.findByRole('button', { name: 'Docs' })
+  await pressWithMouse('Docs')
+
+  expect(openedInOrca).toEqual([])
+  expect(openedOutside).toEqual(['https://cli.github.com/'])
+  expect(screen.getByLabelText('Notes')).toBe(input)
   expect(input.value).toBe('half-typed note')
   expect(save).not.toHaveBeenCalled()
 })

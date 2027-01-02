@@ -53,7 +53,7 @@ export function ProjectRefreshFailedNotice({
               type="button"
               variant="ghost"
               size="xs"
-              onClick={(event) => openAppHttpLink(action.docsUrl, { event })}
+              onClick={() => openAppHttpLink(action.docsUrl, { destination: 'system' })}
             >
               <ExternalLink />
               {t('auto.components.github.project.GhAuthErrorHelp.baa006f9af', 'Docs')}
