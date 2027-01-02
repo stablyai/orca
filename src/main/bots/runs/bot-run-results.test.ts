@@ -167,6 +167,13 @@ describe('deliverBotRunResult status table', () => {
       status: 'completed'
     },
     {
+      name: 'a deployment whose rule was changed to none before it started',
+      kind: 'deploy_finished',
+      subject: undefined,
+      now: 'none',
+      status: 'completed'
+    },
+    {
       name: 'a pull request the cloud bound no thread for',
       kind: 'pr_merged',
       subject: 'acme/web#8',
@@ -174,7 +181,7 @@ describe('deliverBotRunResult status table', () => {
     }
   ])(
     'answers in the thread or in the Chat, also after a restart: $name',
-    async ({ kind, subject, status }) => {
+    async ({ kind, subject, now = 'thread', status }) => {
       const send = { sessionId: 's-1', clientMessageId: 'm-1', fingerprint: 'f' }
       const h = harness()
       const dispatch = createBotAutomationDispatcher(
@@ -211,7 +218,7 @@ describe('deliverBotRunResult status table', () => {
         name: 'Deploys',
         prompt: 'Check it.',
         dtstart: 1,
-        bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' }
+        bot: { botId: BOT.id, runsIn: 'new', resultsTo: now }
       } as Automation
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher and the observer read only these run fields.
       const run = {
