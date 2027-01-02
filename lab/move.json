@@ -6,33 +6,41 @@
     "copy": "ready",
     "slow": "",
     "nocopy": "0 1",
+    "drop": "",
+    "hold": "",
     "minutes": 25
   },
   {
-    "name": "322-323-328-first-nocopy",
-    "versions": "1.4.322 1.4.323 1.4.328",
-    "plan": "oneway",
-    "copy": "ready",
-    "slow": "",
-    "nocopy": "0",
-    "minutes": 25
-  },
-  {
-    "name": "328-329-nocopy",
-    "versions": "1.4.328 1.4.329",
+    "name": "322-323-329-nocopy-drop",
+    "versions": "1.4.322 1.4.323 1.4.329",
     "plan": "oneway",
     "copy": "ready",
     "slow": "",
     "nocopy": "0 1",
+    "drop": "1",
+    "hold": "",
     "minutes": 25
   },
   {
-    "name": "329-rc-nocopy",
+    "name": "322-323-329-nocopy-drop-hold",
+    "versions": "1.4.322 1.4.323 1.4.329",
+    "plan": "oneway",
+    "copy": "ready",
+    "slow": "",
+    "nocopy": "0 1",
+    "drop": "1",
+    "hold": "1",
+    "minutes": 25
+  },
+  {
+    "name": "329-rc-nocopy-drop",
     "versions": "1.4.329 1.4.330-hourly.202701012101 1.4.330-hourly.202701020101",
     "plan": "oneway",
     "copy": "ready",
     "slow": "",
     "nocopy": "0 1",
+    "drop": "1",
+    "hold": "",
     "minutes": 25
   }
 ]

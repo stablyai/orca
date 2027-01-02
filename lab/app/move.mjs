@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import * as d from './drive.mjs'
 import * as k from './kind.mjs'
-const { FILES, PLAN, COPY, SLOW, APPFILE, MINUTES, NOCOPY = '' } = process.env,
+const { FILES, PLAN, COPY, SLOW, APPFILE, MINUTES, NOCOPY = '', DROP, HOLD } = process.env,
   files = FILES.split(' '),
   kept = files.map((_, i) => `${d.HOME}/kept-${i}.AppImage`),
   end = Date.now() + +MINUTES * 60000,
@@ -114,6 +114,7 @@ const slow = (on) => {
   )
   d.must(x.ok, x.err)
 }
+const held = new Set()
 let n = 0,
   bad = 0
 while (Date.now() < end) {
@@ -130,9 +131,19 @@ while (Date.now() < end) {
       fs.rmSync(copyOf[to], { recursive: true, force: true })
     }
     r.was = who()
+    if (HOLD) {
+      for (const p of d.daemon().hosts.filter((h) => !held.has(h.pid))) {
+        held.add(p.pid)
+        const f = `${d.OUT}/hold-${p.pid}`
+        r.held = sh(
+          `setsid python3 -I ${d.HERE}/hold.py ${p.pid} > ${f} 2>&1 < /dev/null & sleep 1; cat ${f}`,
+          false
+        )
+      }
+    }
     const shells = d.pids(),
       a = d.tick()
-    if (SLOW) {
+    if (SLOW || DROP) {
       k.dropCaches()
     }
     slow(true)
