@@ -6,10 +6,12 @@ import {
 } from '#shared/execution-host/execution-host'
 import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
 import { getHostRepo, getReposById } from '#shared/project/catalog/project-compatibility-merge'
+import { getProjectSetupExecutionSurface } from '#shared/project/grouping/project-grouping-settings'
 import { compareDisplayName } from '#shared/worktree/display-name-order'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useTranslate } from '@/i18n/use-translate'
+import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   Select,
@@ -84,6 +86,32 @@ export function BotProjectBindingGroup({
         .sort((left, right) => compareDisplayName(left.displayName, right.displayName)),
     [bot.hostId, boundProjectId, hostProjects, projectHostSetups, repos, shared?.projects]
   )
+  // Shared bot choices omit the owner's paths. A matching id in the viewer's store is unrelated.
+  const pathProject = shared === null && ready ? boundProject : null
+  const projectPaths = useMemo(() => {
+    if (!pathProject) {
+      return []
+    }
+    const { setups } = getProjectHostSetupProjectionFromState({
+      repos,
+      projects: storeProjects,
+      projectHostSetups
+    })
+    const paths = new Set<string>()
+    for (const setup of setups) {
+      if (
+        setup.projectId === pathProject.id &&
+        // A paired host can also own a checkout on a nested SSH target.
+        setup.hostId === bot.hostId &&
+        getProjectSetupExecutionSurface(setup) === bot.hostId &&
+        setup.setupState === 'ready' &&
+        setup.path
+      ) {
+        paths.add(setup.path)
+      }
+    }
+    return [...paths]
+  }, [pathProject, bot.hostId, repos, storeProjects, projectHostSetups])
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
@@ -141,6 +169,19 @@ export function BotProjectBindingGroup({
       <SettingsInsetRow
         icon={<FolderKanban />}
         title={t('bots.settingsView.project', 'Project')}
+        detail={
+          projectPaths.length > 0
+            ? projectPaths.map((path) => (
+                <span
+                  key={path}
+                  className="block select-text whitespace-pre-wrap [overflow-wrap:anywhere]"
+                >
+                  {path}
+                </span>
+              ))
+            : null
+        }
+        wrapDetail
         wrapEnd="select"
         end={
           <Select
