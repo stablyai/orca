@@ -228,7 +228,7 @@ export class RuntimeBrowserProfiles {
   }
 
   async browserProfileList(): Promise<BrowserProfileListResult> {
-    const { profiles, complete } = browserSessionRegistry.listProfilesWithStatus()
+    const { profiles, complete } = await browserSessionRegistry.listProfilesWithStatus()
     return {
       profiles,
       profilesComplete: complete,

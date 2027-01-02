@@ -123,6 +123,7 @@ type ProfileListFetchResult = void | {
 type ActiveProfileListing = {
   removed: Set<string>
   promise: Promise<ProfileListFetchResult>
+  supersededBy?: ActiveProfileListing
 }
 
 async function readLocalOrSshProfileListing(sshTargetId: string | null): Promise<{
@@ -188,14 +189,21 @@ export function createBrowserProfileListActions(
       }
       const removed = new Set<string>()
       const entry: ActiveProfileListing = { removed, promise: Promise.resolve(undefined) }
+      const previous = latestListingByHost.get(hostId)
+      if (previous) {
+        previous.supersededBy = entry
+      }
       latestListingByHost.set(hostId, entry)
       const isLatest = (): boolean => latestListingByHost.get(hostId) === entry
       const keep = (profiles: BrowserSessionProfile[]) =>
         removed.size ? profiles.filter((profile) => !removed.has(profile.id)) : profiles
-      // Wait for any newer in-flight listing for this host so callers never observe an unloaded store.
+      // Follow the superseding chain even after the winner leaves the active map, so callers receive its result.
       const followSuperseding = (): Promise<ProfileListFetchResult> | null => {
-        const current = latestListingByHost.get(hostId)
-        return current && current !== entry ? current.promise : null
+        let next = entry.supersededBy
+        while (next?.supersededBy) {
+          next = next.supersededBy
+        }
+        return next ? next.promise : null
       }
       const run = async (): Promise<ProfileListFetchResult> => {
         const parsedHostId = parseExecutionHostId(hostId)

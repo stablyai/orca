@@ -86,7 +86,7 @@ it('marks listings incomplete after a failed startup read and recovers once meta
     // Missing metadata file (fresh profile): conservative startup read returns false, listing is complete.
     browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
     expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
-    expect(browserSessionRegistry.listProfilesWithStatus()).toEqual({
+    expect(await browserSessionRegistry.listProfilesWithStatus()).toEqual({
       profiles: [expect.objectContaining({ id: 'default' })],
       complete: true
     })
@@ -95,7 +95,7 @@ it('marks listings incomplete after a failed startup read and recovers once meta
     mkdirSync(path)
     browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
     expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
-    expect(browserSessionRegistry.listProfilesWithStatus()).toEqual({
+    expect(await browserSessionRegistry.listProfilesWithStatus()).toEqual({
       profiles: [expect.objectContaining({ id: 'default' })],
       complete: false
     })
@@ -104,15 +104,25 @@ it('marks listings incomplete after a failed startup read and recovers once meta
     // Once the lock/read error clears, listing re-reads metadata and restores profiles + default.
     rmSync(path, { recursive: true })
     writeFileSync(path, JSON.stringify({ profiles: [work], defaultProfileId: work.id }))
-    const recovered = browserSessionRegistry.listProfilesWithStatus()
+    const recovered = await browserSessionRegistry.listProfilesWithStatus()
     expect(recovered.complete).toBe(true)
     expect(recovered.profiles.map((p) => p.id)).toEqual(['default', work.id])
     expect(browserSessionRegistry.getDefaultProfileId()).toBe(work.id)
     expect(onProfilesChanged).toHaveBeenCalledTimes(1)
 
     // Subsequent calls hit the fast path without firing extra change notifications.
-    expect(browserSessionRegistry.listProfilesWithStatus().complete).toBe(true)
+    expect((await browserSessionRegistry.listProfilesWithStatus()).complete).toBe(true)
     expect(onProfilesChanged).toHaveBeenCalledTimes(1)
+
+    // Recovering to an empty profile list still notifies because completeness flipped false -> true.
+    rmSync(path, { force: true })
+    mkdirSync(path)
+    browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
+    expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
+    rmSync(path, { recursive: true })
+    writeFileSync(path, JSON.stringify({ profiles: [] }))
+    expect((await browserSessionRegistry.listProfilesWithStatus()).complete).toBe(true)
+    expect(onProfilesChanged).toHaveBeenCalledTimes(2)
   } finally {
     browserSessionRegistry.onProfilesChanged = previousListener
     rmSync(profileDirectory, { recursive: true, force: true })

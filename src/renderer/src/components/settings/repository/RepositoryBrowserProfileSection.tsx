@@ -75,7 +75,11 @@ export function RepositoryBrowserProfileSection({
     ['browserSessionProfilesByHostId', 'browserSessionProfilesCompleteByHostId'],
     (state) => hasCompleteBrowserProfilesForHost(state, profileHostId)
   )
-  const unavailable = profileHostId !== LOCAL_EXECUTION_HOST_ID && profiles !== undefined && !loaded
+  const unavailable =
+    profiles !== undefined &&
+    !loaded &&
+    (profileHostId !== LOCAL_EXECUTION_HOST_ID ||
+      profiles.some((profile) => profile.id === 'default'))
   const pending = useAppStoreEntry('pendingBrowserProfileLists', profileHostId) ?? false
   const retryFocus = useRef<string | null>(null)
   const profileSelect = useRef<HTMLButtonElement>(null)

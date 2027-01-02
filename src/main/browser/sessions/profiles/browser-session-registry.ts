@@ -67,8 +67,10 @@ class BrowserSessionRegistry {
   private metadataPathOverride: string | null = null
   private defaultPartition = ORCA_BROWSER_PARTITION
   private defaultProfileId: string | null = null
+  private profileGeneration = 0
   private startupHydrationAttempted = false
   private persistedProfilesComplete = false
+  private recoveryInFlight: Promise<boolean> | null = null
   // Why: profiles change from IPC, the CLI and managed-profile owners; open windows and paired clients only learn of it here.
   onProfilesChanged: BrowserSessionProfileLifecycleContext['onProfilesChanged'] | null = null
   onProfileDeleted: ((profileId: string) => Promise<void>) | null = null
@@ -85,8 +87,10 @@ class BrowserSessionRegistry {
     this.profiles.clear()
     this.lazyInit.reset(options.allowUnreadKeychain === true)
     this.defaultProfileId = null
+    this.profileGeneration += 1
     this.startupHydrationAttempted = false
     this.persistedProfilesComplete = false
+    this.recoveryInFlight = null
     this.resetDefaultProfile(null)
   }
 
@@ -277,13 +281,41 @@ class BrowserSessionRegistry {
     this.profiles.get(profileId) ?? null
   listProfiles = (): BrowserSessionProfile[] => [...this.profiles.values()]
 
-  /** Re-reads persisted metadata once disk becomes readable after a failed startup read. */
-  retryHydrateIfIncomplete(): boolean {
+  /** Re-reads persisted metadata asynchronously once disk becomes readable after a failed startup read. */
+  retryHydrateIfIncomplete(): Promise<boolean> {
     if (!this.startupHydrationAttempted || this.persistedProfilesComplete) {
-      return false
+      return Promise.resolve(false)
     }
-    try {
-      const meta = this.loadPersistedMeta(true)
+    if (this.recoveryInFlight) {
+      return this.recoveryInFlight
+    }
+    const generation = this.profileGeneration
+    const { metadataPath, defaultPartition, activeOrcaProfileId } = this
+    const recovery = (async (): Promise<boolean> => {
+      const snapshot = await readBrowserSessionSnapshot(metadataPath, defaultPartition, 'startup')
+      if (generation !== this.profileGeneration || this.persistedProfilesComplete) {
+        return false
+      }
+      const { meta, profilesRead, fileMissing } = snapshot
+      if (!profilesRead && !fileMissing) {
+        return false
+      }
+      if (Object.keys(meta.pendingCookieImports).length > 0) {
+        const staging = await import('../../cookies/staging/browser-session-cookie-staging')
+        await staging
+          .applyPendingBrowserCookieImports({
+            metadataPath,
+            defaultPartition,
+            activeOrcaProfileId,
+            snapshot
+          })
+          .catch((error: unknown) =>
+            console.warn('[browser-session] Pending cookie replay failed:', error)
+          )
+        if (generation !== this.profileGeneration || this.persistedProfilesComplete) {
+          return false
+        }
+      }
       const previousCount = this.profiles.size
       const previousDefault = this.defaultProfileId
       const previousDefaultSource = this.getDefaultProfile().source
@@ -295,8 +327,9 @@ class BrowserSessionRegistry {
         this.syncDefaultProfileId(meta.defaultProfileId)
       }
       this.profiles.invalidateSessionIndex()
-      this.persistedProfilesComplete = hydrated
+      this.persistedProfilesComplete = hydrated && (profilesRead || fileMissing === true)
       if (
+        this.persistedProfilesComplete ||
         this.profiles.size !== previousCount ||
         this.defaultProfileId !== previousDefault ||
         this.getDefaultProfile().source !== previousDefaultSource
@@ -304,14 +337,21 @@ class BrowserSessionRegistry {
         this.onProfilesChanged?.()
       }
       return true
-    } catch {
-      return false
-    }
+    })().finally(() => {
+      if (this.recoveryInFlight === recovery) {
+        this.recoveryInFlight = null
+      }
+    })
+    this.recoveryInFlight = recovery
+    return recovery
   }
 
   /** Lists profiles alongside whether persisted profile metadata was completely read. */
-  listProfilesWithStatus(): { profiles: BrowserSessionProfile[]; complete: boolean } {
-    this.retryHydrateIfIncomplete()
+  async listProfilesWithStatus(): Promise<{
+    profiles: BrowserSessionProfile[]
+    complete: boolean
+  }> {
+    await this.retryHydrateIfIncomplete()
     return {
       profiles: this.listProfiles(),
       complete: this.persistedProfilesComplete
