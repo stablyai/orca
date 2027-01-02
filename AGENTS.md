@@ -80,6 +80,10 @@ Every change must consider these areas:
 
 # Footguns
 
+## Dependency patches
+
+When you add, change or drop a patch in `config/patches`, update its entry in [`config/patches/README.md`](./config/patches/README.md).
+
 ## Git / GitHub
 
 If changing code around `git`, `gh`, source-control, or review behavior read [`docs/agents-md-refs/git-workflow.md`](./docs/agents-md-refs/git-workflow.md).
