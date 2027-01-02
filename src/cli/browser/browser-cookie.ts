@@ -84,13 +84,14 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
       params
     )
     const set = result.result.set === true
-    printBrowserResult(result, json, () =>
-      set ? `Cookie "${name}" set` : `Failed to set cookie "${name}"`
+    printBrowserResult(
+      result,
+      json,
+      () => (set ? `Cookie "${name}" set` : `Failed to set cookie "${name}"`),
+      set
+        ? undefined
+        : { code: 'browser_cookie_not_set', message: 'The browser did not set the cookie.' }
     )
-    // A reported failure should stop shell chains like `orca browser cookie set ... && next`.
-    if (!set) {
-      process.exitCode = 1
-    }
   },
   'cookie delete': async ({ flags, client, cwd, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
@@ -109,12 +110,13 @@ export const BROWSER_COOKIE_HANDLERS: Record<string, CommandHandler> = {
       params
     )
     const deleted = result.result.deleted !== false
-    printBrowserResult(result, json, () =>
-      deleted ? `Cookie "${name}" deleted` : `No cookie "${name}" found`
+    printBrowserResult(
+      result,
+      json,
+      () => (deleted ? `Cookie "${name}" deleted` : `No cookie "${name}" found`),
+      deleted
+        ? undefined
+        : { code: 'browser_cookie_not_found', message: 'No matching cookie was found.' }
     )
-    // No matching cookie means nothing was deleted, so `cookie delete && next` stops.
-    if (!deleted) {
-      process.exitCode = 1
-    }
   }
 }

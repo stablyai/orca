@@ -161,13 +161,12 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       ...target
     })
     const closed = result.result.closed !== false
-    printBrowserResult(result, json, () =>
-      closed ? 'Tab closed' : 'No tab closed: Orca found no browser tab to close.'
+    printBrowserResult(
+      result,
+      json,
+      () => (closed ? 'Tab closed' : 'No tab closed: Orca found no browser tab to close.'),
+      closed ? undefined : { code: 'browser_no_tab', message: 'No browser tab was found to close.' }
     )
-    // A headless host reports closed: false when it found no page, so `tab close && next` stops.
-    if (!closed) {
-      process.exitCode = 1
-    }
   },
   exec: async ({ flags, client, cwd, json }) => {
     const command = getRequiredStringFlag(flags, 'command')

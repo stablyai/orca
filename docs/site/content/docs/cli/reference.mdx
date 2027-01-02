@@ -43,6 +43,8 @@ orca status --json
 
 Use `--json` when another tool will parse the result. Human-readable output is for quick terminal checks.
 
+For `terminal send`, `worktree rm`, `browser tab close`, `browser cookie set` and `browser cookie delete`, an unsuccessful action can still return a result. In that case the CLI exits 1 and prints `ok: false` with an error code and message. The original `result` stays available, including fields such as `result.closed`.
+
 ## Selectors
 
 Most commands accept selectors instead of requiring long IDs:
