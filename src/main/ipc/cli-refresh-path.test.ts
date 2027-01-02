@@ -288,6 +288,9 @@ it('leaves an older Windows forwarder for Register until its folder is known to 
     expect(await call('cli:install')).toMatchObject({ state: 'installed', pathConfigured: true })
     expect(readFileSync(commandPath, 'utf8')).toContain('set "ORCA_CODE_PAGE="\r\n')
     expect(userPath.value).toBe(`C:\\Tools;${dirname(commandPath)}`)
+
+    writeFileSync(commandPath, olderForwarder)
+    expect(await call('cli:getInstallStatus')).toMatchObject({ state: 'installed' })
   }))
 
 it('reports a refreshed Windows forwarder as installed to a status read that saw the older one', () =>
@@ -332,7 +335,7 @@ it('does not bring back a Windows forwarder whose removal was queued first', () 
       await removal
       return replace(...args)
     })
-    const status = call('cli:getInstallStatus')
+    const status = call('cli:getInstallStatus').finally(() => releaseRemoval.resolve())
     expect(await removal).toMatchObject({ state: 'not_installed' })
     expect(await status).toMatchObject({ state: 'not_installed' })
     expect(existsSync(commandPath)).toBe(false)
