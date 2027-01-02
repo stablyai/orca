@@ -99,8 +99,7 @@ it('reports an applied Off as unsaved until a save lands; an empty update retrie
   failSave(new Error('disk full'))
   // The host already applied Off, so every client gets it back flagged rather than an error.
   await expect(off).resolves.toMatchObject({
-    deleteOrcaChatsWithWorkspace: false,
-    historyCleanupUnsaved: true
+    settings: { deleteOrcaChatsWithWorkspace: false, historyCleanupUnsaved: true }
   })
   expect(controller.get()).toMatchObject({
     deleteOrcaChatsWithWorkspace: false,
