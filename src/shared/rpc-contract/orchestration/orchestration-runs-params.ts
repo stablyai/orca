@@ -1,7 +1,26 @@
 import { z } from 'zod'
+import { RUN_CHECKPOINT_NOTE_LIMIT } from '../../orchestration/run-checkpoint'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalBoolean, OptionalString, requiredString } from '../rpc-param-primitives'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../orchestration/orchestration-run-pagination'
+
+function checkpointScope() {
+  return {
+    run: requiredString('Missing --run'),
+    callerTerminalHandle: OptionalString
+  }
+}
+
+export const CheckpointReadParams = lazyZodSchema(() => z.object(checkpointScope()))
+
+export const CheckpointSetParams = lazyZodSchema(() =>
+  z.object({
+    ...checkpointScope(),
+    ifRevision: z.number().int().nonnegative(),
+    note: z.string().max(RUN_CHECKPOINT_NOTE_LIMIT).trim().min(1),
+    taskId: z.string().min(1).optional()
+  })
+)
 
 export const RunCreateParams = lazyZodSchema(() =>
   z.object({

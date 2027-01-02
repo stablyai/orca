@@ -207,6 +207,10 @@ The first resolution is kept. Repeating it succeeds; a different resolution fail
 
 ## Recovery
 
+Use [coordinator handoffs](/docs/cli/reference#coordinator-handoffs) to save a note with `checkpoint set`, check the linked Task with `checkpoint show`, or review earlier notes with `checkpoint history`. A note records past instructions and grants no approval.
+
+After `run-use` takes over a Run, the CLI reads its handoff on supporting hosts. If that read fails, retry only `checkpoint show` with the same Run, caller and host. The takeover has already succeeded.
+
 ```bash
 orca orchestration dispatch-show --task <taskId>
 orca orchestration dispatch-show --task <taskId> --preamble

@@ -26,6 +26,7 @@ export type WorkerThreadRole =
   | 'orca-missing-path-look'
   | 'orca-opencode-sqlite-reader'
   | 'orca-orchestration-checkpoint'
+  | 'orca-run-handoff'
   | 'orca-orchestration-reader'
   | 'orca-plugin-transpile'
   | 'orca-plugin-worker-parent-watchdog'

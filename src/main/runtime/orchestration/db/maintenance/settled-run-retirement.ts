@@ -173,7 +173,7 @@ export function* retireSettledRun(
       yield 'before-delete'
       const from = next
       const step = runLifecycleWriteTransaction(db, 'orchestration_run_retention', () => {
-        if (anyPartySeenLive() || isRetiringRunWritten(orchestrationDb)) {
+        if (anyPartySeenLive() || isRetiringRunWritten(orchestrationDb, runId)) {
           return undefined
         }
         if (liveness.hasExternalHoldChange?.()) {
@@ -239,7 +239,7 @@ export function* retireSettledRun(
         if (
           anyPartyLive() ||
           anyPartySeenLive() ||
-          isRetiringRunWritten(orchestrationDb) ||
+          isRetiringRunWritten(orchestrationDb, runId) ||
           !isRetiredRun(db, runId) ||
           runParties(orchestrationDb, runId).some((party) => !parties.has(party))
         ) {

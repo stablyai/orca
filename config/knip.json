@@ -18,6 +18,7 @@
     "src/main/utility-worker-host/utility-worker-host-entry.ts",
     "src/main/agent-hooks/identity/agent-identity-worker-entry.ts",
     "src/main/bots/db-worker/bots-db-worker-entry.ts",
+    "src/main/runtime/orchestration/db/runs/run-handoff-entry.ts",
     "src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts",
     "src/main/network/page-metadata/page-metadata-worker-entry.ts",
     "src/main/ports/port-scan-command-worker-entry.ts",

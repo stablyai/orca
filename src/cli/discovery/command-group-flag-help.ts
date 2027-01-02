@@ -18,6 +18,17 @@ const COMMAND_GROUP_FLAG_HELP: readonly { group: string; flags: Record<string, s
     }
   },
   {
+    group: 'orchestration checkpoint',
+    flags: {
+      run: '--run <id>              Run whose handoff to read or replace',
+      'claude-session':
+        '--claude-session <uuid>  Read a matching Claude Code SessionStart event from stdin',
+      'if-revision': '--if-revision <n>      Revision returned by checkpoint show',
+      note: '--note <text>           Complete handoff, up to 4096 UTF-16 code units',
+      task: '--task <id>             Task in this Run to check when showing the handoff'
+    }
+  },
+  {
     group: 'orchestration',
     flags: {
       full: '--full                 Print the full record Orca returned instead of the concise view',

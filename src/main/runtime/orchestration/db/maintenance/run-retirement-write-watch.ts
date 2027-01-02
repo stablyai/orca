@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { projectionMutationTriggers } from '../projection-mutation-triggers'
+import { RETENTION_AGE } from './settled-run-retention'
 
 const table = 'run_retirement'
 // Trigger bodies may not qualify the tables they write; a TEMP trigger finds its TEMP tables first.
@@ -69,8 +70,8 @@ const WATCHED_TABLES = [
 
 const installed = new WeakSet<OrchestrationDb>()
 
-// Connection-local, so they see every write only because this connection is the database's one
-// writer; they roll back with their write, and nothing persists for older builds.
+// TEMP triggers track writes on this connection and roll back with them.
+// The handoff worker has its own connection, so its saves need the Run age check below.
 function install(db: OrchestrationDb): void {
   if (installed.has(db)) {
     return
@@ -107,9 +108,19 @@ export function isRetiringRunMailbox(db: OrchestrationDb, mailbox: string): bool
   return Boolean(db.db.prepare(`SELECT 1 FROM temp.${table}_tracked WHERE key = ?`).get(mailbox))
 }
 
-/** Whether anything wrote to the Run since the last `forgetRetiringRunWrites`. */
-export function isRetiringRunWritten(db: OrchestrationDb): boolean {
-  return Boolean(db.db.prepare(`SELECT 1 FROM temp.${table}_dirty LIMIT 1`).get())
+/** A handoff refreshes runs.updated_at in the same transaction as the note.
+ * Check it by Run id inside each delete transaction, before removing any more rows. */
+export function isRetiringRunWritten(db: OrchestrationDb, runId: string): boolean {
+  return Boolean(
+    db.db
+      .prepare(
+        `SELECT 1 FROM temp.${table}_dirty
+         UNION ALL
+         SELECT 1 FROM runs WHERE id = ? AND julianday(updated_at) > julianday('now', ?)
+         LIMIT 1`
+      )
+      .get(runId, RETENTION_AGE)
+  )
 }
 
 /** Retirement's own deletes mark the Run too; each step forgets them before it commits. */

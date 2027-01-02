@@ -38,6 +38,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'from', 'takeover-legacy', 'retry-request'],
     identityFlagRoles: { from: 'caller' },
     notes: [
+      'If the Run has a saved handoff, the CLI reads it after binding. A failed read does not undo the binding. Retry only checkpoint show.',
       'This binds the selected Run to you and unbinds you from every other Run you coordinate. To inspect a Run without changing its coordinator, use run-show --id <run_id>.',
       'If another terminal or chat held the Run, previousCoordinator names it with its liveness: live, exited, or unverifiable (its state is unknown). The Run moves to you in every case.',
       'A worker cannot bind its own or ancestor Run or use --takeover-legacy. --takeover-legacy must run in the live coordinator agent terminal it binds; it preserves existing worker assignments.'
@@ -64,6 +65,37 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     rootHelp: { section: 'Orchestration', order: -2 },
     usage: 'orca orchestration run-show --id <run_id> [--removed] [--cursor <cursor>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'removed', 'cursor']
+  },
+  {
+    path: ['orchestration', 'checkpoint', 'show'],
+    summary: 'Read the saved Run handoff alongside the current state of its linked Task',
+    usage:
+      'orca orchestration checkpoint show --run <id> [--from <handle>] [--json] | orca orchestration checkpoint show --run <id> --claude-session <uuid>',
+    allowedFlags: [...GLOBAL_FLAGS, 'run', 'from', 'claude-session'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'For an opt-in Claude Code SessionStart hook, --claude-session reads stdin and returns context only for compact or resume of that session. Omit --from, --full and --json.',
+      'Saved notes are historical context. Verify current instructions and approval before acting.'
+    ]
+  },
+  {
+    path: ['orchestration', 'checkpoint', 'set'],
+    summary: 'Replace the handoff for this Run if its revision still matches',
+    usage:
+      'orca orchestration checkpoint set --run <id> --if-revision <n> --note <text> [--task <id>] [--from <handle>] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'run', 'if-revision', 'note', 'task', 'from', 'retry-request'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'Use revision 0 for the first note. If the revision changed, read the latest checkpoint before editing.',
+      'Omitting --task removes the previous Task link. Only use --retry-request to recover the same write.'
+    ]
+  },
+  {
+    path: ['orchestration', 'checkpoint', 'history'],
+    summary: 'Read the ten most recent handoffs for this Run',
+    usage: 'orca orchestration checkpoint history --run <id> [--from <handle>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'run', 'from'],
+    identityFlagRoles: { from: 'caller' }
   },
   ORCHESTRATION_SEND_COMMAND_SPEC,
   {

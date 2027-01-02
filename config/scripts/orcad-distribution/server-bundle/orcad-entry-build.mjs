@@ -49,6 +49,7 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   journalSqlReader: 'src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts',
   agentIdentityWorker: 'src/main/agent-hooks/identity/agent-identity-worker-entry.ts',
   botsDbWorker: 'src/main/bots/db-worker/bots-db-worker-entry.ts',
+  runHandoff: 'src/main/runtime/orchestration/db/runs/run-handoff-entry.ts',
   orchestrationReader:
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts',
   pageMetadataWorker: 'src/main/network/page-metadata/page-metadata-worker-entry.ts',

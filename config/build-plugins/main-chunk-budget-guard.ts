@@ -107,6 +107,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'session-search-worker-entry': 1024 * 1024,
   'imessage-worker-entry': 1024 * 1024,
   'agent-identity-worker-entry': 1024 * 1024,
+  'run-handoff-entry': 1024 * 1024,
   'orchestration-reader-entry': 1024 * 1024,
   'worktree-catalog-worker-entry': 1024 * 1024,
   // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer

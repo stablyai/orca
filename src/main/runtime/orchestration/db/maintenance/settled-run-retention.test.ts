@@ -1,7 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import Database from '../../../../sqlite/sync-database'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { OrchestrationDb } from '../orchestration-db'
+import { saveCheckpoint, showCheckpoint } from '../runs/run-checkpoint'
 import {
   settleWorkerRestUnreported,
   writeWorkerPresence
@@ -32,10 +37,15 @@ const liveHandle = (live: string): RunPartyLiveness => ({
 
 describe('settled Run retention', () => {
   let db: OrchestrationDb | undefined
+  let directory: string | undefined
 
   afterEach(() => {
     db?.close()
     db = undefined
+    if (directory) {
+      rmSync(directory, { recursive: true, force: true })
+      directory = undefined
+    }
   })
 
   function count(sql: string, ...params: string[]): number {
@@ -269,6 +279,52 @@ describe('settled Run retention', () => {
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
     settleWorkerRestUnreported(db!, dispatchId)
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
+  })
+
+  it('keeps the linked Task when the handoff worker saves between retirement pages', () => {
+    directory = mkdtempSync(join(tmpdir(), 'orca-retirement-'))
+    const path = join(directory, 'orchestration.db')
+    db = new OrchestrationDb(path)
+    const { run, task } = createRunWithWorker('handoff')
+    settle(run.id)
+    ageEveryTimestamp()
+    const steps = retireSettledRun(db, run.id, nobodyIsLive)
+    let step = steps.next()
+    while (!step.done && count('messages WHERE run_id = ?', run.id) > 0) {
+      step = steps.next()
+    }
+    expect(step.done).toBe(false)
+
+    // The worker writes through a separate connection, outside the retirement TEMP triggers.
+    const writer = new Database(path, { fileMustExist: true })
+    try {
+      saveCheckpoint(writer, run, { ifRevision: 0, taskId: task.id, note: 'Verify export' })
+    } finally {
+      writer.close()
+    }
+    while (!step.done) {
+      step = steps.next()
+    }
+    expect(step.value).toBe(false)
+    expect(showCheckpoint(db.db, run).currentTask?.id).toBe(task.id)
+  })
+
+  it('keeps a fresh handoff when the coordinator exits after a retirement scan', () => {
+    db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'verify export',
+      coordinatorHandle: 'term_old',
+      coordinatorPaneKey: null
+    })
+    ageEveryTimestamp()
+    expect(listRetiredRunCandidates(db, '', 10).candidates).toContain(run.id)
+
+    saveCheckpoint(db.db, run, { ifRevision: 0, note: 'Waiting for approval' })
+
+    expect(deleteRetiredRun(db, run.id, nobodyIsLive)).toBe(false)
+    expect(showCheckpoint(db.db, run).saved?.note).toBe('Waiting for approval')
+    ageEveryTimestamp()
+    expect(deleteRetiredRun(db, run.id, nobodyIsLive)).toBe(true)
   })
 
   it('keeps a settled Run while its coordinator, a reader of its unread mail or its worker terminal is live', () => {

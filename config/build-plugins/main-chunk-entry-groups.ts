@@ -33,6 +33,7 @@ export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'agent-identity-worker-entry',
   'imessage-worker-entry',
   'bots-db-worker-entry',
+  'run-handoff-entry',
   'orchestration-reader-entry',
   'session-search-worker-entry',
   'journal-sql-worker-entry',
@@ -88,6 +89,7 @@ export const SESSION_SCANNER_WORKER_ENTRY_NAMES = [
 export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'imessage-worker-entry',
   'agent-identity-worker-entry',
+  'run-handoff-entry',
   'orchestration-reader-entry',
   'worktree-catalog-worker-entry',
   'profile-state-writer-worker-entry',

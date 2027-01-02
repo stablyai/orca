@@ -1,3 +1,6 @@
+import type { ZodType } from 'zod'
+import { coordinatedRunAccess } from '../access/run-access-rules'
+import { requestHandoff } from '../../../../orchestration/db/runs/run-handoff-client'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { readRunRemovedWork } from '../../../../orchestration/db/reset/removed-orchestration-work-read'
@@ -10,6 +13,8 @@ import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentDispatchAssigneeRun } from '../messaging/recipient-routing'
 import {
+  CheckpointReadParams,
+  CheckpointSetParams,
   RunCreateParams,
   RunCurrentParams,
   RunListParams,
@@ -52,13 +57,67 @@ export function createBoundRun(
   return run
 }
 
-export const ORCHESTRATION_RUN_METHODS = [
-  defineOrchestrationMethod({
-    name: 'orchestration.runCreate',
-    access: { kind: 'localOnly', caller: 'from', targets: {} },
+// Run bindings and their handoffs have the same workspace-only exposure.
+// Each operation still declares its caller, targets and authorization rule.
+function defineRunMethod<
+  Name extends `orchestration.${string}`,
+  Schema extends ZodType | null,
+  Result,
+  Grant = undefined
+>(
+  spec: Omit<
+    Parameters<typeof defineOrchestrationMethod<Name, Schema, Result, Grant>>[0],
+    'permission' | 'share' | 'callers'
+  >
+) {
+  return defineOrchestrationMethod<Name, Schema, Result, Grant>({
+    ...spec,
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'refused', teammate: 'refused' }
+  })
+}
+
+export const ORCHESTRATION_RUN_METHODS = [
+  defineRunMethod({
+    name: 'orchestration.checkpointShow',
+    params: CheckpointReadParams,
+    access: {
+      kind: 'reads',
+      caller: 'callerTerminalHandle',
+      targets: { run: 'run' },
+      rule: coordinatedRunAccess
+    },
+    handler: async (_, { runtime }, { run }) =>
+      requestHandoff(runtime.parts.orchestration.getOrchestrationDb().dbPath, run, 'show')
+  }),
+  defineRunMethod({
+    name: 'orchestration.checkpointHistory',
+    params: CheckpointReadParams,
+    access: {
+      kind: 'reads',
+      caller: 'callerTerminalHandle',
+      targets: { run: 'run' },
+      rule: coordinatedRunAccess
+    },
+    handler: async (_, { runtime }, { run }) =>
+      requestHandoff(runtime.parts.orchestration.getOrchestrationDb().dbPath, run, 'history')
+  }),
+  defineRunMethod({
+    name: 'orchestration.checkpointSet',
+    params: CheckpointSetParams,
+    access: {
+      kind: 'writes',
+      caller: 'callerTerminalHandle',
+      targets: { run: 'run', taskId: 'task' },
+      rule: coordinatedRunAccess
+    },
+    handler: async (params, { runtime }, { run }) =>
+      requestHandoff(runtime.parts.orchestration.getOrchestrationDb().dbPath, run, 'set', params)
+  }),
+  defineRunMethod({
+    name: 'orchestration.runCreate',
+    access: { kind: 'localOnly', caller: 'from', targets: {} },
     params: RunCreateParams,
     handler: (params, { orchestrationCompatibilityEvidence, orchestrationCaller, runtime }) => {
       const caller = resolveOrchestrationCaller(runtime, {
@@ -70,12 +129,9 @@ export const ORCHESTRATION_RUN_METHODS = [
       return { run: exposeRun(createBoundRun(runtime, caller, params.from, params.objective)) }
     }
   }),
-  defineOrchestrationMethod({
+  defineRunMethod({
     name: 'orchestration.runUse',
     access: { kind: 'localOnly', caller: 'from', targets: { id: 'run' } },
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
     params: RunUseParams,
     handler: (
       params,
@@ -139,15 +195,17 @@ export const ORCHESTRATION_RUN_METHODS = [
       // The former coordinator's waiting report cards are the new one's mail now.
       runtime.parts.mail.withdrawStaleChatMail(moved)
       const previousCoordinator = describeDisplacedCoordinator(runtime, db, before, caller)
-      return { run: exposeRun(run), ...(previousCoordinator ? { previousCoordinator } : {}) }
+      return {
+        run: exposeRun(run),
+        ...(previousCoordinator ? { previousCoordinator } : {}),
+        // An earlier read could miss a save racing this takeover. Never cache the note on a mutation.
+        supportsCheckpointRead: true as const
+      }
     }
   }),
-  defineOrchestrationMethod({
+  defineRunMethod({
     name: 'orchestration.runCurrent',
     access: { kind: 'reads', caller: 'from', targets: {} },
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
     params: RunCurrentParams,
     handler: (params, { orchestrationCompatibilityEvidence, orchestrationCaller, runtime }) => {
       const caller = resolveOrchestrationCaller(runtime, {
@@ -165,24 +223,18 @@ export const ORCHESTRATION_RUN_METHODS = [
       return { run: exposeRun(run), ...(next ? { next } : {}) }
     }
   }),
-  defineOrchestrationMethod({
+  defineRunMethod({
     name: 'orchestration.runList',
     access: { kind: 'reads', targets: {}, collection: true },
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
     params: RunListParams,
     handler: (params, { runtime }) => {
       const listed = runtime.parts.orchestration.getOrchestrationDb().runs.listRuns(params)
       return { ...listed, runs: listed.runs.map(exposeRun) }
     }
   }),
-  defineOrchestrationMethod({
+  defineRunMethod({
     name: 'orchestration.runShow',
     access: { kind: 'reads', targets: { id: 'run' } },
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
     params: RunShowParams,
     handler: (params, { runtime }) => {
       const db = runtime.parts.orchestration.getOrchestrationDb()

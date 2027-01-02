@@ -20,6 +20,27 @@ CREATE TABLE IF NOT EXISTS runs (
   updated_at            TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS run_checkpoints (
+  run_id TEXT NOT NULL,
+  revision INTEGER NOT NULL,
+  saved_at TEXT NOT NULL,
+  note TEXT NOT NULL,
+  coordinator_generation INTEGER NOT NULL,
+  task_id TEXT,
+  task_status TEXT,
+  dispatch_id TEXT,
+  dispatch_generation INTEGER,
+  remote_placement TEXT,
+  remote_conversation_id TEXT,
+  remote_request_key TEXT,
+  PRIMARY KEY (run_id, revision)
+) WITHOUT ROWID;
+
+CREATE TRIGGER IF NOT EXISTS trg_runs_delete_checkpoints
+AFTER DELETE ON runs BEGIN
+  DELETE FROM run_checkpoints WHERE run_id = OLD.id;
+END;
+
 CREATE TABLE IF NOT EXISTS messages (
   id            TEXT NOT NULL,
   run_id        TEXT NOT NULL DEFAULT '${LEGACY_RUN_ID}',
