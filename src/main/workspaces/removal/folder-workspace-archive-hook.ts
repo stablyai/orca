@@ -5,6 +5,8 @@ import type { ArchiveHookOverride } from '#shared/worktree/removal/archive-hook-
 import { removeFolderSetupRunnerFiles } from '../../workspace-hooks/folder-setup-runner-files'
 import { assertApprovedArchiveScript } from '../../workspace-hooks/created-worktree-setup-trust'
 import { getEffectiveHooksFromConfig } from '../../workspace-hooks/effective-hook-config'
+import { hasEffectiveArchiveScriptAsync } from '../../workspace-hooks/archive-hook-config-lookup'
+import { ensureCompanionsDeletable } from '../../runtime/workspaces/task-folder/companion-removal-preflight'
 import { readHooksFileAsync, runHook } from '../../workspace-hooks/hooks'
 import type { ArchiveProjectStore } from '../../workspace-hooks/archive-project-env'
 import type { HookRuntimeTarget } from '../../workspace-hooks/hook-runtime-target'
@@ -50,6 +52,7 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
     return undefined
   }
   const result = await runHook('archive', hookCwd, repo, repo.path, args.runtimeTarget(), {
+    requireStoppedOnTimeout: args.allowFailure,
     identity: {
       worktreeId: args.worktreeId,
       displayName: args.displayName,
@@ -65,6 +68,20 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   })
   await args.afterArchive?.()
   return override
+}
+
+/** Before Git, whose status would wait on a dropped drive. Left out when an archive script, which may unmount it, runs next. */
+export async function refuseMountedCompanions(
+  repo: Repo,
+  meta: Parameters<typeof ensureCompanionsDeletable>[0],
+  runArchive: boolean
+): Promise<void> {
+  if (process.platform === 'win32' || !meta?.taskFolderMembers) {
+    return
+  }
+  if (!runArchive || !(await hasEffectiveArchiveScriptAsync(repo))) {
+    await ensureCompanionsDeletable(meta, '', { skipFolders: true })
+  }
 }
 
 /** Runner files are per launch; drop this workspace's once its processes have stopped. */

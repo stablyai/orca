@@ -77,6 +77,7 @@ export type BackendCoreHost = {
   getUsageTelemetry?(): UsageTelemetryHost | undefined
   getAutomationTelemetryTick?(): (() => unknown) | undefined
   helperRuntime?: {
+    macosLoginSessionWatch: boolean
     beforeDaemonSpawn(): Promise<void>
     prepare(store: Store): Promise<void>
     cancel(): void

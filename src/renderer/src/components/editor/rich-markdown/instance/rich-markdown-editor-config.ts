@@ -334,7 +334,8 @@ export function createRichMarkdownEditorConfig(
       syncSlashMenu(nextEditor, current.rootRef.current, current.setSlashMenu)
       syncDocLinkMenu(nextEditor, current.rootRef.current, current.setDocLinkMenu)
       current.syncAnnotationTarget(nextEditor)
-      if (current.isEditingLinkRef.current) {
+      // A reload carries the selection along with its text; the address being typed stays.
+      if (current.isEditingLinkRef.current && !current.isApplyingProgrammaticUpdateRef.current) {
         current.setIsEditingLink(false)
         current.setLinkBubble(null)
       }

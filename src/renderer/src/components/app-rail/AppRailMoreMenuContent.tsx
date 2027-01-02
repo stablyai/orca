@@ -8,6 +8,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
+import { PinWebsiteMenuItem } from '@/components/plugins/pages/PinWebsiteMenuItem'
 import {
   refocusTriggerIfFocusLost,
   useAppRailCustomizeLabel,
@@ -84,6 +85,7 @@ export function AppRailMoreMenuContent({
         )
       })}
       {destinations.length > 0 ? <DropdownMenuSeparator /> : null}
+      <PinWebsiteMenuItem />
       <DropdownMenuSub open={customizeOpen} onOpenChange={setCustomizeOpen}>
         <DropdownMenuSubTrigger ref={customizeTriggerRef}>
           <SlidersHorizontal className="size-3.5" aria-hidden />

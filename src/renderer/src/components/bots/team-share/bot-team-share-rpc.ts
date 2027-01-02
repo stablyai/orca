@@ -12,6 +12,7 @@ type TeamShareChange =
   | 'bots.teamShares.add'
   | 'bots.teamShares.remove'
   | 'bots.teamShares.resend'
+  | 'bots.teamShares.levelsSeen'
   | 'bots.teamShares.setLevel'
 
 /** "Everyone on the team" on the bot's host; null with no team, and on an older Orca. */
@@ -71,4 +72,8 @@ export function resendBotTeamShare(
   emailOnly: boolean
 ): Promise<{ bot: Bot; emailed: boolean }> {
   return changeShares(bot, 'bots.teamShares.resend', { botId: bot.id, shareId, emailOnly })
+}
+
+export function markBotLevelsSeen(bot: BotRef): Promise<{ bot: Bot }> {
+  return changeShares(bot, 'bots.teamShares.levelsSeen', { botId: bot.id })
 }

@@ -6,6 +6,7 @@ const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity 
 const scenario = process.env.FAKE_MUSE_SCENARIO || 'core';
 const resumedMode = scenario.startsWith('resumed-') ? scenario.slice('resumed-'.length) : 'onRequest';
 const received = [];
+const activeSessions = new Set();
 let staleRetryCount = 0;
 const heldAllowAllReplyIds = [];
 let inFlightApprovalCalls = 0;
@@ -60,6 +61,7 @@ rl.on('line', (line) => {
       return;
     case 'session/start': {
       const startedId = process.env.FAKE_MUSE_START_SESSION_ID || 'muse-s1';
+      activeSessions.add(startedId);
       const startApproval =
         process.env.FAKE_MUSE_START_APPROVAL_MODE === 'none'
           ? null
@@ -96,9 +98,11 @@ rl.on('line', (line) => {
         replyError(msg.id, -32011, 'Session not found');
         return;
       }
+      const resumedId = scenario === 'resumed-wrong-session' ? 'muse-other-session' : (msg.params?.sessionId || 'muse-s1');
+      activeSessions.add(resumedId);
       reply(msg.id, {
         session: {
-          sessionId: scenario === 'resumed-wrong-session' ? 'muse-other-session' : (msg.params?.sessionId || 'muse-s1'),
+          sessionId: resumedId,
           model: { modelId: 'muse-opus' },
           reasoningEffort: 'medium',
           approvalMode: scenario === 'resumed-wrong-session' ? { mode: 'allowAll' } : (resumedMode === 'none' ? null : { effectiveMode: resumedMode })
@@ -149,7 +153,15 @@ rl.on('line', (line) => {
       }
       reply(msg.id, { subagents: [] });
       return;
-    case 'skill/list':
+    case 'skill/list': {
+      if (typeof msg.params?.sessionId !== 'string' || !msg.params.sessionId) {
+        replyError(msg.id, -32602, 'Invalid params: invalid skill/list params: missing field ' + String.fromCharCode(96) + 'sessionId' + String.fromCharCode(96));
+        return;
+      }
+      if (!activeSessions.has(msg.params.sessionId)) {
+        replyError(msg.id, -32011, 'Session not found');
+        return;
+      }
       while (heldAllowAllReplyIds.length > 0) {
         const h = heldAllowAllReplyIds.shift();
         if (h.subagentList) {
@@ -164,9 +176,10 @@ rl.on('line', (line) => {
         reply(h.id, { commandId: h.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: 'allowAll', source: 'approvalReconfigure', lastCommandId: h.commandId } });
       }
       reply(msg.id, {
-        skills: [{ name: 'review', description: 'Review diff', source: 'project' }]
+        skills: [{ selector: 'review', displayName: 'review', description: 'Review diff', source: 'project' }]
       });
       return;
+    }
     case 'turn/start': {
       const text = msg.params?.input?.[0]?.text || '';
       const turnId = text === 'quota' ? 'turn-quota' : 'turn-1';
@@ -479,6 +492,7 @@ rl.on('line', (line) => {
       });
       return;
     case 'session/leave':
+      activeSessions.delete(msg.params?.sessionId);
       reply(msg.id, { left: true });
       return;
     default:

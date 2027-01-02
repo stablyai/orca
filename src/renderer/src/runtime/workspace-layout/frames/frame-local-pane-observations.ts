@@ -107,6 +107,106 @@ export function noteLocalRecord(
   }
 }
 
+type LiveBinding = Staged & { ptyId: string; ptyGeneration: number }
+
+/** A running terminal newer than the one last confirmed for the leaf. */
+function isNewLiveBinding(binding: Staged, last: Leaf['last']): binding is LiveBinding {
+  const { ptyId, status, ptyGeneration } = binding
+  return (
+    !!ptyId &&
+    !status &&
+    typeof ptyGeneration === 'number' &&
+    (!last || ptyGeneration > last.generation)
+  )
+}
+
+/** Finds which replaced terminals the store still uses. It remembers how far it read each list, so a
+ *  flush reads each row and attachment at most once. */
+function createReplacedPtySearch(state: Pick<AppState, 'ptyIdsByTabId' | 'tabsByWorktree'>) {
+  let rowsRead: { key: string; byId: Map<string, TerminalTab>; next: number } | undefined
+  let attachmentsRead: Map<string, { ids: Set<string>; next: number }> | undefined
+
+  function rowOf(key: string, { entityId, rowIndex }: Owner): TerminalTab | undefined {
+    const rows = state.tabsByWorktree[key]
+    const expected = rows?.[rowIndex]
+    if (!rows || expected?.id === entityId) {
+      return expected
+    }
+    if (rowsRead?.key !== key) {
+      rowsRead = { key, byId: new Map(), next: 0 }
+    }
+    let row = rowsRead.byId.get(entityId)
+    while (!row && rowsRead.next < rows.length) {
+      const candidate = rows[rowsRead.next++]!
+      rowsRead.byId.set(candidate.id, candidate)
+      row = rowsRead.byId.get(entityId)
+    }
+    return row
+  }
+
+  /** The part of `history` older than `limit` that the tab's row or attachments still name. */
+  return function stillUsed(
+    key: string,
+    { owner, last }: Leaf,
+    history: Map<string, number>,
+    limit: number
+  ): Map<string, number> | undefined {
+    const used = new Map<string, number>()
+    const mostPossible = history.size - (last && history.has(last.ptyId) ? 1 : 0)
+    const keepIfReplaced = (id: string): void => {
+      const generation = history.get(id)
+      if (id !== last?.ptyId && generation !== undefined && generation < limit) {
+        used.set(id, generation)
+      }
+    }
+    const attached = state.ptyIdsByTabId[owner.entityId]
+    const rowPtyId = rowOf(key, owner)?.ptyId
+    if (rowPtyId) {
+      keepIfReplaced(rowPtyId)
+    }
+    if (used.size < mostPossible && attached?.length) {
+      attachmentsRead ??= new Map()
+      let read = attachmentsRead.get(owner.entityId)
+      if (!read) {
+        read = { ids: new Set(), next: 0 }
+        attachmentsRead.set(owner.entityId, read)
+      } else if (read.ids.size < history.size) {
+        read.ids.forEach(keepIfReplaced)
+      } else {
+        for (const id of history.keys()) {
+          if (read.ids.has(id)) {
+            keepIfReplaced(id)
+          }
+        }
+      }
+      while (used.size < mostPossible && read.next < attached.length) {
+        const id = attached[read.next++]!
+        read.ids.add(id)
+        keepIfReplaced(id)
+      }
+    }
+    if (used.size === 0) {
+      return undefined
+    }
+    return used.size === history.size ? history : used
+  }
+}
+
+/** The terminals a confirmed binding replaces: the one confirmed before it, then older ones staged since. */
+function replacedPtyIds(
+  { last }: Leaf,
+  pane: Staged,
+  { ptyId, ptyGeneration }: LiveBinding
+): string[] {
+  const ids = last && last.ptyId !== ptyId ? [last.ptyId] : []
+  pane.superseded?.forEach((generation, id) => {
+    if (generation < ptyGeneration && id !== ptyId) {
+      ids.push(id)
+    }
+  })
+  return ids
+}
+
 export function createLocalPaneObservations(observed: Map<string, LocalWorkspace>) {
   function released(key: string): void {
     const ws = observed.get(key)
@@ -121,108 +221,51 @@ export function createLocalPaneObservations(observed: Map<string, LocalWorkspace
     state: Pick<AppState, 'ptyIdsByTabId' | 'tabsByWorktree'>
   ): LocalRetirements | undefined {
     let retired: Map<string, Map<string, Candidates>> | undefined
-    let rowCursor: { map: Map<string, TerminalTab>; next: number } | undefined
-    let attachments: Map<string, { set: Set<string>; next: number }> | undefined
+    let stillUsed: ReturnType<typeof createReplacedPtySearch> | undefined
+
+    const isHeld = (key: string, { id, entityId }: Owner): boolean =>
+      holds.keepsTerminalLayout(entityId) ||
+      holds.held.isTabHeld(key, id) ||
+      holds.held.isTabHeld(key, entityId)
+
+    function retire(key: string, { entityId, rowIndex }: Owner, ids: readonly string[]): void {
+      if (ids.length === 0) {
+        return
+      }
+      retired ??= new Map()
+      const tabs = retired.get(key) ?? new Map<string, Candidates>()
+      const candidate: Candidates = tabs.get(entityId) ?? { rowIndex, ids: [] }
+      candidate.ids.push(...ids)
+      tabs.set(entityId, candidate)
+      retired.set(key, tabs)
+    }
+
+    /** Confirms a leaf's new terminal and retires the ones it replaced. While the tab is held, or the leaf
+     *  has no new terminal, it only keeps the replaced ones still in use for a later flush. */
     function update(key: string, ws: LocalWorkspace, leaf: Leaf, binding: Staged, prev?: Staged) {
-      const { id, entityId, rowIndex } = leaf.owner
-      const { leafId, ptyId, ptyGeneration } = binding
-      const last = leaf.last
-      const live =
-        ptyId &&
-        !binding.status &&
-        typeof ptyGeneration === 'number' &&
-        (!last || ptyGeneration > last.generation)
-      if (!live && !prev && !leaf.gap && !binding.superseded) {
+      const { leafId, superseded } = binding
+      const live = isNewLiveBinding(binding, leaf.last) ? binding : undefined
+      if (!live && !prev && !leaf.gap && !superseded) {
         return
       }
-      const current = live ? binding : { leafId, superseded: binding.superseded }
-      const pane = withDeferred(prev ?? leaf.gap, current)
-      if (
-        !live ||
-        holds.keepsTerminalLayout(entityId) ||
-        holds.held.isTabHeld(key, id) ||
-        holds.held.isTabHeld(key, entityId)
-      ) {
-        const history = pane.superseded
-        if (history) {
-          const attached = state.ptyIdsByTabId[entityId]
-          const rows = state.tabsByWorktree[key]
-          let row = rows?.[rowIndex]
-          if (rows && row?.id !== entityId) {
-            const cursor = (rowCursor ??= { map: new Map(), next: 0 })
-            row = cursor.map.get(entityId)
-            while (!row && cursor.next < rows.length) {
-              const candidate = rows[cursor.next++]!
-              cursor.map.set(candidate.id, candidate)
-              row = cursor.map.get(entityId)
-            }
-          }
-          const limit = live ? ptyGeneration : Infinity
-          const eligible = history.size - (last && history.has(last.ptyId) ? 1 : 0)
-          const next = new Map<string, number>()
-          const retain = (id: string) => {
-            const gen = history.get(id)
-            if (id !== last?.ptyId && gen !== undefined && gen < limit) {
-              next.set(id, gen)
-            }
-          }
-          if (row?.ptyId) {
-            retain(row.ptyId)
-          }
-          if (next.size < eligible && attached?.length) {
-            let cursor = (attachments ??= new Map()).get(entityId)
-            if (!cursor) {
-              cursor = { set: new Set(), next: 0 }
-              attachments.set(entityId, cursor)
-            } else {
-              const scanPrefix = cursor.set.size < history.size
-              for (const id of scanPrefix ? cursor.set : history.keys()) {
-                if (scanPrefix || cursor.set.has(id)) {
-                  retain(id)
-                }
-              }
-            }
-            while (next.size < eligible && cursor.next < attached.length) {
-              const id = attached[cursor.next++]!
-              cursor.set.add(id)
-              retain(id)
-            }
-          }
-          pane.superseded =
-            next.size === 0 ? undefined : next.size === history.size ? history : next
-        }
-        leaf.gap = !live && pane.superseded ? pane : undefined
-        if (live) {
-          ws.deferred.set(leafId, pane)
-        }
+      const pane = withDeferred(prev ?? leaf.gap, live ?? { leafId, superseded })
+      if (live && !isHeld(key, leaf.owner)) {
+        retire(key, leaf.owner, replacedPtyIds(leaf, pane, live))
+        leaf.gap = undefined
+        leaf.last = { ptyId: live.ptyId, generation: live.ptyGeneration }
         return
-      }
-      leaf.gap = undefined
-      function nominate(oldId: string): void {
-        if (oldId === ptyId) {
-          return
-        }
-        retired ??= new Map()
-        const tabs = retired.get(key) ?? new Map<string, Candidates>()
-        const candidate: Candidates = tabs.get(entityId) ?? { rowIndex, ids: [] }
-        candidate.ids.push(oldId)
-        tabs.set(entityId, candidate)
-        retired.set(key, tabs)
-      }
-      if (last) {
-        nominate(last.ptyId)
       }
       if (pane.superseded) {
-        for (const [old, generation] of pane.superseded) {
-          if (generation < ptyGeneration) {
-            nominate(old)
-          }
-        }
+        stillUsed ??= createReplacedPtySearch(state)
+        pane.superseded = stillUsed(key, leaf, pane.superseded, live?.ptyGeneration ?? Infinity)
       }
-      leaf.last = { ptyId, generation: ptyGeneration }
+      if (live) {
+        ws.deferred.set(leafId, pane)
+      }
+      leaf.gap = !live && pane.superseded ? pane : undefined
     }
+
     for (const key of keys) {
-      rowCursor = undefined
       const prev = observed.get(key)
       if (prev && !prev.rebuild) {
         if (prev.releasePending) {

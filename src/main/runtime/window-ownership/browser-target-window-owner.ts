@@ -110,7 +110,7 @@ function matchTwinWorkspace(
   if (!runtime.parts.window.windowOwnership.groups.hasNonMainClaim(direct)) {
     return null
   }
-  for (const envId of remote.partitions.activePureEnvs) {
+  for (const envId of remote.listPureClientEnvironments()) {
     const ws = workspaceIdentityOf(toRuntimeExecutionHostId(envId), worktreeId)
     const layout = ws !== direct ? remote.readWorkspace(ws) : undefined
     if (layout && match(layout)) {

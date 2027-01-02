@@ -28,10 +28,10 @@ import {
   teamBotEvent,
   teamSwitchChanges,
   type BotAuditCall,
-  type TeamBotCaller
+  type TeamBotCaller,
+  type TeamBotChange
 } from '../team-audit/team-bot-changes'
 import type { TeamBotReports } from '../team-audit/team-bot-reports'
-import { nameForBot } from './name-for-bot'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
@@ -40,6 +40,7 @@ const TeamsFile = lazyZodSchema(() =>
   z.object({ v: z.literal(1), teams: z.record(z.string(), BotTeamSchema) })
 )
 
+type TeamBotWork = (team: BotTeam) => TeamBotChange | Promise<TeamBotChange>
 type SharedBots = readonly (Pick<Bot, 'id' | 'shares'> & Partial<Pick<Bot, 'name'>>)[]
 type Person = { botId: string; accountId: string }
 /** `isOpen`: this attempt itself still waits, not a newer one that took its place. `id`: for one a
@@ -107,10 +108,15 @@ export class BotShareRoles {
     return this.standingOf(person).role
   }
 
-  /** Whether a bot may have Members, so that who writes to it matters: it has a team, or somebody has it
-   *  as a Member. On any other bot nobody is held to anything. */
+  /** Whether who writes to a bot matters: it has a team, or somebody has it as a Member, or, once the
+   *  levels are released, at all: who Orca doesn't know is held like a Member beside Admins alone too.
+   *  On any other bot nobody is held to anything. */
   hasMembers(botId: string): boolean {
-    return this.teamOf(botId) !== undefined || this.someMember(botId)
+    return (
+      this.teamOf(botId) !== undefined ||
+      this.someMember(botId) ||
+      (isBotLevelsReleased() && this.sharesOf(botId).some(shareStands))
+    )
   }
 
   /** Whether anybody is a Member of it now, or is invited as one. */
@@ -118,7 +124,9 @@ export class BotShareRoles {
     const { people = [] } = this.teamOf(botId) ?? {}
     return (
       people.some(({ role }) => role === 'member' || isBotLevelsReleased()) ||
-      this.sharesOf(botId).some((share) => share.level === 'member' && shareStands(share))
+      this.sharesOf(botId).some(
+        (share) => botShareOwnLevel(share) === 'member' && shareStands(share)
+      )
     )
   }
 
@@ -194,10 +202,9 @@ export class BotShareRoles {
     )
   }
 
-  /** Who a Member is sent to: the bot's owner, then the others who decide. Never by a mail address. */
+  /** Who a Member's app sends them to: the bot's owner, then the others who decide. */
   adminNames(botId: string, ownerName: string | null): string[] {
-    const known = (name: string | null | undefined) =>
-      (isBotLevelsReleased() ? nameForBot(name) : name?.trim()) || []
+    const known = (name: string | null | undefined) => name?.trim() || []
     return [...new Set([ownerName, ...this.deciders(botId).map(({ name }) => name)].flatMap(known))]
   }
 
@@ -365,9 +372,26 @@ export class BotShareRoles {
         changes.map((change) => ({ team, change }))
       )
       if (lines.length > 0) {
-        this.deps.reports?.addOnce(save(), lines)
+        this.deps.reports?.addOnce(save().then(() => lines))
       }
     }
+  }
+
+  /** Anything else done to a bot, told only to the team it was on then. Never fails whoever did it. */
+  reportWork(botId: string, audit: BotAuditCall | undefined, change: TeamBotWork): void {
+    if (audit) {
+      this.deps.reports?.addOnce(this.workLines(botId, audit, change))
+    }
+  }
+
+  private async workLines(botId: string, audit: BotAuditCall, change: TeamBotWork) {
+    const team = this.teamOf(botId)
+    const bot = this.deps.bots().find(({ id }) => id === botId)
+    return team?.key === audit.team && bot
+      ? this.linesOf(botId, { id: botId, name: bot.name ?? '' }, [
+          { team, change: await change(team) }
+        ])
+      : []
   }
 
   private reportShares(botId: string, before: Bot['shares'], after: Bot['shares']): void {
@@ -520,7 +544,8 @@ export class BotShareRoles {
     return { access: role === 'member' ? 'member' : 'full', role }
   }
 
-  private shareOf({ botId, accountId }: Person): BotAccountShare | undefined {
+  /** What they have the bot by now. */
+  shareOf({ botId, accountId }: Person): BotAccountShare | undefined {
     return this.sharesOf(botId).find(
       (share): share is BotAccountShare =>
         share.kind === 'account' && share.accountId === accountId && botShareUsable(share)

@@ -13,16 +13,49 @@ import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 
+import { createLocalFileSink } from '../../../observability/local-file-sink'
+import { setActiveSink } from '../../../observability/tracer'
+import { getCrashBreadcrumbSnapshot } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import Database from '../../../sqlite/sync-database'
 import {
   openProfileStateDatabase,
   openProfileStateDatabaseReadOnly
 } from '../database/profile-state-database'
 import { readProfileStateSnapshot } from '../documents/profile-state-documents'
+import {
+  ProfileStateRevisionConflictError,
+  ProfileStateDocumentCorruptionError
+} from '../documents/profile-state-document-validation'
+import { ProfileStateDatabaseOpenError } from '../database/profile-state-database-errors'
 import { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-client'
-import { profileStateWriterFailureOutcome } from './profile-state-writer-errors'
+import {
+  ProfileStateWriterError,
+  profileStateWriterFailureOutcome
+} from './profile-state-writer-errors'
 import { ProfileStateWorkerAuthority } from '../profile-state-worker-authority'
 import { Store } from '../../loading-store/store'
+import { classifyProfileSaveStuckReason } from '../../loading-store/profile-writing/profile-save-stuck-report'
+import { profileSaveStuckSchema } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
+import { commonPropsSchema } from '#shared/telemetry/telemetry-event-classification'
+
+const capturedTelemetry: { event: string; properties: Record<string, unknown> }[] = []
+
+class FakePostHog {
+  optedOut = false
+  optOut = () => Promise.resolve().then(() => void (this.optedOut = true))
+  optIn = () => Promise.resolve().then(() => void (this.optedOut = false))
+  flush = () => Promise.resolve()
+  shutdown = () => Promise.resolve()
+  capture(msg: { event: string; properties: Record<string, unknown> }): void {
+    if (!this.optedOut) {
+      capturedTelemetry.push(msg)
+    }
+  }
+  on = () => () => {}
+}
+
+vi.mock('posthog-node', () => ({ PostHog: FakePostHog }))
+vi.mock('../../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: vi.fn() }) }))
 
 let bundleRoot: string
 let workerPath: string
@@ -95,6 +128,360 @@ function script(root: string, source: string): string {
 }
 
 describe('persistent profile state write worker', () => {
+  it.each([
+    { owner: 'desktop', options: undefined },
+    { owner: 'backend host', options: { desktopCoreOwner: 'backend' } }
+  ] as const)(
+    'reports stuck saves from the $owner at most twice a UTC day, free of user data',
+    async ({ options }) => {
+      const prevIdentity: unknown = Reflect.get(globalThis, 'ORCA_BUILD_IDENTITY')
+      const prevKey: unknown = Reflect.get(globalThis, 'ORCA_POSTHOG_WRITE_KEY')
+      const envKeys = ['CI', 'GITHUB_ACTIONS', 'DO_NOT_TRACK', 'ORCA_TELEMETRY_DISABLED']
+      const savedEnv: Record<string, string | undefined> = {}
+      for (const key of envKeys) {
+        savedEnv[key] = process.env[key]
+        delete process.env[key]
+      }
+      capturedTelemetry.length = 0
+      Reflect.set(globalThis, 'ORCA_BUILD_IDENTITY', 'stable')
+      Reflect.set(globalThis, 'ORCA_POSTHOG_WRITE_KEY', 'phc_test_key')
+      vi.resetModules()
+
+      const [
+        { Store: FreshStore },
+        { ProfileStateWorkerAuthority: FreshWorkerAuthority },
+        telemetryClient,
+        instanceLock,
+        stuckReport
+      ] = await Promise.all([
+        import('../../loading-store/store'),
+        import('../profile-state-worker-authority'),
+        import('../../../telemetry/client'),
+        import('../../../startup/profile-startup/desktop-profile-instance-lock'),
+        import('../../loading-store/profile-writing/profile-save-stuck-report')
+      ])
+
+      const f = fixture()
+      const authority = new FreshWorkerAuthority(f.initialization, { workerPath })
+      await authority.assertCurrentRevision()
+      const marker = 'private-user-secret-path'
+      const store = new FreshStore({
+        dataFile: join(f.root, 'orca-state.json'),
+        profileStateAuthority: authority,
+        initialAuthorityState: {
+          authority,
+          serializedState: JSON.stringify({
+            settings: {
+              theme: 'dark',
+              telemetry: {
+                optedIn: true,
+                installId: '11111111-1111-4111-8111-111111111111',
+                existedBeforeTelemetryRelease: false,
+                sharingWasOff: false
+              }
+            }
+          })
+        }
+      })
+      instanceLock.setDesktopProfileTelemetryOwner(f.root)
+      telemetryClient.initTelemetry(store, (start) => start(), options)
+      await Promise.resolve()
+      await Promise.resolve()
+
+      const db = openProfileStateDatabase(f.path, f.profileId)
+      let monoNow = 0
+      let wallNow = Date.UTC(2026, 11, 20, 12, 0)
+      const monoClock = vi.spyOn(performance, 'now').mockImplementation(() => monoNow)
+      const wallClock = vi.spyOn(Date, 'now').mockImplementation(() => wallNow)
+      const settingsWrites = vi.spyOn(store.parts.preferences, 'updateSettings')
+      let editIndex = 0
+      const save = () => {
+        store.updateSettings({ terminalFontFamily: `${marker}-${++editIndex}` })
+        return store.flushPendingOrThrowAsync({ fullCheckpoint: true })
+      }
+      const stuckEvents = () => capturedTelemetry.filter((m) => m.event === 'profile_save_stuck')
+      const corruptRow = (revision: number) =>
+        db.db
+          .prepare(
+            "UPDATE profile_state_documents SET domain = ?, revision = ? WHERE domain = 'settings'"
+          )
+          .run(marker, revision)
+      const restoreRow = (revision: number) =>
+        db.db
+          .prepare(
+            "UPDATE profile_state_documents SET domain = 'settings', revision = ? WHERE domain = ?"
+          )
+          .run(revision, marker)
+
+      try {
+        // (a) Brief failure (<30s) followed by recovery sends nothing.
+        corruptRow(7)
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        monoNow = 29_999
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents()).toHaveLength(0)
+        restoreRow(1)
+        await save()
+        expect(stuckEvents()).toHaveLength(0)
+
+        // (b) Repeated failure >=30s reports once per stuck episode and respects the daily rate limit (maxPerDay: 2).
+        corruptRow(7)
+        monoNow = 40_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents()).toHaveLength(0)
+        monoNow = 70_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents().map((m) => m.properties.reason)).toEqual(['corrupt_document'])
+        monoNow = 120_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents()).toHaveLength(1)
+
+        // Second episode on the same UTC day reports; third episode is dropped by the daily cap.
+        restoreRow(2)
+        await save()
+        corruptRow(8)
+        monoNow = 130_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        monoNow = 160_000
+        // Maintenance attempts a real save, so its failure counts too.
+        await expect(store.beginProfileMaintenance()).rejects.toMatchObject({
+          code: 'corrupt-document'
+        })
+        expect(stuckEvents().map((m) => m.properties.reason)).toEqual([
+          'corrupt_document',
+          'corrupt_document'
+        ])
+
+        restoreRow(3)
+        await save()
+        corruptRow(9)
+        monoNow = 200_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        monoNow = 230_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents()).toHaveLength(2)
+
+        // A clock set back a day does not refill the cap.
+        wallNow = Date.UTC(2026, 11, 19, 12, 0)
+        restoreRow(4)
+        await save()
+        corruptRow(10)
+        monoNow = 240_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        monoNow = 270_000
+        await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+        expect(stuckEvents()).toHaveLength(2)
+
+        // (c) Next UTC day: a throwing mutation freezes saving and sends change_failed.
+        wallNow = Date.UTC(2026, 11, 21, 0, 5)
+        await expect(
+          store.runDurableMutation(() => {
+            throw new Error(`boom ${marker}`)
+          })
+        ).rejects.toThrow(`boom ${marker}`)
+        expect(store.isWritesFrozen()).toBe(true)
+        expect(stuckEvents().map((m) => m.properties.reason)).toEqual([
+          'corrupt_document',
+          'corrupt_document',
+          'change_failed'
+        ])
+
+        // Rolling the clock back to day D after day D+1 opened cannot spend D+1's remaining slot.
+        wallNow = Date.UTC(2026, 11, 20, 12, 0)
+        stuckReport.reportProfileSaveStuck(() => 'corrupt_document')
+        expect(stuckEvents()).toHaveLength(3)
+
+        // Only the edits above wrote settings; reporting added none.
+        expect(settingsWrites).toHaveBeenCalledTimes(editIndex)
+
+        // (d) No sensitive fields or user text are attached; strict schema rejects extra keys.
+        const serialized = JSON.stringify(stuckEvents())
+        expect(serialized).not.toContain(marker)
+        expect(serialized).not.toContain('boom')
+        for (const msg of stuckEvents()) {
+          const { reason, $process_person_profile: personProfile, ...rest } = msg.properties
+          expect(personProfile).toBe(false)
+          expect(commonPropsSchema.safeParse(rest).success).toBe(true)
+          expect(profileSaveStuckSchema.safeParse({ reason }).success).toBe(true)
+        }
+        expect(
+          profileSaveStuckSchema.safeParse({ reason: 'corrupt_document', path: marker }).success
+        ).toBe(false)
+
+        // Verify fixed-enum classification across remaining failure classes.
+        expect(
+          classifyProfileSaveStuckReason(new ProfileStateDocumentCorruptionError(marker, marker))
+        ).toBe('corrupt_document')
+        expect(classifyProfileSaveStuckReason(new ProfileStateRevisionConflictError(1, 2))).toBe(
+          'revision_conflict'
+        )
+        expect(
+          classifyProfileSaveStuckReason(
+            new ProfileStateWriterError('SQLITE_FULL', 'full', 'known-failure', undefined, 13)
+          )
+        ).toBe('disk_full')
+        expect(
+          classifyProfileSaveStuckReason(
+            new ProfileStateWriterError(
+              'profile-state-write-failed',
+              'err',
+              'known-failure',
+              undefined,
+              517
+            )
+          )
+        ).toBe('busy')
+        expect(
+          classifyProfileSaveStuckReason(
+            new ProfileStateDatabaseOpenError(
+              'unreadable',
+              marker,
+              Object.assign(new Error(marker), { errcode: 1032 })
+            )
+          )
+        ).toBe('read_only')
+        expect(
+          classifyProfileSaveStuckReason(
+            new ProfileStateWriterError(
+              'profile-state-write-failed',
+              'err',
+              'known-failure',
+              undefined,
+              11
+            )
+          )
+        ).toBe('sqlite_damaged')
+        expect(classifyProfileSaveStuckReason(new Error(marker))).toBe('write_failed')
+      } finally {
+        monoClock.mockRestore()
+        wallClock.mockRestore()
+        await telemetryClient.shutdownTelemetry()
+        instanceLock.setDesktopProfileTelemetryOwner(null)
+        Reflect.set(globalThis, 'ORCA_BUILD_IDENTITY', prevIdentity)
+        Reflect.set(globalThis, 'ORCA_POSTHOG_WRITE_KEY', prevKey)
+        for (const key of envKeys) {
+          if (savedEnv[key] === undefined) {
+            delete process.env[key]
+          } else {
+            process.env[key] = savedEnv[key]
+          }
+        }
+        db.db.close()
+        await store.freezeWritesAsync().catch(() => {})
+      }
+    }
+  )
+
+  it('records ongoing refused saves without leaking payloads or corruption messages', async () => {
+    const f = fixture()
+    const authority = new ProfileStateWorkerAuthority(f.initialization, { workerPath })
+    await authority.assertCurrentRevision()
+    const store = new Store({
+      dataFile: join(f.root, 'orca-state.json'),
+      profileStateAuthority: authority,
+      initialAuthorityState: { authority, serializedState: '{"settings":{"theme":"dark"}}' }
+    })
+    const db = openProfileStateDatabase(f.path, f.profileId)
+    const marker = 'private-marker'
+    const sink = createLocalFileSink({ filePath: join(f.root, 'trace.ndjson') })
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0)
+    setActiveSink(sink)
+    try {
+      db.db.exec("UPDATE profile_state_documents SET domain = 'bots', revision = 7")
+      store.updateSettings({ terminalFontFamily: marker })
+      const save = () => store.flushPendingOrThrowAsync({ fullCheckpoint: true })
+      await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+      await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+      clock.mockReturnValue(11 * 60_000)
+      await expect(save()).rejects.toMatchObject({ code: 'corrupt-document' })
+      db.db.exec("UPDATE profile_state_documents SET domain = 'settings', revision = 1")
+      await save()
+      db.db
+        .prepare(
+          "UPDATE profile_state_documents SET domain = ?, payload = 'null' WHERE domain = 'settings'"
+        )
+        .run(marker)
+      store.updateSettings({ terminalFontFamily: `${marker}2` })
+      await expect(save()).rejects.toThrow(marker)
+      await sink.flushAsync()
+      const trace = readFileSync(sink.filePath, 'utf8')
+      const records = getCrashBreadcrumbSnapshot().filter(
+        (b) => b.name === 'profile_state_write_refused'
+      )
+      const refusal = {
+        errorCode: 'corrupt-document',
+        domain: 'bots',
+        outcome: 'known-failure',
+        actualRevision: 1,
+        rowRevision: 7
+      }
+      expect(records.map((b) => b.data)).toMatchObject([refusal, refusal, { domain: 'unknown' }])
+      expect(trace.match(/profile_state_write_refused/g)).toHaveLength(3)
+      expect(trace + JSON.stringify(records)).not.toContain(marker)
+    } finally {
+      clock.mockRestore()
+      setActiveSink(null)
+      sink.close()
+      db.db.close()
+      await store.freezeWritesAsync().catch(() => {})
+    }
+  })
+
+  it('keeps save timing and the thrown error unchanged by stuck-save reporting', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-writer-'))
+    roots.push(root)
+    const authority = new ProfileStateSqliteAuthority(join(root, 'profile-state.db'), 'writer-test')
+    const store = new Store({
+      dataFile: join(root, 'orca-state.json'),
+      profileStateAuthority: authority,
+      initialAuthorityState: { authority, serializedState: '{"settings":{"theme":"dark"}}' }
+    })
+    const { scheduling, writes } = store.parts
+    scheduling.saveUserChangesAtOnce()
+    await store.flushPendingOrThrowAsync()
+
+    const failure: unknown = Object.create(null)
+    const fail = () => {
+      throw failure
+    }
+    let monoNow = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => monoNow)
+    const failingWrites = [
+      vi.spyOn(authority, 'writeSerializedDomains').mockImplementation(fail),
+      vi.spyOn(authority, 'writeCompleteSerializedDomains').mockImplementation(fail)
+    ]
+    const thrownBy = (run: () => void): unknown => {
+      try {
+        run()
+      } catch (error) {
+        return error
+      }
+      throw new Error('Expected the save to fail')
+    }
+    try {
+      // A direct synchronous failure leaves the next change free to save at once.
+      store.getSettings().terminalFontSize = 19
+      expect(thrownBy(() => writes.flushOrThrow())).toBe(failure)
+      expect(writes.maySaveAtOnce).toBe(true)
+      monoNow = 30_000
+      expect(thrownBy(() => writes.flushOrThrow())).toBe(failure)
+      expect(writes.maySaveAtOnce).toBe(true)
+
+      // A failed maintenance save makes the next change wait for the timer once saving reopens.
+      await expect(store.beginProfileMaintenance()).rejects.toBe(failure)
+      expect(writes.maySaveAtOnce).toBe(false)
+
+      for (const write of failingWrites) {
+        write.mockRestore()
+      }
+      await store.flushPendingOrThrowAsync()
+      expect(writes.maySaveAtOnce).toBe(true)
+    } finally {
+      vi.restoreAllMocks()
+      await store.freezeWritesAsync()
+    }
+  })
+
   it('commits full, selective, automation and byte payloads and releases the database', async () => {
     const f = fixture()
     const client = clientFor(f.initialization)

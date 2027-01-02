@@ -38,7 +38,6 @@ import {
 import type { RpcContext } from '../../../core'
 import type { BotOthersWork } from '#shared/bots/sharing/bot-others-work'
 import type { BotChatHostWork } from '../../../../../bots/team-share/bot-share-chats'
-import { ownerNameFor, withNamesFor } from '../../../../../bots/team-share/name-for-bot'
 import { withNewSharedChats } from '../../../../../bots/team-share/bot-chat-shares'
 import { MEMBER_FILTERED, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
@@ -59,8 +58,7 @@ function hostWorkOf(parts: BotChatTreeParts): BotChatHostWork {
 }
 
 function botNamedFor(context: RpcContext, botId: string): Bot | undefined {
-  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
-  return bot && withNamesFor(bot, botShareScopeOf(context))
+  return context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
 }
 
 /** Who reads an agent's chats: the owner, or a teammate, who reaches every chat as the owner does, but
@@ -74,8 +72,8 @@ function chatTreeViewerOf(
   }
   // Their view of the owner's own workspace reads his tree, as a view of a teammate's reads theirs.
   return share.viewsOwnerList
-    ? { person: 'owner', ownerName: ownerNameFor(hostOwnerName(), share), teammateReads: true }
-    : { person: { accountId: share.accountId }, ownerName: ownerNameFor(hostOwnerName(), share) }
+    ? { person: 'owner', ownerName: hostOwnerName(), teammateReads: true }
+    : { person: { accountId: share.accountId }, ownerName: hostOwnerName() }
 }
 
 /** What a Member is still listed of others' work: automations, for their status to leave out, and the
