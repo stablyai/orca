@@ -13,7 +13,6 @@ import {
   worktreeWorkspaceKey,
   type WorkspaceKey
 } from '#shared/workspace/identity/workspace-scope'
-import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { WorkspaceBotOwner, Worktree } from '#shared/worktree/types'
 import { botOwnerOf, indexWorkspaceBots } from '../../../bots/workspaces/bot-workspace-place'
@@ -167,16 +166,13 @@ export function collectAgentWorkerWorkspaces(
         continue
       }
       const meta = repoMeta[worktreeId]
-      if (!isWorktreeMetaOwnedByRepo(repo, meta, ownerCount)) {
-        continue
-      }
       const key = worktreeWorkspaceKey(worktreeId)
       const hasLineage =
         Object.hasOwn(worktreeLineage, worktreeId) || Object.hasOwn(workspaceLineage, key)
       if (hasLineage) {
-        checkedLineage.add(composeWorktreeHostIdentity(hostId, worktreeId))
+        checkedLineage.add(worktreeId)
       }
-      if (meta.archivedCheckout) {
+      if (!isWorktreeMetaOwnedByRepo(repo, meta, ownerCount) || meta.archivedCheckout) {
         continue
       }
       // Without a live bot stamp or lineage edge, botOwnerOf cannot return a local bot.
@@ -194,14 +190,24 @@ export function collectAgentWorkerWorkspaces(
   }
 
   const checkLineageWorktree = (worktreeId: string): void => {
+    if (checkedLineage.has(worktreeId)) {
+      return
+    }
+    checkedLineage.add(worktreeId)
+    const rawMeta = store.getWorktreeMeta(worktreeId)
+    if (rawMeta?.archivedCheckout) {
+      return
+    }
+    const rawHostId = rawMeta?.hostId
     const key = worktreeWorkspaceKey(worktreeId)
     for (const repo of repos.rowsFor(getRepoIdFromWorktreeId(worktreeId))) {
       const hostId = getRepoExecutionHostId(repo)
-      const hostKey = composeWorktreeHostIdentity(hostId, worktreeId)
-      if (checkedLineage.has(hostKey)) {
+      if (rawHostId && rawHostId !== hostId) {
         continue
       }
-      checkedLineage.add(hostKey)
+      if (store.peekWorktreeMetaForHost(worktreeId, hostId)?.archivedCheckout) {
+        continue
+      }
       checkWorkspace(key, hostId, undefined, undefined, undefined)
     }
   }

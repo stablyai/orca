@@ -1,3 +1,5 @@
+// #103205: bots.chats.own awaited full-fleet Git scans via readAgentWorkerWorkspaces even though
+// worker-workspace classification only reads RuntimeStore metadata and lineage.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import type { Repo } from '#shared/repository/repo-types'
@@ -308,4 +310,118 @@ it('includes lineage-only worktrees and skips disabled or unknown bots', () => {
     getSettings: () => ({ botsEnabled: false })
   })
   expect(collectAgentWorkerWorkspaces(disabledStore, [BOT.id], OWN_INSTALLATION_ID).size).toBe(0)
+})
+
+it('filters mismatched twin/removed-host lineage and keeps metadata-less twin lineage', () => {
+  const otherBot = makeTestBot({
+    id: 'bot-2',
+    name: 'Other Bot',
+    folderWorkspaceId: 'folder-other-home',
+    agent: 'claude'
+  })
+  const botHomeKey = folderWorkspaceKey(BOT.folderWorkspaceId)
+  const twinAmbiguousId = `${TWIN_LOCAL_REPO.id}::/work/twin/ambiguous-lineage`
+  const twinArchivedId = `${TWIN_LOCAL_REPO.id}::/work/twin/archived-lineage`
+  const twinForeignId = `${TWIN_LOCAL_REPO.id}::/work/twin/foreign-lineage`
+  const twinHandedOverId = `${TWIN_LOCAL_REPO.id}::/work/twin/handed-over-lineage`
+  const removedHostId = `${LOCAL_REPO.id}::/work/local/removed-host-lineage`
+  const twinLineageOnlyId = `${TWIN_LOCAL_REPO.id}::/work/twin/lineage-only`
+
+  const meta: Record<string, WorktreeMeta> = {
+    [twinAmbiguousId]: worktreeMeta({
+      botOwner: { botId: BOT.id, installationId: OWN_INSTALLATION_ID, how: 'created' }
+    }),
+    [twinArchivedId]: worktreeMeta({
+      hostId: 'local',
+      archivedCheckout: { branch: 'old', archivedAt: 1 },
+      botOwner: { botId: BOT.id, installationId: OWN_INSTALLATION_ID, how: 'created' }
+    }),
+    [twinForeignId]: worktreeMeta({
+      hostId: 'local',
+      botOwner: { botId: BOT.id, installationId: 'inst-other-host', how: 'handed-over' }
+    }),
+    [twinHandedOverId]: worktreeMeta({
+      hostId: 'local',
+      botOwner: { botId: otherBot.id, installationId: OWN_INSTALLATION_ID, how: 'handed-over' }
+    }),
+    [removedHostId]: worktreeMeta({
+      hostId: 'ssh:removed-host',
+      botOwner: { botId: BOT.id, installationId: OWN_INSTALLATION_ID, how: 'created' }
+    })
+  }
+
+  const workspaceLineage = workspaceLineageMap([
+    {
+      childWorkspaceKey: worktreeWorkspaceKey(twinAmbiguousId),
+      parentWorkspaceKey: botHomeKey,
+      origin: 'orchestration',
+      capture: ORCHESTRATION_CAPTURE,
+      taskId: 'task-twin-ambiguous',
+      createdAt: 1
+    },
+    {
+      childWorkspaceKey: worktreeWorkspaceKey(twinArchivedId),
+      parentWorkspaceKey: botHomeKey,
+      origin: 'orchestration',
+      capture: ORCHESTRATION_CAPTURE,
+      taskId: 'task-twin-archived',
+      createdAt: 1
+    },
+    {
+      childWorkspaceKey: worktreeWorkspaceKey(twinForeignId),
+      parentWorkspaceKey: botHomeKey,
+      origin: 'orchestration',
+      capture: ORCHESTRATION_CAPTURE,
+      taskId: 'task-twin-foreign',
+      createdAt: 1
+    },
+    {
+      childWorkspaceKey: worktreeWorkspaceKey(twinHandedOverId),
+      parentWorkspaceKey: botHomeKey,
+      origin: 'orchestration',
+      capture: ORCHESTRATION_CAPTURE,
+      taskId: 'task-twin-handed-over',
+      createdAt: 1
+    },
+    {
+      childWorkspaceKey: worktreeWorkspaceKey(removedHostId),
+      parentWorkspaceKey: botHomeKey,
+      origin: 'orchestration',
+      capture: ORCHESTRATION_CAPTURE,
+      taskId: 'task-removed-host',
+      createdAt: 1
+    },
+    {
+      childWorkspaceKey: worktreeWorkspaceKey(twinLineageOnlyId),
+      parentWorkspaceKey: botHomeKey,
+      origin: 'orchestration',
+      capture: ORCHESTRATION_CAPTURE,
+      taskId: 'task-twin-lineage-only',
+      createdAt: 1
+    }
+  ])
+
+  const store = partialRuntimeStore({
+    getBots: () => [BOT, otherBot],
+    getRepos: () => [LOCAL_REPO, TWIN_LOCAL_REPO, TWIN_SSH_REPO],
+    getFolderWorkspaces: () => [
+      storeFolderWorkspace({
+        id: BOT.folderWorkspaceId,
+        projectGroupId: 'group-1',
+        folderPath: '/bots/home'
+      }),
+      storeFolderWorkspace({
+        id: otherBot.folderWorkspaceId,
+        projectGroupId: 'group-1',
+        folderPath: '/bots/other-home'
+      })
+    ],
+    getAllWorktreeMeta: () => meta,
+    getWorktreeMeta: (id) => meta[id],
+    getAllWorkspaceLineage: () => workspaceLineage
+  })
+
+  expect(collectAgentWorkerWorkspaces(store, [BOT.id], OWN_INSTALLATION_ID).get(BOT.id)).toEqual([
+    { key: worktreeWorkspaceKey(twinLineageOnlyId), taskId: 'task-twin-lineage-only' }
+  ])
 })
