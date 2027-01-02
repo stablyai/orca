@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { FolderInput, FolderPlus, Folder } from 'lucide-react'
+import { FolderInput, FolderPlus } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -7,12 +7,10 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger
 } from '@/components/ui/context-menu'
+import { cn } from '@/lib/class-names'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { WorkspaceComboboxList } from '@/components/automations/authoring/WorkspaceCombobox'
-import {
-  sharedWorkspaceNames,
-  shownWorkspaceBranch
-} from '@/components/automations/authoring/automation-picker-search'
+import { sharedWorkspaceNames } from '@/components/automations/authoring/automation-picker-search'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   currentWindowKey,
@@ -66,10 +64,13 @@ function WorkspaceItems({
   const t = useTranslate()
   const create = useRef<HTMLDivElement>(null)
   const dismiss = useRef<HTMLDivElement>(null)
-  const [{ from, targets, sharedNames }] = useState(() => {
+  const [{ from, targets, sharedNames, project }] = useState(() => {
+    const from = workspaceTabCanLeave(worktreeId, tabId)
+    const project = from && tabMoveProject(from, tabId)
     const targets = listTabMoveTargets(worktreeId, tabId)
     return {
-      from: workspaceTabCanLeave(worktreeId, tabId),
+      from,
+      project,
       targets,
       sharedNames: sharedWorkspaceNames(targets)
     }
@@ -77,9 +78,7 @@ function WorkspaceItems({
   if (!from) {
     return null
   }
-  const project = tabMoveProject(from)
-  const showProjects = targets.some((target) => target.repoId !== project?.id)
-  const searchable = targets.length > 8
+  const showProjects = targets.some((row) => row.repoId !== project?.id)
   const move = (workspaceKey: string): void => {
     const { hostId } = from
     const elsewhere = ownerWindowKeyOfWorkspace(workspaceKey, hostId) !== currentWindowKey()
@@ -106,9 +105,9 @@ function WorkspaceItems({
           {targets.length > 0 && <ContextMenuSeparator />}
         </>
       )}
-      {searchable ? (
+      {targets.length > 0 ? (
         <div
-          className="w-80 max-w-full min-h-0"
+          className={cn('flex min-h-0 max-w-full flex-col', showProjects ? 'w-72' : 'w-60')}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               return
@@ -121,6 +120,8 @@ function WorkspaceItems({
           }}
         >
           <WorkspaceComboboxList
+            preserveOrder
+            showProjects={showProjects}
             worktrees={targets}
             sharedNames={sharedNames}
             setInputNode={setInputNode}
@@ -131,31 +132,6 @@ function WorkspaceItems({
           />
           {/* Command options live outside Radix's item collection. Close the full menu on selection. */}
           <ContextMenuItem className="hidden" ref={dismiss} />
-        </div>
-      ) : targets.length > 0 ? (
-        <div className="min-h-0 max-h-72 overflow-y-auto scrollbar-sleek">
-          {targets.map((target) => {
-            const branch = shownWorkspaceBranch(target, sharedNames)
-            return (
-              <ContextMenuItem
-                key={target.id}
-                textValue={target.displayName}
-                title={`${target.displayName} · ${target.path}`}
-                onSelect={() => move(target.id)}
-              >
-                <Folder className="size-3.5 shrink-0" />
-                <span className="truncate">
-                  {target.displayName}
-                  {branch && <span className="text-muted-foreground"> · {branch}</span>}
-                </span>
-                {showProjects && target.project && (
-                  <span className="ml-auto max-w-[45%] shrink-0 truncate pl-3 text-xs text-muted-foreground">
-                    {target.project}
-                  </span>
-                )}
-              </ContextMenuItem>
-            )
-          })}
         </div>
       ) : null}
     </>

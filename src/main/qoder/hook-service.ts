@@ -4,7 +4,7 @@ import { ClaudeHookService } from '../claude/hook-service'
 import { qoderUserConfigDir } from './qoder-config-dir'
 
 // Qoder documents Claude-shaped hooks at https://docs.qoder.com/cli/hooks.
-export const QODER_HOOK_EVENTS = [
+const QODER_HOOK_EVENTS = [
   'SessionStart',
   'SessionEnd',
   'UserPromptSubmit',
@@ -19,7 +19,7 @@ export const QODER_HOOK_EVENTS = [
 ] as const
 
 // Qoder owns this event contract; Claude version gates and statusline usage do not apply.
-export const QODER_MANAGED_HOOK_PLAN: ClaudeManagedHookPlan = {
+const QODER_MANAGED_HOOK_PLAN: ClaudeManagedHookPlan = {
   install: QODER_HOOK_EVENTS.map((eventName) => ({ eventName, definition: {} })),
   retire: [],
   statusLine: 'leave'

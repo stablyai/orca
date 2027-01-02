@@ -250,6 +250,21 @@ export function groupRowsByField(
   }))
 }
 
+/** Orca's own Type column, which has no field on GitHub. */
+export const TYPE_FIELD_DATA_TYPE = '__TYPE__'
+
+// What the Type column shows for an item without an Issue Type.
+const ITEM_TYPE_NAMES: Record<GitHubProjectRow['itemType'], string> = {
+  ISSUE: 'Issue',
+  PULL_REQUEST: 'PR',
+  DRAFT_ISSUE: 'Draft',
+  REDACTED: 'Restricted'
+}
+
+function typeColumnName(row: GitHubProjectRow): string {
+  return row.content.issueType?.name ?? ITEM_TYPE_NAMES[row.itemType]
+}
+
 function compareSort(
   a: GitHubProjectRow,
   b: GitHubProjectRow,
@@ -257,6 +272,10 @@ function compareSort(
   orderIndex: FieldOrderIndex
 ): number {
   const field = sort.field
+  if (field.dataType === TYPE_FIELD_DATA_TYPE) {
+    const cmp = compareDisplayName(typeColumnName(a), typeColumnName(b))
+    return sort.direction === 'DESC' ? -cmp : cmp
+  }
   const aContent = projectContentField(a.content, field.dataType)
   if (aContent !== undefined) {
     const bContent = projectContentField(b.content, field.dataType)

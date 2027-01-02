@@ -6,9 +6,10 @@ import {
   type StructuredAgentSessionDeliveryLoopDeps
 } from './structured-agent-session-delivery-loop-deps'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
-import type {
-  StructuredAgentSessionAdmitHostInput,
-  StructuredAgentSessionInputAdmission
+import {
+  commitInputDecision,
+  type StructuredAgentSessionAdmitHostInput,
+  type StructuredAgentSessionInputAdmission
 } from './structured-agent-session-input-admission'
 
 export async function accountSwitchRefreshDue(
@@ -74,7 +75,7 @@ export function createFreshInputAdmission(
         return { kind: 'acquire' as const, reason: 'account' as const }
       }
       await validate(signal)
-      admission = enqueue(mode ?? 'own', retained === true, body)
+      admission = commitInputDecision(enqueue(mode ?? 'own', retained === true, body))
       return admission
     })
     try {

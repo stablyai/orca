@@ -308,6 +308,14 @@ export function journalUnconfirmed(): void {
 
 const journalWhenHidden = () => document.visibilityState === 'hidden' && journalUnconfirmed()
 
+/** Journals a save still on its way; true once the draft outlives a crash. */
+export function checkpointNativeChatComposerDraft(scopeKey: string): boolean {
+  const change = unconfirmed.get(scopeKey)
+  return change
+    ? journalNativeChatComposerDraftChanges(new Map([[scopeKey, change]]))
+    : records.has(scopeKey) && !hasLocalChange(scopeKey)
+}
+
 function installFlushOnHide(): void {
   if (
     flushOnHideInstalled ||

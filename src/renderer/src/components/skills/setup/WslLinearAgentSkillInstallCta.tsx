@@ -17,7 +17,7 @@ import {
   ORCA_LINEAR_SKILL_INSTALL_COMMAND,
   buildAgentFeatureSkillInstallCommand
 } from '@/lib/skills/installation/agent-feature-install-commands'
-import { getLinearAgentSkillUpdateTarget } from '@/lib/skills/installation/linear-agent-skill-update-target'
+import { getLinearAgentSkillUpdateTarget } from '@/hooks/skills/installation/linear-agent-skill-update-target'
 
 import { cn } from '@/lib/class-names'
 import { getLinearPromptSkillDiscoveryTarget } from './linear-agent-skill-runtime'

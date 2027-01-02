@@ -8,7 +8,7 @@ import {
   type BotRosterEntry,
   type BotRosterServer
 } from '../../../shared/bot-roster'
-import { BOT_AGENTS } from '../../../shared/bot-types'
+import { BotAgentSchema } from '../../../shared/bot-types'
 import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -33,7 +33,7 @@ const PairedRosterEntry = lazyZodSchema(() =>
   z.object({
     id: z.string().regex(PLAIN_BOT_ID_PATTERN),
     name: z.string().min(1).max(PAIRED_ROSTER_NAME_MAX_LENGTH),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     paused: z.boolean(),
     specialty: z
       .string()

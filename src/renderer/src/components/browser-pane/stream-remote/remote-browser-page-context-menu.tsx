@@ -7,6 +7,7 @@ import {
   BrowserPageContextMenuItems,
   type BrowserPageContextMenuActions
 } from '../assemble-chrome/context-menu/browser-page-context-menu-items'
+import { placeMenuAtPoint } from '../assemble-chrome/context-menu/place-menu-at-point'
 import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
@@ -193,25 +194,10 @@ export function RemoteBrowserPageContextMenu({
   const contextMenuRef = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
-    const el = contextMenuRef.current
-    if (!el) {
-      return
+    const menu = contextMenuRef.current
+    if (menu) {
+      placeMenuAtPoint(menu, contextMenu)
     }
-    el.style.left = `${contextMenu.x}px`
-    el.style.top = `${contextMenu.y}px`
-    const rect = el.getBoundingClientRect()
-    const offsetX = contextMenu.x - rect.left
-    const offsetY = contextMenu.y - rect.top
-    let renderX = contextMenu.x
-    let renderY = contextMenu.y
-    if (rect.right > window.innerWidth) {
-      renderX = contextMenu.x - rect.width
-    }
-    if (rect.bottom > window.innerHeight) {
-      renderY = contextMenu.y - rect.height
-    }
-    el.style.left = `${Math.max(0, renderX) + offsetX}px`
-    el.style.top = `${Math.max(0, renderY) + offsetY}px`
   }, [contextMenu])
 
   return createPortal(

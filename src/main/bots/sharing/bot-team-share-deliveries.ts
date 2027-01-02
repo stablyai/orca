@@ -12,7 +12,10 @@ import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { ConnectorDelivery } from '#shared/connectors/connector-cloud-contract'
 import type { Bot } from '#shared/bot-types'
 import * as z from 'zod'
-import { shareOfferPath, type ConnectorShareOfferRequest } from '#shared/connector-share-contract'
+import {
+  shareOfferPath,
+  type ConnectorShareOfferRequest
+} from '#shared/connectors/connector-share-contract'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import {
   sealBotTeamShareOffer,

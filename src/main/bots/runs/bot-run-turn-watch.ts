@@ -2,6 +2,8 @@
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
+import { claudeUsageTurn } from '../../automations/observation/claude-automation-usage-turn'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalSubmission,
@@ -32,7 +34,9 @@ import {
 } from './bot-run-background-work'
 import {
   createLimitFollower,
-  type LimitContinuationHost
+  sendTakenBack,
+  type LimitContinuationHost,
+  type LimitFollowKind
 } from '../../automations/observation/limit-continuation'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
@@ -52,7 +56,11 @@ export type BotRunUnavailable =
   /** Its turn's end could not be read. */
   | 'unread'
 
-export type BotTurnEnd = { followedLimit?: true } & (
+export type BotTurnEnd = {
+  followedLimit?: LimitFollowKind
+  gaveUpWait?: true
+  claudeChatTurn?: AutomationClaudeChatTurn
+} & (
   | {
       outcome: AgentJournalTurnOutcome
       turnItemId?: string
@@ -87,7 +95,7 @@ export type BotRunSend = {
 
 export type BotTurnWatch = {
   /** Follows the prompt to its turn's end, updating send in place if the queue moves to a new Home. */
-  next(send: BotRunSend): Promise<BotTurnEnd>
+  next(send: BotRunSend, includeClaudeUsage?: true): Promise<BotTurnEnd>
   dispose(): void
 }
 
@@ -129,7 +137,8 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean,
-  undecidedIn: string | undefined
+  undecidedIn: string | undefined,
+  includeClaudeUsage: boolean
 ): Promise<BotTurnEnd | (BackgroundWaitScope & { undecidedIn?: string }) | null> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
@@ -147,6 +156,10 @@ async function readRunTurn(
     return unavailable('shared')
   }
   const placed = structuredAgentSessionSendTurn(observed.journal, send)
+  const turn = 'turn' in placed && placed.turn
+  if (!turn && (await sendTakenBack(host, observed.journal, send.clientMessageId))) {
+    return unavailable('unattributed')
+  }
   let sent: { itemId: string; turn: AgentJournalTurnLifecycle }
   switch (placed.kind) {
     case 'unsent':
@@ -197,14 +210,33 @@ async function readRunTurn(
       ? { outcome: 'failure', message: '', interrupted: true }
       : unavailable('unread')
   }
+  const readUsageTurn = () => {
+    if (!includeClaudeUsage || shared || cut || outcome !== 'success') {
+      return undefined
+    }
+    const { submissions } = observed.journal
+    const submission =
+      submissions.findLast((entry) => entry.queuedMessageId === send.clientMessageId) ??
+      submissions.find((entry) => entry.clientMessageId === send.clientMessageId)
+    return claudeUsageTurn(sent.turn, submission, sent.itemId, items)
+  }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
     const live = [liveBefore, liveWork()]
     const closedItsChat = chatClosedOnItsOwnTurn(send)
-    return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
+    return resolveRunBackgroundWork(
+      observed.journal,
+      sent,
+      live,
+      capExpired,
+      closedItsChat,
+      readUsageTurn
+    )
   }
   const reply = shared ? { message: '' } : runTurnReply(items, sent.itemId, verdict)
+  const claudeChatTurn = readUsageTurn()
   return {
     outcome,
+    ...(claudeChatTurn ? { claudeChatTurn } : {}),
     ...(outcome === 'failure' ? { turnItemId: sent.itemId, shared } : {}),
     ...(outcome === 'success'
       ? runReplyWithPages(
@@ -280,7 +312,9 @@ export function watchBotTurnEnds(host: BotTurnHost, options?: WatchOptions): Bot
 function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   const waitForBackground = options?.waitForBackgroundWork === true
   const bgLimitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
-  const turnEnds = new Map<string, number>()
+  // Only this session's changes: a turn that ended before next() is read there, not counted.
+  let watched: string | undefined
+  let changes = 0
   const abort = new AbortController()
   let ended = false
   let wake = (): void => {}
@@ -294,8 +328,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         abort.abort(stopped())
         disposeJournal()
       } else if (event.type === 'completion') {
-        const { sessionId } = event.completion
-        turnEnds.set(sessionId, (turnEnds.get(sessionId) ?? 0) + 1)
+        changes += Number(event.completion.sessionId === watched)
       } else {
         return
       }
@@ -305,19 +338,18 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   const dispose = (): void => {
     ended = true
     abort.abort(stopped())
-    turnEnds.clear()
     disposeJournal()
     wake()
     unsubscribeCompletions()
   }
   return {
     dispose,
-    next: async (send) => {
+    next: async (send, includeClaudeUsage) => {
       if (ended) {
         throw stopped()
       }
+      watched = send.sessionId
       watchChatClosingOnItsOwnTurn(send, abort.signal)
-      let changes = 0
       let lastWorkSignature: string | undefined
       let undecidedIn: string | undefined
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
@@ -375,10 +407,9 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           wake()
         }
       })
-      const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
       try {
         while (!ended) {
-          const before = seen()
+          const before = changes
           // A journal that can't be read can't tell which turn was the run's.
           const end = await readRunTurn(
             host,
@@ -386,7 +417,8 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             abort.signal,
             waitForBackground,
             bgWait.expired(),
-            undecidedIn
+            undecidedIn,
+            includeClaudeUsage === true
           ).catch(() => unavailable('unread'))
           if (end && 'waitingSince' in end) {
             bgWait.arm(end)
@@ -399,7 +431,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                     abort.signal
                   )
                 : null
-            if (limit && (ended || before !== seen())) {
+            if (limit && (ended || before !== changes)) {
               continue
             }
             if (next && next !== 'waiting') {
@@ -416,10 +448,17 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                     ? unavailable('shared')
                     : { ...end, shared, message: '' }
                   : end
-              return limit?.followed ? { ...result, followedLimit: true } : result
+              return limit?.followed
+                ? {
+                    ...result,
+                    followedLimit: limit.followed,
+                    ...('outcome' in result &&
+                      limit.gaveUp(result.turnItemId ?? limit.lastTurn) && { gaveUpWait: true })
+                  }
+                : result
             }
           }
-          while (!ended && seen() === before) {
+          while (!ended && changes === before) {
             await new Promise<void>((resolve) => (wake = resolve))
           }
         }

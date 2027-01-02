@@ -13,7 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { WslDriveUncConversionRequest } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
-import { useWslBridgeWayBack } from '../wsl-move/use-wsl-bridge-way-back'
+import { useWslBridgeWayBack } from '../wsl-move/distro-offline/use-wsl-bridge-way-back'
 import { useWslDriveUncConversion } from './use-wsl-drive-unc-conversion'
 import { wslDriveUncWorktreeLinksMessage } from './wsl-drive-unc-conversion-copy'
 

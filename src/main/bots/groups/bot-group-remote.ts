@@ -20,7 +20,8 @@ import {
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { remoteQuestionSummary, type RemoteAskBody } from './bot-group-remote-question'
+import { copyFilesToRemoteChat } from './bot-group-remote-files'
+import { remoteQuestionSummary, type RemoteQuestion } from './bot-group-remote-question'
 import { isRemoteServerUnreachable } from '../../runtime/orchestration/federation/remote-owned/remote-server-unreachable'
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -33,10 +34,25 @@ const sending = new Set<string>()
 /** By group: a post whose words wait for the chat host to start is not overtaken by a later one. */
 const preparingWords = new Map<string, Promise<void>>()
 
+/** By group and computer: a post whose files are still being copied is not overtaken by a later one. */
+const handingOver = new Map<string, Promise<void>>()
+
 /** Whether this ask's mail is being handed over now; one stored as sending that is not may or may
  *  not have reached its computer. */
 export function isRemoteAskInFlight(requestId: string): boolean {
   return sending.has(requestId)
+}
+
+/** The lines of this room whose questions are being handed over now, however far back they are. */
+export function linesInFlight(
+  { store }: BotGroupRuntime,
+  groupId: string,
+  threadId: string | undefined
+): BotGroupMessage[] {
+  return [...sending].flatMap((requestId) => {
+    const line = store.remoteAskMessage(requestId)
+    return line?.groupId === groupId && line.threadId === threadId ? [line] : []
+  })
 }
 
 // Refusals the other computer sends before it takes a request in. Its routing refusals reach this
@@ -179,18 +195,19 @@ async function requireRemoteComputer(groups: BotGroupRuntime, environmentId: str
 
 /**
  * Hands a new post's remote questions to their computers, after the room queue has let go: each is
- * the owner's own question, to the chat the bot had as its Home Chat when it joined (never another
- * bot by name). A refusal before admission is `failed`; anything else that went wrong is `unknown`,
- * since that computer may have taken it. Nothing is retried or resent.
+ * the owner's own question, or a member's hand-off of it, to the chat the bot had as its Home Chat
+ * when it joined (never another bot by name), with its files copied there first. A refusal before
+ * admission is `failed`; anything else that went wrong is `unknown`, since that computer may have
+ * taken it. Nothing is retried or resent.
  */
 export async function deliverRemoteAsks(
   groups: BotGroupRuntime,
   message: BotGroupMessage,
-  /** The words of each ask of a post this call stored; null for a replayed send. */
-  bodies: ReadonlyMap<string, RemoteAskBody> | null
+  /** The question of each ask of a post this call stored; null for a replayed send. */
+  questions: ReadonlyMap<string, RemoteQuestion> | null
 ): Promise<void> {
   const asks = (message.remoteAsks ?? []).filter(
-    (ask) => ask.state === 'sending' && bodies?.has(ask.requestId) && !sending.has(ask.requestId)
+    (ask) => ask.state === 'sending' && questions?.has(ask.requestId) && !sending.has(ask.requestId)
   )
   if (asks.length === 0) {
     return
@@ -203,30 +220,39 @@ export async function deliverRemoteAsks(
     const machine = groups.runtime.parts.host.readMachineName()
     const ensureHost = () =>
       groups.runtime.parts.chatHost.ensureStructuredAgentSessionHost({ refuseDuringShutdown: true })
-    const words = await runKeyedSerializedOperation(preparingWords, message.groupId, async () => ({
+    const preparing = runKeyedSerializedOperation(preparingWords, message.groupId, async () => ({
       summary: await remoteQuestionSummary(message, ensureHost),
-      bodies: new Map(
+      questions: new Map(
         await Promise.all(
           asks.map(
             async ({ requestId }) =>
-              [requestId, await bodies?.get(requestId)?.(ensureHost)] as const
+              [requestId, await questions?.get(requestId)?.write(ensureHost)] as const
           )
         )
       )
     }))
-    await Promise.all(
-      [...Map.groupBy(asks, (ask) => ask.environmentId)].map(
-        async ([environmentId, computerAsks]) => {
-          let server: Awaited<ReturnType<typeof requireRemoteComputer>>
-          try {
-            server = await requireRemoteComputer(groups, environmentId)
-          } catch (error) {
-            const refused = refusedAsk(error)
+    // Each computer's place in line is taken now, before anything is waited for.
+    const handOvers = [...Map.groupBy(asks, (ask) => ask.environmentId)].map(
+      ([environmentId, computerAsks]) => {
+        // Reached outside the line, so posts to a computer that is off fail together.
+        const reaching = requireRemoteComputer(groups, environmentId).then(
+          (server) => ({ server }),
+          (error: unknown) => ({ refused: refusedAsk(error) })
+        )
+        const line = `${message.groupId}:${environmentId}`
+        return runKeyedSerializedOperation(handingOver, line, async () => {
+          const words = await preparing
+          const reached = await reaching
+          if ('refused' in reached) {
             for (const ask of computerAsks) {
-              await settleAsk(groups, message, ask.requestId, { state: 'failed', ...refused })
+              await settleAsk(groups, message, ask.requestId, {
+                state: 'failed',
+                ...reached.refused
+              })
             }
             return
           }
+          const { server } = reached
           const conversation = groups.runtime.parts.orchestration
             .getOrchestrationDb()
             .peerMail.openHomePeerMailConversation({
@@ -238,6 +264,17 @@ export async function deliverRemoteAsks(
           try {
             for (const ask of computerAsks) {
               try {
+                const copies = await copyFilesToRemoteChat(
+                  groups.runtime,
+                  server,
+                  ask.chatSessionId,
+                  questions?.get(ask.requestId)?.files ?? []
+                )
+                // Stopped while its computer was reached or its files were copied.
+                if (storedAsk(groups, message.id, ask.requestId)?.stopped) {
+                  await settleAsk(groups, message, ask.requestId, { state: 'failed' })
+                  continue
+                }
                 await deliverPeerMail(groups.runtime, server, conversation, {
                   id: ask.requestId,
                   to: `bot:${ask.botId}`,
@@ -245,7 +282,7 @@ export async function deliverRemoteAsks(
                   homeOnceClosed: true,
                   senderLabel: `${group.name} on ${machine}`,
                   subject: `In ${group.name}: ${words.summary}`,
-                  body: words.bodies.get(ask.requestId),
+                  body: words.questions.get(ask.requestId)?.(copies),
                   type: 'question',
                   sender: { name: group.name, computer: machine }
                 })
@@ -261,9 +298,10 @@ export async function deliverRemoteAsks(
             // Its answers come back on this conversation, even when only the acknowledgement was lost.
             groups.runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId)
           }
-        }
-      )
+        })
+      }
     )
+    await Promise.all([preparing, ...handOvers])
   } finally {
     for (const ask of asks) {
       sending.delete(ask.requestId)
@@ -271,6 +309,9 @@ export async function deliverRemoteAsks(
     groups.changed(message.groupId)
   }
 }
+
+const storedAsk = (groups: BotGroupRuntime, messageId: string, requestId: string) =>
+  groups.store.message(messageId)?.remoteAsks?.find((ask) => ask.requestId === requestId)
 
 function refusedBeforeAdmission(error: unknown): boolean {
   if (!(error instanceof OrchestrationError)) {

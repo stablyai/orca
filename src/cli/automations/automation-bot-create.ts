@@ -12,7 +12,7 @@ import type {
   AutomationBotRunsIn,
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
-import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
+import type { Bot } from '../../shared/bot-types'
 import {
   botAutomationSetup,
   chatRunAgentSetupRefusal
@@ -28,6 +28,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { resolveBotAgentId } from '../bots/bot-agent-id'
 import { findBot } from '../bots/bot-client'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 import { getEnabledFlag } from './automation-handler-flags'
@@ -84,17 +85,18 @@ export function getBotAgentSetupEdit(
     }
     return { kind: 'clear' }
   }
-  if (agent !== undefined) {
-    const rawAgent: string = agent
-    if (!isBotAgent(agent)) {
-      const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === rawAgent)
-      throw new RuntimeClientError(
-        'invalid_argument',
-        `Bots can't run on ${rawAgent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
-      )
-    }
-  }
   return { kind: 'set', ...(agent ? { agent } : {}), model, effort }
+}
+
+/** The edit with a custom ACP agent's name as its ID. */
+export async function resolveBotAgentSetupEdit(
+  client: HandlerContext['client'],
+  flags: Map<string, string | boolean>
+): Promise<BotAgentSetupEdit | undefined> {
+  const edit = getBotAgentSetupEdit(flags)
+  return edit?.kind === 'set' && edit.agent
+    ? { ...edit, agent: await resolveBotAgentId(client, edit.agent) }
+    : edit
 }
 
 /** The target with an agent edit applied; one that continues a chat keeps that chat's agent. */
@@ -223,8 +225,8 @@ export async function getBotTargetFlags(
   once?: AutomationOnce
 ): Promise<{ bot: Bot; target: AutomationBotTarget } | null> {
   const selector = getPresentStringFlag(flags, 'bot')
-  const agentEdit = getBotAgentSetupEdit(flags)
   const note = noteFlag(flags)
+  const agentEdit = await resolveBotAgentSetupEdit(client, flags)
   if (!selector) {
     if (note.skipNoteOnNoReply !== undefined) {
       throw new RuntimeClientError('invalid_argument', '--skip-note-on-no-reply needs --bot')

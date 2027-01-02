@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { dispatchClaudeCommand } from './turns/claude-structured-command-dispatch'
 import { isKillDeliveredExitReceipt } from './lifecycle/claude-kill-delivered-exit-receipt'
 import * as mcpSkills from './mcp-skills/claude-mcp-skill-session'
@@ -163,8 +164,9 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   bindPromptItemId = (sessionId: string, journalItemId: string, promptKey: string): void =>
     this.sessions.get(sessionId)?.prompts.bindJournalItemId(journalItemId, promptKey)
 
-  dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) =>
+  dispatch: StructuredAgentSessionAdapter['dispatch'] = withInputOffer((input) =>
     dispatchClaudeMessage(this.session(input.sessionId), input, this.deps)
+  )
 
   forkForRewind = claudeForkForRewind
   copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (
