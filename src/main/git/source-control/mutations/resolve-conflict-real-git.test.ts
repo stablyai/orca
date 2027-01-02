@@ -66,6 +66,23 @@ describe('resolveConflict on a real merge conflict', () => {
     }
   )
 
+  it.each(['mark_resolved', 'keep_deletion'] as const)(
+    '%s works on a file outside the folders of a sparse checkout',
+    async (resolution) => {
+      const { repoPath, git, write } = createMergeConflicts()
+      git('sparse-checkout', 'set', '--no-cone', '/src/')
+      if (resolution === 'mark_resolved') {
+        write('a.txt', 'resolved\n')
+      } else {
+        unlinkSync(join(repoPath, 'a.txt'))
+      }
+
+      await resolveConflict(repoPath, 'a.txt', resolution)
+
+      expect(git('ls-files', '--unmerged', '--', 'a.txt')).toBe('')
+    }
+  )
+
   it.skipIf(process.platform === 'win32')(
     'keep_deletion leaves the moved copy when a symlink replaced the folder',
     async () => {
