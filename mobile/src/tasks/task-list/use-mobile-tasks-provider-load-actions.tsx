@@ -13,6 +13,7 @@ import {
 } from '#shared/work-items/work-item-pagination'
 import { isGitHubWorkItemsSshRemoteRequiredError } from '#shared/github/work-items/work-item-ssh-error'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { GITHUB_REPO_CONCURRENCY } from './mobile-tasks-options'
 import type { LinearTeam, RepoSummary } from '../mobile-tasks-provider-detail-types'
@@ -26,6 +27,7 @@ import {
   trackerAccountWriteClient
 } from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
+import { keepTaskJiraStatus } from '../screen-state/task-queries'
 import {
   fetchGitHubItemsBatchRequest,
   fetchGitHubItemsPageRequest,
@@ -79,6 +81,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     taskUiReady,
     tasksSupported
   } = model
+  const queryClient = useQueryClient()
   // Mobile needs explicit status refreshes to observe desktop connection changes.
   // Untagged like the issue lists, so both follow the same host; only a fresh connect reads its own.
   const refreshJiraConnection = useCallback(
@@ -104,10 +107,20 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (clientRef.current !== client || jiraStatusRequestIdRef.current !== requestId) {
         return 'unavailable'
       }
+      keepTaskJiraStatus(queryClient, hostId, read)
       setJiraConnection((current) => reconcileJiraConnection(current, read))
       return 'refreshed'
     },
-    [client, clientRef, connState, tasksSupported, setJiraConnection, jiraStatusRequestIdRef]
+    [
+      client,
+      clientRef,
+      connState,
+      hostId,
+      queryClient,
+      tasksSupported,
+      setJiraConnection,
+      jiraStatusRequestIdRef
+    ]
   )
 
   // Throws the host's message (bad token, bad site URL) for the setup sheet to show.

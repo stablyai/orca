@@ -382,6 +382,7 @@ async function openFormFromRefusedA(draft = C_DRAFT) {
     shown: () => ({ draft: draftValues(tree!), site: tasks.jiraConnection.selection }),
     submit: () => settle(() => void sheetHeader(tree!).props.trailing.onPress()),
     cancel: () => settle(() => sheetHeader(tree!).props.leading.onPress()),
+    check: () => settle(() => tasks.refreshJiraConnection()),
     retry: () => settle(() => tasks.retryTasksHydration()),
     reconnect: async () => {
       await show({ state: 'disconnected' })
@@ -468,6 +469,30 @@ describe('Connect Jira closes on the site just signed in', () => {
       await form.reconnect()
     }
     expect(form.shown()).toEqual({ draft: CLOSED, site: 'c' })
+  })
+
+  it('but not from a kept status older than the refusal the phone last saw', async () => {
+    const form = await openFormFromRefusedA()
+    await form.cancel()
+    form.desktop.jira.sites = [site('a'), B]
+    await form.retry()
+    form.desktop.jira.sites = [REFUSED_A, B]
+    await form.check()
+    form.pick('a')
+    await form.open()
+    const draft = ['a.atlassian.net', 'a@acme.com', 'replacement-token']
+    fillDraft(tree!, draft)
+    form.desktop.connect = loseAnswer
+    await form.submit()
+    const status = Promise.withResolvers<unknown>()
+    form.desktop.jira.held = status.promise
+    await form.reconnect()
+    expect(form.shown()).toEqual({ draft, site: 'a' })
+    await settle(() => status.resolve(null))
+    expect(form.shown()).toEqual({ draft, site: 'a' })
+    form.desktop.jira.sites = [site('a'), B]
+    await form.reconnect()
+    expect(form.shown()).toEqual({ draft: CLOSED, site: 'a' })
   })
 
   it('when the opening site works again too', async () => {
