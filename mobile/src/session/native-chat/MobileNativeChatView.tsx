@@ -390,7 +390,7 @@ export function MobileNativeChatView({
       <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
       <MobileNativeChatComposerNotices
         lock={{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder, hostOutage }}
-        startFailure={agentInstall ? null : startFailure}
+        startFailure={agentInstall || firstScreen ? null : startFailure}
         sendError={{ message: banner, onDismiss: onDismissSendError }}
         fontScale={fontScale}
       />

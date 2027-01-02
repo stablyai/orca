@@ -9096,15 +9096,11 @@
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut."
     },
     "firstScreen": {
-      "settingUp": "{{name}} wird eingerichtet",
-      "fewMoments": "Das dauert einen Moment.",
-      "stepCreate": "Bot erstellen",
-      "stepReply": "Erste Nachricht",
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
+      "starting": "{{agent}} wird gestartet…",
       "failed": "Einrichtung konnte nicht abgeschlossen werden",
       "tryAgain": "Erneut versuchen",
       "reading": "Dein Bot lernt deine Arbeitsumgebung kennen…",
-      "read": "Arbeitsumgebung",
       "namesMore": "{{names}} und {{count}} weitere",
       "projectsReading": "Projekte: Ich sehe mir an, was du in Orca hast…",
       "projectsDone": "Deine Projekte angesehen",
@@ -9129,8 +9125,7 @@
       "toolsDone": "Deine MCP-Server angesehen",
       "toolsNone": "Noch keine MCP-Server",
       "toolsOne": "1 MCP-Server: {{names}}",
-      "toolsMany": "{{count}} MCP-Server: {{names}}",
-      "startAgent": "{{agent}} starten"
+      "toolsMany": "{{count}} MCP-Server: {{names}}"
     },
     "accessRequest": {
       "review": "Prüfen"

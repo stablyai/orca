@@ -9465,15 +9465,11 @@
       "generic": "Bir sorun oluştu. Tekrar deneyin."
     },
     "firstScreen": {
-      "settingUp": "{{name}} ayarlanıyor",
-      "fewMoments": "Bu işlem kısa sürer.",
-      "stepCreate": "Bot oluştur",
-      "stepReply": "İlk mesaj",
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
+      "starting": "{{agent}} başlatılıyor…",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Tekrar dene",
       "reading": "Kurulumunuz tanınıyor…",
-      "read": "Kurulumunuz tanınıyor",
       "namesMore": "{{names}} ve {{count}} tane daha",
       "projectsReading": "Projeler: Orca'da neleriniz olduğuna bakılıyor…",
       "projectsDone": "Projelerinize bakıldı",
@@ -9498,8 +9494,7 @@
       "toolsDone": "MCP sunucularınıza bakıldı",
       "toolsNone": "Henüz MCP sunucusu yok",
       "toolsOne": "1 MCP sunucusu: {{names}}",
-      "toolsMany": "{{count}} MCP sunucusu: {{names}}",
-      "startAgent": "{{agent}} ajanını başlat"
+      "toolsMany": "{{count}} MCP sunucusu: {{names}}"
     },
     "accessRequest": {
       "review": "İncele"

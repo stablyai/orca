@@ -8542,14 +8542,11 @@
       "generic": "Something went wrong. Try again."
     },
     "firstScreen": {
-      "stepCreate": "Create bot",
-      "startAgent": "Start {{agent}}",
-      "stepReply": "First message",
       "retryFailed": "Could not try again. Try in a moment.",
+      "starting": "Starting {{agent}}…",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
       "reading": "Getting to know your setup…",
-      "read": "Getting to know your setup",
       "namesMore": "{{names}} and {{count}} more",
       "projectsReading": "Projects: looking at what you have in Orca…",
       "projectsDone": "Looked at your projects",
@@ -8574,9 +8571,7 @@
       "toolsDone": "Looked at your MCP servers",
       "toolsNone": "No MCP servers yet",
       "toolsOne": "1 MCP server: {{names}}",
-      "toolsMany": "{{count}} MCP servers: {{names}}",
-      "settingUp": "Setting up {{name}}",
-      "fewMoments": "This takes a few moments."
+      "toolsMany": "{{count}} MCP servers: {{names}}"
     },
     "accessRequest": {
       "review": "Review"

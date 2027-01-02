@@ -9013,16 +9013,11 @@
       "generic": "出了点问题，请重试"
     },
     "firstScreen": {
-      "settingUp": "正在设置 {{name}}",
-      "fewMoments": "这需要一点时间。",
-      "stepCreate": "创建 bot",
-      "startAgent": "启动 {{agent}}",
-      "stepReply": "首条消息",
       "retryFailed": "无法重试。请稍后再试",
+      "starting": "正在启动 {{agent}}…",
       "failed": "无法完成设置",
       "tryAgain": "重试",
       "reading": "正在了解你的工作环境…",
-      "read": "了解你的工作环境",
       "namesMore": "{{names}} 以及另外 {{count}} 个",
       "projectsReading": "项目：正在查看你在 Orca 中的项目…",
       "projectsDone": "已查看你的项目",

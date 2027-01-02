@@ -296,6 +296,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostSendGate,
     hostNotice,
     kickoffSignIn: bot.signInOwed,
+    kickoffFailed: bot.setupFailed,
     fork: forks.fork
   })
   const notices = movedPlace?.notices ?? paneNotices

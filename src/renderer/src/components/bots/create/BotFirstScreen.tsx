@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, Copy, RotateCcw, X } from 'lucide-react'
+import { Check, Copy, RotateCcw } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
-import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -11,10 +10,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { firstLookRows, type FirstLookRow } from '#shared/bots/look-around/bot-first-look'
-import { firstLookRowText } from '#shared/bots/look-around/bot-first-look-words'
+import { firstLookRows } from '#shared/bots/look-around/bot-first-look'
 import type { Bot } from '#shared/bot-types'
-import { botSetupSteps } from '#shared/bots/create/bot-setup-steps'
+import { botSetupLine } from '#shared/bots/look-around/bot-first-look-words'
+import { botSetupStatus, type BotSetupStatus } from '#shared/bots/create/bot-setup-status'
 import {
   nativeChatFirstScreenSignIn,
   type NativeChatFirstScreen
@@ -27,25 +26,14 @@ import {
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { StepIcon } from '../../worktree-creation/WorktreeSetupSteps'
 import { NativeChatDetailsDisclosure } from '../../native-chat/messages/diagnostics/NativeChatProviderDetails'
 import { openAgentSettingsAction } from '../../settings/navigation/open-agent-settings'
 import { useStructuredAgentSessionHostExecutionPhase } from '../../native-chat/session/status/structured-agent-session-status-hooks'
+import { NativeChatLiveSweep } from '../../native-chat/conversation/turns/NativeChatLiveClock'
 import { NativeChatInstallStrip } from '../../native-chat/host-access/NativeChatInstallStrip'
 import { NativeChatSignInStrip } from '../../native-chat/host-access/NativeChatSignInStrip'
 import { useBotSetupInstall } from './BotSetupInstall'
 import { useBotSignInWhere } from '../hosts/bot-sign-in-where'
-
-function RowMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
-  switch (state) {
-    case 'done':
-      return <Check className="size-3.5" />
-    case 'running':
-      return <AgentWorkingSpinner size={14} classic={<LoadingSpinner className="size-3.5" />} />
-    case 'stopped':
-      return <X className="size-3.5" />
-  }
-}
 
 async function tryAgain(bot: Bot): Promise<void> {
   try {
@@ -87,13 +75,13 @@ function TryAgain({
   const button = signIn?.button ?? null
   const hint = signIn?.steps ?? signInWhere
   return (
-    <div className="@container/actions mt-1 flex flex-col gap-2 border-t border-border pt-2">
+    <div className="@container/actions flex w-full flex-col gap-2">
       {hint ? (
-        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{hint}</p>
+        <p className="text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">{hint}</p>
       ) : null}
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-center gap-2">
         <Button
-          variant={button || commandSetting ? 'outline' : 'default'}
+          variant="ghost"
           size="sm"
           className={actionClass}
           aria-busy={asked}
@@ -132,7 +120,7 @@ function SetupFailureDetails({ detail }: { detail: string }): React.JSX.Element 
   const [open, setOpen] = useState(false)
   const { canCopy, copyText, status } = useClipboardTextCopyFeedback(detail)
   return (
-    <div className="ml-3.5">
+    <div className="max-w-full text-left">
       <NativeChatDetailsDisclosure
         open={open}
         onOpenChange={setOpen}
@@ -158,9 +146,66 @@ function SetupFailureDetails({ detail }: { detail: string }): React.JSX.Element 
   )
 }
 
-/** Its setup after it exists, step by step from its first turn's own rows: its agent starting, then
- *  its first message, each with the agent's latest retry or failure line and, once failed, Try again. */
-function BotSetupSteps({
+/** What a failed setup says and offers: why, and the one thing that gets it going again. */
+function SetupFailure({
+  bot,
+  firstScreen,
+  status,
+  isVisible
+}: {
+  bot: Bot
+  firstScreen: NativeChatFirstScreen
+  status: BotSetupStatus
+  isVisible: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const agent = botAgentLabel(bot.agent)
+  const retry = useCallback(() => void tryAgain(bot), [bot])
+  const { install, signIn } = useBotSetupInstall(bot, isVisible, retry)
+  const setup = useNativeChatHostSetupView()
+  const owed = nativeChatFirstScreenSignIn(firstScreen)
+  const signInWhere = useBotSignInWhere(bot.hostId, agent, owed !== null)
+  if (install) {
+    return <NativeChatInstallStrip slot={install} agentLabel={agent} />
+  }
+  if (signIn) {
+    return <NativeChatSignInStrip state={signIn} agentLabel={agent} />
+  }
+  return (
+    <>
+      {status.detail ? (
+        <p className="text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">
+          {status.detail}
+        </p>
+      ) : null}
+      {status.providerDetail ? <SetupFailureDetails detail={status.providerDetail} /> : null}
+      <TryAgain
+        bot={bot}
+        commandSetting={firstScreen.refused?.kind === 'agentCommandNotRunnable'}
+        signIn={
+          owed
+            ? nativeChatSignInNoticeView(
+                { kind: 'notSignedIn', agent: bot.agent, account: owed.account, setup },
+                t
+              )
+            : null
+        }
+        signInWhere={signInWhere}
+      />
+    </>
+  )
+}
+
+/** A new bot's Home while its first turn runs: who it is, and one line for what it does now. */
+export function BotFirstScreen(props: {
+  firstScreen: NativeChatFirstScreen
+  isVisible: boolean
+}): React.JSX.Element | null {
+  const bot = useBotForChat(useNativeChatVisualOwner())
+  return bot ? <NewBot bot={bot} {...props} /> : null
+}
+
+function NewBot({
   bot,
   firstScreen,
   isVisible
@@ -170,154 +215,36 @@ function BotSetupSteps({
   isVisible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const failed = firstScreen.phase === 'failed'
+  const rows = useMemo(() => firstLookRows(firstScreen.turn, failed), [firstScreen.turn, failed])
   const agentReady =
     useStructuredAgentSessionHostExecutionPhase(bot.chatSessionId ?? '', botTarget(bot)) === 'ready'
-  const { start, reply } = botSetupSteps({
+  const status = botSetupStatus({
     turn: firstScreen.turn,
-    ended: firstScreen.phase === 'failed',
+    ended: failed,
     agentReady,
     refused: firstScreen.refused
   })
-  const agent = botAgentLabel(bot.agent)
-  const steps = [
-    {
-      id: 'create',
-      step: { state: 'done' as const },
-      label: t('bots.firstScreen.stepCreate', 'Create bot')
-    },
-    {
-      id: 'start',
-      step: start,
-      label: t(
-        'auto.components.worktree.creation.WorktreeSetupSteps.startAgent',
-        'Start {{agent}}',
-        {
-          agent
-        }
-      )
-    },
-    { id: 'reply', step: reply, label: t('bots.firstScreen.stepReply', 'First message') }
-  ]
-  const failed = start.state === 'failed' || reply.state === 'failed'
-  const retry = useCallback(() => void tryAgain(bot), [bot])
-  const { install, signIn } = useBotSetupInstall(bot, failed && isVisible, retry)
-  const setup = useNativeChatHostSetupView()
-  const owed = nativeChatFirstScreenSignIn(firstScreen)
-  const signInWhere = useBotSignInWhere(bot.hostId, agent, owed !== null)
-  const signInView =
-    owed && !install && !signIn
-      ? nativeChatSignInNoticeView(
-          { kind: 'notSignedIn', agent: bot.agent, account: owed.account, setup },
-          t
-        )
-      : null
-  return (
-    <div className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground">
-      <ol className="flex flex-col" aria-live="polite">
-        {steps.map(({ id, step, label }) => (
-          <li key={id} className="flex flex-col gap-0.5 py-1">
-            <div className="flex items-center gap-2">
-              {step.state === 'running' ? (
-                <span className="inline-flex text-muted-foreground">
-                  <LoadingSpinner className="size-3.5" />
-                </span>
-              ) : (
-                <StepIcon state={step.state} />
-              )}
-              <span
-                className={cn(
-                  'min-w-0 flex-1 [overflow-wrap:anywhere]',
-                  step.state === 'pending' && 'text-muted-foreground',
-                  step.state === 'failed' && 'text-destructive'
-                )}
-              >
-                {label}
-              </span>
-            </div>
-            {/* Install says what is missing; the host's sentence points at a chat this card covers. */}
-            {step.detail && !((install || signIn) && id === 'start') ? (
-              <p className="ml-5.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                {step.detail}
-              </p>
-            ) : null}
-            {step.providerDetail ? <SetupFailureDetails detail={step.providerDetail} /> : null}
-          </li>
-        ))}
-      </ol>
-      {install || signIn ? (
-        <div className="mt-1 border-t border-border pt-2 pb-1">
-          {install ? (
-            <NativeChatInstallStrip slot={install} agentLabel={agent} />
-          ) : signIn ? (
-            <NativeChatSignInStrip state={signIn} agentLabel={agent} />
-          ) : null}
-        </div>
-      ) : failed ? (
-        <TryAgain
-          bot={bot}
-          commandSetting={firstScreen.refused?.kind === 'agentCommandNotRunnable'}
-          signIn={signInView}
-          signInWhere={signInWhere}
-        />
-      ) : null}
-    </div>
-  )
-}
-
-/** A new bot's Home while its first turn runs: who it is, its setup, and what it finds as it reads. */
-export function BotFirstScreen({
-  firstScreen,
-  isVisible
-}: {
-  firstScreen: NativeChatFirstScreen
-  isVisible: boolean
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const bot = useBotForChat(useNativeChatVisualOwner())
-  const failed = firstScreen.phase === 'failed'
-  const rows = useMemo(() => firstLookRows(firstScreen.turn, failed), [firstScreen.turn, failed])
-  if (!bot) {
-    return null
-  }
-  const reading = rows.some((row) => row.state === 'running')
+  const line = botSetupLine(status, rows, botAgentLabel(bot.agent), t)
   return (
     <div className="scrollbar-sleek absolute inset-0 flex flex-col items-center justify-center-safe overflow-y-auto px-4 py-5">
-      <div className="flex w-96 max-w-full shrink-0 flex-col gap-4">
-        <div className="flex min-w-0 flex-col items-center text-center [overflow-wrap:anywhere]">
-          <BotAvatar
-            bot={bot}
-            size="large"
-            className={cn(
-              'size-14 rounded-2xl text-3xl',
-              !failed && isVisible && 'animate-pulse motion-reduce:animate-none'
-            )}
-          />
-          <h2 className="pt-2 text-xl font-semibold text-chat-foreground-strong">{bot.name}</h2>
-          <p className="pt-1 text-sm text-chat-foreground-faint" role="status">
-            {failed
-              ? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
-              : t('bots.firstScreen.subtitle', 'Your new bot · runs your {{agent}}', {
-                  agent: botAgentLabel(bot.agent)
-                })}
-          </p>
-        </div>
-        <BotSetupSteps bot={bot} firstScreen={firstScreen} isVisible={isVisible} />
-        {rows.length > 0 ? (
-          <div className="flex flex-col gap-2">
-            <span className="text-xs text-chat-foreground-faint">
-              {reading || !failed
-                ? t('bots.firstScreen.reading', 'Getting to know your setup…')
-                : t('bots.firstScreen.read', 'Getting to know your setup')}
-            </span>
-            {rows.map((row) => (
-              <div key={row.area} className="flex items-start gap-2 text-sm text-chat-foreground">
-                <span className="flex h-5 w-3.5 shrink-0 items-center justify-center text-chat-foreground-faint">
-                  <RowMark state={row.state} />
-                </span>
-                <span className="min-w-0 [overflow-wrap:anywhere]">{firstLookRowText(row, t)}</span>
-              </div>
-            ))}
-          </div>
+      <div className="flex w-96 max-w-full shrink-0 flex-col items-center gap-2 text-center">
+        <BotAvatar bot={bot} size="large" className="size-14 rounded-2xl text-3xl" />
+        <h2 className="max-w-full text-xl font-semibold text-chat-foreground-strong [overflow-wrap:anywhere]">
+          {bot.name}
+        </h2>
+        <p
+          role="status"
+          className={cn(
+            'relative max-w-full text-sm [overflow-wrap:anywhere]',
+            failed ? 'text-destructive' : 'text-muted-foreground'
+          )}
+        >
+          {line}
+          {failed ? null : <NativeChatLiveSweep words={line} />}
+        </p>
+        {failed ? (
+          <SetupFailure bot={bot} firstScreen={firstScreen} status={status} isVisible={isVisible} />
         ) : null}
       </div>
     </div>

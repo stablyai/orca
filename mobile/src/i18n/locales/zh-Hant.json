@@ -9107,15 +9107,11 @@
       "generic": "出了點問題。請重試。"
     },
     "firstScreen": {
-      "settingUp": "正在設定 {{name}}",
-      "fewMoments": "這需要一點時間。",
-      "stepCreate": "建立 bot",
-      "stepReply": "第一則訊息",
       "retryFailed": "無法重試。請稍後再試。",
+      "starting": "正在啟動 {{agent}}…",
       "failed": "無法完成設定",
       "tryAgain": "重試",
       "reading": "正在瞭解你的環境…",
-      "read": "正在瞭解你的環境",
       "namesMore": "{{names}} 及另外 {{count}} 個",
       "projectsReading": "專案：正在檢視你在 Orca 中有什麼…",
       "projectsDone": "已檢視你的專案",
@@ -9140,8 +9136,7 @@
       "toolsDone": "已檢視你的 MCP 伺服器",
       "toolsNone": "還沒有 MCP 伺服器",
       "toolsOne": "1 個 MCP 伺服器：{{names}}",
-      "toolsMany": "{{count}} 個 MCP 伺服器：{{names}}",
-      "startAgent": "啟動 {{agent}}"
+      "toolsMany": "{{count}} 個 MCP 伺服器：{{names}}"
     },
     "accessRequest": {
       "review": "檢視"

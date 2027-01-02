@@ -64,6 +64,7 @@ export function useNativeChatStructuredPaneNotices({
   hostSendGate,
   hostNotice,
   kickoffSignIn,
+  kickoffFailed = false,
   fork
 }: {
   props: Omit<NativeChatStructuredViewProps, 'mode'>
@@ -84,6 +85,8 @@ export function useNativeChatStructuredPaneNotices({
   hostSendGate: ReturnType<typeof useNativeChatHostSendGate>
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
+  /** A new bot's first screen already says why its kickoff failed. */
+  kickoffFailed?: boolean
   hostNotice: NativeChatComposerNotice | null
   fork: NativeChatForkSurface | undefined
 }) {
@@ -222,7 +225,7 @@ export function useNativeChatStructuredPaneNotices({
     host: continuation.view,
     fork
   })
-  if (startFailure && !installing) {
+  if (startFailure && !installing && !kickoffFailed) {
     notices.push(startFailure)
   }
   if (hostNotice) {

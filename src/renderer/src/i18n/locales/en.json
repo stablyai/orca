@@ -33505,8 +33505,6 @@
     },
     "firstScreen": {
       "namesMore": "{{names}} and {{count}} more",
-      "stepCreate": "Create bot",
-      "stepReply": "First message",
       "notSignedInOnHost": "{{agent}} isn’t signed in on {{host}}.",
       "notSignedInOnBotComputer": "{{agent}} isn’t signed in on the computer running this bot.",
       "notSignedInOnWindows": "{{agent}} isn’t signed in on Windows. Signed in inside WSL? Make the bot on your WSL host instead.",
@@ -33536,11 +33534,10 @@
       "toolsOne": "1 MCP server: {{names}}",
       "toolsMany": "{{count}} MCP servers: {{names}}",
       "retryFailed": "Could not try again. Try in a moment.",
+      "starting": "Starting {{agent}}…",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
-      "subtitle": "Your new bot · runs your {{agent}}",
       "reading": "Getting to know your setup…",
-      "read": "Getting to know your setup",
       "copied": "Copied",
       "copyFailed": "Copy failed",
       "copyDetails": "Copy details"

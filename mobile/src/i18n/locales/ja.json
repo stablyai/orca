@@ -9086,16 +9086,11 @@
       "generic": "問題が発生しました。再試行してください。"
     },
     "firstScreen": {
-      "settingUp": "{{name}} を設定中",
-      "fewMoments": "少し時間がかかります。",
-      "stepCreate": "ボットを作成",
-      "startAgent": "{{agent}} を起動",
-      "stepReply": "最初のメッセージ",
       "retryFailed": "再試行できませんでした。少し待ってからお試しください。",
+      "starting": "{{agent}} を起動中…",
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
       "reading": "環境を把握しています…",
-      "read": "環境の把握",
       "namesMore": "{{names}} ほか {{count}} 件",
       "projectsReading": "プロジェクト: Orca にあるものを確認中…",
       "projectsDone": "プロジェクトを確認しました",

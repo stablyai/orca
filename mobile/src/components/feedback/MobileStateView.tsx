@@ -145,14 +145,20 @@ export function MobileStateButton({
   onPress,
   disabled,
   inRow = false,
-  accessibilityLabel
-}: MobileStateAction & { inRow?: boolean; accessibilityLabel?: string }) {
+  accessibilityLabel,
+  accessibilityHint
+}: MobileStateAction & {
+  inRow?: boolean
+  accessibilityLabel?: string
+  accessibilityHint?: string
+}) {
   const styles = useThemedStyles(stylesSheet)
   const a11y = {
     onPress,
     disabled,
     accessibilityRole: 'button',
     accessibilityLabel,
+    accessibilityHint,
     accessibilityState: { disabled }
   } as const
   if (inRow) {

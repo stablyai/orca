@@ -9295,15 +9295,11 @@
       "generic": "Algo salió mal. Vuelve a intentarlo."
     },
     "firstScreen": {
-      "settingUp": "Configurando {{name}}",
-      "fewMoments": "Esto tardará unos instantes.",
-      "stepCreate": "Crear bot",
-      "stepReply": "Primer mensaje",
       "retryFailed": "No se pudo reintentar. Prueba en un momento.",
+      "starting": "Iniciando {{agent}}…",
       "failed": "No se pudo terminar la configuración",
       "tryAgain": "Probar de nuevo",
       "reading": "Conociendo tu configuración…",
-      "read": "Conociendo tu configuración",
       "namesMore": "{{names}} y {{count}} más",
       "projectsReading": "Proyectos: viendo lo que tienes en Orca…",
       "projectsDone": "Revisé tus proyectos",
@@ -9328,8 +9324,7 @@
       "toolsDone": "Revisé tus servidores MCP",
       "toolsNone": "Aún no hay servidores MCP",
       "toolsOne": "1 servidor MCP: {{names}}",
-      "toolsMany": "{{count}} servidores MCP: {{names}}",
-      "startAgent": "Iniciar {{agent}}"
+      "toolsMany": "{{count}} servidores MCP: {{names}}"
     },
     "accessRequest": {
       "review": "Revisar"

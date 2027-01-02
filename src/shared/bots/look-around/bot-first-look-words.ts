@@ -1,5 +1,6 @@
 // The words for what a new bot finds as it first looks around, in each client's language.
 import type { FirstLookRow } from './bot-first-look'
+import type { BotSetupStatus } from '../create/bot-setup-status'
 import type { BotChatTranslate } from '../chat-tree/bot-chat-tree'
 
 /** Shown by name; more are counted. */
@@ -121,4 +122,26 @@ const ROW_TEXT = {
 /** A first-look row's line in the reader's language, from what the bot found so far. */
 export function firstLookRowText(row: FirstLookRow, t: BotChatTranslate): string {
   return ROW_TEXT[row.area](row, t)
+}
+
+/** The one line under a new bot's name. */
+export function botSetupLine(
+  status: BotSetupStatus,
+  rows: readonly FirstLookRow[],
+  agent: string,
+  t: BotChatTranslate
+): string {
+  if (status.state === 'failed') {
+    return t('bots.firstScreen.failed', 'Couldn’t finish setting up')
+  }
+  if (status.detail) {
+    return status.detail
+  }
+  if (status.state === 'starting') {
+    return t('bots.firstScreen.starting', 'Starting {{agent}}…', { agent })
+  }
+  const row = rows.findLast(({ state }) => state === 'running')
+  return row
+    ? firstLookRowText(row, t)
+    : t('bots.firstScreen.reading', 'Getting to know your setup…')
 }

@@ -4,6 +4,7 @@ import type { Bot } from '#shared/bot-types'
 import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import type { NativeChatFirstScreen } from '#shared/bots/create/bot-first-screen'
 import { BotFirstScreen } from './BotFirstScreen'
 
 const builder: Bot = {
@@ -41,23 +42,7 @@ const result = (callId: string, output: string): NativeChatBlock => ({
   isError: false
 })
 
-const PS = [
-  'webhooks · orca · host=local · active 25m ago',
-  '--worktree id:r1::/src/webhooks',
-  'agent claude idle, 25m ago (--terminal term_a)',
-  '',
-  'automations-improve · orca · host=local · active 4m ago',
-  '--worktree id:r1::/src/automations-improve',
-  'agent codex working, 4m ago (--terminal term_b)',
-  '',
-  'mobile-ota · orca · host=local · active 3d ago',
-  '--worktree id:r1::/src/mobile-ota',
-  'no agent open',
-  '',
-  'Host scope: local'
-].join('\n')
-
-function turn(psDone: boolean): NativeChatMessage[] {
+function turn(): NativeChatMessage[] {
   return [
     {
       id: 'first-turn',
@@ -71,11 +56,7 @@ function turn(psDone: boolean): NativeChatMessage[] {
         result('2', 'stablyai/orca#388 bots: take over workspaces\nstablyai/orca#30410 Retry'),
         bash('3', `${CLI} linear list-issues --assignee me --state open --limit 50`),
         result('3', 'ENG-1  Todo  me  Bot onboarding'),
-        bash('4', `${CLI} worktree ps --since 7d`),
-        ...(psDone ? [result('4', PS)] : []),
-        ...(psDone
-          ? [bash('5', 'claude mcp list'), result('5', 'sentry: npx sentry-mcp - ✓ Connected')]
-          : [])
+        bash('4', `${CLI} worktree ps --since 7d`)
       ]
     }
   ]
@@ -87,29 +68,30 @@ const owner = {
   worktreeId: folderWorkspaceKey(builder.folderWorkspaceId)
 }
 
-function screen(psDone: boolean): React.JSX.Element {
+function screen(firstScreen: NativeChatFirstScreen): React.JSX.Element {
   return (
     <NativeChatVisualOwnerContext.Provider value={owner}>
       <div className="native-chat-appearance relative h-[520px] bg-background">
-        <BotFirstScreen
-          firstScreen={{ phase: 'starting', turn: turn(psDone), refused: null }}
-          isVisible={false}
-        />
+        <BotFirstScreen firstScreen={firstScreen} isVisible={false} />
       </div>
     </NativeChatVisualOwnerContext.Provider>
   )
 }
 
-// A new bot's first turn, reading its owner's workspaces.
-export const readingWorkspaces = defineFixture({
-  width: 720,
-  setup: () => stubBots([builder]),
-  render: () => screen(false)
-})
+const fixture = (firstScreen: NativeChatFirstScreen) =>
+  defineFixture({
+    width: 720,
+    setup: () => stubBots([builder]),
+    render: () => screen(firstScreen)
+  })
 
-// Every area read: the workspaces row counts those with an agent open.
-export const allRead = defineFixture({
-  width: 720,
-  setup: () => stubBots([builder]),
-  render: () => screen(true)
+export const starting = fixture({ phase: 'starting', turn: [], refused: null })
+
+// A new bot's first turn, reading its owner's workspaces.
+export const readingWorkspaces = fixture({ phase: 'starting', turn: turn(), refused: null })
+
+export const failed = fixture({
+  phase: 'failed',
+  turn: [],
+  refused: { reason: 'Claude couldn’t start.', providerDetail: 'claude exited with code 1' }
 })

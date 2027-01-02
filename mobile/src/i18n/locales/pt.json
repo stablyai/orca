@@ -9295,16 +9295,11 @@
       "generic": "Algo deu errado. Tente novamente."
     },
     "firstScreen": {
-      "settingUp": "Configurando {{name}}",
-      "fewMoments": "Isso leva alguns instantes.",
-      "stepCreate": "Criar bot",
-      "startAgent": "Iniciar {{agent}}",
-      "stepReply": "Primeira mensagem",
       "retryFailed": "Não foi possível tentar novamente. Tente daqui a pouco.",
+      "starting": "Iniciando {{agent}}…",
       "failed": "Não foi possível concluir a configuração",
       "tryAgain": "Tentar novamente",
       "reading": "Conhecendo sua configuração…",
-      "read": "Conhecendo sua configuração",
       "namesMore": "{{names}} e mais {{count}}",
       "projectsReading": "Projetos: vendo o que você tem no Orca…",
       "projectsDone": "Analisei seus projetos",

@@ -9168,15 +9168,11 @@
       "generic": "Что-то пошло не так. Попробуйте ещё раз."
     },
     "firstScreen": {
-      "settingUp": "Настройка {{name}}",
-      "fewMoments": "Это займёт немного времени.",
-      "stepCreate": "Создать бота",
-      "stepReply": "Первое сообщение",
       "retryFailed": "Не удалось повторить. Попробуйте чуть позже.",
+      "starting": "Запуск {{agent}}…",
       "failed": "Не удалось завершить настройку",
       "tryAgain": "Повторить попытку",
       "reading": "Знакомлюсь с вашей средой…",
-      "read": "Знакомлюсь с вашей средой",
       "namesMore": "{{names}} и ещё {{count}}",
       "projectsReading": "Проекты: смотрю, что у вас есть в Orca…",
       "projectsDone": "Ваши проекты просмотрены",
@@ -9201,8 +9197,7 @@
       "toolsDone": "Ваши MCP-серверы просмотрены",
       "toolsNone": "MCP-серверов пока нет",
       "toolsOne": "1 MCP-сервер: {{names}}",
-      "toolsMany": "MCP-серверов: {{count}} — {{names}}",
-      "startAgent": "Запустить {{agent}}"
+      "toolsMany": "MCP-серверов: {{count}} — {{names}}"
     },
     "accessRequest": {
       "review": "Проверка"

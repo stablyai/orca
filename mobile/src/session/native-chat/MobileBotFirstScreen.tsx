@@ -1,6 +1,5 @@
 import { useContext, useMemo, useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, ChevronRight, X } from 'lucide-react-native'
+import { ScrollView, Text, View } from 'react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
@@ -10,37 +9,24 @@ import {
   nativeChatKickoffRefusal,
   type NativeChatFirstScreen
 } from '#shared/bots/create/bot-first-screen'
-import { botSetupSteps, type BotSetupStepState } from '#shared/bots/create/bot-setup-steps'
-import { firstLookRows, type FirstLookRow } from '#shared/bots/look-around/bot-first-look'
-import { firstLookRowText } from '#shared/bots/look-around/bot-first-look-words'
+import { botSetupStatus } from '#shared/bots/create/bot-setup-status'
+import { botSetupLine } from '#shared/bots/look-around/bot-first-look-words'
+import { firstLookRows } from '#shared/bots/look-around/bot-first-look'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '#shared/agent-session/view/agent-session-attention-capabilities'
-import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { botKickoffRetry } from '../../bots/core/bot-sheet-operations'
 import { useHostBotById } from '../../bots/core/host-bot-store'
 import { botAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
-import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
-import { DisclosureChevron } from '../../components/list/DisclosureChevron'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../../components/list/ListGroup'
+import { MobileStateButton, MobileStateDetails } from '../../components/feedback/MobileStateView'
+import { ShimmerText } from '../../components/text/ShimmerText'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
-import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
+import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useMobileStructuredSessionHostExecutionPhase } from './agent-session/use-mobile-structured-session-host-execution'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { useMobileBotCardHost } from './transcript/bot-cards/mobile-bot-card-host'
-import { CHAT_CARD_ICON, CHAT_CARD_INSET } from './transcript/kit/mobile-native-chat-card-layout'
-import { MobileNativeChatCard } from './transcript/kit/MobileNativeChatCard'
-import {
-  MobileBotCardSteps,
-  type MobileBotCardStepState
-} from './transcript/bot-cards/MobileBotCardParts'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
 import { MobileNativeChatUsageLimitCard } from './transcript/notices/MobileNativeChatUsageLimitStatus'
 import { agentSessionSignInCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -71,30 +57,13 @@ export function useMobileBotFirstScreen(
   }, [botId, messages, turnJournal, isWorking])
 }
 
-function stepState(state: BotSetupStepState): MobileBotCardStepState {
-  return state === 'done' || state === 'failed' ? state : state === 'pending' ? 'todo' : 'current'
-}
-
-function LookMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
-  const colors = useMobileColors()
-  switch (state) {
-    case 'done':
-      return <Check size={15} color={colors.textMuted} strokeWidth={2.2} />
-    case 'running':
-      return <AgentWorkingSpinner size={15} />
-    case 'stopped':
-      return <X size={15} color={colors.textMuted} strokeWidth={2.2} />
-  }
-}
-
-/** The desktop's first screen as a setup card: the bot's face, its setup step by step, a failure inline
- *  with Sign in or Try again, and what it finds as it first looks around. */
+/** The desktop's first screen: the bot's face, its name and one line for what it does now; a failure
+ *  says why, with Sign in or Try again. */
 export function MobileBotFirstScreen({
   firstScreen
 }: {
   firstScreen: NativeChatFirstScreen
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const identity = useContext(MobileNativeChatBotIdentityContext)
@@ -110,35 +79,19 @@ export function MobileBotFirstScreen({
     }) === 'ready'
   const failed = firstScreen.phase === 'failed'
   const rows = useMemo(() => firstLookRows(firstScreen.turn, failed), [firstScreen.turn, failed])
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const [asking, setAsking] = useState(false)
   const [retryError, setRetryError] = useState<string | null>(null)
   if (!identity?.botId || !bot) {
     return null
   }
   const { botId } = identity
-  const agent = botAgentLabel(bot.agent)
-  const { start, reply } = botSetupSteps({
+  const status = botSetupStatus({
     turn: firstScreen.turn,
     ended: failed,
     agentReady,
     refused: firstScreen.refused
   })
-  const steps = [
-    {
-      id: 'create',
-      step: { state: 'done' as const },
-      label: t('bots.firstScreen.stepCreate', 'Create bot')
-    },
-    {
-      id: 'start',
-      step: start,
-      label: t('bots.firstScreen.startAgent', 'Start {{agent}}', { agent })
-    },
-    { id: 'reply', step: reply, label: t('bots.firstScreen.stepReply', 'First message') }
-  ]
-  const providerDetail = start.providerDetail ?? reply.providerDetail
-  const stepFailed = start.state === 'failed' || reply.state === 'failed'
+  const line = botSetupLine(status, rows, botAgentLabel(bot.agent), t)
   // A sign-in the failure owes, as the transcript's own failure row offers it: in a host terminal.
   const owed = nativeChatFirstScreenSignIn(firstScreen)
   // Its usage limit keeps the transcript row's own recovery: the reset, Switch account, Continue.
@@ -165,94 +118,41 @@ export function MobileBotFirstScreen({
       })
       .finally(() => setAsking(false))
   }
-  const reading = rows.some((row) => row.state === 'running')
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <MobileNativeChatCard
-        icon={<MobileBotAvatar avatar={identity.avatar} size={CHAT_CARD_ICON} />}
-        title={t('bots.firstScreen.settingUp', 'Setting up {{name}}', { name: bot.name })}
-        text={stepFailed ? null : t('bots.firstScreen.fewMoments', 'This takes a few moments.')}
-        problem={stepFailed && retryError ? { tone: 'red', text: retryError } : null}
-        later={null}
-        actions={
-          stepFailed
-            ? [
-                signInCommand && runInTerminal
-                  ? {
-                      label: t('chat.notice.signIn', 'Sign in'),
-                      accessibilityHint: t(
-                        'chat.notice.signInHint',
-                        'Opens a terminal on the computer running this chat'
-                      ),
-                      onPress: () => runInTerminal(signInCommand)
-                    }
-                  : null,
-                {
-                  label: t('bots.firstScreen.tryAgain', 'Try again'),
-                  pending: asking,
-                  disabled: !client,
-                  onPress: tryAgain
-                }
-              ]
-            : []
-        }
-        fontScale={1}
-      >
-        <View style={styles.steps}>
-          <MobileBotCardSteps
-            steps={steps.map(({ id, step, label }) => ({
-              key: id,
-              label,
-              state: stepState(step.state),
-              note:
-                step.detail ??
-                (step.state === 'failed'
-                  ? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
-                  : null)
-            }))}
-            fontScale={1}
-          />
-        </View>
-      </MobileNativeChatCard>
-      {stepFailed && failureBlock?.type === 'text' ? (
-        <MobileNativeChatUsageLimitCard notice={failureBlock} fontScale={1} />
-      ) : null}
-      {providerDetail ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: detailsOpen }}
-          onPress={() => setDetailsOpen(!detailsOpen)}
-          style={({ pressed }) => [styles.details, pressed && pressedStyle]}
-        >
-          <Text style={styles.detailsLabel}>{t('common.details', 'Details')}</Text>
-          <DisclosureChevron expanded={detailsOpen} collapsedDeg={0} expandedDeg={90}>
-            <ChevronRight size={14} color={colors.textMuted} strokeWidth={2.2} />
-          </DisclosureChevron>
-        </Pressable>
-      ) : null}
-      {providerDetail && detailsOpen ? (
-        <Text selectable style={styles.providerDetail}>
-          {providerDetail}
-        </Text>
-      ) : null}
-      {rows.length > 0 ? (
+      <MobileBotAvatar avatar={identity.avatar} size={BOT_HERO_FACE} />
+      <Text style={styles.name}>{bot.name}</Text>
+      <View accessibilityLiveRegion="polite" aria-live="polite" style={styles.lineBox}>
+        {failed ? (
+          <Text style={[styles.line, styles.failed]}>{line}</Text>
+        ) : (
+          <ShimmerText style={styles.line}>{line}</ShimmerText>
+        )}
+      </View>
+      {failed ? (
         <>
-          <SectionHeader
-            title={
-              reading || !failed
-                ? t('bots.firstScreen.reading', 'Getting to know your setup…')
-                : t('bots.firstScreen.read', 'Getting to know your setup')
-            }
+          {(retryError ?? status.detail) ? (
+            <Text style={styles.line}>{retryError ?? status.detail}</Text>
+          ) : null}
+          {failureBlock?.type === 'text' ? (
+            <MobileNativeChatUsageLimitCard notice={failureBlock} fontScale={1} />
+          ) : null}
+          {status.providerDetail ? <MobileStateDetails details={status.providerDetail} /> : null}
+          {signInCommand && runInTerminal ? (
+            <MobileStateButton
+              label={t('chat.notice.signIn', 'Sign in')}
+              accessibilityHint={t(
+                'chat.notice.signInHint',
+                'Opens a terminal on the computer running this chat'
+              )}
+              onPress={() => runInTerminal(signInCommand)}
+            />
+          ) : null}
+          <MobileStateButton
+            label={t('bots.firstScreen.tryAgain', 'Try again')}
+            disabled={!client || asking}
+            onPress={tryAgain}
           />
-          <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
-            {rows.map((row) => (
-              <ListRow
-                key={row.area}
-                title={firstLookRowText(row, t)}
-                leading={<LookMark state={row.state} />}
-              />
-            ))}
-          </ListGroup>
         </>
       ) : null}
     </ScrollView>
@@ -261,26 +161,20 @@ export function MobileBotFirstScreen({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   root: { flex: 1 },
-  // On the chat's own background, not a sheet's, so a step above it in both themes.
-  group: { backgroundColor: colors.bgRaised },
   content: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xl,
-    gap: spacing.md
-  },
-  steps: { marginTop: spacing.sm, marginBottom: spacing.xs, paddingHorizontal: CHAT_CARD_INSET },
-  details: {
-    flexDirection: 'row',
+    flexGrow: 1,
     alignItems: 'center',
-    gap: spacing.xs,
-    alignSelf: 'flex-start',
-    minHeight: 44
+    justifyContent: 'center',
+    padding: spacing.xl,
+    gap: spacing.sm
   },
-  detailsLabel: { fontSize: typography.metaSize, fontWeight: '600', color: colors.textSecondary },
-  providerDetail: {
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    color: colors.textSecondary
-  }
+  name: {
+    ...type.emptyTitle,
+    marginTop: spacing.xs,
+    color: colors.textPrimary,
+    textAlign: 'center'
+  },
+  lineBox: { maxWidth: '100%' },
+  line: { ...type.emptyBody, color: colors.textSecondary, textAlign: 'center' },
+  failed: { color: colors.statusRed }
 }))

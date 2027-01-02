@@ -9295,15 +9295,11 @@
       "generic": "Une erreur s’est produite. Réessayez."
     },
     "firstScreen": {
-      "settingUp": "Configuration de {{name}}",
-      "fewMoments": "Cela prend quelques instants.",
-      "stepCreate": "Créer le bot",
-      "stepReply": "Premier message",
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
+      "starting": "Démarrage de {{agent}}…",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
       "reading": "Découverte de votre configuration…",
-      "read": "Découverte de votre configuration",
       "namesMore": "{{names}} et {{count}} de plus",
       "projectsReading": "Projets : examen de ce que vous avez dans Orca…",
       "projectsDone": "Vos projets examinés",
@@ -9328,8 +9324,7 @@
       "toolsDone": "Vos serveurs MCP examinés",
       "toolsNone": "Aucun serveur MCP pour l’instant",
       "toolsOne": "1 serveur MCP : {{names}}",
-      "toolsMany": "{{count}} serveurs MCP : {{names}}",
-      "startAgent": "Démarrer {{agent}}"
+      "toolsMany": "{{count}} serveurs MCP : {{names}}"
     },
     "accessRequest": {
       "review": "À examiner"
