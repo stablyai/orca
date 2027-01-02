@@ -621,6 +621,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
   }
   const path = join(dest, 'chat-moves', `in-${file.id}`)
   const sent = await readFile(path)
+  await database.checkReceivedChat({ path, file, sessionId, installationId: 'machine' })
   await expect(install('chat-move-swept', file, true)).rejects.toThrow('chat_move_invalid_file')
   expect(store.getRecord('chat-move-swept')).toBeFalsy()
   await writeFile(path, sent)
@@ -656,8 +657,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
   )
   await truncate(path, file.byteLength - 8)
   await expect(install('chat-move-cut')).rejects.toThrow('chat_move_invalid_file')
-  expect(store.getRecord('chat-move-damaged')).toBeFalsy()
-  expect(store.getRecord('chat-move-cut')).toBeFalsy()
+  expect(['chat-move-damaged', 'chat-move-cut'].some((id) => store.getRecord(id))).toBe(false)
 })
 
 it('recovers lost move answers, including when the destination moved on and was deleted', async () => {
@@ -733,7 +733,7 @@ it('recovers lost move answers, including when the destination moved on and was 
   expect(source.getRecord(sessionId)).toBeNull()
   await restart()
   const locked = await store(a)
-  expect(await locked.moveChat(lock)).toBe('locked')
+  expect(locked.chatMove(sessionId)?.cut ?? (await locked.moveChat(lock))).toBe('locked')
   await expect(locked.setConversationName(sessionId, 'late')).rejects.toThrow(
     'execution_owner_reconciling'
   )
@@ -746,18 +746,21 @@ it('recovers lost move answers, including when the destination moved on and was 
   await restart()
   await expect(install(a, b, cancelled, copy)).rejects.toThrow('chat_move_decided')
   await restart()
-  expect(await (await store(b)).moveChat({ action: 'decision', identity: cancelled })).toBe(
-    'cancelled'
-  )
+  const refused = await store(b)
+  expect(await refused.moveChat({ action: 'decision', identity: cancelled })).toBe('cancelled')
   const restored = await store(a)
   expect(await restored.moveChat({ action: 'release', identity: cancelled })).toBe('released')
   expect(restored.getRecord(sessionId)).toEqual(prior)
   await restart()
   const retry = await store(a)
   expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('released')
-  expect(await retry.moveChat({ ...lock, identity })).toBe('locked')
-  expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('changed')
+  const cut = { work: { kind: broke.kind, id: 't' }, latestUserItemId: null, clientMessageId: 'c' }
+  expect(await retry.moveChat({ ...lock, identity, cut })).toBe('locked')
+  for (const other of [cancelled, { ...identity, copy: 1 }]) {
+    expect(await retry.moveChat({ action: 'release', identity: other })).toBe('changed')
+  }
   await restart()
+  expect((await store(a)).chatMove(sessionId)?.cut).toEqual(cut)
   await install(a, b, identity, copy)
   await restart()
   const middle = await store(b)
@@ -809,7 +812,6 @@ it('recovers lost move answers, including when the destination moved on and was 
   expect(await finished.moveChat({ action: 'finish', identity })).toBe('moved')
   expect(await finished.moveChat({ action: 'release', identity })).toBe('changed')
   expect(finished.getRecord(sessionId)).toBeNull()
-  expect((await store(c)).requireWritableRecord(onward.targetSessionId).movedFrom?.sessionId).toBe(
-    targetSessionId
-  )
+  const last = (await store(c)).requireWritableRecord(onward.targetSessionId)
+  expect(last.movedFrom?.sessionId).toBe(targetSessionId)
 })

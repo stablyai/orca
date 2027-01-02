@@ -31,7 +31,7 @@ import {
 const ROLLOUT_FILE = /^rollout-.+\.jsonl(?:\.zst)?$/i
 const WSL_CODEX_HOME_SEGMENTS = [['.codex'], WSL_CODEX_RUNTIME_HOME_SEGMENTS] as const
 
-export type CodexHostSessionDeleteArgs = {
+type CodexHostSessionDeleteArgs = {
   filePath: string
   sessionId?: string
   executionHostId?: ExecutionHostId
@@ -80,7 +80,7 @@ export async function deleteHostCodexSession(
 }
 
 /** Reverted rollouts append a rollout id; the thread id is the UUID before it. */
-export function codexThreadIdFromRolloutPath(filePath: string): string | null {
+function codexThreadIdFromRolloutPath(filePath: string): string | null {
   return codexRolloutThreadId(filePath.split(/[\\/]/).at(-1) ?? '')
 }
 
@@ -219,7 +219,7 @@ export function wslCodexDeleteTarget(
 }
 
 /** The Codex home whose sessions or archived_sessions folder owns this rollout, if any. */
-export function codexHomeContainingFile(homes: readonly string[], filePath: string): string | null {
+function codexHomeContainingFile(homes: readonly string[], filePath: string): string | null {
   return homes.find((homePath) => isRolloutUnderNativeHome(homePath, filePath)) ?? null
 }
 

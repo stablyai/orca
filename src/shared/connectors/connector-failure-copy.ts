@@ -5,7 +5,6 @@ import type { ConnectorFailure } from './connector-failure-contract'
 const OWNER = 'the bot’s owner'
 // Further off than this, a reset time names its day.
 const SAME_DAY_MS = 20 * 60 * 60 * 1000
-const WEEKLY_WINDOWS = new Set(['weekly', 'weeklyModel'])
 
 const machineWord = (platform: string | undefined) =>
   platform === 'darwin' ? 'Mac' : platform === 'win32' ? 'PC' : 'computer'
@@ -51,11 +50,11 @@ export function connectorFailureSentence(
         return `${account} is out of usage for now. Try again later.`
       }
       const until = zonedResetTime(resetsAt, at, failure.timeZone)
-      const model = failure.usageLimit?.model
+      const { window, model } = failure.usageLimit ?? {}
       const hit =
-        model && failure.usageLimit?.window === 'weeklyModel'
-          ? `hit its ${model} limit`
-          : WEEKLY_WINDOWS.has(failure.usageLimit?.window ?? '')
+        window === 'weeklyModel'
+          ? `hit its ${model ?? 'weekly model'} limit`
+          : window === 'weekly'
             ? 'hit its weekly limit'
             : undefined
       return hit

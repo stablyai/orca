@@ -30,7 +30,7 @@ export type ConnectorToken = {
 /** A wake token; `none` when the auth service issues none, `failed` when no mint succeeded just now. */
 export type ConnectorWakeTokenResult = { token: string } | 'none' | 'failed'
 
-export type ConnectorTokenMintOptions = { background?: boolean }
+type ConnectorTokenMintOptions = { background?: boolean }
 
 export type ConnectorTokenMint = (
   options?: ConnectorTokenMintOptions
@@ -214,16 +214,27 @@ export class ConnectorAccountTransport {
       return UNREADABLE_ANSWER
     }
     // Concurrent calls share one mint.
-    this.pending ??= this.mint(options)
-      .then((minted) => {
-        if (minted.ok) {
-          this.token = minted.value
-        }
-        return minted
-      })
-      .finally(() => {
-        this.pending = null
-      })
+    if (!this.pending) {
+      const mint = this.mint(options)
+        .then((minted) => {
+          if (minted.ok && this.pending === mint) {
+            this.token = minted.value
+          }
+          return minted
+        })
+        .finally(() => {
+          if (this.pending === mint) {
+            this.pending = null
+          }
+        })
+      this.pending = mint
+    }
     return await this.pending
+  }
+
+  /** The next call mints anew: a token speaks for the team that was selected when it was minted. */
+  forgetToken(): void {
+    this.token = null
+    this.pending = null
   }
 }

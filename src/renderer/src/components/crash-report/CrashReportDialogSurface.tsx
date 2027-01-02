@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { CopyActionButton } from '@/components/clipboard/CopyActionButton'
 import { Button } from '@/components/ui/button'
@@ -17,11 +17,9 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import {
   formatCrashReportText,
-  MAX_USER_NOTES_LENGTH,
   type CrashReportRecord
 } from '#shared/crash-reporting/crash-reporting'
 import type { CrashReportDiagnosticBundle } from '#shared/crash-reporting/crash-reporting-diagnostic-bundle'
-import type { GitHubViewer } from '#shared/github/pull-requests/pull-request-types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   CRASH_REPORT_SUBMIT_FAILURE_TOAST_ID,
@@ -30,6 +28,8 @@ import {
   getCrashReportSubmitWarningNotice
 } from './crash-report-submit-notice'
 import { useCrashReportCopy } from './use-crash-report-copy'
+import { useCrashReportViewer } from './use-crash-report-viewer'
+import { CrashReportNotesField } from './CrashReportNotesField'
 import {
   formatSummary,
   getDialogTitle,
@@ -59,9 +59,7 @@ export function CrashReportDialogSurface({
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => notes !== '')
   const [includeDiagnosticLogs, setIncludeDiagnosticLogs] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  const [viewer, setViewer] = useState<GitHubViewer | null>(null)
-  // Sequence viewer lookups so late close/reopen results cannot supply a stale submission identity.
-  const viewerRequestIdRef = useRef(0)
+  const { viewer, loadViewer, clearViewer } = useCrashReportViewer(mountedRef)
   const deferredNotes = useDeferredValue(notes)
   const diagnosticText = useMemo(
     // Defer full-payload redaction/truncation so notes typing stays responsive.
@@ -71,37 +69,14 @@ export function CrashReportDialogSurface({
   const copyCrashReportDetails = useCrashReportCopy(report, notes)
   const isFreezeReport = report?.reason === 'main-thread-hang'
 
-  const clearViewer = useCallback((): void => {
-    viewerRequestIdRef.current += 1
-    setViewer(null)
-  }, [])
-
-  const loadViewerForOpenDialog = useCallback((): void => {
-    const requestId = ++viewerRequestIdRef.current
-    setViewer(null)
-    void window.api.gh
-      .viewer()
-      .then((nextViewer) => {
-        if (mountedRef.current && requestId === viewerRequestIdRef.current) {
-          setViewer(nextViewer)
-        }
-      })
-      .catch((error) => {
-        if (mountedRef.current && requestId === viewerRequestIdRef.current) {
-          setViewer(null)
-          console.error('Failed to load GitHub viewer for crash report:', error)
-        }
-      })
-  }, [mountedRef])
-
   useEffect(() => {
     if (!open) {
       clearViewer()
       return
     }
     setIncludeDiagnosticLogs(true)
-    loadViewerForOpenDialog()
-  }, [clearViewer, loadViewerForOpenDialog, open])
+    loadViewer()
+  }, [clearViewer, loadViewer, open])
 
   const showSubmitFailure = (
     error: unknown,
@@ -225,28 +200,11 @@ export function CrashReportDialogSurface({
                 )}
           </p>
         )}
-        <div className="grid gap-1">
-          <textarea
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            rows={3}
-            // Keep the UI and formatter on the same input budget.
-            maxLength={MAX_USER_NOTES_LENGTH}
-            aria-label={getNotesPlaceholder(report, t)}
-            placeholder={getNotesPlaceholder(report, t)}
-            className="min-h-16 w-full rounded-md border border-input bg-background px-3 py-2 text-[13px] outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          />
-          {/* Why only near the limit: the count matters once typing can be cut off. */}
-          {notes.length > MAX_USER_NOTES_LENGTH * 0.8 ? (
-            <div
-              aria-hidden="true"
-              className="text-right text-xs tabular-nums text-muted-foreground"
-            >
-              {notes.length.toLocaleString(intlLocale)} /{' '}
-              {MAX_USER_NOTES_LENGTH.toLocaleString(intlLocale)}
-            </div>
-          ) : null}
-        </div>
+        <CrashReportNotesField
+          notes={notes}
+          onNotesChange={setNotes}
+          placeholder={getNotesPlaceholder(report, t)}
+        />
         <div className="flex items-start gap-2">
           <Checkbox
             id="crash-report-attach-diagnostics"

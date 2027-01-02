@@ -47,11 +47,16 @@ export async function ensureAutoUpdaterConfigured(): Promise<void> {
 }
 
 type UpdaterSetupHooks = {
+  whenReady?: Promise<void>
+  prepareForSetup?: () => Promise<((succeeded: boolean) => void) | void>
+  areAutomaticUpdatesKnown?: () => boolean
+  createBackendCheck?: UpdaterSetupOptions['createBackendCheck']
   onBeforeUpdateQuit?: () => void | Promise<void>
   onBeforeUpdateQuitFailure?: PreQuitCleanupFailureMode
   updateInstallMode?: UpdateInstallMode
   isServeMode?: boolean
-  hasWorkingAgents?: () => boolean
+  hasWorkingAgents?: () => boolean | Promise<boolean>
+  isBackendMovingChat?: () => Promise<boolean>
 }
 
 type UpdaterPolicyModule = {
@@ -68,6 +73,7 @@ function buildUpdaterSetupOptions(
   return {
     getMainWindow: mainWindow,
     getLastUpdateCheckAt: () => nativeSettings.getUI().lastUpdateCheckAt,
+    createBackendCheck: options?.createBackendCheck,
     onBeforeQuit: async () => {
       try {
         await options?.onBeforeUpdateQuit?.()
@@ -136,12 +142,14 @@ function buildUpdaterSetupOptions(
           }
         )
       },
-      hasWorkingAgents: options?.hasWorkingAgents ?? (() => false)
+      hasWorkingAgents: options?.hasWorkingAgents ?? (() => false),
+      isBackendMovingChat: options?.isBackendMovingChat
     },
     getUpdateDelayDays: () =>
       normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
     getAutomaticUpdateMode: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()),
     getAutomaticUpdates: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()) === 'auto',
+    areAutomaticUpdatesKnown: options?.areAutomaticUpdatesKnown,
     onBeforeQuitFailure: options?.onBeforeUpdateQuitFailure,
     installMode: options?.updateInstallMode
   }
@@ -226,12 +234,27 @@ export function scheduleMainWindowAutoUpdaterSetup(
       pendingAutoUpdaterSetup = null
     }
   }
-  const setupAutoUpdaterDeferred = memoizeSuccessfulLoad(() =>
-    setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options).then(() => {
-      logStartupMilestone('updater-setup-done')
-      clearDeferredSetup()
+  const setupAutoUpdaterDeferred = memoizeSuccessfulLoad(async () => {
+    const finishPrepare = await options?.prepareForSetup?.()
+    try {
+      await setupAutoUpdaterWithAppProxy(mainWindow, nativeSettings, options)
+      finishPrepare?.(true)
+    } catch (error) {
+      finishPrepare?.(false)
+      throw error
+    }
+    logStartupMilestone('updater-setup-done')
+    clearDeferredSetup()
+  })
+  const triggerDeferredSetup = (label: 'deferred' | 'fallback'): void => {
+    void (
+      options?.whenReady
+        ? options.whenReady.then(() => setupAutoUpdaterDeferred())
+        : setupAutoUpdaterDeferred()
+    ).catch((error: unknown) => {
+      console.warn(`[updater] ${label} setup failed:`, error)
     })
-  )
+  }
   pendingAutoUpdaterSetup = setupAutoUpdaterDeferred
   markUpdaterSetupRegistered()
   // will-quit fires only once no handler canceled the quit; a canceled quit keeps setup scheduled.
@@ -242,18 +265,14 @@ export function scheduleMainWindowAutoUpdaterSetup(
     }
     updaterSetupAfterPaint = setTimeout(() => {
       updaterSetupAfterPaint = null
-      void setupAutoUpdaterDeferred().catch((error: unknown) => {
-        console.warn('[updater] deferred setup failed:', error)
-      })
+      triggerDeferredSetup('deferred')
     }, UPDATER_SETUP_AFTER_PAINT_MS)
     updaterSetupAfterPaint.unref?.()
   })
   // A closed macOS window leaves the app running; pending timers still set up the updater without a window.
   updaterSetupFallback = setTimeout(() => {
     updaterSetupFallback = null
-    void setupAutoUpdaterDeferred().catch((error: unknown) => {
-      console.warn('[updater] fallback setup failed:', error)
-    })
+    triggerDeferredSetup('fallback')
   }, UPDATER_SETUP_FALLBACK_MS)
   updaterSetupFallback.unref?.()
 }

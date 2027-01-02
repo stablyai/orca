@@ -119,6 +119,14 @@ function changesMobileWebApp(changedFiles) {
 }
 
 const CROSS_VERSION_WIRE_PREFIXES = [
+  'src/shared/rpc-contract/client-ui/task-resume-state-params.ts',
+  'src/shared/rpc-contract/client-ui/client-ui-params.ts',
+  'src/shared/ui-chrome/ui-chrome-types.ts',
+  'src/shared/remote-runtime/pairing/pairing-local-ui-fields.ts',
+  'src/renderer/src/store/slices/ui/ui-slice-task-actions.ts',
+  'src/renderer/src/web/preload-api/preferences/web-ui-api.ts',
+  'src/renderer/src/web/preload-api/preferences/web-new-host-ui-keys.ts',
+  'src/renderer/src/web/preload-api/preferences/web-status-bar-compat.ts',
   'tests/e2e/cross-version-wire/',
   // COMPAT(legacy-relay-bridge): the bridge is proven against a real 1.4.224 relay here.
   'src/main/ssh/legacy-relay/',
@@ -296,8 +304,11 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
   '.github/workflows/mobile-android-release.yml'
 ]
 
-// Desktop unit tests compare src/shared/connector-slack-card*.ts with this copy.
-const MIRRORED_SLACK_CARD_PREFIX = 'cloud/packages/connector-contract/src/slack-card'
+// Desktop unit tests compare src/shared's copies with these (*-contract-mirror.test.ts).
+const MIRRORED_CONTRACT_PREFIXES = [
+  'cloud/packages/connector-contract/src/',
+  'cloud/packages/relay-contract/src/'
+]
 
 // The main and preload builds read these from inside otherwise skipped trees.
 const MAIN_BUNDLE_PREFIXES = [
@@ -514,7 +525,8 @@ export function isTestFile(file) {
 
 function isDesktopIrrelevantPath(file) {
   return (
-    matchesPrefix(file, DESKTOP_IRRELEVANT_PREFIXES) && !file.startsWith(MIRRORED_SLACK_CARD_PREFIX)
+    matchesPrefix(file, DESKTOP_IRRELEVANT_PREFIXES) &&
+    !matchesPrefix(file, MIRRORED_CONTRACT_PREFIXES)
   )
 }
 

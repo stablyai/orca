@@ -9,6 +9,7 @@ import {
   type RefObject
 } from 'react'
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -21,6 +22,7 @@ import { Check } from 'lucide-react-native'
 import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { RouteModal } from '../../navigation/route-modal'
+import { BACKDROP_BUTTON } from '../bottom-drawer/bottom-drawer-styles'
 import { RouteBackActiveContext } from '../../navigation/route-shown'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
@@ -30,24 +32,21 @@ import { useSystemTextScale } from '../../theme/use-system-text-scale'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../sheets/ActionSheetModal'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
-import { PullDownMenuPanel } from './PullDownMenuPanel'
 import {
   placePullDownMenu,
   WIDE_MENU_WIDTH,
   type PullDownMenuPlacement
 } from './pull-down-menu-placement'
 import { MotionView } from '../motion/css-transition'
-import { MOTION_ROLES } from '../motion/motion-roles'
 import { pressFeedbackStyle } from '../controls/press-feedback'
-import { GLASS_ON } from '../glass/glass-surface'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
+import { PullDownMenuPanel } from './PullDownMenuPanel'
+import { MOTION_ROLES } from '../motion/motion-roles'
 import { fadeOutLikeness } from './menu-likeness'
 import { useInWindowMenuFocusTrap } from './use-in-window-menu-focus-trap'
 
-const { menuClose } = MOTION_ROLES
 // A sheet still settling over a moving keyboard carries the button with it.
 const KEYBOARD_SETTLE_MS = 300
-const MENU_ROW_INSET = 22
 
 type PullDownMenuGroups = readonly (readonly ActionSheetAction[])[]
 
@@ -165,7 +164,7 @@ export function PullDownMenu({
       setPresented(false)
       setPlacement(null)
       setClosedOn(null)
-    }, menuClose.opacityMs)
+    }, MOTION_ROLES.menuClose.opacityMs)
     return () => clearTimeout(timer)
   }, [presented, visible])
 
@@ -190,12 +189,6 @@ export function PullDownMenu({
   const shown: readonly (readonly (ActionSheetAction | ClosedPullDownMenuItem)[])[] =
     frozen?.groups ?? liveGroups
 
-  const everyItem = shown.flat()
-  // Labels line up down the whole menu, as iOS's do, whichever items carry a check or an icon.
-  const columns = {
-    check: everyItem.some((item) => item.checked !== undefined),
-    icon: everyItem.some((item) => item.icon || 'renderedIcon' in item || 'renderIcon' in item)
-  }
   const panelRef = useRef<unknown>(null)
   const press = (action: ActionSheetAction) => {
     if (action.closeBeforePress) {
@@ -244,35 +237,36 @@ export function PullDownMenu({
   const content = (
     <>
       <Pressable
-        style={StyleSheet.absoluteFill}
+        style={BACKDROP_BUTTON}
         onPress={onClose}
         disabled={!visible}
         accessibilityRole="button"
         accessibilityLabel={t('components.pullDownMenu.close', 'Close menu')}
       />
       {placement ? (
-        <PullDownMenuPanel
-          nodeRef={panelRef}
-          visible={visible}
-          placement={placement}
-          align={align}
-          anchorRef={anchorRef}
-        >
+        <PullDownMenuPanel nodeRef={panelRef} visible={visible} placement={placement} align={align}>
           <View style={styles.menuClip}>
             <ScrollView
               bounces={false}
               showsVerticalScrollIndicator={false}
               keyboardShouldPersistTaps="always"
-              contentContainerStyle={styles.menuContent}
             >
               {shown.map((group, groupIndex) => (
-                <View key={groupIndex}>
-                  {groupIndex > 0 ? <View style={styles.groupLine} /> : null}
-                  {group.map((action) => (
+                <View
+                  key={groupIndex}
+                  style={
+                    groupIndex > 0 &&
+                    // Two single items read as one list: a hairline, not the band.
+                    (group.length === 1 && shown[groupIndex - 1].length === 1
+                      ? styles.itemDivider
+                      : styles.groupGap)
+                  }
+                >
+                  {group.map((action, index) => (
                     <PullDownMenuRow
                       key={action.id ?? action.label}
                       action={action}
-                      columns={columns}
+                      divided={index > 0}
                       disabled={!visible}
                       wrapLabels={wrapLabels}
                       stacked={stacked}
@@ -316,14 +310,14 @@ export function PullDownMenu({
 
 function PullDownMenuRow({
   action,
-  columns,
+  divided,
   disabled,
   wrapLabels,
   stacked,
   onPress
 }: {
   action: ActionSheetAction | ClosedPullDownMenuItem
-  columns: { check: boolean; icon: boolean }
+  divided: boolean
   disabled: boolean
   wrapLabels: boolean
   stacked: boolean
@@ -336,27 +330,35 @@ function PullDownMenuRow({
   const pressReadAhead = usePressReadAhead(action.readAhead)
   const Icon = action.icon
   const tint = action.destructive ? colors.statusRed : colors.textPrimary
+  const check = action.checked ? <Check size={17} color={tint} strokeWidth={2.2} /> : null
   const icon =
     'renderedIcon' in action
       ? action.renderedIcon
       : 'renderIcon' in action && action.renderIcon
         ? action.renderIcon()
-        : Icon && <Icon size={20} color={tint} strokeWidth={1.8} />
+        : Icon && <Icon size={17} color={tint} strokeWidth={2} />
+  const trailing = check ?? (stacked ? null : icon)
   return (
     <Pressable
       disabled={disabled || action.disabled || action.loading}
       {...pressReadAhead}
       onPress={onPress}
-      accessibilityRole="menuitem"
+      // ARIA allows aria-checked only on menuitemcheckbox; native keeps menuitem.
+      accessibilityRole={
+        Platform.OS === 'web' && action.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'
+      }
       accessibilityLabel={action.status ? `${action.label}, ${action.status}` : action.label}
       accessibilityHint={action.hint}
       accessibilityState={action.checked === undefined ? undefined : { checked: action.checked }}
+      // The page reads only the aria form.
+      aria-checked={action.checked}
     >
       {({ pressed }) => (
         <MotionView
           style={[
             styles.item,
             (stacked || largerText) && styles.itemPadded,
+            divided && styles.itemDivider,
             pressFeedbackStyle('row', pressed, {
               fill: colors.translucentFill,
               reduceMotion
@@ -364,16 +366,11 @@ function PullDownMenuRow({
             action.disabled && styles.itemDisabled
           ]}
         >
-          {columns.check ? (
-            <View style={styles.checkColumn}>
-              {action.checked ? <Check size={16} color={tint} strokeWidth={2.6} /> : null}
-            </View>
-          ) : null}
-          {columns.icon ? <View style={styles.iconColumn}>{icon}</View> : null}
-          <View style={styles.labelBlock}>
+          {stacked && icon ? <View style={styles.fixedIcon}>{icon}</View> : null}
+          <View style={[styles.labelBlock, stacked && styles.labelBlockStacked]}>
             <Text
               style={[styles.label, wrapLabels && styles.labelWrapped, { color: tint }]}
-              numberOfLines={wrapLabels ? undefined : stacked || largerText ? 2 : 1}
+              numberOfLines={wrapLabels ? undefined : 2}
             >
               {action.label}
             </Text>
@@ -394,6 +391,7 @@ function PullDownMenuRow({
               {action.status}
             </Text>
           ) : null}
+          {trailing ? <View style={styles.fixedIcon}>{trailing}</View> : null}
         </MotionView>
       )}
     </Pressable>
@@ -406,20 +404,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Clips pressed-row highlights and scroll content to the continuous rounded border.
   menuClip: {
     flexShrink: 1,
-    borderRadius: radii.menu,
+    borderRadius: radii.surface,
     overflow: 'hidden',
-    borderWidth: GLASS_ON ? 0 : 1,
+    borderWidth: 1,
     borderColor: colors.floatingCardBorder
   },
-  menuContent: { paddingVertical: 10 },
-  groupLine: {
-    height: StyleSheet.hairlineWidth,
-    marginVertical: 10,
-    marginHorizontal: MENU_ROW_INSET,
-    backgroundColor: colors.separator
+  groupGap: {
+    borderTopWidth: spacing.xsm,
+    borderTopColor: colors.sheetSurface
   },
   footer: {
-    paddingHorizontal: MENU_ROW_INSET,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm
   },
   footerDivider: {
@@ -434,21 +429,25 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: spacing.md,
-    paddingHorizontal: MENU_ROW_INSET
+    paddingHorizontal: spacing.lg
   },
   itemPadded: { paddingVertical: spacing.sm },
+  itemDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.separator
+  },
   itemDisabled: {
     opacity: 0.4
   },
-  // Fixed, so a long label never squeezes them.
-  checkColumn: { width: 16, flexShrink: 0, marginLeft: -6, marginRight: -4 },
-  iconColumn: { width: 24, flexShrink: 0, alignItems: 'center' },
+  // Beside a long label the page would shrink it to a dot.
+  fixedIcon: { flexShrink: 0 },
   labelBlock: {
-    flexGrow: 1,
     flexShrink: 1,
     gap: 2
   },
+  labelBlockStacked: { flexGrow: 1 },
   label: {
     ...type.rowTitle,
     flexShrink: 1

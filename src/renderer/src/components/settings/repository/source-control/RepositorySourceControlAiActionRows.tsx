@@ -48,7 +48,7 @@ import {
   readInheritedAgentArgs,
   resolveAgentArgsPlaceholderAgent
 } from './repository-source-control-ai-labels'
-import { getRepositorySourceControlAiActionRecipeSectionId } from '../repository-settings-targets'
+import { getRepositorySourceControlAiActionRecipeSectionId } from '@/lib/settings/repository-settings-targets'
 import { useTranslate } from '@/i18n/use-translate'
 import { SourceControlActionOptionField } from '../../../agent/launch-settings/AgentChoiceOptionField'
 import { pickSourceControlLaunchAgent } from '#shared/source-control/ai/source-control-launch-agent-selection'
@@ -64,7 +64,7 @@ export function RepositorySourceControlAiActionRows(
 
 const SelectedRepositoryActionRows = memo(
   function SelectedRepositoryActionRows({
-    repoId,
+    repo,
     repoAi,
     actionTextDrafts,
     source,
@@ -182,7 +182,7 @@ const SelectedRepositoryActionRows = memo(
           const agentSupportText = getSourceControlActionAgentSupportText(actionId, t)
           const actionDirty = actionDirtyById[actionId]
           const isSavingAction = savingActionIds[actionId] === true
-          const sectionId = getRepositorySourceControlAiActionRecipeSectionId(repoId, actionId)
+          const sectionId = getRepositorySourceControlAiActionRecipeSectionId(repo.id, actionId)
           return (
             <div
               key={actionId}
@@ -279,7 +279,7 @@ const SelectedRepositoryActionRows = memo(
                       actionId={actionId}
                       agent={effectiveAgent ?? null}
                       source={source}
-                      repoId={repoId}
+                      repo={repo}
                       repoAi={repoAi}
                       draft={{
                         ...readActionRecipeTextDraft(repoAi, actionId),

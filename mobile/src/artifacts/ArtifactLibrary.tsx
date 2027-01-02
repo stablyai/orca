@@ -14,7 +14,6 @@ import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import {
   LIST_FACE_INSET,
-  LIST_ROW_PADDING,
   LIST_FACE_SLOT,
   ListRow,
   SectionHeader
@@ -27,7 +26,7 @@ import { useNow } from '../hooks/use-now'
 import type { HostProfile } from '../host-catalog/host-profile'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { formatEventTime } from '../i18n/event-time-format'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -96,8 +95,10 @@ export function ArtifactLibrary({
   const { today, weekStart } = artifactDayBoundaries(now)
   const groups = useMemo(() => {
     if (needle) {
-      const composed = toComposedSearchQuery(foldArtifactSearchText(needle))
-      const matches = items.filter((item) => includesComposedSearchText(item.searchText, composed))
+      const words = toSearchWords(foldArtifactSearchText(needle))
+      const matches = items.filter((item) =>
+        words.every((word) => includesComposedSearchText(item.searchText, word))
+      )
       return matches.length
         ? [{ key: 'results', title: t('artifacts.results', 'Search results'), data: matches }]
         : []
@@ -116,7 +117,9 @@ export function ArtifactLibrary({
   const retry = t('artifacts.retry', 'Try again')
   // What was already read stays up through a lost connection.
   const offline = !connected && !pages
-  const failed = connected && query.isError && !query.isFetchNextPageError
+  // A refresh the connection cut short is made again on return, over the rows already here.
+  const rereading = pages !== undefined && query.isFetching
+  const failed = connected && query.isError && !query.isFetchNextPageError && !rereading
   return (
     <ArtifactClock.Provider value={now}>
       <NavBar
@@ -327,12 +330,11 @@ const libraryStyles = themedStyleSheet((colors) => ({
     paddingBottom: spacing.xl
   },
   row: { backgroundColor: colors.sheetGroup, overflow: 'hidden' },
-  first: { borderTopLeftRadius: radii.group, borderTopRightRadius: radii.group },
-  last: { borderBottomLeftRadius: radii.group, borderBottomRightRadius: radii.group },
+  first: { borderTopLeftRadius: radii.surface, borderTopRightRadius: radii.surface },
+  last: { borderBottomLeftRadius: radii.surface, borderBottomRightRadius: radii.surface },
   separator: {
     height: StyleSheet.hairlineWidth,
     marginLeft: LIST_FACE_INSET,
-    marginRight: LIST_ROW_PADDING,
     backgroundColor: colors.separator
   },
   tile: {

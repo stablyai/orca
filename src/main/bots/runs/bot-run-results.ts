@@ -34,7 +34,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
 import { isQuietBotResult, quietBotResultText } from '../../../shared/bot-quiet-result'
 import { structuredAgentSessionRefusalLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 import * as resultNote from './bot-run-result-note'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
@@ -106,7 +106,7 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
 
 export type BotRunResult = {
   automation: Pick<Automation, 'id' | 'name' | 'dtstart' | 'bot'>
-  run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt'>
+  run: Pick<AutomationRun, 'id' | 'trigger' | 'createdAt' | 'resultsTo'>
   bot: Bot
   target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'> & {
     /** A run that answers in its event's thread without taking it: its result is posted there. */
@@ -154,7 +154,7 @@ export async function deliverBotRunResult(
       {
         title: BOT_COULD_NOT_FINISH_COPY.title(bot.name),
         body: BOT_COULD_NOT_FINISH_COPY.turnEnded(automation.name),
-        phone: false
+        ...(ended.gaveUpWait ? {} : { phone: false as const })
       },
       result.sessionId
     )
@@ -162,8 +162,7 @@ export async function deliverBotRunResult(
     const { error = COPY.failed(ended.outcome), ...failed } = botTurnFailureFields(ended, agent)
     await resultNote.leave(deps, result, 'couldNotFinish', ended.message.trim() || error)
     const why =
-      ended.error ??
-      structuredAgentSessionRefusalLine(ended.refusal, tuiAgentDisplayName(agent) ?? undefined)
+      ended.error ?? structuredAgentSessionRefusalLine(ended.refusal, formatAgentTypeLabel(agent))
     return {
       status: 'dispatch_failed',
       ...failed,
@@ -220,7 +219,9 @@ export async function deliverBotRunResult(
   if (resultsTo === 'none' || (resultsTo === 'chat' && target.runsIn === 'chat')) {
     return completed
   }
-  if (!message) {
+  const pages = quietBotResultText(ended.messageWithPages ?? '')
+  // Only the Chat can show a page; anywhere else an answer without words has nothing to post.
+  if (!message && !(pages && resultsTo === 'chat')) {
     return failNotDelivered(COPY.emptyResult, 'botEmptyReply')
   }
   if (resultsTo === 'thread') {
@@ -239,8 +240,8 @@ export async function deliverBotRunResult(
     }
     return completed
   }
-  if (resultNote.takesNote(target)) {
-    const noted = await resultNote.leave(deps, result, 'finished', message)
+  if (resultNote.takesNote(target, message)) {
+    const noted = await resultNote.leave(deps, result, 'finished', message, pages)
     return noted.error
       ? failNotDelivered(noted.error, 'botNoteDeliveryFailed', { skipNote: true })
       : completed
@@ -322,8 +323,10 @@ export async function deliverBotRunResult(
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
   const chats = runtimeBotChats(runtime)
   return {
-    watch: async () =>
-      watchBotTurnEnds(await requireStructuredHost(runtime), { waitForBackgroundWork: true }),
+    watch: async () => {
+      const host = await requireStructuredHost(runtime)
+      return watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host })
+    },
     couldNotStart: (bot, automation, notStarted) => {
       alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
       if (notStarted) {

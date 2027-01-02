@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { sameBrowserClientPageAuthority } from './browser-client-host-command-authority'
 import { browserCommandUrlDigest, retainBrowserCommandEvent } from './browser-command-retention'
 import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
@@ -37,11 +38,13 @@ export function selectCommandPage(
       commit: () => pages.set(command.browserPageId, created)
     }
   }
-  if (command.pageHostGeneration < page.generation) {
+  const older = command.pageHostGeneration < page.generation
+  if (older || (page.retired && command.pageHostGeneration === page.generation)) {
     const previous = page.records.get(command.commandSequence)
     if (
-      command.command.type === 'switchProfile' &&
-      previous?.result?.status === 'completed' &&
+      previous?.result &&
+      (!older ||
+        (command.command.type === 'switchProfile' && previous.result.status === 'completed')) &&
       previous.event.pageHostGeneration === command.pageHostGeneration &&
       previous.event.commandId === command.commandId &&
       commandsMatch(previous, command)
@@ -51,9 +54,6 @@ export function selectCommandPage(
     throw new Error('browser_host_page_generation_stale')
   }
   if (command.pageHostGeneration === page.generation) {
-    if (page.retired) {
-      throw new Error('browser_host_page_generation_stale')
-    }
     if (page.retiring) {
       throw new Error('browser_host_page_retirement_pending')
     }
@@ -95,59 +95,67 @@ export function findExistingCommand(
   return undefined
 }
 
+type PageCommand = BrowserClientHostCommandEvent['command']
+type OpeningCommand = Extract<PageCommand, { type: 'createPage' | 'restorePage' | 'reclaimPage' }>
+
 function commandsMatch(record: CommandRecord, incoming: BrowserClientHostCommandEvent): boolean {
-  const first = record.event
-  const second = record.retainedUrlDigest ? retainBrowserCommandEvent(incoming).event : incoming
-  if (
-    record.retainedUrlDigest &&
-    record.retainedUrlDigest !== browserCommandUrlDigest(incoming.command)
-  ) {
-    return false
+  const { retainedUrlDigest } = record
+  if (!retainedUrlDigest) {
+    return isSameCommand(record.event.command, incoming.command)
   }
-  if (first.command.type !== second.command.type) {
-    return false
+  // The record keeps a redacted URL, so redact the incoming one too; the digest compares the originals.
+  return (
+    retainedUrlDigest === browserCommandUrlDigest(incoming.command) &&
+    isSameCommand(record.event.command, retainBrowserCommandEvent(incoming).event.command)
+  )
+}
+
+function isSameCommand(first: PageCommand, second: PageCommand): boolean {
+  if (first.type === 'automation') {
+    return isDeepStrictEqual(first, second)
   }
-  if (first.command.type === 'switchProfile' && second.command.type === 'switchProfile') {
+  if (first.type === 'switchProfile' && second.type === 'switchProfile') {
     return (
-      first.command.nextPageHostGeneration === second.command.nextPageHostGeneration &&
-      JSON.stringify(first.command.profile) === JSON.stringify(second.command.profile)
+      first.nextPageHostGeneration === second.nextPageHostGeneration &&
+      JSON.stringify(first.profile) === JSON.stringify(second.profile)
     )
   }
-  if (first.command.type === 'navigate' && second.command.type === 'navigate') {
-    return first.command.url === second.command.url
+  if (first.type === 'navigate' && second.type === 'navigate') {
+    return first.url === second.url
   }
-  if (first.command.type === 'createPage' && second.command.type === 'createPage') {
+  if (first.type === 'createPage' && second.type === 'createPage') {
     return (
-      first.command.browserProfileId === second.command.browserProfileId &&
-      first.command.executionHostKey === second.command.executionHostKey &&
-      first.command.initialUrl === second.command.initialUrl &&
-      Boolean(first.command.deferred) === Boolean(second.command.deferred)
+      opensInSamePlace(first, second) &&
+      isDeepStrictEqual(first.profile, second.profile) &&
+      first.initialUrl === second.initialUrl &&
+      Boolean(first.deferred) === Boolean(second.deferred)
     )
   }
-  if (first.command.type === 'restorePage' && second.command.type === 'restorePage') {
+  if (first.type === 'restorePage' && second.type === 'restorePage') {
     return (
-      first.command.browserProfileId === second.command.browserProfileId &&
-      first.command.executionHostKey === second.command.executionHostKey &&
-      first.command.url === second.command.url
+      opensInSamePlace(first, second) &&
+      isDeepStrictEqual(first.profile, second.profile) &&
+      first.url === second.url
     )
   }
-  if (first.command.type === 'reclaimPage' && second.command.type === 'reclaimPage') {
+  if (first.type === 'reclaimPage' && second.type === 'reclaimPage') {
     return (
-      first.command.browserProfileId === second.command.browserProfileId &&
-      first.command.executionHostKey === second.command.executionHostKey &&
-      sameBrowserClientPageAuthority(
-        first.command.previousAuthority,
-        second.command.previousAuthority
-      )
+      opensInSamePlace(first, second) &&
+      sameBrowserClientPageAuthority(first.previousAuthority, second.previousAuthority)
     )
   }
-  if (first.command.type === 'closePage' && second.command.type === 'closePage') {
-    return sameBrowserClientPageAuthority(
-      first.command.targetAuthority,
-      second.command.targetAuthority
-    )
+  if (first.type === 'closePage' && second.type === 'closePage') {
+    return sameBrowserClientPageAuthority(first.targetAuthority, second.targetAuthority)
   }
   return false
+}
+
+function opensInSamePlace(first: OpeningCommand, second: OpeningCommand): boolean {
+  return (
+    first.workspaceId === second.workspaceId &&
+    first.browserProfileId === second.browserProfileId &&
+    first.executionHostKey === second.executionHostKey
+  )
 }
 
 export function assertNewPageCommand(

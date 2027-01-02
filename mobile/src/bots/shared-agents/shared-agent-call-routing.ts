@@ -4,6 +4,7 @@
 // is off.
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
+import { mobileAgentHostKey } from '../../agents/mobile-agent-host-context'
 import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
 import { SHARED_AGENTS_WATCH_METHOD } from '../../mobile-web-shell/bridge/native-capabilities/bridge-shared-agents-verb'
 import type { PhoneSharedAgent } from './phone-shared-agent-store'
@@ -72,7 +73,9 @@ export function routeSharedAgentCalls(
     getReconnectAttempt: () => client.getReconnectAttempt(),
     getLastConnectedAt: () => client.getLastConnectedAt(),
     getLastInboundAt: client.getLastInboundAt && (() => client.getLastInboundAt?.() ?? null),
+    getLastBulkPartAt: client.getLastBulkPartAt && (() => client.getLastBulkPartAt?.() ?? null),
     getGeneration: client.getGeneration && (() => client.getGeneration?.() ?? 0),
+    getHostScope: () => client.getHostScope?.() ?? mobileAgentHostKey(pairedHostId),
     getActivePath: client.getActivePath && (() => client.getActivePath!()),
     getPendingPath: client.getPendingPath && (() => client.getPendingPath?.() ?? null),
     getRelayHostReachability:

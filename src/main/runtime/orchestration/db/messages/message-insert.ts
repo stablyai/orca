@@ -56,7 +56,7 @@ export type MessageInsert = {
   aboutRequest?: string
   /** The chat the sender addressed (bare session id), before routing rewrote `to` to its mailbox. */
   addressedSession?: string
-  /** The Dispatch addressed before its worker's Run took over delivery. */
+  /** The Dispatch whose mail goes to a Run by redirection or on settlement. */
   redirectedDispatchId?: string
   /** False for a group send's fan-out: it never records a handoff to one chat. */
   delegation?: boolean

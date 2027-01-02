@@ -8,11 +8,12 @@ import { HOST_ID, readBearer, verifyRelayJwt } from './jwt'
 import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
 import { metric, requestPlace } from './metrics'
 import { admitPreAuth, notOnEdge } from './preauth'
+import { refusesPhoneFallback } from './phone-fallback-switch'
 import { objectHealth } from './health'
 import { probeRegion, regionProbeHealth } from './region-probe'
 import { INGRESS_HEADER } from '../../../packages/relay-contract/src/ingress-header'
 import { fromTokenSource, readIngress, type Ingress } from './ingress'
-import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, InspectBodySchema, USER_INDEX_ADMIN_OPS, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
+import { AssignBodySchema, DrainBodySchema, EraseBodySchema, ExportBodySchema, InspectBodySchema, USER_INDEX_ADMIN_OPS, UserlessExportBodySchema, VerifyBodySchema, verifyAdminRequest, type AdminOp, type UserIndexAdminOp } from './admin'
 import { handleUserIndexAdmin } from './admin-user-index'
 import { dialledHostname, directorConfig } from './director-config'
 import { handleDirector, type DirectorContext } from './director'
@@ -110,9 +111,10 @@ async function handleAdminCall(env: Env, request: Request, op: AdminOp): Promise
     }
   }
   if (op === 'export') {
-    const body = ExportBodySchema.safeParse(verified.body)
+    const body = ExportBodySchema.or(UserlessExportBodySchema).safeParse(verified.body)
     if (!body.success) { return reject(400) }
-    const result = await host(body.data.relayHostId).adminExport(replay)
+    const userId = 'userId' in body.data ? body.data.userId : undefined
+    const result = await host(body.data.relayHostId).adminExport(replay, userId)
     return Response.json(result, { status: result.outcome === 'exported' ? 200 : 409 })
   }
   if (op === 'drain') {
@@ -258,6 +260,7 @@ export default {
       if (!isUpgrade) { return reject(426) }
       // 429 for malformed ids matches the GCE cells.
       if (!HOST_ID.test(phone[1])) { return reject(429) }
+      if (await refusesPhoneFallback(env, request, ingress)) { return reject(403) }
       // The host object picks the least-busy slot of its splice pool, so concurrent phones land in
       // different objects (isolation) and reuse existing ones (no object creation per connect).
       const host = env.HOST_RELAY.get(env.HOST_RELAY.idFromName(phone[1]))

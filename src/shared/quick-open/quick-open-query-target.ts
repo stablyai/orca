@@ -14,16 +14,37 @@ const TOOL_LOCATION = new RegExp(
   String.raw`^(.*?\S)(?:\((\d+),(\d+)\)|#${LINE_HASH_FRAGMENT_SOURCE}|:(\d+)(?::(\d+))?-\d+(?::\d+)?):?$`
 )
 
-// Windows "Copy as path", `git status` and Markdown code put quotes around a whole path.
+// Windows "Copy as path", git and Markdown can quote the whole query or just the path.
+function unquotePath(text: string): string {
+  return text.replace(/^(["'`])(.+)\1$/, '$2')
+}
+
+function queryPaths(
+  typed: string,
+  parsed?: QuickOpenQueryTarget
+): { text: string; quotedPath?: string } {
+  const text = unquotePath(typed)
+  if (text !== typed || !/^["'`]/.test(typed)) {
+    return { text }
+  }
+  // Keep the original location spelling for literal filename checks (including absolute paths).
+  const target = parsed ?? parseQuickOpenQueryTarget(typed)
+  const quotedPath = typed[0] + target.pathQuery + typed[0]
+  return target.line !== undefined && typed.startsWith(quotedPath)
+    ? { text: target.pathQuery + typed.slice(quotedPath.length), quotedPath }
+    : { text }
+}
+
 export function quickOpenPathText(query: string): string {
-  return query.trim().replace(/^(["'`])(.+)\1$/, '$2')
+  return queryPaths(query.trim()).text
 }
 
 export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
   if (isQuickOpenQueryTooLarge(query)) {
     return { pathQuery: query }
   }
-  const trimmed = quickOpenPathText(query)
+  const typed = query.trim()
+  const trimmed = unquotePath(typed)
   // Why `TOOL_LOCATION` first: `:12:5-18:10` also ends in `:10`, which the plain `:line` rule would split as a path + line 10.
   // Why `:?`: compilers print `path:line[:col]:` before their message, and that colon gets copied too.
   const match = TOOL_LOCATION.exec(trimmed) ?? /^(.*?):([0-9]+)(?::([0-9]+))?:?$/.exec(trimmed)
@@ -37,7 +58,8 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
   if (line === null) {
     return { pathQuery: trimmed }
   }
-  return { pathQuery: match[1], line, ...(column === null ? {} : { column }) }
+  const pathQuery = trimmed === typed ? unquotePath(match[1]) : match[1]
+  return { pathQuery, line, ...(column === null ? {} : { column }) }
 }
 
 /** A query naming a listed file searches for that file, not a location in a shorter name. */
@@ -49,10 +71,13 @@ export function preferListedQuickOpenTarget(
 ): QuickOpenQueryTarget {
   const listings = [files, hostMatches]
   const typed = query.trim()
-  const text = quickOpenPathText(query)
+  const { text, quotedPath } = queryPaths(typed, parsed)
   // A real name with the quotes in it, also in a folder, comes first.
   if (typed !== text && listings.some((paths) => hasFileEndingInPath(typed, paths))) {
     return { pathQuery: typed }
+  }
+  if (quotedPath && listings.some((paths) => hasFileEndingInPath(quotedPath, paths))) {
+    return { ...parsed, pathQuery: quotedPath }
   }
   return text !== parsed.pathQuery && listings.some((paths) => namesListedFile(text, paths))
     ? { pathQuery: text }
@@ -66,14 +91,19 @@ export function findQuickOpenDiffTarget(
   files: readonly string[],
   hostMatches: readonly string[] = []
 ): QuickOpenQueryTarget | null {
-  const text = quickOpenPathText(query)
+  const { text, quotedPath } = queryPaths(query.trim(), typed)
   if (!/^[ab]\//.test(text)) {
     return null
   }
   const listings = [files, hostMatches]
   const isListed = (path: string): boolean => listings.some((paths) => paths.includes(path))
   const undiffed = text.slice(2)
-  const target = isListed(undiffed) ? { pathQuery: undiffed } : parseQuickOpenQueryTarget(undiffed)
+  // Re-parsing a path like '"b/notes:12":3' without its quotes moves :12 into the location.
+  const target = isListed(undiffed)
+    ? { pathQuery: undiffed }
+    : quotedPath
+      ? { ...typed, pathQuery: typed.pathQuery.slice(2) }
+      : parseQuickOpenQueryTarget(undiffed)
   if (!isListed(target.pathQuery)) {
     return null
   }

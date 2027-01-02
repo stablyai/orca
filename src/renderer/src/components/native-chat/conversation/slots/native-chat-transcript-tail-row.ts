@@ -16,6 +16,9 @@ import {
   nativeChatUnansweredPrompt
 } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import type { HostStructuredAgentsStatuses } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
@@ -51,7 +54,7 @@ function waitingTargetAgent(
 }
 
 /** The transcript's last line and the agent it names until the turn's first output; `delivering` until that agent takes the message. */
-function transcriptTailRow(
+export function transcriptTailRow(
   isWorking: boolean,
   awaitingInput: NativeChatAwaitingInput | null,
   input: {
@@ -63,6 +66,8 @@ function transcriptTailRow(
     journalSubmissions?: readonly AgentJournalSubmission[]
     inSubagent: boolean
     agent: AgentType
+    executionHostId?: string
+    statuses?: HostStructuredAgentsStatuses
   }
 ): {
   tailRow: 'awaiting-input' | 'activity' | null
@@ -97,7 +102,9 @@ function transcriptTailRow(
           : undefined))
   return {
     tailRow: 'activity',
-    waitingFor: prompt ? structuredAgentLabel(targetAgent ?? input.agent) : null,
+    waitingFor: prompt
+      ? structuredAgentLabel(targetAgent ?? input.agent, input.executionHostId, input.statuses)
+      : null,
     // The live turn's opener decides: a later send behind a taken turn waits on its agent.
     delivering: sendBusy && input.deliveryNotices?.get(opener ?? '')?.sending === true
   }
@@ -128,23 +135,33 @@ export function useNativeChatTranscriptTail(
     journalSubmissions?: readonly AgentJournalSubmission[]
     inSubagent: boolean
     agent: AgentType
+    executionHostId?: string
     turnStatuses: TurnStatuses
   }
 ): ReturnType<typeof transcriptTailRow> & { turnBars: TurnStatuses } {
+  const { revision, statuses } = useHostAgentCatalogRevision(input.executionHostId)
   const { messages: rows, structureMessages, turnKeys } = input.shown
   const liveTurnAnswered = useNativeChatLiveTurnAnswered(
     structureMessages ?? rows,
     turnKeys,
     input.liveTurnKey
   )
-  const tail = transcriptTailRow(isWorking, awaitingInput, { ...input, rows, liveTurnAnswered })
+  const tail = recomputeOn([revision, statuses], () =>
+    transcriptTailRow(isWorking, awaitingInput, { ...input, rows, liveTurnAnswered, statuses })
+  )
   const { turnStatuses, liveTurnKey, inSubagent } = input
   const unanswered = tail.tailRow === 'activity' && !inSubagent && !liveTurnAnswered
   const opens = (row: NativeChatMessage, at: number): boolean =>
     row.role === 'user' && turnKeys[at] === liveTurnKey
   // A turn the agent began itself has no message to wait behind; a notice in it is no output.
   const selfBegun = unanswered && liveTurnKey !== undefined && !rows.some(opens)
-  const waitingFor = tail.waitingFor ?? (selfBegun ? structuredAgentLabel(input.agent) : null)
+  const waitingFor =
+    tail.waitingFor ??
+    (selfBegun
+      ? recomputeOn([revision, statuses], () =>
+          structuredAgentLabel(input.agent, input.executionHostId, statuses)
+        )
+      : null)
   const lacksBar = waitingFor !== null && turnStatuses.active === null
   const turnBars = useMemo(
     () => (lacksBar ? { ...turnStatuses, active: NO_CLOCK } : turnStatuses),
@@ -154,14 +171,20 @@ export function useNativeChatTranscriptTail(
 }
 
 const COMMAND_DELAY_MS = 200
+/** A pause shorter than this between two calls is not drawn: the finished call still reads as running. */
+const PAUSE_DELAY_MS = 1000
 
 type SeenStep = {
   transcriptKey: string
   key: string
   startedAt: number
-  toolTurnKey?: string
+  /** Since when the turn has shown a pause after a tool, with no thought in it. */
   pauseStart?: number
   delayingCommand?: boolean
+  /** Set while a pause is too short to draw: how long the call before it ran. */
+  delayingPause?: { callSeconds: number }
+  /** Since when no call has run, after a tool. */
+  quietSince?: number
 }
 
 type LiveStepSource = {
@@ -177,6 +200,19 @@ type LiveStepSource = {
   readCurrent?: boolean
 }
 
+function stepRevealsAt(step: SeenStep): number | undefined {
+  if (step.delayingCommand) {
+    return step.startedAt + COMMAND_DELAY_MS
+  }
+  return step.delayingPause ? step.startedAt + PAUSE_DELAY_MS : undefined
+}
+
+function revealStep(step: SeenStep): SeenStep {
+  return step.delayingCommand
+    ? { ...step, delayingCommand: false, pauseStart: undefined }
+    : { ...step, delayingPause: undefined }
+}
+
 /** The host's time for the step on the turn's latched clock, else when this chat first saw it. Outside
  *  the hook, where the React Compiler would keep the first clock it read. */
 function seeStep(
@@ -189,12 +225,13 @@ function seeStep(
   const id = tail.kind === 'reply' ? '' : (tail.id ?? '')
   const key = tail.kind === 'quiet' && heldUp ? holdKey : `${turnKey}:${tail.kind}:${id}`
   if (seen?.key === key) {
-    // A hidden chat can outlive the timer that would have revealed this command.
-    if (seen.delayingCommand && Date.now() >= seen.startedAt + COMMAND_DELAY_MS) {
-      return { ...seen, delayingCommand: false, pauseStart: undefined }
+    // A hidden chat can outlive the timer that would have revealed this step.
+    const revealsAt = stepRevealsAt(seen)
+    if (revealsAt !== undefined && Date.now() >= revealsAt) {
+      return revealStep(seen)
     }
-    if (seen.toolTurnKey && tail.kind === 'quiet' && tail.thoughts.length > 0) {
-      return { ...seen, toolTurnKey: undefined, pauseStart: undefined }
+    if (seen.pauseStart !== undefined && tail.kind === 'quiet' && tail.thoughts.length > 0) {
+      return { ...seen, pauseStart: undefined }
     }
     return seen
   }
@@ -214,18 +251,28 @@ function seeStep(
       ? now
       : Math.min(now, hostStart + hostClockOffsetMs)
   const step = { transcriptKey, key, startedAt }
-  if (tail.kind === 'quiet' && tail.afterTool && !heldUp && !tail.thoughts.length) {
-    return { ...step, toolTurnKey: turnKey, pauseStart: startedAt }
+  if (tail.kind === 'quiet' && tail.afterTool && !heldUp) {
+    const delayingPause =
+      tail.call && seen && !seen.delayingCommand && seen.key.startsWith(`${turnKey}:running:`)
+        ? { callSeconds: Math.max(0, Math.floor((now - seen.startedAt) / 1000)) }
+        : undefined
+    return {
+      ...step,
+      delayingPause,
+      quietSince: startedAt,
+      ...(tail.thoughts.length > 0 ? {} : { pauseStart: startedAt })
+    }
   }
   if (tail.kind === 'running') {
-    // A batch can finish one tool and start the next without ever showing a pause.
+    // Only a pause on screen holds a command back: after a running call the next one takes its place.
     const delayingCommand =
-      seen?.toolTurnKey === turnKey &&
+      seen?.pauseStart !== undefined &&
+      seen.key.startsWith(`${turnKey}:`) &&
+      !seen.delayingPause &&
       isShellActivityToolCall(tail.call) &&
       now - startedAt < COMMAND_DELAY_MS
     return {
       ...step,
-      toolTurnKey: turnKey,
       delayingCommand,
       pauseStart: delayingCommand ? seen?.pauseStart : undefined
     }
@@ -253,24 +300,24 @@ export function useNativeChatLiveStep(
   // A hold may be long over when the chat returns, so it must not count as what came just before.
   const held = tail.kind === 'quiet' && source.heldUp
   useEffect(() => write(held ? undefined : step), [write, held, step])
-  const call = tail.kind === 'running' ? tail.call : undefined
+  const { startedAt, delayingCommand, delayingPause } = step
+  const { quietSince } = step
+  const lastCall = tail.kind === 'quiet' ? tail.call : undefined
+  const call =
+    tail.kind === 'running' || (tail.kind === 'quiet' && delayingPause) ? tail.call : undefined
   // Keep the summary and Thinking line together until a command lasts long enough to show.
-  const { startedAt, delayingCommand } = step
   const previousPauseStart = delayingCommand ? step.pauseStart : undefined
   useEffect(() => {
-    if (!delayingCommand) {
+    const revealsAt = stepRevealsAt(step)
+    if (revealsAt === undefined) {
       return
     }
     const timer = window.setTimeout(
-      () => {
-        setSeen((current) =>
-          current === step ? { ...step, delayingCommand: false, pauseStart: undefined } : current
-        )
-      },
-      startedAt + COMMAND_DELAY_MS - Date.now()
+      () => setSeen((current) => (current === step ? revealStep(step) : current)),
+      Math.max(0, revealsAt - Date.now())
     )
     return () => window.clearTimeout(timer)
-  }, [delayingCommand, startedAt, step])
+  }, [step])
   // What another visit showed says nothing about this one.
   const newVisit = () => ({ key: source.transcriptKey, shownPauses: new Map() })
   const [visit, setVisit] = useState<{ key: string; shownPauses: NativeChatShownPauses }>(newVisit)
@@ -287,7 +334,29 @@ export function useNativeChatLiveStep(
   }, [heldThoughtId, shownPauses])
   const inView = source.readCurrent !== false
   return useMemo(
-    () => ({ call, delayingCommand, previousPauseStart, startedAt, shownPauses, inView }),
-    [call, delayingCommand, previousPauseStart, startedAt, shownPauses, inView]
+    () => ({
+      call,
+      delayingCommand,
+      endedCallSeconds: delayingPause?.callSeconds,
+      previousPauseStart,
+      pause:
+        quietSince !== undefined && lastCall
+          ? { call: lastCall, startedAt: quietSince }
+          : undefined,
+      startedAt,
+      shownPauses,
+      inView
+    }),
+    [
+      call,
+      delayingCommand,
+      delayingPause,
+      previousPauseStart,
+      quietSince,
+      lastCall,
+      startedAt,
+      shownPauses,
+      inView
+    ]
   )
 }

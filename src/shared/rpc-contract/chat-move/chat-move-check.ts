@@ -1,3 +1,4 @@
+import { chatMoveCheckReason } from '../../native-chat/chat-move-reason'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ChatMoveCreateParams, ChatMovePackParams } from './chat-move-params'
@@ -30,7 +31,8 @@ export const ChatMoveCheckParams = lazyZodSchema(() =>
     }),
     /** `trial` is what the other computer holds, which needs no packing. */
     ChatMovePackParams.extend({ installationId: z.uuid(), trial: ChatMoveCommits.optional() }),
-    choices.extend({ installationId: z.uuid() })
+    /** `botMove`: as in installing it, the agent needs no sign-in there, nor its program yet. */
+    choices.extend({ installationId: z.uuid(), botMove: ChatMovePackParams.shape.botMove })
   ])
 )
 export type ChatMoveCheckParams = z.infer<typeof ChatMoveCheckParams>
@@ -38,35 +40,7 @@ export type ChatMoveCheckParams = z.infer<typeof ChatMoveCheckParams>
 export const ChatMoveCheckReply = lazyZodSchema(() =>
   z.union([
     z.strictObject({
-      reason: z.enum([
-        'unsupported',
-        'this-computer-first',
-        'offline',
-        'needs-update',
-        'updating',
-        'wrong-host',
-        'task',
-        'workers',
-        'mail',
-        'rewind',
-        'command',
-        'no-remote',
-        'project-missing',
-        'project-ambiguous',
-        'not-installed',
-        'signed-out',
-        'merge',
-        'rebase',
-        'filter',
-        'submodule',
-        'changed',
-        'size',
-        'git-too-old',
-        'invalid',
-        'disk',
-        'detached',
-        'files'
-      ])
+      reason: chatMoveCheckReason
     }),
     choices.extend({
       side: z.literal('source'),
@@ -92,6 +66,7 @@ export const ChatMoveCheckReply = lazyZodSchema(() =>
 export type ChatMoveCheckReply = z.infer<typeof ChatMoveCheckReply>
 export type ChatMoveCheckResult =
   | ChatMoveCheckReply
+  | { reason: 'not-installed'; agent: string }
   | {
       source: Extract<ChatMoveCheckReply, { side: 'source' }>
       target: Extract<ChatMoveCheckReply, { side: 'target' }>

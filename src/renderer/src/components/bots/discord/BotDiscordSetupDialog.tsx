@@ -6,8 +6,11 @@ import {
   stopAwaitingDiscord,
   useDiscordAwait,
   type DiscordWait
-} from '@/lib/bot-discord-state'
-import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
+} from '@/lib/bots/connectors/bot-discord-state'
+import {
+  cancelConnectorConnect,
+  useConnectorConnect
+} from '@/lib/bots/connectors/connector-connect-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import type { Bot, BotDiscordServer } from '#shared/bot-types'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'

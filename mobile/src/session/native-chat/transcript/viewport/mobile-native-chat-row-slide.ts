@@ -1,5 +1,6 @@
 import { Component, useCallback, useEffect, useState, type RefObject } from 'react'
 import type { ScrollViewInstance } from 'react-native'
+import { KEYBOARD_RIDE_FIT } from '../../../../components/motion/keyboard-ride-laid'
 import { MOTION_ROLES } from '../../../../components/motion/motion-roles'
 import {
   CONTENT_RESIZE_MS,
@@ -14,6 +15,7 @@ import {
   createMobileNativeChatFollowGlide,
   markMobileNativeChatRows
 } from './mobile-native-chat-follow-glide'
+import { rowContentTop } from './mobile-native-chat-reading-place'
 import { connectMobileNativeChatScrollContact } from './mobile-native-chat-scroll-gesture'
 
 type Timing = { duration: number; easing: string }
@@ -89,9 +91,9 @@ function planOf(before: ReadonlyMap<HTMLElement, Drawn>, box: HTMLElement, view:
     was: before.get(part),
     rect: part.getBoundingClientRect()
   }))
-  const shiftOf = (was: Drawn, rect: DOMRect): number => {
+  const shiftOf = (part: HTMLElement, was: Drawn, rect: DOMRect): number => {
     // A row folded from below its first line shrinks up from where the reader sees it end.
-    const shrunk = was.top < 0 ? Math.max(0, was.height - rect.height) : 0
+    const shrunk = rowContentTop(part, was) < 0 ? Math.max(0, was.height - rect.height) : 0
     const shift = was.top - (rect.top - view.top) + shrunk
     return Math.abs(shift) < 0.5 ? 0 : shift
   }
@@ -100,13 +102,13 @@ function planOf(before: ReadonlyMap<HTMLElement, Drawn>, box: HTMLElement, view:
   // Rows drawn above as the chat shortens move with the first one that was there.
   const firstKept = parts.findIndex(({ was }) => was !== undefined)
   const lead = parts[firstKept]
-  const leadShift = lead?.was ? shiftOf(lead.was, lead.rect) : 0
+  const leadShift = lead?.was ? shiftOf(lead.part, lead.was, lead.rect) : 0
   const slides = parts.flatMap(({ part, was, rect }, index): Slide[] => {
     if (was && was.height > rect.height + 1) {
       left.push(was)
     }
     const enters = was ? was.height === 0 : index > firstKept
-    const shift = enters ? 0 : was ? shiftOf(was, rect) : leadShift
+    const shift = enters ? 0 : was ? shiftOf(part, was, rect) : leadShift
     const shows = (by: number): boolean =>
       rect.height > 0 && rect.bottom + by > view.top && rect.top + by < view.bottom
     if (!shows(0) && !shows(shift)) {
@@ -306,7 +308,11 @@ function createMobileNativeChatRowSlide(deps: {
 export function useMobileNativeChatRowSlide(
   scroll: RefObject<ScrollViewInstance | null>,
   rowsBox: RefObject<HTMLElement | null>,
-  sendPin: { easing: () => boolean; placing: () => boolean },
+  sendPin: {
+    easing: () => boolean
+    placing: () => boolean
+    fitRoom: (scroller: HTMLElement) => void
+  },
   isFollowing: () => boolean
 ): MobileNativeChatRowSlide {
   const scroller = useCallback((): HTMLElement | null => {
@@ -325,12 +331,20 @@ export function useMobileNativeChatRowSlide(
     const node = scroller()
     const [down, up] = [() => slide.touch(true), () => slide.touch(false)]
     const contact = node && connectMobileNativeChatScrollContact(node, down, up, { capture: true })
+    // The room is measured from a row, and one still sliding is not where it is laid out.
+    const fit = () => {
+      if (node && sendPin.placing()) {
+        slide.still(() => sendPin.fitRoom(node))
+      }
+    }
+    node?.addEventListener(KEYBOARD_RIDE_FIT, fit)
     return () => {
       contact?.dispose()
+      node?.removeEventListener(KEYBOARD_RIDE_FIT, fit)
       up()
       slide.stop()
     }
-  }, [scroller, slide])
+  }, [scroller, sendPin, slide])
   return slide
 }
 
@@ -338,7 +352,7 @@ export function useMobileNativeChatRowSlide(
 export class MobileNativeChatTurnEndMark extends Component<{
   scope: string
   turnEnds: number
-  mark: () => void
+  mark: () => unknown
 }> {
   getSnapshotBeforeUpdate(previous: { scope: string; turnEnds: number }): null {
     if (previous.scope === this.props.scope && previous.turnEnds !== this.props.turnEnds) {

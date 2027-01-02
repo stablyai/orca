@@ -1,5 +1,5 @@
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
-import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   automationRunFailure,
   type AutomationRunExtraFailureCode,
@@ -47,6 +47,13 @@ const FAILURE_CAUSE_CODES: Partial<Record<TurnFailureCause, AutomationRunExtraFa
   providerSafetyStopped: 'providerSafetyStopped',
   providerResponseFailed: 'providerError',
   rawProviderError: 'providerError'
+}
+
+/** Undefined when the cause says only that the turn failed. */
+export function turnFailureCauseCode(
+  cause: TurnFailureCause | undefined
+): AutomationRunExtraFailureCode | undefined {
+  return cause && FAILURE_CAUSE_CODES[cause]
 }
 
 const REJECTION_CATEGORY_CODES: Record<DispatchRejectionCategory, AutomationRunExtraFailureCode> = {
@@ -107,7 +114,7 @@ function botTurnFailureCode(
   if (ended.outcome === 'superseded') {
     return 'botTurnSuperseded'
   }
-  return (ended.failureCause && FAILURE_CAUSE_CODES[ended.failureCause]) ?? 'botTurnFailed'
+  return turnFailureCauseCode(ended.failureCause) ?? 'botTurnFailed'
 }
 
 /** How a run's failed turn ended beyond its outcome: cut before it recorded one, or refused before it opened. */
@@ -119,7 +126,7 @@ export function botTurnFailureFields(
   return {
     ...(ended.interrupted
       ? automationRunFailure('agentInterruptedOpenChat', {
-          agent: tuiAgentDisplayName(agent) ?? 'Agent'
+          agent: formatAgentTypeLabel(agent)
         })
       : { errorCode: botTurnFailureCode(ended) }),
     ...botTurnStartFailureFlags(ended)
@@ -130,7 +137,7 @@ export function botTurnFailureFields(
 export function botTurnStartFailureFlags(
   ended: Extract<BotTurnEnd, { outcome: AgentJournalTurnOutcome }>
 ): { notStarted?: true; retryableStartFailure?: true } {
-  if (ended.refused !== true && ended.refusal === undefined) {
+  if (ended.followedLimit || (ended.refused !== true && ended.refusal === undefined)) {
     return {}
   }
   return {

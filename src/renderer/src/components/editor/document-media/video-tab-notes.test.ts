@@ -5,7 +5,7 @@ import {
   readVideoTabNotes,
   rekeyVideoTabNotes,
   saveVideoTabNotes
-} from './video-tab-notes'
+} from '@/lib/editor/view-state/video-tab-notes'
 
 it('keeps failed sends retryable and clears only the delivered snapshot across a rename', async () => {
   const owner = { fileId: 'clip', tabId: 'clip' }

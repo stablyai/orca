@@ -104,6 +104,18 @@ ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE meta.value <> exclud
 const TEXT_TASK_OPENING_MATCH = `user_text: (${TEXT_TASK_PROMPT_OPENINGS.map(
   (opening) => `^${quoteFtsTerm(opening)}`
 ).join(' OR ')})`
+// Not anchored: other notes of Orca, or an automation's instructions, can come first.
+// The tokenizer keeps a word's full stop, so no phrase ends where Orca may write one.
+const OTHER_CHATS_MATCH = `user_text: (${[
+  '[Orca: your other chats active in the last',
+  '[Orca: your live work now',
+  '[Orca: you have no live work',
+  '[Orca: Worker status is',
+  'You are responding in the shared group',
+  'You are answering in the shared group'
+]
+  .map(quoteFtsTerm)
+  .join(' OR ')})`
 const FILES_REPAIR_SQL =
   // Grok transcripts indexed before the synthetic-turn filter.
   filesRepairSql('grok_files_version', 'grok') +
@@ -130,6 +142,8 @@ const FILES_REPAIR_SQL =
   filesRepairSql('jcode_system_reminder_files_version', 'jcode') +
   // OpenCode transcripts indexed before text added for the model only was skipped.
   filesRepairSql('opencode_synthetic_text_files_version', 'opencode') +
+  // Kimi transcripts that joined an interrupted reply to the next one or counted blank replies.
+  filesRepairSql('kimi_interrupted_reply_files_version', 'kimi') +
   // Cursor transcripts whose title retained injected <timestamp>/<user_query> wrappers.
   sessionFilesRepairSql(
     'cursor_metadata_title_files_version',
@@ -157,6 +171,11 @@ const FILES_REPAIR_SQL =
     'claude_harness_title_files_version',
     `sessions.agent = 'claude' AND sessions.title LIKE '<%'`
   ) +
+  // Claude sessions titled with a teammate's status JSON.
+  sessionFilesRepairSql(
+    'claude_teammate_status_title_files_version',
+    `sessions.agent = 'claude' AND sessions.title LIKE '{%'`
+  ) +
   // Handed-off sessions titled with the opening of Orca's hand-off prompt.
   sessionFilesRepairSql(
     'handed_off_title_files_version',
@@ -175,6 +194,19 @@ const FILES_REPAIR_SQL =
   sessionFilesRepairSql(
     'live_work_title_files_version',
     `sessions.title LIKE '[Orca: your live work now%'`
+  ) +
+  // Bot chats titled with a cut live-work list or no-live-work note.
+  sessionFilesRepairSql(
+    'clipped_live_work_title_files_version',
+    `sessions.title LIKE '[Orca: your live%' OR sessions.title LIKE '[Orca: you have%' OR sessions.title LIKE '[Orca: Worker status is unavailable. Earlier workers may still be running.]%'`
+  ) +
+  // Bot chats and group turns indexed with the words of other chats that Orca sends before a message.
+  sessionFilesRepairSql(
+    'other_chats_context_files_version',
+    `sessions.id IN (
+    SELECT messages.session_row_id FROM messages_fts JOIN messages ON messages.id = messages_fts.rowid
+    WHERE messages_fts MATCH '${OTHER_CHATS_MATCH}'
+  )`
   ) +
   // Claude titles opening with editor context, and Codex titles holding a `!` command's record.
   sessionFilesRepairSql(

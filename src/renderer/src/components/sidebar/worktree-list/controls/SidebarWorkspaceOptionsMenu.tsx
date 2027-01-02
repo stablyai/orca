@@ -1,12 +1,13 @@
-import React, { Suspense, useRef } from 'react'
+import React, { Suspense, useCallback, useRef } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
-import { useLauncherIntro } from '../../unified-intro/launcher-intro'
+import { closeOutro, useLauncherIntro } from '../../unified-intro/launcher-intro'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { WorkspaceOptionsMenuItems } from './workspace-options-menu-items'
@@ -25,6 +26,14 @@ const LazyThreadsViewHint = lazy(
       default: module.ThreadsViewHint
     })),
   { reloadKey: 'threads-view-hint' }
+)
+
+const LazySwitchBackHint = lazy(
+  () =>
+    import('../../unified-intro/ThreadsViewHint').then((module) => ({
+      default: module.SwitchBackHint
+    })),
+  { reloadKey: 'switch-back-hint' }
 )
 
 const dismissKeptHint = (): void => useAppStore.getState().setWorktreeCardsIntroKeptHintOpen(false)
@@ -51,15 +60,30 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
   const hasAnyFilter = activeFilterCount > 0
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
   const introducing = useLauncherIntro((state) => state.open)
+  const introduced = useLauncherIntro((state) => state.outro)
   const unified = useAppStoreKey(
     'settings',
     (settings) => settings?.experimentalUnifiedSidebar === true
   )
   const touring = useAppStoreKey('activeContextualTourId', (id) => id !== null)
   const underDialog = useAppStoreKey('activeModal', (modal) => modal !== 'none')
-  const threadsHintOpen =
-    introducing && unified && !threadListOnly && !keptHintOpen && !touring && !underDialog
+  const listShown = useAppStoreFields(
+    ['settings', 'appRailIntroStage', 'activeView', 'sidebarOpen'],
+    selectWorkspaceListShown
+  )
+  const hintsAllowed = unified && !keptHintOpen && !touring && !underDialog && listShown
+  const threadsHintOpen = introducing && !threadListOnly && hintsAllowed
+  const switchBackHintOpen = introduced && hintsAllowed
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const handleMenuOpenChange = useCallback(
+    (open: boolean) => {
+      if (open && useLauncherIntro.getState().outro) {
+        closeOutro()
+      }
+      onMenuOpenChange?.(open)
+    },
+    [onMenuOpenChange]
+  )
 
   const workspaceOptions = t(
     'auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082',
@@ -102,7 +126,7 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
         ariaLabel={threadLabel ?? workspaceAriaLabel}
         tooltip={threadLabel ?? workspaceTooltip}
         preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-        onMenuOpenChange={onMenuOpenChange}
+        onMenuOpenChange={handleMenuOpenChange}
         hint={{
           open: keptHintOpen,
           onDismiss: dismissKeptHint,
@@ -122,6 +146,11 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
       {threadsHintOpen ? (
         <Suspense fallback={null}>
           <LazyThreadsViewHint anchorRef={buttonRef} />
+        </Suspense>
+      ) : null}
+      {switchBackHintOpen ? (
+        <Suspense fallback={null}>
+          <LazySwitchBackHint anchorRef={buttonRef} />
         </Suspense>
       ) : null}
     </>

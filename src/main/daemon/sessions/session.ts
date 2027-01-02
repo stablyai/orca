@@ -35,6 +35,7 @@ import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-
 export class Session extends SessionProcessInspection {
   readonly sessionId: string
   readonly incarnationId: string
+  inputHistoryIncomplete: boolean
   readonly terminalHandle: string | null
   readonly launchAgent: TuiAgent | null
   readonly wslDistro: string | null
@@ -57,6 +58,7 @@ export class Session extends SessionProcessInspection {
     super(opts.subprocess)
     this.initialOutput = createSessionInitialOutput(opts)
     this.sessionId = opts.sessionId
+    this.inputHistoryIncomplete = opts.incarnationId !== undefined
     this.incarnationId = opts.incarnationId ?? randomUUID()
     this.terminalHandle = opts.terminalHandle ?? null
     this.launchAgent = opts.launchAgent ?? null
@@ -141,7 +143,7 @@ export class Session extends SessionProcessInspection {
     return this.subprocess.pid
   }
 
-  write(data: string): void {
+  write(data: string): void | false {
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
       if (this.launchAgent) {
@@ -152,7 +154,7 @@ export class Session extends SessionProcessInspection {
       this.focusReport.observeInput(data, this.recoveryBarrier.focusReportingArming)
       this.shellReady.observeTypedInput(data)
       this.producerPause.noteInput(data)
-      this.writeInput(data)
+      return this.writeInput(data)
     }
   }
 
@@ -229,6 +231,7 @@ export class Session extends SessionProcessInspection {
     this.startupIngress.snapshotBarrier()
     return this.output.getVisibleProjection()
   }
+  getImages = (paintedSeq?: number) => this.output.getImages(paintedSeq)
   getPartialEscapeTailAnsi = (): string => this.output.getPartialEscapeTailAnsi()
   getAppliedSize = (): { cols: number; rows: number } | null => this.output.getAppliedSize()
   takePendingOutput = (

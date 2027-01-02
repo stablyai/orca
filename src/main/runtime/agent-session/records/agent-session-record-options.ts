@@ -10,12 +10,32 @@ import {
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { codexModelProviderKey } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 
 export type LaunchOptionsStageTarget = {
   expectedHomeKey?: string
   sessionId: string
   targetSelection: StructuredAgentSessionTargetSelection | null
 }
+
+// Consecutive picks keep the model the last turn ran on, so picking it again undoes the switch.
+function modelPick(
+  record: AgentSessionRecord,
+  toModel: string | undefined,
+  at: number
+): AgentSessionPendingModelChange {
+  const prior = record.lastModelPick
+  const current = record.options?.model
+  const fromModel =
+    prior && prior.toModel === current && prior.changedBy.at > (record.lastTurn?.at ?? 0)
+      ? prior.fromModel
+      : current
+  return { fromModel, toModel, changedBy: { at } }
+}
+
+// The desktop app names only its surface; a plugin, bot or CLI call must not count as a person.
+const isPersonsPick = ({ by, via }: AgentSessionChangeOrigin): boolean =>
+  by ? by.kind === 'device' : via === 'composer' || via === 'settings'
 
 export function replaceAgentSessionRecordOptions(
   record: AgentSessionRecord,
@@ -36,6 +56,7 @@ export function replaceAgentSessionRecordOptions(
   }
   if ('options' in replacement) {
     const { pendingModelChange: existingPending, ...rest } = record
+    const changedBy = replacement.pendingModelChange?.changedBy
     const nextPending =
       replacement.pendingModelChange === undefined
         ? existingPending
@@ -43,6 +64,9 @@ export function replaceAgentSessionRecordOptions(
     return {
       ...rest,
       options: { ...replacement.options },
+      ...(changedBy && isPersonsPick(changedBy)
+        ? { lastModelPick: modelPick(record, replacement.options.model, changedBy.at) }
+        : {}),
       ...(nextPending ? { pendingModelChange: nextPending } : {}),
       updatedAt: replacement.now
     }
@@ -95,21 +119,66 @@ export type AgentSessionOptionPick = {
   key: string
   value: string
   models: AgentSessionAdmissionModels
+  startupPending?: boolean
   now: number
+}
+
+export function changesCodexModelProvider(
+  record: AgentSessionRecord,
+  model: string | undefined
+): boolean {
+  return (
+    record.provider === 'codex' &&
+    codexModelProviderKey(model) !== codexModelProviderKey(record.options?.model)
+  )
+}
+
+const codexThreadOpening = ({ lease }: AgentSessionRecord): boolean =>
+  lease.claimStatus === 'reserved' || lease.claimStatus === 'live'
+
+/** A Codex thread stays on the provider it opened on, so this chat cannot take the model. */
+export function codexThreadKeepsModel(
+  record: AgentSessionRecord,
+  model: string | undefined
+): boolean {
+  return (
+    changesCodexModelProvider(record, model) &&
+    (record.providerHandleChain.length > 0 || codexThreadOpening(record))
+  )
 }
 
 export function pickAgentSessionOption(
   record: AgentSessionRecord,
-  { key, value, models: _models, ...at }: AgentSessionOptionPick
+  { key, value, models: _models, startupPending, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
+  if (key === 'model' && changesCodexModelProvider(record, value)) {
+    if (record.providerHandleChain.length > 0) {
+      throw agentSessionRefusalError(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        'Start a new Codex chat to use a different model provider'
+      )
+    }
+    if (startupPending || codexThreadOpening(record)) {
+      throw agentSessionRefusalError(
+        'agent_session_operation_invalid',
+        { reason: 'providerStarting' },
+        'Codex is starting with the model provider already selected for this chat'
+      )
+    }
+  }
   const { ultracode, ...options } = record.options ?? {}
   // An older client turns Ultracode on by picking it as the level, over whatever was set before.
   const replaced = ultracode === undefined || (key === 'effort' && value === ULTRACODE_EFFORT)
-  return replaceAgentSessionRecordOptions(record, {
+  const next = replaceAgentSessionRecordOptions(record, {
     ...at,
     options: { ...options, ...(replaced ? {} : { ultracode }), [key]: value },
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
+  if (key !== 'model' || options.model === value) {
+    return next
+  }
+  return { ...next, lastModelPick: modelPick(record, value, at.now) }
 }
 
 /** Fill only missing options for the still-current model; explicit picks always win. */

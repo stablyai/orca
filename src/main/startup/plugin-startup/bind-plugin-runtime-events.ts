@@ -12,14 +12,14 @@ import {
   watchPluginWorkspaceContext
 } from '../../plugins/runtime/plugin-runtime-binding'
 import { emitPluginWorktreeLifecycle } from './emit-plugin-worktree-lifecycle'
-import { bindPluginRpcServices } from './main-process-plugin-rpc'
+import { bindPluginRpcServices, type PluginRpcHost } from './main-process-plugin-rpc'
 import {
   setPluginInstallServicesForRpc,
   setPluginServiceForRpc
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import type { PluginMarketplaceServicesPair } from './lazy-plugin-marketplace-services'
 
-export type BindPluginRuntimeInput = {
+export type BindPluginRuntimeInput = PluginRpcHost & {
   pluginService: PluginService
   runtime: OrcaRuntimeService
   store: Store
@@ -52,7 +52,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: BindPluginRuntimeIn
     setPluginServiceForRpc(null)
     setPluginInstallServicesForRpc(null)
   })
-  bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
+  bindPluginRpcServices(store, pluginService, ensureMarketplaceServices, input)
   input.bindHostViews(pluginService, runtime, registerRollback)
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)

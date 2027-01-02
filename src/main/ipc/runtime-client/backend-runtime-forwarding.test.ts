@@ -42,6 +42,8 @@ vi.mock('electron', () => ({
   }
 }))
 
+import type { BrowserWindow } from 'electron'
+import { registerAppWindow } from '../../window/app-window-registry'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 
 function nodePort(port: MessageChannel['port1']): BackendPort {
@@ -64,8 +66,35 @@ class FakeWebContents extends EventEmitter {
   readonly sent: { channel: string; payload: unknown }[] = []
   private destroyed = false
 
-  constructor(readonly id: number) {
+  constructor(
+    readonly id: number,
+    options?: { registered?: boolean; type?: string }
+  ) {
     super()
+    this.type = options?.type ?? 'window'
+    if (options?.registered !== false) {
+      const win = Object.assign(new EventEmitter(), {
+        id,
+        isDestroyed: () => this.destroyed,
+        webContents: this
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry reads only id, isDestroyed, once, and webContents.
+      registerAppWindow(win as unknown as BrowserWindow, {
+        kind: 'workspace',
+        restore: 'none',
+        windowKey: `win-${id}-${Math.random()}`
+      })
+    }
+  }
+
+  private readonly type: string
+
+  getType(): string {
+    return this.type
+  }
+
+  getURL(): string {
+    return 'file:///app/index.html'
   }
 
   isDestroyed(): boolean {
@@ -332,7 +361,7 @@ describe('desktop Store guard when backend owns core', () => {
 })
 it('forwards backend WSL stop notes preserving monotonic order across IPC lag and Date jumps', async () => {
   const [reask, actions, gate, scope, win] = await Promise.all([
-    import('../../backend/backend-wsl-reask'),
+    import('../../backend/backend-wsl-reask-ipc-registration'),
     import('./backend-desktop-host-actions'),
     import('../../wsl/discovery/wsl-background-distro-gate'),
     import('../../wsl/discovery/wsl-user-act-scope'),
@@ -346,7 +375,7 @@ it('forwards backend WSL stop notes preserving monotonic order across IPC lag an
   const note = gate.noteWslDistroMayHaveStopped
   const dispatch = (raw: unknown) => {
     const p = BackendRuntimeCoreIpcHostParamsSchema.parse(raw)
-    return p.op === 'send' ? null : actions.handleDesktopHostAction(p)
+    return p.op === 'send' || p.op === 'plugin' ? null : actions.handleDesktopHostAction(p)
   }
   let [mono, wall, origin, pause] = [500_000, 1_700_000_000_000, 495_000, 0]
   const tick = () => (pause ? ((mono += pause), (pause = 0), mono - 100) : mono)

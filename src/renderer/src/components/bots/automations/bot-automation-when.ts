@@ -86,6 +86,8 @@ function githubLabel(event: GitHubTrigger['event']): string {
       return translate('bots.automations.on.githubSecurityAlert', 'On a security alert')
     case 'workflow_finished':
       return translate('bots.automations.on.githubWorkflowFinished', 'When a workflow run finishes')
+    case 'release_published':
+      return translate('bots.automations.on.githubReleasePublished', 'When a release is published')
   }
 }
 
@@ -131,7 +133,7 @@ export function eventLabel(trigger: AutomationEventKind): string {
 }
 
 /** "On a Slack message in a thread in #orca": an event and where, so two events read apart. */
-function eventWithPlace(trigger: BotAutomationTrigger): string {
+export function eventWithPlace(trigger: BotAutomationTrigger): string {
   const place = isConnectorTriggerFacts(trigger)
     ? (subjectPhrase(trigger) ?? placesPhrase(trigger))
     : null

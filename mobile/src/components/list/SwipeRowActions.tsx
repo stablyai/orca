@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Dimensions, I18nManager, Pressable } from 'react-native'
+import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Dimensions, I18nManager, Pressable, Text, type ViewStyle } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   ReduceMotion,
@@ -8,15 +8,16 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming,
-  type SharedValue
+  withTiming
 } from 'react-native-reanimated'
-import { feedback, radii } from '../../theme/mobile-theme'
+import { feedback, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 import { COMMIT_VELOCITY, projectedRelease } from '../motion/gesture-release-motion'
+import { InsideListGroupContext } from './ListGroup'
 import {
+  ACTION_WIDTH,
   COMMIT_EXIT_MS,
   COMMIT_RESTORE_MS,
   DRAG_CLICK_WINDOW_MS,
@@ -27,15 +28,8 @@ import {
   takeLastSwiped,
   uncoveredStyle
 } from './swiped-row'
+import { useTapAfterFlick } from './use-tap-after-flick'
 
-// Measured from iOS 27's own lists: round buttons, evenly apart, on whatever the row slid off.
-const ACTION_SIZE = 50
-const ACTION_GAP = 10
-/** The width `count` actions uncover; a release heading past half of it settles open. */
-const actionsWidth = (count: number): number =>
-  count === 0 ? 0 : count * (ACTION_SIZE + ACTION_GAP) + ACTION_GAP
-/** The row is a full card this far into a swipe. */
-const CARD_AFTER_PX = 24
 // How far left a committing row is dragged before letting go runs its action.
 const COMMIT_DISTANCE = 110
 
@@ -127,6 +121,7 @@ function SwipeRowActionsInner({
   ) => ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const inGroup = useContext(InsideListGroupContext)
   const reducedMotion = useReduceMotion()
   const offset = useSharedValue(0)
   const start = useSharedValue(0)
@@ -141,8 +136,8 @@ function SwipeRowActionsInner({
   useEffect(() => {
     reduced.value = reducedMotion
   }, [reduced, reducedMotion])
-  const maxRight = actionsWidth(leading ? 1 : 0)
-  const maxLeft = -actionsWidth(trailingActions.length)
+  const maxRight = leading ? ACTION_WIDTH : 0
+  const maxLeft = -ACTION_WIDTH * trailingActions.length
   // From wherever the row is, at the release's speed, so a catch or a reversal never jumps.
   const settle = useCallback(
     (to: number, velocity = 0, flicked = false) => {
@@ -297,8 +292,9 @@ function SwipeRowActionsInner({
     ]
   )
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
+  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }), [offset])
   // Each side stays hidden unless the row slides to uncover it, so the opposite action never shows
-  // through a see-through row.
+  // through rounded corners or a translucent frame while swiping the other way.
   const leadingStyle = useAnimatedStyle(
     () => uncoveredStyle(offset.value > 0, inMenu),
     [offset, inMenu]
@@ -307,18 +303,14 @@ function SwipeRowActionsInner({
     () => uncoveredStyle(offset.value < 0, inMenu),
     [offset, inMenu]
   )
-  // A slid row is a card of its own: its corners round and it lifts off the list's surface.
-  const rowStyle = useAnimatedStyle(() => {
-    const card = Math.min(Math.abs(offset.value) / CARD_AFTER_PX, 1)
-    return {
-      transform: [{ translateX: offset.value }],
-      borderRadius: radii.group * card,
-      overflow: card > 0 ? ('hidden' as const) : ('visible' as const)
-    }
-  }, [offset])
-  const cardStyle = useAnimatedStyle(
-    () => ({ opacity: Math.min(Math.abs(offset.value) / CARD_AFTER_PX, 1) }),
-    [offset]
+  // Past the actions the outermost one's colour stretches with the row, so no gap opens behind it.
+  const leadingStretch = useAnimatedStyle(
+    () => ({ width: Math.max(0, offset.value - maxRight) }),
+    [offset, maxRight]
+  )
+  const trailingStretch = useAnimatedStyle(
+    () => ({ width: Math.max(0, maxLeft - offset.value) }),
+    [offset, maxLeft]
   )
   // The click a drag release produces belongs to the drag, not to the row.
   const guardDragRelease = useCallback(
@@ -346,26 +338,18 @@ function SwipeRowActionsInner({
   const mirror = commits && I18nManager.isRTL && I18nManager.doLeftAndRightSwapInRTL
   const left = mirror ? 'right' : 'left'
   const right = mirror ? 'left' : 'right'
-  const renderAction = (
-    action: SwipeRowAction,
-    side: 'leading' | 'trailing',
-    place: number,
-    count: number
-  ) => (
-    <SwipeActionButton
+  // `fromRight` counts trailing actions in from the row's right edge.
+  const renderAction = (action: SwipeRowAction, fromRight: number | null) => (
+    <SwipeAction
       key={action.label}
       action={action}
-      offset={offset}
-      side={side}
-      edge={side === 'leading' ? left : right}
-      place={place}
-      count={count}
+      place={fromRight === null ? { [left]: 0 } : { [right]: fromRight * ACTION_WIDTH }}
       disabled={!enabled}
       onPress={() => {
         if (exiting.value) {
           return
         }
-        if (removes && side === 'trailing') {
+        if (removes && fromRight !== null) {
           runAfterExit(action.onPress, exit())
           return
         }
@@ -396,109 +380,86 @@ function SwipeRowActionsInner({
     >
       {leading ? (
         <Animated.View pointerEvents="box-none" style={[styles.actions, leadingStyle]}>
-          {renderAction(leading, 'leading', 0, 1)}
+          <Animated.View
+            style={[
+              styles.stretch,
+              { [left]: ACTION_WIDTH, backgroundColor: leading.background },
+              leadingStretch
+            ]}
+          />
+          {renderAction(leading, null)}
         </Animated.View>
       ) : null}
       {trailingActions.length > 0 ? (
         <Animated.View pointerEvents="box-none" style={[styles.actions, trailingStyle]}>
+          <Animated.View
+            style={[
+              styles.stretch,
+              { [right]: -maxLeft, backgroundColor: trailingActions[0].background },
+              trailingStretch
+            ]}
+          />
           {trailingActions.map((action, index) =>
-            renderAction(
-              action,
-              'trailing',
-              trailingActions.length - 1 - index,
-              trailingActions.length
-            )
+            renderAction(action, trailingActions.length - 1 - index)
           )}
         </Animated.View>
       ) : null}
       {/* pan-y keeps the page scrolling vertically over the row on the web. */}
       <GestureDetector gesture={pan} touchAction="pan-y">
-        <Animated.View style={rowStyle}>
+        <Animated.View style={[inGroup && styles.surface, rowStyle]}>
           {children(guardPress, guardDragRelease)}
-          <Animated.View pointerEvents="none" style={[styles.card, cardStyle]} />
         </Animated.View>
       </GestureDetector>
     </Animated.View>
   )
 }
 
-/**
- * One round button. The set spreads and grows out from the row's edge as the row makes room, and a
- * pull past it stretches the outermost one into a capsule.
- */
-function SwipeActionButton({
+function SwipeAction({
   action,
-  offset,
-  side,
-  edge,
   place,
-  count,
   disabled,
   onPress
 }: {
   action: SwipeRowAction
-  offset: SharedValue<number>
-  side: 'leading' | 'trailing'
-  edge: 'left' | 'right'
-  /** Counted in from the row's edge. */
-  place: number
-  count: number
+  place: ViewStyle
   disabled: boolean
   onPress: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const Icon = action.icon
-  const inward = side === 'leading' ? 1 : -1
-  const full = actionsWidth(count)
-  const rest = ACTION_GAP + place * (ACTION_SIZE + ACTION_GAP)
-  const style = useAnimatedStyle(() => {
-    const room = Math.max(0, offset.value * inward)
-    const grown = Math.min(room / full, 1)
-    const spare = Math.max(0, room - full)
-    const middle = rest + (place > 0 ? spare : 0) + ACTION_SIZE / 2
-    return {
-      width: ACTION_SIZE + (place === 0 ? spare : 0),
-      transform: [{ translateX: inward * (middle * grown - ACTION_SIZE / 2) }, { scale: grown }]
-    }
-  }, [offset, inward, full, rest, place])
+  const tap = useTapAfterFlick(onPress, disabled)
   return (
-    <Animated.View style={[styles.slot, { [edge]: 0 }, style]}>
-      <Pressable
-        style={({ pressed }) => [
-          styles.action,
-          { backgroundColor: action.background },
-          pressed && styles.actionPressed
-        ]}
-        hitSlop={ACTION_GAP / 2}
-        disabled={disabled}
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={action.accessibilityLabel}
-      >
-        <Icon size={22} color={action.foreground} strokeWidth={2} />
-      </Pressable>
-    </Animated.View>
+    <Pressable
+      style={({ pressed }) => [
+        styles.action,
+        place,
+        { backgroundColor: action.background },
+        pressed && styles.actionPressed
+      ]}
+      disabled={disabled}
+      {...tap}
+      accessibilityRole="button"
+      accessibilityLabel={action.accessibilityLabel}
+    >
+      <Icon size={17} color={action.foreground} strokeWidth={2.2} />
+      <Text style={[styles.actionText, { color: action.foreground }]}>{action.label}</Text>
+    </Pressable>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  actions: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  slot: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
-  // A row shorter than the button keeps a point clear above and below it.
+  surface: { backgroundColor: colors.sheetGroup },
   action: {
-    height: ACTION_SIZE,
-    maxHeight: '96%',
-    borderRadius: radii.button,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  actionPressed: { opacity: feedback.pressedOpacity },
-  card: {
     position: 'absolute',
     top: 0,
-    right: 0,
     bottom: 0,
-    left: 0,
-    backgroundColor: colors.translucentFill
-  }
+    width: ACTION_WIDTH,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2
+  },
+  actions: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  stretch: { position: 'absolute', top: 0, bottom: 0 },
+  actionPressed: { opacity: feedback.pressedOpacity },
+  actionText: { fontSize: typography.metaSize, fontWeight: '600' }
 }))

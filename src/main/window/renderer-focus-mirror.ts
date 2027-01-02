@@ -13,10 +13,12 @@ type RendererFocusState = {
   floatingPanelFocused: boolean
   shortcutRecorderFocused: boolean
   sandboxedFrameFocused: boolean
+  hasActiveWorkspace: boolean
   onSandboxedFrameFocusChange?: (focused: boolean) => void
 }
 
 type RendererFocusMirror = {
+  hasActiveWorkspace: () => boolean
   isFloatingPanelFocused: () => boolean
   isFloatingTerminalInputFocused: () => boolean
   isMarkdownEditorFocused: () => boolean
@@ -33,12 +35,17 @@ const FLOATING_FOCUS_CHANNEL = 'ui:setFloatingFocus'
 const AGENT_SHORTCUT_CHANNEL = 'ui:setAgentShortcutContext'
 const SHORTCUT_RECORDER_FOCUS_CHANNEL = 'ui:setShortcutRecorderFocused'
 const SANDBOXED_FRAME_FOCUS_CHANNEL = 'ui:setSandboxedFrameFocused'
+const ACTIVE_WORKSPACE_CHANNEL = 'ui:setHasActiveWorkspace'
 
 const stateBySender = new Map<WebContents, RendererFocusState>()
 let sharedListenersInstalled = false
 
 export function isRendererShortcutRecorderFocused(webContents: WebContents): boolean {
   return stateBySender.get(webContents)?.shortcutRecorderFocused === true
+}
+
+export function rendererHasActiveWorkspace(webContents: WebContents | null | undefined): boolean {
+  return webContents ? stateBySender.get(webContents)?.hasActiveWorkspace === true : false
 }
 
 function onMarkdownEditorFocused(event: IpcMainEvent, focused: unknown): void {
@@ -142,6 +149,13 @@ function onSandboxedFrameFocused(event: IpcMainEvent, focused: unknown): void {
   }
 }
 
+function onHasActiveWorkspace(event: IpcMainEvent, active: unknown): void {
+  const state = stateBySender.get(event.sender)
+  if (state) {
+    state.hasActiveWorkspace = active === true
+  }
+}
+
 function ensureSharedListenersInstalled(): void {
   if (sharedListenersInstalled || typeof ipcMain?.on !== 'function') {
     return
@@ -154,6 +168,7 @@ function ensureSharedListenersInstalled(): void {
   ipcMain.on(AGENT_SHORTCUT_CHANNEL, onAgentShortcutContext)
   ipcMain.on(SHORTCUT_RECORDER_FOCUS_CHANNEL, onShortcutRecorderFocused)
   ipcMain.on(SANDBOXED_FRAME_FOCUS_CHANNEL, onSandboxedFrameFocused)
+  ipcMain.on(ACTIVE_WORKSPACE_CHANNEL, onHasActiveWorkspace)
 }
 
 function uninstallSharedListenersIfEmpty(): void {
@@ -168,6 +183,7 @@ function uninstallSharedListenersIfEmpty(): void {
     ipcMain.removeListener(AGENT_SHORTCUT_CHANNEL, onAgentShortcutContext)
     ipcMain.removeListener(SHORTCUT_RECORDER_FOCUS_CHANNEL, onShortcutRecorderFocused)
     ipcMain.removeListener(SANDBOXED_FRAME_FOCUS_CHANNEL, onSandboxedFrameFocused)
+    ipcMain.removeListener(ACTIVE_WORKSPACE_CHANNEL, onHasActiveWorkspace)
   }
 }
 
@@ -183,6 +199,7 @@ export function installRendererFocusMirror(
     floatingPanelFocused: false,
     shortcutRecorderFocused: false,
     sandboxedFrameFocused: false,
+    hasActiveWorkspace: false,
     onSandboxedFrameFocusChange: options?.onSandboxedFrameFocusChange
   }
   stateBySender.set(contents, state)
@@ -205,6 +222,7 @@ export function installRendererFocusMirror(
     }
     disposed = true
     reset()
+    state.hasActiveWorkspace = false
     if (stateBySender.get(contents) === state) {
       stateBySender.delete(contents)
     }
@@ -212,6 +230,7 @@ export function installRendererFocusMirror(
   }
 
   return {
+    hasActiveWorkspace: () => state.hasActiveWorkspace,
     isFloatingPanelFocused: () => state.floatingPanelFocused,
     isFloatingTerminalInputFocused: () => state.floatingTerminalInputFocused,
     isMarkdownEditorFocused: () => state.markdownEditorFocused,

@@ -39,7 +39,7 @@ const MUSE_PROBE_ENV = {
   MUSE_LAUNCHER_INSTALL: '0'
 } as const
 
-export type FetchMuseRateLimitsOptions = {
+type FetchMuseRateLimitsOptions = {
   /** The reading on screen, whose weekly figure a reading without one may keep. */
   previous?: ProviderRateLimits | null
   signal?: AbortSignal
@@ -75,7 +75,7 @@ function failure(
 }
 
 // Older Muse builds treat an unknown subcommand as a prompt, so only call `usage` once help lists it.
-export function museHelpListsUsageCommand(help: string): boolean {
+function museHelpListsUsageCommand(help: string): boolean {
   const commands = stripAnsiEscapeSequences(help)
     .split(/^Commands:\s*$/m)[1]
     ?.split(/^\S/m)[0]
@@ -121,6 +121,75 @@ function knownMuseLogin(
   return previousResetsAt !== null && Math.abs(resetsAt - previousResetsAt) < SAME_WEEKLY_RESET_MS
     ? { login }
     : null
+}
+
+/** What a finished `muse usage` says; a final answer needs no login beside it. */
+function readMuseUsageResult(
+  result: Awaited<ReturnType<typeof runProcess>>,
+  now: () => number
+): { isFinal: boolean; limits: ProviderRateLimits } {
+  if (result.timedOut || result.signal !== null) {
+    return {
+      isFinal: true,
+      limits: failure(
+        'error',
+        'usage-unavailable',
+        'Muse usage is unavailable. The Muse CLI did not answer in time.',
+        now()
+      )
+    }
+  }
+  if (result.code !== 0) {
+    return {
+      isFinal: true,
+      limits: showsSignedOut(`${result.stdout}\n${result.stderr}`)
+        ? failure(
+            'unavailable',
+            'missing-credentials',
+            'Muse usage is unavailable. Sign in with `muse login`, then refresh usage.',
+            now()
+          )
+        : failure(
+            'error',
+            'server',
+            'Muse usage is unavailable. The Muse allowance request failed.',
+            now()
+          )
+    }
+  }
+  const reading = parseMuseUsageStdout(result.stdout, now())
+  if (!reading) {
+    return {
+      isFinal: true,
+      limits: failure(
+        'error',
+        'parse',
+        'Muse usage is unavailable. The Muse CLI returned an unrecognized usage response.',
+        now()
+      )
+    }
+  }
+  if (reading.kind === 'ok') {
+    return { isFinal: false, limits: reading.limits }
+  }
+  // Muse reported no figure this time, so an earlier one of the same login may stay.
+  const isFinal = reading.failureKind !== 'usage-not-reported'
+  return {
+    isFinal,
+    limits: failure(
+      isFinal ? 'unavailable' : 'error',
+      reading.failureKind,
+      reading.message,
+      now(),
+      isFinal ? reading.apiKeyBilling : undefined
+    )
+  }
+}
+
+function withMuseLogin(limits: ProviderRateLimits, login: string | undefined): ProviderRateLimits {
+  return login
+    ? { ...limits, usageMetadata: { ...limits.usageMetadata, authProvenance: login } }
+    : limits
 }
 
 // Runs on the execution owner's machine; remote owners publish their own Muse reading.
@@ -230,58 +299,14 @@ export async function fetchMuseRateLimits(
         now()
       )
     }
-    if (result.timedOut || result.signal !== null) {
-      return failure(
-        'error',
-        'usage-unavailable',
-        'Muse usage is unavailable. The Muse CLI did not answer in time.',
-        now()
-      )
+    const reading = readMuseUsageResult(result, now)
+    if (reading.isFinal) {
+      return reading.limits
     }
-    if (result.code !== 0) {
-      return showsSignedOut(`${result.stdout}\n${result.stderr}`)
-        ? failure(
-            'unavailable',
-            'missing-credentials',
-            'Muse usage is unavailable. Sign in with `muse login`, then refresh usage.',
-            now()
-          )
-        : failure(
-            'error',
-            'server',
-            'Muse usage is unavailable. The Muse allowance request failed.',
-            now()
-          )
-    }
-    const reading = parseMuseUsageStdout(result.stdout, now())
-    if (!reading) {
-      return failure(
-        'error',
-        'parse',
-        'Muse usage is unavailable. The Muse CLI returned an unrecognized usage response.',
-        now()
-      )
-    }
-    if (reading.kind === 'no-allowance' && reading.failureKind !== 'usage-not-reported') {
-      return failure(
-        'unavailable',
-        reading.failureKind,
-        reading.message,
-        now(),
-        reading.apiKeyBilling
-      )
-    }
-    const limits =
-      reading.kind === 'ok'
-        ? reading.limits
-        : failure('error', reading.failureKind, reading.message, now())
-    const withLogin = (login: string | undefined): ProviderRateLimits =>
-      login
-        ? { ...limits, usageMetadata: { ...limits.usageMetadata, authProvenance: login } }
-        : limits
+    const { limits } = reading
     const known = knownMuseLogin(limits, options.previous, now())
     if (known) {
-      return withLogin(known.login)
+      return withMuseLogin(limits, known.login)
     }
     // Why after usage: `muse usage` rewrites the saved login, so two Muse processes must not share it.
     const login = await runMuseCommand(
@@ -295,7 +320,7 @@ export async function fetchMuseRateLimits(
     if (options.signal?.aborted) {
       return cancelled()
     }
-    return withLogin(login)
+    return withMuseLogin(limits, login)
   } catch (error) {
     if (options.signal?.aborted) {
       return cancelled()

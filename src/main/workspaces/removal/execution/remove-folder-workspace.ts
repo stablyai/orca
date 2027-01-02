@@ -20,6 +20,7 @@ import { removeWorktreeMetadataAndTransientState } from './worktree-removal-owne
 import { teardownStops } from '../../../runtime/workspaces/removal/owned-session-teardown-policy'
 import {
   gateFolderWorkspaceRemovalOnArchiveHook,
+  refuseMountedCompanions,
   removeFolderWorkspaceRunnerFiles
 } from '../folder-workspace-archive-hook'
 import {
@@ -29,9 +30,11 @@ import {
 import { getLocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { shouldDeleteWorkspaceBranch } from '../should-delete-workspace-branch'
 import {
   assertCompanionMembersCleanForRemoval,
-  cleanupCompanionMembersForWorktree
+  cleanupCompanionMembersForWorktree,
+  ensureCompanionsDeletable
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 
 export async function removeFolderWorkspace(
@@ -51,6 +54,7 @@ export async function removeFolderWorkspace(
     // A Task Folder rooted in an offline distro is read below even when forced.
     assertWslBridgePathOnline(existingMeta.taskFolderRoot)
   }
+  await refuseMountedCompanions(repo, existingMeta, !args.skipArchive)
   if (existingMeta?.taskFolderRoot && existingMeta.taskFolderMembers) {
     await assertCompanionMembersCleanForRemoval({
       taskFolderRoot: existingMeta.taskFolderRoot,
@@ -69,9 +73,11 @@ export async function removeFolderWorkspace(
     displayName: existingMeta?.displayName ?? repo.displayName,
     ...(existingMeta?.taskFolderRoot ? { workspacePath: existingMeta.taskFolderRoot } : {}),
     runArchive: !args.skipArchive,
+    approvedArchiveHash: args.approvedArchiveHash,
     allowFailure: args.allowFailedArchiveHook === true,
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })
+  await ensureCompanionsDeletable(existingMeta)
   // When skipped, check for a configured archive script without starting a stopped WSL distro.
   const archiveSkipped =
     args.skipArchive === true &&
@@ -114,7 +120,7 @@ export async function removeFolderWorkspace(
         worktreeId: args.worktreeId,
         discardSubmoduleWork: args.allowUnverifiedPtyStop,
         force: args.force,
-        deleteBranch: existingMeta.preserveBranchOnDelete !== true,
+        deleteBranch: shouldDeleteWorkspaceBranch(existingMeta),
         onRemainingMembers: (taskFolderMembers) => {
           store.setWorktreeMeta(hostWorktreeTargetForRepo(args.worktreeId, repo), {
             taskFolderMembers

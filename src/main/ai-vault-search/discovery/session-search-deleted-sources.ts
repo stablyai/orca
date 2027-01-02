@@ -12,7 +12,7 @@ import type { SessionSearchIndexStore } from '../storage/session-search-store-ty
 // Cached listings retire without awaiting; drain held removals so a huge sweep stays bounded.
 export const REMOVALS_PER_FLUSH = 256
 
-export type SessionSearchRetirement = {
+type SessionSearchRetirement = {
   retired: string[]
   /** Rows kept: this pass could prove the file neither present nor gone. */
   unverifiable: string[]
@@ -22,7 +22,7 @@ export type SessionSearchRetirement = {
   degradedRoots: SessionSearchDegradedRoot[]
 }
 
-export type SessionSearchRetirementArgs = {
+type SessionSearchRetirementArgs = {
   store: Pick<SessionSearchIndexStore, 'removeFile' | 'flush'>
   /** Indexed paths absent from this pass’s discovery. */
   paths: readonly string[]
@@ -57,6 +57,7 @@ export async function retireDeletedSessionSearchSources(
   const directoryLimit = args.directoryLimit ?? Number.POSITIVE_INFINITY
   // Count distinct directories, including any already cached by this pass.
   const asked = new Set<string>()
+  const refreshNamesIn = args.listings.refreshNamesIn?.bind(args.listings)
   const listings: SessionSearchDirectoryReader = {
     namesIn: (directory, signal) => {
       asked.add(directory)
@@ -64,6 +65,12 @@ export async function retireDeletedSessionSearchSources(
     },
     caseVariantsIn: (directory, name) => args.listings.caseVariantsIn(directory, name),
     entryExists: (path, signal) => args.listings.entryExists(path, signal)
+  }
+  if (refreshNamesIn) {
+    listings.refreshNamesIn = (directory, signal) => {
+      asked.add(directory)
+      return refreshNamesIn(directory, signal)
+    }
   }
   const retirement: SessionSearchRetirement = {
     retired: [],
@@ -142,7 +149,10 @@ async function proveSource(
   // Codex creates its archive folder on demand, so only the home can prove that folder is gone.
   const boundary = codexHomeForArchivedDir(root) ?? root
   while (directory === boundary || isUnderScanRoot(directory, boundary)) {
-    const listing = await context.listings.namesIn(directory, context.signal)
+    let listing = await context.listings.namesIn(directory, context.signal)
+    if (listing.listed && !listing.names.has(child) && context.listings.refreshNamesIn) {
+      listing = (await context.listings.refreshNamesIn(directory, context.signal)) ?? listing
+    }
     if (!listing.listed) {
       // Walk missing directories upward to seek a listing that proves which component disappeared.
       if (listing.missing) {

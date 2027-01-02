@@ -177,72 +177,78 @@ function pruneWorktreeBackgroundMountTabs(
   return true
 }
 
+type MountTabIds = Map<string, ReadonlySet<string>>
+
+/** -1 for a plain map, whose changes cannot be told. */
+function ownerVersion(owners: MountTabIds | undefined): number {
+  return owners instanceof BackgroundMountTabOwners ? owners.version : -1
+}
+
+/** Null when the changes are unknown, as for a plain map. */
+function changedOwners(owners: MountTabIds | undefined, sinceVersion: number) {
+  if (!owners) {
+    return EMPTY_WORKTREE_IDS
+  }
+  return owners instanceof BackgroundMountTabOwners
+    ? owners.readChangedWorktreeIdsSince(sinceVersion)
+    : null
+}
+
+/** The worktrees to check since the last prune, or null when all must be checked. */
+function worktreeIdsToCheck(
+  cache: PruneClosedTabsCache,
+  restrictions: MountTabIds,
+  tabsByWorktree: Record<string, readonly { id: string }[]>,
+  deferredMap: MountTabIds | undefined
+): Iterable<string> | null {
+  if (cache.lastDeferredMap !== deferredMap) {
+    return null
+  }
+  const restrictionsDelta = changedOwners(restrictions, cache.lastRestrictionsVersion)
+  const deferredDelta = changedOwners(deferredMap, cache.lastDeferredVersion)
+  if (!restrictionsDelta || !deferredDelta) {
+    return null
+  }
+  if (cache.lastTabRecord === tabsByWorktree) {
+    return collectDirtyWorktreeIds(restrictionsDelta, deferredDelta, EMPTY_WORKTREE_IDS)
+  }
+  const tabChanges = readRecordChanges(tabsByWorktree, cache.lastTabRecord)
+  if (tabChanges && tabChanges.kind !== 'addressed') {
+    return null
+  }
+  return collectDirtyWorktreeIds(
+    restrictionsDelta,
+    deferredDelta,
+    tabChanges?.keys ?? EMPTY_WORKTREE_IDS
+  )
+}
+
+function dropUnrestricted(
+  byWorktree: PruneClosedTabsCache['byWorktree'],
+  restrictions: MountTabIds
+): void {
+  if (byWorktree.size > restrictions.size) {
+    for (const worktreeId of byWorktree.keys()) {
+      if (!restrictions.has(worktreeId)) {
+        byWorktree.delete(worktreeId)
+      }
+    }
+  }
+}
+
 /** Prune closed tabs without dropping whole-worktree or unrestricted mounts. */
 export function pruneClosedBackgroundMountTabs(
-  restrictions: Map<string, ReadonlySet<string>>,
+  restrictions: MountTabIds,
   mountedWorktreeIds: Set<string>,
   tabsByWorktree: Record<string, readonly { id: string }[]>,
-  deferredMountTabIdsByWorktree?: Map<string, ReadonlySet<string>>
+  deferredMountTabIdsByWorktree?: MountTabIds
 ): boolean {
   let cache = pruneClosedTabsCacheByRestrictions.get(restrictions)
-  const trackedRestrictions = restrictions instanceof BackgroundMountTabOwners ? restrictions : null
-  const trackedDeferred =
-    deferredMountTabIdsByWorktree instanceof BackgroundMountTabOwners
-      ? deferredMountTabIdsByWorktree
-      : null
-  const deferredVersion = trackedDeferred ? trackedDeferred.version : -1
-
-  if (restrictions.size === 0) {
-    if (cache) {
-      cache.lastTabRecord = tabsByWorktree
-      cache.lastDeferredMap = deferredMountTabIdsByWorktree
-      cache.lastRestrictionsVersion = trackedRestrictions ? trackedRestrictions.version : -1
-      cache.lastDeferredVersion = deferredVersion
-      cache.byWorktree.clear()
-    }
-    return false
-  }
-
-  const deferredTracked = deferredMountTabIdsByWorktree === undefined || trackedDeferred !== null
-  const sameDeferredMap =
-    cache !== undefined && cache.lastDeferredMap === deferredMountTabIdsByWorktree
-  const sameTabsRecord = cache !== undefined && cache.lastTabRecord === tabsByWorktree
-
-  if (
-    cache !== undefined &&
-    trackedRestrictions !== null &&
-    deferredTracked &&
-    sameDeferredMap &&
-    sameTabsRecord &&
-    cache.lastRestrictionsVersion === trackedRestrictions.version &&
-    cache.lastDeferredVersion === deferredVersion
-  ) {
-    return false
-  }
-
-  let dirtyWorktreeIds: Iterable<string> | null = null
-  if (cache !== undefined && trackedRestrictions !== null && deferredTracked && sameDeferredMap) {
-    const restrictionsDelta = trackedRestrictions.readChangedWorktreeIdsSince(
-      cache.lastRestrictionsVersion
-    )
-    const deferredDelta = trackedDeferred
-      ? trackedDeferred.readChangedWorktreeIdsSince(cache.lastDeferredVersion)
-      : EMPTY_WORKTREE_IDS
-    const tabsChanges = sameTabsRecord
-      ? null
-      : readRecordChanges(tabsByWorktree, cache.lastTabRecord)
-    const tabsDelta =
-      tabsChanges === null
-        ? EMPTY_WORKTREE_IDS
-        : tabsChanges.kind === 'addressed'
-          ? tabsChanges.keys
-          : null
-    if (restrictionsDelta !== null && deferredDelta !== null && tabsDelta !== null) {
-      dirtyWorktreeIds = collectDirtyWorktreeIds(restrictionsDelta, deferredDelta, tabsDelta)
-    }
-  }
-
   if (!cache) {
+    if (restrictions.size === 0) {
+      return false
+    }
+    // Version -1 is older than any change log, so the first prune checks every worktree.
     cache = {
       lastTabRecord: tabsByWorktree,
       lastDeferredMap: deferredMountTabIdsByWorktree,
@@ -253,59 +259,51 @@ export function pruneClosedBackgroundMountTabs(
     pruneClosedTabsCacheByRestrictions.set(restrictions, cache)
   }
 
-  const byWorktree = cache.byWorktree
+  const { byWorktree } = cache
   let changed = false
-  if (dirtyWorktreeIds !== null) {
-    for (const worktreeId of dirtyWorktreeIds) {
-      const tabIds = restrictions.get(worktreeId)
-      if (tabIds === undefined) {
-        byWorktree.delete(worktreeId)
-        continue
-      }
-      if (
-        pruneWorktreeBackgroundMountTabs(
-          worktreeId,
-          tabIds,
-          restrictions,
-          mountedWorktreeIds,
-          tabsByWorktree,
-          deferredMountTabIdsByWorktree,
-          byWorktree,
-          sameTabsRecord
-        )
-      ) {
-        changed = true
-      }
-    }
+  if (restrictions.size === 0) {
+    byWorktree.clear()
   } else {
-    for (const [worktreeId, tabIds] of restrictions) {
-      if (
-        pruneWorktreeBackgroundMountTabs(
-          worktreeId,
-          tabIds,
-          restrictions,
-          mountedWorktreeIds,
-          tabsByWorktree,
-          deferredMountTabIdsByWorktree,
-          byWorktree,
-          sameTabsRecord
-        )
-      ) {
-        changed = true
-      }
+    const sameTabsRecord = cache.lastTabRecord === tabsByWorktree
+    const worktreeIds = worktreeIdsToCheck(
+      cache,
+      restrictions,
+      tabsByWorktree,
+      deferredMountTabIdsByWorktree
+    )
+    const prune = (worktreeId: string, tabIds: ReadonlySet<string>): void => {
+      const pruned = pruneWorktreeBackgroundMountTabs(
+        worktreeId,
+        tabIds,
+        restrictions,
+        mountedWorktreeIds,
+        tabsByWorktree,
+        deferredMountTabIdsByWorktree,
+        byWorktree,
+        sameTabsRecord
+      )
+      changed ||= pruned
     }
-    if (byWorktree.size > restrictions.size) {
-      for (const cachedWorktreeId of byWorktree.keys()) {
-        if (!restrictions.has(cachedWorktreeId)) {
-          byWorktree.delete(cachedWorktreeId)
+    if (worktreeIds) {
+      for (const worktreeId of worktreeIds) {
+        const tabIds = restrictions.get(worktreeId)
+        if (tabIds) {
+          prune(worktreeId, tabIds)
+        } else {
+          byWorktree.delete(worktreeId)
         }
       }
+    } else {
+      for (const [worktreeId, tabIds] of restrictions) {
+        prune(worktreeId, tabIds)
+      }
+      dropUnrestricted(byWorktree, restrictions)
     }
   }
 
   cache.lastTabRecord = tabsByWorktree
   cache.lastDeferredMap = deferredMountTabIdsByWorktree
-  cache.lastRestrictionsVersion = trackedRestrictions ? trackedRestrictions.version : -1
-  cache.lastDeferredVersion = trackedDeferred ? trackedDeferred.version : -1
+  cache.lastRestrictionsVersion = ownerVersion(restrictions)
+  cache.lastDeferredVersion = ownerVersion(deferredMountTabIdsByWorktree)
   return changed
 }

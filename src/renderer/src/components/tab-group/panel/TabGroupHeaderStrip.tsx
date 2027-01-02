@@ -66,6 +66,7 @@ export function TabGroupHeaderStrip({
     tabBarOrder,
     terminalTabs
   } = model
+  const split = hasSplitGroups || model.workspacePaneExpanded
   // Why: one strip owns the worktree's client-hosted rows, or every split repeats them.
   const ownsClientHostedRows = useAppStoreKey(
     'groupsByWorktree',
@@ -119,7 +120,7 @@ export function TabGroupHeaderStrip({
               }
               groupId={groupId}
               isFocused={hasSplitGroups && isFocused}
-              onCloseSplitPane={hasSplitGroups ? commands.closeGroup : undefined}
+              onCloseSplitPane={split ? commands.closeGroup : undefined}
               worktreeId={worktreeId}
               expandedPaneByTabId={model.expandedPaneByTabId}
               onActivate={commands.activateTerminal}
@@ -161,7 +162,7 @@ export function TabGroupHeaderStrip({
               onNewFileTab={commands.newFileTab}
               onSetCustomTitle={commands.setTabCustomTitle}
               onSetTabColor={commands.setTabColor}
-              onTogglePaneExpand={commands.toggleTerminalPaneExpand}
+              onTogglePaneExpand={commands.togglePaneExpand}
               editorFiles={editorItems}
               browserTabs={browserItems}
               clientHostedBrowserRows={clientHostedRows}
@@ -223,7 +224,8 @@ export function TabGroupHeaderStrip({
             worktreeId={worktreeId}
             groupId={groupId}
             isFocused={isFocused}
-            hasSplitGroups={hasSplitGroups}
+            hasSplitGroups={split}
+            expansion={model.paneExpansion}
             onCloseGroup={commands.closeGroup}
           />
         </div>

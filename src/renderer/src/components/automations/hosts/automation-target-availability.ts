@@ -4,6 +4,7 @@ import {
 } from './automation-captured-owner'
 import type { Automation } from '#shared/automations/automation-definition'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import {
   setupHostMatchesRunContext,
   repoHostMatchesRunContext
@@ -68,76 +69,20 @@ export function getAutomationTargetAvailability(
     )
   }
 
-  if (automation.runContext) {
-    const parsedHost = parseExecutionHostId(automation.runContext.hostId)
-    if (parsedHost?.kind === 'runtime') {
-      const runtimeAvailability = getRuntimeAutomationAvailability(
-        parsedHost.environmentId,
-        runtimeStatusByEnvironmentId,
-        t
-      )
-      if (!runtimeAvailability.canRunNow) {
-        return runtimeAvailability
-      }
-    }
-    const runContext = automation.runContext
-    const setups = projectHostSetups.filter(
-      (candidate) =>
-        candidate.id === runContext.projectHostSetupId &&
-        candidate.repoId === runContext.repoId &&
-        candidate.path === runContext.path &&
-        setupHostMatchesRunContext(candidate, runContext.hostId, automationHostTarget)
+  const savedHostProblem =
+    automation.runContext &&
+    getSavedRunHostProblem(
+      automation.runContext,
+      { repo, projectHostSetups, runtimeStatusByEnvironmentId, automationHostTarget },
+      t
     )
-    const setup = setups.length === 1 ? setups[0] : undefined
-    if (!setup) {
-      if (projectHostSetups.some((candidate) => candidate.id === runContext.projectHostSetupId)) {
-        return unavailable(
-          'host-mismatch',
-          t(
-            'auto.components.automations.automationTargetAvailability.hostMismatch',
-            'The saved run host no longer matches this project setup.'
-          )
-        )
-      }
-      return unavailable(
-        'missing-project-host-setup',
-        t(
-          'automations.runFailures.projectSetupMissing',
-          'Project is not set up on the selected automation host anymore.'
-        )
-      )
-    }
-    if (setup.setupState !== 'ready') {
-      return unavailable(
-        'project-host-setup-not-ready',
-        projectHostSetupStateCopy(setup.setupState, t) ??
-          t(
-            'auto.components.automations.automationTargetAvailability.projectSetupNotReady',
-            'Project setup on the selected automation host is {{setupState}}.',
-            { setupState: setup.setupState }
-          )
-      )
-    }
-    // Derived project IDs upgrade repo→git→github; preserve saved targets by stable repoId/path/host instead.
-    const setupMatchesContext =
-      setup.repoId === automation.runContext.repoId &&
-      setup.path === automation.runContext.path &&
-      setupHostMatchesRunContext(setup, automation.runContext.hostId, automationHostTarget)
-    const repoMatchesContext =
-      automation.runContext.repoId === repo.id &&
-      automation.runContext.path === repo.path &&
-      repoHostMatchesRunContext(repo, automation.runContext.hostId, automationHostTarget)
-    if (!setupMatchesContext || !repoMatchesContext) {
-      return unavailable(
-        'host-mismatch',
-        t(
-          'auto.components.automations.automationTargetAvailability.hostMismatch',
-          'The saved run host no longer matches this project setup.'
-        )
-      )
-    }
+  if (savedHostProblem) {
+    return savedHostProblem
   }
-  if (automation.workspaceMode === 'existing' && !workspace) {
+  if (
+    automation.workspaceMode === 'existing' &&
+    (!workspace || isWorktreeRetiredByRemoval(workspace))
+  ) {
     return unavailable(
       'missing-workspace',
       t(
@@ -152,15 +97,109 @@ export function getAutomationTargetAvailability(
     return { canRunNow: true, reason: 'available', message: null }
   }
 
-  const bucket =
-    automationHostTarget?.kind === 'environment'
-      ? sshStateByEnvironment?.get(automationHostTarget.environmentId)
-      : null
-  const status =
-    automationHostTarget?.kind === 'environment'
-      ? ((bucket?.targetsHydrated ? bucket.connectionStates.get(sshTargetId)?.status : null) ??
-        'disconnected')
-      : (sshConnectionStates.get(sshTargetId)?.status ?? 'disconnected')
+  return getSshHostAvailability(
+    getSshTargetStatus(sshTargetId, {
+      automationHostTarget,
+      sshConnectionStates,
+      sshStateByEnvironment
+    }),
+    t
+  )
+}
+
+/** Why the host and project setup saved with the automation cannot run it now; null when they can. */
+function getSavedRunHostProblem(
+  runContext: NonNullable<Automation['runContext']>,
+  {
+    repo,
+    projectHostSetups,
+    runtimeStatusByEnvironmentId,
+    automationHostTarget
+  }: Pick<
+    AutomationTargetAvailabilityArgs,
+    'projectHostSetups' | 'runtimeStatusByEnvironmentId' | 'automationHostTarget'
+  > & { repo: Repo },
+  t: Translate
+): AutomationTargetAvailability | null {
+  const parsedHost = parseExecutionHostId(runContext.hostId)
+  if (parsedHost?.kind === 'runtime') {
+    const runtimeAvailability = getRuntimeAutomationAvailability(
+      parsedHost.environmentId,
+      runtimeStatusByEnvironmentId,
+      t
+    )
+    if (!runtimeAvailability.canRunNow) {
+      return runtimeAvailability
+    }
+  }
+  const setups = projectHostSetups.filter(
+    (candidate) =>
+      candidate.id === runContext.projectHostSetupId &&
+      candidate.repoId === runContext.repoId &&
+      candidate.path === runContext.path &&
+      setupHostMatchesRunContext(candidate, runContext.hostId, automationHostTarget)
+  )
+  const setup = setups.length === 1 ? setups[0] : undefined
+  if (!setup) {
+    return projectHostSetups.some((candidate) => candidate.id === runContext.projectHostSetupId)
+      ? hostMismatch(t)
+      : unavailable(
+          'missing-project-host-setup',
+          t(
+            'automations.runFailures.projectSetupMissing',
+            'Project is not set up on the selected automation host anymore.'
+          )
+        )
+  }
+  if (setup.setupState !== 'ready') {
+    return unavailable(
+      'project-host-setup-not-ready',
+      projectHostSetupStateCopy(setup.setupState, t) ??
+        t(
+          'auto.components.automations.automationTargetAvailability.projectSetupNotReady',
+          'Project setup on the selected automation host is {{setupState}}.',
+          { setupState: setup.setupState }
+        )
+    )
+  }
+  // Derived project IDs upgrade repo→git→github; preserve saved targets by stable repoId/path/host instead.
+  const setupMatchesContext =
+    setup.repoId === runContext.repoId &&
+    setup.path === runContext.path &&
+    setupHostMatchesRunContext(setup, runContext.hostId, automationHostTarget)
+  const repoMatchesContext =
+    runContext.repoId === repo.id &&
+    runContext.path === repo.path &&
+    repoHostMatchesRunContext(repo, runContext.hostId, automationHostTarget)
+  return setupMatchesContext && repoMatchesContext ? null : hostMismatch(t)
+}
+
+/** An SSH host known through a paired server counts only once that server has listed its targets. */
+function getSshTargetStatus(
+  sshTargetId: string,
+  {
+    automationHostTarget,
+    sshConnectionStates,
+    sshStateByEnvironment
+  }: Pick<
+    AutomationTargetAvailabilityArgs,
+    'automationHostTarget' | 'sshConnectionStates' | 'sshStateByEnvironment'
+  >
+): SshConnectionState['status'] {
+  if (automationHostTarget?.kind !== 'environment') {
+    return sshConnectionStates.get(sshTargetId)?.status ?? 'disconnected'
+  }
+  const bucket = sshStateByEnvironment?.get(automationHostTarget.environmentId)
+  return (
+    (bucket?.targetsHydrated ? bucket.connectionStates.get(sshTargetId)?.status : null) ??
+    'disconnected'
+  )
+}
+
+function getSshHostAvailability(
+  status: SshConnectionState['status'],
+  t: Translate
+): AutomationTargetAvailability {
   switch (status) {
     case 'connected':
       return { canRunNow: true, reason: 'available', message: null }
@@ -247,6 +286,16 @@ function getAutomationSshTargetId(automation: Automation, repo: Repo): string | 
     return automation.executionTargetId
   }
   return repo.connectionId?.trim() || null
+}
+
+function hostMismatch(t: Translate): AutomationTargetAvailability {
+  return unavailable(
+    'host-mismatch',
+    t(
+      'auto.components.automations.automationTargetAvailability.hostMismatch',
+      'The saved run host no longer matches this project setup.'
+    )
+  )
 }
 
 function unavailable(

@@ -20,7 +20,7 @@ export async function saveStartupPolicy(
   client: RpcClient,
   repo: MobileWorkspaceRepo,
   waitForSetup: boolean | null,
-  setError: (message: string) => void
+  setError: (message: string) => void | Promise<void>
 ): Promise<boolean> {
   if (waitForSetup === null) {
     return true
@@ -61,7 +61,7 @@ export async function saveStartupPolicy(
     newWorkspaceRepoHookSettingsWrite.interpret(reply)
     return true
   } catch {
-    setError(
+    await setError(
       translate(
         'components.newWorkspaceSetupScriptField.waitForSetupSaveFailed',
         'Failed to save setup startup behavior.'

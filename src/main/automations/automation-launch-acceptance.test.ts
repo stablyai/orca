@@ -62,7 +62,7 @@ const { automationRunErrorText } = await vi.importActual<{
 
 /** A reused chat whose host admits the prompt once `journal` frees, in the host's order: the queued
  *  mutation's check, the journal's own work, the check inside the admission write, its commit. */
-function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>) {
+function reusedChatHost(journal: () => Promise<unknown>, afterCommit: Promise<unknown>) {
   const committed: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse calls only send and revealSession on the host
   const host = {
@@ -71,7 +71,7 @@ function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>
       params: { beforeRun?: () => void; admitting?: () => void; admitted?: () => void }
     ) => {
       params.beforeRun?.()
-      await journal
+      await journal()
       params.admitting?.()
       committed.push('prompt')
       params.admitted?.()
@@ -187,7 +187,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
   )
 
   it('keeps a move refusal translatable when the phone reads the failed run', async () => {
-    const committed = reusedChatHost(Promise.resolve(), Promise.resolve())
+    const committed = reusedChatHost(() => Promise.resolve(), Promise.resolve())
     const { store, automation, service } = await reusedChatService(true)
     try {
       const run = await service.runNow(automation.id)
@@ -212,9 +212,46 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     }
   })
 
+  it('retains skipped setup review when terminal prompt delivery fails', async () => {
+    const { store, automation } = await storeWith({
+      workspaceMode: 'new_per_run',
+      setupDecision: 'run',
+      setupTrustHash: 'a'.repeat(64)
+    })
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        available: () => true,
+        launch: async () => ({
+          workspaceId: 'r1::wt-new',
+          terminalSessionId: 't1',
+          setupSkippedReason: 'setup-changed',
+          setupSkippedContent: { contentHash: 'b'.repeat(64), scriptContent: 'npm ci' },
+          delivery: Promise.resolve({ error: 'Prompt not delivered' })
+        })
+      }
+    })
+    try {
+      const run = await service.runNow(automation.id)
+      const failed = await vi.waitFor(() => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        assert(saved)
+        expect(saved.status).toBe('dispatch_failed')
+        return saved
+      })
+      expect(failed.error).toBe('Prompt not delivered')
+      expect(failed.setupSkippedReason).toBe('setup-changed')
+      expect(failed.setupSkippedContent).toEqual({
+        contentHash: 'b'.repeat(64),
+        scriptContent: 'npm ci'
+      })
+    } finally {
+      service.stop()
+    }
+  })
+
   it("never admits a reused chat's prompt once its limit ran out while the journal was busy", async () => {
     const journal = hold(undefined)
-    const committed = reusedChatHost(journal.held, Promise.resolve())
+    const committed = reusedChatHost(journal.wait, Promise.resolve())
     const { store, automation, service } = await reusedChatService()
 
     const failed = await failThenWake(
@@ -222,7 +259,7 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       store,
       automation.id,
       STRUCTURED_AGENT_SESSION_START_WAIT_MS,
-      journal.release
+      journal
     )
 
     expect(failed).toMatchObject({ status: 'dispatch_failed', errorCode: 'chatDidNotTakeRun' })

@@ -7,7 +7,6 @@ import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -39,19 +38,11 @@ export function HomeFeedStartSheet(props: {
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const [allBots, setAllBots] = useState(false)
+  const start = useRef<ScrollViewInstance>(null)
   // Every close resets the page, including Feed closing it when the last bot goes.
   if (!props.visible && allBots) {
     setAllBots(false)
   }
-  // Back from All bots returns to Start; the drawer's own claim closes it from there.
-  useBackClaim(
-    allBots
-      ? () => {
-          setAllBots(false)
-          return true
-        }
-      : null
-  )
   const followUp = useBottomDrawerFollowUp(props.onClose)
   // Runs once Start's Modal is gone: iOS won't present New bot's over one still closing.
   const pick = (action: () => void) => () => followUp.closeThen(action)
@@ -76,7 +67,7 @@ export function HomeFeedStartSheet(props: {
                 title={sideChatWith}
                 leading={{
                   label: t('common.back', 'Back'),
-                  symbol: 'back',
+                  takesBack: true,
                   onPress: () => setAllBots(false)
                 }}
               />
@@ -85,6 +76,7 @@ export function HomeFeedStartSheet(props: {
           </>
         ) : (
           <ScrollView
+            ref={start}
             style={styles.shrink}
             bounces={false}
             keyboardShouldPersistTaps="handled"

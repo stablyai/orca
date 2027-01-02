@@ -1,6 +1,11 @@
+import { useContext } from 'react'
+import { PersonAvatar } from '@/components/PersonAvatar'
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { isBotChatSharingReleased } from '#shared/bots/sharing/bot-chat-sharing-release'
 import {
   otherPersonTypistWords,
   typistOtherThanViewer,
@@ -16,10 +21,37 @@ export function useOtherPersonTypist(typist: PersonTypist | undefined): PersonTy
   return typistOtherThanViewer(typist, viewer)
 }
 
+/** As above, for a message in the transcript. One typed at the computer itself names nobody, so until the bot
+ *  got a new owner it was the old one's. */
+export function useMessageTypist(message: NativeChatMessage): PersonTypist | undefined {
+  const t = useTranslate()
+  const { typist, typedAtHost, timestamp } = message
+  const past = useContext(NativeChatBotKickoffContext)?.bot?.pastOwners?.find(
+    ({ until }) => typedAtHost && timestamp !== null && timestamp <= until
+  )
+  return useOtherPersonTypist(
+    past
+      ? {
+          ...past,
+          own: false,
+          computer: t('bots.settingsView.thisComputerDetail', 'This computer')
+        }
+      : typist
+  )
+}
+
 /** "Sam Lee · Sam's MacBook Pro" over a message another person typed on their paired computer. */
 export function NativeChatTypedByTag({ typist }: { typist: PersonTypist }): React.JSX.Element {
   const t = useTranslate()
   const { name, computer, label } = otherPersonTypistWords(typist, t)
+  if (isBotChatSharingReleased()) {
+    return (
+      <span title={label} className="flex min-w-0 max-w-full items-center gap-1.5 pb-0.5 text-xs">
+        <PersonAvatar name={name} className="size-5" />
+        <span className="min-w-0 truncate font-medium text-chat-foreground">{name}</span>
+      </span>
+    )
+  }
   return (
     <Badge variant="chatSender" title={label}>
       <span className="min-w-0 truncate font-medium text-chat-foreground">{name}</span>

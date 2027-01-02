@@ -1,5 +1,4 @@
 import type { ConnectionPresentationModel } from '../../screen-state/use-mobile-tasks-connection-presentation'
-import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-bottom-drawer'
 import { View, Text } from 'react-native'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
@@ -18,6 +17,7 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
     linearStatesError,
     linearStatesLoading,
     linearStatusPickerItem,
+    retryLinearStates,
     setLinearStatus,
     setLinearStatusPickerItem,
     styles,
@@ -37,11 +37,12 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
         const shown = live?.provider === 'linear' ? live : item
         return (
           <>
-            <SheetHeader
-              title={t('tasks.filterPickers.changeStatus', 'Change Status')}
-              onClose={() => setLinearStatusPickerItem(null)}
-            />
-            <Text style={styles.sheetNote}>{item.source.identifier}</Text>
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>
+                {t('tasks.filterPickers.changeStatus', 'Change Status')}
+              </Text>
+              <Text style={styles.sheetSubtitle}>{item.source.identifier}</Text>
+            </View>
             <ListGroup>
               {linearStatesLoading ? (
                 <WaitSpinner style={styles.detailLoadingInline}>
@@ -50,11 +51,17 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
                   </Text>
                 </WaitSpinner>
               ) : linearStatesError ? (
-                <Text style={[styles.emptyInlineText, styles.errorText]}>{linearStatesError}</Text>
+                [
+                  <ListRow key="error" title={linearStatesError} />,
+                  <ListRow
+                    key="retry"
+                    title={t('common.retry', 'Retry')}
+                    accent
+                    onPress={retryLinearStates}
+                  />
+                ]
               ) : linearStates.length === 0 ? (
-                <Text style={styles.emptyInlineText}>
-                  {t('tasks.filterPickers.noStates', 'No states available')}
-                </Text>
+                <ListRow title={t('tasks.filterPickers.noStates', 'No states available')} />
               ) : (
                 linearStates.map((state) => (
                   <ListRow

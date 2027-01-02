@@ -90,6 +90,13 @@ export function structuredAgentSessionTurnFailureEvidence(
   return undefined
 }
 
+export function structuredAgentSessionTurnFailureLine(
+  items: readonly AgentJournalRenderItem[],
+  turnItemId: string
+): string | undefined {
+  return structuredAgentSessionTurnFailureEvidence(items, turnItemId)?.error
+}
+
 /** The provider's own words behind one turn's failure, redacted and on one line. */
 export function structuredAgentSessionTurnFailureDetail(
   items: readonly AgentJournalRenderItem[],
