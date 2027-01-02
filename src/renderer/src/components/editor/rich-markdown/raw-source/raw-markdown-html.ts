@@ -92,10 +92,11 @@ function matchListItemToggle(
   const end = start + raw.length
   // The envelope hides its text from marked, which would otherwise drop a CRLF's CR.
   const lines = raw.split(/\r?\n/)
-  // A shallower line can end the list item, so the toggle is not all in it.
+  // A line left of the opening tag can end the list item, and cutting the tag's indent from the
+  // lines would turn indented code into prose.
   if (
     source.slice(end, findLineEnd(source, end)).trim() !== '' ||
-    lines.some((line, i) => i > 0 && line.trim() !== '' && cutColumns(line).width < column)
+    lines.some((line, i) => i > 0 && line.trim() !== '' && cutColumns(line).width < indent)
   ) {
     return { end, html: null }
   }
