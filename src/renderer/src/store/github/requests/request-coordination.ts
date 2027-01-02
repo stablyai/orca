@@ -62,7 +62,9 @@ export type PendingReviewThreadResolution = {
 }
 export type InflightComments = {
   promise: Promise<PRComment[] | null>
+  /** The provider's answer, or that of the read it replaced when its own fails. */
   reply?: Promise<PRComment[]>
+  replacedBy?: Promise<PRComment[] | null>
   requestId: number
   postedComments: PRComment[]
   savedReactions: PRCommentReactionChange[]

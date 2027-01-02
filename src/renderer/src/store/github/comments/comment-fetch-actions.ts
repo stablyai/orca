@@ -5,6 +5,7 @@ import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
 import {
+  type InflightComments,
   inflightCommentsRequests,
   nextProviderRequestId,
   ownsInflightRequest,
@@ -60,11 +61,31 @@ export const createCommentFetchActions = (
     }
 
     const requestId = nextProviderRequestId()
-    // Carry the replaced read's local posts: its reply will no longer publish them.
-    const postedComments: PRComment[] = [...(inflightRequest?.postedComments ?? [])]
+    // Carry the replaced read's local posts as they are now: its reply will no longer publish them.
+    const postedComments = (inflightRequest?.patches ?? []).reduce<PRComment[]>(
+      (posts, patch) => patch(posts),
+      [...(inflightRequest?.postedComments ?? [])]
+    )
     const savedReactions: PRCommentReactionChange[] = [...(inflightRequest?.savedReactions ?? [])]
-    const patches: ((entries: PRComment[]) => PRComment[])[] = []
-    let reply: Promise<PRComment[]> | undefined
+    const patches: InflightComments['patches'] = []
+    const read: Omit<InflightComments, 'promise'> = {
+      requestId,
+      postedComments,
+      savedReactions,
+      patches
+    }
+    // A late reply shows the saved list instead. If that was cleared since, the newer answer may
+    // lack later changes, so read again.
+    const readReplacement = async (): Promise<PRComment[] | null> => {
+      const saved = (): PRComment[] | null => get().commentsCache[cacheKey]?.data ?? null
+      if (saved() || !(await read.replacedBy)) {
+        return saved()
+      }
+      return (
+        saved() ??
+        readPRComments(repoPath, prNumber, { ...options, force: true, userRefresh: false })
+      )
+    }
     const request = (async () => {
       try {
         const requestContext = getGitHubWorkItemRequestContext(
@@ -74,7 +95,7 @@ export const createCommentFetchActions = (
           repoPath,
           options?.sourceContext
         )
-        reply =
+        const ownReply =
           requestContext.target.kind === 'environment'
             ? callRuntimeRpc(
                 { kind: 'environment', environmentId: requestContext.target.environmentId },
@@ -99,19 +120,20 @@ export const createCommentFetchActions = (
                 ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               })
         // If this read fails, the read it replaced still lands its answer, which is newer than the cache.
-        let comments = await reply.catch(async (err: unknown) => {
+        read.reply = ownReply.catch(async (err: unknown) => {
           if (!inflightRequest?.reply) {
             throw err
           }
-          patches.unshift(...inflightRequest.patches)
-          return inflightRequest.reply.catch(() => {
+          const olderReply = await inflightRequest.reply.catch(() => {
             throw err
           })
+          // Only the older answer lacks these: this read began after they were saved.
+          patches.unshift(...inflightRequest.patches)
+          return olderReply
         })
+        let comments = await read.reply
         if (!ownsInflightRequest(inflightCommentsRequests, cacheKey, requestId)) {
-          // Its callers show the owner's answer, so a late superseded reply cannot repaint older comments.
-          const replacement = await inflightCommentsRequests.get(cacheKey)?.promise
-          return get().commentsCache[cacheKey]?.data ?? replacement ?? null
+          return await readReplacement()
         }
         const readThreadIds = new Set(comments.map((comment) => comment.threadId))
         comments = keepKnownReviewThreads(comments, get().commentsCache[cacheKey]?.data ?? [])
@@ -153,6 +175,9 @@ export const createCommentFetchActions = (
         }))
         return comments
       } catch (err) {
+        if (read.replacedBy) {
+          return await readReplacement()
+        }
         const cachedComments = get().commentsCache[cacheKey]?.data
         // A stopped distro is no empty thread: with nothing cached, the panel shows its Refresh state.
         if (isWslDistroNotRunningRefusal(err) && !cachedComments) {
@@ -167,14 +192,10 @@ export const createCommentFetchActions = (
       }
     })()
 
-    inflightCommentsRequests.set(cacheKey, {
-      promise: request,
-      reply,
-      requestId,
-      postedComments,
-      savedReactions,
-      patches
-    })
+    if (inflightRequest) {
+      inflightRequest.replacedBy = request
+    }
+    inflightCommentsRequests.set(cacheKey, Object.assign(read, { promise: request }))
     return request
   }
   return {
