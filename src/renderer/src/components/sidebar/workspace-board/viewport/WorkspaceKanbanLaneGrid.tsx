@@ -1,22 +1,14 @@
-import React, {
-  startTransition,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState
-} from 'react'
+import React, { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { Repo } from '#shared/repository/repo-types'
 import type { WorkspaceStatus, WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 import type { WorkspaceKanbanLaneView } from '../search/workspace-kanban-search'
 import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual-range'
+import { useLanesWithCards } from './use-lanes-with-cards'
 import WorkspaceKanbanStatusLane from './WorkspaceKanbanStatusLane'
 
 // Reuse empty lane arrays so unrelated renders preserve memoization.
 const EMPTY_LANE_ITEMS: readonly Worktree[] = []
-const EMPTY_RENDERED_LANE_IDS: ReadonlySet<WorkspaceStatus> = new Set()
 const WORKSPACE_BOARD_LANE_GAP = 12
 const WORKSPACE_BOARD_LANE_OVERSCAN = 1
 
@@ -75,14 +67,6 @@ export default function WorkspaceKanbanLaneGrid({
   onColumnResizeKeyDown
 }: WorkspaceKanbanLaneGridProps): React.JSX.Element {
   const [focusedStatusId, setFocusedStatusId] = useState<WorkspaceStatus | null>(null)
-  const [renderedLaneIds, setRenderedLaneIds] =
-    useState<ReadonlySet<WorkspaceStatus>>(EMPTY_RENDERED_LANE_IDS)
-  const renderedLaneIdsRef = useRef(renderedLaneIds)
-  const renderCardsRef = useRef(renderCards)
-  useLayoutEffect(() => {
-    renderedLaneIdsRef.current = renderedLaneIds
-    renderCardsRef.current = renderCards
-  }, [renderCards, renderedLaneIds])
   const focusedIndex = useMemo(
     () =>
       focusedStatusId === null
@@ -119,46 +103,7 @@ export default function WorkspaceKanbanLaneGrid({
       }),
     [statuses, virtualLanes]
   )
-  const mountedLaneIds = useMemo(() => new Set(virtualStatusIds), [virtualStatusIds])
-  const mountedLaneIdsRef = useRef<ReadonlySet<WorkspaceStatus>>(mountedLaneIds)
-  useLayoutEffect(() => {
-    mountedLaneIdsRef.current = mountedLaneIds
-  }, [mountedLaneIds])
-  useEffect(() => {
-    if (!renderCards) {
-      setRenderedLaneIds(EMPTY_RENDERED_LANE_IDS)
-      return
-    }
-    const missingIds = virtualStatusIds.filter((id) => !renderedLaneIdsRef.current.has(id))
-    setRenderedLaneIds((current) => {
-      const retained = new Set(Array.from(current).filter((id) => mountedLaneIds.has(id)))
-      return retained.size === current.size ? current : retained
-    })
-    let nextIndex = 0
-    let frameId = 0
-    const renderNextLane = (): void => {
-      const statusId = missingIds[nextIndex]
-      nextIndex += 1
-      if (!statusId) {
-        return
-      }
-      startTransition(() => {
-        setRenderedLaneIds((current) => {
-          if (!renderCardsRef.current || !mountedLaneIdsRef.current.has(statusId)) {
-            return current
-          }
-          return new Set(current).add(statusId)
-        })
-      })
-      if (nextIndex < missingIds.length) {
-        frameId = window.requestAnimationFrame(renderNextLane)
-      }
-    }
-    if (missingIds.length > 0) {
-      frameId = window.requestAnimationFrame(renderNextLane)
-    }
-    return () => window.cancelAnimationFrame(frameId)
-  }, [mountedLaneIds, renderCards, virtualStatusIds])
+  const lanesWithCards = useLanesWithCards(virtualStatusIds, renderCards)
 
   return (
     <div
@@ -202,7 +147,7 @@ export default function WorkspaceKanbanLaneGrid({
               columnWidth={columnWidth}
               isResizingColumn={isResizingColumn}
               isDragTarget={dragOverStatus === status.id}
-              renderCards={renderCards && renderedLaneIds.has(status.id)}
+              renderCards={renderCards && lanesWithCards.has(status.id)}
               selectedWorktreeIds={selectedWorktreeIds}
               selectedWorktrees={selectedWorktrees}
               nativeDragEnabled={false}
