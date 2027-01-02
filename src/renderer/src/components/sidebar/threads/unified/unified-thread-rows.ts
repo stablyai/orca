@@ -52,14 +52,17 @@ export function createThreadListRowsBuilder(
 // Opens on request, unlike a project, so its stored key means open.
 export const ARCHIVED_GROUP_KEY = 'threads:archived'
 export const SNOOZED_GROUP_KEY = 'threads:snoozed'
+/** Starts folded as well: threads at work need nothing from the user yet. */
+export const WORKING_LANE_KEY = 'threads:agent:working-shown'
 /** The headings that stand apart from the list. */
 export const isSectionKey = (key: string): boolean =>
   key === ARCHIVED_GROUP_KEY || key === SNOOZED_GROUP_KEY
 /** Threads without a project have no heading to name their "more" row after. */
 export const NO_PROJECT_MORE_KEY = 'threads:no-project:more'
 /** The folds under which no heading hides a row. */
-export const PROJECTS_OPEN: ReadonlySet<string> = new Set()
+export const PROJECTS_OPEN: ReadonlySet<string> = new Set([WORKING_LANE_KEY])
 export const EVERY_HEADING_OPEN: ReadonlySet<string> = new Set([
+  ...PROJECTS_OPEN,
   ARCHIVED_GROUP_KEY,
   SNOOZED_GROUP_KEY
 ])
@@ -199,7 +202,7 @@ export function buildThreadListRows(
     { threads: ordered, workspaces, pending }: ThreadListContent,
     under = ordered
   ): boolean => {
-    const folded = args.folded.has(heading.key)
+    const folded = args.folded.has(heading.key) !== PROJECTS_OPEN.has(heading.key)
     addHeader({
       ...heading,
       folded,

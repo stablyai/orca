@@ -331,7 +331,7 @@ async function finishBotDeletion(
   const deleted = await deleteBotRecord({ botId: bot.id }, runtime, { sessionIds, tools })
   // Nobody waits for it. A cut delete is finished later, when somebody may have gone on in a copy.
   const keep = bot.deleting !== undefined || !deleted.deleted
-  void deleteBotCopies(runtime, host.deps.store, bot.id, confirmedChats, keep)
+  void deleteBotCopies(runtime, host.deps.store, confirmedChats, keep)
   return deleted
 }
 

@@ -110,7 +110,7 @@ export function MobileGitHubConnectAccount({
               })
             : t('bots.github.connectAccount.title', 'Connect a GitHub account')
         }
-        leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: onClose }}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose }}
       />
       {banner}
       {view.kind === 'signed-in' ? (

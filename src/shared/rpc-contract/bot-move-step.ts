@@ -1,0 +1,66 @@
+import { z } from 'zod'
+import { BotMoveIdentity, BotMoveLeft } from '../bots/move/bot-move'
+import { chatMoveReason } from '../native-chat/chat-move-reason'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { BotCreate } from './bots-params'
+
+/** What the new computer makes room for. The rest of the bot's record comes with its files. */
+export const ArrivingBot = lazyZodSchema(() =>
+  BotCreate.pick({
+    name: true,
+    agent: true,
+    launch: true,
+    permissionMode: true,
+    avatar: true,
+    avatarColor: true,
+    avatarOutfit: true
+  }).strict()
+)
+
+/** One step of a bot's move, on the computer it concerns. */
+export const BotMoveStep = lazyZodSchema(() =>
+  z.discriminatedUnion('action', [
+    /** On each of them, before anything is sent. */
+    z.strictObject({ action: z.literal('account'), installationId: z.uuid() }),
+    z.strictObject({ action: z.literal('look'), installationId: z.uuid(), botId: z.uuid() }),
+    /** On the old computer. 'lock' refuses while the bot works; 'compare' says what changed since the last
+     *  copy; 'hear' only asks how the move stands. */
+    z.strictObject({
+      action: z.enum(['lock', 'compare', 'open', 'hear', 'call-off']),
+      move: BotMoveIdentity
+    }),
+    z.strictObject({ action: z.literal('arrive'), move: BotMoveIdentity, bot: ArrivingBot }),
+    /** On the new one. 'take' asks the cloud for the bot. */
+    z.strictObject({ action: z.enum(['take', 'give-up']), move: BotMoveIdentity })
+  ])
+)
+export type BotMoveStep = z.infer<typeof BotMoveStep>
+
+export const BotMoveStepReply = lazyZodSchema(() =>
+  z.union([
+    z.strictObject({ reason: chatMoveReason }),
+    /** What the cloud, or the other computer, said no with. Nothing changed. */
+    z.strictObject({ refused: z.string() }),
+    z.strictObject({
+      bot: ArrivingBot,
+      /** The chats that come along. */
+      sessionIds: z.array(z.string()),
+      works: z.boolean(),
+      /** It waits for the answer to a question. */
+      asks: z.boolean()
+    }),
+    z.strictObject({ changed: BotMoveLeft }),
+    /** Null while it is signed out. */
+    z.strictObject({ account: z.string().nullable() }),
+    z.strictObject({
+      state: z.enum(['locked', 'open', 'here', 'gone']),
+      left: BotMoveLeft.nullish()
+    }),
+    z.strictObject({
+      answer: z.enum(['arrived', 'cancelled', 'absent']),
+      /** The copy of the bot's files that is there from an earlier try. */
+      copy: z.number().int().positive().optional()
+    })
+  ])
+)
+export type BotMoveStepReply = z.infer<typeof BotMoveStepReply>

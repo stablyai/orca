@@ -242,6 +242,7 @@ export class Store {
   readonly getBots: Bots['getBots'] = (...args) => this.parts.bots.getBots(...args)
   readonly getBotsIncludingPending: Bots['getBotsIncludingPending'] = (...args) =>
     this.parts.bots.getBotsIncludingPending(...args)
+  readonly getBotsWithHome: Bots['getBotsWithHome'] = () => this.parts.bots.getBotsWithHome()
   readonly saveBot: Bots['saveBot'] = (...args) => this.parts.bots.saveBot(...args)
   readonly removeBot: Bots['removeBot'] = (...args) => this.parts.bots.removeBot(...args)
   readonly saveBotOfferDraft: Bots['saveBotOfferDraft'] = (...args) =>

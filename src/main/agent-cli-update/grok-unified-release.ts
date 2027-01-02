@@ -12,7 +12,7 @@ import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 export type GrokUnifiedFeed = 'unified' | 'unified-alpha'
 
-const GROK_UNIFIED_FEEDS = [
+export const GROK_UNIFIED_FEEDS = [
   'https://x.ai/cli',
   'https://storage.googleapis.com/grok-build-public-artifacts/cli'
 ] as const
