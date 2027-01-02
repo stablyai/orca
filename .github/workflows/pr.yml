@@ -74,6 +74,7 @@ jobs:
       e2e_old_release_sha512: ${{ steps.e2e_filter.outputs.old_release_sha512 }}
       e2e_layout_cache_oracle: ${{ steps.e2e_filter.outputs.layout_cache_oracle }}
       wsl_source_changed: ${{ steps.e2e_filter.outputs.wsl_source_changed }}
+      wsl_project_move_changed: ${{ steps.e2e_filter.outputs.wsl_project_move_changed }}
       unit_shards: ${{ steps.unit_matrix.outputs.shards }}
     steps:
       - name: Checkout
@@ -220,6 +221,8 @@ jobs:
           WSL_CHANGED="$(git diff --name-only --no-renames --diff-filter=ACDMR "$DIFF_BASE" HEAD)"
           WSL_SOURCE_CHANGED="$(printf '%s\n' "$WSL_CHANGED" | node config/scripts/workflow/source-routing/pr-e2e-source-routing.mjs --wsl-source)"
           echo "wsl_source_changed=$WSL_SOURCE_CHANGED" >> "$GITHUB_OUTPUT"
+          WSL_PROJECT_MOVE_CHANGED="$(printf '%s\n' "$WSL_CHANGED" | node config/scripts/workflow/source-routing/pr-e2e-source-routing.mjs --wsl-project-move)"
+          echo "wsl_project_move_changed=$WSL_PROJECT_MOVE_CHANGED" >> "$GITHUB_OUTPUT"
           SHOULD_RUN="$(printf '%s\n' "$CHANGED" | node config/scripts/workflow/source-routing/pr-e2e-source-routing.mjs --reusable-workflow "${E2E_SCOPE_ARGS[@]}")"
           if [ "$SHOULD_RUN" = true ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
@@ -1512,6 +1515,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/windows-wsl-e2e.yml
     with:
+      project_move: ${{ needs.code_paths.outputs.wsl_project_move_changed == 'true' }}
       ref: ${{ github.event.pull_request.head.sha }}
 
   # Install like developers’ global virtual store in empty HOME/store; hoisting or stray dependencies can mask undeclared imports.
