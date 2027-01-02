@@ -26,19 +26,21 @@ const protection = () => ps('(Get-MpComputerStatus).RealTimeProtectionEnabled')
 const sig = (p) => { const s = fs.statSync(p, { bigint: true }); return [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(':') }
 const span = (l) => { let sum = 0, to = 0; for (const r of l.toSorted((a, b) => a.at - b.at)) { sum += Math.max(0, r.end - Math.max(r.at, to)); to = Math.max(to, r.end) } return sum }
 const oneStart = async (o, arm, step, memo) => {
-  await o.openTimed(HOOK.replace('MEMO', () => JSON.stringify(memo ?? null)))
+  await o.openTimed(HOOK.replace('MEMO', () => JSON.stringify(memo ?? null)).replace('MODE', () => JSON.stringify(/^bun(big|worker|par|early)$/.exec(arm)?.[1] ?? '')))
   const t = await o.create('cmd.exe', 120000)
   const second = (await o.create('powershell.exe', 120000)).promptMs
-  const { marks, reads } = await o.ev('globalThis.__lab')
+  const { marks, reads, ...also } = await o.ev('globalThis.__lab')
   const d = right(o, arm), at = Object.fromEntries(marks.map(([n, k]) => [k, n]))
   need(at.spawn && at.ready, `this start launched no daemon: ${j(marks)}`)
   const done = reads.filter((r) => r.end && !/resources.plugins/i.test(r.p) && r.at < at.ready), big = done.filter((r) => /orca-runtime.*\.exe/i.test(r.p)), host = done.filter((r) => !big.includes(r))
   const v = {
     arm, step, defender: DEFENDER, runner: ROUND, pause: o.runningAt - o.openedAt, total: t.askedAt + t.promptMs - o.runningAt, answers: o.answersAt - o.runningAt, asked: t.promptMs,
     bunHash: span(big.filter((r) => !r.how)), bunCopy: span(big.filter((r) => r.how)), hostFiles: span(host), hostCount: host.length,
-    beforeSpawn: at.spawn - o.runningAt, spawnCall: at.spawned - at.spawn, spawnToReady: at.ready - at.spawned, readyToPrompt: t.askedAt + t.promptMs - at.ready, second, pid: d.pid, memo: done.filter((r) => r.memo).length
+    beforeSpawn: at.spawn - o.runningAt, spawnCall: at.spawned - at.spawn, spawnToReady: at.ready - at.spawned, readyToPrompt: t.askedAt + t.promptMs - at.ready, second, pid: d.pid, memo: done.filter((r) => r.memo).length,
+    big: big.map((r) => ({ what: r.how ?? (/Programs/i.test(r.p) ? 'installed' : 'copy'), at: Math.round(r.at - o.runningAt), ms: Math.round(r.end - r.at), busy: r.busy, cpu: r.cpu, pieces: r.n, thread: r.thread }))
   }
   need(!markers(o).some((m) => /windows-daemon/.test(m)), `marker ${j(markers(o))}`)
+  if (also.copiesError || also.earlyError) v.also = also
   keep('start', v)
   if (rows.start.length <= 8) say(j(v), 'READS', j(done.toSorted((a, b) => b.end - b.at - a.end + a.at).slice(0, 14).map((r) => [r.how ?? (r.memo ? 'known' : 'hash'), r.p.slice(-60), Math.round(r.at - o.runningAt), Math.round(r.end - r.at), r.size]), 6000))
   need(!(await o.quit()).forced, 'the app had to be killed')
@@ -70,6 +72,23 @@ const start = async () => {
     o.destroy(); await sleep(500)
     fs.rmSync(profileDir(o), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
     fs.rmSync(o.ud, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+  }
+}
+
+// ---- why: uncounted. Which way of hashing takes the wait out of the first terminal, with both checks kept
+const why = async () => {
+  need(protection() === (DEFENDER ? 'True' : 'False'), 'Defender is not in the wanted state')
+  for (const arm of ['node', 'bun']) { const o = new Orca(newProfile(arm)); await check(`warm-up ${arm}`, async () => { await o.open(); await o.create('powershell.exe', 120000); right(o, arm); await o.quit(); await o.stopDaemons() }); o.destroy(); await sleep(500) }
+  const ARMS = ['node', 'bun', 'bunbig', 'bunworker', 'bunpar', 'bunearly']
+  for (let i = 0; i < 3; i++) for (const arm of rotate(ARMS, i * 2 + ROUND)) {
+    const o = new Orca(newProfile(kindOf(arm)))
+    await check(`round ${i} ${arm}`, async () => {
+      for (const step of ['new profile', 'warm-up', 'next start', 'next start']) await oneStart(o, arm, step)
+      if (DEFENDER) ps('Set-MpPreference -DisableRealtimeMonitoring $true; Start-Sleep 3; Set-MpPreference -DisableRealtimeMonitoring $false; Start-Sleep 5')
+      script('purge.ps1'); await oneStart(o, arm, 'after a restart')
+    })
+    o.destroy(); await sleep(500)
+    for (const d of [profileDir(o), o.ud]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
   }
 }
 
@@ -360,7 +379,7 @@ const trace = async () => {
       for (const step of ['new profile', 'next start']) {
         const t = await tracer(`${arm}${i}${step[0]}`)
         let a, m
-        try { await o.openTimed(HOOK.replace('MEMO', 'null')); a = await o.create('powershell.exe', 120000); m = await o.ev('globalThis.__lab') } finally { t.end() }
+        try { await o.openTimed(HOOK.replace('MEMO', 'null').replace('MODE', "''")); a = await o.create('powershell.exe', 120000); m = await o.ev('globalThis.__lab') } finally { t.end() }
         right(o, arm)
         const ready = m.marks.find((x) => x[1] === 'ready')?.[0], from = Math.min(ready, a.askedAt), to = a.askedAt + a.promptMs
         const l = await t.report(from, to)
@@ -376,6 +395,6 @@ const which = process.argv[2] === 'provoke' ? ((process.env.CASE = 'provoke'), '
 const r = L.install(process.env.SETUP)
 need(r.exit === 0, j(r))
 say('installed', j(r), 'runtime', fs.statSync(RUNTIME).size, L.sha(RUNTIME), j([L.signature(L.EXE), L.signature(RUNTIME)]))
-await check(`${which} ran to its end`, () => ({ start, memory, typing, stall, hunt, disk, trace })[which]())
+await check(`${which} ran to its end`, () => ({ start, why, memory, typing, stall, hunt, disk, trace })[which]())
 say(`RESULT ${which} good=${L.tally.good} bad=${L.tally.bad}`)
 process.exit(L.tally.bad ? 1 : 0)
