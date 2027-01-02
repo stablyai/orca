@@ -32293,6 +32293,8 @@
       "copyPath": "Copy Path",
       "markRead": "Mark Read",
       "markUnread": "Mark Unread",
+      "unreadOne": "1 unread",
+      "unreadMany": "{{count}} unread",
       "delete": "Delete bot",
       "paused": "Paused",
       "reading": "Reading your message",
