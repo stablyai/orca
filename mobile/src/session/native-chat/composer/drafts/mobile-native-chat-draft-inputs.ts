@@ -322,18 +322,27 @@ export function useMobileComposerFocus(scope: string | null | undefined): {
 export function pruneMobileNativeChatDraftSkills(
   scope: string,
   text: string,
-  sigil: '$' | '/' | readonly ('$' | '/')[] = '$'
+  sigil: '$' | '/' | readonly ('$' | '/')[] = '$',
+  match: 'boundary' | 'substring' = 'boundary'
 ): void {
   const current = readMobileNativeChatDraftInputs(scope)
   if (current.skills.length === 0) {
     return
   }
-  const skills = pickedSkillsInText(
-    text,
-    current.skills,
-    typeof sigil === 'string' ? [sigil] : sigil
-  )
+  const sigils = typeof sigil === 'string' ? [sigil] : sigil
+  const skills =
+    match === 'substring'
+      ? skillsNamedInText(text, current.skills, sigils)
+      : pickedSkillsInText(text, current.skills, sigils)
   if (skills.length !== current.skills.length) {
     updateMobileNativeChatDraftInputs(scope, (current) => ({ ...current, skills }))
   }
+}
+
+function skillsNamedInText(
+  text: string,
+  skills: readonly AgentJournalSkillRef[],
+  sigils: readonly ('$' | '/')[]
+): AgentJournalSkillRef[] {
+  return skills.filter(({ name }) => sigils.some((s) => text.includes(`${s}${name}`)))
 }

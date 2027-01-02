@@ -286,7 +286,7 @@ it('returns the photos and files of a rejected send once each, after ones attach
   act(() => renderer.unmount())
 })
 
-it('keeps a picked scanned slash skill when typing further in an inline question answer', () => {
+it('keeps a picked scanned slash skill across edits before or after in an inline answer', () => {
   const scope = 'host\0workspace\0inline-slash-skill'
   const close = answerInMobileNativeChatBox(scope, 'q1')
   try {
@@ -296,11 +296,22 @@ it('keeps a picked scanned slash skill when typing further in an inline question
       sources: [{ skillFilePath: '/skills/review/SKILL.md' }]
     })
     editMobileNativeChatDraft(scope, '/review check auth')
-    const picks = readMobileNativeChatDraftInputs(scope).skills
-    expect(picks).toEqual([{ name: 'review', path: '/skills/review/SKILL.md' }])
-    expect(sentBotItemCommentSkills('/review check auth', picks, 'claude')).toEqual([
+    expect(readMobileNativeChatDraftInputs(scope).skills).toEqual([
       { name: 'review', path: '/skills/review/SKILL.md' }
     ])
+    editMobileNativeChatDraft(scope, 'p/review')
+    editMobileNativeChatDraft(scope, 'please/review')
+    const glued = readMobileNativeChatDraftInputs(scope).skills
+    expect(glued).toEqual([{ name: 'review', path: '/skills/review/SKILL.md' }])
+    expect(sentBotItemCommentSkills('please/review', glued, 'claude')).toEqual([])
+    editMobileNativeChatDraft(scope, 'please /review')
+    const picks = readMobileNativeChatDraftInputs(scope).skills
+    expect(sentBotItemCommentSkills('please /review', picks, 'claude')).toEqual([
+      { name: 'review', path: '/skills/review/SKILL.md' }
+    ])
+    editMobileNativeChatDraft(scope, 'please /revie')
+    editMobileNativeChatDraft(scope, 'please /review')
+    expect(readMobileNativeChatDraftInputs(scope).skills).toEqual([])
   } finally {
     close()
   }

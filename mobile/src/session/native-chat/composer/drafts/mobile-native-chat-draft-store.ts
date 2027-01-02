@@ -154,7 +154,12 @@ export function setMobileNativeChatDraftText(
   }
   // Send clears and restores are not edits, so a rejected draft keeps its picks.
   if (kind === 'edit' && owner === inBox) {
-    pruneMobileNativeChatDraftSkills(draftKey, next, inBox !== null ? ['$', '/'] : '$')
+    if (inBox !== null) {
+      // Keep inline picks while their sigil+name stays so typing before a pick never drops it.
+      pruneMobileNativeChatDraftSkills(draftKey, next, ['$', '/'], 'substring')
+    } else {
+      pruneMobileNativeChatDraftSkills(draftKey, next, '$')
+    }
   }
   const origin = current?.skillOrigin
   // An adopted prompt can return after an undo or a rejected send.
