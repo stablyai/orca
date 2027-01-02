@@ -7,6 +7,8 @@ import { parseHostFlag } from './execution-host-flag'
 import {
   fetchSshTargetSummaries,
   formatSavedEnvironmentSelector,
+  formatSshTargetEndpoint,
+  listRegisteredSshTargetsById,
   LOCAL_HOST_LIST_NAME
 } from './host-selector-alternatives'
 import { normalizeTypedName } from '#shared/text/typed-name-normalization'
@@ -111,15 +113,27 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       sshTargetsUnread = true
       return { targets: [] }
     })
-    const sshTargets = targets.map((target) => ({
-      kind: 'ssh' as const,
-      name: target.label,
-      id: target.id,
-      selector: `--host ssh:${target.id}`,
-      ...(target.connected === undefined ? {} : { connected: target.connected }),
-      ...(target.connectionStatus ? { connectionStatus: target.connectionStatus } : {}),
-      ...(target.remotePlatform ? { platform: target.remotePlatform } : {})
-    }))
+    // Endpoints are read from the owner inventory; a host that predates the method keeps
+    // the paired-client summary shape with no endpoint column.
+    const registeredById = await listRegisteredSshTargetsById(client)
+    const sshTargets = targets.map((target) => {
+      const registered = registeredById.get(target.id)
+      return {
+        kind: 'ssh' as const,
+        name: target.label,
+        id: target.id,
+        selector: `--host ssh:${target.id}`,
+        ...(registered
+          ? {
+              endpoint: formatSshTargetEndpoint(registered),
+              source: registered.source ?? ('manual' as const)
+            }
+          : {}),
+        ...(target.connected === undefined ? {} : { connected: target.connected }),
+        ...(target.connectionStatus ? { connectionStatus: target.connectionStatus } : {}),
+        ...(target.remotePlatform ? { platform: target.remotePlatform } : {})
+      }
+    })
     // Read the local pairing store without dialing every server, so listing works offline.
     const localStatus = await readLocalHostDescriptor(client)
     const paired = await listEnvironments(getDefaultUserDataPath())
