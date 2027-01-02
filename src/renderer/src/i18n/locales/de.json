@@ -477,6 +477,11 @@
         "settingPath": "Einstellungen › Experimentell › Einheitliche Seitenleiste",
         "close": "Schließen",
         "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut."
+      },
+      "statusTip": {
+        "title": "Threads nach Status gruppieren",
+        "body": "Auf einen Blick sehen, was Aufmerksamkeit braucht und was erledigt ist. Jederzeit in den Thread-Optionen änderbar.",
+        "accept": "Nach Status gruppieren"
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -7356,8 +7361,8 @@
             "b4cdd9314e": "Bildschirm leeren",
             "resetTerminal": "Terminal zurücksetzen",
             "8c17d6786d": "Bereich schließen",
-            "copyTerminalId": "Terminal-ID kopieren",
-            "2cf85a6a55": "Bereichs-ID kopieren",
+            "copyTerminalId": "Terminal-ID",
+            "2cf85a6a55": "Bereichs-ID",
             "06c2b0f043": "Bereichsgrößen angleichen",
             "98bccf4fa2": "Bereich nach unten teilen",
             "20e565d865": "Bereich nach rechts teilen",
@@ -7769,9 +7774,7 @@
             "cb3eadefd2": "Blau",
             "20baa43c05": "Keine",
             "60f958ec75": "Tab anheften",
-            "417722e9c2": "Tab lösen",
-            "splitTerminalRight": "Bereich nach rechts teilen",
-            "splitTerminalDown": "Bereich nach unten teilen"
+            "417722e9c2": "Tab lösen"
           },
           "TabBar": {
             "b1a132357f": "Neuen Tab erstellen",
@@ -7874,13 +7877,10 @@
             "left": "Links",
             "down": "Unten",
             "up": "Oben",
-            "moveToPaneColumn": "Tab in geteilten Bereich verschieben"
+            "moveToPaneColumn": "Geteilter Bereich"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Tab schließen"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Terminal teilen"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Ungelesene Abschlussmeldung eines Agenten"
@@ -25857,7 +25857,11 @@
         "titleLimitHit": "Kontolimit erreicht",
         "titleModelLimitHit": "Limit für {{model}} erreicht",
         "titleUnnamedModelLimitHit": "Modell-Limit erreicht",
-        "titleIsBack": "{{agent}} ist wieder verfügbar",
+        "titleSessionReset": "{{agent}}: Sitzungslimit zurückgesetzt",
+        "titleWeeklyReset": "{{agent}}: Wochenlimit zurückgesetzt",
+        "titleWeeklyModelReset": "{{agent}}: Wochenlimit für das Modell zurückgesetzt",
+        "titleCreditsReset": "{{agent}}: Limit für zusätzliche Nutzung zurückgesetzt",
+        "titleLimitReset": "{{agent}}: Limit zurückgesetzt",
         "backAt": "Wieder da um {{time}}",
         "backOn": "Wieder da: {{time}}",
         "autoAt": "Auto um {{time}}",
@@ -26198,8 +26202,7 @@
         "BrowserTab": {
           "closeOthers": "Andere schließen",
           "muteTab": "Stummschalten",
-          "unmuteTab": "Ton aktivieren",
-          "moveToSplit": "In geteilten Bereich verschieben"
+          "unmuteTab": "Ton aktivieren"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "Andere schließen"
@@ -26485,11 +26488,11 @@
     "terminalPane": {
       "TerminalContextMenu": {
         "copyId": "ID kopieren",
-        "copySessionId": "Sitzungs-ID kopieren",
+        "copySessionId": "Sitzungs-ID",
         "copySessionIdSuccess": "Sitzungs-ID kopiert",
         "copySessionIdError": "Sitzungs-ID konnte nicht kopiert werden",
         "copySessionIdUnavailable": "Keine Sitzungs-ID zum Kopieren",
-        "copyOrcaSessionId": "Orca-Sitzungs-ID kopieren",
+        "copyOrcaSessionId": "Orca-Sitzungs-ID",
         "orcaSessionIdTooltip": "Orcas ID für diesen Agenten, getrennt von der eigenen Sitzungs-ID der Agenten-CLI. Agenten verwenden sie, um sich über Orca gegenseitig anzusprechen.",
         "orcaSessionIdCopied": "Orca-Sitzungs-ID kopiert",
         "orcaSessionIdCopyFailed": "Orca-Sitzungs-ID konnte nicht kopiert werden"
@@ -26697,7 +26700,11 @@
         "bareGitHubReferencesCopy": "Issues und Pull Requests des Projekts öffnen. owner/repo#123 und vollständige URLs bleiben immer verlinkt.",
         "bareGitHubReferencesSearchNumber": "Issue-Nummer",
         "bareGitHubReferencesSearchAutolink": "Autolink",
-        "bareGitHubReferencesSearchPreview": "Vorschau"
+        "bareGitHubReferencesSearchPreview": "Vorschau",
+        "promptHistoryTitle": "Prompt-Verlauf",
+        "promptHistoryCopy": "Behält deine letzten 50 Prompts aus neuen Chats auf diesem Gerät. Beim Ausschalten werden sie gelöscht.",
+        "promptHistorySearchRecent": "letzte Prompts",
+        "promptHistorySearchPrivacy": "Datenschutz"
       },
       "voice": {
         "setupFailed": "Das Diktat konnte nicht eingerichtet werden.",
@@ -37016,6 +37023,7 @@
     "noMatches": "Keine Sprache entspricht „{{query}}“.",
     "managePacks": "In Plugins durchsuchen",
     "builtIn": "Integriert",
+    "officialPacks": "Offizielle Sprachpakete",
     "coverage": "{{percent}} % übersetzt",
     "installing": "Wird installiert…",
     "changing": "Wird geändert…",
@@ -37697,8 +37705,8 @@
     "claimFailed": "Schwebendes Terminal konnte nicht in dieses Fenster verschoben werden."
   },
   "tabWindow": {
-    "moveToNewWindow": "In neues Fenster verschieben",
-    "moveToWindow": "In Fenster verschieben",
+    "moveToNewWindow": "Neues Fenster",
+    "moveToWindow": "Fenster",
     "moveGroupToNewWindow": "Gruppe in neues Fenster verschieben",
     "moveGroupToWindow": "Gruppe in Fenster verschieben",
     "busy": "Dieser Arbeitsbereich wird bereits zwischen Fenstern verschoben.",
@@ -38254,16 +38262,33 @@
     "chooseDraftHost": "Vor dem Senden einen Host für diesen Entwurf auswählen.",
     "hostChanged": "Dieser Host hat sich geändert. Vor dem Senden erneut einen Host auswählen.",
     "hostNeedsProject": "Projekt erforderlich",
-    "hostUnavailable": "Dieser Host ist nicht verfügbar. Einen anderen Host auswählen."
+    "hostUnavailable": "Dieser Host ist nicht verfügbar. Einen anderen Host auswählen.",
+    "promptHistory": {
+      "clear": "Prompt-Verlauf löschen",
+      "turnOff": "Prompt-Verlauf ausschalten",
+      "label": "Letzte Prompts",
+      "search": "Letzte Prompts durchsuchen",
+      "noMatches": "Keine passenden Prompts",
+      "copy": "Prompt kopieren",
+      "remove": "Aus dem Verlauf entfernen",
+      "cleared": "Prompt-Verlauf gelöscht",
+      "undo": "Rückgängig",
+      "turnedOff": "Prompt-Verlauf ist ausgeschaltet",
+      "turnedOffDetail": "Gespeicherte Prompts wurden gelöscht. Wieder einschalten unter Einstellungen > Chat und Sprache > Chat-Oberfläche.",
+      "options": "Optionen für den Prompt-Verlauf",
+      "changeFailed": "Prompt-Verlauf konnte nicht geändert werden",
+      "removed": "Prompt aus dem Verlauf entfernt"
+    }
   },
   "tabMove": {
+    "moveTo": "Verschieben nach…",
     "busy": "Dieser Tab wird noch gestartet. Versuche es gleich noch einmal.",
     "stays": "Dieser Tab gehört zu seinem Arbeitsbereich.",
     "unsaved": "Speichere diese Datei, bevor du sie in ein anderes Fenster verschiebst.",
     "alreadyOpen": "Diese Datei ist in diesem Arbeitsbereich bereits geöffnet.",
     "failed": "Der Tab konnte nicht in diesen Arbeitsbereich verschoben werden.",
     "otherHost": "Tabs können nur zwischen Arbeitsbereichen auf demselben Host verschoben werden.",
-    "menuItem": "In Arbeitsbereich verschieben"
+    "menuItem": "Arbeitsbereich"
   },
   "pullRequestSidebar": {
     "changes": "Änderungen",

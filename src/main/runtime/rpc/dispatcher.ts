@@ -23,6 +23,7 @@ import { keepReadRunActedOn } from './dispatch/keep-read-run'
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
+import { actingShareScopeOf } from '../../bots/team-share/teammate-view-caller'
 import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/desktop-browser-bridge-requester'
 import { dispatchInAgentTab } from './dispatch/agent-tab-dispatch'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
@@ -353,7 +354,8 @@ export class RpcDispatcher {
           context.clientKind === 'mobile' &&
             context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
             MOBILE_TASK_FILE_METHODS.has(request.method),
-          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence)
+          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence),
+          actingShareScopeOf(context.callerScope)?.accountId
         )
       }
     )

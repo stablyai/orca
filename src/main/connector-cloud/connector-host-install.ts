@@ -11,9 +11,10 @@ import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccountCloudCall } from './connector-token-mint'
 import { BotTeamEveryone } from '../bots/team-share/bot-team-everyone'
 import { endBotShare } from '../bots/team-share/end-bot-share'
+import { registerTeamBotReportsSettled } from '../shutdown-hooks/core-shutdown-hooks'
 import { askForTeam } from '../bots/team-share/team-list-read'
 import { withTeamOffers } from '../bots/team-share/team-offers'
-import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import { botAccessHost } from '../bots/access/bot-access-host'
 import {
   botAccessSeenFile,
@@ -227,6 +228,14 @@ export function installConnectorHost({
   stops.push(onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots, () => avatars.changed()))
   if (connector) {
     stops.push(connector.onBack((why) => avatars.retryOwed(why)))
+    stops.push(
+      connector.onBack((why) => {
+        // Each healthy poll says 'answered': that would cut a wait the cloud asked for short.
+        if (why !== 'answered') {
+          void runtime.parts.bots.teamBotReports.send()
+        }
+      })
+    )
   }
   avatars.changed()
   const teamEveryone = new BotTeamEveryone({
@@ -245,6 +254,10 @@ export function installConnectorHost({
   runtime.parts.bots.botTeamEveryone = teamEveryone
   teamEveryone.start()
   stops.push(() => teamEveryone.stop())
+  registerTeamBotReportsSettled(() => runtime.parts.bots.teamBotReports.settled())
+  void runtime.parts.bots.teamBotReports.send()
+  stops.push(onTeamSharingSwitched(() => void runtime.parts.bots.teamBotReports.send()))
+  stops.push(() => runtime.parts.bots.teamBotReports.stop())
   // The host's store of Request access asks for its bots: their list, and the phones' push of new ones.
   const accessWatch = createBotAccessRequestWatch({
     ...botAccessHost(runtime),
@@ -295,10 +308,20 @@ export function installConnectorHost({
     run: (automationId, event, gate) =>
       runtime.parts.commands.automations.runForEvent(automationId, event, gate)
   }
+  const turnsAway = (botId: string) => runtime.parts.bots.records.departures.turnsAway(botId)
+  runtime.parts.bots.onBotsWritten(() => {
+    for (const botId of store.parts.bots.getGoneBots()) {
+      const { telegramHost, larkHost, chatAppHostLifecycle } = runtime.parts.bots
+      telegramHost?.leaveBot(botId)
+      larkHost?.leaveBot(botId)
+      chatAppHostLifecycle?.leaveBot(botId)
+    }
+  })
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,
       getBots: () => store.getBots(),
+      turnsAway,
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       updateBot: (id, updater) => runtime.parts.bots.records.update(id, updater),
@@ -318,6 +341,7 @@ export function installConnectorHost({
     deps: {
       userDataPath,
       getBots: () => store.getBots(),
+      turnsAway,
       seam: () => runtime.parts.bots.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
       messageTriggers,

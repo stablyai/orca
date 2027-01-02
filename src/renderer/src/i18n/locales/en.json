@@ -493,6 +493,11 @@
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
         "failed": "Could not save the new sidebar. Try again."
+      },
+      "statusTip": {
+        "title": "Group threads by status",
+        "body": "See at a glance what needs you and what’s done. Change it anytime in Thread options.",
+        "accept": "Group by status"
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -7372,8 +7377,8 @@
             "b4cdd9314e": "Clear Screen",
             "resetTerminal": "Reset Terminal",
             "8c17d6786d": "Close Pane",
-            "copyTerminalId": "Copy Terminal ID",
-            "2cf85a6a55": "Copy Pane ID",
+            "copyTerminalId": "Terminal ID",
+            "2cf85a6a55": "Pane ID",
             "06c2b0f043": "Equalize Panes",
             "98bccf4fa2": "Split Pane Down",
             "20e565d865": "Split Pane Right",
@@ -7785,9 +7790,7 @@
             "cb3eadefd2": "Blue",
             "20baa43c05": "None",
             "60f958ec75": "Pin Tab",
-            "417722e9c2": "Unpin Tab",
-            "splitTerminalRight": "Split Pane Right",
-            "splitTerminalDown": "Split Pane Down"
+            "417722e9c2": "Unpin Tab"
           },
           "TabBar": {
             "b1a132357f": "New tab",
@@ -7890,13 +7893,10 @@
             "left": "Left",
             "down": "Down",
             "up": "Up",
-            "moveToPaneColumn": "Move Tab to Split"
+            "moveToPaneColumn": "Split"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "Close tab"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "Split terminal"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "Unread agent completion"
@@ -25271,7 +25271,11 @@
         "titleLimitHit": "Account limit hit",
         "titleModelLimitHit": "{{model}} limit hit",
         "titleUnnamedModelLimitHit": "Model limit hit",
-        "titleIsBack": "{{agent}} is back",
+        "titleSessionReset": "{{agent}}'s session limit has reset",
+        "titleWeeklyReset": "{{agent}}'s weekly limit has reset",
+        "titleWeeklyModelReset": "{{agent}}'s weekly model limit has reset",
+        "titleCreditsReset": "{{agent}}'s extra usage limit has reset",
+        "titleLimitReset": "{{agent}}'s limit has reset",
         "backAt": "Back at {{time}}",
         "backOn": "Back {{time}}",
         "autoAt": "Auto at {{time}}",
@@ -26214,7 +26218,6 @@
           "regenerateTitleFailed": "Couldn't regenerate tab title"
         },
         "BrowserTab": {
-          "moveToSplit": "Move to split",
           "closeOthers": "Close others",
           "muteTab": "Mute",
           "unmuteTab": "Unmute"
@@ -26502,11 +26505,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "Copy Session ID",
+        "copySessionId": "Session ID",
         "copySessionIdSuccess": "Session ID copied",
         "copySessionIdError": "Unable to copy session ID",
         "copySessionIdUnavailable": "No session ID to copy",
-        "copyOrcaSessionId": "Copy Orca Session ID",
+        "copyOrcaSessionId": "Orca Session ID",
         "orcaSessionIdTooltip": "Orca's ID for this agent, separate from the agent CLI's own session ID. Agents use it to refer to each other through Orca.",
         "orcaSessionIdCopied": "Orca session ID copied",
         "orcaSessionIdCopyFailed": "Unable to copy Orca session ID",
@@ -26719,7 +26722,11 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "promptHistoryTitle": "Prompt history",
+        "promptHistoryCopy": "Keep your last 50 new-chat prompts on this device. Turning it off deletes them.",
+        "promptHistorySearchRecent": "recent prompts",
+        "promptHistorySearchPrivacy": "privacy"
       },
       "voice": {
         "setupFailed": "Could not set up dictation.",
@@ -37598,8 +37605,8 @@
     "claimFailed": "Could not move floating terminal to this window."
   },
   "tabWindow": {
-    "moveToNewWindow": "Move to New Window",
-    "moveToWindow": "Move to Window",
+    "moveToNewWindow": "New Window",
+    "moveToWindow": "Window",
     "moveGroupToNewWindow": "Move Group to New Window",
     "moveGroupToWindow": "Move Group to Window",
     "busy": "This workspace is already moving between windows.",
@@ -38261,16 +38268,33 @@
       "notSent": "Orca on {{host}} is updated, but your task wasn't sent. Check the choices under it, then send it."
     },
     "alwaysStartNew": "Always start in a new workspace?",
-    "alwaysStartLast": "Always start in your last workspace?"
+    "alwaysStartLast": "Always start in your last workspace?",
+    "promptHistory": {
+      "clear": "Clear prompt history",
+      "turnOff": "Turn off prompt history",
+      "label": "Recent prompts",
+      "search": "Search recent prompts",
+      "noMatches": "No matching prompts",
+      "copy": "Copy prompt",
+      "remove": "Remove from history",
+      "cleared": "Prompt history cleared",
+      "undo": "Undo",
+      "turnedOff": "Prompt history is off",
+      "turnedOffDetail": "Saved prompts were deleted. Turn it back on in Settings > Chat & voice > Chat UI.",
+      "options": "Prompt history options",
+      "changeFailed": "Couldn't change your prompt history",
+      "removed": "Prompt removed from history"
+    }
   },
   "tabMove": {
+    "moveTo": "Move to…",
     "busy": "This tab is still starting. Try again in a moment.",
     "stays": "This tab belongs to its workspace.",
     "unsaved": "Save this file before moving it to another window.",
     "alreadyOpen": "This file is already open in that workspace.",
     "failed": "Could not move the tab to that workspace.",
     "otherHost": "Tabs can only move between workspaces on the same host.",
-    "menuItem": "Move to Workspace"
+    "menuItem": "Workspace"
   },
   "pullRequestSidebar": {
     "changes": "Changes",
