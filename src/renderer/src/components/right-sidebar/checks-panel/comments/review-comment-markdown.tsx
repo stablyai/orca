@@ -37,7 +37,11 @@ import {
 import React from 'react'
 import type { Components } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { compactCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
+import {
+  compactCommentMarkdownComponents,
+  documentCommentMarkdownComponents
+} from '@/components/comment-markdown/comment-markdown-element-renderers'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import {
   isMermaidPre,
   renderMermaidFence
@@ -110,8 +114,13 @@ const components: Components = {
   },
   picture: ({ children }) => <>{children}</>,
   source: () => null,
-  img: ({ src, alt }) => {
-    // Substitute local icons; review comments must not gain a remote-image fetch path.
+  // Today's list must not gain a remote-image fetch path.
+  img: reviewCommentImage(CompactImage)
+}
+
+/** Draws a review bot's own icons locally and hands every other picture to `Image`. */
+function reviewCommentImage(Image: Components['img']): Components['img'] {
+  return ({ src, alt }) => {
     const name = src
       ?.match(
         /^https:\/\/storage\.googleapis\.com\/coderabbit_public_assets\/review-comment-icons-v1\/([a-z0-9-]+)\.svg$/
@@ -122,7 +131,7 @@ const components: Components = {
       ? (icons.get(name) ?? (severity ? severityIcons.get(severity) : undefined))
       : undefined
     if (!Icon) {
-      return CompactImage ? <CompactImage src={src} alt={alt} /> : null
+      return Image ? <Image src={src} alt={alt} /> : null
     }
 
     const color =
@@ -152,4 +161,11 @@ export const reviewCommentMarkdown: CommentMarkdownExtension = {
   remarkPlugins: [],
   sanitizeAttributes: {},
   components
+}
+
+const { picture, source } = components
+/** For the full-size comment card, which shows pictures as the pull request page does. */
+export const reviewCommentDocumentMarkdown: CommentMarkdownExtension = {
+  ...gitHubEmojiMarkdown,
+  components: { picture, source, img: reviewCommentImage(documentCommentMarkdownComponents.img) }
 }

@@ -1,4 +1,5 @@
 import React from 'react'
+import { createPortal } from 'react-dom'
 import { SmilePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -39,13 +40,21 @@ function reactionCountLabel(count: number, reaction: string, t: Translate = tran
   })
 }
 
+function PickerTooltip(props: { slot?: Element | null; children: React.ReactNode }) {
+  const tooltip = props.slot === null ? null : <Tooltip>{props.children}</Tooltip>
+  return props.slot ? createPortal(tooltip, props.slot) : tooltip
+}
+
 export function CommentReactions({
   reactions,
   className,
+  pickerSlot,
   onReactionChange
 }: {
   reactions?: GitHubReaction[]
   className?: string
+  /** Draws the Add reaction button there instead of after the counts; null until it mounts. */
+  pickerSlot?: Element | null
   onReactionChange?: (
     content: GitHubReactionContent,
     reacted: boolean
@@ -130,26 +139,25 @@ export function CommentReactions({
       ))}
       {onReactionChange ? (
         <Popover open={open} onOpenChange={(nextOpen) => !pendingContent && setOpen(nextOpen)}>
-          <Tooltip>
+          <PickerTooltip slot={pickerSlot}>
             <TooltipTrigger asChild>
               <PopoverTrigger asChild>
                 <Button
                   ref={addReactionButtonRef}
                   type="button"
-                  variant="ghost"
+                  variant={pickerSlot ? 'muted-field-icon' : 'ghost-muted-strong'}
                   size="icon-xs"
                   aria-disabled={pendingContent !== null}
-                  className="text-muted-foreground hover:text-foreground"
                   aria-label={pickerLabel}
                 >
-                  <SmilePlus className="size-3.5" />
+                  <SmilePlus className={pickerSlot ? 'size-4' : 'size-3.5'} />
                 </Button>
               </PopoverTrigger>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={4}>
               {pickerLabel}
             </TooltipContent>
-          </Tooltip>
+          </PickerTooltip>
           <PopoverContent
             align="start"
             side="top"
