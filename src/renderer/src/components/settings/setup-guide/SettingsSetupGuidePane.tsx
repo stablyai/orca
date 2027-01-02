@@ -7,14 +7,11 @@ import type { FeatureWallSetupStepId } from '#shared/feature-education/explore/f
 import { FeatureWallSetupChecklist } from '../../feature-wall/setup/FeatureWallSetupChecklist'
 import { useSetupGuideProgress } from '../../setup-guide/use-setup-guide-progress'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import type { PreflightCardStatuses } from '@/components/integrations/source-control/source-control-preflight-card-status'
 
 export function SettingsSetupGuidePane({
-  hostScope,
-  pickedPreflight
+  hostScope
 }: {
   hostScope?: SettingsHostScope
-  pickedPreflight?: PreflightCardStatuses
 }): React.JSX.Element {
   const setupSteps = useMemo(() => getFeatureWallSetupSteps(), [])
   const [orchestrationSkillInstalled, setOrchestrationSkillInstalled] = useState(false)
@@ -22,8 +19,7 @@ export function SettingsSetupGuidePane({
   const progress = useSetupGuideProgress(
     true,
     orchestrationSkillInstalled,
-    browserUseSkillInstalled,
-    pickedPreflight
+    browserUseSkillInstalled
   )
   const [userSelectedStepId, setUserSelectedStepId] = useState<FeatureWallSetupStepId | null>(null)
   // Follow the first unfinished step until the user picks one.
@@ -40,7 +36,6 @@ export function SettingsSetupGuidePane({
       <FeatureWallSetupChecklist
         layout="embedded"
         hostScope={hostScope}
-        pickedPreflight={pickedPreflight}
         activeStep={activeStep}
         progress={progress}
         onSelectStep={handleSelectStep}

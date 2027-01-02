@@ -142,8 +142,8 @@ function SettingsNavigation({
   browseLabel: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const setupGuideProgress = useSettingsSetupGuideProgress()
   const { model, interactions, navigation, actions, view } = context
-  const setupGuideProgress = useSettingsSetupGuideProgress(model.defaultHostPreflight)
   const { compact, navigationOpen, setNavigationOpen, browseButtonRef, searchInputRef } =
     interactions
   const closeNavigation = (): void => {

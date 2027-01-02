@@ -46,8 +46,6 @@ import {
   removeSettingsProjectFromAllHosts
 } from '../navigation/settings-project-list'
 import { resolveSettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import { isSameHost } from '@/components/integrations/task-trackers/integration-card-connection'
-import { usePickedPreflightCardStatuses } from '@/components/integrations/source-control/source-control-preflight-card-status'
 import { useSettingsHostNavigation } from '../host-scope/use-settings-host-navigation'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
@@ -222,14 +220,6 @@ export function useSettingsStoreModel() {
   )
   // For pages without a Host menu, where a picked host must not count.
   const defaultHostScope = useMemo(() => resolveHostScope(null), [resolveHostScope])
-  // Read here so the checklist's tick, cards and sidebar count share one answer.
-  const storePreflightHost = useAppStoreKey('preflightStatusHost')
-  const storeReadsDefaultHost =
-    defaultHostScope.available &&
-    (!storePreflightHost || isSameHost(storePreflightHost.target, defaultHostScope.target))
-  const defaultHostPreflight = usePickedPreflightCardStatuses(
-    isWebClient || storeReadsDefaultHost ? undefined : defaultHostScope
-  )
   // Web clients use their serving host and cannot offer host selection.
   const settingsHostScope = useMemo(
     () => resolveHostScope(isWebClient ? null : settingsHostChoice),
@@ -321,7 +311,6 @@ export function useSettingsStoreModel() {
     optInOnlyExperimentRows,
     runtimeEnvironments,
     defaultHostScope,
-    defaultHostPreflight,
     settingsHostScope,
     nativeAccounts,
     releaseNativeAccounts,

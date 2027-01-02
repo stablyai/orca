@@ -35,7 +35,6 @@ import {
 } from './setup-script-probe-cache'
 import { localPreflightContextKey } from '../../runtime/hosts/preflight/local-preflight-context-key'
 import { appStoreActions } from '@/store/actions'
-import type { PreflightCardStatuses } from '@/components/integrations/source-control/source-control-preflight-card-status'
 
 const SETUP_SCRIPT_PROBE_SETTLE_TIMEOUT_MS = 15_000
 
@@ -52,9 +51,7 @@ function orderGitReposForProbe(repos: readonly Repo[], activeRepoId: string | nu
 export function useSetupGuideProgress(
   shouldRefreshCoreState: boolean,
   orchestrationSkillInstalled: boolean,
-  browserUseSkillInstalled: boolean,
-  /** Code hosts of the host the page shows, when that is not the active workspace's. */
-  pickedPreflight?: PreflightCardStatuses
+  browserUseSkillInstalled: boolean
 ): FeatureWallSetupProgress {
   const settings = useAppStoreKey('settings')
   const featureInteractions = useAppStoreKey('featureInteractions')
@@ -186,16 +183,7 @@ export function useSetupGuideProgress(
     jiraStatusContextKey,
     providerRuntimeContextKey
   })
-  const pickedCodeHosts = pickedPreflight?.unavailable ? undefined : pickedPreflight?.statuses
-  const hasConnectedTaskSource = pickedPreflight
-    ? taskSourceStatus.trackerProviderName !== null ||
-      pickedCodeHosts?.ghStatus === 'connected' ||
-      pickedCodeHosts?.glabStatus === 'connected'
-    : taskSourceStatus.trackerConnected
-  const checkingTaskSources = pickedPreflight
-    ? !hasConnectedTaskSource &&
-      (taskSourceStatus.trackerChecking || pickedCodeHosts?.ghStatus === 'checking')
-    : taskSourceStatus.checking
+  const hasConnectedTaskSource = taskSourceStatus.trackerConnected
   const gitRepoCount = gitRepos.length
   const currentSetupScriptProbe = getCurrentSetupScriptProbeState(
     setupScriptProbe,
@@ -205,7 +193,7 @@ export function useSetupGuideProgress(
     refreshEnabled: shouldRefreshCoreState,
     settingsLoaded: settings !== null,
     // Any usable task provider settles this capability group; unrelated stale checks must not hide progress.
-    preflightStatusChecked: !checkingTaskSources,
+    preflightStatusChecked: !taskSourceStatus.checking,
     linearStatusChecked: true,
     jiraStatusChecked: true,
     browserUseSkillDiscoveryLoading: !browserUseBlocked && detectedBrowserUseSkillLoading,
