@@ -103,6 +103,18 @@ If a turn fails in a linked Slack thread, the thread can offer **Resume** to ret
 
 You can forget a workspace's token at any time. Bots already in Slack stay there; new bots need a new token. Removing the Slack connector stops new work from Slack. It does not delete the app in Slack.
 
+### If Slack asks about Orca
+
+In some workspaces that are new to Orca, Slack asks about an app called **Orca** instead of the bot. Allow it once, and Orca adds this bot and your later ones by itself. This needs Orca 1.4.320 or newer and is reaching new workspaces gradually. Bots already in Slack stay as they are.
+
+- **No approval needed:** select **Allow** in Slack. Orca then adds your bot.
+- **An admin has to approve:** submit the request in Slack. Once the admin has approved it, return to the bot's Slack setup in Orca, select **Continue in Slack** and then **Allow**.
+- **Colleagues:** each of them allows **Orca** once for their own bots. The admin doesn't approve **Orca** again.
+
+If a bot still needs its own approval, select **Ask your admin** in Orca. Once they have approved it, select **Check again**. If Orca shows **Continue setup** instead, select that and submit the request in Slack. If your admin doesn't want the **Orca** app at all, use **Connect only** with your bot's name in the setup. That bot is then approved by itself.
+
+**For Slack admins:** in the request, choose **Approve & Enable Auto-Install** to approve your team's Orca bots all at once. Otherwise Slack asks you about every bot. If you set up Orca yourself or want to change this later, open **Installed Apps → Orca → Manage → Manage permissions** in Slack, tick **Allow this app to install managed agent apps** and save.
+
 ## Discord
 
 Each bot answers in Discord channels, threads and direct messages through the Orca app, replying with its own name and picture. When someone mentions `@Orca` in a channel (or `@Orca <handle>` to pick a bot directly), the bot starts working on its computer and answers in a thread; follow-ups inside the thread continue the conversation. Direct messages reply in the DM conversation.
