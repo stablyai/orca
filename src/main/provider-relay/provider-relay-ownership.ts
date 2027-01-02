@@ -165,6 +165,34 @@ export function providerRelayStartsCovered(instances: ReadonlySet<string | null>
   return true
 }
 
+/** Counts only, for diagnostics: the starts `providerRelayStartsCovered` rejects. */
+export function providerRelayUncoveredStarts(instances: ReadonlySet<string | null>): {
+  starts: number
+  withoutIdentity: number
+  relays: number
+  pendingSpawns: number
+  startsWithUnansweredSpawn: number
+} {
+  const summary = {
+    starts: 0,
+    withoutIdentity: 0,
+    relays: 0,
+    pendingSpawns: 0,
+    startsWithUnansweredSpawn: 0
+  }
+  for (const [instance, start] of starts ?? []) {
+    if (instance && instances.has(instance)) {
+      continue
+    }
+    summary.starts++
+    summary.withoutIdentity += instance ? 0 : 1
+    summary.relays += start.relays.size
+    summary.pendingSpawns += start.spawning
+    summary.startsWithUnansweredSpawn += start.unansweredSpawn ? 1 : 0
+  }
+  return summary
+}
+
 /** The same daemon atomically fenced spawns and proved it held no relay. */
 export function settleRetiredProviderRelayStart(instance: string): void {
   starts?.delete(instance)
