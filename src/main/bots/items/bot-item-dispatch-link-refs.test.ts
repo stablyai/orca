@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { inProcessWorker } from '../../worker-threads/in-process-worker.test-fixture'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
+import { readBotItemsOfDispatches } from './bot-item-dispatch-items'
 import type { BotItemBotActor } from './bot-items-input'
 import { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
 import { closeBotsDbStores, handleBotsDbRequest } from '../db-worker/bots-db-worker-entry'
@@ -49,5 +50,15 @@ describe('trackDispatchLinks', () => {
     await tracked.remote.linkStartedWorker(uid, 'd-concurrent', { botId: 'b1', chatId: 'c1' })
 
     expect([...(await load)].sort()).toEqual(['d-concurrent', 'd-stored'])
+  })
+
+  it('names a linked Dispatch to its own bot only', async () => {
+    const tracked = openTracked()
+    await addItem(tracked, ['d1'])
+
+    expect(await readBotItemsOfDispatches(tracked, 'b1', ['d1', 'd2'])).toEqual(
+      new Map([['d1', { number: 1, title: 'Ship it' }]])
+    )
+    expect(await readBotItemsOfDispatches(tracked, 'b2', ['d1'])).toEqual(new Map())
   })
 })

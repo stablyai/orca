@@ -297,6 +297,27 @@ export class BotItemsReads {
       }))
   }
 
+  /** The number and title of each of these items `botId` owns, for its worker rows' tags. */
+  tagFacts(
+    botId: string,
+    uids: readonly string[]
+  ): { uid: string; number: number; title: string }[] {
+    if (uids.length === 0) {
+      return []
+    }
+    return this.db
+      .prepare(
+        `SELECT uid, number, title FROM items
+           WHERE owner_bot_id = ? AND uid IN (SELECT value FROM json_each(?))`
+      )
+      .all(botId, JSON.stringify(uids))
+      .map((row) => ({
+        uid: text(row, 'uid'),
+        number: Number(row.number),
+        title: text(row, 'title')
+      }))
+  }
+
   /** The close each item's `closedAt` names: who made it, and whom its chat acted for when it says.
    *  Seeks each by item and time on the status-event index, so later events never grow the read. */
   closes(items: readonly { uid: string; closedAt: number }[]): Record<string, BotItemClose> {

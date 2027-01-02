@@ -36761,6 +36761,10 @@
       "share": "Share chat",
       "failed": "Couldn't change who this chat is shared with",
       "ended": "“{{title}}” is no longer shared with you."
+    },
+    "workers": {
+      "itemBelongs": "Belongs to item {{number}}: {{title}}",
+      "itemLine": "Item #{{number}} · {{title}}"
     }
   },
   "plugins": {

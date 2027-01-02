@@ -10,6 +10,7 @@ import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
 import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import { WorktreeCardLineActivity } from './worktree-card-line-activity'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { lineIdentityNotes } from '../identity/worktree-card-title-display'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
@@ -321,8 +322,9 @@ export function identityHoverContent(
   card: WorktreeCardController,
   {
     branchName,
-    workspaceTitle
-  }: { branchName: string | undefined; workspaceTitle: string | undefined }
+    workspaceTitle,
+    t
+  }: { branchName: string | undefined; workspaceTitle: string | undefined; t: Translate }
 ) {
   const { worktree, repo, affiliateListMode, hoverIssue, hoverReview, workspacePorts } = card
   return {
@@ -342,7 +344,7 @@ export function identityHoverContent(
     branchName,
     workspaceTitle,
     titleTab: card.tab?.tab,
-    identityNotes: card.compactLine ? lineIdentityNotes(card) : undefined,
+    identityNotes: card.compactLine ? lineIdentityNotes(card, t) : undefined,
     renameFrom: card.lineTask ? worktree.displayName : undefined,
     workspaceTitleRenameDisabled: card.isDeleting || affiliateListMode,
     detailsAfter:
@@ -401,12 +403,13 @@ export function WorktreeCardIdentityHover({
   closed?: boolean
   children: React.ReactElement<React.RefAttributes<HTMLElement>>
 }): React.JSX.Element {
+  const t = useTranslate()
   const identityRef = React.useRef<HTMLElement>(null)
   const ref = useComposedRefs(children.props.ref, identityRef)
   const hoverControl = card.detailsHoverControl
   return (
     <WorktreeCardDetailsHover
-      {...identityHoverContent(card, { branchName, workspaceTitle })}
+      {...identityHoverContent(card, { branchName, workspaceTitle, t })}
       hoverControl={{
         ...hoverControl,
         handleHoverOpenChange: (open) => {

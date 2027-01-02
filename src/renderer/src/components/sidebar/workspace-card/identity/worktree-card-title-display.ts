@@ -79,10 +79,24 @@ export function getWorktreeCardTitleDisplay({
 }
 
 /** A worker's latest instruction may differ from the task shown in the sidebar. */
-export function lineIdentityNotes({
-  visibleCardTitle: title,
-  lineTask
-}: Pick<WorktreeCardController, 'visibleCardTitle' | 'lineTask'>): string[] {
+export function lineIdentityNotes(
+  {
+    visibleCardTitle: title,
+    lineTask
+  }: Pick<WorktreeCardController, 'visibleCardTitle' | 'lineTask'>,
+  t: Translate
+): string[] {
+  const item = lineTask?.item
   const task = lineTask?.latest ?? lineTask?.title
-  return task && task !== title ? [task] : []
+  return [
+    ...(item
+      ? [
+          t('bots.workers.itemLine', 'Item #{{number}} · {{title}}', {
+            number: item.number,
+            title: item.title
+          })
+        ]
+      : []),
+    ...(task && task !== title ? [task] : [])
+  ]
 }

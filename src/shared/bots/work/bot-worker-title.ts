@@ -3,7 +3,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import type { Worktree } from '../../worktree/types'
 import { clipActivityTitle } from './bot-activity-recorded-workers'
-import type { BotWorkspaceTask } from '../chat-tree/bot-chat-tree'
+import type { BotWorkspaceItem, BotWorkspaceTask } from '../chat-tree/bot-chat-tree'
 import type { BotChatTreePlaced } from '../chat-tree/bot-chat-tree-model'
 import { botDispatchHost, botWorkspaceHostKey } from '../workspaces/bot-workspace-chats'
 
@@ -16,11 +16,19 @@ const workerKeyOf = (dispatch: BotChatTreePlaced['dispatch']): string =>
 /** Each workspace's task, keyed as `workspaceChatsByHost` is. `exists` answers for this host's own workspaces. */
 export function botWorkspaceTasks(
   placed: readonly BotChatTreePlaced[],
-  exists: (worktreeId: string) => boolean = () => true
+  exists: (worktreeId: string) => boolean = () => true,
+  items: ReadonlyMap<string, BotWorkspaceItem> = new Map()
 ): Record<string, BotWorkspaceTask> {
   type Titled = BotChatTreePlaced['dispatch'] & { title: string }
   const newest = new Map<string, Titled>()
   const firstOfWorker = new Map<string, Titled>()
+  const linkedOfWorker = new Map<string, BotChatTreePlaced['dispatch']>()
+  for (const { dispatch } of placed) {
+    const linked = linkedOfWorker.get(workerKeyOf(dispatch))
+    if (items.has(dispatch.id) && (!linked || startOf(dispatch) > startOf(linked))) {
+      linkedOfWorker.set(workerKeyOf(dispatch), dispatch)
+    }
+  }
   for (const { dispatch } of placed) {
     const { worktreeId, title } = dispatch
     if (!worktreeId || !title) {
@@ -46,11 +54,13 @@ export function botWorkspaceTasks(
   return Object.fromEntries(
     [...newest].map(([key, latest]) => {
       const { title } = firstOfWorker.get(workerKeyOf(latest)) ?? latest
+      const item = items.get(linkedOfWorker.get(workerKeyOf(latest))?.id ?? '')
       return [
         key,
         {
           title: clipActivityTitle(title),
-          ...(latest.title === title ? {} : { latest: clipActivityTitle(latest.title) })
+          ...(latest.title === title ? {} : { latest: clipActivityTitle(latest.title) }),
+          ...(item ? { item: { number: item.number, title: clipActivityTitle(item.title) } } : {})
         }
       ]
     })
