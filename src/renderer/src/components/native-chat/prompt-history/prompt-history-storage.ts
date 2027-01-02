@@ -9,7 +9,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export const MAX_SENT_PROMPTS = 50
+const MAX_SENT_PROMPTS = 50
 
 export type SentPrompt = {
   readonly id: string

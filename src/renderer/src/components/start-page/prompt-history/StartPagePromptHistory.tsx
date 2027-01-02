@@ -143,7 +143,7 @@ export function StartPagePromptHistory({
                     aria-label={label}
                     className="pointer-coarse:size-11"
                   >
-                    <History className="size-3.5" />
+                    <History className="size-3.5 text-chat-foreground-faint" />
                   </Button>
                 </PopoverTrigger>
               </ContextMenuTrigger>
