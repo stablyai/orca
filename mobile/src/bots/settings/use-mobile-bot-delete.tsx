@@ -18,9 +18,6 @@ import { botFailureMessage } from '../core/bot-failure-message'
 import { botDelete, readBotDeletePlan, type SheetBot } from '../core/bot-sheet-operations'
 import { botAgentLabel, botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
 
-/** By bot, so that asking again after a refused or lost delete never tells twice. */
-const stopTelling = new Map<string, () => void>()
-
 /** Delete bot… in Settings: reads what a delete does now, asks, and asks again when that changed. */
 export function useMobileBotDelete(props: {
   bot: SheetBot
@@ -46,32 +43,32 @@ export function useMobileBotDelete(props: {
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const nameAgents = (agents: readonly string[]) =>
     formatList(t, agents.map(botAgentLabel), intlLocale, { type: 'conjunction' })
-  const showCopiesLeft = (agents: readonly string[] = []) => {
-    if (agents.length > 0) {
-      // The page and its messages close with the bot.
-      Alert.alert(bot.name, copiesLeftText(t, agents, nameAgents))
+  /** The host names the agents that may keep some chats in its answer or, later, in a notice. Either ends
+   *  this through the function returned, so they are shown once. */
+  const tellCopiesLeft = (client: RpcClient): ((agents?: readonly string[]) => void) => {
+    let told = false
+    const tell = (agents: readonly string[] = []) => {
+      if (told) {
+        return
+      }
+      told = true
+      unsubscribe()
+      if (agents.length > 0) {
+        // The page and its messages close with the bot.
+        Alert.alert(bot.name, copiesLeftText(t, agents, nameAgents))
+      }
     }
-  }
-  /** The host names the agents that may keep some chats once it is through, after its answer. */
-  const tellCopiesLeft = (client: RpcClient): (() => void) => {
-    stopTelling.get(bot.id)?.()
     const unsubscribe = subscribeRuntimeClientEvents(client, {
       onReady: () => {},
       onEvent: (event) => {
         const { botIds, copiesLeft } =
           (event.type === 'botsChanged' && readBotChangeScope(event)) || {}
         if (copiesLeft && botIds?.includes(bot.id)) {
-          stop()
-          showCopiesLeft(copiesLeft)
+          tell(copiesLeft)
         }
       }
     })
-    const stop = () => {
-      unsubscribe()
-      stopTelling.delete(bot.id)
-    }
-    stopTelling.set(bot.id, stop)
-    return stop
+    return tell
   }
   const deleteErrorMessage = (error: unknown) =>
     isHostNotConnectedError(error)
@@ -102,23 +99,26 @@ export function useMobileBotDelete(props: {
 
   const deleteBot = async (client: RpcClient, plan: BotDeletePlan | null) => {
     setSaving(true)
-    const stop = tellCopiesLeft(client)
+    const tell = tellCopiesLeft(client)
     try {
-      const { changed, copiesLeft } = botDelete.interpret(
+      const { deleted, changed, copiesLeft } = botDelete.interpret(
         await botDelete.request(
           client,
           { botId: bot.id, ...(plan ? { confirmed: plan } : {}) },
           { failWhenDisconnected: true, responseTimeoutMs: BOT_DELETE_REPLY_TIMEOUT_MS }
         )
       )
-      showCopiesLeft(copiesLeft)
+      // Without a plan the chats stay, and no notice follows.
+      if (copiesLeft || !deleted || !plan) {
+        tell(copiesLeft)
+      }
       if (changed) {
-        stop()
         setDeleting({ plan: changed, again: true })
         return
       }
       props.home.onDeleted()
     } catch (error) {
+      tell()
       triggerError()
       props.showToast(deleteErrorMessage(error), 1800)
     } finally {
