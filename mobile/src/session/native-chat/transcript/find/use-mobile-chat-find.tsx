@@ -1,4 +1,13 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject
+} from 'react'
 import { Pressable, Text, View, type TextInputInstance } from 'react-native'
 import { ChevronDown, ChevronUp, X } from 'lucide-react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
@@ -114,35 +123,7 @@ export function useMobileChatFind(args: {
       setLanded(null)
     }
   }
-  useEffect(() => {
-    if (!visible || !active || typeof document === 'undefined') {
-      return
-    }
-    const keyDown = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.keyCode === 229 ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        !input.current?.isFocused()
-      ) {
-        return
-      }
-      if (event.key === 'Enter' || event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        if (event.key === 'Escape') {
-          close()
-        } else {
-          move(event.shiftKey ? -1 : 1)
-        }
-      }
-    }
-    document.addEventListener('keydown', keyDown, true)
-    return () => document.removeEventListener('keydown', keyDown, true)
-  }, [active, visible, matches, index])
+  useFindInputKeys(visible && active, input, close, move)
 
   const jump: MobileNativeChatItemJump | undefined =
     hit && active && landed !== hit.row.id
@@ -225,6 +206,43 @@ export function useMobileChatFind(args: {
     </View>
   ) : null
   return { bar, jump, row: hit?.row }
+}
+
+function useFindInputKeys(
+  enabled: boolean,
+  input: RefObject<TextInputInstance | null>,
+  close: () => void,
+  move: (delta: number) => void
+) {
+  const handle = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      (event.key !== 'Enter' && event.key !== 'Escape') ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      !input.current?.isFocused()
+    ) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.key === 'Escape') {
+      close()
+    } else {
+      move(event.shiftKey ? -1 : 1)
+    }
+  })
+  useEffect(() => {
+    if (!enabled || typeof document === 'undefined') {
+      return
+    }
+    const keyDown = (event: KeyboardEvent) => handle(event)
+    document.addEventListener('keydown', keyDown, true)
+    return () => document.removeEventListener('keydown', keyDown, true)
+  }, [enabled])
 }
 
 const sheet = themedStyleSheet((colors) => ({
