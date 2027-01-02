@@ -59,6 +59,8 @@ type SubmittedAutomationCreate = {
   refused?: boolean
   /** The form of the first send under this key. */
   firstDraft: AutomationDraft
+  /** Earlier sent forms under this key (first + intermediate retries). */
+  priorDrafts: AutomationDraft[]
   replyId?: string
 }
 
@@ -106,12 +108,14 @@ function resolvePendingCreate(
   const current = sent
     ? { ...sent.untouched, ...readAutomationEditorDraft(formKey) }
     : (latestDraft ?? sentDraft)
-  const changes = editsSinceSent(
-    current,
-    sentDraft,
-    submitted?.firstDraft ?? sent?.firstForm ?? sentDraft,
-    baseline
-  )
+  const priors = submitted
+    ? submitted.priorDrafts
+    : [
+        ...(sent?.firstForm ? [sent.firstForm] : []),
+        ...(sent?.priorForms ?? []),
+        ...(sent && !sent.firstForm && !sent.priorForms?.length ? [sent.form] : [])
+      ]
+  const changes = editsSinceSent(current, sentDraft, priors, baseline)
   return {
     submitted,
     creationKey: creationKey ?? saved.automation.id,
@@ -125,11 +129,14 @@ function resolvePendingCreate(
 function createDraftConflict(
   latest: PendingCreate,
   conflictKey: string,
-  resolvePending: () => PendingCreate | null,
-  draftKey: (automationId?: string) => string,
-  onSettle: (target: PendingCreate, initialDraft?: AutomationDraft) => void,
-  onKeepExisting: (row: MobileAutomationRow) => void,
-  onDismiss: (key: string) => void
+  actions: {
+    resolvePending: () => PendingCreate | null
+    isCreating: () => boolean
+    draftKey: (automationId?: string) => string
+    onSettle: (target: PendingCreate, initialDraft?: AutomationDraft) => void
+    onKeepExisting: (row: MobileAutomationRow) => void
+    onDismiss: (key: string) => void
+  }
 ): AutomationCreateDraftConflict {
   let handled = false
   return {
@@ -140,36 +147,81 @@ function createDraftConflict(
         return
       }
       handled = true
-      const confirmed = resolvePending()
+      const confirmed = actions.resolvePending()
       if (!confirmed) {
-        onDismiss('')
+        actions.onDismiss('')
         return
       }
-      const existing = existingEditsRelativeTo(
-        draftKey(confirmed.saved.automation.id),
-        confirmed.baseline
-      )
-      onSettle(
-        confirmed,
-        confirmed.changed
-          ? mergeReconciledDraft(confirmed.baseline, existing, confirmed.changes)
-          : undefined
-      )
+      if (!confirmed.changed) {
+        actions.onSettle(confirmed, undefined)
+        return
+      }
+      const editKey = actions.draftKey(confirmed.saved.automation.id)
+      void loadAutomationEditorDraftEdits(editKey).then((existingEdits) => {
+        if (existingEdits === undefined || !actions.isCreating()) {
+          actions.onDismiss('')
+          return
+        }
+        const rechecked = actions.resolvePending()
+        if (!rechecked || rechecked.saved.automation.id !== confirmed.saved.automation.id) {
+          actions.onDismiss('')
+          return
+        }
+        const existing = existingEditsRelativeTo(editKey, rechecked.baseline, existingEdits)
+        actions.onSettle(
+          rechecked,
+          rechecked.changed
+            ? mergeReconciledDraft(rechecked.baseline, existing, rechecked.changes)
+            : undefined
+        )
+      })
     },
     keepExisting: () => {
       if (handled) {
         return
       }
       handled = true
-      onKeepExisting(latest.saved)
+      actions.onKeepExisting(latest.saved)
     },
     dismiss: () => {
       if (handled) {
         return
       }
       handled = true
-      onDismiss(conflictKey)
+      actions.onDismiss(conflictKey)
     }
+  }
+}
+
+function buildSubmittedCreate(options: {
+  refused: SubmittedAutomationCreate | null
+  kept: Awaited<ReturnType<typeof loadSentAutomation>>
+  prepared: AutomationDraft
+  draft: AutomationDraft
+  targets: AutomationTargets
+  capabilities: readonly string[]
+  existingKey: string | undefined
+}): SubmittedAutomationCreate {
+  const { refused, kept, prepared, draft, targets, capabilities, existingKey } = options
+  const priorDrafts = refused
+    ? [...refused.priorDrafts, refused.draft]
+    : kept
+      ? [...(kept.firstForm ? [kept.firstForm] : []), ...(kept.priorForms ?? []), kept.form]
+      : [{ ...draft }]
+  return {
+    params: automationCreateParams(
+      prepared,
+      targets,
+      // The key of this form's last send: had that been made after all, this can't make a second.
+      existingKey ??
+        (capabilities.includes(AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
+          ? randomV4Uuid()
+          : undefined)
+    ),
+    draft: { ...draft },
+    resumed: refused?.resumed ?? kept !== undefined,
+    firstDraft: refused?.firstDraft ?? kept?.firstForm ?? kept?.form ?? { ...draft },
+    priorDrafts
   }
 }
 
@@ -221,25 +273,15 @@ async function submitAutomationCreate(
     triggerReconcile()
     return
   }
-  const submitted: SubmittedAutomationCreate = (refused ? null : attempt.current) ?? {
-    params: automationCreateParams(
-      prepared,
-      targets,
-      // The key of this form's last send: had that been made after all, this can't make a second.
-      existingKey ??
-        (capabilities.includes(AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
-          ? randomV4Uuid()
-          : undefined)
-    ),
-    draft: { ...draft },
-    resumed: refused?.resumed ?? kept !== undefined,
-    firstDraft: refused?.firstDraft ?? kept?.firstForm ?? kept?.form ?? { ...draft }
-  }
+  const submitted: SubmittedAutomationCreate =
+    (refused ? null : attempt.current) ??
+    buildSubmittedCreate({ refused, kept, prepared, draft, targets, capabilities, existingKey })
   if (submitted.params.creationKey) {
     await keepSentAutomation(formKey, {
       creationKey: submitted.params.creationKey,
       form: submitted.draft,
       firstForm: submitted.firstDraft,
+      priorForms: submitted.priorDrafts,
       untouched: { ...untouched }
     })
     if (!stillUnsent()) {
@@ -343,6 +385,7 @@ export function useAutomationCreateAttempt(
       onReconcile(target.saved, initialDraft)
     }
   })
+  const isCreating = useEffectEvent(() => creating)
   const reconcile = useEffectEvent(() => {
     const pending = resolvePending()
     if (!pending) {
@@ -381,22 +424,21 @@ export function useAutomationCreateAttempt(
       if (dismissedConflictKey.current === conflictKey) {
         return
       }
-      const nextConflict = createDraftConflict(
-        latest,
-        conflictKey,
+      const nextConflict = createDraftConflict(latest, conflictKey, {
         resolvePending,
+        isCreating,
         draftKey,
-        settle,
-        (saved) => {
+        onSettle: settle,
+        onKeepExisting: (saved) => {
           dismissedConflictKey.current = null
           setConflict(null)
           onReconcile(saved, undefined, true)
         },
-        (key) => {
+        onDismiss: (key) => {
           dismissedConflictKey.current = key || null
           setConflict(null)
         }
-      )
+      })
       setConflict((current) =>
         current && current.key === conflictKey && current.row === latest.saved
           ? current

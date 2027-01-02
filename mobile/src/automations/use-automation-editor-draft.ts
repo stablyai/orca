@@ -63,13 +63,18 @@ export function useAutomationEditorDraft(
   const [starts, setStarts] = useTextStarts(
     draft,
     confirmed.current ? original.current : null,
-    () => ({
-      ...textStarts(opened, opened, {}),
-      ...keptTextStarts(
-        draftKey,
-        saved ?? (initialDraft ? (automationDraftEdits(opened, initialDraft) ?? {}) : {})
-      )
-    })
+    () => {
+      const base = textStarts(opened, opened, {})
+      if (!initialDraft) {
+        return { ...base, ...keptTextStarts(draftKey, saved ?? {}) }
+      }
+      const kept = keptTextStarts(draftKey, automationDraftEdits(opened, initialDraft) ?? {})
+      return {
+        ...base,
+        ...(kept.name !== undefined ? { name: kept.name } : {}),
+        ...(kept.prompt !== undefined ? { prompt: kept.prompt } : {})
+      }
+    }
   )
   // The user's choices, even where one equals the form it was opened on.
   const chosen = useRef(new Set(Object.keys(saved ?? {})))

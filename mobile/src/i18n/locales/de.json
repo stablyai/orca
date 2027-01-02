@@ -7126,7 +7126,7 @@
       "discard": "Verwerfen",
       "keepEditing": "Weiter bearbeiten",
       "replaceUnsavedEditsTitle": "Nicht gespeicherte Änderungen ersetzen?",
-      "replaceUnsavedEditsMessage": "„{{name}}“ wurde bereits erstellt und enthält andere nicht gespeicherte Änderungen. Wenn du deinen neuen Entwurf öffnest, werden sie ersetzt.",
+      "replaceUnsavedEditsMessage": "„{{name}}“ wurde bereits erstellt und enthält andere nicht gespeicherte Änderungen. Wenn du deinen neuen Entwurf öffnest, werden widersprüchliche Änderungen ersetzt.",
       "replaceEdits": "Änderungen ersetzen",
       "openExistingEdits": "Vorhandene Änderungen öffnen",
       "on": "Ein",

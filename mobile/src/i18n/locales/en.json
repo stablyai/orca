@@ -9925,7 +9925,7 @@
       "discard": "Discard",
       "keepEditing": "Keep editing",
       "replaceUnsavedEditsTitle": "Replace unsaved edits?",
-      "replaceUnsavedEditsMessage": "“{{name}}” was already created and has other unsaved edits. Opening your new draft will replace them.",
+      "replaceUnsavedEditsMessage": "“{{name}}” was already created and has other unsaved edits. Opening your new draft will replace any conflicting edits.",
       "replaceEdits": "Replace edits",
       "openExistingEdits": "Open existing edits",
       "on": "On",

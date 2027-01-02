@@ -7051,7 +7051,7 @@
       "discard": "捨棄",
       "keepEditing": "繼續編輯",
       "replaceUnsavedEditsTitle": "取代未儲存的編輯？",
-      "replaceUnsavedEditsMessage": "「{{name}}」已建立，且有其他未儲存的編輯。開啟新的草稿將會取代這些編輯。",
+      "replaceUnsavedEditsMessage": "「{{name}}」已建立，且有其他未儲存的編輯。開啟新的草稿將會取代衝突的編輯。",
       "replaceEdits": "取代編輯",
       "openExistingEdits": "開啟現有編輯",
       "on": "開啟",

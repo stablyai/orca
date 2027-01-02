@@ -105,7 +105,7 @@ export function AutomationEditorSheet(props: {
         title={t('automations.mobile.replaceUnsavedEditsTitle', 'Replace unsaved edits?')}
         message={t(
           'automations.mobile.replaceUnsavedEditsMessage',
-          '“{{name}}” was already created and has other unsaved edits. Opening your new draft will replace them.',
+          '“{{name}}” was already created and has other unsaved edits. Opening your new draft will replace any conflicting edits.',
           { name: props.createConflict?.row.automation.name ?? '' }
         )}
         confirmLabel={t('automations.mobile.replaceEdits', 'Replace edits')}

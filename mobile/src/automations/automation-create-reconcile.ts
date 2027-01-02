@@ -93,25 +93,28 @@ const normalizedEntry = (key: string, value: unknown) =>
 export function editsSinceSent(
   current: AutomationDraft,
   sent: AutomationDraft,
-  first: AutomationDraft,
+  priors: readonly AutomationDraft[],
   saved: AutomationDraft
 ): Partial<AutomationDraft> {
   const savedEntries = new Map(Object.entries(saved))
   let sentEntries = new Map(Object.entries(sent))
-  // Saved although its answer was lost or refused it, the first send is what the computer has.
-  const firstEntries = Object.entries(first)
-  if (
-    firstEntries.some(([key, value]) => {
-      if (key === 'targetEdited' || key === 'setupDecisionEdited') {
-        return false
-      }
-      const firstValue = normalizedEntry(key, value)
-      const sentValue = normalizedEntry(key, sentEntries.get(key))
-      const savedValue = normalizedEntry(key, savedEntries.get(key))
-      return firstValue !== sentValue && firstValue === savedValue
-    })
-  ) {
-    sentEntries = new Map(firstEntries)
+  // Saved although an earlier send's answer was lost or refused, that earlier send is what the computer has.
+  for (const prior of priors) {
+    const priorEntries = Object.entries(prior)
+    if (
+      priorEntries.some(([key, value]) => {
+        if (key === 'targetEdited' || key === 'setupDecisionEdited') {
+          return false
+        }
+        const priorValue = normalizedEntry(key, value)
+        const sentValue = normalizedEntry(key, sentEntries.get(key))
+        const savedValue = normalizedEntry(key, savedEntries.get(key))
+        return priorValue !== sentValue && priorValue === savedValue
+      })
+    ) {
+      sentEntries = new Map(priorEntries)
+      break
+    }
   }
   if (current.name.trim() === saved.name) {
     // Saved without the spaces around it, which are no edit.

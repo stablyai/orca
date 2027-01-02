@@ -7293,7 +7293,7 @@
       "discard": "Descartar",
       "keepEditing": "Continuar editando",
       "replaceUnsavedEditsTitle": "Substituir edições não salvas?",
-      "replaceUnsavedEditsMessage": "“{{name}}” já foi criada e tem outras edições não salvas. Abrir seu novo rascunho irá substituí-las.",
+      "replaceUnsavedEditsMessage": "“{{name}}” já foi criada e tem outras edições não salvas. Abrir seu novo rascunho substituirá as edições conflitantes.",
       "replaceEdits": "Substituir edições",
       "openExistingEdits": "Abrir edições existentes",
       "on": "Ativado",

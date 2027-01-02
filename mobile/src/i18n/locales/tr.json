@@ -7054,7 +7054,7 @@
       "discard": "Değişiklikleri at",
       "keepEditing": "Düzenlemeye devam et",
       "replaceUnsavedEditsTitle": "Kaydedilmemiş düzenlemeler değiştirilsin mi?",
-      "replaceUnsavedEditsMessage": "“{{name}}” zaten oluşturuldu ve kaydedilmemiş başka düzenlemeler içeriyor. Yeni taslağınızı açmak bunları değiştirecek.",
+      "replaceUnsavedEditsMessage": "“{{name}}” zaten oluşturuldu ve kaydedilmemiş başka düzenlemeler içeriyor. Yeni taslağınızı açmak çakışan düzenlemeleri değiştirecek.",
       "replaceEdits": "Düzenlemeleri değiştir",
       "openExistingEdits": "Mevcut düzenlemeleri aç",
       "on": "Açık",

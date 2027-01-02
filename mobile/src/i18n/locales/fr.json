@@ -7294,7 +7294,7 @@
       "discard": "Abandonner",
       "keepEditing": "Continuer la modification",
       "replaceUnsavedEditsTitle": "Remplacer les modifications non enregistrées ?",
-      "replaceUnsavedEditsMessage": "« {{name}} » a déjà été créée et contient d’autres modifications non enregistrées. L’ouverture de votre nouveau brouillon les remplacera.",
+      "replaceUnsavedEditsMessage": "« {{name}} » a déjà été créée et contient d’autres modifications non enregistrées. L’ouverture de votre nouveau brouillon remplacera les modifications en conflit.",
       "replaceEdits": "Remplacer les modifications",
       "openExistingEdits": "Ouvrir les modifications existantes",
       "on": "Activée",

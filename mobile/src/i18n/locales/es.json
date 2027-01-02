@@ -7294,7 +7294,7 @@
       "discard": "Descartar",
       "keepEditing": "Seguir editando",
       "replaceUnsavedEditsTitle": "¿Reemplazar los cambios no guardados?",
-      "replaceUnsavedEditsMessage": "«{{name}}» ya se creó y tiene otros cambios no guardados. Abrir tu nuevo borrador los reemplazará.",
+      "replaceUnsavedEditsMessage": "«{{name}}» ya se creó y tiene otros cambios no guardados. Abrir tu nuevo borrador reemplazará los cambios en conflicto.",
       "replaceEdits": "Reemplazar cambios",
       "openExistingEdits": "Abrir cambios existentes",
       "on": "Activada",

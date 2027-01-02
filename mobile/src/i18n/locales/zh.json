@@ -7050,7 +7050,7 @@
       "discard": "放弃",
       "keepEditing": "继续编辑",
       "replaceUnsavedEditsTitle": "替换未保存的编辑？",
-      "replaceUnsavedEditsMessage": "“{{name}}”已创建，且有其他未保存的编辑。打开新草稿将替换这些编辑。",
+      "replaceUnsavedEditsMessage": "“{{name}}”已创建，且有其他未保存的编辑。打开新草稿将替换冲突的编辑。",
       "replaceEdits": "替换编辑",
       "openExistingEdits": "打开现有编辑",
       "on": "开启",
