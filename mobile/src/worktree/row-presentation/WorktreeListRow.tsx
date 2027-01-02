@@ -55,6 +55,8 @@ type Props = {
   item: Worktree
   view: WorktreeRowView
   isReadOnly: boolean
+  /** The list fades every row, as an offline computer's page does. */
+  listFaded?: boolean
   repoColor: string
   repoIcon?: MobileRenderableRepoIcon | null
   // Grouped repo header already identifies project; omit duplicate icon/name on each row.
@@ -87,6 +89,7 @@ function WorktreeListRowComponent({
   item,
   view,
   isReadOnly,
+  listFaded = false,
   repoColor,
   repoIcon,
   hideRepo = false,
@@ -112,6 +115,10 @@ function WorktreeListRowComponent({
   // A bot worker line shows its own agents' state.
   const status = view.botFacts?.status ?? rowStatus
   const isSleeping = status !== null && !isWorktreeActive(item)
+  // A paused bot's or offline rows already fade whole; dimming their text too would double it.
+  const dimSleeping = isSleeping && !view.dimmed && !listFaded
+  const sleepingMuted = dimSleeping ? styles.textSleepingMuted : null
+  const sleepingMutedColor = dimSleeping ? colors.textSleepingMuted : undefined
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
   const folderMeta =
     item.comment?.trim() || item.path || t('components.worktreeListRow.folder', 'Folder')
@@ -274,7 +281,7 @@ function WorktreeListRowComponent({
                       t('components.worktreeListRow.remoteHost', 'Remote host')
                     }
                   >
-                    <HostKindIcon hostId={hostId} size={11} />
+                    <HostKindIcon hostId={hostId} size={11} color={sleepingMutedColor} />
                   </View>
                 )}
                 {showRepoChip && (
@@ -303,7 +310,7 @@ function WorktreeListRowComponent({
                 <Text
                   style={[
                     styles.worktreeName,
-                    isSleeping && !view.dimmed && styles.worktreeNameSleeping,
+                    dimSleeping && styles.worktreeNameSleeping,
                     item.unread && styles.worktreeNameUnread,
                     isReadOnly && styles.textReadOnly
                   ]}
@@ -322,19 +329,22 @@ function WorktreeListRowComponent({
                 )}
                 {isFolderWorkspace && !view.botFacts && (
                   <View style={styles.folderBadge}>
-                    <Text style={styles.folderBadgeText}>
+                    <Text style={[styles.folderBadgeText, sleepingMuted]}>
                       {t('components.worktreeListRow.folder', 'Folder')}
                     </Text>
                   </View>
                 )}
                 <WorktreeMetaGlyphs
+                  color={sleepingMutedColor}
                   presence={{
                     ...getWorktreeMetaGlyphPresence(item, cardDetails),
                     ...(view.botWorkspace ? { gitLabMR: false } : {})
                   }}
                 />
                 {item.liveTerminalCount > 0 ? (
-                  <Text style={styles.terminalCount}>{item.liveTerminalCount}</Text>
+                  <Text style={[styles.terminalCount, sleepingMuted]}>
+                    {item.liveTerminalCount}
+                  </Text>
                 ) : null}
               </View>
               {showMetaRow && (
@@ -352,19 +362,20 @@ function WorktreeListRowComponent({
                       hostId={hostId}
                       label={view.hostContextLabel}
                       healthLabel={view.hostContextHealthLabel}
+                      sleeping={dimSleeping}
                     />
                   ) : null}
                   {/* Show repo identity only outside grouping/title-chip cases; Folder fallback matches desktop. */}
                   {showRepoInMetaRow && (
                     <>
                       <MobileRepoIcon repoIcon={repoIcon} size={11} color={repoColor} />
-                      <Text style={styles.repoName} numberOfLines={1}>
+                      <Text style={[styles.repoName, sleepingMuted]} numberOfLines={1}>
                         {item.repo}
                       </Text>
                     </>
                   )}
                   {cardDetails.identity && (
-                    <Text style={styles.branchName} numberOfLines={1}>
+                    <Text style={[styles.branchName, sleepingMuted]} numberOfLines={1}>
                       {metaText}
                     </Text>
                   )}

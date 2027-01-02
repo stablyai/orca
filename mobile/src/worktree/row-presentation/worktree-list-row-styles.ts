@@ -57,8 +57,12 @@ export const worktreeListRowStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary,
     flexShrink: 1
   },
+  // Desktop dims a sleeping card's text toward the page, not with opacity, so swipe actions stay hidden.
   worktreeNameSleeping: {
-    color: colors.textSecondary
+    color: colors.textSleeping
+  },
+  textSleepingMuted: {
+    color: colors.textSleepingMuted
   },
   worktreeNameUnread: {
     fontWeight: '700'

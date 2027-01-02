@@ -255,6 +255,7 @@ export function HostWorkspaceList({
                   childrenNeedingYou={childrenNeedingYou.get(getWorktreeRowIdentity(item)) ?? 0}
                   lastChild={isLastLineageChild(section.data, index)}
                   isReadOnly={isReadOnly}
+                  listFaded={offline}
                   unsavedName={unsavedRename(renameDrafts, hostId, item)}
                   onPressIn={readRowAhead}
                   onPress={openRow}
@@ -276,6 +277,7 @@ export function HostWorkspaceList({
                 item={item}
                 view={view}
                 isReadOnly={isReadOnly}
+                listFaded={offline}
                 status={hasWorktreeAgentState(item) ? getWorktreeDotStatus(item) : null}
                 repoColor={repoLookById.get(item.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
                 repoIcon={repoLookById.get(item.repoId)?.icon ?? null}
