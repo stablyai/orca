@@ -120,7 +120,19 @@ describe('Windows PowerShell agent prompt quotes', () => {
       `& 'C:\\a b\\agy.cmd' --prompt-interactive '"say ""hi & echo X"""'`
     )
     expect(cmdOverride['pwsh.exe']).toContain(`'"say ""hi & echo X"""'`)
+    expect(cmdOverride['pwsh.exe']).toContain('Set-StrictMode -Off')
     expect(cmdOverride['pwsh.exe']).toContain(`$PSNativeCommandArgumentPassing -eq 'Standard'`)
+
+    const backslashNel = Object.fromEntries(
+      powershellLines(`gemini --prompt-interactive '"&echo X&rem \\"\u0085'`, 'gemini')
+    )
+    expect(backslashNel['pwsh.exe']).toContain(`' ""&echo X&rem \\\\""\u0085 '`)
+
+    const longOpPrompt = `fix & ${'x'.repeat(9000)}`
+    const longOpCmd = `gemini --prompt-interactive '${longOpPrompt}'`
+    const longOp = Object.fromEntries(powershellLines(longOpCmd, 'gemini'))
+    expect(longOp['pwsh.exe']).toBe(longOpCmd)
+    expect(longOp['powershell.exe']).toBe(longOpCmd)
 
     const bareUrl = Object.fromEntries(
       powershellLines(`openclaude --prefill 'https://example.com/?a=1&echo+X'`, 'openclaude')

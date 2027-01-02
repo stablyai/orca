@@ -73,15 +73,20 @@ function quotePromptLiteral(prompt: string): string | null {
   return quotePowerShellNativeArgument(`${quotedBy51 ? '' : ' '}${prompt}${trailingBackslashes}`)
 }
 
+function isDotNetWhiteSpace(ch: string): boolean {
+  // .NET Char.IsWhiteSpace includes U+0085 (NEL) and excludes U+FEFF (BOM), unlike JS /\s/.
+  return ch !== '\uFEFF' && (ch === '\u0085' || /\s/.test(ch))
+}
+
 /** Matches PowerShell 6+ `NeedQuotes`: skips `\"` when tracking quote parity, so a backslash
- *  before a quote or `%` followed by whitespace causes pwsh to add an outer quote pair that flips cmd.exe parity. */
+ *  before a quote or `%` followed by .NET whitespace causes pwsh to add an outer quote pair that flips cmd.exe parity. */
 function pwshNeedQuotes(value: string): boolean {
   let inQuotes = false
   for (let i = 0; i < value.length; i += 1) {
     const ch = value[i]
     if (ch === '"' && value[i - 1] !== '\\') {
       inQuotes = !inQuotes
-    } else if (!inQuotes && /\s/.test(ch)) {
+    } else if (!inQuotes && isDotNetWhiteSpace(ch)) {
       return true
     }
   }

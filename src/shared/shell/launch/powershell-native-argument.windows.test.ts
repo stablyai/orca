@@ -334,7 +334,8 @@ describe.each(POWERSHELLS)(
             '100% done',
             `open "C:\\dir\\" & echo PWNED > ${markerPath}`,
             `C:\\%USERNAME% is & echo PWNED > ${markerPath}`,
-            `a\\" b & echo PWNED > ${markerPath}`
+            `a\\" b & echo PWNED > ${markerPath}`,
+            `"&echo PWNED>${markerPath}&rem \\"\u0085`
           ]
           const shellName = powershell === 'pwsh.exe' ? 'pwsh.exe' : 'powershell.exe'
           const lines = [
