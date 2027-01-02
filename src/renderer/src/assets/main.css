@@ -2499,6 +2499,10 @@ body[data-modal-overlay-open]
   background-color: var(--tab-active-base);
 }
 
+[data-shell-card] [data-creation-tab-strip] > [data-shell-top-strip-leading-gutter] {
+  display: block;
+}
+
 [data-shell-card] [data-creation-tab-strip] > [data-creation-tab] {
   height: var(--pill-height);
   border-right: none;
@@ -3090,6 +3094,7 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
     .titlebar,
     .titlebar-left,
     .right-sidebar-header-drag,
+    [data-shell-top-strip-leading-gutter],
     [data-terminal-focus-release-surface='true']
   ) {
   -webkit-app-region: no-drag;
