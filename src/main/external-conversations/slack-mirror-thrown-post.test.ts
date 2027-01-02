@@ -1,6 +1,6 @@
 // A mirrored post whose sending throws must settle as failed: left posting, it holds the turn's
 // reply with no Retry or Dismiss until a restart.
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -56,13 +56,21 @@ async function heldBehindThrownPost(chosen: boolean) {
     getRepos: () => [],
     getAllWorktreeMeta: () => ({ [WORKTREE]: record })
   }
-  const cloud: { statusThrows: boolean; posted: unknown[]; replies: number } = {
+  const cloud: { statusThrows: boolean; external?: true; posted: unknown[]; replies: number } = {
     statusThrows: !chosen,
     posted: [],
     replies: 0
   }
+  const failed = Promise.withResolvers<void>()
+  const linked = () => readLinks(store, { worktreeId: WORKTREE, sshHostId: null })[0]
+  const post = () => linked()?.mirrorPosts?.[ITEM]
   const mirror = new SlackMirror({
     store,
+    onLinked: () => {
+      if (post()?.state === 'failed') {
+        failed.resolve()
+      }
+    },
     cloud: () => ({
       cloudFeatures: () => new Set(['slack.mirror']),
       call: async (path, sent, schema) => {
@@ -70,7 +78,7 @@ async function heldBehindThrownPost(chosen: boolean) {
           if (cloud.statusThrows) {
             throw new Error('status threw')
           }
-          return { ok: true, value: schema.parse({ customize: true }) }
+          return { ok: true, value: schema.parse({ customize: true, external: cloud.external }) }
         }
         cloud.posted.push(sent)
         return { ok: true, value: schema.parse({ ts: '1' }) }
@@ -85,8 +93,6 @@ async function heldBehindThrownPost(chosen: boolean) {
     },
     signal: new AbortController().signal
   })
-  const post = () =>
-    readLinks(store, { worktreeId: WORKTREE, sshHostId: null })[0]?.mirrorPosts?.[ITEM]
   mirror.admitted({
     workspaceId: WORKTREE,
     sessionId: 's1',
@@ -94,7 +100,7 @@ async function heldBehindThrownPost(chosen: boolean) {
     body,
     joinsRunningTurn: false
   })
-  await vi.waitFor(() => expect(post()?.state).toBe('failed'))
+  await failed.promise
   mirror.turnEnded('s1')?.release({
     kind: 'turn-ended',
     conversation: { source: 'slack', externalId: THREAD },
@@ -105,12 +111,16 @@ async function heldBehindThrownPost(chosen: boolean) {
     at: 1
   })
   expect(cloud).toMatchObject({ posted: [], replies: 0 })
-  return { mirror, cloud, post }
+  return { mirror, cloud, post, linked }
 }
 
 beforeEach(() => {
   parserChunk.missing = false
   vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
 })
 
 it('posts on Retry, then its held reply, after the parser chunk failed to load', async () => {
@@ -133,4 +143,63 @@ it('never posts to a thread whose status read threw until Retry reads it', async
   expect(await mirror.retry('s1', ITEM)).toBe(true)
   expect(post()?.state).toBe('posted')
   expect(cloud).toMatchObject({ posted: [{ clientMessageId: 'c1' }], replies: 1 })
+})
+
+it('retries a held message after mirroring is switched off without enabling future posts', async () => {
+  parserChunk.missing = true
+  const { mirror, cloud, post, linked } = await heldBehindThrownPost(true)
+  mirror.setMirror('s1', false)
+  parserChunk.missing = false
+  expect(await Promise.all([mirror.retry('s1', ITEM), mirror.retry('s1', ITEM)])).toEqual([
+    true,
+    false
+  ])
+  expect(post()?.state).toBe('posted')
+  expect(linked()?.mirror).toBe(false)
+  expect(cloud).toMatchObject({ posted: [{ clientMessageId: 'c1', text: 'hello' }], replies: 1 })
+})
+
+it('does not revive a failed post dismissed while Retry reads the message', async () => {
+  parserChunk.missing = true
+  const { mirror, cloud, post } = await heldBehindThrownPost(true)
+  parserChunk.missing = false
+  const retry = mirror.retry('s1', ITEM)
+  expect(mirror.dismiss('s1', ITEM)).toBe(true)
+  expect(await retry).toBe(false)
+  expect(post()).toBeUndefined()
+  expect(cloud).toMatchObject({ posted: [], replies: 1 })
+})
+
+it('never posts on Retry to a Slack Connect or unread thread once mirroring is off', async () => {
+  const { mirror, cloud, post } = await heldBehindThrownPost(false)
+  mirror.setMirror('s1', false)
+  expect(await mirror.retry('s1', ITEM)).toBe(true)
+  expect(post()?.state).toBe('failed')
+  expect(cloud).toMatchObject({ posted: [], replies: 0 })
+
+  cloud.statusThrows = false
+  cloud.external = true
+  expect(await mirror.retry('s1', ITEM)).toBe(true)
+  expect(post()?.state).toBe('failed')
+  expect(cloud).toMatchObject({ posted: [], replies: 0 })
+})
+
+it('never posts on Retry with mirroring off to a thread shared since its last status read', async () => {
+  parserChunk.missing = true
+  const { mirror, cloud, post, linked } = await heldBehindThrownPost(true)
+  parserChunk.missing = false
+  await mirror.status('s1')
+  mirror.setMirror('s1', false)
+  expect(linked()).toMatchObject({ mirror: false, mirrorExternal: false })
+
+  cloud.statusThrows = true
+  expect(await mirror.retry('s1', ITEM)).toBe(true)
+  expect(post()?.state).toBe('failed')
+  expect(cloud).toMatchObject({ posted: [], replies: 0 })
+
+  cloud.statusThrows = false
+  cloud.external = true
+  expect(await mirror.retry('s1', ITEM)).toBe(true)
+  expect(post()?.state).toBe('failed')
+  expect(cloud).toMatchObject({ posted: [], replies: 0 })
 })
