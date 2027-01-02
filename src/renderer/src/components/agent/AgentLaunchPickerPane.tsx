@@ -247,6 +247,7 @@ function BuiltInPickerPane(
       getDraft={getEditDraft}
       search={{
         ...props.search,
+        paneAgent: entry.agent,
         onPick: (result, close) => {
           if (result.entry.agent !== entry.agent) {
             props.search.onPick(result, close)
