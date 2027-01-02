@@ -72,8 +72,6 @@ export function NativeChatVisualFrame({
   /** Uncancelled input; the transcript owner checks whether the conversation moved. */
   onReaderGesture?: (gesture: ReaderGesture) => void
 }): React.JSX.Element {
-  // Saving a selection must not reload the page that just saved it.
-  const [restoredState] = useState(initialState)
   const saveState = useEffectEvent(onSaveState)
   const frameRef = useRef<HTMLIFrameElement | null>(null)
   const theme = useNativeChatVisualTheme(themeScope)
@@ -103,20 +101,19 @@ export function NativeChatVisualFrame({
     allowExternalOriginsRef.current = allowExternalOrigins
   }, [allowExternalOrigins, visual.staticLinks])
 
-  // Built once per revision: the theme at build time paints first, later themes arrive by message.
+  // A retry can rebuild the same revision. A save alone must not reload the page.
+  const [source, setSource] = useState({ html: visual.html, allowExternalOrigins, initialState })
+  if (source.html !== visual.html || source.allowExternalOrigins !== allowExternalOrigins) {
+    setSource({ html: visual.html, allowExternalOrigins, initialState })
+  }
+
   const built = useMemo(() => {
     const channel = newNativeChatVisualChannel()
     return {
       channel,
-      srcDoc: buildNativeChatVisualDocument({
-        html: visual.html,
-        initialState: restoredState,
-        channel,
-        theme: themeRef.current,
-        allowExternalOrigins
-      })
+      srcDoc: buildNativeChatVisualDocument({ ...source, channel, theme: themeRef.current })
     }
-  }, [allowExternalOrigins, visual.html, restoredState])
+  }, [source])
 
   const [reported, setReported] = useState<{ channel: string; height: number }>()
   // The same HTML can have a different height in another pane.
