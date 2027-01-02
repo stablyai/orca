@@ -176,6 +176,22 @@ function traceRunTurns(
   return { chain, joinedLaunches, messagedHelper, isMixed, isJoined }
 }
 
+/** The run's own wake turn, if its agent died in it: the chat may move on from that turn. */
+export function crashedWakeTurn(
+  journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
+  sent: RunTurn
+): string | undefined {
+  const { chain, isMixed, isJoined } = traceRunTurns(journal, sent, false)
+  const last = chain.at(-1)!
+  return last !== sent &&
+    last.turn.state === 'interrupted' &&
+    !readAgentJournalTurnOutcome(last.turn) &&
+    !isMixed(last) &&
+    !isJoined(last)
+    ? last.itemId
+    : undefined
+}
+
 /** Resolve a settled Turn 1 against live background work and wake turns rooted at Turn 1. */
 export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>,

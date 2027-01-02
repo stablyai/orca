@@ -24,6 +24,7 @@ import type { BackgroundRunPower } from '../automations/bot-background-run'
 import {
   createBackgroundWait,
   pagesBeside,
+  crashedWakeTurn,
   resolveRunBackgroundWork,
   runTurnMessage,
   type BackgroundWaitScope
@@ -150,6 +151,10 @@ async function readRunTurn(
     }
   | null
 > {
+  const withMoveOf = async (end: BotTurnEnd, turnItemId: string, shared = false) => {
+    const fallback = await runFallbackMove(host, send.sessionId, turnItemId)
+    return fallback ? { fallback, end, shared } : end
+  }
   /** A limit, crash or hang that moves the chat to a fallback agent hands the run's work on with it.
    *  Any other end, as a person's Stop, has no such move. */
   const withFallbackMove = async (
@@ -160,8 +165,7 @@ async function readRunTurn(
     if (!('outcome' in end) || end.outcome === 'success' || turnItemId === undefined) {
       return end
     }
-    const fallback = await runFallbackMove(host, send.sessionId, turnItemId)
-    return fallback ? { fallback, end, shared } : end
+    return withMoveOf(end, turnItemId, shared)
   }
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
@@ -250,16 +254,19 @@ async function readRunTurn(
   if (waitForBackground && !shared && !cut && outcome === 'success') {
     const live = [liveBefore, liveWork()]
     const closedItsChat = chatClosedOnItsOwnTurn(send)
-    return withFallbackMove(
-      resolveRunBackgroundWork(
-        observed.journal,
-        sent,
-        live,
-        capExpired,
-        closedItsChat,
-        readUsageTurn
-      )
+    const resolved: BotTurnEnd | BackgroundWaitScope = resolveRunBackgroundWork(
+      observed.journal,
+      sent,
+      live,
+      capExpired,
+      closedItsChat,
+      readUsageTurn
     )
+    // A wake turn its agent died in has no verdict, so the answer above never names it.
+    const crashed = closedItsChat ? undefined : crashedWakeTurn(observed.journal, sent)
+    return crashed && 'outcome' in resolved && resolved.turnItemId === undefined
+      ? withMoveOf(resolved, crashed)
+      : withFallbackMove(resolved)
   }
   const message = shared ? '' : runTurnMessage(items, sent.itemId, outcome)
   const claudeChatTurn = readUsageTurn()

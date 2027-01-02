@@ -77,9 +77,10 @@ async function botRun(entries: readonly UsageLimitFallbackEntry[], autoContinue 
   await rig.settleAccepted(id, 'run-item')
   const userItemId = (await journal.reads.submission(id))!.providerItemId!
   const fence = () => store.getRecord(SESSION)!.lease.runtimeFence
-  const watched = () => {
+  const watched = (waitForBackgroundWork = false) => {
     const current = rig!.host
     const watch = watchBotTurnEnds(current, {
+      waitForBackgroundWork,
       followsLimit: current,
       fallbackWait: { recheckMs: 20 }
     })
@@ -141,8 +142,13 @@ it('a bot run with no fallback agent and no automatic continue ends on its usage
 })
 
 /** The run's agent crashes in the middle of its turn. */
-async function crash({ host, journal, userItemId, fence }: Awaited<ReturnType<typeof botRun>>) {
+async function crash(run: Awaited<ReturnType<typeof botRun>>) {
+  const { journal, userItemId, fence } = run
   await appendRunningTurn(journal, { fence: fence(), name: 'run-turn', userItemId })
+  return agentExit(run)
+}
+
+function agentExit({ host }: Awaited<ReturnType<typeof botRun>>) {
   const child = host.collaboratorsForTests().sessions.get(SESSION)!.child!
   return () =>
     host.handleAdapterEvent({
@@ -176,6 +182,47 @@ it.each([false, true])(
     watch.dispose()
   }
 )
+
+it('a bot run whose agent crashed in a background wake turn ends with the fallback agent’s turn', async () => {
+  const run = await botRun([SONNET])
+  const { journal, userItemId, fence } = run
+  const append = (name: string, body: Parameters<typeof journal.appendItem>[1]) =>
+    journal.appendItem({ provider: 'orca', clientMessageId: name }, body, {
+      fence: fence(),
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    })
+  const wake = {
+    kind: 'turn' as const,
+    turnId: 'wake-turn',
+    providerTurnId: 'wake-turn',
+    state: 'running' as const,
+    startedAt: NOW,
+    originTurnItemId: 'orca:run-turn'
+  }
+  await append('run-turn', {
+    kind: 'turn',
+    turnId: 'run-turn',
+    state: 'completed',
+    outcome: 'success',
+    startedAt: NOW,
+    completedAt: NOW,
+    userItemId
+  })
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'started' },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Started the build.' }] },
+    { fence: fence(), turnScope: { kind: 'turn', turnItemId: 'orca:run-turn' } }
+  )
+  await append('wake-turn', wake)
+  const exit = agentExit(run)
+  const { watch, ended } = run.watched(true)
+  await exit()
+  await eventually(() => expect(run.moves).toHaveLength(1))
+  await finishMovedTurn(run.moves[0]!)
+  // Not the first turn's words, which only said that the work started.
+  await expect(ended).resolves.toMatchObject({ outcome: 'success', message: '' })
+  watch.dispose()
+})
 
 it('a bot run whose agent crashed with no fallback agent left fails at once', async () => {
   const run = await botRun([])
