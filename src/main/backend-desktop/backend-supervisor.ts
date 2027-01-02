@@ -348,8 +348,9 @@ export class BackendSupervisor {
     return this.ready
   }
 
-  private scheduleRestart(recentFailures: number): void {
-    const delay = (this.options?.restartBaseDelayMs ?? 250) * 2 ** recentFailures
+  private scheduleRestart(recentFailures: number, immediate = false): void {
+    clearTimeout(this.restartTimer)
+    const delay = immediate ? 0 : (this.options?.restartBaseDelayMs ?? 250) * 2 ** recentFailures
     this.restartTimer = setTimeout(
       () => {
         this.restartTimer = undefined
@@ -469,7 +470,7 @@ export class BackendSupervisor {
       (this.role === 'runtime' && this.connectionTracker.current.unavailable)
     const retry = this.role === 'runtime' || (!unavailable && this.documents.size > 0)
     if (retry) {
-      this.scheduleRestart(count)
+      this.scheduleRestart(count, this.role === 'runtime' && wasReady && count === 1)
     }
     const phase = unavailable ? 'unavailable' : retry ? 'reconnecting' : 'stopped'
     this.connectionTracker.update({ connected: false, unavailable, phase, incarnation: null }, true)

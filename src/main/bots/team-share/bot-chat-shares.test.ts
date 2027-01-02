@@ -23,6 +23,9 @@ import { placeWorker, sessionCreator } from './home-worker-start.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { B, O, OTHER, TEAMMATE } from './teammate-tabs.test-support'
 
+vi.mock('#shared/bots/sharing/bot-chat-sharing-release', () => ({
+  isBotChatSharingReleased: () => true
+}))
 withTeamSharingOn()
 afterEach(() => structuredWorkerIdentities.clear())
 const { botId, accountId } = TEAMMATE
@@ -189,6 +192,7 @@ it('takes back the waiting messages of who loses the chat, never those of who sh
         : one
     )
   }))
+  await shareAs(r, 'mate-desk', B, [], true)
   const waiting = await messagesWaiting(r, B, [accountId, OTHER.accountId])
   const lost: string[] = []
   r.runtime.parts.bots.onChatSharesChanged((change) => lost.push(...change.lost))
@@ -245,6 +249,43 @@ it('takes nothing back from people who only wait for their team to be read again
   expect(await waiting()).toEqual([accountId])
   await saveTeam(r, team(null))
   await vi.waitFor(async () => expect(await waiting()).toEqual([]))
+})
+
+it('shares a chat again only once what waits of the earlier time is gone', async () => {
+  const r = await rig()
+  await saveTeam(r, team('member'))
+  await shareAs(r, 'owner-desk', O, [accountId])
+  const waiting = await messagesWaiting(r, O, ['owner', accountId])
+  const { queuedMessages } = (await r.host.conversation(O)).journal
+  const withdraw = vi.spyOn(queuedMessages, 'withdraw').mockRejectedValue(new Error('disk is full'))
+  expect(await shareAs(r, 'owner-desk', O, [])).toMatchObject({ ok: true })
+  expect(await shareAs(r, 'owner-desk', O, [accountId])).toMatchObject({ ok: false })
+  expect(savedShares(r)).toEqual([])
+  expect(await waiting()).toEqual(['owner', accountId])
+
+  withdraw.mockRestore()
+  expect(await shareAs(r, 'owner-desk', O, [accountId])).toMatchObject({ ok: true })
+  expect(await waiting()).toEqual(['owner'])
+
+  // Stopped while a wider share waits for the same: the stop counts.
+  const list = queuedMessages.list.bind(queuedMessages)
+  let goOn = (): void => {}
+  const looking = vi.spyOn(queuedMessages, 'list').mockImplementationOnce(async () => {
+    await new Promise<void>((resolve) => (goOn = resolve))
+    return list()
+  })
+  // Instead of Mate, so nobody has it during the wait and the stop finds nothing to change.
+  const wider = shareAs(r, 'owner-desk', O, [OTHER.accountId])
+  await vi.waitFor(() => expect(looking).toHaveBeenCalled())
+  const queued = vi.spyOn(r.host, 'serialize')
+  const stopped = shareAs(r, 'owner-desk', O, [])
+  // The stop was asked for, and waits behind the same look.
+  await vi.waitFor(() => expect(queued).toHaveBeenCalled())
+  expect(savedShares(r)).toEqual([])
+  goOn()
+  expect(await wider).toMatchObject({ ok: false })
+  expect(await stopped).toMatchObject({ ok: true })
+  expect(savedShares(r)).toEqual([])
 })
 
 it('lets a waiting message run only while its author may be in the chat, in a worker of it too', async () => {

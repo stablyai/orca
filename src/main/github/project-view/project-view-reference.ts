@@ -24,7 +24,7 @@ type ParsedPaste =
   | { kind: 'user'; owner: string; number: number; host: string; viewNumber?: number }
   | { kind: 'bare'; owner: string; number: number }
 
-export function parseProjectPaste(input: string, host?: string): ParsedPaste | null {
+function parseProjectPaste(input: string, host?: string): ParsedPaste | null {
   const trimmed = input.trim()
   if (!trimmed) {
     return null
