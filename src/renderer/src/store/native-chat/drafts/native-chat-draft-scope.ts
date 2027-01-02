@@ -146,3 +146,35 @@ export function parseDraftPane(scope: string) {
   const pane = parsePaneKey(scope)
   return pane && !isReservedDraftTabId(pane.tabId) ? pane : null
 }
+
+const BOT_ITEM_QUESTION_DRAFT_SCOPE_PREFIXES = [
+  'bot-item-answers:',
+  'bot-item-other:',
+  'bot-item-skipped:'
+]
+
+/** Maps a legacy bot-scoped item question key (`<prefix><hostId>\0<botId>:<uid>:<askId>`) to its
+ *  host-scoped key (`<prefix><hostId>:<uid>:<askId>`), or null otherwise. */
+export function canonicalLegacyBotItemQuestionDraftScope(scopeKey: string): string | null {
+  if (!scopeKey.startsWith('bot-item-')) {
+    return null
+  }
+  const prefix = BOT_ITEM_QUESTION_DRAFT_SCOPE_PREFIXES.find((p) => scopeKey.startsWith(p))
+  if (!prefix) {
+    return null
+  }
+  const rest = scopeKey.slice(prefix.length)
+  const nul = rest.indexOf('\u0000')
+  if (nul <= 0 || rest.includes('\u0000', nul + 1)) {
+    return null
+  }
+  const afterBot = rest.indexOf(':', nul + 1)
+  if (afterBot <= nul + 1) {
+    return null
+  }
+  const askColon = rest.lastIndexOf(':')
+  if (askColon <= afterBot + 1 || askColon >= rest.length - 1) {
+    return null
+  }
+  return `${prefix}${rest.slice(0, nul)}${rest.slice(afterBot)}`
+}

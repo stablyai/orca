@@ -19,15 +19,19 @@ import {
   reconcileRestoredImageChecks,
   notifyScope,
   isNativeChatMemoryOnlyDraft,
+  legacyBotItemQuestionDraftScopes,
   nextSavedAt,
   load,
   nativeChatDraftPositions,
   notifyDraftAppend,
   hasLocalChange,
+  readLegacyBotItemQuestionDraft,
+  scopeListeners,
   type DraftRecord,
   type DraftSubmission,
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
+import { canonicalLegacyBotItemQuestionDraftScope } from './native-chat-draft-scope'
 
 import { currentDraftScope, retainLaunchDraftSource } from './native-chat-launch-draft-source'
 
@@ -38,7 +42,10 @@ import {
   sameNativeChatComposerDraftImages,
   samePastedTextFiles
 } from './native-chat-composer-draft-comparison'
-import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
+import {
+  deleteLoadingNativeChatComposerDraftsWhere,
+  persistNativeChatComposerDraft
+} from './native-chat-composer-draft-persistence'
 import {
   type DraftAppend,
   hydrateNativeChatComposerDrafts
@@ -75,7 +82,8 @@ export function isNativeChatComposerDraftUnsaved(scopeKey: string): boolean {
 export function readNativeChatComposerDraft(
   scopeKey: string
 ): NativeChatComposerDraft & Pick<StoredNativeChatComposerDraft, 'owner'> {
-  return records.get(currentDraftScope(scopeKey)) ?? EMPTY_DRAFT
+  const resolved = currentDraftScope(scopeKey)
+  return records.get(resolved) ?? readLegacyBotItemQuestionDraft(resolved) ?? EMPTY_DRAFT
 }
 
 export function readNativeChatComposerTargetSelection(
@@ -116,6 +124,39 @@ export function finishNativeChatComposerSubmission(
   }
 }
 
+function clearDraftScope(
+  scopeKey: string,
+  legacyScopes: ReadonlySet<string> | undefined,
+  append?: DraftAppend
+): void {
+  const hadCanonical = records.has(scopeKey) || hasLocalChange(scopeKey) || !load.hydrated
+  const retired = legacyScopes?.size ? [...legacyScopes] : []
+  if (retired.length > 0) {
+    // Drop any queued deferred edit so it cannot flush ahead of legacy removals.
+    dirtyScopes.delete(scopeKey)
+  }
+  installNativeChatDraftRecord(scopeKey)
+  reconcileRestoredImageChecks(scopeKey, [])
+  for (const legacyScope of retired) {
+    installNativeChatDraftRecord(legacyScope)
+  }
+  notifyScope(scopeKey)
+  for (const legacyScope of retired) {
+    scopeListeners.get(legacyScope)?.forEach((listener) => listener())
+  }
+  if (!load.hydrated && scopeKey.startsWith('bot-item-') && !scopeKey.includes('\u0000')) {
+    deleteLoadingNativeChatComposerDraftsWhere(
+      (key) => canonicalLegacyBotItemQuestionDraftScope(key) === scopeKey
+    )
+  }
+  for (const legacyScope of retired) {
+    persistNativeChatComposerDraft(legacyScope, 'immediate')
+  }
+  if (hadCanonical && !isNativeChatMemoryOnlyDraft(scopeKey)) {
+    persistNativeChatComposerDraft(scopeKey, 'immediate', append)
+  }
+}
+
 /** Coalesce typing, persist hand-backs/clears immediately, and remove empty drafts so sent input cannot return. */
 export function updateNativeChatComposerDraft(
   reference: string,
@@ -151,7 +192,10 @@ export function updateNativeChatComposerDraft(
       : undefined
   const targetSelection =
     'targetSelection' in change ? change.targetSelection : current.targetSelection
+  const empty = text === '' && images.length === 0 && !targetSelection
+  const legacyScopes = empty ? legacyBotItemQuestionDraftScopes(scopeKey) : undefined
   if (
+    !legacyScopes &&
     !position &&
     !change.launchReceipt &&
     targetSelection === current.targetSelection &&
@@ -167,13 +211,8 @@ export function updateNativeChatComposerDraft(
     }
     return
   }
-  if (text === '' && images.length === 0 && !targetSelection) {
-    installNativeChatDraftRecord(scopeKey)
-    reconcileRestoredImageChecks(scopeKey, [])
-    notifyScope(scopeKey)
-    if (!isNativeChatMemoryOnlyDraft(scopeKey)) {
-      persistNativeChatComposerDraft(scopeKey, 'immediate', append)
-    }
+  if (empty) {
+    clearDraftScope(scopeKey, legacyScopes, append)
     return
   }
   // A setup's first non-empty input creates its session source; other scopes have none.

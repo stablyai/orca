@@ -12,7 +12,10 @@ import type { AgentPickerDraft } from '#shared/agent-launch/picker/agent-launch-
 import { sameNativeChatComposerDraftDocument } from './native-chat-composer-draft-comparison'
 import type { NativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
 import { markOrcaOpenedChatUsed } from '../orca-opened-chats'
-import { structuredAgentSessionIdOfDraftScope } from './native-chat-draft-scope'
+import {
+  canonicalLegacyBotItemQuestionDraftScope,
+  structuredAgentSessionIdOfDraftScope
+} from './native-chat-draft-scope'
 import { reconcileNativeChatStagedDraft } from './native-chat-draft-attachment-staging'
 // Memory owns drafts; storage keeps a copy shared by the API and persistence modules.
 
@@ -43,6 +46,55 @@ export function draftScopesWithLocalImageIn(
   uploadDir: string
 ): ReadonlyMap<string, number> | undefined {
   return draftScopesByImageDir.get(uploadDir)
+}
+
+const legacyBotItemQuestionScopes = new Map<string, Set<string>>()
+
+export function legacyBotItemQuestionDraftScopes(
+  canonicalScope: string
+): ReadonlySet<string> | undefined {
+  return legacyBotItemQuestionScopes.get(canonicalScope)
+}
+
+export function readLegacyBotItemQuestionDraft(canonicalScope: string): DraftRecord | undefined {
+  const scopes = legacyBotItemQuestionScopes.get(canonicalScope)
+  if (!scopes) {
+    return undefined
+  }
+  let newest: DraftRecord | undefined
+  let newestScope = ''
+  for (const legacyScope of scopes) {
+    const candidate = records.get(legacyScope)
+    if (!candidate) {
+      continue
+    }
+    const newer =
+      !newest ||
+      candidate.savedAt > newest.savedAt ||
+      (candidate.savedAt === newest.savedAt && legacyScope > newestScope)
+    if (newer) {
+      newest = candidate
+      newestScope = legacyScope
+    }
+  }
+  return newest
+}
+
+function updateLegacyBotItemQuestionScopeIndex(scope: string, present: boolean): void {
+  const canonical = canonicalLegacyBotItemQuestionDraftScope(scope)
+  if (!canonical) {
+    return
+  }
+  let scopes = legacyBotItemQuestionScopes.get(canonical)
+  if (present) {
+    if (!scopes) {
+      scopes = new Set()
+      legacyBotItemQuestionScopes.set(canonical, scopes)
+    }
+    scopes.add(scope)
+  } else if (scopes?.delete(scope) && scopes.size === 0) {
+    legacyBotItemQuestionScopes.delete(canonical)
+  }
 }
 
 function eligibleLocalImagePath(image: NativeChatComposerDraftImage): string | undefined {
@@ -183,6 +235,7 @@ export function installNativeChatDraftRecord(
   } else {
     records.delete(scope)
   }
+  updateLegacyBotItemQuestionScopeIndex(scope, Boolean(draft))
   updateDraftImageDirIndex(scope, previous?.images, draft?.images)
   reconcileNativeChatStagedDraft(scope, draft)
 }
@@ -294,6 +347,10 @@ export function nextSavedAt(after = 0): number {
 
 export function notifyScope(scopeKey: string): void {
   scopeListeners.get(currentDraftScope(scopeKey))?.forEach((listener) => listener())
+  const canonical = canonicalLegacyBotItemQuestionDraftScope(scopeKey)
+  if (canonical) {
+    scopeListeners.get(canonical)?.forEach((listener) => listener())
+  }
 }
 
 /** Setup options are authored input: the first change retains the setup, notifying its draft listeners. */
@@ -337,6 +394,7 @@ export function clearDraftMemoryForTests(): void {
     retireNativeChatDraftPosition(draft)
   }
   records.clear()
+  legacyBotItemQuestionScopes.clear()
   draftScopesByImageDir.clear()
   dirtyScopes.clear()
   unconfirmed.clear()
