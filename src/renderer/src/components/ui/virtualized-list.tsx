@@ -103,8 +103,13 @@ function useRowRange(activeIndex: number, stickyIndexes: readonly number[]) {
     (range: Parameters<typeof defaultRangeExtractor>[0]) => {
       const indexes = defaultRangeExtractor(range)
       const extra: number[] = []
+      // Tab and Shift+Tab must reach the active row's neighbors.
       if (activeIndex >= 0) {
-        extra.push(activeIndex)
+        for (const index of [activeIndex - 1, activeIndex, activeIndex + 1]) {
+          if (index >= 0 && index < range.count) {
+            extra.push(index)
+          }
+        }
       }
       let pinned = -1
       for (const index of stickyIndexes) {
