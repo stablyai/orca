@@ -212,6 +212,7 @@ async function driveBotMove(
       copies.there = copy
     }
     let mayBeLocked = false
+    let offerEnded = false
     let sessionIds: string[] = []
     let release: (() => void) | undefined
     /** Waits without a limit until the bot rests, and locks it. */
@@ -358,7 +359,6 @@ async function driveBotMove(
       // Whoever was first at the cloud: a bot that was taken in time has moved, whatever failed here.
       if (mayBeLocked) {
         say('ending')
-        let offerEnded = false
         const callOff = async (active: AbortSignal) => {
           // A fault there says as little as silence.
           const ended = await call(from, { action: 'call-off', move }, active).catch(() => null)
@@ -409,12 +409,12 @@ async function driveBotMove(
       release?.()
       releaseChatMoveInstall(botId)
     }
-    // Without Cancel too: with the offer over there is nothing to begin again.
-    const isOver = offer !== undefined && why.reason === 'cancelled'
+    // Before the lock only the offer's end is said so. After it a message can be why, and then it begins again.
+    const isOver = offerEnded || (offer && !mayBeLocked && why.reason === 'cancelled')
     const next = AGAIN[why.reason === 'invalid' ? (why.detail ?? '') : why.reason]
     if (signal.aborted || isOver || next === undefined) {
       await giveUp(ending)
-      const reason = signal.aborted ? 'cancelled' : why.reason
+      const reason = signal.aborted || isOver ? 'cancelled' : why.reason
       return { result: 'stayed', reason, ...(why.detail ? { detail: why.detail } : {}) }
     }
     waits = why.reason === 'mail' && isPaused ? 'paused' : next

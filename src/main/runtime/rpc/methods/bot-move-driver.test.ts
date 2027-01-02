@@ -46,6 +46,7 @@ vi.mock('../../../updater/lifecycle/chat-move-install-hold', () => ({
   releaseChatMoveInstall: (id: string) => mocks.holds.delete(id)
 }))
 vi.mock('./chat-move-remote', () => ({
+  withOwnerOffer: (_id: string, _offer: object, run: () => Promise<unknown>) => run(),
   readMove: async (
     _id: string,
     _method: string,
@@ -271,6 +272,32 @@ it('says that the bot moved when only the answer to the last step was lost', asy
     return { reason: 'offline' }
   }
   expect(await move()).toEqual({ result: 'moved', leftOut: [] })
+})
+
+// Said wrongly, its new owner looks for it where it is not.
+it.each([
+  ['gone', { result: 'moved' }],
+  ['here', { result: 'stayed', reason: 'cancelled' }]
+] as const)('ends at once as its offer does, when the cloud says: %s', async (word, result) => {
+  let over = false
+  mocks.there.mockImplementation(async (step: BotMoveStep) =>
+    over ? { reason: 'cancelled' } : here(ctx, step)
+  )
+  // The answer to the last step is lost, and the old computer closes the offer.
+  take = () => {
+    cloud = word
+    over = true
+    return { reason: 'offline' }
+  }
+  const local = {
+    step: (_ctx: RpcContext, step: BotMoveStep) => there(step),
+    chat: async () => ({ reason: 'invalid' as const })
+  }
+  accounts.there = 'lea'
+  const offer = { id: params.botId, orgId: 'org_acme', ownerId: 'ada', ownerName: 'Ada' }
+  const given = { ...params, from: 'mini', to: null, offer }
+  expect(await startBotMove(ctx, given, () => {}, local)).toMatchObject(result)
+  expect(asked.filter((step) => step === 'give-up')).toHaveLength(word === 'gone' ? 1 : 2)
 })
 
 it('gives the bot away only on a comparison of the last seconds', async () => {
