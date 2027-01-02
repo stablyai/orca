@@ -10,6 +10,7 @@ import {
 } from '#shared/connector-bot-lark-contract'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
+import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { LarkAppFiles } from './lark-app-files'
 
 export const LarkAppCredentialSchema = lazyZodSchema(() =>
@@ -59,6 +60,25 @@ export function defaultLarkCredentialStorePath(userDataPath?: string): string {
   return join(connectorStateFolder('lark', userDataPath), 'apps.enc')
 }
 
+function nextApp(input: LarkAppCredentialInput, current?: LarkAppCredential): LarkAppCredential {
+  const preservedSend =
+    input.canSendReplies === undefined &&
+    current?.botId === input.botId &&
+    current.region === input.region &&
+    current.canSendReplies !== undefined
+      ? { canSendReplies: current.canSendReplies }
+      : {}
+  return LarkAppCredentialSchema.parse({
+    ...preservedSend,
+    ...input,
+    installationId:
+      input.installationId && current?.installationId === input.installationId
+        ? input.installationId
+        : randomUUID(),
+    updatedAt: input.updatedAt ?? new Date().toISOString()
+  })
+}
+
 export class LarkCredentialStore {
   private readonly file: LarkAppFiles<LarkAppCredential>
 
@@ -85,55 +105,55 @@ export class LarkCredentialStore {
   }
 
   saveApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
-    return this.file.serialized(async () => this.write(input, await this.file.read()))
+    return this.file.serialized(() => this.save(input.appId, (current) => nextApp(input, current)))
   }
 
-  /** Null, and nothing saved, while another bot has the app. */
+  /** `saveApp`, also over files that don't open: a copy of each is kept. */
+  saveAppOrReplace(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
+    return this.saveOrReplace(input.appId, (current) => nextApp(input, current))
+  }
+
+  /** `saveAppOrReplace`, but null, and nothing saved, while another bot has the app. */
   saveAppUnlessTaken(input: LarkAppCredentialInput): Promise<LarkAppCredential | null> {
-    return this.file.serialized(async () => {
-      const map = await this.file.read()
-      const owner = map[input.appId]?.botId ?? input.botId
-      return owner === input.botId ? this.write(input, map) : null
-    })
-  }
-
-  private async write(
-    input: LarkAppCredentialInput,
-    map: Record<string, LarkAppCredential>
-  ): Promise<LarkAppCredential> {
-    const current = map[input.appId]
-    const preservedSend =
-      input.canSendReplies === undefined &&
-      current?.botId === input.botId &&
-      current.region === input.region &&
-      current.canSendReplies !== undefined
-        ? { canSendReplies: current.canSendReplies }
-        : {}
-    const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
-      ...preservedSend,
-      ...input,
-      installationId:
-        input.installationId && current?.installationId === input.installationId
-          ? input.installationId
-          : randomUUID(),
-      updatedAt: input.updatedAt ?? new Date().toISOString()
-    })
-    map[saved.appId] = saved
-    await this.file.write(map, [saved.appId])
-    return saved
+    return this.saveOrReplace(input.appId, (current) =>
+      current && current.botId !== input.botId ? null : nextApp(input, current)
+    )
   }
 
   /** `saveApp` for a store that didn't open: apps that open by now stay, and a copy of the rest is kept. */
   overwriteWithApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
+    return this.file.serialized(() =>
+      this.file.overwriteWith(input.appId, (current) => nextApp(input, current))
+    )
+  }
+
+  private saveOrReplace<R extends LarkAppCredential | null>(
+    appId: string,
+    next: (current?: LarkAppCredential) => R
+  ): Promise<R> {
     return this.file.serialized(async () => {
-      const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
-        ...input,
-        installationId: input.installationId ?? randomUUID(),
-        updatedAt: input.updatedAt ?? new Date().toISOString()
-      })
-      await this.file.overwriteWith(saved)
-      return saved
+      try {
+        return await this.save(appId, next)
+      } catch (error) {
+        if (error instanceof CredentialDecryptionError) {
+          return this.file.overwriteWith(appId, next)
+        }
+        throw error
+      }
     })
+  }
+
+  private async save<R extends LarkAppCredential | null>(
+    appId: string,
+    next: (current?: LarkAppCredential) => R
+  ): Promise<R> {
+    const map = await this.file.read()
+    const saved = next(map[appId])
+    if (saved) {
+      map[appId] = saved
+      await this.file.write(map, [appId])
+    }
+    return saved
   }
 
   updateApp(

@@ -60,16 +60,21 @@ export class LarkAppFiles<T extends { appId: string }> {
     }
   }
 
-  /** Saves `app` also over files that don't open; a copy of each is kept. */
-  async overwriteWith(app: T): Promise<void> {
-    const own = isOwnServer(app.appId)
+  /** Saves what `next` makes of the app, if anything, also over files that don't open; a copy of each is kept. */
+  async overwriteWith<R extends T | null>(key: string, next: (current?: T) => R): Promise<R> {
+    const own = isOwnServer(key)
     // No app can be read while `apps.enc` doesn't open.
     const { setAside } = own ? await this.publicApps.readOrSetAside() : {}
     const file = own ? this.ownServerApps : this.publicApps
     const { records } = await file.readOrSetAside()
-    await file.write({ ...records, [app.appId]: app }, { sealed: true })
+    const app = next(records[key])
+    if (!app) {
+      return app
+    }
+    await file.write({ ...records, [key]: app }, { sealed: true })
     if (setAside) {
       await this.publicApps.removeSetAside(setAside)
     }
+    return app
   }
 }

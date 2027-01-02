@@ -3,9 +3,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
+import type { Bot } from '#shared/bot-types'
 import { larkAppKey } from '#shared/connector-bot-lark-contract'
 import { getSecretStore, setSecretStore } from '#shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
+import { keepLarkApps } from './lark-app-move'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { completeLarkOwnerPairing } from './lark-identity-lookup'
@@ -291,6 +293,91 @@ describe('LarkCredentialStore', () => {
       expect(await bots()).toEqual(['bot-5'])
       expect(bytes()).toEqual(expect.arrayContaining(before))
     } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('takes over the apps of a bot that moves here while saved files do not open, but none of another bot', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { store, filePath } = makeStore()
+    const app = (n: number, botId: string, isOwnServer = true) => ({
+      appId: isOwnServer
+        ? larkAppKey(`cli_testapp0000000${n}`, 'open.feishu.example.com:8443')
+        : `cli_testapp0000000${n}`,
+      appSecret: `sec_${n}`,
+      region: 'feishu' as const,
+      botId,
+      updatedAt: '2027-01-01T00:00:00.000Z'
+    })
+    const service = new LarkHostService({
+      userDataPath: dirname(filePath),
+      credentialStore: store,
+      getBots: () => [],
+      seam: () => null,
+      host: () => ({})
+    })
+    vi.spyOn(service.wsManager, 'connectApp').mockResolvedValue(false)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the id and the links are read
+    const moved = { id: 'bot-moved', larkApps: [] } as unknown as Bot
+    const arrive = (...apps: ReturnType<typeof app>[]) =>
+      keepLarkApps(
+        service,
+        async () => {},
+        moved,
+        apps.map((credential) => ({
+          credential,
+          link: { appId: credential.appId, region: credential.region }
+        }))
+      )
+    const ownPath = join(dirname(filePath), 'apps-own-server.enc')
+    const copies = () =>
+      readdirSync(dirname(filePath))
+        .filter((name) => name.includes('.corrupt-'))
+        .map((name) => readFileSync(join(dirname(filePath), name)))
+    try {
+      const theirs = await store.saveApp(app(1, 'bot-other', false))
+      const damaged = Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe])
+      writeFileSync(ownPath, damaged)
+
+      useKeyStore('ENC:', false)
+      await expect(arrive(app(2, 'bot-moved'))).rejects.toThrow()
+      expect(readFileSync(ownPath).equals(damaged)).toBe(true)
+
+      useKeyStore()
+      const own = app(2, 'bot-moved')
+      expect(await arrive(own, app(1, 'bot-moved', false), app(3, 'bot-moved', false))).toEqual([
+        own.appId,
+        app(3, 'bot-moved', false).appId
+      ])
+      expect(copies()).toEqual([damaged])
+      expect(await store.saveAppUnlessTaken(app(1, 'bot-moved', false))).toBeNull()
+      expect((await store.getApp(theirs.appId))?.botId).toBe('bot-other')
+
+      // `apps.enc` breaks while the host runs the app of another bot.
+      await service.connectApp(theirs)
+      writeFileSync(filePath, damaged)
+      const last = app(4, 'bot-moved', false)
+      expect(await arrive(app(1, 'bot-moved', false), last)).toEqual([last.appId])
+      expect(copies()).toEqual([damaged, damaged])
+
+      // A file that opens again by the second look still says whose app it is.
+      const taken = await store.saveApp(app(5, 'bot-other'))
+      const keyStore = getSecretStore()
+      let isFirst = true
+      setSecretStore({
+        ...keyStore,
+        decryptString: (sealed) => {
+          if (isFirst) {
+            isFirst = false
+            throw new Error('bad ciphertext')
+          }
+          return keyStore.decryptString(sealed)
+        }
+      })
+      expect(await store.saveAppUnlessTaken(app(5, 'bot-moved'))).toBeNull()
+      expect((await store.getApp(taken.appId))?.botId).toBe('bot-other')
+    } finally {
+      service.stop()
       warn.mockRestore()
     }
   })

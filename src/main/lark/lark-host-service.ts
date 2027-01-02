@@ -212,6 +212,12 @@ export class LarkHostService {
       ? Promise.resolve(null)
       : resolveLarkOwnerPlace(this.appsCache, this.credentialStore, this.stateStore, botId)
 
+  /** Known also while the saved logins don't open. */
+  isRunByAnother(appId: string, botId: string): boolean {
+    const running = this.appsCache.get(appId)
+    return running !== undefined && running.botId !== botId
+  }
+
   /** A bot that is being moved stays as it is: a message it gets here would call the move off. */
   syncSavedApps = (): Promise<void> =>
     this.connectSavedApps((botId) => this.deps.isMoving?.(botId) ?? false)
