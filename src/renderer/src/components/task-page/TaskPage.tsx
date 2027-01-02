@@ -238,12 +238,11 @@ function useTaskPageGroups(): TaskPageGroups {
   })
   const workspaceActions = useTaskPageWorkspaceActions(source)
   const githubIssueActions = useTaskPageGitHubIssueCreation({
+    githubSearch,
+    githubPages,
     githubLoad,
     codeHostDetail,
-    newGitHubIssue,
-    githubSearch,
-    repoScope,
-    githubMutations
+    newGitHubIssue
   })
   const linearProjectActions = useTaskPageLinearProjectCreation({
     ...source,

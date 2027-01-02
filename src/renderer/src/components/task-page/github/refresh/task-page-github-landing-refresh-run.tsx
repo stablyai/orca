@@ -16,10 +16,8 @@ import { taskPageToGitHubApiPage } from '../../../../../../shared/work-items/wor
 import {
   materializeTaskPageItemList,
   overlayPendingOnTaskPagePages,
-  pruneTaskPagePagesAfterCreatedRelease,
   reapplyPendingTaskPageGitHubMutationsToCache
 } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-pages'
-import { releaseTaskPageGitHubCreatedIssuesSeen } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { clearTaskPageGitHubAuthorityThroughGeneration } from '@/components/task-page/github/refresh/task-page-github-work-item-authority-refresh'
 import { getOrCreateQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import { resolveEmptyPageOutcome } from '../../../../../../shared/work-items/work-item-empty-page'
@@ -137,8 +135,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
   landingPages[0] = materializeTaskPageItemList({
     networkItems: page0Raw,
     previousItems: githubPages.pagesRef.current.flatMap((page) => page ?? []),
-    queryKey: githubWorkItemMutationQueryKey,
-    pageIndex: 0
+    queryKey: githubWorkItemMutationQueryKey
   })
   if (targetPage > 0 && cachedTargetPage) {
     landingPages[targetPage] = overlayPendingOnTaskPagePages([cachedTargetPage.items])[0] ?? []
@@ -251,9 +248,6 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
           return
         }
         const restoredItems = overlayPendingOnTaskPagePages([items])[0] ?? []
-        // Why release on raw rows: this page's search result may already carry the created
-        // issue; its page-zero stub copy must leave every other cached page with the adoption.
-        const restoredReleasedKeys = releaseTaskPageGitHubCreatedIssuesSeen(items)
         taskPageGitHubResumeCache.write(
           githubPages.githubResumeContextKey,
           targetPage,
@@ -266,9 +260,8 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
           next.push(null)
         }
         next[targetPage] = restoredItems
-        const pruned = pruneTaskPagePagesAfterCreatedRelease(next, restoredReleasedKeys, targetPage)
-        githubPages.pagesRef.current = pruned
-        githubPages.setPages(pruned)
+        githubPages.pagesRef.current = next
+        githubPages.setPages(next)
       })
       .catch((error) => {
         console.error('Failed to restore GitHub task page:', error)
@@ -357,8 +350,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
         next[0] = materializeTaskPageItemList({
           networkItems: items,
           previousItems: next.flatMap((page) => page ?? []),
-          queryKey: githubWorkItemMutationQueryKey,
-          pageIndex: 0
+          queryKey: githubWorkItemMutationQueryKey
         })
         githubPages.pagesRef.current = next
         githubPages.setPages(next)
@@ -366,19 +358,8 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
         const replaceFirstPage = shouldReplaceTaskPageItemsAfterRefresh(page0Raw, items)
         const resetPagination = shouldResetTaskPagePaginationAfterLandingRefresh(page0Raw, items)
         githubPages.setPages((current) =>
-          reconcileTaskPagePagesAfterLandingRefresh(current, items).map((page, index) =>
-            page
-              ? index === 0
-                ? // Why raw items as the network input: adoption may only be visible in the
-                  // fetched rows, and the rendered copy of a stub must not fake a release.
-                  materializeTaskPageItemList({
-                    networkItems: items,
-                    previousItems: current.flatMap((other) => other ?? []),
-                    queryKey: githubWorkItemMutationQueryKey,
-                    pageIndex: 0
-                  })
-                : (overlayPendingOnTaskPagePages([page])[0] ?? [])
-              : null
+          reconcileTaskPagePagesAfterLandingRefresh(current, items).map((page) =>
+            page ? (overlayPendingOnTaskPagePages([page])[0] ?? []) : null
           )
         )
         if (replaceFirstPage || resetPagination) {
@@ -390,8 +371,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
           materializeTaskPageItemList({
             networkItems: items,
             previousItems: previous.flatMap((page) => page ?? []),
-            queryKey: githubWorkItemMutationQueryKey,
-            pageIndex: 0
+            queryKey: githubWorkItemMutationQueryKey
           })
         ])
         githubPages.currentPageRef.current = 0
