@@ -22,6 +22,7 @@ import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compa
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { PromptSuggestionPredictorSchema } from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
+import { WORKER_INACTIVITY_HOST_SETTINGS } from '../orchestration/workers/worker-inactivity-settings'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT,
@@ -231,6 +232,14 @@ const HOST_OWNED_SETTINGS = {
   agentSkillSharingEnabled: hostSwitch(false),
   nestedWorkerMaxDepth: hostSetting(() => z.number().int().min(1), NESTED_WORKER_MAX_DEPTH_DEFAULT),
   orchestrationWorkerAutoReleaseEnabled: hostSwitch(true),
+  orchestrationWorkerNoProgressMinutes: hostSetting(
+    () => WORKER_INACTIVITY_HOST_SETTINGS.shape.orchestrationWorkerNoProgressMinutes,
+    WORKER_INACTIVITY_HOST_SETTINGS.defaults.orchestrationWorkerNoProgressMinutes
+  ),
+  orchestrationWorkerToolQuietMinutes: hostSetting(
+    () => WORKER_INACTIVITY_HOST_SETTINGS.shape.orchestrationWorkerToolQuietMinutes,
+    WORKER_INACTIVITY_HOST_SETTINGS.defaults.orchestrationWorkerToolQuietMinutes
+  ),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
   serverAutomaticUpdates: hostSwitch(true),
@@ -291,6 +300,7 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'agentSkillSharingEnabled',
   'nestedWorkerMaxDepth',
   'orchestrationWorkerAutoReleaseEnabled',
+  ...WORKER_INACTIVITY_HOST_SETTINGS.keys,
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
   'orchestrationCoordinatorApprovalsEnabled',
   // Selects host executables and env vars, so only a person at a paired desktop app may change them.
@@ -306,12 +316,11 @@ export function settingScope(key: keyof GlobalSettings): SettingScope {
 
 /** Whether the host that sent `settings` accepts a write to `key` (settings.update is strict). */
 export function hostAcceptsSettingWrite(
-  settings: Readonly<Record<string, unknown>>,
+  { hostSettingWrites }: Readonly<Record<string, unknown>>,
   key: HostOwnedSettingKey
 ): boolean {
-  const accepted = settings.hostSettingWrites
-  return Array.isArray(accepted)
-    ? accepted.includes(key)
+  return Array.isArray(hostSettingWrites)
+    ? hostSettingWrites.includes(key)
     : HOST_SETTINGS_WRITABLE_WHEN_REPORTED.has(key)
 }
 

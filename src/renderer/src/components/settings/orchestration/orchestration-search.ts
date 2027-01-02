@@ -24,10 +24,12 @@ type OrchestrationPaneSearchOptions = {
 const NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID = 'nested-worker-depth'
 const WORKER_AUTO_RELEASE_SEARCH_ENTRY_ID = 'worker-auto-release'
 const COORDINATOR_APPROVALS_SEARCH_ENTRY_ID = 'coordinator-approvals'
+const WORKER_INACTIVITY_SEARCH_ENTRY_ID = 'worker-inactivity'
 const LOCAL_RUNTIME_SEARCH_ENTRY_IDS: ReadonlySet<string | undefined> = new Set([
   NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID,
   WORKER_AUTO_RELEASE_SEARCH_ENTRY_ID,
-  COORDINATOR_APPROVALS_SEARCH_ENTRY_ID
+  COORDINATOR_APPROVALS_SEARCH_ENTRY_ID,
+  WORKER_INACTIVITY_SEARCH_ENTRY_ID
 ])
 
 const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
@@ -76,6 +78,25 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
     title: getCoordinatorApprovalsTitle(),
     description: getCoordinatorApprovalsDescription(),
     keywords: getCoordinatorApprovalsSearchKeywords()
+  },
+  {
+    id: WORKER_INACTIVITY_SEARCH_ENTRY_ID,
+    title: translate(
+      'components.settings.orchestration.workerInactivitySearchTitle',
+      'Worker inactivity reminders'
+    ),
+    description: translate(
+      'components.settings.orchestration.workerInactivitySearchDescription',
+      'Choose how long a chat worker can go without progress or tool output before the coordinator is notified.'
+    ),
+    keywords: searchKeywords([
+      ['components.settings.orchestration.workerNoProgress', 'Worker no-progress reminder'],
+      ['components.settings.orchestration.workerToolQuiet', 'Worker quiet-tool reminder'],
+      [
+        'components.settings.orchestration.workerInactivitySearchKeyword',
+        'worker inactivity timeout'
+      ]
+    ])
   }
 ])
 

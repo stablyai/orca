@@ -12,6 +12,7 @@ import { WorkerAgentExits } from './lifecycle/worker-agent-exits'
 import { WorkerExitSettlement } from './lifecycle/worker-exit-settlement'
 import { WorkerTerminalProviderSession } from './transcripts/worker-terminal-provider-session'
 import { settleRestartCutStart } from './turn-stops/awaiting-worker-start-report'
+import { withWaitLimits } from './turn-stops/chat-worker-model-wait-report'
 import { ChatWorkerModelWait } from './turn-stops/chat-worker-model-wait'
 import { RedirectedMailWaits } from './turn-stops/redirected-mail-waits'
 import { TerminalWorkerTurnStops } from './turn-stops/terminal-worker-turn-stops'
@@ -77,12 +78,12 @@ function createReportDeps({
 }
 
 function createModelWaits(
-  { orchestration, records, input, screens }: AgentWorkersDeps,
+  { host, orchestration, records, input, screens }: AgentWorkersDeps,
   reportDeps: WorkerTurnStopReportDeps
 ) {
   return {
     chatModelWait: new ChatWorkerModelWait({
-      ...reportDeps,
+      ...withWaitLimits(reportDeps, () => host.store?.getSettings()),
       getDb: () => orchestration.getExistingOrchestrationDb(),
       isWaitingForQuestion: (dispatchId) => input.messageWaiters.hasQuestionAnswerWait(dispatchId)
     }),
